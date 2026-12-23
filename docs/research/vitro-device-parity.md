@@ -125,8 +125,8 @@ width in each band that matters, each at least 20 px from every breakpoint.
 
 The first layout put a case's four widths in one row of a 37-column Sections view on a theme that pins the columns
 to 32 px. HA drew it (40 slots for 10 cases), but two things ruled it out. A section of span n is a 12n-column grid
-with 8 px gaps, so a span-5 section needs 472 px of gaps alone, and its card overflowed under its neighbours. And
-Vitro's compat rule hands any view with `max_columns` over 6 to HA's frontend ("Vitro clamps to 1-6 whole columns"),
+with 8 px gaps, so a span-5 section needs 472 px of gaps alone, and its card overflowed under its neighbours.
+At the time, Vitro also handed views with `max_columns` over 6 to HA's frontend (#3378),
 so the driver split every screen down to single cards. Six columns with spans 2/3/4/6 failed the same way: the rule
 caps a section's `column_span` at 4. Within six columns and four-column sections the widths are a series of one
 step, so the run uses a 150 px column with 24 px gaps: 150, 324, 498 and 672 px. These are HA's own common widths as
@@ -1281,6 +1281,11 @@ the rows' device tops from HA's page (`.fc-daygrid-day-frame` rects) to place th
 week row is short, says it doesn't fit and draws "+1 more" there (the "extra in Vitro" text check). A run with no
 partner has no weight to compare, and the 81.9% is the gate pairing it with a neighbor. That row's fit rule is off by
 under a CSS pixel at that width (**not fixed**; **read** from the screenshot and the dump's boxes).
+
+Update 2026-12-21 (#3495, **verified** on 244 weeks of its device dumps): a week's events have the week's height less its
+day top, 1 px **and the week's own bottom line** (FullCalendar's `computeFgDims`: the shortest day's `main` box); the last
+week's line is the box's. Vitro counted that line in. Weeks at their minimum height come out at 0.000 px of room only with
+it taken off, and a 672 px week with 46.98 px hides the two events that need 47.07.
 
 ### Result
 
@@ -11068,3 +11073,80 @@ c=$c,t-vertical-stack-available-to-unavailable,t-vertical-stack-removed-to-added
 tools/vitro-parity/device.sh --serial emulator-5584 --cases "$c" --out /tmp/b208
 python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['dump']['hasRestyled'])" /tmp/b208/b000/web.json
 ```
+
+## A Windows emulator against the showcase fake in WSL (2026-12-17, #2867)
+
+### Question
+
+On a Windows host that builds in WSL, T3's device tools start the Android emulator from Windows (its own adb), while the showcase fake HA (`tools/vitro/showcase_ha.py`) runs in WSL. How does the app on that emulator reach the fake? The devparity runner's own emulator (started in WSL) isn't affected.
+
+### What we tried (#2833's and #2893's device checks, 2026-12-16 and 12-17)
+
+- **The emulator's host alias** (10.0.2.2), pointed at the fake's WSL port: no connection. The alias reaches Windows' loopback, and wslrelay forwards that to WSL. But the app's client half-closes the connection after its request, and wslrelay drops a half-closed connection before the reply. **Verified.**
+- **`adb reverse`** from Windows' adb: doesn't reach WSL either. **Verified.**
+- **A Windows-native listener** on the same port: works. **Verified.**
+- **A TCP relay on Windows' loopback that never passes the client's half-close upstream**, in front of wslrelay: works. It carried every page, the websocket and the camera streams. **Verified.**
+
+### Result
+
+The relay is now committed as `tools/vitro/tcp_relay.py` (standard library only, loopback addresses only). `showcase_ha.py --avd-relay PORT` starts it on the Windows side and stops it with the fake (Ctrl-C, SIGTERM, or the fake dying: the relay ends when its stdin pipe does):
+
+    python3 tools/vitro/showcase_ha.py --port 8091 --avd-relay 8093
+    # in the app on the emulator: http://10.0.2.2:8093
+
+It needs a Windows `python.exe` on WSL's PATH (or `GW_WINDOWS_PYTHON`). Checked live on the build host (2026-12-17): the manifest came through the relay. After a SIGTERM, and again after a SIGKILL of the fake, the relay's port was closed. **Verified.**
+
+Two more things the app needs from the fake on such a run:
+- **A manifest named like HA's:** #2901.
+- **The settings extras** (`vitro`, `hide_header`, `hide_sidebar`) count only on an explicit `dev.glassworks.MainActivity` start, not through the launcher alias. **Verified** on #2893's run.
+
+## The screen can be seconds behind HA's page (#3504, 2026-12-22)
+
+### Question
+
+HA's camera dialog was sometimes captured with its "Live" badge and fullscreen button, although the probe had hidden both and read their opacity as 0. Three screenshots a second apart agreed. Is the probe wrong, or the screenshot?
+
+### What we tried
+
+All on the local parity emulator (API 29, `swangle_indirect`, the full 1620 x 8100 px canvas), held to four CPUs while other builds ran on the host. In one open dialog, a scratch copy of the run showed HA's controls, hid them with the capture's own frozen probe and took a screenshot, over and over.
+
+- **As it was:** in 10 of 20 screenshots taken straight after the probe, the controls were still there. In 3 of the 8 followed up they still were a second and another probe later, with their computed opacity 0, no animation left on them and animation frames arriving within a millisecond. **Verified.**
+- **Hiding them with `visibility: hidden` too, and waiting two animation frames:** no better. 13 of 20, and 7 of 13 a second later. So this isn't a repaint Gecko forgets, and the page's own frames don't say what's on the screen. **Verified.**
+- **A mark the page draws, looked for on the screenshots:** it took 6 to 12 s and 2 to 5 screenshots to appear (a screenshot takes one to two seconds of that itself), and about 2 s to go. The controls were still there before it in 3 of 9 rounds, and after it in none. **Verified.**
+
+### Result
+
+The screenshot is old, not the probe wrong: on a loaded emulator, what the screen shows can be seconds behind the page. Screenshots that agree only say that the screen held still.
+
+Before a camera dialog's capture, HA's page now puts a magenta mark over the middle of the dialog (`frameMark` in `tools/vitro-parity/lib/devicepage.mjs`), and the run waits until a screenshot shows it (`FrameMark.kt`). Then the page takes it away, and the run waits until it's gone. The controls were hidden before the mark came, so the frame without the mark is without them too. A screen that doesn't get there in 40 s fails the case with that reason, and nothing is compared. The picture that's kept is searched for the mark as well: one that still has it fails the same way.
+
+With the real run, held to four CPUs, both flaky cases at all four screen sizes: 16 pictures, none with the controls or the mark. The wait took 1.2 to 13.3 s a screen, 2.6 s in the middle, with 3 to 6 screenshots. **Verified.** Each result has it as `frameMark`.
+
+Only camera dialogs wait for it: no other screen has shown this so far. The same call would work for any dialog.
+
+## A screen of Bubble Card pages runs out of time (#3564, 2026-12-22)
+
+### Question
+
+A screen with 8 to 12 Bubble Card web cards kept missing CI's 57 s wait, on pull requests that had nothing to do with it (#3546, #3581, #3613). How many web cards can a screen hold with room to spare?
+
+### What we tried
+
+The times of every screen of six CI runs (51200252468, 51200278051, 51204294061, 51218782980, 51218786155 and what 51233269845 had drawn by then), read from their artifacts: 5723 screens, 538 of them with web cards. **Verified.**
+
+| Screen's web cards | Pages | Screens | Wait until all had drawn: middle, longest | Out of time |
+|---|---|---|---|---|
+| Bubble Card | 8 | 6 | 52 s, 57 s | 3 |
+| Bubble Card | 12 | 20 | 33 s, 58 s | 4 |
+| Bubble Card | 2 to 4 | 6 | 3 s, 13 s | 0 |
+| mini-media-player | 6 to 8 | 27 | 11 s, 51 s | 0 |
+| mini-media-player | 2 to 4 | 10 | 5 s, 16 s | 0 |
+| Mushroom cards, without run 51204294061 (below) | 12 | 64 | 8 s, 37 s | 0 |
+
+- On the Bubble screens that ran out, the CPU was stalled for 26 to 83% of the time. **Verified.**
+- The number of pages doesn't tell. Twelve Mushroom pages are quick, and eight Bubble pages aren't. That a page's cost is its card's script, which each page runs whole, fits this and is **inferred**.
+- Nine Mushroom screens of one run (51204294061) also missed two pages each, with the CPU stalled far less (9 to 43%). That's something else: no other run had one, and this limit doesn't touch it.
+
+### Result
+
+`MAX_ISLAND_LOAD` in `lib/batches.mjs` caps a screen's island work at twelve ordinary pages, and a Bubble Card or mini-media-player page counts for three. That leaves four of either on a screen. The whole corpus takes 9 more screens (1056 instead of 1047), about 380 s more in all by the planner's own weights, and still 31 shards. A flat limit of four pages would have taken 65 more screens and two more shards.

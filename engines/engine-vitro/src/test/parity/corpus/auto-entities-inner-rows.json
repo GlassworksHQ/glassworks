@@ -1,0 +1,15 @@
+{
+ "title": "Auto-Entities keeps the inner rows list when the filter matches a different light",
+ "frames": ["s1"],
+ "card": {
+  "type": "custom:auto-entities",
+  "card": {"type": "entities", "entities": ["light.porch"]},
+  "filter": {"include": [{"entity_id": "light.desk"}]}
+ },
+ "fixture": {
+  "states": {
+   "light.porch": {"state": "off", "attributes": {"friendly_name": "Porch"}},
+   "light.desk": {"state": "on", "attributes": {"friendly_name": "Desk"}}
+  }
+ }
+}

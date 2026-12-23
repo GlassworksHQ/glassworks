@@ -1,0 +1,140 @@
+{
+ "case": "view-sidebar-empty",
+ "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "fac074756e77071d9e6bce8d69aea7828fc784fc804b19fffd55ef6c628db651",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 720,
+  "height": 1280,
+  "density": 1.5
+ },
+ "clip": {
+  "x": 0,
+  "y": 0,
+  "width": 720,
+  "height": 1280
+ },
+ "docSize": {
+  "width": 720,
+  "height": 1280
+ },
+ "slots": [
+  {
+   "x": 8,
+   "y": 8,
+   "w": 704,
+   "h": 25.59,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 8,
+   "y": 41.59,
+   "w": 704,
+   "h": 78.78,
+   "type": "hui-markdown-card"
+  },
+  {
+   "x": 8,
+   "y": 128.38,
+   "w": 704,
+   "h": 56.39,
+   "type": "hui-markdown-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Downstairs",
+   "x": 4,
+   "y": 3,
+   "w": 81.2,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "Kitchen",
+   "x": 17,
+   "y": 20,
+   "w": 46.94,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "Hall",
+   "x": 17,
+   "y": 42.39,
+   "w": 24.39,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "Living room",
+   "x": 17,
+   "y": 20,
+   "w": 73,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {},
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {},
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

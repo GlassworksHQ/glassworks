@@ -1,5 +1,7 @@
 package dev.glassworks.s1.base
 
+import dev.glassworks.pane.LocalRelay
+import dev.glassworks.pane.LocalRelays
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PanelEvent
@@ -29,7 +31,7 @@ class WallBasePane(
     private val cloud: AqaraCloud,
     /** Makes the base's link; null for the real one. A test passes one that records the relay writes (#269). */
     newLink: ((WallBase.Config, java.util.concurrent.ScheduledExecutorService, BaseLink.Listener) -> BaseLink)? = null,
-) : Pane {
+) : Pane, LocalRelays {
     override val id = "wall-base"
 
     private val prefs = WallBasePrefs(ctx.prefs(id))
@@ -58,6 +60,11 @@ class WallBasePane(
 
     /** A relay switched on the panel's settings page, as Home Assistant's switch does. */
     fun setRelay(channel: Int, on: Boolean) = base.setRelay(channel, on)
+
+    /** A switch base's channels; none on another base or without one. */
+    override val localRelays: List<LocalRelay>
+        get() = base.tracker.current()?.takeIf { it.kind == BaseKind.SWITCH }?.channels.orEmpty()
+            .map { ch -> LocalRelay(ch, on = { base.tracker.relay(ch) }, set = { setRelay(ch, it) }) }
 
     private val cloudEntities = listOf(
         SwitchEntity(
@@ -173,6 +180,7 @@ class WallBasePane(
             val e = baseEntities().firstOrNull { it.objectId == BaseEntities.buttonId(channel) } as? EventEntity
             if (e == null) EspHomeLog.w("base button $channel ($type): no event entity in the current set")
             else ctx.sendEvent(e, type)
+            dev.glassworks.pane.PanelSignals.key(BaseEntities.buttonId(channel), type)
         }
     }
 

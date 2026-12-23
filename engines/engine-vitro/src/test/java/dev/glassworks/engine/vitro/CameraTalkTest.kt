@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.camera.CameraMicrophone.State
 import dev.glassworks.engine.vitro.camera.CameraTalk
 import dev.glassworks.engine.vitro.camera.CameraTalkPage
 import org.junit.Assert.*
+import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -194,6 +195,28 @@ class CameraTalkTest {
         assertEquals(listOf("pause", "record"), log.takeLast(2))
         next.close()
         stopped()
+    }
+
+    /**
+     * `held` is one flag for every page, freed only by its grant's release: a test that ends with a page's microphone
+     * taken and never dismissed would leave the next test's pages unable to talk (#2984). resetForTests() forgets it.
+     */
+    @After
+    fun forgetGrants() {
+        CameraTalkPage.resetForTests()
+    }
+
+    @Test fun aGrantATestNeverReleasedIsForgottenForTheNextTest() {
+        val abandoned = CameraTalkPage(host).open(FakeHaServer.BASE) { s, _ -> state = s }.apply { attach(mic) }
+        abandoned.toggle()
+        permission(true)
+        assertEquals("the abandoned page records", listOf("pause", "record"), log)
+        CameraTalkPage.resetForTests()
+        log.clear()
+        val next = CameraTalkPage(host).open(FakeHaServer.BASE) { s, _ -> state = s }.apply { attach(mic) }
+        next.toggle()
+        permission(true)
+        assertEquals("the next page takes the microphone for its own recorder", listOf("pause", "record"), log)
     }
 
     @Test fun aReplacementWithoutAssistCannotRecordBeforeTheOldRecorderStops() {

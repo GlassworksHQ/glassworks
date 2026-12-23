@@ -17,9 +17,13 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.mirrorChildrenNow
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
 import java.util.Locale
@@ -32,6 +36,8 @@ import java.util.Locale
  * buttons are as tall as the content box.
  */
 internal class MushroomInputNumberLayout(context: Context, private val valueBasis: Int) : ViewGroup(context) {
+    private val exactCentre = dev.glassworks.engine.vitro.ui.GeckoTextCentre()
+
     // `overflow: hidden` clips at the box's edge, not inside its 6 px padding: an overflowing − and + show to the edge
     // (device run: m-mushroom-climate-climate-heat-cool at 150 px, the glyphs cut at the box as GeckoView cuts them).
     init { clipToPadding = false }
@@ -66,8 +72,30 @@ internal class MushroomInputNumberLayout(context: Context, private val valueBasi
         val tx = x + Math.floorDiv(box - value.measuredWidth + 1, 2)
         val ty = paddingTop + Math.floorDiv(innerH - value.measuredHeight + 1, 2)
         value.layout(tx, ty, tx + value.measuredWidth, ty + value.measuredHeight)
+        // Center the exact text advance like GeckoView instead of rounding ceil(advance) half up (#3003).
+        val tv = value as? TextView
+        value.translationX = if (tv != null && tv.text.isNotEmpty()) {
+            val au = GeckoTextCut.appUnitsPerDevPx(resources.displayMetrics.density)
+            val advance = GeckoTextCut.advances(tv.text, tv.paint, au).sum().toFloat() / au
+            if (advance <= box) {
+                val l = tv.layout
+                val spacing = tv.paint.letterSpacing * tv.textSize
+                val rtl = l != null && l.lineCount == 1 && l.getParagraphDirection(0) == android.text.Layout.DIR_RIGHT_TO_LEFT
+                val androidStart = tv.compoundPaddingLeft + if (l != null && l.lineCount == 1 &&
+                    dev.glassworks.engine.vitro.ui.GeckoTextCentre.isHorizontallyCentred(tv.gravity, tv.layoutDirection)
+                ) {
+                    exactCentre.androidCentredLeft(l, tv.text, tv.width - tv.compoundPaddingLeft - tv.compoundPaddingRight, tv.paint, resources.displayMetrics.density)
+                } else {
+                    spacing / 2f
+                }
+                val geckoStart = x + (box - advance) / 2f + if (rtl) spacing else 0f
+                geckoStart - (tx + androidStart)
+            } else 0f
+        } else 0f
         x += box
         plus.layout(x, paddingTop, x + plus.measuredWidth, paddingTop + plus.measuredHeight)
+        // This ViewGroup places children left-to-right itself; mirror unconditionally on RTL pages (#3164).
+        if (pageRtl(this)) mirrorChildrenNow(this)
     }
 }
 
@@ -92,7 +120,7 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
     private val highValue = mushroomLabel(ctx, 14f, COOL, 700).apply { gravity = Gravity.CENTER }
     // mushroom-button-group (`fill`): the two inputs are `width: 0; flex: 1 1 126px`, so they share the row equally
     // however narrow it is (their minimum width is 0, so the row never scrolls), each cutting what it can't hold.
-    private val rangeControl = LinearLayout(ctx.context).apply {
+    private val rangeControl = MirrorLinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         addView(inputNumber(lowValue, HEAT, "Decrease lower target temperature", "Increase lower target temperature") {
             stepRange(ClimateHandle.LOW, it)
@@ -133,14 +161,20 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
             addView(stepper("mdi:plus", plusLabel, +1))
         }
 
-    private val modeRow = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL }
+    private val modeRow = GapRow(ctx.context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        // mushroom-button-group uses justify-content: flex-end (button-group.ts:35): right in LTR, mirrored to left in RTL (#3198).
+        // Use GapRow so addCell registers flexBasis/gapBefore and horizontal mode buttons shrink at w150 instead of clipping;
+        // keep CENTER_VERTICAL so buttons don't shift up inside a taller row.
+        gravity = Gravity.CENTER_VERTICAL or Gravity.END
+    }
     private val modeButtons = LinkedHashMap<String, FrameLayout>()
     private val switchButtons = LinkedHashMap<String, View>()
 
     init {
         row.addView(tempControl, LinearLayout.LayoutParams(0, ctx.px(42f), 1f))
         row.addView(rangeControl, LinearLayout.LayoutParams(0, ctx.px(42f), 1f))
-        row.addView(modeRow, LinearLayout.LayoutParams(0, ctx.px(42f), 1f))
+        row.addView(modeRow, LinearLayout.LayoutParams(0, ctx.px(controlHeight), 1f))
         CONTROL_ICONS.forEach { (c, icon) ->
             val b = mushroomButton(icon, if (c == "temperature_control") "Temperature" else "HVAC modes") {
                 activeControl = c

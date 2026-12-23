@@ -2,8 +2,9 @@
  "case": "s-bubble-force_icon-true",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "477931b531ed62f926d96af9c15759aa3e842b6896a65e64665a884cb48fdfcf",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "69c35759540a52f757cdaf5e43b06218228cb86fd87a8f3165308b62bf0b4dba",
+ "captureEnv": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Robin",
    "x": 60,
    "y": 20,
-   "w": 33.7,
+   "w": 32,
    "h": 15,
    "size": 13,
    "weight": 600,
@@ -174,5 +175,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

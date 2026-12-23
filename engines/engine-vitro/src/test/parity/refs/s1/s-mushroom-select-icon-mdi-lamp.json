@@ -2,8 +2,9 @@
  "case": "s-mushroom-select-icon-mdi-lamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "4f679fd40e63a246f6fd7aa8bc544bff5364545944465ae4a1744659baf3ba7d",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "a2ce99ba9661e96f783f06650fddf56f4bc02c0c67d89923a70cad589b831f93",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -126,5 +127,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

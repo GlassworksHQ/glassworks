@@ -10,6 +10,9 @@
   "entity": "switch.study"
  },
  "more_info": "switch.study",
+ "device_viewports": [
+  "compact"
+ ],
  "expect": {
   "switch.study": "on",
   "switch.desk": "on",

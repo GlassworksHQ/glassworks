@@ -2,8 +2,10 @@
  "case": "r-wall-panel",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "a879a7fb8976237dac2d4f229b590a34e14cf721f46af573929baa3cb1202425",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "37903d43e9c712ee82747868aa26aef1755b76816c8718b2ae503d8a8049977f",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -92,7 +94,7 @@
    "text": "Home",
    "x": 33.39,
    "y": 115.59,
-   "w": 28.94,
+   "w": 28.92,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -103,9 +105,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Sunny ⸱ 14.2 °C",
-   "x": 113.72,
+   "x": 113.7,
    "y": 115.59,
-   "w": 74.48,
+   "w": 74.11,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -116,9 +118,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Locked",
-   "x": 239.59,
+   "x": 239.2,
    "y": 115.59,
-   "w": 35.19,
+   "w": 35.17,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -261,7 +263,7 @@
    "text": "°C",
    "x": 176.8,
    "y": 176.19,
-   "w": 18.78,
+   "w": 18.77,
    "h": 22,
    "size": 18.81,
    "weight": 400,
@@ -292,7 +294,11 @@
    "size": 16,
    "weight": 400,
    "color": "rgb(225, 225, 225)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    8
+   ],
+   "lh": 19.2
   },
   {
    "slot": 3,
@@ -305,7 +311,11 @@
    "size": 16,
    "weight": 400,
    "color": "rgb(225, 225, 225)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    8
+   ],
+   "lh": 19.2
   },
   {
    "slot": 3,
@@ -318,7 +328,11 @@
    "size": 16,
    "weight": 400,
    "color": "rgb(225, 225, 225)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    8
+   ],
+   "lh": 19.2
   },
   {
    "slot": 4,
@@ -924,6 +938,7 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
     "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.power.name": "Power",
     "component.switch.entity_component._.state.off": "Off",
     "component.switch.entity_component._.state.on": "On",
     "component.weather.entity_component._.state.clear-night": "Clear, night",
@@ -962,5 +977,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

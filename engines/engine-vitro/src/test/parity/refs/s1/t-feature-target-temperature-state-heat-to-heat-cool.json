@@ -2,8 +2,9 @@
  "case": "t-feature-target-temperature-state-heat-to-heat-cool",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "98f3d64b97d5130daba58c1e5a063d4a0c7f550a3aab49749476b45f1cc49ab8",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "43707956f623e64d9b9bb2fd4ba87a69005d800fc0495cac902636ce6e1b2fa4",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Hallway Thermostat",
    "x": 56,
    "y": 17.61,
-   "w": 130.81,
+   "w": 127.22,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Heat/Cool",
    "x": 56,
    "y": 37,
-   "w": 59.61,
+   "w": 58.33,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "·",
-   "x": 119,
+   "x": 117.69,
    "y": 37,
-   "w": 3.42,
+   "w": 3.55,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "21.3 °C",
-   "x": 125.81,
+   "x": 124.61,
    "y": 37,
-   "w": 41.81,
+   "w": 41.44,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -88,9 +89,9 @@
    "slot": 0,
    "clipped": false,
    "text": "19.0",
-   "x": 42,
+   "x": 41.63,
    "y": 79,
-   "w": 28,
+   "w": 27.78,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -101,9 +102,9 @@
    "slot": 0,
    "clipped": false,
    "text": "°C",
-   "x": 73,
+   "x": 72.89,
    "y": 79,
-   "w": 14,
+   "w": 14.47,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -114,9 +115,9 @@
    "slot": 0,
    "clipped": false,
    "text": "24.0",
-   "x": 159,
+   "x": 158.63,
    "y": 79,
-   "w": 28,
+   "w": 27.78,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -127,9 +128,9 @@
    "slot": 0,
    "clipped": false,
    "text": "°C",
-   "x": 190,
+   "x": 189.89,
    "y": 79,
-   "w": 14,
+   "w": 14.47,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -343,5 +344,24 @@
  "controls": {
   "total": 4,
   "enabled": 4
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

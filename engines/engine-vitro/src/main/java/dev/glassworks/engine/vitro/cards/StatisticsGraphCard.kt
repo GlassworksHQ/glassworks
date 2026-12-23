@@ -12,7 +12,10 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONArray
@@ -29,11 +32,11 @@ import dev.glassworks.engine.vitro.ui.guardedRunnable
  * line chart of them: per statistic its mean line, and its min and max as a band (both lines at half opacity, the
  * area between at a quarter), smoothed at 0.4, with the y axis' line and the legend under it.
  */
-class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     private val ids: List<String> = statisticIds(config)
     private val days: Double = config.raw.optDouble("days_to_show", 30.0).takeIf { !it.isNaN() && it != 0.0 } ?: 30.0
-    /** The recorder period: `auto` (without an energy date selection) and none are HA's default, `hour`. */
-    private val period: String = config.raw.optString("period", "hour").takeIf { it.isNotEmpty() && it != "auto" } ?: "hour"
+    // HA defaults a missing period or `auto` to `hour` here. An explicit JSON null goes to the recorder unchanged.
+    private val period = config.raw.opt("period")?.takeUnless { it == "auto" } ?: "hour"
     private val statTypes: List<String> = readStatTypes(config.raw.opt("stat_types"))
     private val chart = ChartView(ctx.context, ctx.dp)
     private val legend = ChartLegendView(ctx)
@@ -45,12 +48,36 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
     private var generation = 0
     private val refresh = Runnable { fetch() }
 
+    private val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+    private var titleRow: CardHeaderRow? = null
+
+    /**
+     * The chart's default height from the cell's exact width, as the history graph's (#3469), and the title's exact line.
+     * NaN in a fixed slot or with no exact width.
+     */
+    override val exactHeightPx: Float
+        get() {
+            val natural = paddingTop + paddingBottom + col.measuredHeight + (titleRow?.exactExtraPx ?: 0f)
+            if (fixedHeight) return Float.NaN
+            if (chart.visibility == GONE) return natural
+            val width = ExactOrigin.exactWidthOf(this) ?: return Float.NaN
+            return natural - chart.measuredHeight + exactChartPx(width)
+        }
+
+    /** The chart's default height in a card [width] device px wide, unrounded, device px. */
+    private fun exactChartPx(width: Float): Float = defaultChartHeight((width - drawnBorderAcrossPx) / ctx.dp - 32f) * ctx.dp
+
+    /** How far the legend's exact top is from its whole px: the card's, the title's line's, and its default chart's. */
+    private fun legendFrom(): Float {
+        val width = if (fixedHeight || chart.visibility == GONE) null else ExactOrigin.exactWidthOf(this)
+        return ExactOrigin.ofY(this) + (titleRow?.exactExtraPx ?: 0f) + (width?.let { exactChartPx(it) - chart.height } ?: 0f)
+    }
+
     init {
-        val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
         config.title?.let {
-            col.addView(cardHeader(ctx, it) {
+            titleRow = cardHeader(ctx, it) {
                 ctx.navigate(historyPath(ids, (ctx.now() - (24 * days + 1) * HaGraph.HOUR_MS).toLong()))
-            })
+            }.also(col::addView)
         }
         val content = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
@@ -64,6 +91,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         content.addView(info, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.round(60f * ctx.dp)))
         content.addView(chart, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         content.addView(legendBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        legend.origin = ::legendFrom
         legend.onLabel = { id -> ctx.openMoreInfo(id.substringBeforeLast('-').takeIf { ctx.store[it] != null } ?: id) }
         legend.expanded = config.raw.optBoolean("expand_legend", false)
         col.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -129,7 +157,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         cal.add(Calendar.HOUR_OF_DAY, -(24 * days + 1).toInt())
         // The card's `unit` picks the statistic whose display unit it is; else the first statistic's unit class.
         fun classOf(m: JSONObject?) = m?.optString("unit_class")?.takeIf { it.isNotEmpty() && it != "null" }
-        val cfgUnit = config.raw.optString("unit").takeIf { it.isNotEmpty() }
+        val cfgUnit = config.raw.truthyText("unit")
         val matching = cfgUnit?.let { u -> metadata.entries.firstOrNull { (id, m) -> displayUnit(id, m) == u } }
         val unitClass: String?
         val unit: String?
@@ -184,7 +212,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         if (fixedHeight && chart.visibility == VISIBLE && MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
             val natural = chartWidthCss()?.let(::defaultChartHeight) ?: chart.heightCss
-            measureInSlot(this, listOf(SlotChart(chart, legendBox, natural)), widthMeasureSpec, heightMeasureSpec, ctx.dp) { w, h -> super.measureCard(w, h) }
+            measureInSlot(this, listOf(SlotChart(chart, legendBox, natural)), widthMeasureSpec, heightMeasureSpec, ctx.dp, titleRow) { w, h -> super.measureCard(w, h) }
         } else {
             super.measureCard(widthMeasureSpec, heightMeasureSpec)
         }
@@ -226,6 +254,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
             maxYAxis = config.raw.optDouble("max_y_axis").takeIf { !it.isNaN() },
             fitYData = config.raw.optBoolean("fit_y_data", false),
             since202612 = HaRelease.has(HaChange.GRAPH_DOWN_SAMPLING, ctx.haConfig()),
+            period = period as? String,
         )
         preparedWidth = Float.NaN
         prepare()

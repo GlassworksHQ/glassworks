@@ -1,0 +1,49 @@
+{
+ "title": "Bubble Card: a scrolling name that fits its 498 px device card by about 6 px stays whole, with no fade (#2591 guard). It measures about 415 CSS px in GeckoView and Vitro, and the line has about 421; it fits at 672 and fades at 324 and 150",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "light.light_on_dimmed": "on"
+ },
+ "card": {
+  "type": "custom:bubble-card",
+  "card_type": "button",
+  "button_type": "switch",
+  "entity": "light.light_on_dimmed",
+  "name": "Ceiling Light Over The Desk In The Upstairs Guest Bedroom Book Nook",
+  "scrolling_effect": true
+ },
+ "fixture": {
+  "states": {
+   "light.light_on_dimmed": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40,
+     "color_mode": "brightness",
+     "brightness": 166,
+     "friendly_name": "Kitchen Pendant"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.light_on_dimmed",
+    "pl": "demo",
+    "di": "dev-kitchen",
+    "en": "Pendant",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-kitchen",
+    "name": "Kitchen"
+   }
+  ]
+ }
+}

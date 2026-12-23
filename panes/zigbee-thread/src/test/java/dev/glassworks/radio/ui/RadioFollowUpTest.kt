@@ -347,4 +347,99 @@ class RadioFollowUpTest {
             assertFalse(l, Regex("""(^| )(ok|applying|error) """).containsMatchIn(l))
         }
     }
+
+    // ------------------------------------------------------------------ #2821 backup question, #2823 switch progress
+
+    private val backupWait = "applying ${RadioMode.ZIGBEE_ROUTER.label}: confirm ZHA/Z2M backup in Settings"
+
+    @Test
+    fun theBackupIsAskedForOnlyWhileTheAgentWaitsForItForTheModeInEffect() {
+        assertTrue(RadioFollowUp.backupWaiting(facts(RadioMode.ZIGBEE_ROUTER, status = backupWait)))
+        assertTrue(RadioFollowUp.backupWaiting(facts(RadioMode.THREAD, status = "applying ${RadioMode.THREAD.label}: confirm ZHA/Z2M backup in Settings")))
+        // Another mode's wait (the mode changed since), any other step, a running mode, Off: nothing to confirm.
+        assertFalse(RadioFollowUp.backupWaiting(facts(RadioMode.ZIGBEE_TCP, status = backupWait)))
+        assertFalse(RadioFollowUp.backupWaiting(facts(RadioMode.ZIGBEE_ROUTER, status = "applying ${RadioMode.ZIGBEE_ROUTER.label}: checking radio firmware")))
+        assertFalse(RadioFollowUp.backupWaiting(facts(RadioMode.ZIGBEE_ROUTER)))
+        assertFalse(RadioFollowUp.backupWaiting(facts(RadioMode.OFF, status = "applying Off: confirm ZHA/Z2M backup in Settings")))
+    }
+
+    @Test
+    fun cancellingTheBackupGoesBackToTheRoleBeforeTheSwitch() {
+        val f = facts(RadioMode.ZIGBEE_ROUTER, status = backupWait)
+        assertEquals(Request.Backup(RadioMode.ZIGBEE_ROUTER, RadioMode.OFF), RadioFollowUp.backupRequest(f.copy(switchedFrom = RadioMode.OFF)))
+        val a = RadioFollowUp.ask(RadioFollowUp.backupRequest(f.copy(switchedFrom = RadioMode.ZIGBEE_TCP)), f)!!
+        assertEquals("Continue", a.button)
+        assertFalse(a.destructive)
+        assertTrue(a.body, a.body.contains("ZHA or Zigbee2MQTT") && a.body.contains("Cancel goes back to Zigbee coordinator"))
+        assertEquals(RadioMode.ZIGBEE_TCP to RadioMode.ZIGBEE_ROUTER, a.from to a.to)
+    }
+
+    @Test
+    fun cancelDoesNotGuessThePreviousRoleOrRestartTheCurrentOne() {
+        val f = facts(RadioMode.ZIGBEE_ROUTER, status = backupWait)
+        for (from in listOf(null, f.mode)) {
+            val r = RadioFollowUp.backupRequest(f.copy(switchedFrom = from))
+            assertNull(r.back)
+            val a = RadioFollowUp.ask(r, f)!!
+            assertNull(a.from)
+            assertFalse(a.body, a.body.contains("Cancel goes back"))
+        }
+    }
+
+    @Test
+    fun aSwitchEndsOnSuccessForTheNewModeOrAnErrorForAnyMode() {
+        val to = RadioMode.ZIGBEE_ROUTER
+        // The agent still runs the old mode, or works on the new one: not yet.
+        assertFalse(RadioFollowUp.switchSettled(to, "ok ${RadioMode.ZIGBEE_TCP.label}: listening on :6638 (wanted ${to.label})"))
+        assertFalse(RadioFollowUp.switchSettled(to, "helper: ${to.label}"))
+        assertFalse(RadioFollowUp.switchSettled(to, "applying ${to.label}: checking radio firmware"))
+        assertFalse(RadioFollowUp.switchSettled(to, backupWait))
+        // Done either way.
+        assertTrue(RadioFollowUp.switchSettled(to, "error ${RadioMode.ZIGBEE_TCP.label}: UART busy (wanted ${to.label})"))
+        assertTrue(RadioFollowUp.switchSettled(to, "ok ${to.label}: not in a network"))
+        assertTrue(RadioFollowUp.switchSettled(to, "error ${to.label}: switch failed, SONOFF firmware restored"))
+        assertTrue(RadioFollowUp.switchSettled(RadioMode.OFF, "Off: Aqara's radio services stopped, radio idle."))
+        assertTrue(RadioFollowUp.switchSettled(to, "error: z3gateway=running (wanted ${to.label})"))
+    }
+
+    @Test
+    fun aConfirmedSwitchShowsAsStartingUntilTheAgentReportsIt() {
+        var now = 0L
+        val flow = RadioFollowUp.Flow { now }
+        val before = facts(RadioMode.ZIGBEE_TCP)
+        assertNull(flow.press(Request.Mode(RadioMode.ZIGBEE_ROUTER), before))
+        val r = flow.confirm()!!
+        flow.started(r, before.status)
+        flow.finish(null)
+        assertEquals(RadioMode.ZIGBEE_ROUTER, flow.switching)
+        // The radio took it; its agent hasn't answered yet, then works on it, then waits for a backup: still starting.
+        flow.settle(facts(RadioMode.ZIGBEE_ROUTER, status = "ok ${RadioMode.ZIGBEE_TCP.label}: listening (wanted ${RadioMode.ZIGBEE_ROUTER.label})"))
+        flow.settle(facts(RadioMode.ZIGBEE_ROUTER, status = "applying ${RadioMode.ZIGBEE_ROUTER.label}: uploading router, keep power connected"))
+        now += 10 * 60_000 // a firmware switch takes as long as it takes while the agent says it's on it
+        flow.settle(facts(RadioMode.ZIGBEE_ROUTER, status = backupWait))
+        assertEquals(RadioMode.ZIGBEE_ROUTER, flow.switching)
+        flow.settle(facts(RadioMode.ZIGBEE_ROUTER, status = "ok ${RadioMode.ZIGBEE_ROUTER.label}: not in a network"))
+        assertNull(flow.switching)
+    }
+
+    @Test
+    fun aSwitchStopsShowingAsStartingWhenAnotherModeTookOverOrNothingCame() {
+        var now = 0L
+        val flow = RadioFollowUp.Flow { now }
+        fun switchTo(m: RadioMode) { flow.started(Request.Mode(m), ""); flow.finish(null) }
+        switchTo(RadioMode.THREAD)
+        flow.settle(facts(RadioMode.ZIGBEE_TCP)) // Home Assistant's select switched again meanwhile
+        assertNull(flow.switching)
+        switchTo(RadioMode.THREAD)
+        val stale = facts(RadioMode.THREAD, status = "ok ${RadioMode.ZIGBEE_TCP.label}: listening (wanted ${RadioMode.THREAD.label})")
+        now += RadioFollowUp.Flow.SWITCH_LOST_MS
+        flow.settle(stale)
+        assertEquals(RadioMode.THREAD, flow.switching)
+        now += 1
+        flow.settle(stale)
+        assertNull(flow.switching)
+        // A refused switch never shows as starting.
+        flow.started(Request.Mode(RadioMode.THREAD), ""); flow.finish("Thread border router is not offered on this panel.")
+        assertNull(flow.switching)
+    }
 }

@@ -2,8 +2,10 @@
  "case": "s-mushroom-entity-secondary_info-name",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "610565ffad0360bbfc62d779a0a28e03f49a92ca64f4a4277666bb8b47e41dc6",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "4a8a44d55decba87fad0e2b2e15b18887e3737b41a8e609084e319bf5069dabf",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -155,5 +157,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

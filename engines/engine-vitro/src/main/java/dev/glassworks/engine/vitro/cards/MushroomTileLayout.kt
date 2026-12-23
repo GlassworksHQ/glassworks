@@ -17,6 +17,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaWeatherSvg
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
@@ -50,11 +51,10 @@ private fun TileCardView.observe(entityId: String, onState: (EntityState?) -> Un
 /** [TileCardView.renewingSubscription], under the name the bodies here use. */
 private fun TileCardView.renewing(subscribe: () -> (() -> Unit)) = renewingSubscription(subscribe)
 
-/** Mushroom's `weatherSVGs` (`utils/icons/weather-icon.ts`): the conditions an icon `weather-<name>` draws. */
-private val MUSHROOM_WEATHER_SVGS = setOf(
-    "clear-night", "cloudy", "fog", "lightning", "lightning-rainy", "partlycloudy", "pouring", "rainy", "hail",
-    "snowy", "snowy-rainy", "sunny", "windy", "windy-variant",
-)
+/** Mushroom's getWeatherSvgIcon, shared by template cards and template chips. */
+internal fun VitroCardContext.mushroomWeatherIcon(icon: String) =
+    if (icon.startsWith("weather-")) HaWeatherSvg.forCondition(icon.removePrefix("weather-"), night = true, vars = theme.vars, mushroom = true)
+    else null
 
 /**
  * `custom:mushroom-template-card`: a 40 dp shape avatar (icon tinted by `icon_color`, or a round `picture`)
@@ -159,6 +159,8 @@ internal fun TileCardView.buildMushroomTemplate() {
         secondary.gravity = Gravity.CENTER_HORIZONTAL
         primary.textAlignment = TEXT_ALIGNMENT_CENTER
         secondary.textAlignment = TEXT_ALIGNMENT_CENTER
+        (primary as? GeckoCutText)?.centreExactly = true
+        (secondary as? GeckoCutText)?.centreExactly = true
     }
     // A vertical card's height is its content's: GeckoView stacks the 22.4 and 14.4 px lines at their fractional
     // tops (55.2 device px at 1.5x), where each TextView's own box rounds up (56) ([CssLinesColumn]).
@@ -305,9 +307,7 @@ internal fun TileCardView.buildMushroomTemplate() {
         icon.visibility = if (showPicture) GONE else VISIBLE
         // getWeatherSvgIcon: an icon `weather-<condition>` draws Mushroom's weather picture, 36 px, with no shape
         // (`ha-tile-icon.weather`: `--tile-icon-opacity: 0`, square corners).
-        val weather = iconName.trim().takeIf { it.startsWith("weather-") }?.removePrefix("weather-")
-            ?.takeIf { it in MUSHROOM_WEATHER_SVGS }
-            ?.let { HaWeatherSvg.forCondition(it, night = true, vars = ctx.theme.vars, mushroom = true) }
+        val weather = ctx.mushroomWeatherIcon(iconName.trim())
         (icon.layoutParams as? LayoutParams)?.let { lp ->
             val size = ctx.px(if (weather != null) 36f else 24f)
             if (lp.width != size) { lp.width = size; lp.height = size; icon.layoutParams = lp }
@@ -455,11 +455,23 @@ internal fun TileCardView.buildMushroomTemplate() {
 
 /**
  * Mushroom's `computeCssColor` (`ha/common/color/compute-color.ts`), as the template card reads `color` and
- * `badge_color`: a theme color name (`red`, `primary`, `disabled`, ...) is the theme's `--<name>-color`, so a theme
- * that redefines it wins; anything else is a CSS color. Blank or unreadable: null (the card's default).
+ * `badge_color`: a theme color name (`red`, `primary`, `disabled`, `disabled-text`, ...) is the theme's
+ * `--<name>-color`, a bare RGB triplet (`255, 120, 0`) becomes `rgb(255, 120, 0)`, and anything else is a CSS color.
+ * Blank or unreadable: null (the card's default).
  */
-private fun TileCardView.templateCssColor(v: String): Int? =
-    v.trim().takeIf { it.isNotEmpty() && it != "none" }?.let { HaStateColor.cssColor(ctx, it) ?: MushroomColors.parse(it, ctx.theme) }
+private val MUSHROOM_RGB_TRIPLET = Regex("""^[ \t\n\r\f]*(\d{1,3})[ \t\n\r\f]*,[ \t\n\r\f]*(\d{1,3})[ \t\n\r\f]*,[ \t\n\r\f]*(\d{1,3})[ \t\n\r\f]*$""")
+
+private fun TileCardView.templateCssColor(v: String): Int? {
+    val s = v.trim().takeIf { it.isNotEmpty() && it != "none" } ?: return null
+    HaStateColor.cssColor(ctx, s)?.let { return it }
+    MUSHROOM_RGB_TRIPLET.matchEntire(s)?.let { m ->
+        val r = m.groupValues[1].toInt().coerceIn(0, 255)
+        val g = m.groupValues[2].toInt().coerceIn(0, 255)
+        val b = m.groupValues[3].toInt().coerceIn(0, 255)
+        return android.graphics.Color.rgb(r, g, b)
+    }
+    return null
+}
 
 /** The views of a Mushroom template tile, for live updates and tests. */
 internal class MushroomTemplateViews(

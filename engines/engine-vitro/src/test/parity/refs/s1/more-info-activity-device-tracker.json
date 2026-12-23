@@ -2,8 +2,9 @@
  "case": "more-info-activity-device-tracker",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "e5c51ed7780b9d586adc532aa82f9b056464aad4533408d0981904662b299eef",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "80b53b464ee3d1529688c3a23691ba3b2383c2db667711561473d837d5b33e67",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -29,7 +30,8 @@
    "w": 960,
    "h": 432,
    "type": "ha-more-info-dialog",
-   "mode": "bottom-sheet"
+   "mode": "bottom-sheet",
+   "toggleButtons": []
   }
  ],
  "texts": [
@@ -270,6 +272,58 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "device_tracker.robin_phone"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": "dev-phone-robin",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "device_tracker.robin_phone",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-device_tracker-robin_phone",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": null,
+    "platform": "mobile_app",
+    "translation_key": null,
+    "unique_id": "device_tracker.robin_phone",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  },
   {
    "request": {
     "type": "history/stream",

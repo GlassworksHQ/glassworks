@@ -13,7 +13,7 @@
 // 6. Hand over to setup over the LAN (#34): the app's setup channel gives its address, Kiln links its page.
 // 7. Read whether the device has a PIN, pattern or password (#522), for Done's advice. Read-only.
 import type { PanelShell } from '@glassworks/adb';
-import { Steps, apkInfo, apkPermissions, dropAdmin, kioskVersion, startApp, type ApkInfo, type StepFn } from '@glassworks/app-adb';
+import { Steps, apkInfo, apkPermissions, compileInBackground, dropAdmin, kioskVersion, startApp, type ApkInfo, type StepFn } from '@glassworks/app-adb';
 import { parsePreferredHome } from '@glassworks/lululemon-mirror-installer';
 import { SETUP_SOCKET, SetupChannel, type SetupState } from '@glassworks/setup-channel';
 import { APPS, MIN_API, androidName, appFor, type GenericApp } from './app';
@@ -491,6 +491,7 @@ export async function installGeneric(p: PanelShell, o: GenericOptions): Promise<
     r.detail(handoff.setupPage ? `setup page: ${handoff.setupPage}` : handoff.why ?? '');
   }
   const screenLock = await readScreenLock(r);
+  await compileInBackground(r, app);
   return { plan, app: version, updated: !!plan.installed, grants, silentUpdates: silent, home, handoff, ...(screenLock ? { screenLock } : {}) };
 }
 

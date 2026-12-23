@@ -2,8 +2,9 @@
  "case": "more-info-activity-binary-sensor-quiet",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "122a97ca28b909d0e2dd6a0349a42382ec0b51bd1ea9eb33769f62ece23babec",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "628d81298800b6c66943f5c4a675d779152306965d26407e29390b8a052deffa",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -29,7 +30,8 @@
    "w": 580,
    "h": 398.39,
    "type": "ha-more-info-dialog",
-   "mode": "dialog"
+   "mode": "dialog",
+   "toggleButtons": []
   }
  ],
  "texts": [
@@ -221,6 +223,7 @@
    "entity_component": {
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
     "component.binary_sensor.entity_component.door.state.off": "Closed",
     "component.binary_sensor.entity_component.door.state.on": "Open"
    },
@@ -228,6 +231,58 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "binary_sensor.front_door_contact"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": "dev-front-door",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "binary_sensor.front_door_contact",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-binary_sensor-front_door_contact",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": "Contact",
+    "platform": "zha",
+    "translation_key": null,
+    "unique_id": "binary_sensor.front_door_contact",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  },
   {
    "request": {
     "type": "history/stream",

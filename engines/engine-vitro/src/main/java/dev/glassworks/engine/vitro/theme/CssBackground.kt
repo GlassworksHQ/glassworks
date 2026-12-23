@@ -119,7 +119,7 @@ class CssBackground(val layers: List<Layer>, val color: Int?) {
                     // (`linear-gradient(transparent, #fff) #123456`).
                     val toks = splitTopLevel(p, ' ').map { it.trim() }
                     val image = toks.firstOrNull { FN.matches(it) }
-                    toks.filter { it !== image }.firstNotNullOfOrNull { ThemeResolver.parseColor(it) }?.let { color = it }
+                    toks.filter { it !== image }.firstNotNullOfOrNull { CssColors.parse(it) }?.let { color = it }
                     if (image != null) {
                         p = image
                         m = FN.find(p)
@@ -180,7 +180,7 @@ class CssBackground(val layers: List<Layer>, val color: Int?) {
             // The first argument is a color stop when it starts with a color, functional ones (`rgba(0, 0, 0, .5) 10%`)
             // included, so split it outside parentheses.
             val firstToken = splitTopLevel(head, ' ').firstOrNull()?.trim().orEmpty()
-            val isShape = ThemeResolver.parseColor(head) == null && ThemeResolver.parseColor(firstToken) == null
+            val isShape = CssColors.parse(head) == null && CssColors.parse(firstToken) == null
             var circle = false
             var extent = "farthest-corner"
             var sx: Float? = null
@@ -245,7 +245,7 @@ class CssBackground(val layers: List<Layer>, val color: Int?) {
             for (a in args) {
                 val toks = splitTopLevel(a.trim(), ' ').map { it.trim() }.filter { it.isNotEmpty() }
                 if (toks.isEmpty()) continue
-                val color = ThemeResolver.parseColor(toks[0]) ?: run {
+                val color = CssColors.parse(toks[0]) ?: run {
                     // A bare position is a transition hint: it needs a stop on each side and no other token.
                     val m = LEN.matchEntire(toks[0]) ?: return null
                     if (toks.size != 1 || out.isEmpty()) return null

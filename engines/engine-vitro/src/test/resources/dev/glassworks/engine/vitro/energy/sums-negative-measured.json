@@ -228,7 +228,7 @@
    }
   ]
  },
- "frontend": "20261125.1",
+ "frontend": "20261125.5",
  "expected": {
   "referenced": [
    "sensor.grid_in",
@@ -439,6 +439,23 @@
    }
   },
   "compare_consumption": null,
-  "formatted": "6.2 kWh"
+  "formatted": "6.2 kWh",
+  "solar_consumed": 70.45454545454545,
+  "solar_consumed_no_battery": 30.35714285714285,
+  "growth": 13.3,
+  "home_circle": [
+   {
+    "solar": 65.46673677419355,
+    "battery": 69.31772129032258,
+    "grid": 103.97658193548389
+   },
+   {
+    "solar": 65.46673677419355,
+    "battery": 69.31772129032258,
+    "highCarbon": 41.59063277419356,
+    "lowCarbon": 62.38594916129034,
+    "grid": 41.59063277419356
+   }
+  ]
  }
 }

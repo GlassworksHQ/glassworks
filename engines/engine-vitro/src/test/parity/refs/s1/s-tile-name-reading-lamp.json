@@ -2,8 +2,9 @@
  "case": "s-tile-name-reading-lamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "b46c5635dbf58a174cf4755fef2fef52bdc223c82237b87aa8a1392702949f4d",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "8407047fbd0f1e23c283d4b10d31a759dbe4c6cfc67e615801022fa11ec4b761",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -155,5 +156,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

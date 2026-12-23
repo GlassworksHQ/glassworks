@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityCardView
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.HaErrorCardView
+import dev.glassworks.engine.vitro.cards.SmallCardConfigs
 import dev.glassworks.engine.vitro.cards.HaSwitchView
 import dev.glassworks.engine.vitro.cards.TodoItem
 import dev.glassworks.engine.vitro.cards.TodoListCardView
@@ -112,6 +113,15 @@ class CoreCardParityTest {
         // Disarmed has no color of its own: the card's `--state-inactive-color`.
         assertEquals(0xFF9E9E9E.toInt(), chip("disarmed"))
         assertEquals(0xFFBDBDBD.toInt(), AlarmPanelCardView.chipColor(ctx(dark = false), EntityState("alarm_control_panel.house", "unavailable", emptyMap())))
+    }
+
+    @Test
+    fun alarmChipHonorsEntityIconAttribute() {
+        // hui-alarm-panel-card renders <ha-state-icon .stateObj=${stateObj}>, which honors the entity's own icon first.
+        put("alarm_control_panel.house", "arming", "friendly_name" to "Alarm", "icon" to "mdi:home-alert")
+        val card = show(AlarmPanelCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "alarm-panel", "entity": "alarm_control_panel.house"}"""))))
+        val chip = all(card).filterIsInstance<LinearLayout>().single { it.isClickable && it.childCount == 2 && it.getChildAt(0) is MdiIconView }
+        assertEquals("mdi:home-alert", (chip.getChildAt(0) as MdiIconView).icon)
     }
 
     @Test
@@ -556,6 +566,38 @@ class CoreCardParityTest {
     }
 
     @Test
+    fun aBlankDateTitleKeepsTheSameGapAsAnEmptyString() {
+        // hui-date-card.ts renders the title whenever it is not undefined. Lit leaves a null title empty.
+        val (_, empty) = date("""{"type":"date","title":""}""", 56)
+        val (_, blank) = date("""{"type":"date","title":null}""", 56)
+        assertEquals(empty.top, blank.top)
+    }
+
+    @Test
+    fun aBlankDateZonePassesValidationButTheWordNullDoesNot() {
+        fun error(zone: Any) = SmallCardConfigs.dateError(
+            LovelaceParser.parseCard(JSONObject().put("type", "date").put("time_zone", zone)),
+        )
+        assertEquals(null, error(JSONObject.NULL))
+        assertEquals("Invalid time zone: null", error("null"))
+    }
+
+    @Test
+    fun aBlankDateZoneUsesTheProfileZoneAcrossMidnight() {
+        val locale = dev.glassworks.engine.vitro.data.HaLocale
+        try {
+            locale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "en", timeZone = "server"), notify = false)
+            locale.applyConfig(JSONObject().put("time_zone", "America/Chicago"))
+            val (blank, _) = date("""{"type":"date","time_zone":null}""", 56)
+            assertEquals("America/Chicago", blank.zone().id)
+            val instant = java.util.Date.from(java.time.Instant.parse("2026-11-13T02:00:00Z"))
+            assertEquals("Thursday, November 12", blank.textAt(instant))
+        } finally {
+            locale.reset()
+        }
+    }
+
+    @Test
     fun aDateTooTallForItsCardStartsAtTheTopAndClips() {
         val (_, text) = date("""{"type": "date", "date_size": "large"}""", 96)
         val column = text.parent as ViewGroup
@@ -955,6 +997,23 @@ d", "card_size": null}"""))), 0.0)
         val title = all(card).filterIsInstance<dev.glassworks.engine.vitro.ui.GeckoCutText>().first { it.text.toString().endsWith("Lamps") }
         val shown = (title.transformationMethod?.getTransformation(title.text, title) ?: title.text).toString()
         assertTrue("'$shown'", shown.endsWith("…") && shown.none { it.isLetter() })
+    }
+
+    @Test
+    fun entityHeaderAlignsTheInlineIconToTheFortyPixelLine() {
+        // GeckoView at 1.5x: the Back Door ink starts at y=30, four pixels inside the icon box.
+        put("binary_sensor.door", "on", "friendly_name" to "Back Door", "device_class" to "door")
+        for (width in listOf(150, 324, 498, 672)) {
+            val config = LovelaceParser.parseCard(JSONObject("""{"type":"entity","entity":"binary_sensor.door"}"""))
+            val card = show(EntityCardView(ctx(), config), width, 120)
+            val icon = all(card).filterIsInstance<MdiIconView>().single()
+            val bounds = android.graphics.Rect()
+            icon.getDrawingRect(bounds)
+            card.offsetDescendantRectToMyCoords(icon, bounds)
+            assertEquals("w$width", 26, bounds.top)
+            assertEquals("w$width", 36, bounds.height())
+            assertEquals("w$width", card.width - 25, bounds.right)
+        }
     }
 
     @Test

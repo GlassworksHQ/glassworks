@@ -2,8 +2,9 @@
  "case": "s-media-control-name-empty-list",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "006165268c41ff34bf1d0fb4e33287364e50bc715829d2ff50218efb2b9660e5",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "83149c09358b65c967ccb2725e80d8f1a4469d66663a9e4466393d62f7ab6a4d",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Evening Tide",
    "x": 17,
    "y": 56.94,
-   "w": 94.56,
+   "w": 94.52,
    "h": 20,
    "size": 16.8,
    "weight": 400,
@@ -187,9 +188,29 @@
     "component.media_player.entity_component._.state_attributes.sound_mode_list.name": "Available sound modes",
     "component.media_player.entity_component._.state_attributes.source.name": "Source",
     "component.media_player.entity_component._.state_attributes.source_list.name": "Available sources",
-    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume"
+    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume",
+    "component.media_player.entity_component.speaker.name": "Speaker"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

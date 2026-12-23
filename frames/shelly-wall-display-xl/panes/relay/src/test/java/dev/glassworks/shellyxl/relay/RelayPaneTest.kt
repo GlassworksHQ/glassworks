@@ -9,6 +9,7 @@ import dev.glassworks.esphome.EventEntity
 import dev.glassworks.esphome.SelectEntity
 import dev.glassworks.esphome.SwitchEntity
 import dev.glassworks.pane.PaneContext
+import dev.glassworks.pane.PanelSignals
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.platform.AppBuild
 import dev.glassworks.shellyxl.relay.InputEvent.Companion.DOWN
@@ -250,6 +251,13 @@ class RelayPaneTest {
         assertTrue("no page while the pane doesn't run", d.settings(null).isEmpty())
     }
 
+    /** The settings page's toggle switches on a thread of its own. */
+    private fun SettingsItem.Switch.switchTo(on: Boolean) {
+        val done = CountDownLatch(1)
+        save(on) { why -> assertNull(why); done.countDown() }
+        assertTrue(done.await(5, TimeUnit.SECONDS))
+    }
+
     @Test fun thePageShowsStatusWallSwitchLinkAndFourButtonModes() {
         val file = RuntimeEnvironment.getApplication().getSharedPreferences("relay-page-test", Context.MODE_PRIVATE)
         file.edit().clear().commit()
@@ -260,10 +268,17 @@ class RelayPaneTest {
         val items = d.settings(p).single().items
         val infos = items.filterIsInstance<SettingsItem.Info>()
         assertEquals(
-            listOf("Relay" to "On", "Wall switch" to "Not changed since the pane started", "Buttons" to "Home Assistant gets each press as an event"),
+            listOf("Wall switch" to "Not changed since the pane started", "Buttons" to "Home Assistant gets each press as an event"),
             infos.map { it.title() to it.detail() },
         )
-        val sw = items.filterIsInstance<SettingsItem.Switch>().single()
+        val (relay, sw) = items.filterIsInstance<SettingsItem.Switch>()
+        assertTrue(relay.value())
+        assertTrue("copying another panel's settings never switches this one's relay", relay.perPanel)
+        relay.switchTo(false)
+        assertEquals("the page's toggle switches the relay", false, p.relayOn)
+        p.localRelays.single().set(true)
+        assertEquals("and so does the on-screen one (#3524)", true, p.relayOn)
+        assertTrue(relay.value())
         assertTrue(sw.value())
         sw.save(false) {}
         assertFalse(d.prefs.switchLinked)
@@ -355,5 +370,243 @@ class RelayPaneTest {
         writeThread.join(5_000)
         assertEquals("write must win over concurrent refresh", true, p.relayOn)
         assertEquals(true, hwState)
+    }
+
+    @Test fun dualRelayBaseReadsAndWritesBothRelaysIndependently() {
+        val dir = Files.createTempDirectory("strelay-dual").toFile()
+        val f1 = File(dir, "relay1").apply { writeText("0\n") }
+        val f2 = File(dir, "relay2").apply { writeText("1\n") }
+        var writes1 = 0
+        var writes2 = 0
+        val d1 = object : RelayDriver {
+            private val real = SysfsRelayDriver(f1, SysfsRelayDriver.ACTIVE_HIGH_ON, SysfsRelayDriver.ACTIVE_HIGH_OFF)
+            override fun read() = real.read()
+            override fun write(on: Boolean): Boolean { writes1++; return real.write(on) }
+        }
+        val d2 = object : RelayDriver {
+            private val real = SysfsRelayDriver(f2, SysfsRelayDriver.ACTIVE_HIGH_ON, SysfsRelayDriver.ACTIVE_HIGH_OFF)
+            override fun read() = real.read()
+            override fun write(on: Boolean): Boolean { writes2++; return real.write(on) }
+        }
+        val file = RuntimeEnvironment.getApplication().getSharedPreferences("relay-dual-test", Context.MODE_PRIVATE)
+        file.edit().clear().commit()
+        val def = RelayDefinition(file, relay = d1, hasButtons = false, relay2 = d2)
+        val p = RelayPane(ctx, d1, FakeInput(), null, poll = null, leds = emptyList(), config = def.prefs, buttonCount = 0, relay2 = d2)
+
+        assertEquals(
+            listOf(RelayPane.RELAY_1, RelayPane.RELAY_2, RelayPane.SWITCH_INPUT_1, RelayPane.WALL_SWITCH_LINK),
+            p.entities().map { it.objectId },
+        )
+        assertEquals("Relay 1", p.relayEntity.name)
+        assertEquals("Relay 2", p.relay2Entity!!.name)
+
+        // Start/stop/refresh are strictly read-only on both relays.
+        p.start(); p.refresh(); p.stop()
+        assertEquals(0, writes1)
+        assertEquals(0, writes2)
+        assertEquals(false, p.relayOn)
+        assertEquals(true, p.relay2On)
+
+        // Settings page has a toggle for Relay 1 and Relay 2 and covers relay_2.
+        val section = def.settings(p).single()
+        val infos = section.items.filterIsInstance<SettingsItem.Info>()
+        assertEquals(
+            listOf("Wall switch" to "Not changed since the pane started"),
+            infos.map { it.title() to it.detail() },
+        )
+        val rows = section.items.filterIsInstance<SettingsItem.Switch>().take(2)
+        assertEquals(listOf("Relay 1" to false, "Relay 2" to true), rows.map { it.title to it.value() })
+        assertEquals("the on-screen toggles too (#3524)", listOf(1 to false, 2 to true), p.localRelays.map { it.number to it.on() })
+        assertEquals(
+            setOf(RelayPane.RELAY_1, RelayPane.RELAY_2, RelayPane.SWITCH_INPUT_1, RelayPane.WALL_SWITCH_LINK),
+            section.covers,
+        )
+
+        // Writing relay 2 changes only relay 2; writing relay 1 changes only relay 1.
+        p.localRelays[1].set(false)
+        assertEquals("0", f2.readText())
+        assertEquals(false, p.relay2On)
+        assertEquals(false, p.relayOn)
+        assertEquals(0, writes1)
+        assertEquals(1, writes2)
+
+        assertTrue(rows.all { it.perPanel })
+        rows[0].switchTo(true)
+        assertEquals("1", f1.readText())
+        assertEquals(true, p.relayOn)
+        assertEquals(false, p.relay2On)
+        assertEquals(1, writes1)
+        assertEquals(1, writes2)
+
+        // External change on relay 2 is picked up by refresh without writing.
+        val before = published
+        f2.writeText("1\n")
+        p.refresh()
+        assertEquals(true, p.relay2On)
+        assertEquals(before + 1, published)
+        assertEquals(1, writes2)
+    }
+
+    /** A pane with its nodes, for the outage tests (#3524). */
+    private inner class Bench(link: Boolean = true, vararg modes: ButtonMode, led1: String = "0\n") {
+        val relay = CountingRelay(node("1\n"))
+        val led = leds(led1, "0\n", "0\n", "0\n")
+        val buttons = FakeInput()
+        val cfg = MemoryRelayConfig(link, List(4) { modes.getOrElse(it) { ButtonMode.BUTTON } })
+        val p = RelayPane(ctx, relay, FakeInput(), buttons, poll = null, leds = led, config = cfg).apply { start() }
+        private var ms = 0L
+        fun press(code: Int = KEY_F1, holdMs: Long = 100) { buttons.push(key(ms, code, DOWN)); buttons.push(key(ms + holdMs, code, UP)); ms += 5_000 }
+        fun lit(n: Int) = led[n - 1].read()
+    }
+
+    @Test fun theTopButtonSwitchesTheRelayWhileHomeAssistantIsAway() {
+        for (mode in listOf(ButtonMode.BUTTON, ButtonMode.SWITCH)) {
+            sent.clear()
+            val b = Bench(true, mode, led1 = "1\n")
+            b.p.homeAssistantAway(false)
+            assertEquals("nothing is written while it is there", 0, b.led[0].writes)
+            b.p.homeAssistantAway(true)
+            assertEquals("$mode: the LED shows the relay, off", false, b.lit(1))
+            assertEquals("the relay isn't touched", 0, b.relay.writes)
+            b.press()
+            assertEquals(true, b.p.relayOn)
+            assertEquals(true, b.lit(1))
+            b.press()
+            assertEquals(false, b.p.relayOn)
+            assertEquals(false, b.lit(1))
+            assertTrue("no press is left to arrive late", sent.isEmpty())
+            b.p.refresh(syncRelayLeds = true)
+            assertEquals("Home Assistant sees the LED's own state throughout", true, b.p.ledOn(1))
+            assertEquals("the saved mode stays", mode, b.cfg.buttonMode(1))
+            b.p.homeAssistantAway(false)
+            assertEquals("the LED goes back", true, b.lit(1))
+            b.press()
+            assertEquals("and so does the button", false, b.p.relayOn)
+            assertEquals(listOf("button_1" to "press"), sent.toList())
+        }
+    }
+
+    @Test fun onlyTheTopButtonsShortPressStandsIn() {
+        val b = Bench()
+        b.p.homeAssistantAway(true)
+        b.press(KEY_F2)
+        b.press(KEY_F1, holdMs = 1_000)
+        assertEquals(0, b.relay.writes)
+        assertEquals(listOf("button_2" to "press", "button_1" to "long_press"), sent.toList())
+    }
+
+    @Test fun theTopButtonKeepsItsModeWithAnotherRelayButtonOrAnUnlinkedWallSwitch() {
+        for (b in listOf(Bench(true, ButtonMode.SWITCH, ButtonMode.RELAY), Bench(false, ButtonMode.SWITCH))) {
+            b.p.homeAssistantAway(true)
+            assertEquals(0, b.led[0].writes)
+            b.press()
+            assertEquals(0, b.relay.writes)
+            assertEquals("Switch mode as ever", true, b.lit(1))
+        }
+    }
+
+    @Test fun aSettingChangedDuringTheOutageCounts() {
+        val b = Bench(true, ButtonMode.SWITCH, led1 = "1\n")
+        b.p.homeAssistantAway(true)
+        b.cfg.switchLinked = false; b.p.onConfigChanged()
+        assertEquals("given back", true, b.lit(1))
+        b.cfg.switchLinked = true; b.p.onConfigChanged()
+        assertEquals(false, b.lit(1))
+        b.p.setButtonMode(1, ButtonMode.RELAY)
+        b.press()
+        assertEquals("its own mode now", true, b.p.relayOn)
+        assertEquals(listOf("button_1" to "press"), sent.toList())
+        assertEquals(true, b.p.ledOn(1))
+    }
+
+    @Test fun theLedFollowsARelaySwitchedElsewhereAndAnLedCommandWaits() {
+        val b = Bench()
+        b.p.homeAssistantAway(true)
+        b.p.localRelays.single().set(true) // the on-screen toggle
+        assertEquals(true, b.lit(1))
+        b.relay.file.writeText("1\n")
+        b.p.refresh(syncRelayLeds = true)
+        assertEquals(false, b.lit(1))
+        b.p.setLed(1, true) // Home Assistant's connection is back before the panel noticed
+        assertEquals(false, b.lit(1))
+        assertEquals(true, b.p.ledOn(1))
+        b.p.homeAssistantAway(false)
+        assertEquals(true, b.lit(1))
+    }
+
+    @Test fun stoppingDuringTheOutageGivesTheLedBack() {
+        val b = Bench(true, ButtonMode.SWITCH, led1 = "1\n")
+        b.p.homeAssistantAway(true)
+        assertEquals(false, b.lit(1))
+        b.p.stop()
+        assertEquals(true, b.lit(1))
+        b.p.homeAssistantAway(true) // on its way while the pane stopped
+        b.p.start()
+        assertEquals("an old outage doesn't count", true, b.lit(1))
+        b.press()
+        assertEquals(0, b.relay.writes)
+        b.p.toggleLed(1) // as it was: Switch mode turned it off
+        b.p.homeAssistantAway(true) // still away, says the next tick
+        assertEquals(false, b.lit(1))
+        b.p.homeAssistantAway(false)
+        assertEquals(true, b.lit(1))
+        assertEquals(0, b.relay.writes)
+    }
+
+    /** An LED whose reads and writes can fail. */
+    private class FlakyLed(var lit: Boolean) : LedDriver {
+        var readable = true
+        var writable = true
+        override fun read() = lit.takeIf { readable }
+        override fun write(on: Boolean): Boolean { if (writable) lit = on; return writable }
+    }
+
+    @Test fun theLedIsLeftAloneUntilItsOwnStateIsKnown() {
+        val led = FlakyLed(lit = true).apply { readable = false }
+        val p = RelayPane(ctx, CountingRelay(node("1\n")), null, null, poll = null, leds = listOf(led)).apply { start() }
+        p.homeAssistantAway(true)
+        assertEquals("nothing to go back to yet", true, led.lit)
+        led.readable = true
+        p.refresh(syncRelayLeds = true)
+        assertEquals("now it shows the relay, off", false, led.lit)
+        assertEquals(true, p.ledOn(1))
+        p.homeAssistantAway(false)
+        assertEquals(true, led.lit)
+    }
+
+    @Test fun theBorrowedLedCatchesUpAfterAFailedReadOrWrite() {
+        var state: Boolean? = null
+        val relay = object : RelayDriver {
+            override fun read() = state
+            override fun write(on: Boolean): Boolean { state = on; return true }
+        }
+        val led = FlakyLed(lit = false)
+        val p = RelayPane(ctx, relay, null, null, poll = null, leds = listOf(led)).apply { start() }
+        p.homeAssistantAway(true)
+        state = true
+        p.refresh(syncRelayLeds = true)
+        assertEquals("the relay's first reading", true, led.lit)
+        led.writable = false
+        p.setRelay(false)
+        assertEquals(true, led.lit)
+        led.writable = true
+        p.refresh(syncRelayLeds = true)
+        assertEquals("the relay didn't change since, the LED did", false, led.lit)
+    }
+
+    @Test fun aPressNeverSwitchesTheRelayAfterTheButtonIsGivenBack() {
+        val b = Bench()
+        b.p.homeAssistantAway(true)
+        var writes = -1
+        // The wall switch is unlinked while the press is being handled.
+        PanelSignals.listen(object : PanelSignals.Listener {
+            override fun key(key: String, type: String) { b.cfg.switchLinked = false; b.p.onConfigChanged(); writes = b.relay.writes }
+            override fun playersChanged() {}
+        }, setOf(PanelSignals.Kind.KEYS))
+        try { b.press() } finally { PanelSignals.listen(null, emptySet()) }
+        assertEquals("nothing is switched from then on", writes, b.relay.writes)
+        b.press()
+        assertEquals(writes, b.relay.writes)
+        assertEquals("the next press is Home Assistant's again", listOf("button_1" to "press"), sent.toList())
     }
 }

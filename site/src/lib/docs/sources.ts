@@ -101,6 +101,10 @@ function load(): Source[] {
     add({ file: `docs/${slug}.md`, url: `/docs/${slug}`, section: "user", label });
   }
 
+  for (const id of dirs("shards")) {
+    add({ file: `shards/${id}/README.md`, url: `/docs/shards/${id}`, section: "user" });
+  }
+
   /* 2. Developers & Hardware Makers: Principles, Frames, Panes, Libraries, Kiln, Security, Ops */
   add({ file: "docs/why-glassworks.md", url: "/docs/why-glassworks", section: "developers", label: "Why Glassworks" });
   add({ file: "docs/principles.md", url: "/docs/principles", section: "developers", label: "Principles" });
@@ -115,6 +119,7 @@ function load(): Source[] {
     const readme = findReadme(`panes/${id}`);
     if (readme) add({ file: readme, url: `/docs/panes/${id}`, section: "developers" });
   }
+  add({ file: "docs/shards-authoring.md", url: "/docs/shards", section: "developers", label: "Writing a shard" });
   for (const [dir, list] of [["libs", dirs("libs")], ["kiln/packages", dirs("kiln/packages")], ["packages", dirs("packages")]] as const) {
     for (const name of list) add({ file: `${dir}/${name}/README.md`, url: `/docs/libraries/${name}`, section: "developers" });
   }

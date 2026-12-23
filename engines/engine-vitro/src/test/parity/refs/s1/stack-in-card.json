@@ -2,8 +2,9 @@
  "case": "stack-in-card",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "9b3c208a78f86b082a04151f93d329e5aa46fbda984ad7bdcabd23678054eb81",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "4202737e49ab223b2d0951b71f1817c70f36c577b264bae11bf730d73c6954f3",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Climate",
    "x": 5,
    "y": 3,
-   "w": 34.97,
+   "w": 34.95,
    "h": 11,
    "size": 9.38,
    "weight": 700,
@@ -51,7 +52,7 @@
    "text": "Heat pump",
    "x": 57,
    "y": 35.61,
-   "w": 74.3,
+   "w": 74.31,
    "h": 17,
    "size": 14,
    "weight": 500,
@@ -77,7 +78,7 @@
    "text": "Ceiling fan",
    "x": 57,
    "y": 99.61,
-   "w": 72.44,
+   "w": 72.45,
    "h": 17,
    "size": 14,
    "weight": 500,
@@ -374,5 +375,24 @@
     "component.zha.entity.fan.fan.state_attributes.preset_mode.state.smart": "Smart"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

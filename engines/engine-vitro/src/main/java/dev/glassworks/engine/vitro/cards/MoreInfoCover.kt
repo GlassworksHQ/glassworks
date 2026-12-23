@@ -21,7 +21,6 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.accessibility.AccessibilityNodeInfo
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -32,8 +31,8 @@ import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
-import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -44,8 +43,8 @@ import dev.glassworks.engine.vitro.ui.guardedRunnable
 
 /**
  * A cover's More Info: HA 2026.12's dialog ([MoreInfoCoverView]) on that release and later, in HA's `.content`, and
- * the older one before it, the sheet's own ([MoreInfoSheet.Presenters.COVER], in its control padding). Neither goes
- * to HA's frontend, but for what every dialog leaves there (a custom more-info element).
+ * the older lift controls before it ([MoreInfoSheet.Presenters.COVER]). On older versions [MoreInfoRoute] leaves
+ * covers with tilt to HA so both sets of controls and favorites are available.
  */
 internal object MoreInfoCoverPresenter : MoreInfoPresenter {
     override val domains = setOf("cover")
@@ -63,6 +62,7 @@ internal object MoreInfoCoverPresenter : MoreInfoPresenter {
         }
         val view = MoreInfoCoverView(ctx, entityId) { host.inFrontend(entityId, "info", "a cover's favorite positions (edit mode)") }
         MoreInfoFlex.mount(host, view)
+        host.onResize { view.resize(host.contentWidthPx, host.controlHeightPx) }
         return MoreInfoBinding(view::update)
     }
 }
@@ -116,12 +116,16 @@ internal class MoreInfoCoverView(
         val controls = LinearLayout(ctx.context).apply {
             orientation = VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
+            // HA's drawing is `svg { overflow: visible }`: a closed curtain's or gate's knob reaches past the control's
+            // edge (its centre on the frame's, 190 of 200), and nothing clips it there.
+            clipChildren = false
         }
         MoreInfoFlex.addGap(this)
         addView(controls, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         MoreInfoFlex.addGap(this)
         val size = controlSizePx()
-        mainControl.addView(control, LayoutParams(size, size))
+        mainControl.clipChildren = false
+        mainControl.addView(control, controlParams(size))
         // .main-control's 16 px gap.
         mainControl.addView(modes, LayoutParams(WRAP_CONTENT, ctx.px(48f)).apply { topMargin = ctx.px(16f) })
         controls.addView(mainControl, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(24f) })
@@ -168,11 +172,26 @@ internal class MoreInfoCoverView(
         return (sheet - ctx.px(48f)).coerceAtLeast(0)
     }
 
+    /** [size] for the drawing, with the room [CoverControlView.inset] keeps around it taken back by negative margins. */
+    private fun controlParams(size: Int): LayoutParams {
+        val inset = kotlin.math.ceil(size * COVER_OVERFLOW / CoverShapes.VIEWBOX).toInt()
+        control.inset = inset
+        return LayoutParams(size + 2 * inset, size + 2 * inset).apply { setMargins(-inset, -inset, -inset, -inset) }
+    }
+
     /** `.control`'s `width: clamp(200px, 45vh, 300px)`, at most the content's width. */
     private fun controlSizePx(): Int {
         val vh = ctx.context.resources.displayMetrics.heightPixels / ctx.dp
         val css = (vh * 0.45f).coerceIn(200f, 300f)
         return min(ctx.px(css), maxWidth())
+    }
+
+    /** Resize in place so the selected mode, favorites and pending commands survive a rotation. */
+    fun resize(available: Int, height: Int) {
+        val size = minOf(height, ctx.px(300f), available)
+        control.layoutParams = controlParams(size)
+        buttonRow.layoutParams = buttonRow.layoutParams.apply { width = min(ctx.px(360f), available) }
+        favorites.layoutParams = favorites.layoutParams.apply { width = min(ctx.px(384f), available) }
     }
 
     private fun send(command: CoverCommand) {
@@ -284,9 +303,11 @@ internal class MoreInfoCoverView(
         if (shown != buttonsShown) {
             buttonsShown = shown
             buttonRow.removeAllViews()
-            shown.forEachIndexed { i, action ->
+            buttonRow.layoutDirection = LAYOUT_DIRECTION_LTR
+            val order = if (pageRtl(buttonRow)) shown.asReversed() else shown
+            order.forEachIndexed { i, action ->
                 val b = when (action) { "open" -> openButton; "stop" -> stopButton; else -> closeButton }
-                buttonRow.addView(b, LayoutParams(0, ctx.px(64f), 1f).apply { if (i > 0) marginStart = ctx.px(12f) })
+                buttonRow.addView(b, LayoutParams(0, ctx.px(64f), 1f).apply { if (i > 0) leftMargin = ctx.px(12f) })
             }
         }
         openButton.bind(
@@ -355,11 +376,17 @@ internal class MoreInfoCoverView(
 
 /**
  * `ha-state-control-cover`: the cover drawn as its device class looks ([CoverShapes]), at its position (and its
- * slats' tilt), with the handle the user drags, a ghost of a value asked for, and chevrons while it moves. A drag or
+ * slats' tilt), with the knob the user drags, a line at a value asked for, and chevrons while it moves. A drag or
  * tap sets the value; a cover that can only open and close is swiped instead (it acts past halfway). Keys move the
  * value as HA's do and send it after half a second; TalkBack reads it as a slider. With animations off (HA's reduced
  * motion), the drawing jumps where HA's springs would ease.
  */
+/**
+ * [CoverControlView.inset] in drawing units: the knob's 12 past its centre on the frame's edge (190 of 200), less the 10
+ * to the drawing's edge, and its shadow.
+ */
+private const val COVER_OVERFLOW = 8.0
+
 internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.context) {
     var onCommand: ((CoverCommand) -> Unit)? = null
     var onDragChanged: ((CoverDrag?) -> Unit)? = null
@@ -372,6 +399,9 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
     private val coverSprings = arrayOf(PercentSpring(), PercentSpring())
     private val handleSprings = arrayOf(PercentSpring(), PercentSpring())
     private val handleMotions = arrayOf("follow", "follow")
+    /** `_drawnPosition`: where the cover is drawn, the drag's value while one moves it (HA #56433). */
+    private val drawnPosition = PercentSpring()
+    private var drawnMotion = "follow"
     private val wave = CoverWave()
     var drag: CoverDrag? = null
         private set
@@ -407,6 +437,22 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
         setLayerType(LAYER_TYPE_SOFTWARE, null)
     }
 
+    /**
+     * Room kept on every side of the drawing, px. HA's drawing is `svg { overflow: visible }`: a closed curtain's or
+     * gate's knob (its centre on the frame's edge, 190 of 200, radius 12) and its shadow reach past the 200 units. The
+     * software layer holds only the view's own bounds, so the view is this much larger than the drawing on each side
+     * and its layout margins take it back ([MoreInfoCoverView]).
+     */
+    internal var inset = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
+    /** The drawing's side, px: the view less [inset] on both sides. */
+    internal val drawingSize: Int get() = width - 2 * inset
+
     /** `--cover-drawing-frame`: the disabled color mixed 20 % into the dialog's surface. */
     private fun frameColor(): Int {
         val a = disabledColor(ctx)
@@ -436,7 +482,7 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
     }
 
     private val shape: CoverShape get() = CoverShapes.of(s?.deviceClass, mode)
-    private val rtl: Boolean get() = layoutDirection == LAYOUT_DIRECTION_RTL
+    private val rtl: Boolean get() = pageRtl(this)
     private fun canSetValue() = CoverLogic.supportsSetValue(s, mode)
 
     private fun openCloseOnly(): Boolean {
@@ -474,6 +520,8 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
             handleSprings[m.ordinal].jumpTo(v)
             handleMotions[m.ordinal] = "follow"
         }
+        drawnPosition.jumpTo(coverSprings[CoverMode.POSITION.ordinal].value)
+        drawnMotion = "follow"
         wave.reset(coverSprings[CoverMode.POSITION.ordinal].value)
     }
 
@@ -510,8 +558,9 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
         for (m in CoverMode.values()) {
             val goal = drawingGoal(m)
             changed = moveSpring(coverSprings[m.ordinal], goal, dt, reduced) || changed
-            changed = moveHandle(m, goal, dt, reduced) || changed
+            changed = moveHandle(m, dt, reduced) || changed
         }
+        changed = moveDrawnPosition(dt, reduced) || changed
         if (shape.usesWave) {
             val position = coverSprings[CoverMode.POSITION.ordinal].value
             if (reduced) wave.jumpTo(position) else changed = wave.moveTo(position, dt) || changed
@@ -537,7 +586,25 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
         return if (afterRequest && distance > 0.5) "return" else "follow"
     }
 
-    private fun moveHandle(m: CoverMode, goal: Double, dt: Double, reduced: Boolean): Boolean {
+    /** `_nextDrawnMotion`: a position drag holds the drawing; after one, it springs back to the cover. */
+    private fun nextDrawnMotion(): String {
+        if (drag != null && mode == CoverMode.POSITION) return "drag"
+        val afterDrag = drawnMotion != "follow"
+        val distance = abs(drawnPosition.value - coverSprings[CoverMode.POSITION.ordinal].value)
+        return if (afterDrag && distance > 0.5) "return" else "follow"
+    }
+
+    private fun moveDrawnPosition(dt: Double, reduced: Boolean): Boolean {
+        val cover = coverSprings[CoverMode.POSITION.ordinal].value
+        drawnMotion = nextDrawnMotion()
+        return when (drawnMotion) {
+            "drag" -> drawnPosition.jumpTo(handleSprings[CoverMode.POSITION.ordinal].value)
+            "return" -> moveSpring(drawnPosition, cover, dt, reduced, RETURN_STIFFNESS)
+            else -> drawnPosition.jumpTo(cover)
+        }
+    }
+
+    private fun moveHandle(m: CoverMode, dt: Double, reduced: Boolean): Boolean {
         val handle = handleSprings[m.ordinal]
         val motion = handleMotion(m)
         handleMotions[m.ordinal] = motion
@@ -546,7 +613,7 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
             // SWIPE_SPRING.
             "swipe" -> moveSpring(handle, drag!!.value, dt, reduced, 22.0, 0.8)
             "request" -> moveSpring(handle, request!!.value, dt, reduced)
-            "return" -> moveSpring(handle, goal, dt, reduced)
+            "return" -> moveSpring(handle, coverSprings[m.ordinal].value, dt, reduced, RETURN_STIFFNESS)
             else -> handle.jumpTo(coverSprings[m.ordinal].value)
         }
     }
@@ -573,9 +640,10 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
     private var gesture: Gesture? = null
 
     private fun pointerValue(ev: MotionEvent, shape: CoverShape): Double? {
-        if (width <= 0 || height <= 0) return null
-        var x = ev.x / width * CoverShapes.VIEWBOX
-        val y = ev.y / height * CoverShapes.VIEWBOX
+        val box = drawingSize
+        if (box <= 0 || height - 2 * inset <= 0) return null
+        var x = (ev.x - inset) / box * CoverShapes.VIEWBOX
+        val y = (ev.y - inset) / (height - 2 * inset) * CoverShapes.VIEWBOX
         if (shape.horizontal && rtl) x = CoverShapes.VIEWBOX - x
         return shape.valueAt(x, y)
     }
@@ -764,11 +832,16 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
         addRoundRect(RectF(frameRect.left - 0.5f, frameRect.top - 0.5f, frameRect.right + 0.5f, frameRect.bottom + 0.5f), 12.5f, 12.5f, Path.Direction.CW)
     }
     private var painter: CoverPainter? = null
-    private val handleRect = RectF()
+    private val knobPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2f
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
 
     override fun onDraw(canvas: Canvas) {
         val st = s ?: return
-        val k = width / CoverShapes.VIEWBOX.toFloat()
+        val k = drawingSize / CoverShapes.VIEWBOX.toFloat()
         val shape = shape
         val unknown = valueUnknown()
         val changing = valueChanging()
@@ -776,10 +849,11 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
         val handle = handleSprings[mode.ordinal].value
         val withHandle = interactive() && (!unknown || changing)
         val withTarget = changing && (unknown || abs(handle - cover) > 1)
-        val input = CoverShapeInput(coverSprings[CoverMode.POSITION.ordinal].value, drawnTiltOpenness(st), wave)
+        val input = CoverShapeInput(drawnPosition.value, drawnTiltOpenness(st), wave)
         val p = painter?.also { it.canvas = canvas } ?: CoverPainter(canvas, palette).also { painter = it }
 
         canvas.save()
+        canvas.translate(inset.toFloat(), inset.toFloat())
         canvas.scale(k, k)
         p.rect(0.0, 0.0, CoverShapes.VIEWBOX, CoverShapes.VIEWBOX, palette.frame, rx = 22.0)
         val flip = shape.horizontal && rtl
@@ -791,10 +865,10 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
         canvas.save()
         canvas.clipPath(openingClip)
         CoverShapes.sky(p)
-        if (!unknown) shape.drawCover(p, input)
+        // An unknown position is drawn only while a drag previews one, or springs back from it.
+        if (!unknown || drawnMotion != "follow") shape.drawCover(p, input)
         shape.drawFront(p, input)
         if (withTarget) {
-            shape.targetShape(handle)?.let { p.path(it, palette.ghost, 0.22) }
             shape.targetLine(handle)?.let { line ->
                 p.withShadow(1.0, 1.5, palette.handleShadow, { paint -> canvas.drawPath(line, paint) }) {
                     style = Paint.Style.STROKE
@@ -808,7 +882,7 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
         // .opening-edge: the frame's color over the opening's edge.
         p.stroke(edgePath, palette.frame, 3.0)
         val hint = movingHintAngle(shape, unknown)
-        if (hint != null) drawMovingHint(canvas, p, hint) else hintLooping = false
+        if (hint != null) drawMovingHint(canvas, p, shape, hint) else hintLooping = false
         if (withHandle) drawHandle(canvas, p, shape, handle)
         if (flip) canvas.restore()
         canvas.restore()
@@ -818,7 +892,7 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
             val w = 3f * ctx.dp
             ring.strokeWidth = w
             val r = 28f * ctx.dp
-            canvas.drawRoundRect(w / 2, w / 2, width - w / 2, height - w / 2, r, r, ring)
+            canvas.drawRoundRect(inset + w / 2, inset + w / 2, width - inset - w / 2, height - inset - w / 2, r, r, ring)
         }
     }
 
@@ -834,8 +908,11 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
         return if (CoverLogic.isOpening(s)) opening else opening + 180f
     }
 
-    /** The two chevrons at the centre, pointing where the cover goes; drifting and fading as HA's `drift` does. */
-    private fun drawMovingHint(canvas: Canvas, p: CoverPainter, angle: Float) {
+    /**
+     * The two chevrons halfway across the open part ([CoverShapes.movingHintValue], from the value asked for, else the
+     * cover's), pointing where the cover goes; drifting and fading as HA's `drift` does.
+     */
+    private fun drawMovingHint(canvas: Canvas, p: CoverPainter, shape: CoverShape, angle: Float) {
         val reduced = !hintLooping && reducedMotion()
         var dy = 0f
         var groupOpacity = 1.0
@@ -844,8 +921,10 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
             dy = 4f - 8f * t
             groupOpacity = if (t < 0.5f) t / 0.5 else (1 - t) / 0.5
         }
+        val anchor = request?.takeIf { it.mode == mode }?.value ?: coverSprings[mode.ordinal].value
+        val (x, y) = shape.handleAt(CoverShapes.movingHintValue(anchor))
         canvas.save()
-        canvas.translate(CoverShapes.CENTER_X.toFloat(), CoverShapes.CENTER_Y.toFloat())
+        canvas.translate(x.toFloat(), y.toFloat())
         canvas.rotate(angle)
         canvas.translate(0f, dy)
         fun chevron(path: Path, opacity: Double) {
@@ -864,17 +943,21 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
         if (hintLooping) postInvalidateOnAnimation()
     }
 
-    /** The pill across the cover's edge, or for the slats the gauge: a rail and its ball. */
+    /** The knob on the cover's edge with its two chevrons (`knobHandle`), or for the slats the gauge: a rail and its ball. */
     private fun drawHandle(canvas: Canvas, p: CoverPainter, shape: CoverShape, value: Double) {
         val (cx, cy) = shape.handleAt(value)
         if (!shape.gauge) {
-            val r = handleRect
-            if (shape.horizontal) r.set((cx - 4).toFloat(), (cy - 22).toFloat(), (cx + 4).toFloat(), (cy + 22).toFloat())
-            else r.set((cx - 24).toFloat(), (cy - 4).toFloat(), (cx + 24).toFloat(), (cy + 4).toFloat())
-            p.withShadow(1.0, 2.0, palette.handleShadow, { paint -> canvas.drawRoundRect(r, 4f, 4f, paint) }) {
+            canvas.save()
+            canvas.translate(cx.toFloat(), cy.toFloat())
+            canvas.rotate(CoverShapes.knobRotation(shape))
+            val r = CoverShapes.KNOB_RADIUS.toFloat()
+            p.withShadow(1.0, 2.0, palette.handleShadow, { paint -> canvas.drawCircle(0f, 0f, r, paint) }) {
                 style = Paint.Style.FILL
                 color = palette.handle
             }
+            knobPaint.color = palette.handleIcon
+            canvas.drawPath(KNOB_CHEVRON_PATH, knobPaint)
+            canvas.restore()
             return
         }
         val railTop = shape.handleAt(100.0)[1]
@@ -891,6 +974,17 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
 
     private companion object {
         const val DRAG_THRESHOLD_CSS = 6f
+
+        /** `RETURN_SPRING`: a handle or a drawing going back to the cover after a request or a drag. */
+        const val RETURN_STIFFNESS = 30.0
+
+        val KNOB_CHEVRON_PATH = Path().apply {
+            for (a in CoverShapes.KNOB_CHEVRONS) {
+                moveTo(a[0].toFloat(), a[1].toFloat())
+                lineTo(a[2].toFloat(), a[3].toFloat())
+                lineTo(a[4].toFloat(), a[5].toFloat())
+            }
+        }
         const val KEY_COMMIT_DELAY_MS = 500L
 
         /** A chevron of the moving hint, its arms' ends at [y0] and its point 6 units over them. */
@@ -902,61 +996,6 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
 
         val CHEVRON_BACK = chevronAt(6.5f)
         val CHEVRON_FRONT = chevronAt(-0.5f)
-    }
-}
-
-/**
- * `ha-control-button` as `ha-more-info-cover-buttons` styles it: up to 104 × 64 px, `--ha-border-radius-xl` corners on
- * `--disabled-color` at 20 %, a 22 px icon over its 12 px / 500 label, 4 px apart (`.content`, at 95 %), the label on
- * GeckoView's `normal` line. Disabled, the icon and label take `--disabled-text-color`.
- */
-internal class CoverActionButton(private val ctx: VitroCardContext) : FrameLayout(ctx.context) {
-    private val icon = MdiIconView(ctx.context)
-    private val text = cssText(ctx, 12f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
-        maxLines = 1
-        gravity = Gravity.CENTER
-        val fm = paint.fontMetrics
-        minHeight = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, textSize)[0].toInt()
-    }
-    private var iconName = ""
-    var label: String = ""
-        private set
-
-    init {
-        background = GradientDrawable().apply {
-            cornerRadius = 16f * ctx.dp
-            setColor(CardSurface.withAlpha(disabledColor(ctx), 0.2f))
-        }
-        val content = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            alpha = 0.95f
-            addView(icon, LinearLayout.LayoutParams(ctx.px(22f), ctx.px(22f)).apply { bottomMargin = ctx.px(4f) })
-            addView(text, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        }
-        addView(content, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
-        isClickable = true
-        isFocusable = true
-        applyHaRipple(this, 16f * ctx.dp, ctx.theme.dark)
-    }
-
-    /** `flex: 1; max-width: 104px`. */
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val w = min(MeasureSpec.getSize(widthMeasureSpec), ctx.px(104f))
-        super.onMeasure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), heightMeasureSpec)
-    }
-
-    fun bind(iconName: String, caption: String, label: String, enabled: Boolean) {
-        this.label = label
-        contentDescription = label
-        isEnabled = enabled
-        val color = if (enabled) ctx.theme.primaryTextColor else ctx.theme.disabledTextColor
-        if (this.iconName != iconName || icon.tintColor != color) {
-            this.iconName = iconName
-            icon.setIcon(iconName, color)
-        }
-        if (text.text?.toString() != caption) text.text = caption
-        text.setTextColor(color)
     }
 }
 
@@ -1023,7 +1062,7 @@ internal class CoverFavoritesView(private val ctx: VitroCardContext) : ViewGroup
     private val gap get() = ctx.px(16f)
 
     /** The rows: as many 72 px items as fit with 16 px gaps. */
-    private fun perRow(width: Int): Int = maxOf(1, (width + gap) / (itemW + gap))
+    private fun perRow(width: Int): Int = maxOf(1, (min(width, ctx.px(384f)) + gap) / (itemW + gap))
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)

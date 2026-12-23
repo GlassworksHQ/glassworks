@@ -2,8 +2,9 @@
  "case": "s-chip-entity-icon_color-red",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "7998458b90f4091b4d7a1fa0507c4c66768e6bbfe02045d9a8ae0939774bd70e",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "f5514b873639042153023a6377f51640061d4147552bb56370ec9237c4de1f33",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -142,5 +143,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

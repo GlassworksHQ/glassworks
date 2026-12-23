@@ -2,8 +2,9 @@
  "case": "x-census-sensor-graph-line",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "9a30ab06b34006ccddfaa4956cea491db16a0ab4c4602ac6f84e3142b552015c",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "1cdf3f2e39f1083dcd85af11a3e1921384f8eab7744662dca78de57e5a4a8504",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -132,12 +133,30 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.atmospheric_pressure.name": "Atmospheric pressure"
    },
    "entity": {}
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "history/stream",

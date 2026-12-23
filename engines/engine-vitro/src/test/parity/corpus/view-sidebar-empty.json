@@ -1,0 +1,32 @@
+{
+ "title": "Sidebar view: short cards share the available width with an empty sidebar",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "device_viewports": [
+  "narrow"
+ ],
+ "view_config": {
+  "type": "sidebar",
+  "cards": [
+   {
+    "type": "heading",
+    "heading": "Downstairs"
+   },
+   {
+    "type": "markdown",
+    "content": "Kitchen<br>Hall"
+   },
+   {
+    "type": "markdown",
+    "content": "Living room"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

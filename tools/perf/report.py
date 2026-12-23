@@ -331,6 +331,7 @@ def camera_run(line, tier):
     if tier not in G.CAMERA_PAGES or not line:
         return None
     streams = line.get("streams") or []
+    occluded = any(s.get("occluded") for s in streams)
     played = [s for s in streams if s.get("first_frame_ms") is not None and s.get("shown_pct") is not None]
     # Streams that showed a frame but whose stalls or gaps couldn't be measured: their receiver
     # reported no freeze counts (stall_total_ms null), or there was no span to measure gaps over (one
@@ -363,11 +364,13 @@ def camera_run(line, tier):
         **({"transports": shown_on, "fallbacks": fallbacks} if shown_on is not None else {}),
         **({"fell_back": fell_back} if fell_back else {}),
         "first_frame_ms": max(s["first_frame_ms"] for s in played) if whole and played else None,
-        "shown_pct": min(s["shown_pct"] for s in played) if whole and played else None,
+        **({"occluded": True} if occluded else {}),
+        **({"separate": True} if any(s.get("separate") for s in streams) else {}),
+        "shown_pct": min(s["shown_pct"] for s in played) if whole and played and not occluded else None,
         # A stream whose stalls or gaps are n/a (above) makes the run's n/a too, not 0, and its camera
         # level not measured (grade.camera_level).
-        "max_gap_ms": max(s["max_gap_ms"] for s in played) if whole and played and not unreported else None,
-        "stall_total_ms": max(s["stall_total_ms"] for s in played) if whole and played and not unreported else None,
+        "max_gap_ms": max(s["max_gap_ms"] for s in played) if whole and played and not occluded and not unreported else None,
+        "stall_total_ms": max(s["stall_total_ms"] for s in played) if whole and played and not occluded and not unreported else None,
         **({"stalls_reported": False} if whole and played and unreported else {}),
         # The most of the window a stream's receiver counts left out (0 when they cover it; none over HLS).
         **({"uncovered_ms": round(max(left_out), 1)} if whole and left_out else {}),
@@ -970,7 +973,16 @@ def reference_summary(all_runs):
             tiers[t].update(lost_runs=k, lost_why=sorted({x["lost"] for x in rs if x.get("lost")}))
     lost_views = [[i + 1, t, x["lost"]] for i, r in enumerate(all_runs) if not r.get("error")
                   for t, x in (r.get("tiers") or {}).items() if x.get("lost") and t in G.TIERS]
+    narrow = []
+    for i, run in enumerate(all_runs, 1):
+        for tier, entry in (run.get("tiers") or {}).items():
+            if (entry.get("camera_run") or {}).get("separate"):
+                narrow.append([i, tier])
+        for camera in (run.get("camera_fallback") or {}).values():
+            if camera.get("separate"):
+                narrow.append([i, camera["view"]])
     return {
+        **({"narrow_camera_windows": narrow} if narrow else {}),
         # Graded views whose browser page was closed, as [run, view, why] (lost). Not a reason for "provisional": the
         # panel couldn't hold the page, and every task of it failed in that run. Only when there was one.
         **({"lost": lost_views} if lost_views else {}),
@@ -1063,7 +1075,7 @@ def task_phrase(task, s_):
         return f"a change takes {med('latency_p95_ms'):.0f} ms to show (p95)"
     if task == "camera":
         # Each run's worst stream (camera_run); the median of the runs, as the level is.
-        runs = (s_ or {}).get("camera_runs") or []
+        runs = [r for r in (s_ or {}).get("camera_runs") or [] if not r.get("occluded")]
         if not runs:
             return "the cameras weren't measured"
         gone = sum(1 for r in runs if r.get("lost"))
@@ -1692,6 +1704,9 @@ def coverage_reasons(ref, attempted, touch=True, settled=(), unmeasured=None):
         gap, total = whys.count(G.OPEN_GOOD_GAP), whys.count(G.OPEN_FLUID_TOTAL)
         # Every run open (the page's camera missing) and the letter settled without it: said, not a reason.
         cam = unmeasured if unmeasured is not None and f"{t}.camera" in settled else out
+        hidden = sum(bool(c.get("occluded")) for c in (s_ or {}).get("camera_runs") or [])
+        if hidden:
+            cam.append(f"{t}: cameras not measured in {hidden} run(s) (a video was off screen during playback)")
         if gap:
             cam.append(f"{t}: {gap} camera run(s) whose longest gap, with the part of the window their receiver counts "
                        f"left out, could pass good's {CAMERA_UNCOVERED_MAX_MS} ms: good couldn't be confirmed, not measured")
@@ -2093,7 +2108,7 @@ def device_line(dev, app):
              dev.get("android") and f"Android {dev['android']} (API {dev.get('api')})", dev.get("abi"),
              cpu.get("cores") and f"{cpu['cores']} cores", dev.get("mem_total_kb") and f"{round(dev['mem_total_kb'] / 1024)} MB RAM",
              app.get("version_name") and f"app {app['version_name']}", app.get("geckoview") and f"GeckoView {app['geckoview']}",
-             dev.get("engine") == "vitro" and "measured on Vitro (Settings → Labs)"]
+             dev.get("engine") == "vitro" and "measured on Vitro (Settings → Home Assistant & dashboard)"]
     return ", ".join(p for p in parts if p) + "."
 
 
@@ -2196,7 +2211,9 @@ def camera_detail(ref):
         if fb:
             cells = []
             for k, (r, lv) in enumerate(zip(fb["runs"], fb["levels"]), 1):
-                if r.get("first_frame_ms") is None:
+                if r.get("occluded"):
+                    cells.append(f"run {k}: not measured (a video was off screen during playback)")
+                elif r.get("first_frame_ms") is None:
                     cells.append(f"run {k}: no frame{' (' + r['error'] + ')' if r.get('error') else ''}")
                 else:
                     cells.append(f"run {k}: first frame {fmt_n(r['first_frame_ms'], ' ms')}, {fmt_n(r['shown_pct'], ' %')} shown, "
@@ -2277,6 +2294,8 @@ def camera_cell(s_, b):
     if not runs:
         return "not measured"
     med = lambda k: P.spread([r.get(k) for r in runs])  # noqa: E731
+    if all(r.get("occluded") for r in runs):
+        return "not measured (a video was off screen during playback)"
     ff = med("first_frame_ms")
     late = sum(1 for r in runs if r.get("timed_out"))
     gone = sum(1 for r in runs if r.get("lost"))
@@ -2480,6 +2499,10 @@ def markdown(rep):
         out += transport_line(rep)
         out += camera_transports(ref)
         out += network_line(rep)
+        if ref.get("narrow_camera_windows"):
+            views = ", ".join(f"run {i} {view}" for i, view in ref["narrow_camera_windows"])
+            out.append(f"Narrow-layout camera window ({views}). A video was off screen during interactions. "
+                       "Playback was timed separately after taps with live updates running.")
         out += camera_detail(ref)
         out += dialog_detail(ref)
         for t, s_ in ref["tiers"].items():

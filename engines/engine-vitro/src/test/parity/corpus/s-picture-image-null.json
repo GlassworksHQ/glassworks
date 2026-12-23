@@ -1,0 +1,21 @@
+{
+ "title": "card:picture: image = null (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "image",
+   "arm": "null"
+  }
+ ],
+ "card": {
+  "type": "picture",
+  "image": null
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

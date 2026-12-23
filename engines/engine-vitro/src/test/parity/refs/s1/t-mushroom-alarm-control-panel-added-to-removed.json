@@ -2,8 +2,10 @@
  "case": "t-mushroom-alarm-control-panel-added-to-removed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "2118eeb1a291d2048997092f698b119e66a4311ce8e9dba54ab81df5ab501d5a",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "7fc06e4371513734f2b70d9e933249925350fc01f39e6ea467c93a1cd93df3b2",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -143,5 +145,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

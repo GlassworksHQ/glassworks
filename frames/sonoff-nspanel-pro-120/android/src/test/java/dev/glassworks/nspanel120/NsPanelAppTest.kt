@@ -203,6 +203,25 @@ class NsPanelAppTest {
         assertTrue(seenRequests.last().endsWith(" net-off"))
     }
 
+    @Test fun proximityPresenceTreatsZeroAsFarAndOneAsNear() {
+        val sm = app.getSystemService(android.content.Context.SENSOR_SERVICE) as android.hardware.SensorManager
+        val sensor = org.robolectric.shadows.ShadowSensor.newInstance(android.hardware.Sensor.TYPE_PROXIMITY).also {
+            org.robolectric.Shadows.shadowOf(it).setMaximumRange(9f)
+            org.robolectric.Shadows.shadowOf(sm).addSensor(it)
+        }
+        val frame = NsPanelFrame(bootScaleFloor = 1.5f)
+        val seen = mutableListOf<Pair<Boolean, Float>>()
+        frame.presence.start(app) { near, raw -> seen += near to raw }
+        fun send(v: Float) = org.robolectric.Shadows.shadowOf(sm).sendSensorEventToListeners(
+            org.robolectric.shadows.SensorEventBuilder.newBuilder().setSensor(sensor).setValues(floatArrayOf(v)).setTimestamp(1).build(),
+        )
+        send(0f)
+        send(1f)
+        send(0f)
+        assertEquals(listOf(false to 0f, true to 1f, false to 0f), seen)
+        frame.presence.stop(app)
+    }
+
     private fun fakeAdbKey(seed: Int, name: String): AdbKey {
         val b = Random(seed).nextBytes(524)
         b[0] = 64; b[1] = 0; b[2] = 0; b[3] = 0

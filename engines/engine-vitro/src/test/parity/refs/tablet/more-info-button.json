@@ -2,8 +2,9 @@
  "case": "more-info-button",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "1e320860e23d1f49af223ea35360af6a0311190b887ea008206ee878e65fe7fc",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "d3eef44aa916200cb66ca18a8ad52fc8c9479e7827668c88a4889215158f845d",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -29,7 +30,8 @@
    "w": 580,
    "h": 462.39,
    "type": "ha-more-info-dialog",
-   "mode": "dialog"
+   "mode": "dialog",
+   "toggleButtons": []
   }
  ],
  "texts": [
@@ -265,6 +267,58 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "button.coffee_maker_descale"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": "dev-coffee",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "button.coffee_maker_descale",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-button-coffee_maker_descale",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": "Descale",
+    "platform": "mqtt",
+    "translation_key": null,
+    "unique_id": "button.coffee_maker_descale",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  },
   {
    "request": {
     "type": "history/stream",

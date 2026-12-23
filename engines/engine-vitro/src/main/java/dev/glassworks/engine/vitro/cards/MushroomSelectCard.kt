@@ -9,14 +9,16 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.mirrorChildren
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 
@@ -89,29 +91,59 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     // The fill draws over the value, as HA's `.select-anchor:before` does, and the arrow over the fill ([HaSelectMenuBox]).
     // ha-control-select-menu's value (`overflow: hidden; text-overflow: ellipsis`): in a narrow horizontal card, where no
     // letter fits before the ellipsis, GeckoView cuts the first letters at the box ("Ec"), not a lone "…" ([CutNameText]).
-    private val current = mushroomLabel(ctx, 14f, ctx.theme.primaryTextColor, cut = true).apply { setCssLetterSpacing(HaSelectMenuBox.VALUE_LETTER_SPACING_EM) }
-    private val dropdown = HaSelectMenuBox(ctx.context, GradientDrawable().apply {
+    private val current = mushroomLabel(ctx, 14f, ctx.theme.primaryTextColor, cut = true).apply {
+        setCssLetterSpacing(HaSelectMenuBox.VALUE_LETTER_SPACING_EM)
+        // `.select-anchor { text-align: left }` is physical: the value stays on the left next to the arrow in RTL.
+        gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
+    }
+    private val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.primaryTextColor) }
+    private val dropdown = object : HaSelectMenuBox(ctx.context, GradientDrawable().apply {
         cornerRadius = ctx.px(12f).toFloat()
-        val menuColor = dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(
-            ctx.theme.vars["disabled-color"]?.let { dev.glassworks.engine.vitro.theme.ThemeResolver.resolveValue(it, ctx.theme.vars, 0) },
-        ) ?: if (ctx.theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt()
+        val menuColor = ctx.theme.color("disabled-color")
         setColor(CardSurface.withAlpha(menuColor, 0.2f))
-    }).apply {
+    }) {
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            mirrorChildren(this)
+        }
+    }.apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         isClickable = true
         contentDescription = "Choose option"
-        setPadding(ctx.px(20f), 0, ctx.px(10f), 0)
+        setPadding(ctx.px(VALUE_INSET_DP), 0, ctx.px(10f), 0)
     }
 
     init {
         dropdown.addView(current, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ctx.px(10f) })
-        dropdown.addView(MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.primaryTextColor) },
-            LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)))
+        dropdown.addView(arrow, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)))
         dropdown.setGuardedClickListener { showMenu() }
         // mushroom-select-option-control is `flex: 1`: beside the info (horizontal) it takes the row, not a button's square.
         addCell(controlRow(), dropdown, fill = true)
         start()
+    }
+
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        if (pageRtl(dropdown)) return
+        // The host extends 0.5 px past the card at hdpi. At 497.8 CSS px its end is
+        // 746.7 + 0.5, which snaps to 747, one short of rounding the track first.
+        val track = (layoutParams as? HaGridLayout.LayoutParams)?.exactWidthCss?.times(ctx.dp)
+        val fraction = if (track != null && track.isFinite() && Math.round(track) == width) track - width else 0f
+        val overhang = ctx.theme.cardBorderWidthDp * ctx.dp - drawnBorderPx
+        val shift = Math.round(fraction + overhang) - Math.round(overhang)
+        // The dropdown fills to the host's end, so its box (and the fill, and its touch target) ends there too
+        // (#2786: [18, 729) in GeckoView at 497.8 CSS px, not 730). From its measured width, so a card laid out again
+        // without its rows doesn't shorten it twice; laid out again, its arrow sits at its new end.
+        val end = dropdown.left + dropdown.measuredWidth + shift
+        if (dropdown.right != end) dropdown.layout(dropdown.left, dropdown.top, end, dropdown.bottom)
+        arrow.offsetLeftAndRight(dropdown.width - dropdown.paddingRight - arrow.right)
+
+        // GeckoView starts the value at 47.5 px at hdpi. Resolve a half-pixel tie toward
+        // the start so the first ink of "Eco" lands at x=49. Only move the label's box.
+        val actions = actionsExactBox() ?: return
+        val start = actions[0] + VALUE_INSET_DP * ctx.dp
+        current.offsetLeftAndRight(kotlin.math.ceil(start - 0.5).toInt() - current.left)
     }
 
     /** `formatEntityState(entity, option)`: the option's label as HA translates it, else the option itself. */
@@ -138,12 +170,7 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
         val opts = options()
         if (opts.isEmpty()) return
         val s = eid?.let { ctx.store[it] }
-        runCatching {
-            PopupMenu(ctx.context, dropdown).apply {
-                opts.forEachIndexed { i, o -> menu.add(0, i, i, s?.let { optionLabel(it, o) } ?: o) }
-                setOnMenuItemClickListener { item -> choose(opts[item.itemId]); true }
-            }.show()
-        }
+        dropdown.showOptions(ctx.theme, opts.map { o -> o to (s?.let { optionLabel(it, o) } ?: o) }, s?.state, ::choose)
     }
 
     override fun render(s: EntityState?) {
@@ -171,6 +198,7 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     }
 
     private companion object {
+        const val VALUE_INSET_DP = 20f
         val BLUE = 0xFF2196F3.toInt()
     }
 }

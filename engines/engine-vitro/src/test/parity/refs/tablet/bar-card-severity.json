@@ -2,8 +2,10 @@
  "case": "bar-card-severity",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "52d040a1a6d21b9f807ea346c403eec04a660c6aa55431d4e1c59b10dcf50430",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "222846bddb8badf87c65ff83b905142759ae5460ea55935425696c1142db2d29",
+ "captureEnv": 4,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +40,7 @@
    "text": "Moisture",
    "x": 74,
    "y": 28.8,
-   "w": 55,
+   "w": 55.14,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -49,9 +51,9 @@
    "slot": 0,
    "clipped": false,
    "text": "35",
-   "x": 450,
+   "x": 449.53,
    "y": 28.8,
-   "w": 16,
+   "w": 15.73,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -62,9 +64,9 @@
    "slot": 0,
    "clipped": false,
    "text": "%",
-   "x": 469,
+   "x": 468.73,
    "y": 28.8,
-   "w": 10,
+   "w": 10.27,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -77,7 +79,7 @@
    "text": "Light",
    "x": 74,
    "y": 76.8,
-   "w": 32,
+   "w": 31.08,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -88,9 +90,9 @@
    "slot": 0,
    "clipped": false,
    "text": "72",
-   "x": 450,
+   "x": 449.53,
    "y": 76.8,
-   "w": 16,
+   "w": 15.73,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -101,9 +103,9 @@
    "slot": 0,
    "clipped": false,
    "text": "%",
-   "x": 469,
+   "x": 468.73,
    "y": 76.8,
-   "w": 10,
+   "w": 10.27,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -116,7 +118,7 @@
    "text": "Pump",
    "x": 74,
    "y": 124.8,
-   "w": 37,
+   "w": 36.69,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -127,9 +129,9 @@
    "slot": 0,
    "clipped": false,
    "text": "running",
-   "x": 431,
+   "x": 432.11,
    "y": 124.8,
-   "w": 48,
+   "w": 46.89,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -262,9 +264,30 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.battery.name": "Battery",
+    "component.sensor.entity_component.moisture.name": "Moisture"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -2,8 +2,9 @@
  "case": "more-info-alert-idle",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "7f03941afddbc45fd6a80d3e96d6718249bc1c14e188e8a6df6a1ca81bde574a",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "5ce4f579ca1b2fe57240f84d5a36d1144de6cdf315dfce5c77b728559ccde984",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -28,7 +29,8 @@
    "w": 720,
    "h": 1232,
    "type": "ha-more-info-dialog",
-   "mode": "bottom-sheet"
+   "mode": "bottom-sheet",
+   "toggleButtons": []
   }
  ],
  "texts": [
@@ -268,6 +270,58 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "alert.garage_open"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "alert.garage_open",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-alert-garage_open",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": "Garage left open",
+    "platform": "alert",
+    "translation_key": null,
+    "unique_id": "alert.garage_open",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  },
   {
    "request": {
     "type": "history/stream",

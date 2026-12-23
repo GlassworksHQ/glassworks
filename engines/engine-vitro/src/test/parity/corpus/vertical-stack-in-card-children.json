@@ -1,0 +1,147 @@
+{
+ "title": "vertical-stack-in-card: divider, conditional, entity-filter and auto-entities children",
+ "card": {
+  "type": "custom:vertical-stack-in-card",
+  "title": "Rooms",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.living_room_lamp"
+   },
+   {
+    "type": "divider"
+   },
+   {
+    "type": "conditional",
+    "conditions": [
+     {
+      "condition": "state",
+      "entity": "light.living_room_lamp",
+      "state": "on"
+     }
+    ],
+    "card": {
+     "type": "tile",
+     "entity": "light.hallway_lamp"
+    }
+   },
+   {
+    "type": "conditional",
+    "conditions": [
+     {
+      "condition": "state",
+      "entity": "light.hallway_lamp",
+      "state": "on"
+     }
+    ],
+    "card": {
+     "type": "tile",
+     "entity": "light.kitchen_lamp"
+    }
+   },
+   {
+    "type": "entity-filter",
+    "entities": [
+     "light.living_room_lamp",
+     "light.hallway_lamp"
+    ],
+    "state_filter": [
+     "on"
+    ]
+   },
+   {
+    "type": "custom:auto-entities",
+    "card": {
+     "type": "entities"
+    },
+    "filter": {
+     "include": [
+      {
+       "entity_id": "light.living_room_lamp",
+       "state": "on"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.living_room_lamp": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 166,
+     "friendly_name": "Living Room Lamp",
+     "supported_features": 32
+    }
+   },
+   "light.hallway_lamp": {
+    "state": "off",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": null,
+     "brightness": null,
+     "friendly_name": "Hallway Lamp",
+     "supported_features": 32
+    }
+   },
+   "light.kitchen_lamp": {
+    "state": "off",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": null,
+     "friendly_name": "Kitchen Lamp",
+     "supported_features": 0
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.living_room_lamp",
+    "pl": "zha",
+    "di": "dev-living-room-lamp",
+    "tk": "light",
+    "np": "device"
+   },
+   {
+    "ei": "light.hallway_lamp",
+    "pl": "zha",
+    "di": "dev-hallway-lamp",
+    "tk": "light",
+    "np": "device"
+   },
+   {
+    "ei": "light.kitchen_lamp",
+    "pl": "zha",
+    "di": "dev-kitchen-lamp",
+    "tk": "light",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room-lamp",
+    "name": "Living Room Lamp"
+   },
+   {
+    "id": "dev-hallway-lamp",
+    "name": "Hallway Lamp"
+   },
+   {
+    "id": "dev-kitchen-lamp",
+    "name": "Kitchen Lamp"
+   }
+  ]
+ }
+}

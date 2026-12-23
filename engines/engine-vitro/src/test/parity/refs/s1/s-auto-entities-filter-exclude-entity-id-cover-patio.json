@@ -2,8 +2,9 @@
  "case": "s-auto-entities-filter-exclude-entity-id-cover-patio",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "42335496c6ae15b87bcede9dab3829a9ee0769acb7c39d0371598578398a579a",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "082b5fe994510738ccb5703c681ccc597bb36c1e1cbc9ab7f91cf9f9786795bf",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -166,5 +167,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

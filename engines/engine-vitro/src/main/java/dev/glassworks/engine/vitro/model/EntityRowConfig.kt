@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.model
 import dev.glassworks.engine.vitro.compat.VitroSupport
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaEntityName
+import dev.glassworks.engine.vitro.data.HaTimestamp
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -14,9 +15,15 @@ import org.json.JSONObject
  * Resolved `color` / `state_color` mode for an entities card or row (`entity-color-config.ts` + `state-badge.ts`):
  * - [STATE]: explicitly state-colored (`color: "state"` or `state_color: true`).
  * - [NONE]: explicitly uncolored (`color: "none"`, `state_color: false`, or `state_color: null`).
- * - [UNSET]: explicit `color: null` (skips card default; `<state-badge>` falls back to domain default: `"light"` only).
+ * - [UNSET]: null or empty color skips the card default. The badge colors only lights by state.
+ * - [Custom]: a theme or CSS color for active icons.
  */
-enum class RowStateColor { STATE, NONE, UNSET }
+sealed interface RowStateColor {
+    object STATE : RowStateColor
+    object NONE : RowStateColor
+    object UNSET : RowStateColor
+    data class Custom(val value: String) : RowStateColor
+}
 
 data class EntityRowConfig(
     val entity: String,
@@ -54,6 +61,18 @@ data class EntityRowConfig(
     val timeFormat: String? = null,
     /** Explicit row-level `color`/`state_color` mode, or null to inherit the parent/card default. */
     val stateColor: RowStateColor? = null,
+    /** A glance entity's own `show_state: false`. */
+    val hidesState: Boolean = false,
+    /** A picture-glance entity's own `show_state: true`. */
+    val showsState: Boolean = false,
+    /** An entity's `attribute` (e.g. a picture-glance entity with `show_state: true`). */
+    val attribute: String? = null,
+    /** Text before [attribute]'s value. */
+    val prefix: String? = null,
+    /** Text after [attribute]'s value. */
+    val suffix: String? = null,
+    /** A glance entity's `show_last_changed`: how long ago its state changed, for the state. */
+    val lastChanged: Boolean = false,
 ) {
     val isEntity: Boolean
         get() = rowType == "entity" || rowType == "simple-entity" || rowType == "toggle-entity" || rowType == "attribute"
@@ -112,7 +131,7 @@ data class EntityRowConfig(
             }
         }
 
-        private fun JSONObject.rowTimeFormat(): String? = str("time_format") ?: str("format")
+        private fun JSONObject.rowTimeFormat(): String? = HaTimestamp.format(opt("time_format")) ?: HaTimestamp.format(opt("format"))
 
         /** `name: ""`, which a row that requires a name refuses (`!config.name`); `[]` and a part are truthy in JS. */
         private fun JSONObject.emptyName(): Boolean = opt("name") == ""
@@ -244,20 +263,26 @@ data class EntityRowConfig(
                 holdAction = item.optJSONObject("hold_action")?.let { ActionConfig.parse(it) },
                 doubleTapAction = ActionConfig.doubleTap(item),
                 rowType = rowType, raw = if (keepRaw) item else null,
+                hidesState = item.opt("show_state") == false,
+                showsState = item.opt("show_state") == true,
+                attribute = item.str("attribute"),
+                prefix = item.str("prefix"),
+                suffix = item.str("suffix"),
+                lastChanged = truthy(item.opt("show_last_changed")),
             )
         }
 
         /**
          * HA's `migrateStateColorConfig` + `applyDefaultColor` (`entity-color-config.ts:16-34`):
-         * `color !== undefined` wins (`"state"` -> [RowStateColor.STATE], `null` -> [RowStateColor.UNSET] so `<state-badge>`
-         * falls back to its domain default, other values -> [RowStateColor.NONE]); else `state_color !== undefined` maps
-         * truthy -> [RowStateColor.STATE], falsy/`null` -> [RowStateColor.NONE]; else null (inherit parent/card default).
+         * An explicit color overrides legacy state_color, including an empty or null color.
+         * Only a row with neither key inherits the parent or card default.
          */
         fun explicitStateColor(obj: JSONObject): RowStateColor? = when {
-            obj.has("color") -> when {
-                obj.isNull("color") -> RowStateColor.UNSET
-                obj.optString("color") == "state" -> RowStateColor.STATE
-                else -> RowStateColor.NONE
+            obj.has("color") -> when (val color = obj.opt("color") as? String) {
+                null, "" -> RowStateColor.UNSET
+                "state" -> RowStateColor.STATE
+                "none" -> RowStateColor.NONE
+                else -> RowStateColor.Custom(color)
             }
             obj.has("state_color") -> if (!obj.isNull("state_color") && obj.optBoolean("state_color", false)) RowStateColor.STATE else RowStateColor.NONE
             else -> null

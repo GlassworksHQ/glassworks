@@ -50,7 +50,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
-import org.robolectric.shadows.ShadowPopupMenu
 import java.util.concurrent.TimeUnit
 
 /**
@@ -139,7 +138,10 @@ class TileCoreFeaturesSlice4Test {
     private fun View.shownSelectOptions(): List<View> =
         all().filter { it.isShown && it.parent is HaControlSelect }
 
-    private fun sliderProgress(slider: View, value: Float) {
+    /** Sets the slider [percent] of the way, in the range it tells TalkBack (a temperature's is its steps). */
+    private fun sliderProgress(slider: View, percent: Float) {
+        val range = slider.createAccessibilityNodeInfo().rangeInfo
+        val value = range.min + percent / 100f * (range.max - range.min)
         val args = Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, value) }
         assertTrue(slider.performAccessibilityAction(android.R.id.accessibilityActionSetProgress, args))
     }
@@ -497,13 +499,12 @@ class TileCoreFeaturesSlice4Test {
         store.putLocal(select.copy(state = "Eco"))
         ShadowLooper.idleMainLooper()
         assertEquals("Eco", valueText.text.toString())
-        // Clicking the dropdown opens PopupMenu with only the filtered options in configured order.
+        // Clicking the dropdown opens the menu with only the filtered options in configured order.
         box.performClick()
-        val popup = ShadowPopupMenu.getLatestPopupMenu()
-        assertNotNull("select-options dropdown opened PopupMenu", popup)
-        val items = (0 until popup.menu.size()).map { popup.menu.getItem(it).title.toString() }
+        val popup = activity.shownDropdown()
+        val items = popup.dropdownRows().map { it.contentDescription.toString() }
         assertEquals(listOf("Boost", "Eco"), items)
-        popup.menu.performIdentifierAction(popup.menu.getItem(0).itemId, 0)
+        popup.dropdownRows()[0].performClick()
         assertEquals("input_select.select_option", calls.last().let { "${it.domain}.${it.service}" })
         assertEquals("Boost", calls.last().data.getString("option"))
 
@@ -556,13 +557,12 @@ class TileCoreFeaturesSlice4Test {
         assertEquals("mdi:menu-down", icons[1].icon)
         val text = box.all().filterIsInstance<TextView>().single()
         assertEquals("Heat", text.text.toString())
-        // Clicking the dropdown opens PopupMenu with only the configured hvac_modes.
+        // Clicking the dropdown opens the menu with only the configured hvac_modes.
         box.performClick()
-        val popup = ShadowPopupMenu.getLatestPopupMenu()
-        assertNotNull("climate-hvac-modes dropdown opened PopupMenu", popup)
-        val items = (0 until popup.menu.size()).map { popup.menu.getItem(it).title.toString() }
+        val popup = activity.shownDropdown()
+        val items = popup.dropdownRows().map { it.contentDescription.toString() }
         assertEquals(listOf("Heat", "Cool"), items)
-        popup.menu.performIdentifierAction(popup.menu.getItem(1).itemId, 0)
+        popup.dropdownRows()[1].performClick()
         assertEquals("climate.set_hvac_mode", calls.last().let { "${it.domain}.${it.service}" })
         assertEquals("cool", calls.last().data.getString("hvac_mode"))
 
@@ -661,7 +661,7 @@ class TileCoreFeaturesSlice4Test {
             number,
         )
         assertTrue(buttonsView.all().filterIsInstance<HaHorizontalSliderView>().none { it.isShown })
-        val inc = buttonsView.shownWith("Increase")
+        val inc = buttonsView.shownWith(dev.glassworks.engine.vitro.data.HaText.ui("ui.components.number-buttons.increment"))
         assertNotNull(inc)
         val btnValue = (inc!!.parent as ViewGroup).getChildAt(1) as TextView
         assertEquals(1, btnValue.maxLines)
@@ -695,7 +695,7 @@ class TileCoreFeaturesSlice4Test {
             """{"type": "tile", "entity": "number.inverted", "features": [{"type": "numeric-input", "style": "buttons"}]}""",
             invertedNum,
         )
-        invView.shownWith("Increase")!!.performClick()
+        invView.shownWith(dev.glassworks.engine.vitro.data.HaText.ui("ui.components.number-buttons.increment"))!!.performClick()
         assertEquals("number.set_value", calls.single().let { "${it.domain}.${it.service}" })
         assertEquals(10L, calls.single().data.getLong("value"))
     }

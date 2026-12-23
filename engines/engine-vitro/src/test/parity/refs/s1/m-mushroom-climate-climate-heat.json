@@ -2,8 +2,10 @@
  "case": "m-mushroom-climate-climate-heat",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "762a81505552bf749e05304386abb8fc2221a6698553321b9950993adeafa89d",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "2b477a4649e7dabe2b25c11767cc43be579d0e49d408b4f8439a6616182ffdbf",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -51,7 +53,7 @@
    "text": "Heat ⸱ 19.5 °C",
    "x": 56,
    "y": 36,
-   "w": 78.83,
+   "w": 77.83,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -250,5 +252,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

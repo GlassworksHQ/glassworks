@@ -1,0 +1,36 @@
+{
+ "title": "Tile: a Hebrew name in a left-to-right dashboard, full width (#2828)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "light.kitchen_lamp",
+  "grid_options": {
+   "columns": "full"
+  }
+ },
+ "fixture": {
+  "states": {
+   "light.kitchen_lamp": {
+    "state": "on",
+    "last_changed": "-42m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff",
+     "friendly_name": "מנורת המטבח",
+     "supported_features": 0
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.kitchen_lamp",
+    "pl": "template",
+    "en": "מנורת המטבח"
+   }
+  ]
+ }
+}

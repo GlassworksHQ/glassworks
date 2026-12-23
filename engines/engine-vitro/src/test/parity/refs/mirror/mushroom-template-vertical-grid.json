@@ -2,8 +2,9 @@
  "case": "mushroom-template-vertical-grid",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "9630fa679250eaef7baa6f45ca6d706264e7f01b799a9e4bc450f4c03824649e",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "5119966cd68a639c9929275513a074609799d7376b803b854d59478b03ad52d4",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -101,5 +102,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -2,8 +2,9 @@
  "case": "t-alarm-panel-removed-to-added",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "082a9eff4b3b111ae9075fdb14f10f8e5c96107c0fa2fadad54c452d8e0e6988",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "2f8fa30a6133c8bc73a10d6b80c6e757bea6137fd6699a2168855fce360b2160",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -312,5 +313,24 @@
  "controls": {
   "total": 26,
   "enabled": 24
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

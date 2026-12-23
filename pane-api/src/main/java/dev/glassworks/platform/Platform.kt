@@ -18,6 +18,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Typeface
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -30,6 +31,12 @@ import android.os.Process
 import android.provider.Settings
 import android.system.Os
 import android.system.OsConstants
+import android.text.StaticLayout
+import android.view.View
+import android.view.Window
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import java.io.File
 
 /**
  * What the running Android can do. This is the only place in the app that reads
@@ -145,8 +152,12 @@ open class PlatformApi(
      */
     val hasHardwareShapeShadows: Boolean get() = apiLevel >= 28
 
-    /** `TextView.setFallbackLineSpacing` exists, so text can keep CSS line boxes exact (Android 9). */
+    /** TextView and StaticLayout can account for fallback fonts when spacing lines (Android 9). */
     val hasFallbackLineSpacing: Boolean get() = apiLevel >= 28
+
+    /** Match TextView's fallback spacing. Earlier releases use the builder's original line metrics. */
+    fun withFallbackSpacing(builder: StaticLayout.Builder): StaticLayout.Builder =
+        if (hasFallbackLineSpacing) Api28.withFallbackSpacing(builder) else builder
 
     /**
      * A TextView lays out even its "boring" one-line text with fallback fonts' line heights (`BoringLayout.isBoring`
@@ -171,6 +182,12 @@ open class PlatformApi(
      * Below it, the ring is an even-odd path, which Skia rasterizes into a coverage mask on the RenderThread.
      */
     val hasDoubleRoundRect: Boolean get() = apiLevel >= 29
+
+    /**
+     * A view tree tells when a drawn frame reached the screen (`ViewTreeObserver.registerFrameCommitCallback`,
+     * Android 10). Below it, a frame drawn is all a window can know of (Vitro's surface recovery goes by draws there).
+     */
+    val hasFrameCommitCallbacks: Boolean get() = apiLevel >= 29
 
     /**
      * `Typeface.Builder` can open a font file at a variation (`'wght' 500`) (Android 8). Below it, a variable font
@@ -201,6 +218,12 @@ open class PlatformApi(
     val hasAccessibilityPaneTitle: Boolean get() = apiLevel >= 28
 
     /**
+     * `AccessibilityNodeInfo.setHintText`, which TalkBack reads after a control's name (what selecting it does), exists
+     * (Android 8). Below it a node has no hint.
+     */
+    val hasAccessibilityHintText: Boolean get() = apiLevel >= 26
+
+    /**
      * `AccessibilityNodeInfo.setStateDescription` exists (Android 11): a slider can tell TalkBack what its value reads
      * as (`2,700 K`). Below it, TalkBack reads a slider's value as a percentage of its range.
      */
@@ -208,6 +231,50 @@ open class PlatformApi(
 
     /** `WindowInsetsController` and `setDecorFitsSystemWindows` exist (Android 11). */
     val hasWindowInsetsController: Boolean get() = apiLevel >= 30
+
+    /** Enter immersive mode on Android 11 and up. False leaves the window to its caller's legacy flags. */
+    fun hideSystemBarsWithInsets(window: Window): Boolean {
+        if (!hasWindowInsetsController) return false
+        Api30.hideSystemBars(window)
+        return true
+    }
+
+    /** Copy the owner's hidden bars. True only if the dialog now handles its own insets. */
+    fun matchSystemBarsWithInsets(window: Window, owner: Window): Boolean {
+        if (!hasWindowInsetsController) return false
+        val immersive = Api30.hideSystemBars(window, owner)
+        // Android 15 enforces edge-to-edge for non-floating dialogs targeting 35+, even with visible bars.
+        return immersive || (apiLevel >= 35 && window.context.applicationInfo.targetSdkVersion >= 35 && !window.isFloating)
+    }
+
+    /** Bottom space occupied by the soft keyboard in these insets. Older releases need the visible window frame. */
+    fun imeBottom(insets: WindowInsets): Int = if (hasWindowInsetsController) Api30.imeBottom(insets) else 0
+
+    /**
+     * What a page's `env(safe-area-inset-*)` reads from these insets, in px (left, top, right, bottom): the visible
+     * system bars and the display cutout (Android 9), the larger on each side. Never the keyboard: Android 11 reports
+     * the bars alone; before it, the bars' share is the smaller of the system window insets (the keyboard taken in
+     * when the window resizes for it, 0 where the frame took or hid the bars) and the stable ones (the bars as if
+     * shown, consumed or not), and nothing for a bar the window's legacy immersive flags hide ([root]'s, the decor's:
+     * the navigation bar's sides, the status bar's top), whose stable inset still counts it.
+     */
+    fun safeAreaInsets(insets: WindowInsets, root: View? = null): IntArray {
+        val bars = if (hasWindowInsetsController) Api30.systemBars(insets) else legacySystemBars(insets, root)
+        val cut = if (apiLevel >= 28) Api28.cutout(insets) else null
+        return IntArray(4) { maxOf(bars[it], cut?.get(it) ?: 0) }
+    }
+
+    @Suppress("DEPRECATION") // The only reports before Android 11 (Api30.systemBars).
+    private fun legacySystemBars(i: WindowInsets, root: View?): IntArray {
+        val ui = root?.systemUiVisibility ?: 0
+        val navigation = ui and View.SYSTEM_UI_FLAG_HIDE_NAVIGATION == 0
+        val status = ui and View.SYSTEM_UI_FLAG_FULLSCREEN == 0
+        fun side(window: Int, stable: Int, shown: Boolean) = if (shown) minOf(window, stable) else 0
+        return intArrayOf(
+            side(i.systemWindowInsetLeft, i.stableInsetLeft, navigation), side(i.systemWindowInsetTop, i.stableInsetTop, status),
+            side(i.systemWindowInsetRight, i.stableInsetRight, navigation), side(i.systemWindowInsetBottom, i.stableInsetBottom, navigation),
+        )
+    }
 
     /** `WindowManager.currentWindowMetrics` exists (Android 11): actual window bounds in multi-window frames. */
     val hasWindowMetrics: Boolean get() = apiLevel >= 30
@@ -389,6 +456,19 @@ open class PlatformApi(
         return runCatching { Api30.processExit(context, pid) }.getOrNull()
     }
 
+    /** Android keeps a native crash's tombstone with its exit record (`ApplicationExitInfo.getTraceInputStream`): Android 12. */
+    val hasNativeCrashTombstones: Boolean get() = apiLevel >= 31
+
+    /**
+     * The tombstone of process [pid]'s native crash, at most [maxBytes] of it: null when the platform keeps none
+     * ([hasNativeCrashTombstones]), the process didn't end in a native crash, or it can't be read. Never throws. A
+     * shard crash is traced to the shard whose library it names (#940).
+     */
+    fun nativeCrashTrace(context: Context, pid: Int, maxBytes: Int): ByteArray? {
+        if (!hasNativeCrashTombstones) return null
+        return runCatching { Api30.nativeCrashTrace(context, pid, maxBytes) }.getOrNull()
+    }
+
     /** How many times this device has booted ([hasBootCount]); null below Android 7, or where the device doesn't say. */
     fun bootCount(context: Context): Int? =
         if (!hasBootCount) null
@@ -467,7 +547,49 @@ open class PlatformApi(
     // everything that extends them again at every start (docs/research/art-start-path.md, StartPathVerifyTest).
     // Their arguments and results are types Android 10 has.
 
+    private object Api28 {
+        fun withFallbackSpacing(builder: StaticLayout.Builder): StaticLayout.Builder =
+            if (Build.VERSION.SDK_INT >= 28) builder.setUseLineSpacingFromFallbacks(true) else builder
+
+        fun cutout(insets: WindowInsets): IntArray? {
+            if (Build.VERSION.SDK_INT < 28) return null
+            val c = insets.displayCutout ?: return null
+            return intArrayOf(c.safeInsetLeft, c.safeInsetTop, c.safeInsetRight, c.safeInsetBottom)
+        }
+    }
+
     private object Api30 {
+        fun imeBottom(insets: WindowInsets): Int =
+            if (Build.VERSION.SDK_INT >= 30) insets.getInsets(WindowInsets.Type.ime()).bottom else 0
+
+        fun systemBars(insets: WindowInsets): IntArray {
+            if (Build.VERSION.SDK_INT < 30) return IntArray(4)
+            val b = insets.getInsets(WindowInsets.Type.systemBars())
+            return intArrayOf(b.left, b.top, b.right, b.bottom)
+        }
+
+        fun hideSystemBars(window: Window, owner: Window? = null): Boolean {
+            // Keep the SDK check next to the calls so legacy NewApi lint can verify the boundary too.
+            if (Build.VERSION.SDK_INT < 30) return false
+            val status = WindowInsets.Type.statusBars()
+            val navigation = WindowInsets.Type.navigationBars()
+            val both = status or navigation
+            var hidden = both
+            if (owner != null) {
+                val insets = owner.decorView.rootWindowInsets ?: return false
+                if (insets.isVisible(status)) hidden = hidden and status.inv()
+                if (insets.isVisible(navigation)) hidden = hidden and navigation.inv()
+            }
+            if (hidden == 0) return false
+            val edgeToEdge = hidden == both
+            if (edgeToEdge) window.setDecorFitsSystemWindows(false)
+            window.insetsController?.let {
+                it.hide(hidden)
+                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+            return edgeToEdge
+        }
+
         fun lastExitReason(context: Context, processName: String): Int? {
             val am = context.getSystemService(ActivityManager::class.java) ?: return null
             return am.getHistoricalProcessExitReasons(context.packageName, 0, 0)
@@ -478,6 +600,23 @@ open class PlatformApi(
             context.getSystemService(ActivityManager::class.java)
                 ?.getHistoricalProcessExitReasons(context.packageName, pid, 1)?.firstOrNull { it.pid == pid }
                 ?.let { ProcessExit(it.reason, it.description, it.timestamp) }
+
+        // getTraceInputStream is Android 11's; a native crash's trace (the tombstone) is there from Android 12.
+        fun nativeCrashTrace(context: Context, pid: Int, maxBytes: Int): ByteArray? {
+            val exit = context.getSystemService(ActivityManager::class.java)
+                ?.getHistoricalProcessExitReasons(context.packageName, pid, 1)?.firstOrNull { it.pid == pid }
+                ?.takeIf { it.reason == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE } ?: return null
+            return exit.traceInputStream?.use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(16 * 1024)
+                while (out.size() < maxBytes) {
+                    val n = input.read(buf, 0, minOf(buf.size, maxBytes - out.size()))
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                }
+                out.toByteArray()
+            }
+        }
     }
 
     private object Api33 {
@@ -504,11 +643,25 @@ enum class HotspotKind {
 
 /** The queries for the Android this app runs on. */
 object Platform : PlatformApi(Build.VERSION.SDK_INT) {
+    /** Build the requested weight when supported. Older Android keeps the file's default face. */
+    fun typefaceAtWeight(file: File, weight: Int, italic: Boolean): Typeface? {
+        if (Build.VERSION.SDK_INT < 26) return null
+        return Typeface.Builder(file).setFontVariationSettings("'wght' $weight").setWeight(weight)
+            .setItalic(italic).build()
+    }
+
     /**
      * The ABIs this device runs, preferred first (`Build.SUPPORTED_ABIS`). The S1's 32-bit userspace
      * gives `armeabi-v7a, armeabi`; an arm64 device gives `arm64-v8a` first.
      */
     val supportedAbis: List<String> = Build.SUPPORTED_ABIS.toList()
+
+    /**
+     * The ABI this app's process runs as: native code it loads, a shard's among them (#940), must be built for it. Not
+     * always [supportedAbis]'s first: a 64-bit device runs an APK with only 32-bit libraries as a 32-bit process.
+     */
+    val processAbi: String
+        get() = (if (Process.is64Bit()) Build.SUPPORTED_64_BIT_ABIS else Build.SUPPORTED_32_BIT_ABIS).firstOrNull() ?: supportedAbis.first()
 
     /** The device's model as its maker names it (`Build.MODEL`): "Pixel Tablet". The S1 says "QUAD-CORE R818 EVB2". */
     val model: String get() = Build.MODEL.orEmpty()

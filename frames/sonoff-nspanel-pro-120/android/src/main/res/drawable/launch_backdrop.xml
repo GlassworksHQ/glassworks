@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Flat night from the instant the app launches until its first frame. No boot animation to continue
-     here (the S1's has one, so its backdrop draws the boot's last frame); the connecting screen starts on night. -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#0A0B0F" />
-</shape>
+<!-- Keep the boot's part2 frame at its trim offset even if the user changes Android's density. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/night" android:width="750px" android:height="1334px" />
+    <item android:left="209px" android:top="496px">
+        <bitmap android:src="@drawable/nspanel_boot_rest" android:gravity="top|left" android:filter="false" />
+    </item>
+</layer-list>

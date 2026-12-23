@@ -33,9 +33,10 @@ internal fun hasFixedHeight(config: CardConfig): Boolean = config.raw.optJSONObj
  * takes an equal share of what the rest of the card leaves of the slot (`flex: 1`), and its legend keeps its own
  * height, at most 60 % of that share (`.chart-legend`), so the chart shrinks until chart and legend fill the slot.
  * [card] is measured at its natural height first, then at the slot's with the charts sized ([superMeasure] is the
- * card's own `super.onMeasure`). Each chart builds its paths again for its new height.
+ * card's own `super.onMeasure`). Each chart builds its paths again for its new height. HA's chart keeps it wherever the
+ * card starts, so the px a title rounds up by from there ([title]) aren't taken from the chart.
  */
-internal fun measureInSlot(card: ViewGroup, charts: List<SlotChart>, widthSpec: Int, heightSpec: Int, dp: Float, superMeasure: (Int, Int) -> Unit) {
+internal fun measureInSlot(card: ViewGroup, charts: List<SlotChart>, widthSpec: Int, heightSpec: Int, dp: Float, title: CardHeaderRow? = null, superMeasure: (Int, Int) -> Unit) {
     // Views between a chart and the card measure again even when their own measure spec stays the same.
     fun touch(v: View) {
         var p: View? = v
@@ -49,7 +50,7 @@ internal fun measureInSlot(card: ViewGroup, charts: List<SlotChart>, widthSpec: 
     superMeasure(widthSpec, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
     fun legendH(c: SlotChart) = c.legend?.takeIf { it.visibility != View.GONE }?.measuredHeight ?: 0
     val used = charts.sumOf { it.chart.measuredHeight + legendH(it) }
-    val rest = card.measuredHeight - used
+    val rest = card.measuredHeight - used - (title?.roundedUpPx ?: 0)
     val share = max(0, View.MeasureSpec.getSize(heightSpec) - rest).toFloat() / charts.size
     for (c in charts) {
         val legend = legendH(c)

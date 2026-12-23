@@ -112,9 +112,9 @@ class StartPathVerifyTest {
         assertTrue(api.level(Ref.Member("android/widget/FrameLayout", "setStateDescription", "(Ljava/lang/CharSequence;)V"))!! == 30)
         assertTrue(api.level(Ref.Member("android/app/Activity", "getWindow", "()Landroid/view/Window;"))!! <= panelApi)
         assertTrue(api.level(Ref.Type("android/view/WindowInsets\$Type"))!! == 30)
-        // MainActivity's own Android 11 calls sit in its holder.
-        val holder = appClasses.keys.single { it == "dev/glassworks/MainActivity\$Api30" }
-        assertTrue(references(appClasses.getValue(holder)).any { (level(it) ?: 0) > panelApi })
+        // The activity and camera dialog share the platform's Android 11 window calls.
+        val holder = appClasses.keys.single { it == "dev/glassworks/platform/PlatformApi\$Api30" }
+        assertTrue(Ref.Member("android/view/Window", "setDecorFitsSystemWindows", "(Z)V") in references(appClasses.getValue(holder)))
         // A call on an app class resolves through its superclasses: CssLineText is a TextView, so View's Android 11
         // setStateDescription on it is API 30, and its own onDraw override is the app's (no level).
         val css = "dev/glassworks/engine/vitro/cards/CssLineText"

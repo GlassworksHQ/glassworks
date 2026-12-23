@@ -38,18 +38,27 @@ it('rejects v0 with AVB or unaccounted trailing bytes', () => {
   expect(() => readBootImage(raw, 0)).toThrow(/last block/);
 });
 
-it('accepts the observed two zero alignment bytes but still checks gzip integrity', async () => {
-  let gzip = new Uint8Array();
-  for (let n = 1; n < 100 && gzip.length % 4 !== 2; n++) {
-    gzip = new Uint8Array(gzipSync(cpioNewc([{ name: 'init', mode: S_IFREG | 0o755, data: pattern(n, 1) }])));
+it('accepts 0 to 3 trailing zero alignment bytes on 4-byte-aligned v0 ramdisks while still checking gzip integrity', async () => {
+  const byMod = new Map<number, Uint8Array>();
+  for (let n = 1; n < 400 && byMod.size < 4; n++) {
+    const gzip = new Uint8Array(gzipSync(cpioNewc([{ name: 'init', mode: S_IFREG | 0o755, data: pattern(n, 1) }])));
+    if (!byMod.has(gzip.length % 4)) byMod.set(gzip.length % 4, gzip);
   }
-  expect(gzip.length % 4).toBe(2);
-  const padded = new Uint8Array(gzip.length + 2);
-  padded.set(gzip);
-  await expect(isMagiskPatched(image(padded), 0)).resolves.toBe(false);
-  padded[padded.length - 1] = 1;
-  await expect(isMagiskPatched(image(padded), 0)).rejects.toThrow(/gunzip/);
-  padded[padded.length - 1] = 0;
-  padded[gzip.length - 8] = padded[gzip.length - 8]! ^ 1;
-  await expect(isMagiskPatched(image(padded), 0)).rejects.toThrow(/gunzip/);
+  expect(byMod.size).toBe(4);
+  for (const [mod, gzip] of byMod) {
+    const pad = (4 - mod) % 4;
+    const padded = new Uint8Array(gzip.length + pad);
+    padded.set(gzip);
+    expect(padded.length % 4).toBe(0);
+    await expect(isMagiskPatched(image(padded), 0)).resolves.toBe(false);
+    if (pad > 0) {
+      // Non-zero trailing alignment byte is refused.
+      padded[padded.length - 1] = 1;
+      await expect(isMagiskPatched(image(padded), 0)).rejects.toThrow(/gunzip/);
+      padded[padded.length - 1] = 0;
+    }
+    // Flipped CRC byte inside the gzip trailer is still refused.
+    padded[gzip.length - 8] = padded[gzip.length - 8]! ^ 1;
+    await expect(isMagiskPatched(image(padded), 0)).rejects.toThrow(/gunzip/);
+  }
 });

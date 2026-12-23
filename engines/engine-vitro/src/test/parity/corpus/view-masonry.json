@@ -4,6 +4,10 @@
   "s1",
   "tablet"
  ],
+ "device_viewports": [
+  "phone",
+  "narrow"
+ ],
  "view_config": {
   "cards": [
    {

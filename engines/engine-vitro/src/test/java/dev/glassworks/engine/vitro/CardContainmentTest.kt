@@ -598,11 +598,13 @@ class CardContainmentTest {
         assertTrue(guard.height > 0)
         // Nothing again, once laid out: it empties itself (a layout request) before it hides, and the guard still follows.
         store.putLocal(EntityState("switch.none_kettle", "off", mapOf("friendly_name" to "Kettle")))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(dev.glassworks.engine.vitro.cards.AutoEntitiesCardView.REFRESH_COOLDOWN_MS))
         drawAll(vv)
         assertEquals(View.GONE, autoView.visibility)
         assertEquals(View.GONE, guard.visibility)
         // The guard's own visibility (the card's conditions) still holds while the card shows.
         store.putLocal(EntityState("switch.none_kettle", "on", mapOf("friendly_name" to "Kettle")))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(dev.glassworks.engine.vitro.cards.AutoEntitiesCardView.REFRESH_COOLDOWN_MS))
         drawAll(vv)
         assertEquals(View.VISIBLE, guard.visibility)
         guard.visibility = View.GONE
@@ -743,6 +745,17 @@ class CardContainmentTest {
         s.putLocal(EntityState("sensor.a", "1", emptyMap()))
         assertEquals(1, heard)
         assertEquals(2, contained.size)
+    }
+
+    @Test fun containedFailuresNeverLogPrivateCardNamesOrExceptionMessages() {
+        val type = "custom:private-porch"
+        val error = IllegalStateException("bad config: $type")
+        VitroFailures.report("build", type, error)
+        val warning = ShadowLog.getLogsForTag("Vitro").single { it.type == Log.WARN }
+        assertTrue(warning.msg, "The custom:other card failed in build" in warning.msg)
+        assertTrue(warning.msg, "IllegalStateException" in warning.msg)
+        assertFalse(type in warning.msg + Log.getStackTraceString(warning.throwable))
+        assertEquals(Triple("build", type, error), contained.single())
     }
 
     @Test fun theSameFailureIsLoggedOnceAndCountedEachTime() {

@@ -64,8 +64,13 @@ internal class CameraTalkPage(private val host: PageHost, private val post: (() 
 
     // Main thread. Even without an Assist pane, a replacement page or dialog must
     // wait for the old recorder's stop callback. Never queue a tap for later.
-    private companion object {
-        var held = false
+    internal companion object {
+        private var held = false
+
+        /** Tests: forget a grant a test never released (#2984), so the next test's pages can take the microphone. */
+        internal fun resetForTests() {
+            held = false
+        }
     }
 
     private fun acquire(answer: (Boolean) -> Unit): () -> Unit {

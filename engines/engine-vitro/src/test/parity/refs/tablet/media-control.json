@@ -2,8 +2,9 @@
  "case": "media-control",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "4b5801dd65a626a4b2e6fd425d7fe9e061e7602850b68d3d2e937049c8f0c35a",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "8543ea2d3f7746f30d02b5693a81fd56fa9a19c8af45551361977fc534424fcb",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -169,9 +170,29 @@
     "component.media_player.entity_component._.state_attributes.sound_mode_list.name": "Available sound modes",
     "component.media_player.entity_component._.state_attributes.source.name": "Source",
     "component.media_player.entity_component._.state_attributes.source_list.name": "Available sources",
-    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume"
+    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume",
+    "component.media_player.entity_component.speaker.name": "Speaker"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

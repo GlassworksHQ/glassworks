@@ -6,6 +6,8 @@ plugins {
 
 android {
     namespace = "dev.glassworks.engine.gecko"
+    // GeckoView's optional Play services classes, for an app that shrinks (consumer-rules.pro).
+    defaultConfig.consumerProguardFiles("consumer-rules.pro")
 }
 
 // The same ABI as the APK (root build.gradle.kts): each per-ABI GeckoView AAR has its own classes.jar.

@@ -2,8 +2,9 @@
  "case": "m-mushroom-light-horizontal-light-on-color",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "16d1d64c1063cbea9b31d8c6e2aa65afb263a76906e100856ef0043ddbd2c3ce",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "2528d7e186c43ee846dd2507e90da93818464067b2a1d8115d2f77b41fcf7655",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -173,5 +174,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -2,8 +2,9 @@
  "case": "x-grid-island-cardmod-light",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "b7df47e934519aad54f96c742197d618726e3223c6642cfb4391e5aae8fe348c",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "007fcef08f4c61018fef0701364c6d667ab37be5e23d6171a5f3177801a360fe",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Ground Floor Robot",
    "x": 55,
    "y": 11,
-   "w": 125.81,
+   "w": 123.77,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Docked",
    "x": 55,
    "y": 30,
-   "w": 42.41,
+   "w": 42.48,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -64,7 +65,7 @@
    "text": "Patio Heater",
    "x": 310,
    "y": 12.61,
-   "w": 82.2,
+   "w": 79.47,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -77,7 +78,7 @@
    "text": "On",
    "x": 310,
    "y": 32,
-   "w": 15.81,
+   "w": 15.67,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -178,5 +179,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

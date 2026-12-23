@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.Shader
 import android.os.Bundle
@@ -21,8 +22,11 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
+import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
@@ -30,13 +34,13 @@ import kotlin.math.roundToInt
 
 internal val LIGHT_COLOR_MODES = setOf("hs", "xy", "rgb", "rgbw", "rgbww")
 
-/** HA 20261125.1 hui-light-color-card-feature.ts. Only the expanded axis edits the light. */
+/** HA 20261125.5 hui-light-color-card-feature.ts. Only the expanded axis edits the light. */
 internal class TileLightColor(
     private val ctx: VitroCardContext,
     private val entityId: String,
     controls: String,
     private val columnSize: Int,
-) : LinearLayout(ctx.context) {
+) : MirrorLinearLayout(ctx.context) {
     var featureColumns = 1
     private val hue = if (controls != "saturation") Axis(true) else null
     private val saturation = if (controls != "hue") Axis(false) else null
@@ -73,6 +77,22 @@ internal class TileLightColor(
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
+    // The feature shares its column's fractional edges. The preview takes a square and
+    // a 12 CSS px gap from the track before either axis or its marker is snapped (#2239).
+    fun layoutAxes(start: Double, track: Double) {
+        val preview = minOf(FEATURE_HEIGHT_CSS.toDouble() * ctx.dp, track)
+        val share = if (childCount == 1) track else (track - preview - 12.0 * ctx.dp).coerceAtLeast(0.0)
+        val leftmost = if (pageRtl(this)) childCount - 1 else 0
+        for (i in 0 until childCount) {
+            val axis = getChildAt(i) as Axis
+            val span = if (axis === expanded) share else preview
+            val x = if (i == leftmost) start else start + track - span
+            val left = ExactOrigin.roundHalfUp(x)
+            axis.setTrack(x - left, span)
+            axis.layout(left, 0, ExactOrigin.roundHalfUp(x + span), height)
+        }
+    }
+
     fun bind(state: EntityState?) {
         val supported = state?.domain == "light" &&
             (state.attributes["supported_color_modes"] as? List<*>)?.any { it in LIGHT_COLOR_MODES } == true
@@ -107,6 +127,20 @@ internal class TileLightColor(
     }
 
     private inner class Axis(val isHue: Boolean) : View(ctx.context) {
+        private var trackStart = 0.0
+        private var exactWidth = Double.NaN
+
+        fun setTrack(start: Double, span: Double) {
+            if (trackStart == start && exactWidth == span) return
+            trackStart = start
+            exactWidth = span
+            invalidate()
+        }
+
+        // The first inline slot uses its own measured size (36 or 42 CSS px).
+        private val center get() = trackStart + (if (exactWidth.isNaN()) width.toDouble() else exactWidth) / 2
+        private val thickness get() = if (exactWidth.isNaN()) height.toFloat() else FEATURE_HEIGHT_CSS * ctx.dp
+
         private var reported: Float? = null
         private var value = 0f
         private var down: Float? = null
@@ -118,13 +152,8 @@ internal class TileLightColor(
         private var shaderInactive = false
         private var shaderHue: Float? = null
         private val cursor = if (isHue) null else ColorSliderCursor(ctx)
-        private val window = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            style = Paint.Style.STROKE
-            strokeWidth = 2f * ctx.dp
-            setShadowLayer(1.73f * ctx.dp, 0f, ctx.dp, 0x66000000)
-        }
-        private val mirrored get() = !isHue && layoutDirection == LAYOUT_DIRECTION_RTL
+        private val window = if (isHue) HueWindow(ctx.dp) else null
+        private val mirrored get() = !isHue && pageRtl(this)
         private val trackWidth get() = maxOf(width * 12f * featureColumns / columnSize.coerceAtLeast(1), height * 3f, 1f)
 
         init {
@@ -215,7 +244,7 @@ internal class TileLightColor(
                 val fraction = (x / width.coerceAtLeast(1)).coerceIn(0f, 1f)
                 return (if (mirrored) 1f - fraction else fraction) * 100f
             }
-            val offset = if (panning) origin - x else x - width / 2f
+            val offset = if (panning) origin - x else x - center.toFloat()
             return ((start + offset * 360f / trackWidth) % 360f + 360f) % 360f
         }
 
@@ -270,9 +299,12 @@ internal class TileLightColor(
             }
             if (isHue) {
                 val position = if (preview) reportedHue ?: 0f else value
-                translation.setTranslate(w / 2f - position * span / 360f, 0f)
+                translation.setTranslate(center.toFloat() - position * span / 360f, 0f)
             } else {
-                translation.setScale(if (mirrored) -1f else 1f, 1f, w / 2f, 0f)
+                // `linear-gradient(to right, ...)` with no `:dir(rtl)` rule (unlike the colour temperature feature): the
+                // gradient stays white on the left in a right-to-left page; only ha-control-slider's value runs from the
+                // right ([mirrored], #3104).
+                translation.reset()
             }
             gradient.shader?.setLocalMatrix(translation)
             gradient.alpha = when {
@@ -282,16 +314,44 @@ internal class TileLightColor(
             }
             canvas.drawRoundRect(0f, 0f, w, h, radius, radius, gradient)
             val handle = !preview && reported != null
-            if (isHue && handle) {
-                val half = h / 5f
-                val inset = window.strokeWidth / 2f
-                val r = 8f * ctx.dp - inset
-                val left = Math.round(w / 2f - half)
-                val right = Math.round(w / 2f + half)
-                canvas.drawRoundRect(left + inset, inset, right - inset, h - inset, r, r, window)
-            }
+            if (window != null && handle) window.draw(canvas, center, h, thickness)
             val fraction = value / 100f
-            cursor?.draw(canvas, w, h, if (!handle) null else if (mirrored) 1f - fraction else fraction)
+            val position = if (!handle) null else if (mirrored) 1f - fraction else fraction
+            cursor?.draw(canvas, w, h, position, trackStart, exactWidth, thickness)
+        }
+    }
+
+    // ha-control-scrubber's CSS box shadows surround the whole window. A shadow on the
+    // stroke alone would also darken the selected hue inside the border.
+    private class HueWindow(private val dp: Float) {
+        private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.STROKE
+            strokeWidth = 2f * dp
+        }
+        private val outside = Path()
+        private val shadows = arrayOf(shadow(3f, 0x26000000), shadow(2f, 0x4d000000))
+
+        private fun shadow(blur: Float, tint: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            // CSS blur is twice the deviation. Android's radius r gives a deviation of 0.57735r + 0.5.
+            setShadowLayer(((blur * dp / 2 - 0.5f) / 0.57735f).coerceAtLeast(0.1f), 0f, dp, tint)
+        }
+
+        fun draw(canvas: Canvas, center: Double, h: Float, thickness: Float) {
+            val left = ExactOrigin.roundHalfUp(center - thickness / 5.0).toFloat()
+            val right = ExactOrigin.roundHalfUp(center + thickness / 5.0).toFloat()
+            val radius = 8f * dp
+            if (!canvas.isHardwareAccelerated || dev.glassworks.platform.Platform.hasHardwareShapeShadows) {
+                outside.reset()
+                outside.addRoundRect(left, 0f, right, h, radius, radius, Path.Direction.CW)
+                outside.fillType = Path.FillType.INVERSE_WINDING
+                canvas.save()
+                canvas.clipPath(outside)
+                for (paint in shadows) canvas.drawRoundRect(left, 0f, right, h, radius, radius, paint)
+                canvas.restore()
+            }
+            canvas.drawRoundRect(left + dp, dp, right - dp, h - dp, radius - dp, radius - dp, border)
         }
     }
 

@@ -13,11 +13,13 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.pageRtl
 
 /**
  * HA's `ha-tile-container` with an `ha-tile-icon` and `ha-tile-info`, as the toggle-group, shortcut and alert cards
@@ -116,6 +118,17 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
         return changed
     }
 
+    protected fun snapVerticalIcon() {
+        // ha-tile-container centers the icon before snapping. LinearLayout floors a half pixel,
+        // but rounding the track first also loses the fraction in a 497.8 CSS px section.
+        val dp = ctx.dp
+        val track = (layoutParams as? HaGridLayout.LayoutParams)?.exactWidthCss?.times(dp)
+            ?.takeIf { kotlin.math.abs(it - width) < 1f } ?: width.toFloat()
+        val inner = row.width - row.paddingLeft - row.paddingRight + (track - width)
+        val x = row.paddingLeft + GeckoSnap.centeredTop(0, GeckoSnap.au(inner, dp), iconFrame.width, dp)
+        iconFrame.offsetLeftAndRight(x - iconFrame.left)
+    }
+
     /** Colors the icon [color]; [disc] draws its 20% shape behind it, as an `interactive` `ha-tile-icon` does. */
     protected fun paintIcon(icon: String, color: Int, withDisc: Boolean) {
         iconView.setIcon(icon, color)
@@ -158,15 +171,16 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
     private val skeleton by lazy {
         val vars = ctx.theme.vars
         HaSkeletonTextDrawable(
-            fill = dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(vars["ha-color-fill-neutral-normal-resting"]) ?: 0x1A000000,
-            sheen = dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(vars["ha-color-fill-neutral-normal-hover"]) ?: 0x33000000,
+            // ha-skeleton.ts: `--ha-color-fill-neutral-normal-resting`, its sheen `--ha-color-fill-neutral-normal-hover`.
+            fill = ctx.theme.color("ha-color-fill-neutral-normal-resting"),
+            sheen = ctx.theme.color("ha-color-fill-neutral-normal-hover"),
             // `--ha-skeleton-border-radius`, `var(--ha-border-radius-sm)`.
             radius = (vars["ha-border-radius-sm"]?.trim()?.removeSuffix("px")?.toFloatOrNull() ?: 4f) * ctx.dp,
             maxWidth = 140f * ctx.dp,
             // `.indicator { height: 0.75em }` of the 12 px line.
             barHeight = 0.75f * 12f * ctx.theme.fontScale * ctx.dp,
             waveWidth = 400f * ctx.dp,
-            rtl = { secondary.layoutDirection == LAYOUT_DIRECTION_RTL },
+            rtl = { pageRtl(secondary) },
             animating = { AnimatorScale.animating(context) },
         )
     }

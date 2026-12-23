@@ -2,8 +2,9 @@
  "case": "x-census-conditional-mushroom-template-cardmod",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "70230122132dbf1c38fbfbd66415466b92e94d33aaeb7d26d421ae6e27cc520f",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "7ba6f73a0204b153969940c5a46979dfc088ffca5093df4f186ad6e217115078",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -116,5 +117,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

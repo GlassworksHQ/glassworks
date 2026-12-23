@@ -70,8 +70,7 @@ internal object FallbackReturn {
      * A sign-in callback, HA's dashboard editor or its More Info dialog (a script's fields) on the page at [url]: the
      * user is in the middle of something there, which neither a hand-back nor a reconnect's retry may reload.
      */
-    fun inFrontendWorkflow(url: String): Boolean {
-        val query = runCatching { java.net.URI(url).rawQuery }.getOrNull().orEmpty()
-        return "auth_callback" in query || "edit=" in query || "more-info-entity-id=" in query
+    fun inFrontendWorkflow(url: String): Boolean = FrontendLinks.queryParams(url).any { (k, v) ->
+        k == "auth_callback" || (k == "edit" && v == "1") || (k == "more-info-entity-id" && v.isNotEmpty())
     }
 }

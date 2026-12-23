@@ -2,8 +2,9 @@
  "case": "m-tile-switch-outlet-on",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "7bdbc627c492632e0ba38b1853e848be9c4b319447c0c0b331eb3abb32abe968",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "38c6d133810b53c216ca2d1fcdcfe011bcd466fcabb12a5a3869b5c79d282bc9",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -116,10 +117,30 @@
    "entity_component": {
     "component.switch.entity_component._.state.off": "Off",
     "component.switch.entity_component._.state.on": "On",
+    "component.switch.entity_component.outlet.name": "Outlet",
     "component.switch.entity_component.outlet.state.off": "Off",
     "component.switch.entity_component.outlet.state.on": "On"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

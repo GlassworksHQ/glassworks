@@ -63,7 +63,7 @@ class CodeOverlay(private val context: Context, private val touch: Boolean, priv
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
                 // A setup code (#34) pairs a laptop for setup over the LAN, not for the Manage page.
-                val eyebrow = if (shown.purpose == dev.glassworks.setup.LanSetup.PURPOSE) "SET UP THIS PANEL" else "MANAGE THIS PANEL"
+                val eyebrow = if (shown.purpose == dev.glassworks.setup.LanSetup.PURPOSE) manageText("manage.code.setup") else manageText("manage.code.manage")
                 addView(text(eyebrow, 11f, Inter.MEDIUM, FAINT).apply { letterSpacing = 0.14f }, wrap())
                 addView(text(shown.label.removeSuffix("."), 26f, Inter.LIGHT, FG).apply { setPadding(0, (10 * dp).toInt(), 0, (24 * dp).toInt()) }, wrap())
                 // On one line at 64 sp where it fits (a panel); smaller on a phone, whose 360 dp can't hold it.
@@ -87,10 +87,10 @@ class CodeOverlay(private val context: Context, private val touch: Boolean, priv
                     letterSpacing = 0.12f
                     maxLines = 1
                 }, wrap())
-                addView(text("Enter this code in your browser. It works once and expires in 5 minutes.", 15f, Inter.REGULAR, MUTED).apply {
+                addView(text(manageText("manage.code.instructions"), 15f, Inter.REGULAR, MUTED).apply {
                     setPadding(0, (22 * dp).toInt(), 0, (26 * dp).toInt())
                 }, wrap())
-                if (touch) addView(text("Close", 15f, Inter.MEDIUM, FG).apply {
+                if (touch) addView(text(manageText("manage.code.close"), 15f, Inter.MEDIUM, FG).apply {
                     background = GradientDrawable().apply {
                         cornerRadius = 999 * dp; setColor(0x14FFFFFF); setStroke((1 * dp).toInt(), 0x1FFFFFFF)
                     }

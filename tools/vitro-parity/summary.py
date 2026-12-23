@@ -10,7 +10,8 @@ network, no HA, no device. Shared by pr.yml's app-tests and the device parity wo
 
 A failing case is a regression (new, or an open case worse than open.json records), an error or a missing reference.
 The device run's summary also lists its stale known checks: device-known.json lists them and they pass by a clear margin
-now ("stale: remove from device-known.json"), and says which of them fail the run (a pull request's own cases).
+now ("stale: remove from device-known.json"), and says which of them fail the run (a pull request's own cases). It also
+lists the cards accepted with a part one device px from HA's place (`shifted`).
 GitHub's job summary doesn't render images it doesn't host (a `data:` image is stripped), so each case names its strip
 inside the uploaded report, which --artifact-url links to; an issue gets the strip itself through `gh issue create
 --attach '<strip>#<caption>'`.
@@ -74,6 +75,20 @@ def stale_lines(report, limit=50):
     return lines + [""]
 
 
+def shifted_lines(report, limit=50):
+    """The device run's accepted cards: a part of each sits one device px from HA's place (PixelShift.kt), nothing else."""
+    sh = sorted((r for r in report["results"] if r["status"] == "shifted"), key=key)
+    if not sh:
+        return []
+    lines = ["### Accepted: one device px from HA's place", "",
+             f"{len(sh)} card-width(s) match HA once a part of them moves by one device px. They don't fail the run "
+             "(`PixelShift.MAX_PX`).", "", "| Card | Vitro's part |", "|---|---|"]
+    lines += [f"| `{key(r)}` | {(r.get('shift') or {}).get('text', '')} |" for r in sh[:limit]]
+    if len(sh) > limit:
+        lines.append(f"| … | {len(sh) - limit} more in the report (`report.md`) |")
+    return lines + [""]
+
+
 def markdown(report, artifact_url=None, limit=20):
     bad = failing(report)
     counts = {}
@@ -81,7 +96,7 @@ def markdown(report, artifact_url=None, limit=20):
         counts[r["status"]] = counts.get(r["status"], 0) + 1
     lines = ["## Vitro parity", "", ", ".join(f"{v} {k.replace('_', ' ')}" for k, v in sorted(counts.items())), ""]
     if not bad:
-        return "\n".join(lines + ["No case fails.", ""] + stale_lines(report)).rstrip("\n") + "\n"
+        return "\n".join(lines + ["No case fails.", ""] + stale_lines(report) + shifted_lines(report)).rstrip("\n") + "\n"
     where = f"[the report]({artifact_url})" if artifact_url else "the report artifact"
     lines += [f"**{len(bad)} case(s) fail.** Each one's HA | Vitro | diff strip is in {where}, at the path below "
               "(`index.html` shows them all side by side).", "",
@@ -91,7 +106,7 @@ def markdown(report, artifact_url=None, limit=20):
         lines.append(f"| `{key(r)}` | {r['status'].replace('_', ' ')} | {why} | `{r.get('image') or '-'}` |")
     if len(bad) > limit:
         lines.append(f"| … | | {len(bad) - limit} more in the report | |")
-    s = stale_lines(report)
+    s = stale_lines(report) + shifted_lines(report)
     return "\n".join(lines + ([""] + s if s else [])).rstrip("\n") + "\n"
 
 

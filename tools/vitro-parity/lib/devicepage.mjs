@@ -1,3 +1,5 @@
+import { enterCase } from './harness.mjs';
+
 // What HA's page shows, read in the page itself: the card slots and every text as it is shown, ellipsis and clamped
 // lines included. The device parity run (device.mjs, DeviceParityRun on the emulator) runs it in GeckoView through
 // the test's web extension; it uses nothing but the DOM, so headless Chromium can run it too (capture.mjs's strict
@@ -17,16 +19,168 @@
  * cuts, in app units with no slack: the characters that end past the content edge less the ellipsis's width go; a
  * text drawn twice on one spot is read once), `lines` (line boxes shown), `box` (the shown characters' bounds) and its
  * font. `loaded`: whether HA has drawn the view at all. With `align`, every slot is first moved to a whole device
- * pixel, and `alignedCards` counts the cards that sit offset for it.
+ * pixel, except a cell whose own card Vitro places from the cell's exact top (`FROM_EXACT_TOP`: a tile), and
+ * `alignedCards` counts the cards that sit offset for it. A slot `align` has at a whole pixel says so (`wholeTop`):
+ * Vitro then starts that card from the same one (DeviceParityRun's WholeTops).
  *
  * With `moreInfo` (a More Info screen, once its cards have drawn: [moreInfoDialog] found `dialog`, the surface of HA's
  * open dialog, or none yet), the one slot is that dialog's surface (`type` `ha-more-info-dialog`, `mode` dialog or
  * bottom-sheet), and only the texts inside it count; the cards under its scrim aren't slots. No slot until it's open.
  */
+/**
+ * What a probe does to HA's page: a capture's ([capturing]) freezes it and, but for a panel, the chrome, a toast or a pop-up ([overlay]), puts
+ * every card at a whole device pixel. Here, not in device.mjs: it changes what HA draws, so the web cache's key has it.
+ */
+export function probeActions(capturing, screen, overlay) {
+  return { freeze: !!capturing, align: !!capturing && !screen?.panel && !screen?.chrome && !overlay };
+}
+
 export async function pageProbe(opts, topLevelViewCards) {
+  let lockPulse;
+  const upComposed = (n) => (n && (n instanceof ShadowRoot || n.nodeType === 11) ? n.host : n && n.parentNode);
+  const inHost = (e, host) => { for (let n = e; n; n = upComposed(n)) if (n === host) return true; return false; };
+  let dialogOwner = opts?.dialog?.el;
+  for (let n = dialogOwner; n; n = upComposed(n)) {
+    if (n.localName === (opts.dialog.host || 'ha-more-info-dialog')) { dialogOwner = n; break; }
+  }
+  const dialogMode = !!(opts && (opts.moreInfo || opts.dialogKind));
+  const cameraDialog = opts?.moreInfo?.startsWith('camera.') && !opts.moreInfoTab;
+  // loadeddata can leave the poster on screen. Observe a frame submitted to the compositor for
+  // this exact source. A late callback only marks its own record. Keep URLs out of the dump.
+  const presented = (video) => {
+    if (typeof video.requestVideoFrameCallback !== 'function') return false;
+    const frames = window.__gwPresented || (window.__gwPresented = new WeakMap());
+    if (!frames.has(video)) {
+      frames.set(video, null);
+      video.addEventListener?.('emptied', () => {
+        const pending = frames.get(video);
+        if (pending?.id != null) video.cancelVideoFrameCallback?.(pending.id);
+        frames.set(video, null);
+      });
+    }
+    let record = frames.get(video);
+    if (!record || record.src !== video.currentSrc || record.stream !== video.srcObject) {
+      if (record?.id != null) video.cancelVideoFrameCallback?.(record.id);
+      record = { src: video.currentSrc, stream: video.srcObject, shown: false };
+      frames.set(video, record);
+      record.id = video.requestVideoFrameCallback(() => { record.id = null; record.shown = true; });
+    }
+    return record.shown;
+  };
+
+  // The videos a capture's frozen probes paused (below) play again on any probe that isn't one, so a hold never outlives
+  // its capture into a later readiness wait or case on the same page (#2863).
+  // HA's camera players a capture held with their overlay hidden (below) get their own `_showControls` back on any probe
+  // that isn't a capture's, so the next stream status change shows the overlay again, as on any page (#2940 review).
+  // The class-wide overlay hold below ends with it, and each held player renders again: Lit's `@focusin` then binds
+  // HA's own function, not the held one a render during the capture bound.
+  if (!(opts && opts.freeze) && typeof window !== 'undefined' && window.__gwHeldPlayers) {
+    window.__gwOverlayHeld = false;
+    for (const p of window.__gwHeldPlayers.splice(0)) {
+      try {
+        p._showControls = p.__gwShowControls;
+        delete p.__gwShowControls;
+        p.requestUpdate?.();
+      } catch (e) { /* not HA's player */ }
+    }
+  }
+  if (!(opts && opts.freeze) && typeof window !== 'undefined' && window.__gwHeldVideos) {
+    const held = window.__gwHeldVideos;
+    for (const v of held.slice()) {
+      // Let go, by a play or off the page, a video's last refusal goes with the hold (#2891 review).
+      const release = () => { const i = held.indexOf(v); if (i >= 0) held.splice(i, 1); v.__gwPlayRefused = false; };
+      // One taken off the page is let go, not played: no stream restarted for nothing.
+      if (v.isConnected === false) { release(); continue; }
+      try {
+        // Each hold has its number. A play that answers after a later capture held the video again is that hold's
+        // business no longer: its success lets nothing go, and its failure (the capture's own pause() rejects a play
+        // still on its way) is no refusal (#2891 review).
+        const hold = v.__gwHold;
+        const p = v.play();
+        // Held until it plays: a refused play is tried again on the next probe, and the dump says it was refused.
+        if (p && typeof p.then === 'function') {
+          p.then(() => { if (v.__gwHold === hold) release(); }, () => { if (v.__gwHold === hold) v.__gwPlayRefused = true; });
+        } else release();
+      } catch (e) { /* tried again on the next probe */ }
+    }
+  }
   if (opts && opts.freeze) {
     const roots = [document];
     for (let i = 0; i < roots.length; i++) for (const el of roots[i].querySelectorAll('*')) if (el.shadowRoot) roots.push(el.shadowRoot);
+    // #1309: DeviceParityRun brackets each screenshot with frozen probes. Read the unlocking glyph
+    // before cancelling anything, including on the probe immediately after the screenshot.
+    const traceLock = opts.referenceBatch && opts.moreInfo?.startsWith('lock.');
+    const toggle = traceLock && roots.find((root) => {
+      if (root.host?.localName !== 'ha-state-control-lock-toggle') return false;
+      for (let node = root.host; node; node = node.parentNode || node.host) {
+        if (node.localName === 'ha-more-info-dialog') return true;
+      }
+      return false;
+    });
+    const readPulse = () => {
+      const icon = toggle?.querySelector('ha-state-icon[slot="icon-off"]');
+      if (!icon) return null;
+      return {
+        at: performance.now(),
+        opacity: Number(getComputedStyle(icon).opacity),
+        animations: icon.getAnimations().map((animation) => ({
+          name: animation.animationName === 'pulse' ? 'pulse' : 'other',
+          playState: animation.playState,
+          currentTime: animation.currentTime,
+        })),
+      };
+    };
+    if (traceLock) lockPulse = { before: readPulse() };
+    // HA's camera player overlay (`ha-camera-player`, frontend 20261125.5: the stream badge, the mute, picture-in-picture
+    // and fullscreen buttons) shows for 3 s after the player starts and after every stream status change
+    // (`_statusChanged` calls `_showControls`), then hides; the fake's MJPEG still changes status every 13 s (#2864). Two
+    // sides captured at different points of that cycle drew it on one side only (#2934). The capture settles it where
+    // HA's timer would, hidden (`_hideControls`), and waits for it to be drawn so before the screenshot. It stays hidden
+    // until the capture is over: a status change between the capture's probes and its screenshot would show it again
+    // (#2940 review), so HA's own `_showControls` (an instance arrow function, set in its constructor) is held aside,
+    // and given back by the next probe that isn't a capture's (above).
+    //
+    // Holding `_showControls` on the players there are now doesn't stop everything (#3195, the HLS Talk case): Lit's
+    // `@focusin=${this._showControls}` keeps the function it bound at the player's last render, which is HA's own when
+    // the player was already hidden and didn't render again; and a player made after the probe starts with its overlay
+    // up. So for the capture the class's `_controlsVisible` (Lit's accessor on its prototype) reads false on every
+    // `ha-camera-player`, whatever sets it.
+    const players = [];
+    for (const root of roots) for (const p of root.querySelectorAll('ha-camera-player')) players.push(p);
+    const heldPlayers = window.__gwHeldPlayers || (window.__gwHeldPlayers = []);
+    const playerClass = typeof customElements !== 'undefined' && customElements.get ? customElements.get('ha-camera-player') : null;
+    for (let proto = playerClass && playerClass.prototype; proto && !proto.__gwOverlayHold; proto = Object.getPrototypeOf(proto)) {
+      const d = Object.getOwnPropertyDescriptor(proto, '_controlsVisible');
+      if (!d) continue;
+      if (typeof d.get === 'function' && d.configurable) {
+        Object.defineProperty(proto, '_controlsVisible', {
+          ...d,
+          get() { return window.__gwOverlayHeld ? false : d.get.call(this); },
+        });
+        Object.defineProperty(proto, '__gwOverlayHold', { value: true });
+      }
+      break;
+    }
+    for (const p of players) {
+      try {
+        if (!heldPlayers.includes(p) && typeof p._showControls === 'function') {
+          p.__gwShowControls = p._showControls;
+          p._showControls = () => {};
+          heldPlayers.push(p);
+        }
+        if (p._controlsVisible) p._hideControls();
+      } catch (e) { /* not HA's player */ }
+    }
+    if (heldPlayers.length) window.__gwOverlayHeld = true;
+    for (const p of players) {
+      // HA's timer may already have cleared the flag while Lit still has the old class on screen.
+      // A subsequent probe reads false through the held accessor even if Lit last rendered Live and fullscreen.
+      const captured = !dialogMode || (cameraDialog && inHost(p, dialogOwner));
+      if (captured && p.shadowRoot?.querySelector('.overlay.visible')) p.requestUpdate?.();
+      try { await p.updateComplete; } catch (e) { /* not HA's player */ }
+    }
+    // Removing .visible starts the badge and fullscreen button's opacity transitions. Finish animations
+    // after Lit renders that change, or the first frozen probe can still return two opaque controls (#3195).
     const seen = new Set();
     for (const root of roots) {
       for (const a of root.getAnimations ? root.getAnimations() : []) {
@@ -38,6 +192,7 @@ export async function pageProbe(opts, topLevelViewCards) {
         } catch (e) { /* not ours to stop */ }
       }
     }
+    if (lockPulse) lockPulse.after = readPulse();
     // HA's own marquee, `ha-marquee-text` (the clock card's date, frontend 20261125.1), isn't a CSS animation: `_animate`
     // moves its text a step each `requestAnimationFrame`, with a `setTimeout` pause at either end, so the cancel above
     // can't reach it and a date too wide for its card scrolled on between the run's screenshots (`clock-date` and
@@ -60,18 +215,70 @@ export async function pageProbe(opts, topLevelViewCards) {
         } catch (e) { /* not HA's marquee */ }
       }
     }
+    // A playing `<video>` (HA's `ha-hls-player`, a camera's HLS stream) presents frames many times a second, and GeckoView
+    // repaints the fake's identical still frames a few pixels differently at a non-integer scale: picture-glance-camera-live
+    // had 2 to 9 frames presented between every pair of the run's screenshots and never settled (#2863). The fake's camera
+    // media are stills, so the frame up is the picture Vitro draws: each playing video with one up (HAVE_CURRENT_DATA) is
+    // paused for the capture. One with no frame up is left as it is, so a black or missing video still shows.
+    //
+    // HA's player mustn't see the hold's pause: `ha-camera-player` (frontend 20261125.1) follows its video's `pause`
+    // (`_updatePaused`) and draws its 64 px play button over the frame while paused, which a playing camera never shows
+    // and Vitro's own sheet doesn't draw (#2884). So that one `pause` event stops in the capture phase at the video's
+    // root, before it reaches the video's own listeners; any other pause (the page's, the user's) goes through.
+    const held = window.__gwHeldVideos || (window.__gwHeldVideos = []);
+    // A pause and a play the page queued in an earlier task (it paused and played in one) are delivered before any mark
+    // is set: a task later, every media event already queued has run, so the mark can only meet the hold's own pause
+    // (#2937 review). Only when there's a video to hold.
+    if (roots.some((root) => [...root.querySelectorAll('video')].some((v) => !v.paused && v.readyState >= 2))) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    for (const root of roots) {
+      for (const v of root.querySelectorAll('video')) {
+        // One already held that HA's player started again is paused again, and held once.
+        if (v.paused || !(v.readyState >= 2)) continue;
+        // A source can also change between the last ordinary poll and a frozen probe.
+        if (cameraDialog && inHost(v, dialogOwner) && !presented(v)) continue;
+        try {
+          if (!root.__gwHoldPauseUnseen) {
+            root.addEventListener('pause', (e) => {
+              if (e.target && e.target.__gwHoldPause) { e.target.__gwHoldPause = false; e.stopImmediatePropagation(); }
+            }, true);
+            root.__gwHoldPauseUnseen = true;
+          }
+          v.__gwHoldPause = true;
+          try { v.pause(); } finally {
+            // A pause that didn't take brings no event to consume the mark: left, it would hide the page's next pause.
+            if (!v.paused) v.__gwHoldPause = false;
+          }
+          if (!held.includes(v)) held.push(v);
+          v.__gwHold = (v.__gwHold || 0) + 1;
+        } catch (e) { /* not a media element */ }
+      }
+    }
   }
   try { await document.fonts.ready; } catch (e) { /* no fonts API */ }
 
   const all = [];
   const walkAll = (r) => r.querySelectorAll('*').forEach((e) => { all.push(e); if (e.shadowRoot) walkAll(e.shadowRoot); });
   walkAll(document);
+  // dialog-enter-code requests autofocus on #code except on narrow screens. HA can
+  // miss a slotted input (#2554). Retry before capture, then wait for a fresh probe
+  // to see the native input active in its own shadow root. Never change focus mid-shot.
+  let codeFocusPending = false;
+  if (opts?.dialogKind === 'code-text' || opts?.dialogKind === 'code-number') {
+    const field = dialogOwner && all.find((e) => e.localName === 'ha-input' && e.getAttribute('id') === 'code' && inHost(e, dialogOwner));
+    const input = field && all.find((e) => e.localName === 'input' && inHost(e, field));
+    codeFocusPending = !input || (field.hasAttribute('autofocus') && input.getRootNode().activeElement !== input);
+    if (input && codeFocusPending && !opts.freeze) input.focus({ preventScroll: true });
+  }
   // Whether HA has drawn the view: its layout element (masonry, sections, panel, sidebar, or a custom view's, a
   // `hui-view`'s child) has rendered. No slots on a drawn view is a view with no card shown; on a page that hasn't
   // drawn one yet it's a page still loading, which the run keeps waiting for (ScreenReadiness).
   const LAYOUTS = ['hui-masonry-view', 'hui-sections-view', 'hui-panel-view', 'hui-sidebar-view'];
   const panelMode = !!(opts && opts.panel);
   const chromeMode = !!(opts && opts.chrome);
+  const toastMode = !!(opts && opts.toast);
+  const popUpMode = !!(opts && opts.popup);
   const loaded = panelMode
     ? !!(opts.panelInfo && opts.panelInfo.el)
     : chromeMode
@@ -88,7 +295,106 @@ export async function pageProbe(opts, topLevelViewCards) {
   // yet: one with a state object and neither an `ha-icon` nor its fallback `ha-svg-icon` drawn is waiting too.
   const iconsPending = all.filter((e) => (e.localName === 'ha-icon' && e.icon && !(e.shadowRoot && e.shadowRoot.querySelector('ha-svg-icon')?.path))
     || (e.localName === 'ha-state-icon' && e.stateObj && e.hasUpdated && !(e.shadowRoot && e.shadowRoot.querySelector('ha-icon, ha-svg-icon')))).length;
-  const updating = all.filter((e) => e.isUpdatePending === true).length;
+  // An `ha-button` whose default-slot label hasn't rendered yet (GeckoView b674, #3219: every `t-row-button-*` pill
+  // captured empty and collapsed while light DOM held "Run", `hasUpdated`/`isUpdatePending` stayed settled). Counted in
+  // `updating` too so DeviceParityRun's existing `webFlagsPending` gate waits for it without Kotlin changes.
+  const defaultSlot = (root) => (root ? [...root.querySelectorAll('slot')].find((s) => !s.getAttribute?.('name')) || null : null);
+  const px = (v) => parseFloat(v) || 0;
+  // Intersect the visible area with this ancestor's padding box on each axis it clips.
+  const clipOverflow = (clip, e, es) => {
+    if ((es.overflowX === 'visible' && es.overflowY === 'visible') || es.display === 'inline' || es.display === 'contents') return null;
+    const er = e.getBoundingClientRect();
+    const c = { l: er.left + px(es.borderLeftWidth), t: er.top + px(es.borderTopWidth), r: er.right - px(es.borderRightWidth), b: er.bottom - px(es.borderBottomWidth) };
+    if (es.overflowX !== 'visible') { clip.l = Math.max(clip.l, c.l); clip.r = Math.min(clip.r, c.r); }
+    if (es.overflowY !== 'visible') { clip.t = Math.max(clip.t, c.t); clip.b = Math.min(clip.b, c.b); }
+    return c;
+  };
+  const isHiddenInTree = (el) => {
+    for (let n = el; n; n = ((typeof ShadowRoot !== 'undefined' && n instanceof ShadowRoot) || n.nodeType === 11) ? n.host : n.parentNode) {
+      if (n.nodeType !== 1) continue;
+      if (n.hidden === true || (typeof n.hasAttribute === 'function' && n.hasAttribute('hidden'))) return true;
+      const ns = getComputedStyle(n);
+      if (ns.display === 'none' || ns.visibility === 'hidden' || ns.opacity === '0') return true;
+    }
+    return false;
+  };
+  const buttonPending = (e) => {
+    if (e.localName !== 'ha-button' || e.isConnected === false) return false;
+    if (e.loading === true || (typeof e.hasAttribute === 'function' && e.hasAttribute('loading'))) return false;
+    if (isHiddenInTree(e)) return false;
+    const defaultLight = [...(e.childNodes || [])].filter((n) => {
+      if (n.nodeType === 3) return (n.textContent || '').trim() !== '';
+      if (n.nodeType !== 1 || n.getAttribute?.('slot') || (n.textContent || '').trim() === '') return false;
+      const ns = getComputedStyle(n);
+      return ns.display !== 'none' && ns.visibility !== 'hidden';
+    });
+    if (!defaultLight.length) {
+      // HA maps perform-action to hui-call-service-row, a HuiButtonRow. Without action_name it renders
+      // ui.card.service.run. If that translation arrives late, setting the row's plain hass property
+      // doesn't schedule a Lit render. The light DOM stays empty even after localization settles (#3268).
+      const row = e.getRootNode?.().host;
+      if ((row?.localName !== 'hui-call-service-row' && row?.localName !== 'hui-button-row')
+        || !row._config || row._config.action_name || [...e.childNodes].some((n) => n.nodeType === 1)) return false;
+      if (!opts?.freeze && !row.isUpdatePending && !e.__gwRunLabelRefresh && row.hass?.localize?.('ui.card.service.run')) {
+        e.__gwRunLabelRefresh = true;
+        row.requestUpdate();
+      }
+      return true;
+    }
+    if (e.__gwRunLabelRefresh) delete e.__gwRunLabelRefresh;
+    if (e.hasUpdated === false) return true;
+    const rect = typeof e.getBoundingClientRect === 'function' ? e.getBoundingClientRect() : null;
+    if (rect && (rect.width <= 0 || rect.height <= 0)) return true;
+    const sr = e.shadowRoot;
+    if (!sr) return true;
+    // HA 20261125.5 `ha-button` extends Web Awesome's button: its shadow tree is `button.button` with `<slot name="start">`,
+    // the unnamed `<slot class="label" part="label">` (inline-block), and `<slot name="end">`.
+    const slot = defaultSlot(sr);
+    if (!slot) return true;
+    let maxLabelWidth = 0;
+    if (typeof slot.assignedNodes === 'function') {
+      const nodes = slot.assignedNodes({ flatten: true }).filter((n) => (
+        n.nodeType === 3 ? (n.textContent || '').trim() !== ''
+          : n.nodeType === 1 && (n.textContent || '').trim() !== ''
+      ));
+      let drawn = false;
+      for (const n of nodes) {
+        if (n.nodeType === 1) {
+          const ns = getComputedStyle(n);
+          if (ns.display === 'none' || ns.visibility === 'hidden') continue;
+          const nr = typeof n.getBoundingClientRect === 'function' ? n.getBoundingClientRect() : null;
+          if (!nr) { drawn = true; continue; }
+          if (nr.width >= 1 && nr.height >= 1) {
+            if (nr.width > maxLabelWidth) maxLabelWidth = nr.width;
+            drawn = true;
+          }
+          continue;
+        }
+        if (typeof document.createRange !== 'function') { drawn = true; continue; }
+        try {
+          const r = document.createRange();
+          r.selectNodeContents(n);
+          const nr = r.getBoundingClientRect();
+          if (nr.width >= 1 && nr.height >= 1) {
+            if (nr.width > maxLabelWidth) maxLabelWidth = nr.width;
+            drawn = true;
+          }
+        } catch (err) {
+          drawn = true;
+        }
+      }
+      if (!drawn) return true;
+    }
+    if (typeof slot.getBoundingClientRect === 'function') {
+      const lr = slot.getBoundingClientRect();
+      if (lr.width < 1 || lr.height < 1) return true;
+      if (lr.width > maxLabelWidth) maxLabelWidth = lr.width;
+    }
+    if (rect && maxLabelWidth > 0 && rect.width < maxLabelWidth - 1) return true;
+    return false;
+  };
+  const buttonsPending = all.filter(buttonPending).length;
+  const updating = all.filter((e) => e.isUpdatePending === true).length + buttonsPending;
   // A card or element whose code is still a lazy chunk on its way (a custom element not defined yet), and a chart whose
   // ECharts hasn't drawn (no canvas or svg in it yet): the page isn't finished either (CI caught graphs and shortcut
   // cards still blank on a screen that held still).
@@ -130,19 +436,61 @@ export async function pageProbe(opts, topLevelViewCards) {
   // move the card's paint and nothing else's layout (HA's grid `.card` is relative already). Each call takes the cell
   // from where it is now, so a layout that changed is aligned again (the run probes before and after every
   // screenshot, and keeps one only when they agree).
+  const findViewHeaderHeading = () => {
+    const vh = all.find((e) => e.localName === 'hui-view-header');
+    const heading = vh && vh.shadowRoot && vh.shadowRoot.querySelector('.heading');
+    if (!heading) return null;
+    const card = heading.querySelector('hui-card') || heading.firstElementChild;
+    if (!card || card.hidden) return null;
+    const inner = card.localName === 'hui-card' ? [...card.children].find((c) => c.localName !== 'style') : card;
+    return { heading, inner };
+  };
   let alignedCards = 0;
+  // The cells `align` has at a whole pixel, moved there or there already.
+  const wholeTops = new Set();
+  // Card types whose content Vitro places from its cell's exact top, as GeckoView does on a panel: their cells stay
+  // where HA's grid puts them, so the run compares them with GeckoView unaligned, which is stricter. Aligning the
+  // other cells is the stopgap for cards that don't do that yet (#2913). With every cell left unaligned, #3267's run
+  // had 10 reds: the nine tile icons #3277 fixes and the Desk plug's entities row, which adds `entities` here once it
+  // places its rows from that top.
+  const FROM_EXACT_TOP = new Set(['hui-tile-card']);
+  // Whether [el]'s own card is a FROM_EXACT_TOP card: the cell itself (a masonry view's card), else the card in its
+  // hui-card, as its slot's `type` reads it. Only that card: a tile inside a stack or a stack-in-card is aligned with
+  // the cell, as the container's own title and rows don't follow the exact top yet (#2913), and they'd differ from
+  // GeckoView by a px wherever the screen's packing puts the cell at a fraction (#3298's w150
+  // vertical-stack-in-card-nested: Vitro's pane as on main, GeckoView's a px lower at 0.4). Widen this back to tiles at
+  // any depth once container text follows the exact top.
+  const fromExactTop = (el) => {
+    if (FROM_EXACT_TOP.has(el.localName)) return true;
+    const card = el.localName === 'hui-card' ? el : el.querySelector('hui-card');
+    const own = card ? [...card.children].find((c) => c.localName !== 'style') : el.firstElementChild;
+    return !!own && FROM_EXACT_TOP.has(own.localName);
+  };
   if (opts && opts.align) {
     const dpr = window.devicePixelRatio || 1;
     const moved = window.__gwAligned || (window.__gwAligned = new WeakMap());
     const cells = [];
+    const vh = findViewHeaderHeading();
+    if (vh) cells.push(vh.heading);
     for (const sec of all) if (sec.localName === 'hui-grid-section' && sec.shadowRoot) cells.push(...sec.shadowRoot.querySelectorAll('.container > .card'));
     if (!cells.length && topLevelViewCards) cells.push(...topLevelViewCards(document));
     for (const el of cells) {
       const s = getComputedStyle(el);
       if (s.display === 'none' || s.display === 'contents' || s.display === 'inline') continue;
-      // A card pinned elsewhere (card-mod's `position: fixed`) or offset by its own styles isn't ours to move.
       const was = moved.get(el);
+      if (fromExactTop(el)) {
+        // A cell an earlier probe aligned whose card is now a tile goes back to its exact top: only what that probe wrote.
+        if (was) {
+          el.style.left = '';
+          el.style.top = '';
+          if (was.pos) el.style.position = '';
+          moved.delete(el);
+        }
+        continue;
+      }
+      // A card pinned elsewhere (card-mod's `position: fixed`) or offset by its own styles isn't ours to move.
       if ((s.position !== 'static' && s.position !== 'relative') || (!was && (el.style.top || el.style.left))) continue;
+      wholeTops.add(el);
       const r = el.getBoundingClientRect();
       // CSS px to the nearest whole device pixel. Under 0.02 device px is whole already: Gecko's smallest step is
       // 1/60 CSS px (0.025 device px at 1.5), and Blink's 1/64 px can't hit every device pixel at 1.5 (the e2e test).
@@ -150,7 +498,8 @@ export async function pageProbe(opts, topLevelViewCards) {
       const dx = by(r.x); const dy = by(r.y);
       const at = { x: ((was && was.x) || 0) + dx, y: ((was && was.y) || 0) + dy };
       if (dx || dy) {
-        moved.set(el, at);
+        // `pos`: this probe made the cell `position: relative`, so it can give that back.
+        moved.set(el, { ...at, pos: (was && was.pos) || s.position === 'static' });
         if (s.position === 'static') el.style.position = 'relative';
         el.style.left = at.x ? `${at.x}px` : '';
         el.style.top = at.y ? `${at.y}px` : '';
@@ -162,32 +511,155 @@ export async function pageProbe(opts, topLevelViewCards) {
   // Each slot's cell (a section's grid cell, or a view's top-level card), for the texts it holds ([ownerSlot]).
   const owners = new Map();
   const sections = all.filter((e) => e.localName === 'hui-grid-section');
-  const dialogMode = !!(opts && opts.moreInfo);
-  // A More Info dialog still loading what it shows: HA draws a spinner over or in place of it meanwhile (an update's
+  // A More Info or action dialog still loading what it shows: HA draws a spinner over or in place of it meanwhile (an update's
   // release notes, fetched after the dialog opens), and a dialog can hold still between two screenshots while it waits
   // (CI caught `more-info-update-notes` captured with its notes missing). The run waits for none
   // (DeviceParityRun: `dialogPending`). Only the dialog's own spinners count: ones in its composed subtree (the
-  // `ha-more-info-dialog` holding it, its shadow trees and the content slotted into them), shown, and drawn inside its
+  // dialog host holding it, its shadow trees and the content slotted into them), shown, and drawn inside its
   // box. A card's spinner on the page under the dialog can't hold the dialog's readiness.
   let dialogPending = 0;
+  const hass = document.querySelector('home-assistant')?.hass;
+  // HA 20261125.1 also falls back to MJPEG when STREAM players fail. Like computeMJPEGStreamUrl,
+  // derive this poll's URL from the current attributes. Keep it in the page, out of the dump.
+  const cameraState = cameraDialog ? hass?.states?.[opts.moreInfo] : null;
+  const camera = cameraState?.attributes;
+  const supportsStream = camera?.supported_features & 2;
+  const expectedVideo = cameraState?.state !== 'unavailable' && supportsStream;
+  const expectedMjpeg = camera?.access_token && (!supportsStream || expectedVideo)
+    ? hass.hassUrl(`/api/camera_proxy_stream/${opts.moreInfo}?token=${camera.access_token}`) : null;
+  // A missing dialog must not settle via the zero-slot fallback. fakehome serves unavailable cameras too.
+  let cameraWait = expectedMjpeg || expectedVideo ? 'waiting for the camera dialog' : null;
+  // The stream image's box (CSS px), while there is one to show: decoded is not painted. GeckoView once held a decoded
+  // frame and drew its box one black fill for as long as the run looked (CI's narrow/more-info-camera-still, #2846), so
+  // the run checks this box's pixels on its screenshot too (ScreenReadiness.streamPending).
+  let cameraBox = null;
+  let dialogSwitchExhausted = false;
+  const nowMono = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+  const askedDialog = dialogMode && typeof window !== 'undefined' && window.__gwMoreInfo && window.__gwMoreInfo.id === opts.moreInfo ? window.__gwMoreInfo : null;
+  const dialogOpenElapsedMs = askedDialog && typeof askedDialog.firstAt === 'number' ? Math.max(0, Math.round(nowMono - askedDialog.firstAt)) : 0;
+  const dialogHost = dialogMode ? all.find((e) => e.localName === 'ha-more-info-dialog') || null : null;
+  const dialogPresent = !!(dialogMode && (opts.dialog || dialogHost));
   if (dialogMode && opts.dialog) {
     const r = opts.dialog.el.getBoundingClientRect();
+    const hostTag = opts.dialog.host || 'ha-more-info-dialog';
     owners.set(opts.dialog.el, 0);
-    slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: 'ha-more-info-dialog', mode: opts.dialog.mode, section: -1 });
-    // The composed parent: a shadow root's host, else the parent (slotted content's is its light-DOM parent).
-    const up = (n) => (n instanceof ShadowRoot ? n.host : n.parentNode);
-    let owner = opts.dialog.el;
-    for (let n = opts.dialog.el; n; n = up(n)) if (n.localName === 'ha-more-info-dialog') { owner = n; break; }
-    const inDialog = (e) => { for (let n = e; n; n = up(n)) if (n === owner) return true; return false; };
+    slots.push({
+      x: r.x, y: r.y, w: r.width, h: r.height, type: hostTag, mode: opts.dialog.mode,
+      ...(opts.dialog.tab ? { tab: opts.dialog.tab } : {}),
+      ...(opts.dialog.historyEmpty ? { historyEmpty: true } : {}),
+      section: -1,
+    });
+    const owner = dialogOwner;
+    const player = cameraDialog && all.find((e) => e.localName === 'ha-camera-player' && inHost(e, owner));
+    const status = player?._status;
+    let media;
+    if (expectedVideo && status?.type !== 'mjpeg') {
+      // During handoff HA can have both players mounted. Follow its selected stream
+      // even while the old player is still dropping out of the layout.
+      const tags = { hls: 'ha-hls-player', web_rtc: 'ha-web-rtc-player' };
+      const stream = all.find((e) => (status?.type ? e.localName === tags[status.type]
+        : e.localName === tags.hls || e.localName === tags.web_rtc)
+        && e.entityid === opts.moreInfo && !e.classList.contains('hidden') && inHost(e, player));
+      media = stream?.shadowRoot?.querySelector('video');
+      if (!media) cameraWait = 'waiting for the dialog video';
+      else if (media.error) cameraWait = 'video playback failed';
+      else if (!(media.readyState >= 2 && media.videoWidth > 0 && media.videoHeight > 0)) cameraWait = 'waiting for a decoded frame';
+      else if (status?.unavailable || status?.disconnected) cameraWait = 'stream unavailable or disconnected';
+      else if (status?.connecting !== false) cameraWait = 'stream still connecting';
+      else if (typeof media.requestVideoFrameCallback !== 'function') cameraWait = 'video frame callbacks unavailable';
+      else if (!presented(media)) cameraWait = 'waiting for a presented frame';
+      // A callback can arrive while awaiting fonts, after this probe tried to pause playback.
+      else if (opts.freeze && !media.paused) cameraWait = 'waiting for the video to pause';
+      else cameraWait = null;
+    } else if (expectedMjpeg || expectedVideo) {
+      const mjpeg = all.find((e) => e.localName === 'ha-mjpeg-player' && inHost(e, player || owner));
+      const img = mjpeg?.shadowRoot?.querySelector('img#stream');
+      // Multipart streams never complete. Like ha-mjpeg-player._checkLoaded, require a decoded
+      // frame. The player's request, the image and its decoded response can change at different times.
+      const decoded = expectedMjpeg && img?.naturalWidth > 0 && img.naturalHeight > 0 && !img.classList.contains('loading')
+        && img.currentSrc === img.src && img.src === mjpeg.src && img.src === expectedMjpeg;
+      cameraWait = decoded && !status?.connecting ? null : 'waiting for the current MJPEG frame';
+      media = img;
+    }
+    // Fullscreen fades even without a stream (#3451). HA 20261125.5 pins buttons with .pinned,
+    // but keeps the badge .visible for these statuses even when the overlay is hidden.
+    if (!cameraWait && opts.freeze && player?.shadowRoot) {
+      const persistentBadge = status?.connecting || status?.unavailable || status?.disconnected;
+      const controls = player.shadowRoot.querySelectorAll('ha-camera-stream-badge, .overlay .control');
+      if ([...controls].some((el) => {
+        if (el.localName === 'ha-camera-stream-badge' && persistentBadge) return false;
+        return !el.classList.contains('pinned') && Number(getComputedStyle(el).opacity) > 0;
+      })) cameraWait = 'controls still visible';
+    }
+    // A fresh More Info tab can present the stream before the dashboard snapshots under its scrim
+    // arrive (#3255). HA 20261125.5's hui-image renders the progress container even before intersection,
+    // when there's no spinner yet. Both a loaded snapshot and a final camera placeholder remove it.
+    if (cameraDialog && !cameraWait && all.some((e) => {
+      if (e.localName !== 'hui-image' || !e.cameraImage || e.cameraView === 'live'
+        || inHost(e, owner) || !e.shadowRoot?.querySelector('.progress-container') || isHiddenInTree(e)) return false;
+      const b = e.getBoundingClientRect();
+      const clip = { l: Math.max(0, b.left), r: Math.min(innerWidth, b.right), t: Math.max(0, b.top), b: Math.min(innerHeight, b.bottom) };
+      // A lazy image outside its scrollport can keep the progress container indefinitely.
+      for (let n = e.assignedSlot || upComposed(e); n; n = n.assignedSlot || upComposed(n)) {
+        if (n.nodeType === 1) clipOverflow(clip, n, getComputedStyle(n));
+      }
+      return clip.l < clip.r && clip.t < clip.b && (clip.l < r.left || clip.t < r.top || clip.r > r.right || clip.b > r.bottom);
+    })) cameraWait = 'waiting for a dashboard camera snapshot';
+    if (media) {
+      // Any box, one with no area too: a decoded image laid out at no size (HA's player shows it only once it counts
+      // it loaded) draws nothing of the frame, which the run must see (METIS, 10893a3 at narrow and compact).
+      const box = media.getBoundingClientRect?.();
+      if (box) cameraBox = { x: box.x, y: box.y, w: box.width, h: box.height };
+    }
     dialogPending = all.filter((e) => {
       if (e.localName !== 'ha-spinner' && e.localName !== 'ha-circular-progress') return false;
-      if (!inDialog(e)) return false;
+      if (!inHost(e, owner)) return false;
       const b = e.getBoundingClientRect();
       if (!(b.width > 0 && b.height > 0)) return false;
       const st = getComputedStyle(e);
       if (st.visibility === 'hidden' || st.display === 'none' || st.opacity === '0') return false;
       return b.x < r.x + r.width && b.x + b.width > r.x && b.y < r.y + r.height && b.y + b.height > r.y;
     }).length;
+    if (opts.moreInfoTab && opts.dialog.tab !== opts.moreInfoTab) dialogPending = Math.max(dialogPending, 1);
+  } else if (dialogMode && opts.moreInfoTab === 'history' && dialogHost) {
+    if (all.some((e) => e.localName === 'ha-more-info-history-and-logbook' && inHost(e, dialogHost))) {
+      // Dialog is on the History tab and still loading (spinner, "Loading state history…", or no canvas/empty state).
+      dialogPending = 1;
+    } else {
+      // Dialog is open on Controls (or unsized) while switching to History: hold pending while retries (or the 10 s
+      // host/no-button grace window, or 5 s post-click window if the button disappeared) are still in progress; once
+      // exhausted, drop dialogPending to 0 and set dialogSwitchExhausted so DeviceParityRun aborts with the specific
+      // switch error instead of waiting out the 60 s screen budget (#2226).
+      const MAX_SWITCH_ATTEMPTS = 3;
+      const RETRY_MS = 5000;
+      const NO_BUTTON_GRACE_MS = 10000;
+      const askedTab = typeof window !== 'undefined' && window.__gwMoreInfoTab && window.__gwMoreInfoTab.id === opts.moreInfo && window.__gwMoreInfoTab.tab === 'history'
+        ? window.__gwMoreInfoTab : null;
+      if (!askedTab) {
+        if (typeof window !== 'undefined') {
+          if (!window.__gwMoreInfoHostSeen || window.__gwMoreInfoHostSeen.id !== opts.moreInfo) {
+            window.__gwMoreInfoHostSeen = { id: opts.moreInfo, at: nowMono };
+          }
+          if (nowMono - window.__gwMoreInfoHostSeen.at < NO_BUTTON_GRACE_MS) dialogPending = 1;
+          else dialogSwitchExhausted = true;
+        } else {
+          dialogPending = 1;
+        }
+      } else if (askedTab.attempts > 0) {
+        if (askedTab.buttonSeen === false) {
+          if (nowMono - askedTab.at <= RETRY_MS) dialogPending = 1;
+          else dialogSwitchExhausted = true;
+        } else if (askedTab.attempts < MAX_SWITCH_ATTEMPTS || nowMono - askedTab.at <= RETRY_MS) {
+          dialogPending = 1;
+        } else {
+          dialogSwitchExhausted = true;
+        }
+      } else if (nowMono - askedTab.firstAt < NO_BUTTON_GRACE_MS) {
+        dialogPending = 1;
+      } else {
+        dialogSwitchExhausted = true;
+      }
+    }
   }
   if (panelMode && opts.panelInfo && opts.panelInfo.el) {
     const pe = opts.panelInfo.el;
@@ -206,7 +678,38 @@ export async function pageProbe(opts, topLevelViewCards) {
     owners.set(document.body || document.documentElement, 0);
     slots.push({ x: 0, y: 0, w: innerWidth, h: innerHeight, type: 'chrome', section: -1 });
   }
-  if (!dialogMode && !panelMode && !chromeMode) sections.forEach((sec, si) => {
+  if (toastMode && opts.toastInfo && opts.toastInfo.el) {
+    const r = opts.toastInfo.el.getBoundingClientRect();
+    if (r.width >= 1 && r.height >= 1) {
+      owners.set(opts.toastInfo.el, 0);
+      slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: opts.toastInfo.host || 'ha-toast', section: -1 });
+    }
+  }
+  if (popUpMode && opts.popUpInfo && opts.popUpInfo.el) {
+    const r = opts.popUpInfo.el.getBoundingClientRect();
+    if (r.width >= 1 && r.height >= 1) {
+      owners.set(opts.popUpInfo.el, 0);
+      slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: 'bubble-pop-up', section: -1 });
+    }
+  }
+  let viewHeaderRect = null;
+  if (!dialogMode && !panelMode && !chromeMode && !toastMode && !popUpMode) {
+    const vh = findViewHeaderHeading();
+    if (vh) {
+      let r = vh.heading.getBoundingClientRect();
+      if ((r.width < 1 || r.height < 1) && vh.inner) {
+        const ir = vh.inner.getBoundingClientRect();
+        const ha = vh.inner.shadowRoot && vh.inner.shadowRoot.querySelector('ha-card');
+        r = ir.width >= 1 && ir.height >= 1 ? ir : (ha ? ha.getBoundingClientRect() : ir);
+      }
+      if (r.width >= 1 && r.height >= 1) {
+        viewHeaderRect = r;
+        owners.set(vh.heading, slots.length);
+        slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: vh.inner ? vh.inner.localName : null, section: -1, ...(wholeTops.has(vh.heading) ? { wholeTop: true } : {}) });
+      }
+    }
+  }
+  if (!dialogMode && !panelMode && !chromeMode && !toastMode && !popUpMode) sections.forEach((sec, si) => {
     if (!sec.shadowRoot) return;
     for (const cell of sec.shadowRoot.querySelectorAll('.container > .card')) {
       if (cell.classList.contains('hidden')) continue;
@@ -223,21 +726,20 @@ export async function pageProbe(opts, topLevelViewCards) {
       }
       if (r.width < 1 || r.height < 1) continue;
       owners.set(cell, slots.length);
-      slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: si });
+      slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: si, ...(wholeTops.has(cell) ? { wholeTop: true } : {}) });
     }
   });
-  if (!dialogMode && !panelMode && !chromeMode && !sections.length && topLevelViewCards) {
+  if (!dialogMode && !panelMode && !chromeMode && !toastMode && !popUpMode && !sections.length && topLevelViewCards) {
     for (const card of topLevelViewCards(document)) {
       const inner = [...card.children].find((c) => c.localName !== 'style');
       const r = card.getBoundingClientRect();
       if (r.width < 1 || r.height < 1) continue;
       owners.set(card, slots.length);
-      slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: -1 });
+      slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: -1, ...(wholeTops.has(card) ? { wholeTop: true } : {}) });
     }
   }
 
   const up = (e) => e.assignedSlot || e.parentElement || (e.getRootNode && e.getRootNode().host);
-  const px = (v) => parseFloat(v) || 0;
   // A CSS color as {r, g, b, a}, or null for one that isn't rgb()/rgba() (Gecko and Blink give computed colors so).
   const rgba = (c) => {
     const m = /^rgba?\(([^)]*)\)$/.exec(String(c).trim());
@@ -268,6 +770,51 @@ export async function pageProbe(opts, topLevelViewCards) {
     || (es.zIndex !== 'auto' && up(e) && /(flex|grid)$/.test(getComputedStyle(up(e)).display)) || /\b(paint|layout|strict|content)\b/.test(es.contain || '')
     || /\b(opacity|transform|filter|perspective|clip-path|mask|isolation|mix-blend-mode|z-index|position)\b/.test(es.willChange || '')
     || (es.containerType && es.containerType !== 'normal');
+  // Whether a fade lies over part of [r] (viewport px) in [el]: a `mask-image` on it or an ancestor that isn't opaque
+  // there, such as the one HA lays over a scrolling row's end (scroll-fade-controller.ts: `linear-gradient(90deg,
+  // transparent 0%, black 0px, black calc(100% - 24px), transparent 100%)`). The report doesn't weigh such a text
+  // (ParityGates.rowEnd). Reads one horizontal or vertical linear gradient over the whole border box; any other mask
+  // counts as over all of its element.
+  const faded = (el, r) => {
+    for (let e = el; e && e.nodeType === 1; e = up(e)) {
+      const es = getComputedStyle(e);
+      const image = es.maskImage || es.webkitMaskImage;
+      if (!image || image === 'none') continue;
+      const b = e.getBoundingClientRect();
+      if (r.right <= b.left || r.left >= b.right || r.bottom <= b.top || r.top >= b.bottom) continue;
+      const m = /^linear-gradient\((.*)\)$/.exec(image);
+      const parts = m ? m[1].split(/,(?![^(]*\))/).map((x) => x.trim()) : [];
+      const first = parts[0] || '';
+      const down = /^(to bottom|180deg)$/.test(first) || !/^(to |-?[\d.]+deg)/.test(first);
+      const turned = /^(to left|270deg|-90deg|to top|0deg)$/.test(first);
+      const flat = down || turned || /^(to right|90deg)$/.test(first);
+      const vertical = down || /^(to top|0deg)$/.test(first);
+      const size = vertical ? b.height : b.width;
+      const stops = (/^(to |-?[\d.]+deg)/.test(first) ? parts.slice(1) : parts).map((s, i, all) => {
+        const c = /^(rgba?\([^)]*\)|transparent|black)\s*(.*)$/.exec(s);
+        if (!c) return null;
+        const alpha = c[1] === 'transparent' ? 0 : (/^rgba\(.*[,/]\s*([\d.]+)\)$/.exec(c[1]) ? parseFloat(/[,/]\s*([\d.]+)\)$/.exec(c[1])[1]) : 1);
+        const at = /^(-?[\d.]+)(px|%)$/.exec(c[2]);
+        const calc = /^calc\((-?[\d.]+)% ([+-]) ([\d.]+)px\)$/.exec(c[2]);
+        // The first and last stops stand at the ends unless they say.
+        if (!c[2] && (i === 0 || i === all.length - 1)) return { alpha, at: i ? size : 0 };
+        if (at) return { alpha, at: at[2] === 'px' ? +at[1] : (+at[1] / 100) * size };
+        return calc ? { alpha, at: (+calc[1] / 100) * size + (calc[2] === '-' ? -1 : 1) * +calc[3] } : null;
+      });
+      if (!flat || stops.length < 2 || stops.some((s) => !s)) return true;
+      // Along the gradient, each stop at or after the one before it.
+      stops.forEach((s, i) => { if (i) s.at = Math.max(s.at, stops[i - 1].at); });
+      const span = vertical ? [r.top - b.top, r.bottom - b.top] : [r.left - b.left, r.right - b.left];
+      const [from, to] = turned ? [size - span[1], size - span[0]] : span;
+      if (stops[0].alpha < 1 && from < stops[0].at) return true;
+      if (stops[stops.length - 1].alpha < 1 && to > stops[stops.length - 1].at) return true;
+      for (let i = 1; i < stops.length; i++) {
+        const [p, q] = [stops[i - 1], stops[i]];
+        if ((p.alpha < 1 || q.alpha < 1) && q.at > p.at && from < q.at && to > p.at) return true;
+      }
+    }
+    return false;
+  };
   // An element's padding box in the viewport, or null when a transform (its own or an ancestor's) makes its client
   // rect something other than the box layout gave it.
   const paddingBox = (e, es) => {
@@ -406,6 +953,59 @@ export async function pageProbe(opts, topLevelViewCards) {
   };
   const transform = (t, how) => how === 'uppercase' ? t.toUpperCase() : how === 'lowercase' ? t.toLowerCase()
     : how === 'capitalize' ? t.replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase()) : t;
+  // Like ShownChars.Graphemes, read one box per grapheme. The browser can give each UTF-16 unit a separate
+  // range, repeat the whole glyph or leave a zero-width caret at its edge (#3135).
+  const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+  // Unicode 15.1's conjunct rule (GB9c), as ShownChars.Conjuncts applies it on the device, whose ICU 63 (API 29) breaks
+  // a conjunct after its virama: no break between a consonant, a virama (with InCB=Extend marks around it) and the next
+  // consonant, in the six scripts whose virama links them, nor before an Extend mark. A browser on an older ICU breaks
+  // it too; joined here, both read one glyph (#3157). The tables are ShownChars.Conjuncts', code point for code point.
+  const EXTEND = [[0x0300, 0x034e], [0x0350, 0x036f], [0x093c, 0x093c], [0x0951, 0x0954], [0x09bc, 0x09bc], [0x09fe, 0x09fe],
+    [0x0abc, 0x0abc], [0x0b3c, 0x0b3c], [0x0c3c, 0x0c3c], [0x0c55, 0x0c56], [0x0d3b, 0x0d3c], [0x1cd0, 0x1cd2], [0x1cd4, 0x1ce0],
+    [0x1ce2, 0x1ce8], [0x1ced, 0x1ced], [0x1cf4, 0x1cf4], [0x1cf8, 0x1cf9], [0x200d, 0x200d], [0xa8e0, 0xa8f1]];
+  const LINKERS = new Set([0x094d, 0x09cd, 0x0acd, 0x0b4d, 0x0c4d, 0x0d4d]);
+  const CONSONANTS = [[0x0915, 0x0939], [0x0958, 0x095f], [0x0978, 0x097f], [0x0995, 0x09b9], [0x09dc, 0x09df], [0x09f0, 0x09f1],
+    [0x0a95, 0x0ab9], [0x0af9, 0x0af9], [0x0b15, 0x0b39], [0x0b5c, 0x0b5f], [0x0b71, 0x0b71], [0x0c15, 0x0c39], [0x0c58, 0x0c5a],
+    [0x0d15, 0x0d3a]];
+  const holds = (table, c) => table.some(([lo, hi]) => c >= lo && c <= hi);
+  const joinsConjunct = (t, at) => {
+    if (at < 1 || at >= t.length) return false;
+    const next = t.codePointAt(at);
+    if (holds(EXTEND, next)) return true;
+    if (!holds(CONSONANTS, next)) return false;
+    let linked = false;
+    for (let i = at; i > 0;) {
+      // The code point before i: a surrogate pair is one.
+      i -= i > 1 && /[\udc00-\udfff]/.test(t[i - 1]) && /[\ud800-\udbff]/.test(t[i - 2]) ? 2 : 1;
+      const c = t.codePointAt(i);
+      if (LINKERS.has(c)) linked = true;
+      else if (!holds(EXTEND, c)) return linked && holds(CONSONANTS, c);
+    }
+    return false;
+  };
+  const segments = (t) => {
+    const out = [];
+    for (const { segment, index } of graphemes.segment(t)) {
+      const last = out[out.length - 1];
+      if (last && joinsConjunct(t, index)) last.segment += segment;
+      else out.push({ segment, index });
+    }
+    return out;
+  };
+  const clusterBox = (rects, start, end) => {
+    let box = rects[start];
+    for (let i = start + 1; i < end; i++) {
+      const r = rects[i];
+      if (!r) continue;
+      if (!box) { box = r; continue; }
+      const left = Math.min(box.left, r.left);
+      const right = Math.max(box.right, r.right);
+      const top = Math.min(box.top, r.top);
+      const bottom = Math.max(box.bottom, r.bottom);
+      box = { left, right, top, bottom, width: right - left, height: bottom - top };
+    }
+    return box;
+  };
   // A `::first-letter` text-transform (HA's logbook: `.primary-text:first-letter { text-transform: capitalize }` draws
   // a raw state "off" as "Off"): the letter as drawn. It belongs to the text's block container (its first ancestor
   // that isn't inline; a flex item such as that span is blockified) and reaches only the text its first letter is in.
@@ -442,8 +1042,8 @@ export async function pageProbe(opts, topLevelViewCards) {
     // past its card, so the middle of its whole range can lie outside it.
     const first = [...whole.getClientRects()].find((r) => r.width > 0 && r.height > 0) || wr;
     const owned = ownerSlot(box);
-    // A dialog's texts are the ones inside it: a card's text under its scrim isn't the dialog's wherever it lies.
-    const slot = owned >= 0 || dialogMode ? owned : slotOf({ left: first.left, top: first.top, width: Math.min(first.width, 2), height: first.height });
+    // A dialog's, toast's or pop-up's texts are the ones inside it: a card's text under its scrim or toast bar isn't theirs wherever it lies.
+    const slot = owned >= 0 || dialogMode || toastMode || popUpMode ? owned : slotOf({ left: first.left, top: first.top, width: Math.min(first.width, 2), height: first.height });
     if (slot < 0 || !visible(box)) return;
     const st = getComputedStyle(box);
     // Every clipping ancestor up to the card (flat tree): the shown area is their padding boxes' intersection. The
@@ -453,12 +1053,16 @@ export async function pageProbe(opts, topLevelViewCards) {
     // or grid container has no lines of its own (its text is an anonymous flex item), so HA's `.footer` that is a
     // flex box with text-overflow shows no "…" in Gecko or Blink, and a text in a block inside the cutting box isn't
     // on that box's lines either: it is only clipped.
-    // No screen in the clips: a text is read up to its card and no further, as Vitro's dump reads it (SlotClip: the
+    // On the dashboard a text is read up to its card and no further, as Vitro's dump reads it (SlotClip: the
     // window's edge isn't a clip there). A layout-card in the canvas's last column keeps a tile's name past the 1080 CSS
     // px the page is wide, where both screenshots cut it at the screen but both dumps read it whole (`w150/
     // t-layout-removed-to-added`, `layout-card`, `x-layout-card-tile-plain-glass`). The probe once stopped at the
     // viewport on the belief that Vitro's dump did, and the two lanes met in batch 6 (docs/research/vitro-device-parity.md).
-    let clip = { l: -1e9, t: -1e9, r: 1e9, b: 1e9 };
+    // More Info owns the whole sheet. A group member's nested ha-card is inside its scroller,
+    // so follow the slots up to the dialog and intersect those clips with the visible screen (#2231). A pop-up scrolls
+    // its cards the same way: what is past its bottom edge isn't read, as in Vitro's dump (#3362).
+    const sheet = popUpMode ? opts.popUpInfo?.el : opts?.moreInfo && opts.dialog?.el;
+    const clip = sheet ? { l: 0, t: 0, r: innerWidth, b: innerHeight } : { l: -1e9, t: -1e9, r: 1e9, b: 1e9 };
     let ell = null;
     let clamp = 0;
     let clampEll = null;
@@ -473,34 +1077,53 @@ export async function pageProbe(opts, topLevelViewCards) {
         clamp = lc;
         // A clamped block draws its ellipsis whatever its text-overflow says: at its own content edge.
         const cr = e.getBoundingClientRect();
-        clampEll = { right: cr.right - px(es.borderRightWidth) - px(es.paddingRight), width: ellipsisWidth(es), slack: 0 };
+        clampEll = {
+          right: cr.right - px(es.borderRightWidth) - px(es.paddingRight), left: cr.left + px(es.borderLeftWidth) + px(es.paddingLeft),
+          width: ellipsisWidth(es), slack: 0, rtl: es.direction === 'rtl',
+        };
       }
       // `overflow` doesn't apply to a non-replaced inline box, nor to one with no box (`display: contents`): HA's
       // `#states > div > * { overflow: clip visible }` clips a block row host (the number rows') at its padding box,
       // and clips nothing on an inline one (`hui-sensor-entity-row`, the script, scene, lock and select rows, which
       // have no `:host { display }`), whose state and button run on past the card's padding: GeckoView draws "Unavailable"
       // and "Activate" whole there, where a clip at that edge would read "Unavaila" and "Activa".
-      if ((es.overflowX !== 'visible' || es.overflowY !== 'visible') && es.display !== 'inline' && es.display !== 'contents') {
-        const er = e.getBoundingClientRect();
-        const c = { l: er.left + px(es.borderLeftWidth), t: er.top + px(es.borderTopWidth), r: er.right - px(es.borderRightWidth), b: er.bottom - px(es.borderBottomWidth) };
-        if (es.overflowX !== 'visible') { clip.l = Math.max(clip.l, c.l); clip.r = Math.min(clip.r, c.r); }
-        if (es.overflowY !== 'visible') { clip.t = Math.max(clip.t, c.t); clip.b = Math.min(clip.b, c.b); }
+      const c = clipOverflow(clip, e, es);
+      if (c) {
         const lines = !/(flex|grid)$/.test(es.display) && (!/-webkit-(inline-)?box$/.test(es.display) || lc > 0);
         if (own && lines && es.textOverflow === 'ellipsis' && es.overflowX !== 'visible') {
           // A box that can scroll sideways cuts only past one device pixel (TextOverflow.cpp's scroll snapping
           // allowance); `hidden` and `clip` can't scroll, so any overflow cuts there.
           const scrolls = es.overflowX === 'auto' || es.overflowX === 'scroll';
-          ell = { right: c.r - px(es.paddingRight), width: ellipsisWidth(es), slack: scrolls ? Math.round(60 / (window.devicePixelRatio || 1)) : 0 };
+          // The "…" goes at the line's end: its right edge, or its left in a right-to-left block (`direction: rtl`, as
+          // HA sets on a right-to-left language's page), where GeckoView cuts the leftmost characters (#3056).
+          ell = {
+            right: c.r - px(es.paddingRight), left: c.l + px(es.paddingLeft), width: ellipsisWidth(es),
+            slack: scrolls ? Math.round(60 / (window.devicePixelRatio || 1)) : 0, rtl: es.direction === 'rtl',
+          };
         }
       }
-      if (e.localName === 'ha-card' || topLayer(e) || es.position === 'fixed') break;
+      if ((sheet ? e === sheet : e.localName === 'ha-card') || topLayer(e) || es.position === 'fixed') break;
     }
+    // How near the clip's edge, in device px, a character's middle is on the edge, inside or out (#3079): the engines
+    // place a glyph a few hundredths of a px apart (Bubble's "Kitchen Pendant": its "d" at 111.024 device px on HA's
+    // page, 110.963 in Vitro, against a scroll port's edge at 111.0), so such a character reads either way. The same
+    // half px as Vitro's dump (ShownChars.EDGE); the report compares them (ParityGates.sameButEdge).
+    const EDGE = 0.5;
+    // A run's `inner` and `outer`, its characters read EDGE device px inside and outside the clip's edges, when one sits
+    // that near an edge; nothing when none does, or when the probe's own read of the clip isn't the run's text.
+    const edgeRun = (e, out) => {
+      const one = (t) => t.replace(/\s+/g, ' ').trim();
+      if (!e || one(e.at) !== one(out) || (e.inner === e.at && e.outer === e.at)) return {};
+      return { inner: e.inner, outer: e.outer };
+    };
+    // The `::first-letter` text-transform of this text's block, when its first letter is in this node (`firstLetter`).
+    const letter = firstLetter(n, box);
     // What the reader sees of [nodes], the text nodes of one line, as one run: every character's place and what Gecko's
     // TextOverflow keeps of it. Gecko cuts a line as a whole, over every text node on it, so a cut that falls in a
     // later node takes that node's characters and puts its "…" after the last one kept, wherever it is.
     const read = (nodes) => {
-      // Character by character, with the line each sits on.
-      const chars = [];
+      const whole = nodes.map((nd) => nd.textContent).join('');
+      const rects = [];
       const range = document.createRange();
       for (const nd of nodes) {
         const rawNd = nd.textContent;
@@ -509,16 +1132,49 @@ export async function pageProbe(opts, topLevelViewCards) {
           range.setEnd(nd, i + 1);
           const rs = range.getClientRects();
           const r = rs.length ? rs[0] : null;
-          chars.push({ ch: rawNd[i], r: r && r.width + r.height > 0 ? r : null });
+          rects.push(r && r.width + r.height > 0 ? r : null);
         }
       }
+      // Each character as drawn: its `text-transform` and its `::first-letter` one (`letter`), by where it sits in the
+      // whole text, not in what shows of it. A "kitchen" that capitalize draws "Kitchen", scrolled past its "K", shows
+      // "itchen", where capitalizing what shows read "Itchen" (#3089). By code point: a letter past U+FFFF takes two
+      // UTF-16 units, the first drawing it and the second nothing. Upper and lower case come from the whole text, each code
+      // point taking as many of its characters as it takes alone (casing with no locale changes no code point's length
+      // by its context), so a Greek word's last sigma stays "ς" next to an "İ" that lowercases to two ("ß" to "SS").
+      const tt = st.textTransform;
+      const cps = [];
+      for (let i = 0; i < whole.length;) {
+        const cp = String.fromCodePoint(whole.codePointAt(i));
+        cps.push([i, cp]);
+        i += cp.length;
+      }
+      const drawn = rects.map(() => '');
+      const cases = tt === 'uppercase' ? (t) => t.toUpperCase() : tt === 'lowercase' ? (t) => t.toLowerCase() : null;
+      if (cases) {
+        const cased = cases(whole);
+        let j = 0;
+        for (const [i, cp] of cps) {
+          const n = cases(cp).length;
+          drawn[i] = cased.slice(j, j + n);
+          j += n;
+        }
+      } else {
+        for (const [i, cp] of cps) drawn[i] = tt === 'capitalize' && /\S/.test(cp) && (i === 0 || /\s/.test(whole[i - 1])) ? cp.toUpperCase() : cp;
+      }
+      const first = letter ? cps.find(([, cp]) => /[\p{L}\p{N}]/u.test(cp)) : null;
+      if (first) drawn[first[0]] = letter === 'lowercase' ? first[1].toLowerCase() : first[1].toUpperCase();
       const lineTops = [];
       const lineOf = (r) => {
         let k = lineTops.findIndex((t) => Math.abs(t - r.top) < r.height / 2);
         if (k < 0) { lineTops.push(r.top); k = lineTops.length - 1; }
         return k;
       };
-      for (const c of chars) c.line = c.r ? lineOf(c.r) : -1;
+      const chars = [];
+      for (const { segment, index } of segments(whole)) {
+        const end = index + segment.length;
+        const r = clusterBox(rects, index, end);
+        chars.push({ ch: segment, drawn: segment.length === 1 ? drawn[index] : drawn.slice(index, end).join(''), r, line: r ? lineOf(r) : -1 });
+      }
       const order = lineTops.map((t, k) => [t, k]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
       const rank = new Map(order.map((k, i) => [k, i]));
       for (const c of chars) c.line = c.line < 0 ? -1 : rank.get(c.line);
@@ -549,18 +1205,23 @@ export async function pageProbe(opts, topLevelViewCards) {
         // Gecko's TextOverflow, in app units with no slack: a line whose text ends past the content edge by a single
         // app unit is cut ("Bins go out tonight" at 176.025 px in a 176 px box), and it keeps each character whose
         // right edge is at or before (edge - "…"), the clusters MeasureCharClippedText fits; the rest go, and the line
-        // shows an ellipsis even when every character it keeps already fit.
-        const edge = au(ell.right);
-        const limit = edge - au(ell.width);
+        // shows an ellipsis even when every character it keeps already fit. A right-to-left line ends at its left edge,
+        // and the same holds mirrored: each character whose left edge is at or after (edge + "…") stays. Read at the
+        // right edge, a right-to-left line was never cut: "Turbo 2 מהירות גבוהה" read "Turbo 2 מהירו", with no "…",
+        // the characters under GeckoView's "…" and none of it (#3056).
+        const edge = au(ell.rtl ? ell.left : ell.right);
+        const limit = ell.rtl ? edge + au(ell.width) : edge - au(ell.width);
+        const past = (r) => (ell.rtl ? au(r.left) < edge - ell.slack : au(r.right) > edge + ell.slack);
+        const fits = (r) => (ell.rtl ? au(r.left) >= limit : au(r.right) <= limit);
         for (const line of linesShown) {
           const on = chars.map((c, i) => [c, i]).filter(([c]) => c.line === line);
-          const over = on.some(([c]) => c.r && au(c.r.right) > edge + ell.slack) || line === cutLine;
+          const over = on.some(([c]) => c.r && past(c.r)) || line === cutLine;
           if (!over) continue;
           // Not even one character fits before the ellipsis: GeckoView then draws no lone "…" but the text itself,
           // clipped at the padding box (a narrow entities row's "Ru" of "Rumpus Room"), which is what `shown` kept.
           // Blink draws the "…"; the device run's web side is GeckoView. A clamped line keeps its cut either way.
-          if (line !== cutLine && !on.some(([c, i]) => keep[i] && c.r && !/\s/.test(c.ch) && au(c.r.right) <= limit)) continue;
-          for (const [c, i] of on) if (keep[i] && c.r && au(c.r.right) > limit) keep[i] = false;
+          if (line !== cutLine && !on.some(([c, i]) => keep[i] && c.r && !/\s/.test(c.ch) && fits(c.r))) continue;
+          for (const [c, i] of on) if (keep[i] && c.r && !fits(c.r)) keep[i] = false;
           ellipsized = true;
           cutLines.add(line);
           chars[on[on.length - 1][1]].ellipsisAfter = true;
@@ -571,9 +1232,9 @@ export async function pageProbe(opts, topLevelViewCards) {
         for (const line of linesAll) {
           if (linesShown.includes(line)) continue;
           const on = chars.map((c, i) => [c, i]).filter(([c]) => c.line === line);
-          const over = on.some(([c]) => c.r && au(c.r.right) > edge + ell.slack) || line === cutLine;
-          if (!over || !on.some(([c]) => c.r && !/\s/.test(c.ch) && au(c.r.right) <= limit)) continue;
-          for (const [c, i] of on) if (c.r && au(c.r.right) > limit) unseen[i] = true;
+          const over = on.some(([c]) => c.r && past(c.r)) || line === cutLine;
+          if (!over || !on.some(([c]) => c.r && !/\s/.test(c.ch) && fits(c.r))) continue;
+          for (const [c, i] of on) if (c.r && !fits(c.r)) unseen[i] = true;
         }
       } else if (cutLine >= 0) {
         ellipsized = true;
@@ -605,15 +1266,18 @@ export async function pageProbe(opts, topLevelViewCards) {
       let out = '';
       let bx = null;
       let lastLine = -1;
-      let lines = 0;
+      // Like VitroDump.Lines, count lines with visible text. A space before a
+      // wrapped word can have its own rect on the preceding line (#3420).
+      const drawnLines = new Set(cutLines);
       const lastKeptOnLine = new Map();
       chars.forEach((c, i) => { if (keep[i] === true && c.line >= 0) lastKeptOnLine.set(c.line, i); });
       chars.forEach((c, i) => {
         if (keep[i] === true) {
           if (c.line !== lastLine && lastLine >= 0) out += ' ';
-          if (c.line !== lastLine) { lines++; lastLine = c.line; }
-          out += c.ch;
+          lastLine = c.line;
+          out += c.drawn;
           if (!/\s/.test(c.ch)) {
+            drawnLines.add(c.line);
             const r = c.r;
             bx = bx ? { l: Math.min(bx.l, r.left), t: Math.min(bx.t, r.top), r: Math.max(bx.r, r.right + overhang), b: Math.max(bx.b, r.bottom) } : { l: r.left, t: r.top, r: r.right + overhang, b: r.bottom };
           }
@@ -624,16 +1288,59 @@ export async function pageProbe(opts, topLevelViewCards) {
             out = out.replace(/\s+$/, /\s/.test(c.ch) && c.r.width > 0.5 ? ' ' : '') + '…';
             // The ellipsis is drawn right after the last character kept, and it's part of the run as read: its box
             // takes it in, as Vitro's dump does (VitroDump.run), so both sides' ink is measured over the same glyphs.
+            // In a left-to-right line it follows the rightmost glyph kept, which isn't the last character kept when
+            // the line holds right-to-left text: a Hebrew name in an English dashboard keeps its visual left (#3035).
             const r = c.r;
-            const right = r.right + (ell ? ell.width : ellipsisWidth(st));
-            bx = bx ? { l: Math.min(bx.l, r.left), t: Math.min(bx.t, r.top), r: Math.max(bx.r, right), b: Math.max(bx.b, r.bottom) } : { l: r.left, t: r.top, r: right, b: r.bottom };
+            const w = ell ? ell.width : ellipsisWidth(st);
+            if (ell && ell.rtl) {
+              // A right-to-left line's "…" is drawn left of the leftmost character it keeps, which needn't be its last:
+              // "עוצמה Turbo 2 גבוהה" keeps "עוצמה" and "rbo 2", and its "…" is drawn where "Tu" was. A space it keeps
+              // counts ("מצב " cut after its space): a collapsed one has no width, so it doesn't.
+              const kept = chars.filter((x, j) => keep[j] === true && x.line === c.line && x.r && x.r.width > 0).map((x) => x.r.left);
+              const left = (kept.length ? Math.min(...kept) : r.left) - w;
+              bx = bx ? { l: Math.min(bx.l, left), t: Math.min(bx.t, r.top), r: bx.r, b: Math.max(bx.b, r.bottom) } : { l: left, t: r.top, r: r.right, b: r.bottom };
+            } else {
+              const ltrEnd = st.direction === 'rtl' ? r.right
+                : Math.max(r.right, ...chars.filter((x, k) => keep[k] === true && x.line === c.line && x.r).map((x) => x.r.right));
+              const right = ltrEnd + w;
+              bx = bx ? { l: Math.min(bx.l, r.left), t: Math.min(bx.t, r.top), r: Math.max(bx.r, right), b: Math.max(bx.b, r.bottom) } : { l: r.left, t: r.top, r: right, b: r.bottom };
+            }
           }
         } else if (keep[i] === null && lastLine >= 0) {
           out += ' ';
         }
       });
-      if (ellipsized && !out.includes('…')) out = out.replace(/\s+$/, '') + '…';
-      return { out, ellipsized, lines, bx, peek };
+      if (ellipsized && !out.includes('…')) {
+        out = out.replace(/\s+$/, '') + '…';
+        if (cutLine >= 0) drawnLines.add(cutLine);
+      }
+      // The characters read with the clip's edges moved out by `d` CSS px (in, when negative), as
+      // `shown` reads them: what shows for sure and what may, half a device px either side (#3079, ShownChars.EDGE in
+      // Vitro's dump). Only on a line no ellipsis or clamp cuts, where the clip alone decides. Each line apart, a "\n"
+      // between them, as Vitro's dump has it: a line whose only character is on the edge is a line that may show, and
+      // the report counts it so (ParityGates.sameButEdge, #3089).
+      const spell = (d) => {
+        let s2 = '';
+        let last = -1;
+        for (const c of chars) {
+          if (!c.r) { if (/\s/.test(c.ch) && last >= 0) s2 += ' '; continue; }
+          const x = (c.r.left + c.r.right) / 2;
+          const y = (c.r.top + c.r.bottom) / 2;
+          // Moved in, the edges themselves are left out, as in ShownChars.Edges: the band is as wide inside as out.
+          const inX = d < 0 ? x > clip.l - d && x < clip.r + d : x >= clip.l - d && x <= clip.r + d;
+          const inY = d < 0 ? y > clip.t - d && y < clip.b + d : y >= clip.t - d && y <= clip.b + d;
+          if (!(inX && inY)) continue;
+          if (c.line !== last && last >= 0) s2 += '\n';
+          last = c.line;
+          // A collapsed "\n" (or tab) in `white-space: normal` text is drawn as a space, on the line it sits on: only a
+          // new line of boxes starts a line here (#3113).
+          s2 += /\s/.test(c.ch) ? ' ' : c.drawn;
+        }
+        return s2.split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
+      };
+      const edge = EDGE / (window.devicePixelRatio || 1);
+      const edgeChars = ellipsized || cutLine >= 0 ? null : { at: spell(0), inner: spell(-edge), outer: spell(edge) };
+      return { out, ellipsized, lines: drawnLines.size, bx, peek, edgeChars };
     };
     // The text nodes on this node's line in its cutting block: HA's `state-display` joins a tile's state parts with " · "
     // text nodes ("Partly cloudy", " · ", "12.2 °C"), which one `text-overflow: ellipsis` block cuts as one line. Read
@@ -677,11 +1384,10 @@ export async function pageProbe(opts, topLevelViewCards) {
     if (group.length > 1 && !res.ellipsized) { group = [n]; res = read(group); }
     // The line's first node speaks for all of them once the line is cut.
     if (group[0] !== n) return;
-    const { out, ellipsized, lines, bx, peek } = res;
+    const { out, ellipsized, lines, bx, peek, edgeChars } = res;
     for (const p of peek) textMasks.push({ slot, box: { x: p.l, y: p.t, w: p.r - p.l, h: p.b - p.t } });
     const runText = group.length > 1 ? group.map((m) => m.textContent).join('').replace(/\s+/g, ' ').trim() : text;
-    const letter = firstLetter(n, box);
-    const vis = transformFirstLetter(transform(out.replace(/\s+/g, ' ').trim(), st.textTransform), letter);
+    const vis = out.replace(/\s+/g, ' ').trim();
     if (!vis) return;
     // A character's rect is the font's content area (Gecko: ceil(ascent) + ceil(descent) device px), which is taller
     // than the line box when `line-height` is well under the font's size (a line box shorter than the font's em:
@@ -708,6 +1414,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       slot, text: transformFirstLetter(transform(runText, st.textTransform), letter), visible: vis, lines, ellipsized,
       box: outBox ? { x: outBox.l, y: outBox.t, w: outBox.r - outBox.l, h: outBox.b - outBox.t } : null,
       size: parseFloat(st.fontSize), weight: +st.fontWeight || 400, color: painted.color, ...(painted.paint !== 'css' ? { paint: painted.paint } : {}), family: st.fontFamily,
+      ...edgeRun(edgeChars, out), ...(bx && faded(box, { left: bx.l, top: bx.t, right: bx.r, bottom: bx.b }) ? { faded: true } : {}),
     });
     holders.push(box);
   };
@@ -748,9 +1455,6 @@ export async function pageProbe(opts, topLevelViewCards) {
     }
   }));
   for (let i = texts.length - 1; i >= 0; i--) if (covered.has(i)) { texts.splice(i, 1); holders.splice(i, 1); }
-  // Whether HA draws the page dark (its hass's theme state): the run waits for the batch's mode, since HA can read
-  // the theme the page's storage held for the screen before (DeviceParityRun).
-  const hass = document.querySelector('home-assistant')?.hass;
   // Whether HA's number formatters agree with its own locale. HA builds them asynchronously each time its locale
   // changes (its profile's language and number format arrive after the page starts), from the locale at that moment,
   // and a page can keep formatters built for the locale before (CI: "3.4 °C" in a German profile whose other texts
@@ -1007,15 +1711,20 @@ export async function pageProbe(opts, topLevelViewCards) {
         if (inSidebar(holders[i])) { texts.splice(i, 1); holders.splice(i, 1); }
       }
     }
+  } else if (toastMode && opts.toastInfo && opts.toastInfo.el) {
+    addReg('toast', opts.toastInfo.el.getBoundingClientRect(), true);
+  } else if (popUpMode && opts.popUpInfo && opts.popUpInfo.el) {
+    addReg('popup', opts.popUpInfo.el.getBoundingClientRect(), false);
   } else if (dialogMode && opts.dialog) {
-    const mi = findIn(document, 'ha-more-info-dialog');
+    const hostTag = opts.dialog.host || 'ha-more-info-dialog';
+    const mi = findIn(document, hostTag);
     if (mi && mi.shadowRoot) {
       if (opts.dialog.mode === 'bottom-sheet') {
         const bs = findIn(mi.shadowRoot, 'ha-bottom-sheet');
         if (bs) addReg('handle', handleRectOf(bs), true);
       }
-      const hdr = findIn(mi.shadowRoot, 'ha-dialog-header');
-      if (hdr && visible(hdr)) addReg('header', hdr.getBoundingClientRect(), false);
+      const hdr = findVisibleSelIn(mi.shadowRoot, 'ha-dialog-header');
+      if (hdr) addReg('header', hdr.getBoundingClientRect(), false);
       const footer = findVisibleSelIn(mi.shadowRoot, '[slot="footer"]') || findVisibleSelIn(mi.shadowRoot, 'ha-dialog-footer') || findVisibleSelIn(mi.shadowRoot, '.footer');
       if (footer) {
         const fr = footer.getBoundingClientRect();
@@ -1035,10 +1744,55 @@ export async function pageProbe(opts, topLevelViewCards) {
         }
       }
     }
+  } else if (viewHeaderRect) {
+    addReg('view-header', viewHeaderRect, true);
   }
+  // Each slot's icons as the page draws them (#3277): every shown `ha-svg-icon`'s `svg` box in device px (its CSS box
+  // times the canvas's density, unrounded), the slot that holds it, and the icon element around it. A tile's icon
+  // can land a device px off Vitro's where the card's top is fractional, and only the page knows where its icon is.
+  const iconDpr = window.devicePixelRatio || 1;
+  const devBox = (r) => ({ x: r.x * iconDpr, y: r.y * iconDpr, w: r.width * iconDpr, h: r.height * iconDpr });
+  const icons = slots.length ? all.filter((e) => e.localName === 'ha-svg-icon' && e.isConnected && visible(e)).map((e) => {
+    // Only the drawn svg's box counts: an icon without one (no path yet) is left out, not stood in for by its host.
+    const svg = e.shadowRoot && e.shadowRoot.querySelector('svg');
+    if (!svg) return null;
+    const r = svg.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return null;
+    const owner = ownerSlot(e);
+    let holder = null;
+    for (let h = up(e); h && h.nodeType === 1 && !holder; h = up(h)) {
+      if (['ha-state-icon', 'ha-icon', 'ha-tile-icon', 'ha-icon-button'].includes(h.localName)) holder = h.localName;
+    }
+    return { slot: owner >= 0 ? owner : slotOf(r), holder, ...devBox(r) };
+  }).filter((i) => i && i.slot >= 0) : [];
+  // Each slot's switches the same way (#3277): an `ha-switch`'s track (`.switch`) and thumb (`.thumb`) in device px.
+  // The Desk plug's toggle sits a device px off Vitro's where its row's top is fractional, as a tile's icon does.
+  const switches = slots.length ? all.filter((e) => e.localName === 'ha-switch' && e.isConnected && visible(e)).map((e) => {
+    // The same for a switch: one without its `.switch` track is left out.
+    const track = e.shadowRoot && e.shadowRoot.querySelector('.switch');
+    if (!track) return null;
+    const thumb = track.querySelector('.thumb');
+    const r = track.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return null;
+    const owner = ownerSlot(e);
+    return { slot: owner >= 0 ? owner : slotOf(r), track: devBox(r), ...(thumb ? { thumb: devBox(thumb.getBoundingClientRect()) } : {}) };
+  }).filter((i) => i && i.slot >= 0) : [];
   return {
-    loaded, slots, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    ...(lockPulse ? { lockPulse } : {}),
+    loaded, codeFocusPending, slots, icons, switches, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, buttonsPending, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, cameraPending: !!cameraWait, cameraWait, cameraBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, overflowTap: opts?.chromeInfo?.overflowTap, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
+    // What the parity extension noted at each More Info dialog connect (content.js recordDialogMounts, #2884), a copy.
+    dialogMounts: Array.isArray(window.__gwDialogMounts) ? window.__gwDialogMounts.map((m) => ({ ...m })) : [],
+    // Each video's state as the probe left it: paused, its frame (readyState), its controls, whether a capture's hold
+    // paused it, and whether the hold's last play was refused. GeckoView draws a play button on a paused video with
+    // controls, whoever paused it (#2884); DeviceParityReportTest prints these when a dialog's sides differ. With More
+    // Info open, only its own videos: a dashboard's behind it are no part of the dialog (#2891 review).
+    videos: all.filter((e) => e.localName === 'video' && (!dialogHost || inHost(e, dialogHost))).slice(0, 10).map((v) => {
+      let n = v.parentNode;
+      while (n && !n.host) n = n.parentNode;
+      const held = (window.__gwHeldVideos || []).includes(v);
+      return { player: n?.host?.localName ?? null, paused: !!v.paused, readyState: v.readyState ?? null, controls: !!v.controls, held, refused: v.__gwPlayRefused === true };
+    }),
   };
 }
 
@@ -1057,11 +1811,14 @@ export function moreInfoDialog(opts) {
     }
     return null;
   };
-  // The vacuum's clean-areas view (#1907), a child view of the dialog: its content then isn't `ha-more-info-info`.
+  // The vacuum's clean-areas view (#1907) and the switched History/Activity tab (#2226) replace `ha-more-info-info`.
   const areasView = (mi) => find(mi.shadowRoot, 'ha-more-info-view-vacuum-clean-areas');
+  const historyView = (mi) => find(mi.shadowRoot, 'ha-more-info-history-and-logbook');
   const surface = () => {
     const mi = find(document, 'ha-more-info-dialog');
-    if (!mi || !mi.shadowRoot || !(find(mi.shadowRoot, 'ha-more-info-info') || areasView(mi))) return null;
+    // ha-more-info-dialog.ts sets _entityId on show and clears it on close. The URL can be bare during import.
+    if (opts?.passive && mi?._entityId !== opts.moreInfo) return null;
+    if (!mi || !mi.shadowRoot || !(find(mi.shadowRoot, 'ha-more-info-info') || areasView(mi) || historyView(mi))) return null;
     for (const host of ['wa-dialog', 'wa-drawer']) {
       const w = find(mi.shadowRoot, host);
       const d = w && w.shadowRoot && w.shadowRoot.querySelector('dialog');
@@ -1071,7 +1828,86 @@ export function moreInfoDialog(opts) {
     }
     return null;
   };
+  // Timed by performance.now() because holdClock freezes Date.now() during parity runs.
+  const nowMs = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
   const open = surface();
+  // A fresh Gecko tab must show the requested dialog on its own. Even a child-view tap could conceal a broken route.
+  if (opts?.passive) return open;
+  if (open && opts?.moreInfoTab === 'history') {
+    const mi = find(document, 'ha-more-info-dialog');
+    const hv = mi && mi.shadowRoot ? historyView(mi) : null;
+    if (!hv) {
+      const MAX_SWITCH_ATTEMPTS = 3;
+      const RETRY_MS = 5000;
+      const now = nowMs();
+      const asked = window.__gwMoreInfoTab && window.__gwMoreInfoTab.id === opts.moreInfo && window.__gwMoreInfoTab.tab === 'history'
+        ? window.__gwMoreInfoTab : null;
+      const label = (mi && mi.hass && typeof mi.hass.localize === 'function' && mi.hass.localize('ui.dialogs.more_info_control.history')) || 'History';
+      const btns = mi && mi.shadowRoot ? [...mi.shadowRoot.querySelectorAll('ha-icon-button[slot="headerActionItems"]')] : [];
+      const btn = btns.find((b) => b.label === label || (typeof b.getAttribute === 'function' && b.getAttribute('aria-label') === label));
+      if (!asked) {
+        if (btn) {
+          btn.click();
+          window.__gwMoreInfoTab = { id: opts.moreInfo, tab: 'history', firstAt: now, at: now, attempts: 1, buttonSeen: true };
+        } else {
+          window.__gwMoreInfoTab = { id: opts.moreInfo, tab: 'history', firstAt: now, at: now, attempts: 0, buttonSeen: false };
+        }
+      } else if (btn && asked.attempts < MAX_SWITCH_ATTEMPTS && (asked.attempts === 0 || now - asked.at > RETRY_MS)) {
+        btn.click();
+        window.__gwMoreInfoTab = {
+          id: opts.moreInfo,
+          tab: 'history',
+          firstAt: asked.attempts === 0 ? now : asked.firstAt,
+          at: now,
+          attempts: asked.attempts + 1,
+          buttonSeen: true,
+        };
+      } else {
+        // Track whether the History button is still present between retries so a disappeared button times out cleanly.
+        window.__gwMoreInfoTab = { ...asked, buttonSeen: !!btn };
+      }
+      return null;
+    }
+    // Wait for a drawn chart/timeline canvas or a settled empty-history state inside ha-more-info-history-and-logbook
+    // with no visible spinner or loading indicator (#2226).
+    const isShown = (e) => {
+      const r = e.getBoundingClientRect();
+      if (!(r.width >= 1 && r.height >= 1)) return false;
+      const st = typeof getComputedStyle === 'function' ? getComputedStyle(e) : null;
+      return !st || (st.display !== 'none' && st.visibility !== 'hidden' && st.opacity !== '0');
+    };
+    const norm = (s) => String(s || '').replace(/[\s\u00A0]+/g, ' ').trim().toLowerCase().replace(/[.…]+$/, '');
+    const loc = (k, fallback) => norm((mi && mi.hass && typeof mi.hass.localize === 'function' && mi.hass.localize(k)) || fallback);
+    const loadingText = loc('ui.components.history_charts.loading_history', 'Loading state history…');
+    const emptyTexts = new Set([
+      loc('ui.components.history_charts.no_history_found', 'No state history found.'),
+      loc('ui.components.statistics_charts.no_statistics_found', 'No statistics found.'),
+    ]);
+    let hasCanvas = false;
+    let hasEmpty = false;
+    let hasLoading = false;
+    let hasSpinner = false;
+    const scan = (root) => {
+      if (!root) return;
+      for (const e of root.querySelectorAll('*')) {
+        if ((e.localName === 'ha-spinner' || e.localName === 'ha-circular-progress') && isShown(e)) {
+          hasSpinner = true;
+        } else if (e.localName === 'state-history-charts' && e.isLoadingData === true) {
+          hasLoading = true;
+        } else if (e.localName === 'canvas' && e.width > 0 && e.height > 0 && isShown(e)) {
+          hasCanvas = true;
+        } else if (isShown(e) && !(e.children && e.children.length) && !e.shadowRoot) {
+          const t = norm(e.textContent);
+          if (t && t === loadingText) hasLoading = true;
+          else if (t && emptyTexts.has(t)) hasEmpty = true;
+        }
+        if (e.shadowRoot) scan(e.shadowRoot);
+      }
+    };
+    scan(hv.shadowRoot || hv);
+    if (hasSpinner || hasLoading || (!hasCanvas && !hasEmpty)) return null;
+    return { ...open, tab: 'history', ...(hasEmpty && !hasCanvas ? { historyEmpty: true } : {}) };
+  }
   if (open && opts?.moreInfoLightColor) {
     const mi = find(document, 'ha-more-info-dialog');
     const light = find(mi.shadowRoot, 'more-info-light');
@@ -1085,6 +1921,10 @@ export function moreInfoDialog(opts) {
       }
       return null;
     }
+    // A single light (no `entity_id` list) has no members: its view is the wheel, once it has drawn (#3087).
+    if (!Array.isArray(light.stateObj?.attributes?.entity_id)) {
+      return light.shadowRoot.querySelector('light-color-rgb-picker') ? open : null;
+    }
     // The mode event reaches more-info-content after the toggle. Wait for a member to rebuild.
     const scrubber = find(mi.shadowRoot, 'ha-control-scrubber');
     if (!scrubber) return null;
@@ -1093,6 +1933,40 @@ export function moreInfoDialog(opts) {
       window.__gwColorMember = scrubber;
       return null;
     }
+    return open;
+  }
+  if (open && opts?.moreInfoCameraTalk) {
+    // `more_info_camera_talk` (#2880): once HA's camera dialog draws its Talk row (its player said two_way_audio), the
+    // events a WebRTC player sends it: a WebRTC stream and the microphone's state, and for `on` the meter's level
+    // (CameraTalkProbe.LEVEL, as Vitro's sheet is told). Again whenever the row doesn't show that state (the player's
+    // own events came after). No microphone opens. The dialog's surface once the meter's 150 ms fade is past.
+    const talk = opts.moreInfoCameraTalk;
+    const mi = find(document, 'ha-more-info-dialog');
+    const sr = find(mi.shadowRoot, 'more-info-camera')?.shadowRoot;
+    const button = sr?.querySelector('.buttons ha-button');
+    if (!button) return null;
+    const talking = talk === 'on' || talk === 'connecting';
+    const icon = button.querySelector('[slot=start]');
+    const shows = !button.disabled && (button.appearance === 'accent') === talking
+      && (icon?.localName === 'ha-spinner') === (talk === 'connecting')
+      && Boolean(sr.querySelector('.microphone-waves')) === (talk === 'on');
+    if (!shows) {
+      const player = sr.querySelector('ha-camera-player');
+      if (player) {
+        player.dispatchEvent(new CustomEvent('stream-type-changed', { detail: { type: 'web_rtc' } }));
+        player.dispatchEvent(new CustomEvent('microphone-changed', { detail: { state: talk } }));
+        window.__gwCameraTalkAt = nowMs();
+      }
+      return null;
+    }
+    const meter = sr.querySelector('.microphone-meter');
+    if (talk === 'on' && meter && meter.style.getPropertyValue('--microphone-level') !== '0.5') {
+      meter.style.setProperty('--microphone-level', '0.5');
+      window.__gwCameraTalkAt = nowMs();
+      return null;
+    }
+    // performance.now(): holdClock stands Date.now() still in the capture and the device run.
+    if (nowMs() - (window.__gwCameraTalkAt || 0) < 300) return null;
     return open;
   }
   const picks = opts && Array.isArray(opts.moreInfoCleanAreas) ? opts.moreInfoCleanAreas : null;
@@ -1126,15 +2000,272 @@ export function moreInfoDialog(opts) {
     return open;
   }
   if (open || !opts || !opts.moreInfo) return open;
+  const now = nowMs();
   const asked = window.__gwMoreInfo;
-  if (!asked || asked.id !== opts.moreInfo || Date.now() - asked.at > 5000) {
+  if (!asked || asked.id !== opts.moreInfo || now - asked.at > 5000) {
     const ha = document.querySelector('home-assistant');
     if (ha) {
+      if (!asked || asked.id !== opts.moreInfo) {
+        delete window.__gwMoreInfoTab;
+        delete window.__gwMoreInfoHostSeen;
+      }
       ha.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: opts.moreInfo }, bubbles: true, composed: true }));
-      window.__gwMoreInfo = { id: opts.moreInfo, at: Date.now() };
+      window.__gwMoreInfo = {
+        id: opts.moreInfo,
+        firstAt: asked && asked.id === opts.moreInfo && typeof asked.firstAt === 'number' ? asked.firstAt : now,
+        at: now,
+      };
     }
   }
   return null;
+}
+
+/**
+ * HA's confirmation (`dialog-box`) or code-entry (`dialog-enter-code`) dialog for `opts.dialogKind` (#2212):
+ * returns `{el, mode, host}` once the dialog surface is drawn, else clicks the card's real trigger (tile tap for
+ * `confirm`, unselected `alarm-modes` option for `code-number`, enabled `lock-commands` button for `code-text`), once
+ * every 5 s until open. When `opts.freeze` is set and the dialog has a focused text input, hides its blinking caret
+ * (`caretColor = 'transparent'`) without blurring focus so the focused label/border state stays intact across captures.
+ * Runs inside HA's page: self-contained, as [pageProbe].
+ */
+export function actionDialog(opts) {
+  const kind = opts && opts.dialogKind;
+  if (!kind) return null;
+  const find = (root, name) => {
+    if (!root) return null;
+    for (const e of root.querySelectorAll('*')) {
+      if (e.localName === name) return e;
+      if (e.shadowRoot) { const f = find(e.shadowRoot, name); if (f) return f; }
+    }
+    return null;
+  };
+  const findAll = (root, name, out = []) => {
+    if (!root) return out;
+    for (const e of root.querySelectorAll('*')) {
+      if (e.localName === name) out.push(e);
+      if (e.shadowRoot) findAll(e.shadowRoot, name, out);
+    }
+    return out;
+  };
+  const hostTag = kind === 'confirm' ? 'dialog-box' : 'dialog-enter-code';
+  const hostEl = find(document, hostTag);
+  if (hostEl && hostEl.shadowRoot) {
+    for (const wrapper of ['wa-dialog', 'wa-drawer']) {
+      const w = find(hostEl.shadowRoot, wrapper);
+      const d = w && w.shadowRoot && w.shadowRoot.querySelector('dialog');
+      if (!d) continue;
+      const r = d.getBoundingClientRect();
+      if (r.width >= 1 && r.height >= 1) {
+        if (opts && opts.freeze) {
+          for (const inp of findAll(hostEl.shadowRoot, 'input')) {
+            if (inp.style) inp.style.caretColor = 'transparent';
+          }
+        }
+        return { el: d, mode: wrapper === 'wa-drawer' ? 'bottom-sheet' : 'dialog', host: hostTag };
+      }
+    }
+  }
+  const asked = window.__gwActionDialog;
+  // Timed by performance.now() because holdClock freezes Date.now() during parity runs.
+  const now = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+  if (!asked || asked.kind !== kind || now - asked.at > 5000) {
+    let target = null;
+    if (kind === 'confirm') {
+      const tile = find(document, 'hui-tile-card');
+      const tc = tile && tile.shadowRoot && find(tile.shadowRoot, 'ha-tile-container');
+      target = (tc && tc.shadowRoot && (tc.shadowRoot.querySelector('[role="button"]') || tc.shadowRoot.querySelector('.background')))
+        || (tile && tile.shadowRoot && (tile.shadowRoot.querySelector('.background') || tile.shadowRoot.querySelector('ha-card')))
+        || find(document, 'hui-button-card');
+    } else if (kind === 'code-number') {
+      const feat = find(document, 'hui-alarm-modes-card-feature');
+      const sel = feat && feat.shadowRoot && find(feat.shadowRoot, 'ha-control-select');
+      const optsEls = sel && sel.shadowRoot ? [...sel.shadowRoot.querySelectorAll('.option, button')] : [];
+      target = optsEls.find((o) => !o.selected && !(o.classList && o.classList.contains('selected')) && o.getAttribute('aria-checked') !== 'true') || optsEls[0] || null;
+    } else if (kind === 'code-text') {
+      const feat = find(document, 'hui-lock-commands-card-feature');
+      const btns = feat && feat.shadowRoot ? findAll(feat.shadowRoot, 'ha-control-button') : [];
+      target = btns.find((b) => !b.disabled && !b.hasAttribute('disabled')) || null;
+      if (target && target.shadowRoot) target = target.shadowRoot.querySelector('button') || target;
+    }
+    if (target && typeof target.click === 'function') {
+      target.click();
+      window.__gwActionDialog = { kind, at: now };
+    }
+  }
+  return null;
+}
+
+/**
+ * Bubble Card's pop-up with the hash `popup` (#3362): follows its link as HA's `navigate` does (`pushState`, then
+ * `location-changed` on the window), and asks again every 5 s, since Bubble only listens once its card is set up. Returns
+ * `{el}`, the pop-up's own element, once it is open and no longer sliding (Bubble 3.4.3's `is-popup-opened` without
+ * `is-opening` or `is-closing`, cards/pop-up/helpers.js). The event carries no detail: with `replace: false` a second one
+ * would close the pop-up, as a second tap on its link does.
+ *
+ * A view with a pop-up in Bubble's older format gets a dialog about it 2 s after its cards (`maybeShowMigrationNotice`,
+ * cards/pop-up/migration.js), over any pop-up. Its "Got it, don't show again" button is pressed first, and nothing is
+ * read until it's gone.
+ *
+ * Anything else over the pop-up that isn't the view's own (another dialog, a toast) makes the result `{cover}`, its
+ * element's name, with no `el`: a dump can't show it, only the picture does, so such a screen is never captured. A card
+ * of the view can lie over it as on a panel (Bubble's own footer does). Runs inside HA's page: self-contained, as
+ * [pageProbe].
+ */
+export function popUpState(opts) {
+  const hash = opts && opts.popup;
+  if (typeof hash !== 'string' || !hash.startsWith('#')) return null;
+  const notice = document.getElementById('bubble-card-migration-notice-host');
+  if (notice) {
+    notice.querySelector('[data-dialog="close"][slot="secondaryAction"]')?.click();
+    return null;
+  }
+  const open = (root) => {
+    if (!root) return null;
+    for (const e of root.querySelectorAll('*')) {
+      if (e.classList && e.classList.contains('bubble-pop-up') && e.classList.contains('is-popup-opened')) return e;
+      if (e.shadowRoot) { const f = open(e.shadowRoot); if (f) return f; }
+    }
+    return null;
+  };
+  // Timed by performance.now() because holdClock freezes Date.now() during parity runs.
+  const now = performance.now();
+  const asked = window.__gwPopUpAsked;
+  const el = location.hash === hash ? open(document) : null;
+  if (el) {
+    if (el.classList.contains('is-opening') || el.classList.contains('is-closing')) return null;
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return null;
+    const over = (x, y) => {
+      let hit = document.elementFromPoint(x, y);
+      while (hit?.shadowRoot) {
+        const inner = hit.shadowRoot.elementFromPoint(x, y);
+        if (!inner || inner === hit) break;
+        hit = inner;
+      }
+      let name = null;
+      for (let e = hit; e; e = e.assignedSlot || e.parentElement || e.getRootNode().host) {
+        // The pop-up, a card of the view, or the scrim that shows past the pop-up's round corners.
+        if (e === el || e.localName === 'hui-root' || e.classList?.contains('bubble-backdrop')) return null;
+        if (!name && e.localName.includes('-')) name = e.localName;
+      }
+      return hit && (name || hit.localName);
+    };
+    // Every 24 px: closer than the thinnest thing HA lays over a page, a 48 px toast.
+    for (let y = r.top + 12; y < Math.min(r.bottom, innerHeight); y += 24) {
+      for (let x = r.left + 12; x < Math.min(r.right, innerWidth); x += 24) {
+        const cover = over(x, y);
+        if (cover) return { cover };
+      }
+    }
+    return { el };
+  }
+  if (!asked || asked.hash !== hash || now - asked.at > 5000) {
+    window.__gwPopUpAsked = { hash, at: now };
+    if (location.hash !== hash) history.pushState(history.state, '', location.href.split('#')[0] + hash);
+    window.dispatchEvent(new Event('location-changed'));
+  }
+  return null;
+}
+
+/**
+ * HA's toast notification (`notification-manager` -> `ha-toast`, #2213): dispatches `hass-notification` with
+ * `duration: -1` (held until closed) once every 5 s until `.toast.active.visible` is drawn at full opacity, then
+ * returns `{el, host: 'ha-toast'}`. Runs inside HA's page: self-contained, as [pageProbe].
+ */
+export function toastState(opts) {
+  const cfg = opts && opts.toast;
+  if (!cfg || !cfg.message) return null;
+  const find = (root, name) => {
+    if (!root) return null;
+    for (const e of root.querySelectorAll('*')) {
+      if (e.localName === name) return e;
+      if (e.shadowRoot) { const f = find(e.shadowRoot, name); if (f) return f; }
+    }
+    return null;
+  };
+  const findAll = (root, name, out = []) => {
+    if (!root) return out;
+    for (const e of root.querySelectorAll('*')) {
+      if (e.localName === name) out.push(e);
+      if (e.shadowRoot) findAll(e.shadowRoot, name, out);
+    }
+    return out;
+  };
+  const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  const textOf = (el) => {
+    if (!el) return '';
+    if (typeof el.textContent === 'string' && el.textContent) return el.textContent;
+    return (el.childNodes || []).map((c) => (c.nodeType === 3 ? (c.data || c.nodeValue || '') : textOf(c))).join('');
+  };
+  const key = JSON.stringify(cfg);
+  const asked = window.__gwToastSent;
+  // Timed by performance.now() because holdClock freezes Date.now() during parity runs.
+  const now = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+  const wantMsg = norm(cfg.message);
+  if (asked && asked.key === key) {
+    const mgr = find(document, 'notification-manager');
+    const toastEls = mgr && mgr.shadowRoot ? findAll(mgr.shadowRoot, 'ha-toast') : [];
+    for (let i = toastEls.length - 1; i >= 0; i--) {
+      const toastEl = toastEls[i];
+      const surface = toastEl && toastEl.shadowRoot && toastEl.shadowRoot.querySelector('.toast.active.visible');
+      if (!surface) continue;
+      const msgEl = surface.querySelector && surface.querySelector('.message');
+      const shownMsg = norm((typeof toastEl.labelText === 'string' && toastEl.labelText) || textOf(msgEl));
+      if (shownMsg !== wantMsg) continue;
+      const r = surface.getBoundingClientRect();
+      const op = parseFloat(getComputedStyle(surface).opacity);
+      if (r.width >= 1 && r.height >= 1 && (Number.isNaN(op) || op >= 0.99)) {
+        return { el: surface, host: 'ha-toast' };
+      }
+      return null;
+    }
+  }
+  if (!asked || asked.key !== key || now - asked.at > 5000) {
+    const ha = document.querySelector('home-assistant');
+    if (ha) {
+      const detail = {
+        message: cfg.message,
+        duration: -1,
+        dismissable: Boolean(cfg.dismissable),
+        ...(cfg.action ? { action: { text: cfg.action, action: () => {} } } : {}),
+      };
+      ha.dispatchEvent(new CustomEvent('hass-notification', { detail, bubbles: true, composed: true }));
+      window.__gwToastSent = { key, at: now };
+    }
+  }
+  return null;
+}
+
+/** How long the capture waits for a native panel to have nothing pending ([panelWaitDone]) before it fails the case. */
+export const PANEL_READY_MS = 30_000;
+
+/**
+ * Whether the capture's wait for a native panel is over (#3017): nothing of it is pending ([pending], [panelState]'s
+ * count: HA's fragment and entity_component translations loaded, the Activity rows formatted with them, no spinner),
+ * as the device run's web side waits before it compares. A page with raw states (`on` where HA shows "On") holds
+ * still like any other, so the capture's two equal screenshots alone took two logbook refs that way. One still pending
+ * after [PANEL_READY_MS] throws: the case fails, never captured before HA's strings.
+ */
+export function panelWaitDone(pending, elapsedMs) {
+  if (pending === 0) return true;
+  if (elapsedMs >= PANEL_READY_MS) {
+    throw new Error(`${pending} item(s) of the panel still pending after ${PANEL_READY_MS / 1000} s: HA's translations, ` +
+      'its Activity rows or a spinner (lib/devicepage.mjs panelState)');
+  }
+  return false;
+}
+
+/**
+ * Waits until nothing of a native panel's page is pending ([panelWaitDone], #3017), polling [panelState] in the page
+ * every 250 ms: the device run's own wait, which also re-renders Activity rows drawn before HA's strings arrived. Its
+ * count only: the elements it finds stay in the page. [panel]: the case's `panel` path, or null for a card or a view
+ * (nothing to wait for). [page]: Playwright's; [now]: the clock.
+ */
+export async function awaitPanelReady(page, panel, now = Date.now) {
+  if (!panel) return;
+  const t0 = now();
+  const pending = `(() => { const s = (${panelState})(${JSON.stringify({ panel })}); return s ? s.pending : 0; })()`;
+  while (!panelWaitDone(await page.evaluate(pending), now() - t0)) await page.waitForTimeout(250);
 }
 
 /**
@@ -1207,10 +2338,34 @@ export function panelState(opts) {
       // items reference changes. Refresh once after formatEntityState is ready.
       const renderer = find(el.shadowRoot, 'ha-logbook-renderer');
       const virt = renderer && renderer.shadowRoot && find(renderer.shadowRoot, 'lit-virtualizer');
-      if (virt && Array.isArray(virt.items) && virt.items.length > 0 && !virt.__gwFormatted) {
-        virt.__gwFormatted = true;
-        virt.items = [...virt.items];
-        pending++;
+      const entries = inside.filter((e) => e.localName === 'ha-logbook-entry');
+      if (virt?.items?.length) {
+        const { x, y, width, height } = virt.getBoundingClientRect();
+        const visible = width > 0 && height > 0 && x + width > 0 && y + height > 0
+          && x < window.innerWidth && y < window.innerHeight;
+        if (visible && !entries.length) pending++;
+        if ((visible || entries.length) && !virt.__gwFormatted) {
+          virt.__gwFormatted = true;
+          virt.items = [...virt.items];
+          pending++;
+        }
+      }
+      // Recycled entries can still have an earlier hass snapshot (#2381). Let ha-logbook-entry
+      // compute its own labels, including events and triggers without a state. Each assignment
+      // gets its own tracker so an older Lit update cannot settle a newer one.
+      for (const row of entries) {
+        if (row.hass !== hass) {
+          if (typeof row.requestUpdate !== 'function') { pending++; continue; }
+          row.hass = hass;
+          row.requestUpdate();
+          const render = { pending: true };
+          row.__gwLogbookRender = render;
+          row.updateComplete.then(
+            () => { render.pending = false; },
+            () => { /* A failed render stays pending until the panel wait budget expires. */ },
+          );
+        }
+        if (row.__gwLogbookRender?.pending || row.isUpdatePending) pending++;
       }
     }
   }
@@ -1366,8 +2521,14 @@ export function panelState(opts) {
   let pickerOpen = false;
   let pickerEl = null;
   const action = opts.panelAction;
-  if (action === 'filter_integrations' || action === 'filter_types' || action === 'filter_types_scrolled') {
-    const filter = find(el.shadowRoot, action === 'filter_integrations' ? 'ha-filter-integrations' : 'ha-filter-entity-types');
+  const filterTag = {
+    filter_integrations: 'ha-filter-integrations',
+    filter_types: 'ha-filter-entity-types',
+    filter_types_scrolled: 'ha-filter-entity-types',
+    filter_causes: 'ha-filter-logbook-causes',
+  }[action];
+  if (filterTag) {
+    const filter = find(el.shadowRoot, filterTag);
     const root = filter?.shadowRoot;
     if (!filter?.expanded) {
       const summary = find(root, 'ha-expansion-panel')?.shadowRoot?.querySelector('#summary');
@@ -1437,9 +2598,11 @@ export function panelState(opts) {
     );
     const overlayReady = comboVisible && (rowCount > 0 || hasEmpty);
     if (overlayReady) {
+      const sf = combo.shadowRoot.querySelector('ha-input-search');
+      const input = sf && sf.shadowRoot && find(sf.shadowRoot, 'input');
+      // The caret blinks even with an empty query. Keep the focused field and its styling (#2220).
+      if (opts.freeze && input?.style) input.style.caretColor = 'transparent';
       if (opts.panelSearch && window.__gwPanelSearched !== opts.panelSearch) {
-        const sf = combo.shadowRoot.querySelector('ha-input-search');
-        const input = sf && sf.shadowRoot && find(sf.shadowRoot, 'input');
         if (sf) {
           if (typeof sf.focus === 'function') sf.focus();
           sf.value = opts.panelSearch;
@@ -1579,6 +2742,7 @@ export function chromeState(opts) {
   let dropdownEl = null;
   let menuEl = null;
   let menuOpen = false;
+  let overflowTap;
   if (opts.chrome.action === 'overflow') {
     const trigger = hui.shadowRoot.querySelector('#dashboardmenu');
     dropdownEl = trigger && typeof trigger.closest === 'function' ? trigger.closest('ha-dropdown') : null;
@@ -1587,15 +2751,15 @@ export function chromeState(opts) {
       menuOpen = true;
     } else {
       pending++;
-      if (!window.__gwChromeOverflowOpened && dropdownEl && pending === 1) {
-        if (typeof dropdownEl.showMenu === 'function') dropdownEl.showMenu();
-        else if (trigger && typeof trigger.click === 'function') trigger.click();
-        window.__gwChromeOverflowOpened = true;
+      // Android taps the trigger once. Scripted showMenu() or click() leaves the first item :focus-visible.
+      if (pending === 1 && dropdownEl && !dropdownEl.open && shown(trigger)) {
+        const r = trigger.getBoundingClientRect();
+        overflowTap = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
       }
     }
   }
 
-  return { loaded: true, pending, headerEl, toggleEl, actionsEl, dropdownEl, menuEl, menuOpen, sidebarEl, sidebarVisible };
+  return { loaded: true, pending, headerEl, toggleEl, actionsEl, dropdownEl, menuEl, menuOpen, overflowTap, sidebarEl, sidebarVisible };
 }
 
 /**
@@ -1946,6 +3110,129 @@ export function apexSettle(opts) {
 }
 
 /**
+ * Whether each mini-media-player under [root] has drawn its track's artwork yet (#2939). The card (1.16.12) fetches the
+ * art after it first renders (`computeArtwork`: `fetch`, then the bytes as a data URL in `thumbnail`) and, for
+ * `artwork: material` or `adaptive_color`, takes its colors from the picture (`setColors`, node-vibrant), each on its
+ * own promise. Until both land, it draws its default speaker on a plain card, a look that holds still: CI's b558
+ * captured four islands so on a slow screen, all with `settled` true. A card waits, in order, for:
+ *
+ * - `fetch`: a card with art to show (the player's `hasArtwork`: a picture, artwork not `none`, playing) and no
+ *   `thumbnail` for its picture yet, or a fetch still running (a new track keeps the last one's thumbnail until its
+ *   own fetch answers: the class's `computeArtwork`, wrapped to count each card's calls in flight);
+ * - `decode`: the thumbnail's image, decoded (an `Image` from [newImage], once per card and thumbnail, kept in
+ *   [memo]); one that fails to decode is done, as the page then has nothing more to draw. An island's optional
+ *   [sample] prepares a sampler once after decode. The island supplies its displayed size at report time;
+ * - `colors`: colors it takes from the art (`shouldExtractColors`) not set yet (`foregroundColor` still undefined;
+ *   a failed extraction sets `''`, which is done);
+ * - `render`: a Lit update queued, or none drawn yet;
+ * - `fade`: the art's own fade-in still running (finite animations on its `.cover`, `.cover-gradient` or
+ *   `.entity__artwork`: 4 s for `material`). An island page finishes its animations every 100 ms; HA's page runs them
+ *   until a capture's probe finishes them.
+ *
+ * The same text runs in both pages: HA's, here, through [probeSource], and Vitro's island pages, copied into the parity
+ * extension's island report (engines/engine-vitro/src/androidTest/assets/parity-extension/content.js; a test checks
+ * the two are the same). Self-contained, as [pageProbe]: no regex literals, backticks or template slots either, so the
+ * copy in content.js's template string is the same characters.
+ *
+ * Returns `pending` and, for the first four cards, what each waits on (`wait`: null when done) and its `artwork`.
+ */
+export function mediaArtPending(root, memo, newImage, sample) {
+  const all = [];
+  const walk = (r) => r.querySelectorAll('*').forEach((e) => { all.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
+  walk(root);
+  const FADES = ['cover', 'cover-gradient', 'entity__artwork'];
+  const fading = (e) => {
+    const sr = e.shadowRoot;
+    const anims = sr && typeof sr.getAnimations === 'function' ? sr.getAnimations() : [];
+    return anims.some((a) => {
+      const target = a.effect && a.effect.target;
+      const classes = target && target.classList;
+      if (!classes || !FADES.some((c) => classes.contains(c))) return false;
+      const timing = a.effect.getComputedTiming ? a.effect.getComputedTiming() : null;
+      return a.playState === 'running' && !(timing && timing.iterations === Infinity);
+    });
+  };
+  // The card's art fetches in flight: computeArtwork takes a new picture at once and keeps the old thumbnail until
+  // its fetch answers, so between the two a card shows the last track's art with this track's picture. Its class's
+  // method is wrapped once to count the calls still running on each card (__gwArtFetching), which changes nothing
+  // else. A fetch begun before the first probe is the card's first one, with no thumbnail yet.
+  const countFetches = (e) => {
+    let proto = Object.getPrototypeOf(e);
+    while (proto && !Object.prototype.hasOwnProperty.call(proto, 'computeArtwork')) proto = Object.getPrototypeOf(proto);
+    if (!proto || proto.__gwArtWrapped) return;
+    const compute = proto.computeArtwork;
+    proto.computeArtwork = function computeArtwork() {
+      const run = compute.apply(this, arguments);
+      if (run && typeof run.then === 'function') {
+        this.__gwArtFetching = (this.__gwArtFetching || 0) + 1;
+        const end = () => { this.__gwArtFetching--; };
+        run.then(end, end);
+      }
+      return run;
+    };
+    proto.__gwArtWrapped = true;
+  };
+  const waitOf = (e) => {
+    countFetches(e);
+    const p = e.player;
+    if (!p || !p.hasArtwork) return null;
+    if (e.picture !== p.picture || !e.thumbnail || e.__gwArtFetching > 0) return 'fetch';
+    const t = String(e.thumbnail);
+    const src = t.startsWith('url(') && t.endsWith(')') ? t.slice(4, -1) : t;
+    let seen = memo.get(e);
+    if (!seen || seen.src !== src) {
+      seen = { src, decoded: false };
+      memo.set(e, seen);
+      const done = () => { seen.decoded = true; };
+      try {
+        const img = newImage();
+        img.src = src;
+        img.decode().then(() => { if (sample) seen.sample = sample(img); }).then(done, done);
+      } catch (err) {
+        done();
+      }
+    }
+    if (!seen.decoded) return 'decode';
+    if (typeof e.shouldExtractColors === 'function' && e.shouldExtractColors() && e.foregroundColor === undefined) return 'colors';
+    if (e.isUpdatePending === true || e.hasUpdated === false) return 'render';
+    if (fading(e)) return 'fade';
+    return null;
+  };
+  const cards = [];
+  let pending = 0;
+  for (const e of all) {
+    if (e.localName !== 'mini-media-player' || !e.isConnected) continue;
+    const wait = waitOf(e);
+    if (wait) pending++;
+    if (cards.length < 4) cards.push({ wait, artwork: (e.config && e.config.artwork) || null });
+  }
+  return { pending, cards };
+}
+
+/**
+ * Puts a mark over the middle of [slot] (a dialog, the screen's one slot) while a probe asks for it (`frameMark: true`),
+ * and takes it away on any other: DeviceParityRun's FrameMark waits for both on its screenshots. On a loaded emulator the
+ * screen can be seconds behind the page (#3504: HA's camera controls read opacity 0 and stood on every screenshot of a
+ * capture), and nothing the page can ask tells it so. Once the mark has come and gone on the screen, so has everything
+ * the page changed before it. A `popover`, so that it's drawn over a modal dialog.
+ */
+export function frameMark(opts, slot) {
+  if (!opts?.frameMark || !slot) {
+    window.__gwFrameMark?.remove();
+    window.__gwFrameMark = null;
+    return false;
+  }
+  if (window.__gwFrameMark?.isConnected) return true;
+  const mark = document.createElement('div');
+  mark.setAttribute('popover', 'manual');
+  mark.style.cssText = `all: initial; position: fixed; inset: auto; margin: 0; background: #f0f; width: 40px; height: 40px; left: ${slot.x + slot.w / 2 - 20}px; top: ${slot.y + slot.h / 2 - 20}px`;
+  document.body.append(mark);
+  mark.showPopover();
+  window.__gwFrameMark = mark;
+  return true;
+}
+
+/**
  * The probe as the device run sends it: an expression of `opts`, with lib/slots.mjs's walk inlined. With `moreInfo`, HA's
  * More Info dialog for that entity is opened if it isn't yet ([moreInfoDialog]), and read as the one slot. HA's masonry
  * columns are checked first ([masonrySettle]), then the page probed, and each top-level card's slot gets its masonry
@@ -1956,23 +3243,48 @@ export function apexSettle(opts) {
  */
 export function probeSource(topLevelViewCards) {
   return `async (opts) => {
+    // DeviceParityRun opens a new GeckoPage per web batch. Never stamp an old module map as a new reference.
+    if (opts?.referenceBatch) {
+      if (navigator.serviceWorker?.controller) throw new Error('A service worker controls the HA reference document');
+      if (document.__gwReferenceBatch && document.__gwReferenceBatch !== opts.referenceBatch) {
+        throw new Error('Reused HA document across reference batches');
+      }
+      document.__gwReferenceBatch = opts.referenceBatch;
+    }
+    if (opts?.navigation && !(${enterCase})(opts.navigation)) return { loaded: false, slots: [], texts: [] };
     const m = await (${masonrySettle})(opts);
     const g = await (${graphSettle})(opts);
     const a = (${apexSettle})(opts);
     const h = (${hasSettle})();
     const extra = {
       ...(opts && opts.moreInfo ? { dialog: (${moreInfoDialog})(opts) } : {}),
+      ...(opts && opts.dialogKind ? { dialog: (${actionDialog})(opts) } : {}),
       ...(opts && opts.panel ? { panelInfo: (${panelState})(opts) } : {}),
       ...(opts && opts.chrome ? { chromeInfo: (${chromeState})(opts) } : {}),
+      ...(opts && opts.toast ? { toastInfo: (${toastState})(opts) } : {}),
+      ...(opts && opts.popup ? { popUpInfo: (${popUpState})(opts) } : {}),
     };
     const r = await (${pageProbe})({ ...(opts || {}), ...extra }, ${topLevelViewCards});
-    if (m.columnOf.size && r.slots.every((s) => s.section === -1)) {
+    // Read after the page probe, so a capture's probe (\`freeze\`) has finished the art's fade first.
+    const art = (${mediaArtPending})(document, window.__gwMediaArt || (window.__gwMediaArt = new WeakMap()), () => new Image());
+    r.mediaArtPending = art.pending;
+    r.mediaArt = art.cards;
+    if (m.columnOf.size && !opts?.popup && r.slots.every((s) => s.section === -1)) {
       // The probe's slots outside a Sections view are lib/slots.mjs's cards with a box, in order: the same rects, read
       // in the same frame.
       const cards = (${topLevelViewCards})(document).filter((c) => { const b = c.getBoundingClientRect(); return b.width >= 1 && b.height >= 1; });
       if (cards.length === r.slots.length) cards.forEach((c, i) => { if (m.columnOf.has(c)) r.slots[i].column = m.columnOf.get(c); });
     }
+    // The picker uses GeckoView's media preference independently of HA's theme (#3289).
+    if (opts?.referenceBatch) {
+      r.prefersColorScheme = {
+        dark: window.matchMedia('(prefers-color-scheme: dark)').matches,
+        light: window.matchMedia('(prefers-color-scheme: light)').matches,
+      };
+    }
     r.configHold = window.__gwConfigHold || null;
+    r.frameMark = (${frameMark})(opts, r.slots[0]);
+    if (opts?.popup) r.popUpCover = extra.popUpInfo?.cover ?? null;
     r.masonryPending = m.pending;
     r.masonryRelayouts = m.relayouts;
     r.masonry = m.views;
@@ -1987,11 +3299,20 @@ export function probeSource(topLevelViewCards) {
 }
 
 /**
- * Whether a `/probe/next` poll belongs to the currently active web batch.
+ * Whether a `/probe/next` poll belongs to the current reference or its explicitly requested hand-off tab.
  * Panel URLs share `/history` or `/logbook` across many variants, so panel batches match by batch id (`batch` query
  * param from `content.js`, or `gw_batch` on the page URL) rather than path alone (#2122).
  */
-export function probeMatchesBatch({ current, stage, pageUrl, probeBatch }) {
+export function probeMatchesBatch({ current, stage, pageUrl, probeBatch, origin }) {
+  if (stage === 'vitro') {
+    if (!current?.more_info_handoff || !current.more_info || probeBatch !== `handoff-${current.id}`) return false;
+    try {
+      const page = new URL(pageUrl, origin);
+      return page.origin === origin && page.pathname === `/vitro-harness/${current.id}`;
+    } catch {
+      return false;
+    }
+  }
   if (!current || stage !== 'web') return false;
   if (probeBatch) return probeBatch === current.id;
   const parsed = new URL(pageUrl || '', 'http://x');

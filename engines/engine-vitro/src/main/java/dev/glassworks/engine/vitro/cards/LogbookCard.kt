@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
@@ -121,7 +122,8 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         setBackgroundColor(ctx.theme.cardBackgroundColor)
         visibility = GONE
     }
-    private val scroll = android.widget.ScrollView(ctx.context)
+    // The dashboard scrolls too: a drag here is the list's until the list ends.
+    private val scroll = android.widget.ScrollView(ctx.context).apply { isNestedScrollingEnabled = true }
 
     /** The rendered rows, each with the entry it shows: what the floating header reads its day from. */
     private val rowViews = ArrayList<Pair<View, LogbookEntry>>()
@@ -134,6 +136,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
 
     init {
         val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+        list.originOffset = { ExactOrigin.ofY(this) }
         config.title?.let { t ->
             // hui-logbook-card's `h1.card-header`: ha-card's header with no bottom padding, and a chevron that opens
             // the logbook panel for the card's entities from yesterday (`_showMoreUrl`): parity case
@@ -143,8 +146,8 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             }
             col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             // The title's lines are 28.8 CSS px (`--ha-line-height-condensed` on 24 px) in Gecko, whole px here: the list
-            // under them starts where the unrounded lines end ([LogbookList.originOffset]).
-            list.originOffset = { (header as? CardHeaderRow)?.titleLinesRemainder(1.2f * 24f * ctx.dp * ctx.theme.fontScale) ?: 0f }
+            // under them starts where the unrounded lines end ([LogbookList.originOffset]), from the card's exact top.
+            list.originOffset = { ExactOrigin.ofY(this) + header.titleLinesRemainder(1.2f * 24f * ctx.dp * ctx.theme.fontScale) }
         }
         // `.content { padding: 16px 0 }` (no top padding under a title), the list scrolling in what's left.
         scroll.apply {
@@ -259,6 +262,15 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         ctx.main.postDelayed(refresh, REFRESH_MS)
     }
 
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        // `.floating-date` is at the list's exact top: one line's baseline snaps from there, as [LogbookDate]'s.
+        if (floating.lineCount != 1) return
+        val dp = ctx.dp
+        val line = GeckoSnap.baselineInLine(floating.paint, GeckoSnap.au(1.6f * 14f * dp * ctx.theme.fontScale, dp), dp)
+        floating.offsetTopAndBottom(GeckoSnap.snap(GeckoSnap.au(list.originOffset() + 8f * dp, dp) + line, dp) - floating.top - floating.baseline)
+    }
+
     private fun updateFloating() {
         val y = scroll.scrollY
         val first = rowViews.firstOrNull { (v, _) -> v.bottom > y }?.second ?: rows.firstOrNull()
@@ -272,7 +284,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         updateFloating()
         followAnswer(entries)
         if (entries.isEmpty()) {
-            list.addView(extLabel(ctx, 14f, ctx.theme.secondaryTextColor).apply {
+            list.addView(cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply {
                 text = HaText.ui("ui.components.logbook.entries_not_found")
                 gravity = Gravity.CENTER
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))

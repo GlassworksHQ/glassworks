@@ -47,6 +47,9 @@ object HaIntl {
         /** `Intl.Locale(...).weekInfo.firstDay % 7`: 0 is Sunday. */
         val firstDay: Int
 
+        /** The locale's calendar system (`"gregory"`, `"persian"`, `"buddhist"`). */
+        val calendar: String get() = "gregory"
+
         /**
          * `Intl.NumberFormat(locale, {minimumFractionDigits, maximumFractionDigits, useGrouping}).format(value)`,
          * rounding half away from zero (`halfExpand`). [negative] carries a negative zero's sign ("-0").
@@ -89,7 +92,10 @@ object HaIntl {
         /** The text of [field] for the date in [c]. */
         protected abstract fun text(field: Token.Field, c: Calendar): String
 
-        /** The date at [ms] in [zone], as `format(date)`. */
+        /**
+         * The date at [ms] in [zone], as `format(date)`. Browsers write a plain space there for each of the locale's narrow
+         * no-break ones (U+202F, before AM and PM), so a long time can wrap before its PM; `formatToParts` ([parts]) keeps them.
+         */
         fun format(ms: Long, zone: TimeZone): String {
             val c = calendar(ms, zone)
             val sb = StringBuilder()
@@ -97,7 +103,19 @@ object HaIntl {
                 is Token.Literal -> sb.append(t.text)
                 is Token.Field -> sb.append(text(t, c))
             }
-            return sb.toString()
+            return sb.toString().replace('\u202F', ' ')
+        }
+
+        /** The dates from [startMs] to [endMs] in a range's template: a field named ">…" is the end's, the others the start's. */
+        fun formatRange(startMs: Long, endMs: Long, zone: TimeZone): String {
+            val start = calendar(startMs, zone)
+            val end = calendar(endMs, zone)
+            return tokens.joinToString("") { t ->
+                when (t) {
+                    is Token.Literal -> t.text
+                    is Token.Field -> if (t.name.startsWith('>')) text(Token.Field(t.name.drop(1)), end) else text(t, start)
+                }
+            }
         }
 
         /** Each field's text, in order: `formatToParts` with the field names of the template. */

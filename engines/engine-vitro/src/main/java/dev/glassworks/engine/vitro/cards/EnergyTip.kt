@@ -1,0 +1,80 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.PopupWindow
+import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.PageParagraph
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.ui.Inter
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * `ha-tooltip` over an energy gauge's information button, on its left where there's room: 14 px on a 1.2 line in a rounded
+ * box 236 px wide at most, 22 px from the button (measured in Firefox). A tap on the button shows it and hides it, and
+ * a tap anywhere else hides it. One at a time. Main thread.
+ */
+internal object EnergyTip {
+    private var shown: PopupWindow? = null
+
+    fun close() {
+        shown?.let { runCatching { it.dismiss() } }
+        shown = null
+    }
+
+    /**
+     * Where words [width] wide start, for a [button] at that left edge: on its left (`placement="left"`, in a right-to-left
+     * page too), on its right when only that has the room, and on the screen in any case. Device px.
+     */
+    fun left(button: Int, buttonWidth: Int, width: Int, gap: Int, screen: Int): Int {
+        val left = button - width - gap
+        val right = button + buttonWidth + gap
+        return max(0, min(if (left < 0 && screen - right - width > left) right else left, screen - width))
+    }
+
+    fun toggle(ctx: VitroCardContext, from: View, words: String) {
+        if (shown?.isShowing == true) return close()
+        val text = TextView(ctx.context).apply {
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)
+            setTextColor(ctx.theme.primaryTextColor)
+            cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
+            includeFontPadding = false
+            cssWrap()
+            transformationMethod = PageParagraph
+            gravity = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
+            this.text = words
+            lineBox(ctx, this, 14f, 1.2f, gecko = true)
+            setPadding(ctx.px(7f), ctx.px(3.5f), ctx.px(7f), ctx.px(3.5f))
+            maxWidth = ctx.px(236f)
+            background = GradientDrawable().apply {
+                setColor(ctx.theme.color("ha-color-surface-default"))
+                cornerRadius = 8f * ctx.dp
+            }
+        }
+        text.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        val window = PopupWindow(text, WRAP_CONTENT, WRAP_CONTENT, true).apply {
+            isOutsideTouchable = true
+            elevation = 4f * ctx.dp
+            setOnDismissListener { shown = null }
+        }
+        val at = IntArray(2).also { from.getLocationInWindow(it) }
+        val root = from.rootView
+        val x = left(at[0], from.width, text.measuredWidth, ctx.px(22f), root.width)
+        val y = at[1] + (from.height - text.measuredHeight) / 2
+        // Kept on the screen, as the page's popup is.
+        runCatching {
+            window.showAtLocation(from, Gravity.TOP or Gravity.LEFT, x, max(0, min(y, root.height - text.measuredHeight)))
+            shown = window
+        }
+    }
+}

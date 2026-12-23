@@ -2,8 +2,9 @@
  "case": "x-census-horizontal-stack-cardmod-mushroom-nav",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "ba5636b949e69fef196fe21826df64e678f293d76b37030d2183369466eaf58d",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "ecdf03aabcab5da69327edd7899afa20a77a78f51d1db4a2912cc7909447dded",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -102,5 +103,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

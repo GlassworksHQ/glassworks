@@ -2,8 +2,9 @@
  "case": "m-tile-binary-sensor-motion",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "21d0fa1fd651922ccd9935e535d6aa7efb2b94080bb3d51aefce3fadd1c56b19",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "e64452e91668e6efcb05d75dfa1605fc6b4450b67323170bdf3153ecc762cde6",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -116,10 +117,30 @@
    "entity_component": {
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.motion.name": "Motion",
     "component.binary_sensor.entity_component.motion.state.off": "Clear",
     "component.binary_sensor.entity_component.motion.state.on": "Detected"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

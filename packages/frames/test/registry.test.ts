@@ -3,7 +3,7 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ENGINE, FRAMES, INSTALLERS, deriveClarity } from '../src/catalog';
+import { ENGINE, FRAMES, INSTALLERS, deriveClarity, detectFrameFromIdentity } from '../src/catalog';
 import { KILN } from '../src/kiln';
 
 const repo = join(import.meta.dirname, '../../..');
@@ -39,5 +39,16 @@ describe('the frames registry', () => {
       .toMatchObject({ state: 're-measure' });
     expect(deriveClarity({ schema: 'glassworks.perf-summary/3', clarity: 1, protocol_version: 1, measured_on: '2026-11-20', not_comparable: 'custom test', pages: {} }))
       .toMatchObject({ state: 'not-comparable', why: expect.stringMatching(/custom test/) });
+  });
+
+  it('recognizes a stock Shelly Wall Display X1i from ro.product.version before generic install', () => {
+    expect(detectFrameFromIdentity({ hardware: 'rk30board', productVersion: 'shelly_x1i_1.0.0', packages: [] }))
+      .toEqual({ id: 'shelly-wall-display-x1i', name: 'Shelly Wall Display X1i', route: '/shelly-wall-display-x1i', hasGlassworks: false });
+    expect(detectFrameFromIdentity({ hardware: 'rk30board', productVersion: '', packages: [] })).toBeUndefined();
+  });
+
+  it('recognizes a stock SONOFF NSPanel Pro (Gen 2) from ro.product.version before generic install', () => {
+    expect(detectFrameFromIdentity({ hardware: 'rk30board', productVersion: 'ns_relay_4.7.0', packages: [] }))
+      .toEqual({ id: 'sonoff-nspanel-pro-gen2', name: 'SONOFF NSPanel Pro (Gen 2)', route: '/sonoff-nspanel-pro-gen2', hasGlassworks: false });
   });
 });

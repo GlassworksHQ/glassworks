@@ -2,8 +2,10 @@
  "case": "mushroom-entity-timestamp",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "934273ae8bc581236943f1aa558f8a788f41a70248888392eabc7e0e4a603f07",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "7b65b90b499a97356e266a8a9a9b16af87c3af09e7a8d5174b4f9efc97ebf5f9",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -103,9 +105,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.timestamp.name": "Timestamp"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -2,8 +2,9 @@
  "case": "s-chip-entity-name-reading-lamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "1ba5574aad4b7e049da137b350423d6a82f1310c96e5171c9a3ddca8b8524193",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "829441f1a200ae90d2ee1958377d70937222c783ae33ba7e77222a93d63a223f",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -35,10 +36,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "On",
+   "text": "Reading Lamp",
    "x": 33.39,
    "y": 11.59,
-   "w": 13.52,
+   "w": 69.42,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -142,5 +143,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

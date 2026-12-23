@@ -7,11 +7,6 @@ package dev.glassworks.engine.vitro.cards
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import java.util.Locale
 
-/** A CSS length that may be a percentage of its container. */
-data class CssLen(val value: Float, val percent: Boolean) {
-    fun resolve(base: Float): Float = if (percent) base * value / 100f else value
-}
-
 /**
  * The computed style of one [MdNode], in CSS px. Only the properties Vitro's Markdown layout draws are kept:
  * typography, color and opacity, the box (margin, padding, width, height, background, radius, borders) and the
@@ -92,7 +87,8 @@ class MdStyle {
     var justifyContent: String? = null
 
     /** Custom properties in force here (`--name` without the dashes), inherited like the browser does. */
-    var custom: Map<String, String> = emptyMap()
+    // A null entry is a guaranteed-invalid value. It shadows inherited and theme values.
+    var custom: Map<String, String?> = emptyMap()
 
     /**
      * The CSS line height in device px. `normal` is [normalPx], the font's own ascent + descent + line gap as the
@@ -429,8 +425,8 @@ class CssSelector private constructor(
     }
 }
 
-/** One rule of a sheet: a selector list and its declarations (names lowercased, `!important` dropped). */
-class MdRule(val selectors: List<CssSelector>, val decls: List<Pair<String, String>>)
+/** A selector list and its declarations in source order (name, value, important). */
+class MdRule(val selectors: List<CssSelector>, val decls: List<Triple<String, String, Boolean>>)
 
 /** A parsed style sheet. Parse once and reuse it for every render. */
 class MdSheet(val rules: List<MdRule>) {
@@ -440,7 +436,7 @@ class MdSheet(val rules: List<MdRule>) {
         fun parse(css: String?): MdSheet {
             if (css.isNullOrBlank()) return EMPTY
             synchronized(cache) { cache[css] }?.let { return it }
-            val sheet = MdSheet(ThemeResolver.cssRules(css).mapNotNull { (sel, decls) ->
+            val sheet = MdSheet(ThemeResolver.cssRulesImportant(css).mapNotNull { (sel, decls) ->
                 val selectors = CssSelector.parseList(sel)
                 if (selectors.isEmpty() || decls.isEmpty()) null else MdRule(selectors, decls)
             })
@@ -483,9 +479,9 @@ object MdCascade {
         h4 { margin: 1.33em 0; font-weight: bold }
         h5 { font-size: 0.83em; margin: 1.67em 0; font-weight: bold }
         h6 { font-size: 0.67em; margin: 2.33em 0; font-weight: bold }
-        ul, ol { margin: 1em 0; padding-left: 40px }
+        ul, ol { margin: 1em 0; padding-inline-start: 40px }
         ul ul, ol ul, ul ol, ol ol { margin: 0 }
-        dd { margin-left: 40px }
+        dd { margin-inline-start: 40px }
         blockquote { margin: 1em 40px }
         pre { white-space: pre; font-family: monospace; margin: 1em 0 }
         code, kbd, tt, samp { font-family: monospace }
@@ -546,6 +542,7 @@ object MdCascade {
         "ha-font-size-5xl" to "40px", "ha-font-weight-light" to "300", "ha-font-weight-normal" to "400",
         "ha-font-weight-medium" to "500", "ha-font-weight-bold" to "700", "ha-line-height-condensed" to "1.2",
         "ha-line-height-normal" to "1.6", "ha-line-height-expanded" to "2", "ha-font-family-code" to "monospace",
+        "markdown-code-background-color" to "var(--primary-background-color)",
         "ha-border-radius-sm" to "4px", "ha-border-radius-md" to "8px", "ha-border-radius-lg" to "12px",
         "ha-border-radius-xl" to "16px", "ha-space-1" to "4px", "ha-space-2" to "8px", "ha-space-3" to "12px",
         "ha-space-4" to "16px", "ha-space-5" to "20px", "ha-space-6" to "24px", "ha-space-8" to "32px",
@@ -556,21 +553,21 @@ object MdCascade {
      * `ha-markdown` host: the card's font, color, alignment and custom properties). [cardSheet] is the card's
      * `ha-markdown$` sheet; [themeVars] backs `var()`.
      */
-    fun apply(root: MdNode, parent: MdStyle, cardSheet: MdSheet, themeVars: Map<String, String>) =
-        apply(root, parent, listOf(UA to 0, cardSheet to 2, HA to 3), themeVars)
+    fun apply(root: MdNode, parent: MdStyle, cardSheet: MdSheet, themeVars: Map<String, String>, rtl: Boolean = false) =
+        apply(root, parent, listOf(UA to 0, cardSheet to 2, HA to 3), themeVars, rtl)
 
     /**
      * The cascade over any small tree: [sheets] with their origin (0 browser, 1 host defaults, 2 or more author).
      * Author sheets are equal in origin; on a specificity tie the later sheet in [sheets] wins, so HA's adopted
      * sheets go after card-mod's.
      */
-    fun apply(root: MdNode, parent: MdStyle, sheets: List<Pair<MdSheet, Int>>, themeVars: Map<String, String>) {
-        val ctx = Ctx(themeVars, sheets)
+    fun apply(root: MdNode, parent: MdStyle, sheets: List<Pair<MdSheet, Int>>, themeVars: Map<String, String>, rtl: Boolean = false) {
+        val ctx = Ctx(themeVars, sheets, rtl)
         root.style = computeOne(root, parent, ctx, isRoot = true)
         walk(root, ctx)
     }
 
-    private class Ctx(val themeVars: Map<String, String>, val sheets: List<Pair<MdSheet, Int>>)
+    private class Ctx(val themeVars: Map<String, String>, val sheets: List<Pair<MdSheet, Int>>, val rtl: Boolean)
 
     private fun walk(node: MdNode, ctx: Ctx) {
         val ps = node.style!!
@@ -591,7 +588,17 @@ object MdCascade {
         }
     }
 
-    private class Decl(val origin: Int, val spec: Int, val order: Int, val name: String, val value: String)
+    private class Decl(
+        val origin: Int,
+        val spec: Int,
+        val order: Int,
+        val name: String,
+        val value: String,
+        important: Boolean = false,
+    ) {
+        // Normal origins 0..2 come first. Important declarations reverse that order, with browser rules last.
+        val priority = if (important) 5 - origin else origin
+    }
 
     private fun computeOne(node: MdNode, parent: MdStyle, ctx: Ctx, isRoot: Boolean): MdStyle {
         val decls = ArrayList<Decl>()
@@ -600,24 +607,30 @@ object MdCascade {
             for (rule in sheet.rules) {
                 var best = -1
                 for (s in rule.selectors) if (s.specificity > best && s.matches(node)) best = s.specificity
-                // card-mod's sheet and HA's own are both author styles: specificity decides, then sheet order.
-                if (best >= 0) for ((n, v) in rule.decls) decls += Decl(minOf(origin, 2), best, order++, n, v)
-                else order += rule.decls.size
+                // Card-mod and HA share the author origin. Specificity and source order break ties in priority.
+                if (best < 0) continue
+                for ((n, v, important) in rule.decls) {
+                    decls += Decl(minOf(origin, 2), best, order++, n, v, important)
+                }
             }
         }
         presentationalHints(node).forEach { (n, v) -> decls += Decl(1, 0, order++, n, v) }
-        decls.sortWith(compareBy<Decl>({ it.origin }, { it.spec }, { it.order }))
+        decls.sortWith(compareBy<Decl>({ it.priority }, { it.spec }, { it.order }))
 
         val s = MdStyle()
         inherit(s, parent)
         if (isRoot) s.display = "block"
 
-        // 1. Custom properties, in cascade order.
-        val custom = LinkedHashMap(s.custom)
-        for (d in decls) if (d.name.startsWith("--")) {
-            custom[d.name.substring(2)] = resolveVars(d.value, custom, ctx.themeVars) ?: d.value
+        // 1. Cascade before substitution. Every reference sees the same winners, including forward
+        // references. Children inherit the computed values, so they can't revive an invalid reference.
+        if (decls.any { it.name.startsWith("--") }) {
+            val winners = LinkedHashMap(parent.custom)
+            for (d in decls) if (d.name.startsWith("--")) winners[d.name.substring(2)] = d.value
+            s.custom = winners.mapValues { (name, value) ->
+                if (value == null || "var(" !in value) value
+                else resolveVars(value, winners, ctx.themeVars, visiting = listOf(name))
+            }
         }
-        s.custom = custom
 
         // 2. Everything else as longhands; later declarations win.
         // `revert` outside the browser's sheet rolls back to the browser's value (sorted first, so already known).
@@ -626,8 +639,8 @@ object MdCascade {
         for (d in decls) {
             if (d.name.startsWith("--")) continue
             // A failed substitution makes the declaration `unset`, for each longhand of a shorthand too.
-            val v = resolveVars(d.value, custom, ctx.themeVars) ?: "unset"
-            expand(d.name, v).forEach { (n, value) ->
+            val v = resolveVars(d.value, s.custom, ctx.themeVars) ?: "unset"
+            expand(d.name, v, ctx.rtl).forEach { (n, value) ->
                 if (d.origin == 0) browser[n] = value
                 specified[n] = if (d.origin > 0 && value.trim().equals("revert", ignoreCase = true)) browser[n] ?: "unset" else value
             }
@@ -884,7 +897,9 @@ object MdCascade {
     }
 
     /** Longhands for one declaration (`margin: 4px 0` → four `margin-*`). Unknown names pass through. */
-    fun expand(name: String, value: String): List<Pair<String, String>> {
+    fun expand(name: String, value: String, rtl: Boolean = false): List<Pair<String, String>> {
+        val start = if (rtl) "right" else "left"
+        val end = if (rtl) "left" else "right"
         fun tokens() = CssSelector.splitTopLevel(value.trim(), ' ').filter { it.isNotBlank() }
         fun box(prefix: String, suffix: String = ""): List<Pair<String, String>> {
             val t = tokens()
@@ -924,17 +939,17 @@ object MdCascade {
             "margin" -> box("margin")
             "padding" -> box("padding")
             "margin-block" -> pair("margin", "top", "bottom")
-            "margin-inline" -> pair("margin", "left", "right")
+            "margin-inline" -> pair("margin", start, end)
             "padding-block" -> pair("padding", "top", "bottom")
-            "padding-inline" -> pair("padding", "left", "right")
+            "padding-inline" -> pair("padding", start, end)
             "margin-block-start" -> listOf("margin-top" to value)
             "margin-block-end" -> listOf("margin-bottom" to value)
-            "margin-inline-start" -> listOf("margin-left" to value)
-            "margin-inline-end" -> listOf("margin-right" to value)
+            "margin-inline-start" -> listOf("margin-$start" to value)
+            "margin-inline-end" -> listOf("margin-$end" to value)
             "padding-block-start" -> listOf("padding-top" to value)
             "padding-block-end" -> listOf("padding-bottom" to value)
-            "padding-inline-start" -> listOf("padding-left" to value)
-            "padding-inline-end" -> listOf("padding-right" to value)
+            "padding-inline-start" -> listOf("padding-$start" to value)
+            "padding-inline-end" -> listOf("padding-$end" to value)
             "border" -> border(SIDES)
             "border-top", "border-right", "border-bottom", "border-left" -> border(listOf(name.substringAfter('-')))
             "border-width" -> box("border", "-width")
@@ -961,7 +976,7 @@ object MdCascade {
      */
     fun resolveVars(
         value: String,
-        custom: Map<String, String>,
+        custom: Map<String, String?>,
         themeVars: Map<String, String>,
         depth: Int = 0,
         /** The properties being resolved around this value, outermost first: one met again closes a cycle. */
@@ -995,8 +1010,11 @@ object MdCascade {
                 cycle += visiting.subList(at, visiting.size)
                 return null
             }
-            val found = custom[name] ?: themeVars[name] ?: HA_DEFAULT_VARS[name]
-            val resolved = found?.let { resolveVars(it, custom, themeVars, depth + 1, visiting + name, cycle) }
+            // Root variables compute before a card can override their dependencies. An explicit
+            // --markdown-code-background-color on the card still wins over the inherited value.
+            val local = name in custom
+            val found = if (local) custom[name] else themeVars[name] ?: HA_DEFAULT_VARS[name]
+            val resolved = found?.let { resolveVars(it, if (local) custom else emptyMap(), themeVars, depth + 1, visiting + name, cycle) }
             // Inside a cycle member's own value nothing rescues it: no fallback there.
             if (resolved == null && visiting.lastOrNull()?.let { it in cycle } == true) return null
             // A property that exists but is invalid (it needs one defined nowhere, or sits in a cycle) is as good as
@@ -1013,7 +1031,7 @@ object MdCascade {
     /** A CSS length in px: px, em (of [em]), rem (16 px), %, pt, a bare 0, and simple `calc()`. */
     fun length(v: String, em: Float, percentBase: Float): Float? {
         val t = v.trim().lowercase(Locale.ROOT)
-        if (t.startsWith("calc(") && t.endsWith(")")) return calc(t.substring(5, t.length - 1), em, percentBase)
+        if (t.startsWith("calc(") && t.endsWith(")")) return calc(t, em)?.pixelsAt(percentBase)
         val m = LEN.matchEntire(t) ?: return null
         val n = m.groupValues[1].toFloatOrNull() ?: return null
         return when (m.groupValues[2]) {
@@ -1032,47 +1050,10 @@ object MdCascade {
 
     private fun cssLen(v: String, em: Float): CssLen? {
         val t = v.trim()
-        if (t.endsWith("%")) return t.dropLast(1).trim().toFloatOrNull()?.let { CssLen(it, true) }
-        return length(t, em, 0f)?.let { CssLen(it, false) }
+        if (t.startsWith("calc(") && t.endsWith(")")) return calc(t, em)
+        if (t.endsWith("%")) return t.dropLast(1).trim().toFloatOrNull()?.let { CssLen(0f, it) }
+        return length(t, em, 0f)?.let { CssLen(it) }
     }
 
-    /** `calc()` with + - * / over px/em/unitless terms, * and / binding tighter. */
-    private fun calc(expr: String, em: Float, percentBase: Float): Float? =
-        CalcParser(CALC_TOKEN.findAll(expr).map { it.value }.toList(), em, percentBase).sum()
-
-    private val CALC_TOKEN = Regex("""[()*/+]|-(?=\s)|[+-]?(?:\d+\.?\d*|\.\d+)(?:px|em|rem|%|pt)?""")
-
-    private class CalcParser(val tokens: List<String>, val em: Float, val percentBase: Float) {
-        var pos = 0
-
-        fun term(): Float? {
-            val t = tokens.getOrNull(pos++) ?: return null
-            if (t == "(") {
-                val v = sum() ?: return null
-                if (tokens.getOrNull(pos) == ")") pos++
-                return v
-            }
-            return t.toFloatOrNull() ?: length(t, em, percentBase)
-        }
-
-        fun product(): Float? {
-            var v = term() ?: return null
-            while (pos < tokens.size && (tokens[pos] == "*" || tokens[pos] == "/")) {
-                val op = tokens[pos++]
-                val r = term() ?: return null
-                v = if (op == "*") v * r else if (r != 0f) v / r else return null
-            }
-            return v
-        }
-
-        fun sum(): Float? {
-            var v = product() ?: return null
-            while (pos < tokens.size && (tokens[pos] == "+" || tokens[pos] == "-")) {
-                val op = tokens[pos++]
-                val r = product() ?: return null
-                v = if (op == "+") v + r else v - r
-            }
-            return v
-        }
-    }
+    private fun calc(t: String, em: Float) = MarkdownCalc(t.substring(5, t.length - 1), em).parse()
 }

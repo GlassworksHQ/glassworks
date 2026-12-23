@@ -5,17 +5,19 @@
 package dev.glassworks.manage
 
 import dev.glassworks.dock.DockRow
+import dev.glassworks.pane.copyKey
 import dev.glassworks.settings.CoreSettings
-import dev.glassworks.settings.VitroDrawingRows
-import dev.glassworks.pane.BLUEPRINTS
+import dev.glassworks.settings.GLASSWORKS_SITE
+import dev.glassworks.settings.ShardCatalogRows
 import dev.glassworks.pane.BlueprintAction
 import dev.glassworks.pane.BlueprintSurface
-import dev.glassworks.pane.NOT_RUNNING
 import dev.glassworks.pane.ChipTone
 import dev.glassworks.pane.PaneState
 import dev.glassworks.pane.SettingsChange
 import dev.glassworks.pane.chipTone
-import dev.glassworks.pane.chipWord
+import dev.glassworks.settings.settingsText
+import dev.glassworks.settings.statusWord
+import dev.glassworks.settings.statusDetail
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.pane.StatesShown
@@ -54,17 +56,17 @@ class ManagePages(private val zone: TimeZone = TimeZone.getDefault(), private va
      * the remember switch counts for both. [haOk]: HA's address is known and local, so HA's button shows.
      */
     fun signIn(name: String, next: String, haOk: Boolean, problem: String? = null): String {
-        val remember = """<div class="rem"><label class="sw"><input type="checkbox" name="remember" value="1" checked> Remember this browser for 30 days</label></div>"""
+        val remember = """<div class="rem"><label class="sw"><input type="checkbox" name="remember" value="1" checked> ${esc(manageText("manage.signIn.remember"))}</label></div>"""
         val form = """<form method="post" action="/manage/ha"><input type="hidden" name="next" value="${esc(next)}">""" +
-            (if (haOk) """<button class="btn" type="submit">Continue with Home Assistant <span aria-hidden="true">↗</span></button>$remember
-<div class="rule"></div><p class="alt">Home Assistant down? <button class="lk" type="submit" formaction="/manage/code">Show a code on the panel</button></p>"""
-            else """<button class="btn" type="submit" formaction="/manage/code">Show a code on the panel</button>$remember""") + "</form>"
+            (if (haOk) """<button class="btn" type="submit">${esc(manageText("manage.signIn.continue"))} <span aria-hidden="true">↗</span></button>$remember
+<div class="rule"></div><p class="alt">${esc(manageText("manage.signIn.down"))} <button class="lk" type="submit" formaction="/manage/code">${esc(manageText("manage.signIn.show"))}</button></p>"""
+            else """<button class="btn" type="submit" formaction="/manage/code">${esc(manageText("manage.signIn.show"))}</button>$remember""") + "</form>"
         val text = when {
             problem != null -> esc(problem)
-            haOk -> "Sign in with a Home Assistant administrator."
-            else -> "Use the code the panel shows. The panel has no Home Assistant on your network to sign in with."
+            haOk -> esc(manageText("manage.signIn.admin"))
+            else -> esc(manageText("manage.signIn.code"))
         }
-        return PageShell.qrPage(name, "Manage this panel", text, if (problem != null) Look.PROBLEM else Look.START, button = form, extraCss = SIGN_IN_CSS)
+        return PageShell.qrPage(name, manageText("manage.signIn.title"), text, if (problem != null) Look.PROBLEM else Look.START, button = form, extraCss = SIGN_IN_CSS).inPanelLanguage()
     }
 
     /** The code dialog over [behind] (#33's drawing 07): six boxes, Cancel and the action. */
@@ -74,15 +76,15 @@ class ManagePages(private val zone: TimeZone = TimeZone.getDefault(), private va
         val body = """<div class="dim">$behindHtml</div><div class="scrim"><form class="dlg" method="post" action="${esc(action)}">$fields
 <h2>${esc(title)}</h2><p>${esc(text)}</p>
 <div class="code"><span></span><span></span><span></span><span></span><span></span><span></span>
-<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus aria-label="The 6-digit code"></div>
+<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus aria-label="${esc(manageText("manage.code.label"))}"></div>
 ${if (problem != null) """<p class="err">${esc(problem)}</p>""" else ""}
-<div class="dbtns"><a class="pill" href="${esc(cancel)}">Cancel</a><button class="pill${if (danger) " danger" else " primary"}" type="submit">${esc(actionLabel)}</button></div></form></div>"""
-        return PageShell.document(name, MANAGE_CSS + DIALOG_CSS, body)
+<div class="dbtns"><a class="pill" href="${esc(cancel)}">${esc(manageText("manage.cancel"))}</a><button class="pill${if (danger) " danger" else " primary"}" type="submit">${esc(actionLabel)}</button></div></form></div>"""
+        return PageShell.document(name, MANAGE_CSS + DIALOG_CSS, body).inPanelLanguage()
     }
 
     /** A page that only loads [to] from here, so a link from another site (HA's "Visit") arrives with the SameSite=Strict cookie. */
     fun bounce(name: String, to: String): String =
-        PageShell.document(name, "", """<meta http-equiv="refresh" content="0;url=${esc(to)}"><noscript></noscript>""")
+        PageShell.document(name, "", """<meta http-equiv="refresh" content="0;url=${esc(to)}"><noscript></noscript>""").inPanelLanguage()
 
     // ------------------------------------------------------------------ the signed-in frame
 
@@ -94,20 +96,21 @@ ${if (problem != null) """<p class="err">${esc(problem)}</p>""" else ""}
         // the row's end, as on the panel (maintainer 2026-11-15: one look).
         val n = settingsNav(s.sections, s.panes, OWN_PAGES)
         val panes = n.panes.joinToString("") { pane(it) } + if (n.off.isEmpty()) "" else
-            """<details class="off"${if (n.off.any { "/" + it.id == current }) " open" else ""}><summary>Off · ${n.off.size}</summary>${n.off.joinToString("") { pane(it) }}</details>"""
+            """<details class="off"${if (n.off.any { "/" + it.id == current }) " open" else ""}><summary>${esc(manageText("manage.nav.off", "count" to n.off.size))}</summary>${n.off.joinToString("") { pane(it) }}</details>"""
         return """<div class="brand">${PageShell.mark(Look.DONE, "bm")}<div><b>${esc(s.name)}</b><small>${esc(if (s.name == "Glassworks Panel") s.frame else "Glassworks Panel · ${s.frame}")}</small></div></div>
-<nav>${item("/", "Overview")}${item(PANELS, "All panels")}""" +
-            (if (n.panel.isNotEmpty()) """<h3>Panel</h3>${n.panel.joinToString("") { item("/" + it.id, it.title) }}""" else "") +
-            (if (n.panes.isNotEmpty() || n.off.isNotEmpty()) "<h3>Panes</h3>$panes" else "") +
-            """<h3>System</h3>${n.system.joinToString("") { item("/" + it.id, it.title) }}</nav>
+<nav>${item("/", manageText("manage.nav.overview"))}${item(PANELS, manageText("manage.nav.panels"))}""" +
+            (if (n.panel.isNotEmpty()) """<h3>${esc(manageText("manage.nav.panel"))}</h3>${n.panel.joinToString("") { item("/" + it.id, it.title) }}""" else "") +
+            (if (n.panes.isNotEmpty() || n.off.isNotEmpty()) "<h3>${esc(manageText("manage.nav.panes"))}</h3>$panes" else "") +
+            (if (n.shards.isNotEmpty()) """<h3>${esc(SettingsNav.shardsTitle)}</h3>${n.shards.joinToString("") { item("/" + it.id, it.title) }}""" else "") +
+            """<h3>${esc(manageText("manage.nav.system"))}</h3>${n.system.joinToString("") { item("/" + it.id, it.title) }}</nav>
 ${foot(viewer)}"""
     }
 
     /** The sidebar's foot, where the panel has Done: who is signed in, and Sign out. */
     private fun foot(viewer: Viewer): String {
         val who = if (viewer.homeAssistant) viewer.who else SIGNED_IN_WITH_CODE
-        val line = if (viewer.homeAssistant) "Signed in · $who" else who
-        return """<form class="who" method="post" action="/manage/signout">${csrf(viewer)}<span><i class="dot ok"></i><span class="nm" title="${esc(who)}">${esc(line)}</span></span><button type="submit">Sign out</button></form>"""
+        val line = if (viewer.homeAssistant) manageText("manage.nav.signedIn", "who" to who) else who
+        return """<form class="who" method="post" action="/manage/signout">${csrf(viewer)}<span><i class="dot ok"></i><span class="nm" title="${esc(who)}">${esc(line)}</span></span><button type="submit">${esc(manageText("manage.nav.signOut"))}</button></form>"""
     }
 
     /** The page: the nav, the phone's header, [main], and [overlay] over it all (a dialog). */
@@ -117,9 +120,9 @@ ${foot(viewer)}"""
         // Under a dialog the page is inert: Tab stays in the dialog, as in the panel's sheet.
         val inert = if (overlay.isEmpty()) "" else " inert"
         val body = """<aside class="side"$inert>$n</aside>
-<header class="top"$inert>${PageShell.mark(Look.DONE, "m")}<span>${esc(if (current == "/") s.name else title)}</span><details class="menu"><summary aria-label="Menu"><span></span><span></span></summary><div class="drop">$n</div></details></header>
+<header class="top"$inert>${PageShell.mark(Look.DONE, "m")}<span>${esc(if (current == "/") s.name else title)}</span><details class="menu"><summary aria-label="${esc(manageText("manage.nav.menu"))}"><span></span><span></span></summary><div class="drop">$n</div></details></header>
 <main class="main"$inert>$note$main</main>$overlay"""
-        return PageShell.document("$title · ${s.name}", MANAGE_CSS + DIALOG_CSS + css, body, head = head)
+        return PageShell.document("$title · ${s.name}", MANAGE_CSS + DIALOG_CSS + css, body, head = head).inPanelLanguage()
     }
 
     private fun csrf(v: Viewer) = """<input type="hidden" name="csrf" value="${esc(v.csrf)}">"""
@@ -129,17 +132,17 @@ ${foot(viewer)}"""
 
     /** A pane's dot in the nav, in its status colour, as the panel's sidebar draws it; its word is for screen readers. */
     private fun navDot(state: PaneState): String {
-        val label = state.chipWord ?: return ""
-        return """<i class="dot ${tone(state)}" role="img" aria-label="status ${esc(label)}"></i>"""
+        val label = state.statusWord ?: return ""
+        return """<i class="dot ${tone(state)}" role="img" aria-label="${esc(manageText("manage.nav.status", "label" to label))}"></i>"""
     }
 
     private fun tone(state: PaneState) = when (state.chipTone) { ChipTone.OK -> "ok"; ChipTone.PROBLEM -> "bad"; ChipTone.QUIET -> "off" }
 
-    /** The pane's chip: its word ([chipWord]) and dot ([chipTone]), the same as the panel's rail (#243). */
+    /** The pane's chip: its word ([statusWord]) and dot ([chipTone]), the same as the panel's rail (#243). */
     private fun chip(state: PaneState): String {
-        val label = state.chipWord ?: return ""
+        val label = state.statusWord ?: return ""
         val tone = tone(state)
-        return """<span class="chip" aria-label="status ${esc(label)}"><i class="dot $tone"></i>${esc(label)}</span>"""
+        return """<span class="chip" aria-label="${esc(manageText("manage.nav.status", "label" to label))}"><i class="dot $tone"></i>${esc(label)}</span>"""
     }
 
     // ------------------------------------------------------------------ pages
@@ -151,16 +154,16 @@ ${foot(viewer)}"""
             if (t.href != null) """<a class="tile" href="${esc(t.href)}">$inner</a>""" else """<div class="tile">$inner</div>"""
         }
         val panes = s.panes.joinToString("") { p ->
-            """<a class="row" href="/${esc(p.id)}"><div><b>${esc(p.title)}</b><span>${esc(p.state.detail)}</span></div>${chip(p.state)}<i class="chev" aria-hidden="true">›</i></a>"""
+            """<a class="row" href="/${esc(p.id)}"><div><b>${esc(p.title)}</b><span>${esc(p.state.statusDetail)}</span></div>${chip(p.state)}<i class="chev" aria-hidden="true">›</i></a>"""
         }
         val buttons = OverviewAction.entries.joinToString("") { a ->
-            action(v, "/action/${a.key}", a.label) + if (a == OverviewAction.RESTART && actions.canReboot) action(v, "/action/reboot", "Reboot") else ""
+            action(v, "/action/${a.key}", a.label) + if (a == OverviewAction.RESTART && actions.canReboot) action(v, "/action/reboot", manageText("manage.overview.reboot")) else ""
         }
-        val main = """<section class="card hero">${PageShell.mark(Look.DONE, "hm")}<div class="ht"><h1><i class="dot ok"></i>Running</h1>
-<p class="meta${if (s.legacy) " lgm" else ""}">Glassworks ${esc(s.version)} · up ${esc(duration(s.uptimeMs))}${if (s.legacy) LEGACY_CHIP else ""}</p></div><div class="acts">$buttons</div></section>
+        val main = """<section class="card hero">${PageShell.mark(Look.DONE, "hm")}<div class="ht"><h1><i class="dot ok"></i>${esc(manageText("manage.overview.running"))}</h1>
+<p class="meta${if (s.legacy) " lgm" else ""}">${esc(manageText("manage.overview.uptime", "version" to s.version, "duration" to duration(s.uptimeMs)))}${if (s.legacy) LEGACY_CHIP else ""}</p></div><div class="acts">$buttons</div></section>
 <section class="tiles">$tiles</section>""" +
-            (if (s.panes.isNotEmpty()) """<section class="card list"><div class="lh"><b>Panes</b><span>${esc(panesSummary(s.panes))}</span></div>$panes</section>""" else "")
-        return frame(s, "/", "Overview", v, main, notice)
+            (if (s.panes.isNotEmpty()) """<section class="card list"><div class="lh"><b>${esc(manageText("manage.nav.panes"))}</b><span>${esc(panesSummary(s.panes))}</span></div>$panes</section>""" else "")
+        return frame(s, "/", manageText("manage.nav.overview"), v, main, notice)
     }
 
     /**
@@ -169,41 +172,50 @@ ${foot(viewer)}"""
      * A pane's [state] puts its chip after the heading on a phone, where the nav is folded away.
      * [dialog]: an item's edit or a question over the page. [problem]: what went wrong with the last change, a
      * link to the item at [problemSee] when it says where to fix it ([SettingsItem.Switch.see]).
-     * [restart]: a change waits for the app to start again.
+     * [restart]: a change waits for the app to start again. [lead] and [cards]: a surface's own cards before and
+     * after the section's (the Shards page's install screen, and Install a shard: [ManageShards]).
      */
     fun section(s: PanelStatus, v: Viewer, path: String, title: String, state: PaneState?, sec: SettingsSection?,
                 links: List<Pair<String, String>> = emptyList(), dialog: Dialog? = null, problem: String? = null, restart: Boolean = false,
-                notice: String? = null, problemSee: String? = null, paused: Boolean = false): String {
+                notice: String? = null, problemSee: String? = null, paused: Boolean = false, lead: String = "", cards: String = ""): String {
         val heading = sec?.heading ?: title
         val why = sec?.let { runCatching { it.unavailable() }.getOrNull() }
         val master = sec?.master?.takeIf { why == null }?.let { m -> toggle(v, sec.id, SettingsChange.MASTER, m, heading) }.orEmpty()
-        val head = """<div class="phr">${if (state != null) """<span class="crumb">Panes ›</span>""" else ""}<h1 class="ph">${esc(heading)}</h1>""" +
+        val head = """<div class="phr">${if (state != null) """<span class="crumb">${esc(manageText("manage.nav.panes"))} ›</span>""" else ""}<h1 class="ph">${esc(heading)}</h1>""" +
             """${state?.let { """<span class="pchip">${chip(it)}</span>""" }.orEmpty()}$master</div>"""
         // A page whose rows change by themselves (the dock row) reloads itself: the page has no scripts. Never under a
         // dialog, and the person can pause it (WCAG 2.2.1: a reload restarts a screen reader).
-        // Labs follows the view on screen while Vitro draws it (VitroDrawingRows).
         val follows = when {
             sec == null -> null
             DockRow.shownIn(sec.items) -> LIVE_DOCK
-            VitroDrawingRows.shownIn(sec.items) -> LIVE_DASHBOARD
+            sec.id == CoreSettings.VITRO_DETAILS -> LIVE_DASHBOARD
+            liveTiles(sec.items) -> LIVE_DOWNLOAD
             else -> null
         }
         val live = follows != null
         val lines = listOfNotNull(
-            why?.let { """<p class="sub">${esc("This pane can't run on this panel: $it.")}</p>""" },
-            if (follows == null) null else if (paused) """<p class="sub">${esc(livePaused(follows))} <a href="${esc(path)}">Resume</a></p>"""
-                else """<p class="sub">${esc(liveOn(follows))} <a href="${esc(path)}?$LIVE_PARAM=off">Pause</a></p>""",
+            why?.let { """<p class="sub">${esc(manageText("manage.section.unavailable", "it" to it))}</p>""" },
+            if (follows == null) null else if (paused) """<p class="sub">${esc(livePaused(follows))} <a href="${esc(path)}">${esc(manageText("manage.live.resume"))}</a></p>"""
+                else """<p class="sub">${esc(liveOn(follows))} <a href="${esc(path)}?$LIVE_PARAM=off">${esc(manageText("manage.live.pause"))}</a></p>""",
             problem?.let { """<p class="err" role="alert">${see(it, problemSee)}</p>""" },
-            if (restart) """<div class="banner"><i class="dot work"></i><span>${esc(SettingsChange.RESTART_TEXT)}</span>${action(v, "/action/restart", "Restart now", "pill primary")}</div>""" else null,
+            if (restart) """<div class="banner"><i class="dot work"></i><span>${esc(manageText("manage.section.restartHint"))}</span>${action(v, "/action/restart", manageText("manage.section.restart"), "pill primary")}</div>""" else null,
         ).joinToString("")
-        val card = if (sec == null) """<section class="card list pg"><div class="row static note"><span>${esc(NOT_RUNNING)}</span></div></section>"""
-            else """<section class="card list pg">${items(v, path, sec.id, sec.items)}</section>"""
+        val card = if (sec == null) """<section class="card list pg"><div class="row static note"><span>${esc(manageText("manage.section.notRunning"))}</span></div></section>"""
+            else {
+                val catalog = sec.items as? ShardCatalogRows
+                val grid = catalog?.let { rows ->
+                    shardCatalog(rows, v.homeAssistant) { group, action ->
+                        fields(v, sec.id, step(sec.id, group, group.title) + "/" + step(sec.id, action, action.title))
+                    }
+                }.orEmpty()
+                grid + """<section class="card list pg">${items(v, path, sec.id, catalog?.remaining ?: sec.items)}</section>"""
+            }
         val off = state?.kind == PaneState.Kind.OFF
         val more = if (off || links.isEmpty()) "" else """<section class="card list">${links.joinToString("") { (label, href) ->
             """<a class="row" href="${esc(href)}"><div><b>${esc(label)}</b></div><i class="chev" aria-hidden="true">›</i></a>""" }}</section>"""
         val overlay = if (dialog != null && sec != null) dialog(v, path, sec, dialog) else ""
         val reload = if (live && !paused && overlay.isEmpty()) """<meta http-equiv="refresh" content="$LIVE_RELOAD_S;url=${esc(path)}">""" else ""
-        return frame(s, path, title, v, head + lines + card + more, notice, overlay, reload)
+        return frame(s, path, title, v, head + lines + lead + card + more + cards, notice, overlay, reload)
     }
 
     /** A question or an item's edit over a settings page, as the panel's sheet ([Dialog]). */
@@ -232,8 +244,13 @@ ${foot(viewer)}"""
         return """<form class="tgf" method="post" action="/settings">${fields(v, section, key)}<button class="tg${if (on) " on" else ""}" type="submit" name="value" value="${if (on) "off" else "on"}" role="switch" aria-checked="$on" aria-label="${esc(label)}"><i></i></button></form>"""
     }
 
+    /**
+     * The rows of [items], each with its key: the steps from the section down, `/`-joined, each its copy key, else the
+     * section's stable name for its title ([ManageApi.keyFallback]). A form posts this key, so a page made before a change
+     * of language still names the item it showed.
+     */
     private fun items(v: Viewer, path: String, section: String, items: List<SettingsItem>, prefix: String = ""): String = items.joinToString("") { item ->
-        val key = prefix + SettingsChange.titleOf(item)
+        val key = prefix + step(section, item, SettingsChange.titleOf(item))
         fun edit(title: String, value: String, dot: Int? = null) =
             """<a class="row" id="${anchor(key)}" href="${esc(path)}?edit=${esc(enc(key))}"><div><b>${esc(title)}</b><span>""" +
                 dot?.let { """<i class="dot" style="background:${css(it)}" aria-hidden="true"></i>""" }.orEmpty() +
@@ -249,7 +266,7 @@ ${foot(viewer)}"""
             is SettingsItem.Slider -> {
                 val now = runCatching { item.value() }.getOrDefault(item.min)
                 """<form class="row sl" method="post" action="/settings">${fields(v, section, key)}<div class="slh"><b>${esc(item.title)}</b><em>${esc(safe { item.shown(now) })}</em></div>""" +
-                    """<div class="slr"><input type="range" name="value" min="${num(item.min)}" max="${num(item.max)}" step="${num(item.step)}" value="${num(now)}" aria-label="${esc(item.title)}"><button class="pill sm" type="submit">Save</button></div></form>"""
+                    """<div class="slr"><input type="range" name="value" min="${num(item.min)}" max="${num(item.max)}" step="${num(item.step)}" value="${num(now)}" aria-label="${esc(item.title)}"><button class="pill sm" type="submit">${esc(manageText("manage.edit.save"))}</button></div></form>"""
             }
             is SettingsItem.Duration -> edit(item.title, safe { item.shown(item.value()) })
             is SettingsItem.TimeRange -> edit(item.title, safe { item.shown(item.value()) })
@@ -259,21 +276,25 @@ ${foot(viewer)}"""
             // As the panel: a line that says what's missing and can be set is amber (fixable).
             // About's star line: the panel shows GitHub's address; here the row links to it, in a new tab (the address on its own line, as there).
             is SettingsItem.Info -> if (safe { item.title() } == CoreSettings.STAR_TITLE) {
-                """<a class="row" href="https://${CoreSettings.STAR_ADDRESS}" target="_blank" rel="noopener noreferrer"><div><b>${esc(CoreSettings.STAR_TITLE)}</b>""" +
-                    """<span class="lines">${esc(safe { item.detail() })}</span></div><i class="chev" aria-hidden="true">↗</i></a>"""
+                externalLink(CoreSettings.STAR_ADDRESS, CoreSettings.STAR_TITLE, safe { item.detail() })
             } else row(safe { item.title() }, safe { item.detail() }, fix = runCatching { item.fixable() }.getOrDefault(false))
             is SettingsItem.Note -> """<div class="row static note"><span>${esc(safe { item.text() })}</span></div>"""
             // Another section's page opens here as on the panel; what the link opens, its twin under its title (#518).
             // Only another app (Android's settings, the licences) is on the panel alone: say so, rather than drop the row.
-            is SettingsItem.Link -> item.section?.let { id ->
+            is SettingsItem.Link -> if (path == "/$SHARDS_PAGE" && item.detail == GLASSWORKS_SITE) {
+                externalLink(GLASSWORKS_SITE, item.title, GLASSWORKS_SITE)
+            } else item.section?.let { id ->
                 """<a class="row" href="/${esc(id)}"><div><b>${esc(item.title)}</b>${if (item.detail.isNotEmpty()) "<span>${esc(item.detail)}</span>" else ""}</div><i class="chev" aria-hidden="true">›</i></a>"""
-            } ?: SettingsChange.twinOf(item).takeIf { it.isNotEmpty() }?.let { group(v, path, section, item.title, it, prefix) }
+            } ?: SettingsChange.twinOf(item).takeIf { it.isNotEmpty() }?.let { group(v, path, section, item, item.title, it, prefix) }
                 ?: row(item.title, item.detail, right = ON_THE_PANEL, dim = item.detail.isEmpty())
-            is SettingsItem.Group -> group(v, path, section, item.title, item.items, prefix)
+            is SettingsItem.Group -> group(v, path, section, item, item.title, item.items, prefix)
             // A view only the panel draws: its typed twin's rows here (#269).
             is SettingsItem.Native -> items(v, path, section, SettingsChange.twinOf(item), prefix)
             // A button on its row; one that asks first on the panel asks here too (ManageServer).
-            is SettingsItem.Action -> {
+            // One only a Home Assistant administrator may run here says so, without its button, to a browser signed in with the code.
+            is SettingsItem.Action -> if (item.needsHomeAssistant && !v.homeAssistant) {
+                row(item.title, manageText("manage.action.admin"), fix = true)
+            } else {
                 val detail = safe { item.detail() }
                 """<form class="row" method="post" action="/settings">${fields(v, section, key)}<div><b>${esc(item.title)}</b>${if (detail.isNotEmpty()) "<span>${esc(detail)}</span>" else ""}</div>""" +
                     """<button class="pill sm" type="submit" name="value" value="${SettingsItem.Action.RUN}">${esc(item.label)}</button></form>"""
@@ -295,16 +316,19 @@ ${foot(viewer)}"""
                     (now.note?.let { """<div class="row static note"><span>${esc(it)}</span></div>""" } ?: "") +
                     list.joinToString("") { r ->
                         """<div class="sr${if (r.offByDefault || now.dimmed) " quiet" else ""}"><span>${esc(r.name)}</span><em>${esc(r.value)}</em></div>""" } +
-                    (if (!now.dimmed && list.any { it.offByDefault }) """<p class="foot">${esc(SettingsChange.OFF_BY_DEFAULT)}</p>""" else "") + "</div>"
+                    (if (!now.dimmed && list.any { it.offByDefault }) """<p class="foot">${esc(manageText("manage.section.dimmed"))}</p>""" else "") + "</div>"
             }
             is SettingsItem.Tiles -> tiles(item)
             is SettingsItem.Blueprints -> blueprints(v, item)
         }
     }
 
-    /** [list] under [title], their keys under it too ([SettingsChange.changeable]). */
-    private fun group(v: Viewer, path: String, section: String, title: String, list: List<SettingsItem>, prefix: String) =
-        """<div class="grp"><div class="gl">${esc(title)}</div>${items(v, path, section, list, "$prefix$title/")}</div>"""
+    /** [list] under [title], [owner]'s rows, their keys under its step too ([SettingsChange.keyed]). */
+    private fun group(v: Viewer, path: String, section: String, owner: SettingsItem, title: String, list: List<SettingsItem>, prefix: String) =
+        """<div class="grp"><div class="gl">${esc(title)}</div>${items(v, path, section, list, "$prefix${step(section, owner, title)}/")}</div>"""
+
+    /** One step of an item's key in [section]: its copy key, else the section's name for its [title]. */
+    private fun step(section: String, item: SettingsItem, title: String) = item.copyKey ?: ManageApi.keyFallback(section)(title)
 
     /** A choice drawn as cards (#117's approved look): each card a button that posts its option, the picked one lit. */
     private fun cards(v: Viewer, section: String, key: String, item: SettingsItem.Choice, lines: (String) -> String): String {
@@ -331,7 +355,8 @@ ${foot(viewer)}"""
             val buttons = orbs.joinToString("") { (id, s) ->
                 val picked = id == now
                 // Home Assistant's theme is light or dark as HA is: its badge is half sun, half moon.
-                val words = if (s.auto) "$name, light or dark as Home Assistant is" else "$name, ${if (s.dark) "dark" else "light"}"
+                val words = if (s.auto) manageText("manage.theme.auto", "name" to name) else if (s.dark) manageText("manage.theme.dark", "name" to name)
+                    else manageText("manage.theme.light", "name" to name)
                 """<button class="sw${if (s.dark) " dk" else ""}${if (picked) " on" else ""}" type="submit" name="value" value="${esc(id)}" aria-pressed="$picked" """ +
                     """aria-label="${esc(words)}" title="${esc(words)}" style="--a:${css(s.a)};--b:${css(s.b)};--g:${css(s.ground)}">""" +
                     (if (picked) """<i class="bd ${when { s.auto -> "auto"; s.dark -> "moon"; else -> "sun" }}" aria-hidden="true"></i>""" else "") + "</button>"
@@ -344,6 +369,10 @@ ${foot(viewer)}"""
 
     /** A colour as CSS (#rrggbb). */
     private fun css(argb: Int): String = String.format(Locale.ROOT, "#%06x", argb and 0xffffff)
+
+    private fun externalLink(address: String, title: String, detail: String) =
+        """<a class="row" href="https://${esc(address)}" target="_blank" rel="noopener noreferrer"><div><b>${esc(title)}</b>""" +
+            """<span class="lines">${esc(detail)}</span></div><i class="chev" aria-hidden="true">↗</i></a>"""
 
     /** [text], as a link to the item at [key] on the same page when there is one. */
     private fun see(text: String, key: String?): String =
@@ -363,15 +392,15 @@ ${foot(viewer)}"""
         fun link(label: String, url: String) = """<a class="pill sm" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>"""
         val rows = card.rows.joinToString("") { (bp, a) ->
             val act = when (a) {
-                is BlueprintAction.Add -> link("Add in Home Assistant ↗", a.url)
+                is BlueprintAction.Add -> link(manageText("manage.blueprints.addLink"), a.url)
                 // blueprintCard gives a QR code on the panel only; the Manage page always links.
                 is BlueprintAction.Phone -> error("no Phone action on the Manage page")
-                is BlueprintAction.CreateAutomation -> """<span class="chip"><i class="dot ok"></i>In Home Assistant</span>""" + link("Create automation ↗", a.url)
-                BlueprintAction.Off -> """<button class="pill sm" type="button" disabled>Add in Home Assistant</button>"""
+                is BlueprintAction.CreateAutomation -> """<span class="chip"><i class="dot ok"></i>${esc(manageText("manage.blueprints.installed"))}</span>""" + link(manageText("manage.blueprints.create"), a.url)
+                BlueprintAction.Off -> """<button class="pill sm" type="button" disabled>${esc(manageText("manage.blueprints.add"))}</button>"""
             }
             """<div class="row bp"><div><b>${esc(bp.name)}</b><span>${esc(bp.summary)}</span></div><div class="act">$act</div></div>"""
         }
-        return """<div class="grp"><div class="gl">${esc(BLUEPRINTS)}</div>""" +
+        return """<div class="grp"><div class="gl">${esc(manageText("manage.blueprints.title"))}</div>""" +
             note?.let { """<div class="st"><i class="dot off"></i><span>${esc(it)}</span></div>""" }.orEmpty() + rows + "</div>"
     }
 
@@ -399,14 +428,14 @@ ${foot(viewer)}"""
 
     /** The edit for [d.key] in [sec], or the question before a switch: the panel's sheet as a dialog. */
     private fun dialog(v: Viewer, path: String, sec: SettingsSection, d: Dialog): String {
-        val item = SettingsChange.find(sec, d.key) ?: return ""
+        val item = ManageApi.find(sec, d.key) ?: return ""
         fun sheet(title: String, hint: String, body: String, action: String?, problem: String?, more: String = "") =
             """<div class="scrim"><form class="dlg" method="post" action="/settings" role="dialog" aria-modal="true" aria-labelledby="dlg-t">${fields(v, sec.id, d.key)}""" +
                 // Enter submits the form's first button: make that the action, not Show or Clear.
                 (if (action != null) """<button class="dflt" type="submit" tabindex="-1" aria-hidden="true">${esc(action)}</button>""" else "") +
                 """<h2 id="dlg-t">${esc(title)}</h2>""" +
                 (if (hint.isNotEmpty()) "<p>${esc(hint)}</p>" else "") + body + (problem?.let { """<p class="err" role="alert">${esc(it)}</p>""" }.orEmpty()) +
-                """<div class="dbtns"><a class="pill" href="${esc(path)}">Cancel</a>$more${action?.let { """<button class="pill primary" type="submit">${esc(it)}</button>""" }.orEmpty()}</div></form></div>"""
+                """<div class="dbtns"><a class="pill" href="${esc(path)}">${esc(manageText("manage.cancel"))}</a>$more${action?.let { """<button class="pill primary" type="submit">${esc(it)}</button>""" }.orEmpty()}</div></form></div>"""
         fun chips(now: String, options: List<Pair<String, String>>) = """<div class="pcs">""" + options.joinToString("") { (value, name) ->
             """<button class="pc${if (value == now) " on" else ""}" type="submit" name="value" value="${esc(value)}"${if (value == now) " aria-current=\"true\" autofocus" else ""}>${esc(name)}</button>"""
         } + "</div>"
@@ -419,34 +448,37 @@ ${foot(viewer)}"""
                     val now = Themes.colour(d.typed ?: safe { item.value() })?.let(Themes::hex) ?: Themes.hex(Themes.GLASSWORKS.dark.a)
                     val list = runCatching { item.suggestions() }.getOrDefault(emptyList()).mapNotNull { Themes.colour(it)?.let(Themes::hex) }
                     sheet(item.title, "", """<div class="cpk"><input type="color" name="value" value="$now" list="cpk-s" autofocus aria-label="${esc(item.title)}">""" +
-                        """<datalist id="cpk-s">${list.joinToString("") { """<option value="$it"></option>""" }}</datalist></div>""", "Save", d.problem)
+                        """<datalist id="cpk-s">${list.joinToString("") { """<option value="$it"></option>""" }}</datalist></div>""", manageText("manage.edit.save"), d.problem)
                 } else {
                     val mode = when (item.kind) { SettingsItem.TextKind.NUMBER -> "numeric"; SettingsItem.TextKind.DECIMAL -> "decimal"; SettingsItem.TextKind.ADDRESS -> "url"; else -> "text" }
                     sheet(item.title, item.hint, """<input class="fld" name="value" value="${esc(d.typed ?: safe { item.value() })}" placeholder="${esc(item.hint)}" inputmode="$mode" autocomplete="off" spellcheck="false" autofocus aria-label="${esc(item.title)}">""",
-                        "Save", d.problem)
+                        manageText("manage.edit.save"), d.problem)
                 }
                 is SettingsItem.Duration -> {
                     val now = runCatching { item.value() }.getOrDefault(0)
                     val all = (item.choices + now).distinct().sortedWith(compareBy<Int> { it == 0 }.thenBy { it })
-                    sheet(item.title, "", chips(now.toString(), all.map { it.toString() to safe { item.shown(it) }.removePrefix("After ") }), null, d.problem)
+                    sheet(item.title, "", chips(now.toString(), all.map { it.toString() to safe { item.shown(it) }.removePrefix(settingsText("settings.edit.after")) }), null, d.problem)
                 }
                 // The stored password never comes back: the field starts empty and takes a new one.
                 is SettingsItem.SignIn -> {
                     val set = runCatching { item.isSet() }.getOrDefault(false)
+                    // A secret alone (an API key) has no user name field, and its password field takes the focus.
+                    val user = if (!item.askUser) "" else
+                        """<input class="fld" name="user" value="${esc(safe { item.user() })}" placeholder="${esc(manageText("manage.edit.user"))}" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus aria-label="${esc(manageText("manage.edit.user"))}">"""
                     sheet(item.title, "",
-                        """<div class="flds"><input class="fld" name="user" value="${esc(safe { item.user() })}" placeholder="Username" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus aria-label="Username">""" +
-                            """<input class="fld" type="password" name="password" value="" placeholder="${if (set) SettingsChange.NEW_PASSWORD else "Password"}" autocomplete="new-password" aria-label="Password"></div>""",
-                        "Save", d.problem, more = if (set) """<button class="pill" type="submit" name="clear" value="1">Clear</button>""" else "")
+                        """<div class="flds">$user""" +
+                            """<input class="fld" type="password" name="password" value="" placeholder="${if (set) esc(manageText("manage.edit.newPassword")) else esc(manageText("manage.edit.password"))}" autocomplete="new-password"${if (item.askUser) "" else " autofocus"} aria-label="${esc(manageText("manage.edit.password"))}"></div>""",
+                        manageText("manage.edit.save"), d.problem, more = if (set) """<button class="pill" type="submit" name="clear" value="1">${esc(manageText("manage.edit.clear"))}</button>""" else "")
                 }
-                is SettingsItem.Choice -> item.group?.let { group -> sheet(item.title, "", select(item, group), "Save", d.problem) }
+                is SettingsItem.Choice -> item.group?.let { group -> sheet(item.title, "", select(item, group), manageText("manage.edit.save"), d.problem) }
                     ?: sheet(item.title, "", chips(safe { item.value() }, runCatching { item.options() }.getOrDefault(emptyList())), null, d.problem)
                 is SettingsItem.TimeRange -> {
                     val now = safe { item.value() }
                     val (from, to) = SettingsChange.parseRange(now) ?: (22 * 60 to 7 * 60)
                     fun time(name: String, label: String, min: Int) =
-                        """<label class="tm"><span>$label</span><input type="time" name="$name" value="${SettingsChange.hhmm(min)}" step="${item.stepMin * 60}" required></label>"""
-                    sheet(item.title, "", """<label class="sw"><input type="checkbox" name="on" value="1"${if (now.isNotBlank()) " checked" else ""} autofocus> On</label>""" +
-                        """<div class="tms">${time("from", "From", from)}${time("to", "To", to)}</div>""", "Save", d.problem)
+                        """<label class="tm"><span>${esc(label)}</span><input type="time" name="$name" value="${SettingsChange.hhmm(min)}" step="${item.stepMin * 60}" required></label>"""
+                    sheet(item.title, "", """<label class="sw"><input type="checkbox" name="on" value="1"${if (now.isNotBlank()) " checked" else ""} autofocus> ${esc(manageText("manage.on"))}</label>""" +
+                        """<div class="tms">${time("from", manageText("manage.edit.from"), from)}${time("to", manageText("manage.edit.to"), to)}</div>""", manageText("manage.edit.save"), d.problem)
                 }
                 else -> ""
             }
@@ -488,19 +520,33 @@ ${foot(viewer)}"""
     fun log(s: PanelStatus, v: Viewer, entries: List<LogEntry>, level: LogEntry.Level, search: String): String {
         fun chipLink(l: LogEntry.Level, label: String): String {
             val q = buildList { if (l != LogEntry.Level.INFO) add("level=" + l.name.lowercase()); if (search.isNotEmpty()) add("q=" + java.net.URLEncoder.encode(search, "UTF-8")) }
-            return """<a class="fc${if (l == level) " on" else ""}" href="/log${if (q.isEmpty()) "" else "?" + q.joinToString("&")}">$label</a>"""
+            return """<a class="fc${if (l == level) " on" else ""}" href="/log${if (q.isEmpty()) "" else "?" + q.joinToString("&")}">${esc(label)}</a>"""
         }
-        val rows = if (entries.isEmpty()) """<p class="empty">Nothing here${if (search.isNotEmpty() || level != LogEntry.Level.INFO) " that matches" else " yet"}.</p>"""
+        // The log's lines stay English (docs/i18n.md); a known source and the timestamp are in the panel's language.
+        val logLanguage = "lang=\"en\""
+        val rows = if (entries.isEmpty()) """<p class="empty">${esc(if (search.isNotEmpty() || level != LogEntry.Level.INFO) manageText("manage.log.noMatch") else manageText("manage.log.empty"))}</p>"""
         else entries.joinToString("") { e ->
             val cls = when (e.level) { LogEntry.Level.WARNING -> "w"; LogEntry.Level.ERROR -> "e"; else -> "" }
-            """<div class="lr"><time>${esc(time(e.timeMs))}</time><b class="$cls">${esc(e.source)}</b><span>${esc(e.text)}</span></div>"""
+            """<div class="lr"><time>${esc(time(e.timeMs))}</time>${LogSource.shown(e.source)?.let { """<b class="$cls">${esc(it)}</b>""" } ?: """<b class="$cls" $logLanguage>${esc(e.source)}</b>"""}<span $logLanguage>${esc(e.text)}</span></div>"""
         }
-        val main = """<div class="lt"><div><h1 class="ph">Log</h1><p class="sub">Kept across reboots, the last 7 days.</p></div>
-<div class="dl"><a class="pill" href="/log/diagnostics.txt" download>Download diagnostics</a><small>Tokens and keys are removed</small></div></div>
-<div class="filters">${chipLink(LogEntry.Level.INFO, "All")}${chipLink(LogEntry.Level.WARNING, "Warnings")}${chipLink(LogEntry.Level.ERROR, "Errors")}
-<form class="search" method="get" action="/log">${if (level != LogEntry.Level.INFO) """<input type="hidden" name="level" value="${level.name.lowercase()}">""" else ""}<input type="search" name="q" value="${esc(search)}" placeholder="Search" aria-label="Search the log"></form></div>
+        val main = """<div class="lt"><div><h1 class="ph">${esc(manageText("manage.nav.log"))}</h1><p class="sub">${esc(manageText("manage.log.retention"))}</p></div>
+<div class="dl"><a class="pill" href="/log/diagnostics.txt" download>${esc(manageText("manage.log.download"))}</a><small>${esc(manageText("manage.log.redacted"))}</small></div></div>
+<div class="filters">${chipLink(LogEntry.Level.INFO, manageText("manage.log.all"))}${chipLink(LogEntry.Level.WARNING, manageText("manage.log.warning"))}${chipLink(LogEntry.Level.ERROR, manageText("manage.log.error"))}
+<form class="search" method="get" action="/log">${if (level != LogEntry.Level.INFO) """<input type="hidden" name="level" value="${level.name.lowercase()}">""" else ""}<input type="search" name="q" value="${esc(search)}" placeholder="${esc(manageText("manage.log.search"))}" aria-label="${esc(manageText("manage.log.searchLabel"))}"></form></div>
 ${ownCard(v, s, "log")}<section class="card logs">$rows</section>"""
-        return frame(s, "/log", "Log", v, main)
+        return frame(s, "/log", manageText("manage.nav.log"), v, main)
+    }
+
+    // Sessions store the original description so that Log and existing sessions keep their format.
+    private fun browserLabel(value: String): String {
+        val browser = value.substringBefore(" on ")
+        val os = value.substringAfter(" on ", "")
+        return when {
+            browser == "A browser" && os.isEmpty() -> manageText("manage.security.browser")
+            browser == "A browser" -> manageText("manage.security.os", "os" to os)
+            os.isNotEmpty() -> manageText("manage.security.browserOs", "browser" to browser, "os" to os)
+            else -> value
+        }
     }
 
     /**
@@ -511,23 +557,23 @@ ${ownCard(v, s, "log")}<section class="card logs">$rows</section>"""
                  dialog: Dialog? = null, problem: String? = null): String {
         val rows = sessions.joinToString("") { x ->
             val me = x.id == mine
-            val detail = if (x.remember) "Remembered until ${day(x.expiresMs)}" else "Last used ${ago(x.lastUsedMs)}"
-            val who = when (x.with) { SignedInWith.HOME_ASSISTANT -> x.user?.let { " · $it" }.orEmpty(); SignedInWith.PANEL_CODE -> " · with the panel's code" }
-            """<div class="row static"><div><b>${esc(x.browser)}${if (me) """ · <span class="me">this browser</span>""" else ""}</b><span>${esc(detail + who)}</span></div>
-<form method="post" action="/security/signout">${csrf(v)}<input type="hidden" name="id" value="${esc(x.id)}"><button class="pill" type="submit">Sign out</button></form></div>"""
+            val detail = if (x.remember) manageText("manage.security.remembered", "date" to day(x.expiresMs)) else manageText("manage.security.last", "time" to ago(x.lastUsedMs))
+            val who = when (x.with) { SignedInWith.HOME_ASSISTANT -> x.user?.let { " · $it" }.orEmpty(); SignedInWith.PANEL_CODE -> manageText("manage.security.code") }
+            """<div class="row static"><div><b>${esc(browserLabel(x.browser))}${if (me) """ · <span class="me">${esc(manageText("manage.security.current"))}</span>""" else ""}</b><span>${esc(detail + who)}</span></div>
+<form method="post" action="/security/signout">${csrf(v)}<input type="hidden" name="id" value="${esc(x.id)}"><button class="pill" type="submit">${esc(manageText("manage.nav.signOut"))}</button></form></div>"""
         }
         val err = problem?.let { """<p class="err" role="alert">${esc(it)}</p>""" }.orEmpty()
-        val main = """<h1 class="ph">Security</h1><p class="sub">Who can manage this panel, and the actions that need you there.</p>$err
-<section class="card list"><div class="lh"><b>Signed-in browsers</b></div>$rows</section>${ownCard(v, s, SECURITY)}$more"""
+        val main = """<h1 class="ph">${esc(manageText("manage.nav.security"))}</h1><p class="sub">${esc(manageText("manage.security.intro"))}</p>$err
+<section class="card list"><div class="lh"><b>${esc(manageText("manage.security.browsers"))}</b></div>$rows</section>${ownCard(v, s, SECURITY)}$more"""
         val sec = s.sections.firstOrNull { it.id == SECURITY }
         val overlay = if (dialog != null && sec != null) dialog(v, "/$SECURITY", sec, dialog) else ""
-        return frame(s, "/$SECURITY", "Security", v, main, notice, overlay)
+        return frame(s, "/$SECURITY", manageText("manage.nav.security"), v, main, notice, overlay)
     }
 
     fun about(s: PanelStatus, v: Viewer): String {
         val rows = s.about.joinToString("") { (k, value) -> row(k, "", right = value) }
-        val main = """<h1 class="ph">About</h1><p class="sub">This panel and the software it runs.</p>${ownCard(v, s, "about")}<section class="card list">$rows</section>"""
-        return frame(s, "/about", "About", v, main)
+        val main = """<h1 class="ph">${esc(manageText("manage.nav.about"))}</h1><p class="sub">${esc(manageText("manage.about.intro"))}</p>${ownCard(v, s, "about")}<section class="card list">$rows</section>"""
+        return frame(s, "/about", manageText("manage.nav.about"), v, main)
     }
 
     /**
@@ -540,24 +586,26 @@ ${ownCard(v, s, "log")}<section class="card logs">$rows</section>"""
         val first = when {
             ha != null -> FINDING
             noHa != null -> noHa
-            else -> "This panel has no Home Assistant on your network to find the others with."
+            else -> manageText("manage.panels.noHa")
         }
-        val main = """<h1 class="ph">All panels</h1><p class="sub">Every panel in Home Assistant. Open one, or copy settings from one to another.</p>
-<div id="gw-panels" data-ha="${esc(ha.orEmpty())}" data-session="${esc(session)}" data-ha-signin="${if (haSignIn) "1" else ""}" data-csrf="${esc(v.csrf)}"><section class="card list" id="gw-list"><div class="lh"><b>Panels in Home Assistant</b></div>
+        val scriptText = if (ha == null) "" else
+            """ data-words="${esc(panelWords().toString())}" data-start-error="${esc(manageText("manage.panels.startError"))}" """
+        val main = """<h1 class="ph">${esc(manageText("manage.nav.panels"))}</h1><p class="sub">${esc(manageText("manage.panels.intro"))}</p>
+<div id="gw-panels" data-ha="${esc(ha.orEmpty())}" data-session="${esc(session)}" data-ha-signin="${if (haSignIn) "1" else ""}" data-csrf="${esc(v.csrf)}"$scriptText><section class="card list" id="gw-list"><div class="lh"><b>${esc(manageText("manage.panels.heading"))}</b></div>
 <div class="row static note"><span>${esc(first)}</span></div></section><section class="card list" id="gw-copy" hidden></section></div>
 ${if (ha == null) "" else """<noscript><style>#gw-list .note{display:none}</style><section class="card list"><div class="row static note"><span>${esc(NEEDS_SCRIPT)}</span></div></section></noscript>"""}
 ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script type="module" src="$PANELS_SCRIPT"></script>"""}"""
-        return frame(s, PANELS, "All panels", v, main, css = PANELS_CSS)
+        return frame(s, PANELS, manageText("manage.nav.panels"), v, main, css = PANELS_CSS)
     }
 
     fun notFound(s: PanelStatus, v: Viewer): String =
-        frame(s, "", "Not found", v, """<h1 class="ph">Not found</h1><p class="sub">This panel has no such page. <a href="/">Back to the overview</a>.</p>""")
+        frame(s, "", manageText("manage.missing.title"), v, """<h1 class="ph">${esc(manageText("manage.missing.title"))}</h1><p class="sub">${esc(manageText("manage.missing.text"))} <a href="/">${esc(manageText("manage.missing.home"))}</a>.</p>""")
 
     // ------------------------------------------------------------------ words
 
     private fun toneClass(t: Tile.Tone) = when (t) { Tile.Tone.OK -> "ok"; Tile.Tone.WORKING -> "work"; Tile.Tone.PROBLEM -> "bad"; Tile.Tone.OFF -> "off" }
 
-    private fun fmt(p: String) = SimpleDateFormat(p, Locale.ENGLISH).apply { timeZone = zone }
+    private fun fmt(p: String) = SimpleDateFormat(p, Locale.forLanguageTag(manageText.language())).apply { timeZone = zone }
 
     /** Today: `09:41:07`. Earlier: `11 Nov 09:41`. */
     fun time(ms: Long): String {
@@ -570,18 +618,18 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
     private fun ago(ms: Long): String {
         val m = (clock() - ms).coerceAtLeast(0) / 60_000
         return when {
-            m < 2 -> "just now"
-            m < 60 -> "$m minutes ago"
-            m < 120 -> "an hour ago"
-            m < 24 * 60 -> "${m / 60} hours ago"
-            m < 48 * 60 -> "yesterday"
-            else -> "${m / (24 * 60)} days ago"
+            m < 2 -> manageText("manage.ago.now")
+            m < 60 -> manageText("manage.ago.minutes", "count" to m)
+            m < 120 -> manageText("manage.ago.hour")
+            m < 24 * 60 -> manageText("manage.ago.hours", "count" to m / 60)
+            m < 48 * 60 -> manageText("manage.ago.yesterday")
+            else -> manageText("manage.ago.days", "count" to m / (24 * 60))
         }
     }
 
     companion object {
         /** Sections drawn on a page of their own under "System" in the nav, not under "Panel". */
-        val OWN_PAGES = mapOf("log" to "Log", "security" to "Security", "about" to "About")
+        val OWN_PAGES get() = mapOf("log" to manageText("manage.nav.log"), "security" to manageText("manage.nav.security"), "about" to manageText("manage.nav.about"))
 
         /** The Security page's id; the core's section of that id draws on it ([security]). */
         const val SECURITY = "security"
@@ -595,8 +643,8 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
         const val SECURITY_SCRIPT = "/manage/js/security.js"
 
         /** All panels while its script starts (a slow panel or phone can take seconds), and without scripts (#466 run). */
-        const val FINDING = "Finding your panels…"
-        const val NEEDS_SCRIPT = "This page needs JavaScript to ask Home Assistant and the other panels."
+        val FINDING: String get() = manageText("manage.panels.find")
+        val NEEDS_SCRIPT: String get() = manageText("manage.panels.script")
 
         /** All panels' own: the copy card's pickers and rows. */
         val PANELS_CSS = """
@@ -609,24 +657,29 @@ label.row.cp{cursor:pointer}.row.cp input{width:20px;height:20px;accent-color:va
 @media (max-width:900px){.cph{flex-direction:column;align-items:stretch}.cph .arrow{display:none}.cpf{flex-direction:column;align-items:stretch}}"""
 
         /** The sidebar's foot for a browser signed in with the code the panel showed. */
-        /** How often a page with a live row ([DockRow], [VitroDrawingRows]) reloads, in seconds: about as often as the panel's menu reads it (2 s). */
+        /** How often a page with a live row ([DockRow], [CoreSettings.VITRO_DETAILS]) reloads, in seconds: about as often as the panel's menu reads it (2 s). */
         const val LIVE_RELOAD_S = 3
         /** The query parameter that pauses it (`?live=off`), and the line that says which it does, for what it follows. */
         const val LIVE_PARAM = "live"
-        const val LIVE_DOCK = "the dock"
-        const val LIVE_DASHBOARD = "the dashboard"
-        fun liveOn(follows: String) = "This page reloads every $LIVE_RELOAD_S seconds to follow $follows."
-        fun livePaused(follows: String) = "Paused: this page doesn't follow $follows until you resume it."
-        const val SIGNED_IN_WITH_CODE = "Signed in with the panel's code"
+        val LIVE_DOCK: String get() = manageText("manage.live.dock")
+        val LIVE_DASHBOARD: String get() = manageText("manage.live.dashboard")
+        val LIVE_DOWNLOAD: String get() = manageText("manage.live.download")
+
+        /** Whether [items], or a group in them, show tiles of a job in progress ([SettingsItem.Tiles.live]). */
+        fun liveTiles(items: List<SettingsItem>): Boolean =
+            items.any { (it is SettingsItem.Tiles && it.live) || (it is SettingsItem.Group && liveTiles(it.items)) }
+        fun liveOn(follows: String) = manageText("manage.live.on", "LIVE_RELOAD_S" to LIVE_RELOAD_S, "follows" to follows)
+        fun livePaused(follows: String) = manageText("manage.live.paused", "follows" to follows)
+        val SIGNED_IN_WITH_CODE: String get() = manageText("manage.nav.code")
 
         /** A sign-in's Show on the page of a browser signed in with the panel's code. */
 
         /** A row that opens another app on the panel (its settings, the licences). */
-        const val ON_THE_PANEL = "On the panel"
+        val ON_THE_PANEL: String get() = manageText("manage.edit.local")
         /** A long choice's first line while nothing in it is picked. */
-        const val PICK_ONE = "Pick one"
+        val PICK_ONE: String get() = manageText("manage.edit.pick")
         /** The Blueprints card's line with the panel's code: Manage doesn't know who you are in Home Assistant. */
-        const val BLUEPRINTS_CODE = "You signed in with the panel's code. Home Assistant asks who you are, and only an administrator can add blueprints."
+        val BLUEPRINTS_CODE: String get() = manageText("manage.blueprints.code")
 
         /** `up 3 days, 4 h`, `up 5 h, 12 min`, `up 3 min`. */
         fun duration(ms: Long): String {
@@ -634,9 +687,9 @@ label.row.cp{cursor:pointer}.row.cp input{width:20px;height:20px;accent-color:va
             val h = min / 60
             val d = h / 24
             return when {
-                d >= 1 -> "$d day${if (d == 1L) "" else "s"}, ${h % 24} h"
-                h >= 1 -> "$h h, ${min % 60} min"
-                else -> "$min min"
+                d >= 1 -> manageText("manage.duration.days", "days" to d, "hours" to h % 24)
+                h >= 1 -> manageText("manage.duration.hours", "h" to h, "minutes" to min % 60)
+                else -> manageText("manage.duration.minutes", "min" to min)
             }
         }
 
@@ -647,10 +700,8 @@ label.row.cp{cursor:pointer}.row.cp input{width:20px;height:20px;accent-color:va
          * The legacy build's chip (#29). Its limits show on hover, on focus (keyboard) and on a tap, which focuses the
          * button. No script: the page's CSP allows none.
          */
-        private const val LEGACY_CHIP = """<span class="lg"><button class="chip" type="button" aria-describedby="lgtip">Legacy</button>""" +
-            """<span class="tip" id="lgtip" role="tooltip">The legacy build for Android 6 and 7. Its frozen web engine gets no """ +
-            """security fixes, so it loads only your Home Assistant (no map tiles or web cards from other sites), and remote """ +
-            """debugging is off.</span></span>"""
+        private val LEGACY_CHIP: String get() = """<span class="lg"><button class="chip" type="button" aria-describedby="lgtip">Legacy</button>""" +
+            """<span class="tip" id="lgtip" role="tooltip">${esc(manageText("manage.overview.legacy"))}</span></span>"""
 
         val MANAGE_CSS = """body{display:block}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none;background:var(--faint)}.dot.ok{background:var(--green)}.dot.work{background:var(--amber)}.dot.bad{background:var(--rose)}.dot.off{background:var(--faint)}
@@ -675,8 +726,8 @@ nav{display:flex;flex-direction:column;gap:2px;flex:1}nav h3{margin:20px 12px 6p
 .tile{background:var(--glass);border:1px solid var(--edge);border-radius:22px;padding:22px 24px;display:flex;flex-direction:column;gap:4px;min-width:0}
 a.tile{text-decoration:none}a.tile:hover{background:var(--hover)}.tile small{color:var(--muted);font-size:14px}.tile b{display:flex;align-items:center;gap:10px;font-weight:400;font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tile span{color:var(--muted);font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .list{padding:8px 28px}.lh{display:flex;justify-content:space-between;align-items:baseline;padding:16px 0 12px;border-bottom:1px solid var(--edge)}.lh b{font-weight:500;font-size:17px}.lh span{color:var(--muted);font-size:14px}
-.row{display:flex;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid var(--edge);text-decoration:none;min-height:64px}.row:last-child{border-bottom:0}
-.row>div{flex:1;min-width:0}.row b{display:block;font-weight:400;font-size:17px}.row span{display:block;color:var(--muted);font-size:15px}.row em{font-style:normal;color:var(--muted);text-align:right;overflow-wrap:anywhere;max-width:55%}
+.row{display:flex;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid var(--edge);text-decoration:none;min-height:64px}.row:last-child{border-bottom:0}.grp+.row{border-top:1px solid var(--edge)}
+.row>div{flex:1;min-width:0}.row b{display:block;font-weight:400;font-size:17px}.row span{display:block;color:var(--muted);font-size:15px;overflow-wrap:anywhere}.row em{font-style:normal;color:var(--muted);text-align:right;overflow-wrap:anywhere;max-width:55%}
 .row form{margin:0}.me{display:inline!important;color:var(--ok-ink)!important;font-size:inherit!important}
 .grp .lh{border-bottom:1px solid var(--edge)}.grp:not(:first-child) .lh{padding-top:22px}
 .chip{display:inline-flex;align-items:center;gap:${Tokens.Chip.GAP}px;padding:${Tokens.Chip.PAD_V}px ${Tokens.Chip.PAD_END}px ${Tokens.Chip.PAD_V}px ${Tokens.Chip.PAD_START}px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);font-size:${Tokens.Chip.TEXT}px;line-height:1.35;color:var(--muted);white-space:nowrap;flex:none}

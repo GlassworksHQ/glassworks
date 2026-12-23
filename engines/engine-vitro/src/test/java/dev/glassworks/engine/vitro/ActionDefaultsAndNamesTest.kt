@@ -31,7 +31,7 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.ViewBadge
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -393,8 +393,8 @@ class ActionDefaultsAndNamesTest {
         assertTrue(texts(entities).toString(), "Porch Front door" in texts(entities))
         val glance = GlanceCardView(ctx(), card("""{"type": "glance", "entities": [{"entity": "light.porch", "name": [{"type": "area"}, {"type": "device"}]}]}"""))
         assertTrue(texts(glance).toString(), "Porch Porch lantern" in texts(glance))
-        val badge = badge("""{"type": "entity", "entity": "light.porch", "name": {"type": "entity"}, "show_state": false}""")
-        assertEquals("Light", VitroView.badgeText(badge, store["light.porch"]))
+        val badge = badge("""{"type": "entity", "entity": "light.porch", "name": {"type": "entity"}, "show_name": true, "show_state": false}""")
+        assertEquals("Light" to null, ViewBadge.lines(badge, store["light.porch"]))
         for (v in listOf(entities, glance)) assertFalse(texts(v).toString(), texts(v).any { "\"type\"" in it })
     }
 

@@ -2,8 +2,9 @@
  "case": "x-census-glance-icons-titled-no-state",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "ab1fa9398a096358d8dd687f1bb9b8fc40052ca2efb6db40702ae0e2bf22c2e5",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "731efa5bd78d4b6608148f28e4a16b47453395e3d5b9d1433c6d94320929232b",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -172,10 +173,30 @@
    "entity_component": {
     "component.switch.entity_component._.state.off": "Off",
     "component.switch.entity_component._.state.on": "On",
+    "component.switch.entity_component.outlet.name": "Outlet",
     "component.switch.entity_component.outlet.state.off": "Off",
     "component.switch.entity_component.outlet.state.on": "On"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

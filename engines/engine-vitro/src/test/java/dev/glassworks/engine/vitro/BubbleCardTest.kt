@@ -12,6 +12,8 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.BubbleCardView
 import dev.glassworks.engine.vitro.cards.BubbleColors
 import dev.glassworks.engine.vitro.cards.BubbleStateLine
+import dev.glassworks.engine.vitro.cards.BubbleTextLine
+import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.compat.BUBBLE_MODULES_REASON
 import dev.glassworks.engine.vitro.compat.CardRoute
 import dev.glassworks.engine.vitro.compat.IslandScripts
@@ -53,11 +55,15 @@ class BubbleCardTest {
     private val calls = ArrayList<Call>()
     private val actions = ArrayList<String>()
 
-    private fun context(store: EntityStore, haBase: String = FakeHaServer.BASE) = VitroCardContext(
+    private fun context(
+        store: EntityStore,
+        haBase: String = FakeHaServer.BASE,
+        theme: dev.glassworks.engine.vitro.theme.ResolvedTheme = ThemeResolver.resolve(ThemeCatalog(), true),
+    ) = VitroCardContext(
         context = activity,
         haBase = haBase,
         store = store,
-        theme = ThemeResolver.resolve(ThemeCatalog(), true),
+        theme = theme,
         resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN },
         callService = { domain, service, data, target -> calls += Call("$domain.$service", data ?: JSONObject(), target) },
@@ -75,6 +81,116 @@ class BubbleCardTest {
     private fun store(vararg states: EntityState) = EntityStore().apply { states.forEach(::putLocal) }
 
     private fun bubble(st: EntityStore, json: String) = BubbleCardView(context(st), card(json)).also { ShadowLooper.idleMainLooper() }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun inASectionsGridABubbleCardsExactHeightReachesTheCardUnderIt() {
+        // #3321 review, 1.5x in a sections view (large by default): a separator of its 0.8 rows is 56 * 0.8 + 8 * -0.2 =
+        // 43.2 CSS px, 64.8 device px; a button of 1.3 rows 75.2, 112.8. In a sections grid the block under each starts
+        // at that exact height, drawn at 65 and 113 with the -0.2 it rounds from.
+        val st = store(entity("light.lamp", "on"))
+        val ctx = context(st).apply { viewType = "sections" }
+        fun View.exact() = (this as? dev.glassworks.engine.vitro.ui.ExactHeight)?.exactHeightPx ?: Float.NaN
+        fun under(json: String): Triple<Float, Int, Float> {
+            val bubble = BubbleCardView(ctx, card(json)).also { ShadowLooper.idleMainLooper() }
+            val below = View(activity)
+            val grid = dev.glassworks.engine.vitro.ui.HaGridLayout(activity, 1, 0, 0, true).apply {
+                addView(bubble, dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams(1))
+                addView(below, dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams(1))
+            }
+            grid.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+            return Triple(bubble.exact(), below.top, dev.glassworks.engine.vitro.ui.ExactOrigin.ofY(below))
+        }
+        val (separator, separatorBelow, separatorF) = under("""{"type": "custom:bubble-card", "card_type": "separator", "name": "Lights"}""")
+        assertEquals(64.8f, separator, 1e-3f)
+        assertEquals(65, separatorBelow)
+        assertEquals(-0.2f, separatorF, 1e-3f)
+        val (button, buttonBelow, buttonF) = under("""{"type": "custom:bubble-card", "card_type": "button", "entity": "light.lamp", "rows": 1.3}""")
+        assertEquals(112.8f, button, 1e-3f)
+        assertEquals(113, buttonBelow)
+        assertEquals(-0.2f, buttonF, 1e-3f)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun inASectionsGridTheThemesRowHeightAndGapSizeALargeCard() {
+        // #3325: Bubble Card 3.4.3's large card is `calc(var(--row-height,56px) * var(--row-size,1) + var(--row-gap,8px) *
+        // (var(--row-size,1) - 1))` (src/components/base-card/styles.css:306), its corners half of --row-height (:307),
+        // and a separator's `var(--row-height,44px) * var(--row-size,0.8)` with the same gap (src/cards/separator/styles.css:46).
+        // A sections grid sets both from the theme (hui-grid-section.ts:227-229, frontend 20261125.5). At 64 and 12:
+        // a button of 1.3 rows is 64 * 1.3 + 12 * 0.3 = 86.8 CSS px, 130.2 device px; a separator of 0.8 rows
+        // 64 * 0.8 + 12 * -0.2 = 48.8, 73.2; the corners 32. A masonry view's cards keep Bubble Card's own fallbacks.
+        val st = store(entity("light.lamp", "on"))
+        val rows = ThemeResolver.resolve(ThemeCatalog(), true).let { t ->
+            t.copy(vars = t.vars + mapOf("ha-section-grid-row-height" to "64px", "ha-section-grid-row-gap" to "12px"))
+        }
+        fun View.exact() = (this as? dev.glassworks.engine.vitro.ui.ExactHeight)?.exactHeightPx ?: Float.NaN
+        fun laid(view: String, json: String): BubbleCardView {
+            val ctx = context(st, theme = rows).apply { viewType = view }
+            return BubbleCardView(ctx, card(json)).also {
+                ShadowLooper.idleMainLooper()
+                it.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                it.layout(0, 0, it.measuredWidth, it.measuredHeight)
+            }
+        }
+        val button = """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.lamp", "card_layout": "large", "rows": 1.3}"""
+        val separator = """{"type": "custom:bubble-card", "card_type": "separator", "name": "Lights", "card_layout": "large"}"""
+        val dp = activity.resources.displayMetrics.density
+        assertEquals(86.8f * dp, laid("sections", button).exact(), 1e-2f)
+        assertEquals(48.8f * dp, laid("sections", separator).exact(), 1e-2f)
+        val corners = (laid("sections", button).getChildAt(0).background as android.graphics.drawable.GradientDrawable).cornerRadius
+        assertEquals(32f * dp, corners, 1e-2f)
+        // Masonry: no grid sets them, so Bubble Card's fallbacks: 56 * 1.3 + 8 * 0.3 = 75.2, and 44 * 0.8 + 8 * -0.2 = 33.6.
+        assertEquals(75.2f * dp, laid("masonry", button).exact(), 1e-2f)
+        assertEquals(33.6f * dp, laid("masonry", separator).exact(), 1e-2f)
+        // A panel view isn't a grid either: the fallbacks.
+        assertEquals(75.2f * dp, laid("panel", button).exact(), 1e-2f)
+        // A whole number of rows has no gap of its own to add: 2 rows are 64 * 2 + 12 = 140.
+        assertEquals(140f * dp, laid("sections", button.replace("1.3", "2")).exact(), 1e-2f)
+        // Its sub-buttons' grid shares what its rows leave: ((64 - 36) * 2 + 12) / 3 = 22.67.
+        val grid = laid("sections", button.replace("\"large\", \"rows\": 1.3", "\"large-sub-buttons-grid\", \"rows\": 2, \"sub_button\": [{\"icon\": \"mdi:eye\"}, {\"icon\": \"mdi:cog\"}]"))
+        assertEquals(listOf(34, 122), grid.subLayer!!.views.values.map { it.top })
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun aThemeThatSetsOnlyTheRowHeightKeepsTheGridsGap() {
+        // #3437 review: `--ha-section-grid-row-height: 64px` alone: the gap is the grid's 8 px, 64 * 1.3 + 8 * 0.3 = 85.6.
+        val st = store(entity("light.lamp", "on"))
+        val rows = ThemeResolver.resolve(ThemeCatalog(), true).let { t -> t.copy(vars = t.vars + ("ha-section-grid-row-height" to "64px")) }
+        val ctx = context(st, theme = rows).apply { viewType = "sections" }
+        val b = BubbleCardView(ctx, card("""{"type": "custom:bubble-card", "card_type": "button", "entity": "light.lamp", "card_layout": "large", "rows": 1.3}"""))
+        ShadowLooper.idleMainLooper()
+        b.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        b.layout(0, 0, b.measuredWidth, b.measuredHeight)
+        assertEquals(85.6f * activity.resources.displayMetrics.density, b.exactHeightPx, 1e-2f)
+    }
+
+    @Test
+    fun aBubbleCardReportsItsBlocksExactHeight() {
+        // #3308: a large card of 1.3 rows is 56 * 1.3 + 8 * 0.3 = 75.2 px, drawn 75 tall. Reporting none, it left every
+        // card under it in a section at a whole px (#3298's device run, batch b706b).
+        val st = store(entity("light.lamp", "on"))
+        // Through the interface: on main the card isn't an ExactHeight, and reads NaN.
+        fun View.exact() = (this as? dev.glassworks.engine.vitro.ui.ExactHeight)?.exactHeightPx ?: Float.NaN
+        fun laid(json: String) = bubble(st, json).apply {
+            measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            layout(0, 0, measuredWidth, measuredHeight)
+        }
+        val large = laid("""{"type": "custom:bubble-card", "card_type": "button", "entity": "light.lamp", "card_layout": "large", "rows": 1.3}""")
+        assertEquals(large.measuredHeight + 0.2f, large.exact(), 1e-3f)
+        // The usual 50 px button and a 40 px separator are whole: what they measure.
+        val normal = laid("""{"type": "custom:bubble-card", "card_type": "button", "entity": "light.lamp", "card_layout": "normal"}""")
+        assertEquals(normal.measuredHeight.toFloat(), normal.exact(), 1e-3f)
+        val separator = laid("""{"type": "custom:bubble-card", "card_type": "separator", "name": "Lights", "card_layout": "normal"}""")
+        assertEquals(separator.measuredHeight.toFloat(), separator.exact(), 1e-3f)
+        // Stretched to a taller row, it reports its own height, which the row stretches it from.
+        val own = large.exact()
+        large.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY))
+        assertEquals(200, large.measuredHeight)
+        assertEquals(own, large.exact(), 1e-3f)
+    }
 
     private fun View.texts(): List<String> {
         val out = ArrayList<String>()
@@ -103,23 +219,28 @@ class BubbleCardTest {
                 "tap_action": {"action": "navigate", "navigation_path": "/home/scenes"}}""",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "use_accent_color": true,
                 "button_action": {"tap_action": {"action": "more-info"}, "hold_action": {"action": "toggle"}}}""",
+            """{"type": "custom:bubble-card", "card_type": "button", "button_type": "slider", "entity": "light.desk", "min_value": 10, "max_value": "80", "step": 5,
+                "tap_to_slide": true, "slider_live_update": true, "slider_fill_orientation": "top", "slider_value_position": "hidden", "light_slider_type": "hue"}""",
+            """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "card_layout": "large-2-rows", "rows": 0.8}""",
+            """{"type": "custom:bubble-card", "card_type": "button", "button_type": "slider", "entity": "climate.hall", "state_color": true}""",
+            """{"type": "custom:bubble-card", "card_type": "button", "button_type": "state", "entity": "timer.tea"}""",
             // A double tap, on the icon or the button, timed as Bubble's own handler times it.
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "double_tap_action": {"action": "toggle"},
                 "button_action": {"double_tap_action": {"action": "more-info"}}}""",
         )) assertEquals(json, CardRoute.NATIVE, route(json).route)
 
         for ((json, why) in listOf(
-            """{"type": "custom:bubble-card", "card_type": "button", "button_type": "slider", "entity": "light.desk"}""" to "button_type",
-            """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "sub_button": [{"entity": "switch.fan"}]}""" to "sub_button",
+            """{"type": "custom:bubble-card", "card_type": "button", "button_type": "slider", "entity": "light.desk", "max_value": "{{ 80 }}"}""" to "max_value",
+            """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "slider_live_update": true}""" to "slider_live_update",
+            """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "sub_button": [{"entity": "switch.fan", "sub_button_type": "slider"}]}""" to "sub_button_type",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "styles": ".bubble-icon { color: red; }"}""" to "styles",
-            """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "card_layout": "large-2-rows"}""" to "card_layout",
+            """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "card_layout": "large-3-rows"}""" to "card_layout",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "name": "{{ states('sensor.x') }}"}""" to "name",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "state_content": ["state"]}""" to "state_content",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "weather.home", "show_attribute": true, "attribute": "forecast"}""" to "attribute",
-            """{"type": "custom:bubble-card", "card_type": "separator", "name": "Lights", "sub_button": [{"icon": "mdi:cog"}]}""" to "sub_button",
-            """{"type": "custom:bubble-card", "card_type": "button", "button_type": "state", "entity": "climate.hall"}""" to "entity",
-            """{"type": "custom:bubble-card", "card_type": "button", "entity": "timer.tea"}""" to "entity",
-            """{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#kitchen"}""" to "card_type",
+            """{"type": "custom:bubble-card", "card_type": "separator", "name": "Lights", "sub_button": [{"entity": "select.mode"}]}""" to "sub_button",
+            """{"type": "custom:bubble-card", "card_type": "button", "entity": "conversation.home"}""" to "entity",
+            """{"type": "custom:bubble-card", "card_type": "media-player"}""" to "card_type",
             """{"type": "custom:bubble-card", "card_type": "media-player", "entity": "media_player.tv"}""" to "card_type",
         )) {
             val v = route(json)
@@ -141,8 +262,8 @@ class BubbleCardTest {
         // Without Bubble's script the island couldn't draw it: it stays native.
         assertFalse(c.inIsland(IslandScripts.of(LovelaceResourceList(emptyList(), bubbleModules = true))))
         // A config the island takes anyway still goes there.
-        val slider = card("""{"type": "custom:bubble-card", "card_type": "button", "button_type": "slider", "entity": "light.desk"}""")
-        assertTrue(slider.inIsland(IslandScripts.of(LovelaceResourceList(bubble, bubbleModules = false))))
+        val styled = card("""{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "styles": ".bubble-icon { color: red; }"}""")
+        assertTrue(styled.inIsland(IslandScripts.of(LovelaceResourceList(bubble, bubbleModules = false))))
         // Other cards don't care about Bubble's modules.
         assertFalse(card("""{"type": "tile", "entity": "light.desk"}""").inIsland(withModules))
     }
@@ -166,14 +287,11 @@ class BubbleCardTest {
     }
 
     @Test
-    fun timestampAttributesGoToTheIsland() {
-        for (attribute in listOf("next_rising", "start_time", "timestamp")) {
-            val json = """{"type": "custom:bubble-card", "card_type": "button", "button_type": "state", "entity": "sun.sun",
-                "show_state": false, "show_attribute": true, "attribute": "$attribute"}"""
-            assertEquals(attribute, CardRoute.ISLAND, route(json).route)
-        }
-        assertEquals(CardRoute.NATIVE, route("""{"type": "custom:bubble-card", "card_type": "button", "button_type": "state",
-            "entity": "sun.sun", "show_attribute": true, "attribute": "elevation"}""").route)
+    fun aForecastOrANestedAttributeGoesToTheIsland() {
+        fun to(attribute: String) = route("""{"type": "custom:bubble-card", "card_type": "button", "button_type": "state", "entity": "sun.sun",
+            "show_state": false, "show_attribute": true, "attribute": "$attribute"}""").route
+        for (attribute in listOf("forecast", "forecast[0].temperature", "days.monday")) assertEquals(attribute, CardRoute.ISLAND, to(attribute))
+        for (attribute in listOf("elevation", "next_rising", "start_time", "timestamp")) assertEquals(attribute, CardRoute.NATIVE, to(attribute))
     }
 
     @Test
@@ -339,6 +457,18 @@ class BubbleCardTest {
     }
 
     @Test
+    fun aPopUpsHeaderColorsItsIconOnlyWithAButtonType() {
+        val st = store(entity("switch.fan", "on"))
+        fun icon(more: String) = all(bubble(st, """{"type": "custom:bubble-card", "card_type": $more, "entity": "switch.fan", "icon": "mdi:fan"}"""))
+            .filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().first().tintColor
+        val theme = context(st).theme
+        assertEquals("the text color, though it's on", theme.primaryTextColor, icon(""" "pop-up" """))
+        val button = icon(""" "button" """)
+        assertTrue("a button's is colored", button != theme.primaryTextColor)
+        assertEquals("as a button's", button, icon(""" "pop-up", "button_type": "switch" """))
+    }
+
+    @Test
     fun bubblesOwnListOfOnStates() {
         val colors = BubbleColors(context(store()))
         for (s in listOf("on", "open", "playing", "home", "locked", "unlocked", "heat", "error", "12", "-3")) {
@@ -350,7 +480,113 @@ class BubbleCardTest {
         assertTrue(colors.isStateOn(entity("sensor.t", "cold", "unit_of_measurement" to "°C")))
     }
 
+    /** `getClimateColor` on Home Assistant's page: by what it does, and with `state_color` by its mode. */
+    @Test
+    fun aClimatesIconFollowsWhatItDoes() {
+        val ctx = context(store())
+        val colors = BubbleColors(ctx)
+        fun of(state: String, action: String?, asked: Boolean = false) = colors.iconColor(entity("climate.hall", state, "hvac_action" to action), JSONObject().put("state_color", asked))
+        fun ha(name: String) = HaStateColor.property(ctx, name)
+        val text = ctx.theme.primaryTextColor
+        assertEquals(ha("state-climate-heat-color"), of("heat", "heating"))
+        assertEquals("it heats in auto", ha("state-climate-heat-color"), of("auto", "heating"))
+        assertEquals(ha("state-climate-cool-color"), of("heat_cool", "cooling"))
+        assertEquals("nothing to do", text, of("heat", "idle"))
+        assertEquals("asked for its mode", ha("state-climate-heat-color"), of("heat", "idle", asked = true))
+        assertEquals(ha("state-climate-auto-color"), of("auto", "idle", asked = true))
+        assertEquals(ha("state-climate-heat-cool-color"), of("heat_cool", null, asked = true))
+        assertEquals(ha("state-climate-dry-color"), of("dry", null))
+        assertEquals("Home Assistant writes `fan_only`, Bubble reads `fan-only`", ha("state-active-color"), of("fan_only", "fan"))
+        // Only Bubble's climate card has a humidifier's own color.
+        val accent = colors.iconColor(entity("switch.x", "on"), JSONObject())
+        assertEquals(accent, colors.iconColor(entity("humidifier.x", "on", "action" to "humidifying"), JSONObject()))
+        assertEquals(accent, colors.iconColor(entity("water_heater.x", "eco"), JSONObject()))
+    }
+
     // ---- The state line
+
+    /** `computeDisplayTimer` with Bubble's own `secondsToDuration`: Home Assistant says "32", Bubble "0:32". */
+    @Test
+    fun aTimerCountsDownAsBubbleWritesIt() {
+        fun ends(seconds: Int) = java.time.Instant.ofEpochMilli(NOW + seconds * 1000L).toString()
+        fun of(state: String, remaining: Any?, finishes: String? = null) =
+            BubbleStateLine.render(entity("timer.tea", state, "duration" to "0:05:00", "remaining" to remaining, "finishes_at" to finishes), listOf("remaining_time"), NOW, JSONObject())
+        assertEquals("0:32", of("active", "0:05:00", ends(32)))
+        assertEquals("4:05", of("active", "0:05:00", ends(245)))
+        assertEquals("1:02:03", of("active", "2:00:00", ends(3723)))
+        assertEquals("over, and Home Assistant hasn't said so yet", "Active", of("active", "0:05:00", ends(-2)))
+        assertEquals("2:30 (Paused)", of("paused", "0:02:30"))
+        assertEquals("1:00 (Paused)", of("paused", "PT1M"))
+        assertEquals("Idle", of("idle", null))
+        assertEquals("0:00", of("active", null, ends(60)))
+    }
+
+    @Test
+    fun aRunningTimerTicksAndAStoppedOneDoesNot() {
+        var now = NOW
+        fun timer(state: String) = entity("timer.tea", state, "remaining" to "0:05:00", "finishes_at" to java.time.Instant.ofEpochMilli(NOW + 65_000).toString().takeIf { state == "active" })
+        val st = store(timer("active"))
+        val v = BubbleCardView(context(st).let { VitroCardContext(activity, FakeHaServer.BASE, st, it.theme, emptyList(), { FakeHaServer.TOKEN }, now = { now },
+            callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }) },
+            card("""{"type": "custom:bubble-card", "card_type": "button", "button_type": "state", "entity": "timer.tea", "sub_button": [{"show_state": true}]}"""))
+        activity.setContentView(v)
+        ShadowLooper.idleMainLooper()
+        fun says() = dev.glassworks.engine.vitro.parity.ParityViews.all(v).filterIsInstance<BubbleTextLine>().map { it.wholeText.toString() }.filter { ':' in it || it == "Idle" }.toList()
+        assertEquals(listOf("1:05", "1:05"), says())
+        now += 6_000
+        ShadowLooper.idleMainLooper(1_100, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals("the card and its sub-button", listOf("0:59", "0:59"), says())
+        st.putLocal(timer("idle"))
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("Idle", "Idle"), says())
+        assertTrue("nothing ticks any more", dev.glassworks.engine.vitro.parity.ParityViews.all(v).none(dev.glassworks.engine.vitro.ui.TimestampText::isTicking))
+    }
+
+    /**
+     * Bubble's own beat (`showsTimer`, and a sub-button's `timerShown`) goes by the content asked for: where that gives
+     * nothing and the state stands in for it, the countdown is written once and stands still.
+     */
+    @Test
+    fun aCountdownThatOnlyStandsInDoesNotTick() {
+        val s = entity("timer.tea", "active", "remaining" to "0:05:00", "finishes_at" to java.time.Instant.ofEpochMilli(NOW + 65_000).toString())
+        val raw = JSONObject("""{"show_state": false, "show_attribute": true, "attribute": "nope"}""")
+        for (content in listOf(BubbleStateLine.content(raw, "state", "timer.tea")!!, BubbleStateLine.subContent(raw)!!)) {
+            assertEquals("1:05", BubbleStateLine.render(s, content, NOW, JSONObject()))
+            assertFalse(BubbleStateLine.ages(s, content))
+        }
+    }
+
+    /** Without Bubble's script a card is drawn here whatever its options: one of a billion rows is as tall as the most Vitro lays out. */
+    @Test
+    fun aCardHasNoMoreRowsThanItCanLayOut() {
+        fun laid(layout: String, rows: String): BubbleCardView =
+            bubble(store(entity("light.a", "on")), """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.a", "card_layout": "$layout", "rows": $rows, "sub_button": [{"icon": "mdi:eye"}, {"icon": "mdi:cog"}]}""").apply {
+                measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                layout(0, 0, measuredWidth, measuredHeight)
+            }
+        for (layout in listOf("large", "large-2-rows", "large-sub-buttons-grid")) {
+            val most = laid(layout, "24")
+            assertEquals(56 * 24 + 8 * 23, most.measuredHeight)
+            for (rows in listOf("25", "1000000000", "\"1e30\"")) {
+                val v = laid(layout, rows)
+                assertEquals("$layout, $rows rows", most.measuredHeight, v.measuredHeight)
+                assertEquals("$layout, $rows rows", most.subLayer!!.views.values.map { it.left to it.top }, v.subLayer!!.views.values.map { it.left to it.top })
+            }
+        }
+    }
+
+    /** `TIMESTAMP_DOMAIN_CONTENTS`: a calendar's, an input_datetime's and the sun's times, as times ago or ahead. */
+    @Test
+    fun someAttributesAreMoments() {
+        fun iso(minutes: Int) = java.time.Instant.ofEpochMilli(NOW + minutes * 60_000L).toString()
+        fun of(id: String, attribute: String, value: Any) = BubbleStateLine.render(entity(id, "on", attribute to value), listOf(attribute), NOW, JSONObject())
+        assertEquals("In 3 hours", of("sun.sun", "next_rising", iso(180)))
+        assertEquals("20 minutes ago", of("calendar.home", "start_time", iso(-20)))
+        assertEquals("In 2 days", of("input_datetime.trip", "timestamp", (NOW + 2 * 86_400_000L) / 1000))
+        // `formatDateTime` takes 0 for none: a time alone, set to midnight, says its state.
+        assertEquals("on", of("input_datetime.wake", "timestamp", 0))
+        assertTrue(BubbleStateLine.ages(entity("sun.sun", "x"), listOf("next_rising")) && !BubbleStateLine.ages(entity("sensor.x", "x"), listOf("next_rising")))
+    }
 
     @Test
     fun theStateLineFollowsBubblesContent() {

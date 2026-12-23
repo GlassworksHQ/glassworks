@@ -2,8 +2,9 @@
  "case": "s-feature-vacuum-commands-base",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "3a2eaac6ec1e27231fef9793ff176b9a4a9d0299c2c8d863132421c8a1f381fa",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "37062c0ac8586e4891ef049b0bf6bcc451da3b47a9e8842c6de8cf9a4603c075",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Ground Floor Robot",
    "x": 56,
    "y": 17.61,
-   "w": 125.81,
+   "w": 123.77,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Cleaning",
    "x": 56,
    "y": 37,
-   "w": 51.2,
+   "w": 49.7,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -122,5 +123,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

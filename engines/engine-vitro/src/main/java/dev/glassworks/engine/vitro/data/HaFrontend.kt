@@ -187,6 +187,16 @@ object HaFrontend {
         return done.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
     }
 
+    /**
+     * The frontend build (HA's `app.<hash>.js`) whose strings [HaText] holds as this object installed them, or null:
+     * none installed, or [HaText] changed since. The device run waits for the build its HA serves (#2882,
+     * FrontendStringsGate): a start installs the build this origin served last.
+     */
+    internal fun appliedApp(): String? = synchronized(lock) {
+        // applied's id: origin|language|<app>/<lang>-<hash>[|older table]|complete
+        applied?.takeIf { it.second == HaText.version }?.first?.split('|')?.getOrNull(2)?.substringBefore('/')
+    }
+
     /** Test hook to let the next client install as soon as reset releases the lock. */
     @Volatile internal var afterResetUnlock: (() -> Unit)? = null
 

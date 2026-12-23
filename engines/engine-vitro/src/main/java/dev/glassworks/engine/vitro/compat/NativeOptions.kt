@@ -25,7 +25,8 @@ import org.json.JSONObject
  * - `{"pattern": "regex"}`: a string the expression finds a match in.
  * - `{"range": [min, max]}`: a finite number in the range (a null bound is open), or text that is one in plain decimal
  *   notation. `"exclusive": ["min"]` (or `"max"`) leaves that bound out: `{"range": [0, null], "exclusive": ["min"]}`
- *   is any positive number.
+ *   is any positive number. Use `"numberOnly": true` when HA adds a number without coercing strings.
+ *   Use `"integer": true` for whole numbers (a quoted count must also be written as an integer).
  * - `{"entity": ["light", ...]}`: an entity id of one of these domains (`"*"`: any).
  * - `{"keys": {"key": spec}, "required": ["key"]}`: an object; a key the spec doesn't list isn't drawn, and neither is
  *   an object without a `required` key. A null value counts as absent, except for a key `"notNull": ["key"]` names:
@@ -90,6 +91,9 @@ object NativeOptions {
         val spec = schema.getJSONObject("cards").opt(type) ?: return emptyList()
         return Walk("`$type`", cardReads(type)).apply { check(raw, spec, "", common) }.reasons.toList()
     }
+
+    /** Why [key] of a [type] card isn't drawn, as `defs.`[def] (a `gap`) says it: for a rule the declaration can't express. */
+    fun gapReason(type: String, key: String, def: String): String = Walk("`$type`").apply { check("", "@$def", key, null) }.reasons.first()
 
     /**
      * [raw], a `type` card's config, without the top-level keys HA never reads for that card type (`ha-reads.json`):
@@ -163,7 +167,8 @@ object NativeOptions {
                     val n = (value as? Number)?.toDouble() ?: (value as? String)?.takeIf { NUMBER.matches(it) }?.trim()?.toDoubleOrNull()
                     val ex = spec.optJSONArray("exclusive")
                     fun out(bound: String) = ex != null && (0 until ex.length()).any { ex.opt(it) == bound }
-                    val ok = n != null && n.isFinite() &&
+                    val ok = n != null && n.isFinite() && (!spec.optBoolean("numberOnly") || value is Number) &&
+                        (!spec.optBoolean("integer") || (n % 1.0 == 0.0 && (value !is String || INTEGER.matches(value)))) &&
                         (r.isNull(0) || if (out("min")) n > r.getDouble(0) else n >= r.getDouble(0)) &&
                         (r.isNull(1) || if (out("max")) n < r.getDouble(1) else n <= r.getDouble(1))
                     // Never the value itself: a number that isn't one may be any text of the dashboard's.
@@ -247,6 +252,7 @@ object NativeOptions {
     }
 
     /** A number written as text, as all three checkers read one (no hex, `NaN`, `Infinity` or `_`). */
+    private val INTEGER = Regex("""[+-]?[0-9]+""")
     private val NUMBER = Regex("""^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$""")
 
     /** Values that can be named in a reason: a key, a type, an enum value. Never a path, a URL or an entity id. */

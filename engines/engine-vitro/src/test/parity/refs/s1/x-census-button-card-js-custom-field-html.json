@@ -2,8 +2,9 @@
  "case": "x-census-button-card-js-custom-field-html",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "4c3b53e9bb229a9f48efe1b231f1f05e795832cf7fdd061f3d91956c65cc17d1",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "ba98cfe661e545f3cfa8f5f43de352f334cc89173529c2a9647b14a426b0370e",
+ "captureEnv": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -16,7 +17,7 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 36
+  "height": 38
  },
  "docSize": {
   "width": 960,
@@ -27,7 +28,7 @@
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 20,
+   "h": 22,
    "type": "button-card"
   }
  ],
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Ground Floor Robot",
-   "x": 119.14,
-   "y": 0,
-   "w": 146.98,
+   "x": 114.5,
+   "y": 1,
+   "w": 153,
    "h": 20,
    "size": 16.8,
    "weight": 700,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "docked, 100 %",
-   "x": 274.13,
-   "y": 0,
-   "w": 106.73,
+   "x": 275.5,
+   "y": 1,
+   "w": 110,
    "h": 20,
    "size": 16.8,
    "weight": 400,
@@ -122,5 +123,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

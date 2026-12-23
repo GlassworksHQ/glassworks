@@ -2,8 +2,9 @@
  "case": "todo-list",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "919a7ccd2cd560d33db17e93642a987c8340c17e380b549956e0e391375d446b",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "b0c95affaaf6aaa665a180e41e325ddf84a44f9c6d965079d7f78c6191eb7ac7",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -244,6 +245,23 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "todo/item/subscribe",

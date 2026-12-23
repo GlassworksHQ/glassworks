@@ -61,8 +61,9 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
     }
     private val footerConfig: JSONObject? =
         if (config.type == "sensor") GraphFooterView.sensorFooter(config.raw)
-        else config.raw.optJSONObject("footer")?.takeIf { it.optString("type") == "graph" }
-    private val footer: GraphFooterView? = footerConfig?.let { GraphFooterView(ctx, it) }
+        else config.raw.optJSONObject("footer")
+    private val footer: View? = footerConfig?.let { EntitiesHeaderFooter.entityFooter(ctx, it) { id, cb -> observe(id, cb) } }
+    private val graph: GraphFooterView? = footer as? GraphFooterView
 
     /** HA pins the footer to the bottom only in a sections grid (`layout === "grid"`), where the card fills its slot. */
     private val fixedFooter = footer != null && ctx.cardLayout == "grid"
@@ -70,7 +71,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
     /** The graph footer's redraw waits while the card does ([paused]). */
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
-        footer?.setPaused(paused)
+        graph?.setPaused(paused)
     }
 
     /**
@@ -96,7 +97,12 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(16f), ctx.px(8f), ctx.px(16f), 0)
             addView(nameView, LinearLayout.LayoutParams(0, ctx.px(40f), 1f))
-            addView(iconView, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)))
+            // hui-entity-card's .icon inherits the body font on a 40px line. ha-svg-icon
+            // aligns to the baseline minus half the x-height, independently of the title.
+            addView(iconView, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply {
+                gravity = Gravity.TOP
+                topMargin = SpecialRows.inlineIconTop(EntityRowView.paint(ctx), ctx.dp, 40f)
+            })
         }
         col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // `.info`: baseline-aligned value and unit, line-height 1.2, 4 px up into the header's padding.
@@ -146,6 +152,12 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         if (footer != null && !fixedFooter) col.addView(footer, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(col, LayoutParams(MATCH_PARENT, if (spaced) MATCH_PARENT else WRAP_CONTENT))
         if (footer != null && fixedFooter) addView(footer, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
+        // `.with-fixed-footer .footer { position: absolute; bottom: 0 }`: a picture taller than the card, or buttons on more
+        // rows than it has room for, run out over its top.
+        if (footer != null && graph == null && fixedFooter) {
+            clipChildren = false
+            clipToPadding = false
+        }
 
         val eid = config.entity
         isClickable = true
@@ -190,7 +202,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         val cfg = config.raw.text("color").orEmpty().trim()
         if (cfg.isNotEmpty() && cfg != "state") {
             if (!s.isActive) return null
-            return ThemeResolver.parseColor(ctx.theme.vars["$cfg-color"]) ?: MushroomColors.parse(cfg, ctx.theme)
+            return HaStateColor.cssColor(ctx, cfg)
         }
         if (s.state == "unavailable") return unavailableIconColor()
         // A domain HA doesn't color by state (a plain sensor; a battery sensor is) has no state color.
@@ -222,7 +234,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         if (unitView.visibility != unitVisibility) unitView.visibility = unitVisibility
         // The footer takes the card's color only when the card sets `color` and has one (HA's `--accent-color`
         // override); otherwise, on every render, the theme's accent.
-        footer?.color = color?.takeIf { config.raw.text("color") != null } ?: ctx.theme.accentColor
+        graph?.color = color?.takeIf { config.raw.text("color") != null } ?: ctx.theme.accentColor
     }
 
     companion object {

@@ -52,7 +52,7 @@ const enc = new TextEncoder();
 const BLOBS: Partial<Record<AssetName, Uint8Array>> = {
   magisk: enc.encode('magisk'),
   'mirror11-rc': enc.encode('service glassworks_agent /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run agent\n'),
-  'mirror11-frame-sh': enc.encode('FRAME_ID=lululemon-mirror-1.1\nBOOT_FRAME_VERSION=0.1.0\n'),
+  'mirror11-frame-sh': enc.encode('FRAME_ID=lululemon-mirror-1.1\n'),
   'loader-sh': enc.encode('#!/system/bin/sh\n'),
   'agent-lib-sh': enc.encode('# shared agent lib\n'),
   'mirror11-agent-sh': enc.encode('#!/system/bin/sh\n'),

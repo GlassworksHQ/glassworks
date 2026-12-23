@@ -2,8 +2,9 @@
  "case": "t-auto-entities-unavailable-to-available",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "28ebd5f92df8e8481a0a395305f42489c9b5e41f4c6a107db04f993f14733224",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "9270900584f795b7488a66934e95257673669e2a324f7eed1eb908f8094de273",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -218,5 +219,24 @@
  "controls": {
   "total": 18,
   "enabled": 18
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

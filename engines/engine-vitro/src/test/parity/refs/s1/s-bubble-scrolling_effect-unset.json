@@ -2,8 +2,9 @@
  "case": "s-bubble-scrolling_effect-unset",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "290bf15c8d8d3469288416ff9a14c52258e26e7ce0f02b5e15880ac1eea559b5",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "8c35980b2a014984d0204efc59f8ca98e158ef23227f4ed7805f34a378c945c7",
+ "captureEnv": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -35,10 +36,10 @@
   {
    "slot": 0,
    "clipped": true,
-   "text": "Ceiling Light Over The Desk In The Upstairs Guest Bedroom Reading Nook",
+   "text": "Ceiling Light Over The Desk In The Upstairs Guest Bedroom Reading Nook Between The Bookshelves And The East Window",
    "x": 60,
    "y": 20,
-   "w": 431.83,
+   "w": 705,
    "h": 15,
    "size": 13,
    "weight": 600,
@@ -142,5 +143,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

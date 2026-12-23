@@ -1,0 +1,39 @@
+{
+ "title": "Entities: the kitchen light name uses Thai glyphs in the capture (#3144).",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   "light.kitchen_lamp"
+  ]
+ },
+ "text_rows": true,
+ "expect": {
+  "light.kitchen_lamp": "on"
+ },
+ "fixture": {
+  "states": {
+   "light.kitchen_lamp": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff",
+     "friendly_name": "ไฟห้องครัว",
+     "supported_features": 0
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.kitchen_lamp",
+    "pl": "template",
+    "en": "ไฟห้องครัว"
+   }
+  ]
+ }
+}

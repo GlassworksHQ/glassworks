@@ -2,8 +2,10 @@
  "case": "weather-forecast",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "d61be73613bfcae4a0fc0e55e46ac4f12b3a582be394e9b51e6edf65d09678ff",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "164c4b9272bfc273b1c9da20ceb9eebf157adf141ec0f36fedc7356dd183320d",
+ "captureEnv": 4,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -561,6 +563,23 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "weather/subscribe_forecast",

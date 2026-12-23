@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -81,6 +82,112 @@ class MoreInfoToggleTest {
     private fun toggle() = visible<HaControlSwitchView>().single()
     private fun buttons() = visible<HaControlButton>()
     private fun more() = visible<TextView>().singleOrNull { it.text.toString() == "More controls" }
+
+    private fun layoutFan(commands: Boolean) {
+        open("fan", "on", "supported_features" to 48, "assumed_state" to commands)
+        layoutDialog()
+    }
+
+    private fun layoutDialog() {
+        val dm = activity.resources.displayMetrics
+        sheet.measure(View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY))
+        sheet.layout(0, 0, dm.widthPixels, dm.heightPixels)
+    }
+
+    private fun box(view: View) = Rect(0, 0, view.width, view.height).also {
+        (sheet.surface as ViewGroup).offsetDescendantRectToMyCoords(view, it)
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h900dp-land-hdpi")
+    fun fanAndOnOffLightLetTheToggleCenterItsTrackAcrossTheFullRow() {
+        fun checkRow(domain: String) {
+            layoutDialog()
+            val control = visible<HaStateControlToggle>().single()
+            val row = control.parent as View
+            assertTrue(domain, row.width > toggle().width)
+            assertEquals(domain, box(row), box(control))
+            assertEquals(domain, 195, toggle().width)
+            assertEquals(domain, 338, box(toggle()).left)
+        }
+        open("fan", "on", "supported_features" to 48)
+        checkRow("fan")
+        open("light", "on", "supported_color_modes" to listOf("onoff"))
+        checkRow("light")
+    }
+
+    // GeckoView at 1.5× (#2228), relative to the 870 px wide dialog.
+    @Test @Config(qualifiers = "w1080dp-h900dp-land-hdpi")
+    fun fanToggleTrackRoundsTheHalfPixelToTheRight() {
+        layoutFan(false)
+        assertEquals(Rect(338, 283, 533, 763), box(toggle()))
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h900dp-land-hdpi")
+    fun fanToggleIconSnapsIndependentlyOfTheTrack() {
+        layoutFan(false)
+        assertEquals(390, box(toggle().icon).top)
+        assertEquals(417, box(toggle().icon).left)
+        update("off", "supported_features" to 48)
+        layoutDialog()
+        assertEquals(Rect(417, 621, 453, 657), box(toggle().icon))
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h900dp-land-hdpi")
+    fun fanCommandsGiveTheUpperButtonTheOddPixel() {
+        layoutFan(true)
+        val (on, off) = buttons()
+        assertEquals(227, on.height)
+        assertEquals(Rect(347, 292, 524, 519), box(on))
+        assertEquals(Rect(347, 528, 524, 754), box(off))
+        assertEquals(Rect(417, 387, 453, 423), box(on.getChildAt(0)))
+        assertEquals(Rect(417, 623, 453, 659), box(off.getChildAt(0)))
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h900dp-land-hdpi")
+    fun fanCommandEdgesRespondButTheGapAndMarginsDoNot() {
+        layoutFan(true)
+        val control = visible<HaStateControlToggle>().single()
+        val bounds = box(control)
+        fun tap(x: Int, y: Int) {
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(0, 0, action, x - bounds.left + 0.5f, y - bounds.top + 0.5f, 0)
+                control.dispatchTouchEvent(event)
+                event.recycle()
+            }
+            ShadowLooper.idleMainLooper()
+        }
+        tap(346, 400)
+        tap(435, 519)
+        tap(435, 527)
+        tap(524, 630)
+        assertTrue(services.isEmpty())
+        tap(435, 518)
+        tap(435, 528)
+        assertEquals(listOf("fan.turn_on", "fan.turn_off"), services.map { it.substringBefore(' ') })
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h900dp-land-mdpi")
+    fun fanCommandsAtOneX() = checkEvenColumn(1)
+
+    @Test @Config(qualifiers = "w1080dp-h900dp-land-xhdpi")
+    fun fanCommandsAtTwoX() = checkEvenColumn(2)
+
+    private fun checkEvenColumn(scale: Int) {
+        layoutFan(true)
+        val (on, off) = buttons()
+        assertEquals(231 * scale, box(on).left)
+        assertEquals(118 * scale, on.width)
+        assertEquals(151 * scale, on.height)
+        assertEquals(on.height, off.height)
+        assertEquals(6 * scale, box(off).top - box(on).bottom)
+        assertEquals(if (scale == 1) 64 else 127, on.getChildAt(0).top)
+        update("on", "supported_features" to 48)
+        layoutDialog()
+        assertEquals(225 * scale, box(toggle()).left)
+        assertEquals(130 * scale, toggle().width)
+        assertEquals(320 * scale, toggle().height)
+    }
 
     @Test fun aMissingMeasurementCannotStandInForAnEmptyToggleList() {
         open("switch", "off")

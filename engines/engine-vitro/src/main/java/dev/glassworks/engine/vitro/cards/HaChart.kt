@@ -2,8 +2,22 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
+/*
+ * Parts are ported to Kotlin from Apache ECharts 6.1.0 (https://github.com/apache/echarts), Copyright 2017-2026 The Apache
+ * Software Foundation, under the Apache License 2.0 (LICENSES/Apache-2.0.txt): `src/util/number.ts` (not its `quantile`),
+ * `src/coord/axisNiceTicks.ts`, `src/coord/scaleRawExtentInfo.ts`, `src/scale/Time.ts`, `src/chart/line/helper.ts`,
+ * `src/chart/line/poly.ts` and `src/chart/helper/createClipPathFromCoordSys.ts`. The time axis' levels in `scale/Time.ts`
+ * were copied from d3.js, Copyright 2010-2016 Mike Bostock, under the BSD 3-Clause License. And from zrender 6.1.0
+ * (https://github.com/ecomfe/zrender), Copyright (c) 2017, Baidu Inc., under the BSD 3-Clause License
+ * (LICENSES/BSD-3-Clause.txt): `src/graphic/helper/subPixelOptimize.ts` and `src/canvas/helper.ts`. Changed: only what
+ * Home Assistant's charts use, on Android's own canvas.
+ */
+
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.primaryMetrics
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import android.content.Context
@@ -153,7 +167,7 @@ object ECharts {
         var upper: List<Long> = emptyList()
         val levels = ArrayList<List<Long>>()
         var count = 0
-        for (level in 0..bottom) {
+        for (level in 0..5) {
             val starts = if (upper.isEmpty()) listOf(firstOfUnit(min, level, cal), max) else upper + max
             val out = ArrayList<Long>()
             for (i in 0 until starts.size - 1) {
@@ -184,7 +198,9 @@ object ECharts {
             if (count > target * 1.5 && previous > target / 1.5) break
             levels += merged
             upper = merged
-            if (count > target) break
+            // Stop at the min-interval unit once ticks exist; if an extent shorter than minInterval yielded none at
+            // coarse levels, keep descending (as ECharts' TimeScale.getTicks does when minLevelUnit is "week").
+            if (count > target || (level >= bottom && count > 0)) break
         }
         val all = levels.lastOrNull().orEmpty()
         val maxLevel = levels.size - 1
@@ -249,20 +265,20 @@ object ECharts {
      */
     fun clientSize(cssBox: Float): Float = floor(cssBox.toDouble() + 0.5 + 1e-3).toFloat()
 
+    /** The displayed size in device px when the canvas starts on a whole pixel. */
+    internal fun shownSize(cssSize: Float, dpr: Float): Float = floor(cssSize.toDouble() * dpr + 0.5 + 1e-3).toFloat()
+
     /**
      * How much GeckoView stretches an ECharts canvas along one side of [cssSize] CSS px ([clientSize]) at [dpr]. zrender
      * sizes the canvas' bitmap `cssSize * dpr` (`dom.width = width * dpr`, `Layer.ts`), which the canvas truncates to
      * whole pixels, and draws into it at `dpr`; GeckoView then shows that bitmap over the canvas' box snapped to whole
-     * device pixels. A 639 px wide chart at 1.5x is a 958 px bitmap shown 959 px wide, and a 319 px tall one a 478-row
-     * bitmap shown 479 rows tall (the device run's history graphs: HA's grid lines drift 0.9 px right and 0.9 px down
-     * across the plot, a stretch of 1.001 and 1.002). Vitro's chart starts at a whole pixel, so the box's end rounds
-     * half up. 1 where the size is whole pixels.
+     * device pixels. A 639 CSS px chart at 1.5x is a 958 px bitmap. From a whole left edge, its right edge
+     * rounds up to 959. From a whole right edge, its left edge rounds up instead, leaving [shown] at 958.
      */
-    fun canvasStretch(cssSize: Float, dpr: Float): Float {
+    fun canvasStretch(cssSize: Float, dpr: Float, shown: Float = shownSize(cssSize, dpr)): Float {
         val box = cssSize.toDouble() * dpr
         // Within a thousandth of a pixel is whole: a Float size times the density may land a hair under it.
         val bitmap = floor(box + 1e-3)
-        val shown = floor(box + 0.5 + 1e-3)
         return if (bitmap <= 0.0) 1f else (shown / bitmap).toFloat()
     }
 
@@ -381,12 +397,12 @@ object HaChartFormat {
     fun month(t: Long): String = HaFormat.formatDateMonth(t)
     fun monthYear(t: Long): String = HaFormat.formatDateMonthYear(t)
 
-    /** `formatTimeLabel`: the label of a time tick, and whether it's bold (`{bold|…}`), for an axis [minutes] wide. */
-    fun timeLabel(t: Long, minutes: Double): Pair<String, Boolean> {
+    /** `formatTimeLabel` / `getAxisLabel("month")`: the label of a time tick, and whether it's bold (`{bold|…}`). */
+    fun timeLabel(t: Long, minutes: Double, period: String? = null): Pair<String, Boolean> {
         val days = minutes / 60 / 24
         val cal = Calendar.getInstance(HaLocale.timeZone()).apply { timeInMillis = t }
         return when {
-            days > 88 -> if (cal.get(Calendar.MONTH) == 0) monthYear(t) to true else month(t) to false
+            period == "month" || days > 88 -> if (cal.get(Calendar.MONTH) == 0) monthYear(t) to true else month(t) to false
             days > 35 -> dateVeryShort(t) to (cal.get(Calendar.DAY_OF_MONTH) == 1)
             days > 7 -> dateVeryShort(t) to (cal.get(Calendar.DAY_OF_MONTH) == 1)
             days > 2 -> weekdayShort(t) to false
@@ -476,7 +492,17 @@ class ChartScene {
     class Stroke(val path: Path, val color: Int, val width: Float, val clip: RectF?)
     class Fill(val path: Path, val color: Int, val clip: RectF?)
     class Rect(val rect: RectF, val color: Int)
-    class Text(val text: String, val x: Float, val cy: Float, val align: Paint.Align, val color: Int, val bold: Boolean, val size: Float = 12f, val maxWidth: Float = 0f)
+    /**
+     * A label. [rtl]: drawn in a right-to-left paragraph, as ECharts' canvas draws in a right-to-left page, so a unit's
+     * neutral sign sits on the right: `°C` reads `C°` in Hebrew (#3222).
+     */
+    class Text(
+        val text: String, val x: Float, val cy: Float, val align: Paint.Align, val color: Int, val bold: Boolean,
+        val size: Float = 12f, val maxWidth: Float = 0f, val rtl: Boolean = false,
+    ) {
+        /** What's drawn: [text], led by a right-to-left mark when [rtl], which sets the paragraph's direction. */
+        val drawn: String get() = if (rtl) "\u200F$text" else text
+    }
 
     val strokes = ArrayList<Stroke>()
     val fills = ArrayList<Fill>()
@@ -539,7 +565,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         val text: String, val x: Float, val cy: Float, val align: Paint.Align, val color: Int, val bold: Boolean,
         val size: Float, val maxWidth: Float, val sx: Float, val sy: Float,
     ) {
-        constructor(t: ChartScene.Text, sx: Float, sy: Float) : this(t.text, t.x, t.cy, t.align, t.color, t.bold, t.size, t.maxWidth, sx, sy)
+        constructor(t: ChartScene.Text, sx: Float, sy: Float) : this(t.drawn, t.x, t.cy, t.align, t.color, t.bold, t.size, t.maxWidth, sx, sy)
     }
 
     /** How many labels [rasterize] drew (tests). */
@@ -637,8 +663,11 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         }
     }
 
+    /** A stack of history charts snaps consecutive edges together. ECharts still sees the CSS height. */
+    internal var snappedHeightPx = -1
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), Math.round(hCss * density))
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), if (snappedHeightPx >= 0) snappedHeightPx else Math.round(hCss * density))
     }
 
     /**
@@ -687,11 +716,18 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         val s = scene ?: return
         canvas.save()
         // The bitmap HA's canvas draws into is whole pixels, stretched over the canvas' box snapped to the device's.
-        val w = ECharts.clientSize(boxWidthCss())
+        val box = boxWidthCss()
+        val w = ECharts.clientSize(box)
         val h = ECharts.clientSize(hCss)
-        // The canvas' own edge: its bitmap, shown over its box snapped to whole device px.
-        canvas.clipRect(0f, 0f, floor(w * density + 0.5f + 1e-3f), floor(h * density + 0.5f + 1e-3f))
-        val sx = ECharts.canvasStretch(w, density)
+        // The canvas is a block at the inline start. In RTL its right edge stays at the container's
+        // right edge. Snap the left edge after subtracting the rounded clientWidth. At w498 the
+        // 464 CSS px canvas takes columns 1..696 of a 697 px box. Time still runs left to right.
+        val rtl = pageRtl(this)
+        val left = if (rtl) ExactOrigin.snap(ExactOrigin.of(this), (box.toDouble() - w) * density).toFloat() else 0f
+        val shown = if (rtl) width - left else ECharts.shownSize(w, density)
+        if (left != 0f) canvas.translate(left, 0f)
+        canvas.clipRect(0f, 0f, shown, ECharts.shownSize(h, density))
+        val sx = ECharts.canvasStretch(w, density, shown)
         val sy = ECharts.canvasStretch(h, density)
         canvas.scale(density * sx, density * sy)
         val stretched = sx != 1f || sy != 1f
@@ -772,13 +808,13 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         textPaint.textSize = t.size
         textPaint.color = t.color
         textPaint.textAlign = t.align
-        var text = t.text
+        var text = t.drawn
         if (t.maxWidth > 0 && textPaint.measureText(text) > t.maxWidth) text = truncate(text, t.maxWidth)
         if (text.isEmpty()) return null
         val by = baselineY(t.cy, t.size, density)
         val width = textPaint.measureText(text)
         val start = when (t.align) { Paint.Align.CENTER -> t.x - width / 2f; Paint.Align.RIGHT -> t.x - width; else -> t.x }
-        val fm = textPaint.fontMetrics
+        val fm = textPaint.primaryMetrics()
         // Room for overhangs past the advances (an italic or a "j"'s hook) and for the filter's neighbor on each side.
         val pad = 2 + ceil(t.size * density * 0.25f).toInt()
         val x0 = floor(start * density).toInt() - pad
@@ -849,7 +885,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         textPaint.textSize = t.size
         textPaint.color = t.color
         textPaint.textAlign = t.align
-        var text = t.text
+        var text = t.drawn
         if (t.maxWidth > 0 && textPaint.measureText(text) > t.maxWidth) text = truncate(text, t.maxWidth)
         canvas.drawText(text, t.x, baselineY(t.cy, t.size, density), textPaint)
     }

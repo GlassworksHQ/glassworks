@@ -2,8 +2,9 @@
  "case": "modern-circular-gauge-small",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "dafd2ae38f3cf63d8fc7973e048f869b8d72c3de49f94cb68dc9e57a763b5f41",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "67df01e21d6e4c65eb0ac03066d7ab3acd324651f4bd3f91191678a496552236",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -35,9 +36,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Humidity",
-   "x": 52.25,
+   "x": 52.33,
    "y": 155,
-   "w": 56.81,
+   "w": 56.67,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -48,9 +49,9 @@
    "slot": 0,
    "clipped": false,
    "text": "47",
-   "x": 56.45,
+   "x": 56.5,
    "y": 69.83,
-   "w": 38,
+   "w": 37.55,
    "h": 39,
    "size": 24,
    "weight": 400,
@@ -61,9 +62,9 @@
    "slot": 0,
    "clipped": false,
    "text": "%",
-   "x": 96.88,
+   "x": 96.75,
    "y": 76.08,
-   "w": 8,
+   "w": 8.08,
    "h": 13,
    "size": 7.92,
    "weight": 400,
@@ -131,9 +132,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.humidity.name": "Humidity"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

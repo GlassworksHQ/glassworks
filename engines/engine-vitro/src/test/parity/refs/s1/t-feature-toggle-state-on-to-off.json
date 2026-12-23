@@ -2,8 +2,9 @@
  "case": "t-feature-toggle-state-on-to-off",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "d7bac2c4605de7b7811394260ae8b843c4f7466c7683dc4748dc5fdbe8cebb44",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "134f0d14ecc57281044051b21ebb4ab2ecc3db9396aa343c028374955cd71ed0",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -126,5 +127,24 @@
  "controls": {
   "total": 1,
   "enabled": 1
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

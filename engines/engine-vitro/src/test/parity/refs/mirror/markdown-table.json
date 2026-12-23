@@ -2,8 +2,10 @@
  "case": "markdown-table",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "588e6b66d73acb0649098a7ae6802fe9b32811c90829c594ccdd777d60110a28",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "bc6062a001bf4dfff30e33bf5b75aee4adc2dbe397e2bb67051b2ac71f8992c5",
+ "captureEnv": 4,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -37,7 +39,7 @@
    "text": "Inside",
    "x": 22,
    "y": 22,
-   "w": 49.56,
+   "w": 49.58,
    "h": 15,
    "size": 12,
    "weight": 600,
@@ -255,9 +257,31 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.humidity.name": "Humidity",
+    "component.sensor.entity_component.power.name": "Power",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

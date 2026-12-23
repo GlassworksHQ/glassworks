@@ -15,15 +15,20 @@ Patterns: a pattern matches a path and everything under it; `*` matches within o
 `**` across folders, and `{a,b}` either. A pattern starting with `!` takes a path back out (the last match wins).
 """
 import argparse
+import json
+import os
 import re
 import subprocess
 import sys
 from dataclasses import dataclass
 
-# The workflows, this selector and the files every Gradle module or npm workspace builds with (the root
-# build.gradle.kts reads every frame's frame.json for the ABIs).
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+# The workflows, this selector and the CI scripts beside it, and the files every Gradle module or npm workspace builds
+# with (the root build.gradle.kts reads every frame's frame.json for the ABIs). Not tools/ci's own tests or notes:
+# the scripts job, which runs on every change, runs them.
 EVERYTHING = (
-    '.github/workflows', '.github/actions', 'tools/ci',
+    '.github/workflows', '.github/actions', 'tools/ci/*.py', 'tools/ci/*.sh',
     'settings.gradle.kts', 'build.gradle.kts', 'gradle.properties', 'gradlew', 'gradlew.bat', 'gradle',
     'frames/*/design/frame.json', 'package.json', 'package-lock.json',
 )
@@ -39,7 +44,7 @@ ANDROID_CODE = ('libs', 'core', 'pane-api', 'engines', 'panes', 'build-logic',
 MODULES = '{' + ','.join(ANDROID) + '}'
 
 # What the release APKs take in from outside the modules: the licence assets and the notices check.
-APK_INPUTS = ('THIRD-PARTY-NOTICES.md', 'LICENSE', 'LICENSES')
+APK_INPUTS = ('THIRD-PARTY-NOTICES.md', 'LICENSE', 'LICENSES', 'shards/catalog.json')
 
 # What the unit tests read from the repo beyond the modules: Test.readsRepoFiles in
 # build-logic/src/main/kotlin/glassworks.android.gradle.kts, plus debloat.sh (BootRestTest).
@@ -51,6 +56,7 @@ TEST_INPUTS = APK_INPUTS + (
     'frames/aqara-s1-plus/tools/debloat/debloat.sh', 'frames/generic-android/installer/src/devices.ts',
     'frames/aqara-s1-plus/tools/radio/s1kiosk_radio.sh',  # CaptivePortalTest: the portal's ports are the helper's
     '**/sh/edm/**',
+    'tools/i18n/message-vectors.json',  # MessageTest: the formatter cases the web's passes too
 )
 
 # Clarity's tests: tools/perf, and the frames' budgets and published grades they read.
@@ -61,10 +67,15 @@ LIBS_CODE = ('libs', 'build-logic', '!**/*.md', '!libs/*/src/{test,androidTest}/
 
 HOTSPOT_NAME = 'frames/aqara-s1-plus/tools/radio/hotspot-name'
 
-# The device probe's and parity extension's end-to-end suites (GW_VITRO_DEVICEPAGE_E2E=1), which app-tests'
-# engine-vitro-parity shard runs in its Chromium (#1874).
-DEVICEPAGE_E2E = tuple(f'tools/vitro-parity/test/{n}.e2e.test.mjs' for n in (
-    'apexsettle', 'confighold', 'devicepage', 'graphsettle', 'hassettle', 'masonry'))
+# The device parity run's comparison and gate, JVM test sources its shards run: one list, in a data file, that
+# tools/vitro-parity/affected.py reads from here too. A change to the file is a harness change (tools/vitro-parity).
+with open(os.path.join(ROOT, 'tools/vitro-parity/device-wide.json'), encoding='utf-8') as _f:
+    DEVICE_WIDE_READERS = tuple(json.load(_f)['readers'])
+
+# The capture and device probe suites run in the engine-vitro-parity shard's Chromium.
+# Select that shard even for a test-only change, since the scripts job skips browser tests.
+CHROMIUM_E2E = tuple(f'tools/vitro-parity/test/{n}.e2e.test.mjs' for n in (
+    'capture-env', 'apexsettle', 'confighold', 'devicepage', 'graphsettle', 'hassettle', 'masonry', 'popup', 'texts'))
 
 # Vitro's unit tests and host parity harness (:engine-vitro:testDebugUnitTest, app-tests-vitro and
 # vitro-parity-generated): only Vitro itself, its transitive Gradle dependencies (core, pane-api,
@@ -76,9 +87,7 @@ VITRO_TESTS = (
     'testing', 'build-logic', 'tools/vitro-parity', 'tools/perf/test/stats-cases.json',
     '!**/*.md', '!libs/*/src/{test,androidTest}/**', '!tools/vitro-parity/test',
     'tools/vitro-parity/test/rest-history-urls.json',
-    # The capture's browser check, which app-tests' engine-vitro-parity shard runs (#1869).
-    'tools/vitro-parity/test/capture-env.e2e.test.mjs',
-) + DEVICEPAGE_E2E
+) + CHROMIUM_E2E
 
 # The S1 kiosk app's unit tests (:kiosk:test): main code of every module it depends on, its own tests,
 # and the non-doc repo files its tests read (bootanimation, debloat.sh, setup transcript, blueprints, licences).
@@ -133,7 +142,7 @@ RULES = {
         HOTSPOT_NAME, 'tools/vitro-parity', 'tools/perf/test/stats-cases.json',
         'frames/aqara-s1-plus/tools/root/glassworks_bootwriter.sh', 'frames/aqara-s1-plus/design/render.webp',
         'kiln/assets.lock.json', '!tools/vitro-parity/test', '!tools/vitro-parity/**/*.md',
-        'tools/vitro-parity/test/rest-history-urls.json', 'tools/vitro-parity/test/capture-env.e2e.test.mjs') + DEVICEPAGE_E2E),
+        'tools/vitro-parity/test/rest-history-urls.json') + CHROMIUM_E2E),
     'app_others': Rule('app-tests-others: core, panes, libs and other frames\' unit tests', when=OTHERS_TESTS),
     'app_kiosk': Rule('app-tests-kiosk: S1 kiosk unit tests', when=KIOSK_TESTS),
     'app_vitro': Rule('app-tests-vitro & vitro-parity-generated: Vitro unit and host parity tests', when=VITRO_TESTS),
@@ -145,17 +154,22 @@ RULES = {
     'avtransport': Rule('app-apk: DLNA renderer interop (async_upnp_client)', when=('libs/avtransport', 'build-logic', '!**/*.md')),
     'libs_api23': Rule('libs-api23: lint at minSdk 23', when=LIBS_CODE),
     'api23': Rule('api23', when=ANDROID_CODE + ('tools/legacy',)),
+    # shards/hello: the shard template, which libs-publish builds against the shard libraries from mavenLocal (#940).
     'libs_publish': Rule('libs-publish', when=LIBS_CODE + APK_INPUTS + (
-        'tools/release/check-lib-artifact.sh', 'tools/release/lib-consumer-check.sh')),
+        'tools/release/check-lib-artifact.sh', 'tools/release/lib-consumer-check.sh', 'shards')),
+    # The intercom shard (#940): its native build (cached on its own inputs) and the shard on the shard libraries.
+    'intercom': Rule("intercom: the intercom shard's native build and tests", when=(
+        'shards/intercom', 'libs/shard-sdk', 'libs/shard-sdk-testing', 'libs/shard-format', 'libs/zip-listing', 'libs/shard-gradle-plugin', 'libs/esphome-api',
+        '!**/*.md', '!libs/*/src/{test,androidTest}/**')),
     'wake_word': Rule('wake-word', when=(
         'libs/voice', 'libs/esphome-api', 'build-logic', 'tools/voice',
         '!**/*.md', '!libs/esphome-api/src/{test,androidTest}/**')),
     # The non-site npm workspaces read across the repo (frames, docs' JSON and images, tools, the panes' pane.json
     # and icons, core's setup page and font, RepoFiles.kt), so this rule is the other way round: what can't reach
     # them is site/ (which runs its own tests in the site job), Markdown (their tests and sources only name it),
-    # and the modules' Kotlin, Java, resources and tests.
+    # tools/ci's own tests (the scripts job runs them), and the modules' Kotlin, Java, resources and tests.
     'web': Rule('web', unless_only=(
-        'site', '**/*.md', f'{MODULES}/**/{{*.kt,*.java}}', f'{MODULES}/**/src/{{test,androidTest}}/**',
+        'site', '**/*.md', 'tools/ci/test', f'{MODULES}/**/{{*.kt,*.java}}', f'{MODULES}/**/src/{{test,androidTest}}/**',
         f'{MODULES}/**/src/*/res/**', 'engines/engine-vitro/src/main/resources/**',
         '!testing/kotlin/dev/glassworks/testing/RepoFiles.kt', '!core/src/main/res/font/**')),
     'refract': Rule('refract', when=('kiln/workers',)),
@@ -171,7 +185,7 @@ RULES = {
     'perf_webrtc': Rule('perf-webrtc', when=PERF + ('engines/engine-gecko/src/main/assets/extension/content.js',)),
     # Vitro's device parity run on an emulator (tools/vitro-parity/README.md, "On the device"): Vitro, the engines and the
     # corpus under engines/, the core it draws in and the build files its APK is made with, the harness and the fake HA
-    # it runs against. Its 12 shards are the heaviest job, so it skips what can't change a drawn pixel (maintainer,
+    # it runs against. Its emulator shards are the heaviest job, so it skips what can't change a drawn pixel (maintainer,
     # 2026-11-29): Markdown, the modules' JVM unit tests (the device run builds androidTest and reads the parity corpus,
     # device-known.json included, and HA frontend under src/test, which still count; so does its comparison, below), the
     # engine conformance module and the harness's own tests.
@@ -179,10 +193,19 @@ RULES = {
         'engines', 'core/src/main', 'core/build.gradle.kts', 'build-logic', 'tools/vitro-parity', 'tools/perf/fakeha.py',
         'tools/perf/hafrontend.py', 'tools/perf/dashboards.py',
         '!**/*.md', '!engines/*/src/test/{java,kotlin}/**', '!engines/conformance', '!tools/vitro-parity/test',
-        # ... but the device run's comparison and gate are JVM tests the job runs on its shards: the report, the known
-        # list's rules, the gates it scores with and the neighbours' spill it masks (NeighbourSpill).
-        'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,NeighbourSpill,ParityGates,ParityDiff,IslandFrames}.kt')),
-    'root': Rule('root', when=('frame-agent', 'frames/aqara-s1-plus/tools/root', 'frames/aqara-s1-plus/tools/radio', 'frames/shelly-wall-display-xl/tools/root', 'frames/sonoff-nspanel-pro-120/tools/root', 'frames/sonoff-nspanel-pro-120/tools/serial-bridge')),
+        # ... but the device run's comparison and gate are JVM tests the job runs on its shards (DEVICE_WIDE_READERS).
+        *DEVICE_WIDE_READERS)),
+    # The Immich client against real servers (#940): the library, its contract setup, and the Photos shard that uses it.
+    'immich_contract': Rule('immich-contract', when=('libs/immich', 'shards/photos', '!**/*.md')),
+    'nspanel_radio': Rule('nspanel-radio', when=(
+        'frames/sonoff-nspanel-pro-120/tools/radio', 'frames/sonoff-nspanel-pro-120/tools/root/glassworks_modes.sh',
+        'kiln/assets.lock.json')),
+    'root': Rule('root', when=('frame-agent', 'frames/aqara-s1-plus/tools/root', 'frames/aqara-s1-plus/tools/radio', 'frames/lululemon-mirror-1.1/tools/root', 'frames/shelly-wall-display-x1i/tools/root', 'frames/shelly-wall-display-xl/tools/root', 'frames/sonoff-nspanel-pro-120/tools/root', 'frames/sonoff-nspanel-pro-120/tools/serial-bridge', 'frames/sonoff-nspanel-pro-gen2/tools/root',
+                         # the suites run from Kiln's assembled boot overlay
+                         'frames/*/installer/src/overlay.ts', 'frames/*/installer/src/recipe.ts', 'kiln/scripts/stage-assets.mjs',
+                         'kiln/packages/bootpatch/src/frame-agent.ts', 'kiln/apps/kiln/test/frame-updates-contract.test.ts',
+                         # the contract test's stamp check reads the newest frame release, so a release cut alone runs it
+                         'frames/*/FRAME-CHANGELOG.md')),
     'size': Rule('size', when=ANDROID_CODE + APK_INPUTS + (
         'frame-agent', 'frames/*/budgets.json', 'tools/size', 'tools/release/frame-abis.sh', 'frames/aqara-s1-plus/tools/radio',
         'kiln/assets.lock.json')),
@@ -192,16 +215,23 @@ RULES = {
         '!**/*.md', '!**/src/test/**', '!**/src/androidTest/**',
     ) + APK_INPUTS + (
         'frames/generic-android/budgets.json', 'tools/size', 'tools/legacy/apk-icons.py',
-        'tools/release/check-update-compat.sh', 'tools/release/check-play-bundle.sh')),
+        'tools/release/check-update-compat.sh', 'tools/release/check-play-bundle.sh', 'tools/release/check_shard_dex.py',
+        # The official shards the Play bundle carries compiled in (#2483), and its native and size check.
+        'shards/photos/src/main', 'shards/intercom/src/main', 'shards/intercom/native', 'tools/release/check_play_natives.py',
+        'tools/release/check_jni_names.py')),
     'branding': Rule('branding', when=(
         'branding/boot', 'branding/glass-tile', 'branding/lululemon-mirror', 'branding/bootlogos.json',
+        'branding/shelly-wall-display-x1i', 'frames/shelly-wall-display-x1i/design/frame.json',
         'branding/sonoff-nspanel-pro-120', 'frames/sonoff-nspanel-pro-120/design/frame.json',
+        'branding/sonoff-nspanel-pro-gen2', 'frames/sonoff-nspanel-pro-gen2/design/frame.json',
         'frames/aqara-s1-plus/design/frame.json', 'frames/lululemon-mirror/design/frame.json')),
     # site/scripts/api-docs.mjs reads the libraries' build files and gradle.properties; site's tests also check
-    # Vitro's compat lists (SITE_VITRO_COMPAT).
+    # Vitro's compat lists (SITE_VITRO_COMPAT). It formats its text with Kiln's i18n package, and /shards shows the
+    # shard catalog, each shard's icon and the app's own line for it.
     'site': Rule('site', when=(
         'site', 'packages', 'frames', 'docs', 'tools/perf/grade.ts', 'tools/perf/page/rubric.json', '**/*.md',
-        'libs/*/build.gradle.kts', 'libs/*/gradle.properties') + SITE_VITRO_COMPAT, on_delete=True),
+        'libs/*/build.gradle.kts', 'libs/*/gradle.properties', 'kiln/packages/i18n', 'shards/catalog.json',
+        'shards/*/src/main/shard/icon.svg', 'core/src/main/resources/dev/glassworks/i18n/shards') + SITE_VITRO_COMPAT, on_delete=True),
 }
 
 
@@ -253,6 +283,16 @@ def everything(why):
     return {k: (True, why) for k in RULES}
 
 
+# The five lockfile entries the release signs (frames/sonoff-nspanel-pro-120/tools/radio/pins.py), matched by name so a
+# duplicate or a moved URL still counts as a change.
+RADIO_PINS = ('ns-radio-tool', 'ns-otbr-agent', 'ns-ot-ctl', 'ns-rcp', 'ns-router')
+
+
+def radio_pins(revision):
+    lock = subprocess.check_output(['git', 'show', '--end-of-options', f'{revision}:kiln/assets.lock.json'])
+    return [a for a in json.loads(lock)['assets'] if a['name'] in RADIO_PINS]
+
+
 def from_git(base, head):
     try:
         if not base or set(base) == {'0'}:
@@ -265,7 +305,16 @@ def from_git(base, head):
     changed = [p for _, p in pairs]
     if not changed:
         return everything('git diff found no change')
-    return select(changed, [p for s, p in pairs if s == 'D'])
+    jobs = select(changed, [p for s, p in pairs if s == 'D'])
+    # Only skip a lockfile-only match when both revisions prove the radio entries identical.
+    lock = 'kiln/assets.lock.json'
+    if lock in changed and not select([p for p in changed if p != lock])['nspanel_radio'][0]:
+        try:
+            if radio_pins(base) == radio_pins(head):
+                jobs['nspanel_radio'] = (False, 'radio pins unchanged')
+        except (subprocess.CalledProcessError, OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass
+    return jobs
 
 
 def table():

@@ -1,13 +1,33 @@
 // Cross-layer frame-update contract (#1432): catches every way a frame could promise OTA frame updates in one layer
 // while omitting the trust root, installer wiring, staging entry or release line in another. Scans frames/*/ without
 // a hardcoded frame list, so any new frame is checked automatically.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
-import { FRAME_AGENT_OVERLAY, frameAgentOverlay } from '@glassworks/bootpatch';
+import { describe, expect, it, vi } from 'vitest';
+import { FRAME_AGENT_OVERLAY, frameAgentOverlay, type OverlayFile } from '@glassworks/bootpatch';
 import type { FrameDesign } from '@glassworks/frame-card';
 import { KILN } from '@glassworks/frames/kiln';
+import { BUNDLE_ONLY, bundleEntries, newestRelease, payloadParityProblems, type ParityInput } from './frame-payload';
+
+// The recipes' patchBoot() hands its finished overlay to bootpatch's patchBoot(): keep that list (what Kiln writes into
+// the ramdisk) and stop there, since the probe has no real boot image or Magisk to patch with. The boot splash swaps
+// (Rockchip RSCE logos) pass the probe's stand-in boot through: they ran before the overlay, so on the XL and the
+// NSPanel a branded probe used to stop at the splash and never assemble its overlay at all.
+const capture = vi.hoisted(() => ({ overlay: undefined as { path: string; mode: number; data: Uint8Array }[] | undefined, STOP: 'overlay captured before boot patching' }));
+vi.mock('@glassworks/bootpatch', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@glassworks/bootpatch')>();
+  return {
+    ...real,
+    replaceBootRsceEntries: async (boot: Uint8Array) => boot,
+    replaceBootRsceLogos: async (boot: Uint8Array) => boot,
+    patchBoot: async (input: { overlay?: OverlayFile[] }) => {
+      capture.overlay = input.overlay;
+      throw new Error(capture.STOP);
+    },
+  };
+});
 
 const REPO = fileURLToPath(new URL('../../../..', import.meta.url));
 const FRAMES_DIR = join(REPO, 'frames');
@@ -32,10 +52,12 @@ interface RecipeProbe {
   optionalInstallAssets?: string[];
   /** Assets declared in recipe.fel.brandingAssets, if the recipe prefetches them for branded installs. */
   brandingAssets?: string[];
-  /** Assets declared in recipe.fel.loader, installAssets, and brandingAssets; excludes optionalInstallAssets. */
+  /** Assets declared in recipe.fel.loader, installAssets, optionalInstallAssets, and brandingAssets. */
   declaredAssets: string[];
   /** Non-null if overlay assembly threw (e.g. frameAgentOverlay refusing a missing verifier/key). */
   overlayError?: string;
+  /** The files recipe.patchBoot(branding=true) puts in the ramdisk, every optional asset present. */
+  bootOverlay?: OverlayFile[];
 }
 
 interface FrameCheckInput {
@@ -152,10 +174,15 @@ const STUB_HYBRID_VERIFY_ARM64 = elfStub(EM_AARCH64, '--hybrid');
 /** The only expected stops AFTER overlay assembly has succeeded and patchBoot() begins reading Magisk/boot payloads. */
 const EXPECTED_POST_OVERLAY_STOP = /^Magisk APK has no lib\/[^/]+\/libmagiskinit\.so$|not an Android boot image/;
 
-/** Run a wizard recipe's real patchBoot() with both branding=false and branding=true to observe every requested asset and verify overlay assembly. */
+/**
+ * Run a wizard recipe's real patchBoot() with both branding=false and branding=true to observe every requested asset and
+ * verify overlay assembly. hasAsset() answers yes for every name, so each optional branch runs and asks for its asset:
+ * in Kiln, hasAsset() is "is it staged?", so an optional asset stage-assets.mjs forgets is skipped without a word and
+ * the boot image ships without it (#1454's XL overlays, #2306's Mirror 1.1 hotspot-name overlay). Asking for every one
+ * here turns that silence into the "does not stage" error below.
+ */
 async function probeWizardRecipe(
   entry: Extract<Awaited<ReturnType<NonNullable<(typeof KILN)[string]>>>, { kind: 'wizard' }>,
-  stagedNames: Set<string>,
   repoFiles: Map<string, string>,
   locked: Map<string, LockAsset>,
 ): Promise<RecipeProbe> {
@@ -164,12 +191,15 @@ async function probeWizardRecipe(
   const declaredAssets = [
     ...fel.loader,
     ...(fel.installAssets ?? []),
+    ...(fel.optionalInstallAssets ?? []),
     ...(fel.brandingAssets ?? []),
   ];
   let overlayError: string | undefined;
 
+  let bootOverlay: OverlayFile[] | undefined;
   const runOnce = async (branding: boolean): Promise<string[]> => {
     const requested: string[] = [];
+    capture.overlay = undefined;
     try {
       await recipe.patchBoot({
         backup: new Map([['boot', new Uint8Array(64)]]),
@@ -182,10 +212,11 @@ async function probeWizardRecipe(
           if (lock && /(?:glassworks|s1kiosk)_verify/.test(lock.url)) {
             return /aarch64|arm64/i.test(lock.url) ? STUB_HYBRID_VERIFY_ARM64 : STUB_HYBRID_VERIFY_ARM;
           }
+          if (lock?.url.includes('/blobs/nspanel-radio/') || lock?.url.includes('/blobs/nspanel-gen2-radio/')) return elfStub(EM_AARCH64, `stub:${name}`);
           if (lock && /\.apk$/i.test(lock.url)) return STUB_RRO_APK;
-          return elfStub(EM_ARM, `stub:${name}`);
+          return elfStub(lock && /aarch64|arm64/i.test(lock.url) ? EM_AARCH64 : EM_ARM, `stub:${name}`);
         },
-        hasAsset: async (name: string) => stagedNames.has(name),
+        hasAsset: async () => true,
         adbPublicKey: 'QAAAAtestkey test@kiln',
         branding,
         log: () => {},
@@ -193,10 +224,11 @@ async function probeWizardRecipe(
       if (!overlayError) overlayError = `recipe.patchBoot(branding=${branding}) returned without reaching boot patching`;
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      if (!EXPECTED_POST_OVERLAY_STOP.test(msg) && !overlayError) {
+      if (!EXPECTED_POST_OVERLAY_STOP.test(msg) && msg !== capture.STOP && !overlayError) {
         overlayError = msg;
       }
     }
+    if (branding) bootOverlay = capture.overlay;
     return [...new Set(requested)];
   };
 
@@ -211,6 +243,7 @@ async function probeWizardRecipe(
     brandingAssets: fel.brandingAssets ? [...fel.brandingAssets] : undefined,
     declaredAssets: [...new Set(declaredAssets)],
     overlayError,
+    bootOverlay,
   };
 }
 
@@ -340,7 +373,7 @@ describe('cross-layer frame-update contract', () => {
     if (KILN[id]) {
       const entry = await KILN[id]!();
       if (entry.kind === 'wizard') {
-        recipe = await probeWizardRecipe(entry, stagedNames, repoFiles, locked);
+        recipe = await probeWizardRecipe(entry, repoFiles, locked);
       }
     }
     expect(frameUpdateProblems({
@@ -353,6 +386,91 @@ describe('cross-layer frame-update contract', () => {
       repoFiles,
       locked,
     })).toEqual([]);
+  });
+
+  it.each(FOLDERS)('%s: Kiln\'s boot image and the signed frame bundle carry the same runtime files', async (id) => {
+    const design = JSON.parse(readFileSync(join(FRAMES_DIR, id, 'design/frame.json'), 'utf8')) as FrameDesign;
+    const script = design.release?.frame?.script;
+    const entry = KILN[id] ? await KILN[id]!() : undefined;
+    if (design.release?.frame?.bundle !== 'signed' || !script || entry?.kind !== 'wizard') return;
+    const recipe = await probeWizardRecipe(entry, repoFiles, locked);
+    expect(recipe.bootOverlay, `${id}: recipe.patchBoot() never reached boot patching (${recipe.overlayError})`).toBeDefined();
+    const frameSh = readFileSync(join(FRAMES_DIR, id, 'tools/root/glassworks_frame.sh'), 'utf8');
+    const changelog = design.release.frame.changelog;
+    expect(payloadParityProblems({
+      id,
+      boot: recipe.bootOverlay!,
+      bundle: bundleEntries(join(REPO, script), readFileSync(join(REPO, script), 'utf8'), REPO),
+      read: (rel) => existsSync(join(REPO, rel)) ? new Uint8Array(readFileSync(join(REPO, rel))) : undefined,
+      bootStamp: /^BOOT_FRAME_VERSION=(\S+)$/m.exec(frameSh)?.[1],
+      released: changelog && existsSync(join(REPO, changelog)) ? newestRelease(readFileSync(join(REPO, changelog), 'utf8')) : undefined,
+      bundleOnly: BUNDLE_ONLY[id],
+    })).toEqual([]);
+  });
+
+  it('pins exactly the NSPanel radio builds used by the frame bundle and its mode helper', () => {
+    const root = join(FRAMES_DIR, 'sonoff-nspanel-pro-120/tools/root');
+    const path = join(root, 'frame-bundle.sh');
+    const signed = bundleEntries(path, readFileSync(path, 'utf8'), REPO).map(e => e.dest);
+    const modes = readFileSync(join(root, 'glassworks_modes.sh'), 'utf8');
+    const radio = [...locked.values()].filter(a => a.url.includes('/blobs/nspanel-radio/'));
+    expect(radio.map(a => basename(a.url)).sort()).toEqual(['ot-ctl', 'otbr-agent', 'radio-tool', 'rcp.gbl', 'router.gbl']);
+    expect(signed).toContain('services/modes.sh');
+    for (const asset of radio) {
+      const file = basename(asset.url);
+      expect(asset.name).toBe(`ns-${basename(file, '.gbl')}`);
+      expect(signed).toContain(file.endsWith('.gbl') ? `radio/${file}` : `bin/${file}`);
+      if (file.endsWith('.gbl')) {
+        const role = basename(file, '.gbl').toUpperCase();
+        expect(modes).toContain(`ZR_${role}_SHA=${asset.sha256}`);
+      }
+    }
+  });
+
+  it('pins exactly the NSPanel Pro (Gen 2) MG24 radio builds used by its frame bundle and agent', () => {
+    const root = join(FRAMES_DIR, 'sonoff-nspanel-pro-gen2/tools/root');
+    const path = join(root, 'frame-bundle.sh');
+    const signed = bundleEntries(path, readFileSync(path, 'utf8'), REPO).map(e => e.dest);
+    const agent = readFileSync(join(root, 'glassworks_agent.sh'), 'utf8');
+    const radio = [...locked.values()].filter(a => a.url.includes('/blobs/nspanel-gen2-radio/'));
+    expect(radio.map(a => basename(a.url)).sort()).toEqual(['ncp.gbl', 'rcp.gbl', 'router.gbl']);
+    expect(signed).toContain('services/modes.sh');
+    for (const host of ['bin/radio-tool', 'bin/otbr-agent', 'bin/ot-ctl']) {
+      expect(signed).toContain(host);
+    }
+    for (const asset of radio) {
+      const file = basename(asset.url);
+      expect(asset.name).toBe(`gen2-${basename(file, '.gbl')}`);
+      expect(signed).toContain(`radio/${file}`);
+      const role = basename(file, '.gbl').toUpperCase();
+      expect(agent).toContain(`GEN2_${role}_SHA=${asset.sha256}`);
+    }
+  });
+
+  // The frames' root shell suites (tools/root/test/run.sh) run their scripts from this overlay in CI's root job
+  // (GW_TEST_SCRIPTS), not from the source tree: a script Kiln's boot image lacks fails there as on a fresh install.
+  it.each(FOLDERS)('%s: writes Kiln\'s assembled boot overlay for the root shell suite (GW_BOOT_OVERLAY_OUT)', async (id) => {
+    if (!existsSync(join(FRAMES_DIR, id, 'tools/root/test/run.sh'))) return;
+    const entry = KILN[id] ? await KILN[id]!() : undefined;
+    if (entry?.kind !== 'wizard') throw new Error(`${id}: has a root shell suite but no Kiln wizard recipe`);
+    const recipe = await probeWizardRecipe(entry, repoFiles, locked);
+    expect(recipe.bootOverlay, `${id}: recipe.patchBoot() never reached boot patching (${recipe.overlayError})`).toBeDefined();
+    const out = process.env.GW_BOOT_OVERLAY_OUT;
+    const dir = out ? join(out, id) : mkdtempSync(join(tmpdir(), `gw-overlay-${id}-`));
+    try {
+      mkdirSync(dir, { recursive: true });
+      for (const f of recipe.bootOverlay!) {
+        // Only what lands where the rc runs it: the rc itself and the flat sbin files. Anything else would be flattened in.
+        const inSbin = f.path.startsWith(`${FRAME_AGENT_OVERLAY.sbin}/`) && !f.path.slice(FRAME_AGENT_OVERLAY.sbin.length + 1).includes('/');
+        if (!inSbin && f.path !== FRAME_AGENT_OVERLAY.rc) continue;
+        const name = inSbin ? f.path.slice(FRAME_AGENT_OVERLAY.sbin.length + 1) : basename(f.path);
+        expect(name, f.path).toMatch(/^[A-Za-z0-9._-]+$/);
+        writeFileSync(join(dir, name), f.data, { mode: f.mode });
+      }
+      expect(existsSync(join(dir, 'glassworks_agent.sh')), `${id}: no glassworks_agent.sh in the overlay`).toBe(true);
+    } finally {
+      if (!out) rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('every frame whose real committed glassworks.rc installs bundles is caught without verifier/key and passes with them', () => {
@@ -433,8 +551,123 @@ describe('cross-layer frame-update contract', () => {
       expect(frameUpdateProblems({ ...base, recipe: unstaged }).join('\n')).toMatch(/stage-assets\.mjs does not stage/);
     });
 
+    it('fails when an optional asset the recipe asks for is not staged (#2306: Mirror 1.1 hotspot-name overlay)', () => {
+      const optional: RecipeProbe = {
+        patchBootAssets: [...xlAssets, 'xl-rro-not-staged'],
+        installAssets: xlAssets,
+        optionalInstallAssets: ['xl-rro-not-staged'],
+        declaredAssets: [...xlAssets, 'xl-rro-not-staged'],
+      };
+      expect(frameUpdateProblems({ ...base, recipe: optional }).join('\n')).toMatch(/'xl-rro-not-staged', which kiln\/scripts\/stage-assets\.mjs does not stage/);
+    });
+
     it('fails when glassworks.rc omits the bundle install service on a signed frame', () => {
       expect(frameUpdateProblems({ ...base, rcText: 'service glassworks_agent /system/bin/sh\n' }).join('\n')).toMatch(/no glassworks_loader\.sh install service/);
+    });
+  });
+
+  describe('boot image vs frame bundle parity catches', () => {
+    const file = (path: string, text: string) => ({ path: `overlay.d/sbin/${path}`, data: enc.encode(text) });
+    const rc = 'service glassworks_agent /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run agent\n';
+    const base: ParityInput = {
+      id: 'test-frame',
+      boot: [
+        { path: 'overlay.d/glassworks.rc', data: enc.encode(rc) },
+        file('glassworks_loader.sh', 'loader'),
+        file('glassworks_frame.sh', 'frame'),
+        file('glassworks_agent.sh', 'agent'),
+        file('glassworks_radio.sh', 'radio'),
+        file('glassworks_serial_bridge', 'bridge'),
+        file('glassworks_verify', 'verify'),
+      ],
+      bundle: [
+        { dest: 'services/frame.sh', src: 'frame.sh' },
+        { dest: 'services/agent.sh', src: 'agent.sh' },
+        { dest: 'services/radio.sh', src: 'radio.sh' },
+        { dest: 'bin/glassworks_serial_bridge' },
+      ],
+      read: (rel) => enc.encode(rel.replace(/\.sh$/, '')),
+      bootStamp: '0.3.0',
+      released: '0.3.0',
+    };
+
+    const withRc = (text: string) => base.boot.map((f) => f.path === 'overlay.d/glassworks.rc' ? { ...f, data: enc.encode(text) } : f);
+
+    it('nothing when both carry the same files and the stamp matches the release', () => {
+      expect(payloadParityProblems(base)).toEqual([]);
+    });
+
+    it('a bundle file the boot image lacks (#2446: radio helper and serial bridge)', () => {
+      const boot = base.boot.filter((f) => !/radio|bridge/.test(f.path));
+      expect(payloadParityProblems({ ...base, boot }).join('\n')).toMatch(/bundle carries services\/radio\.sh[\s\S]*bundle carries bin\/glassworks_serial_bridge/);
+    });
+
+    it('a boot file the bundle lacks, and a boot copy that differs from the bundle source', () => {
+      const bundle = base.bundle.filter((e) => e.dest !== 'services/radio.sh');
+      expect(payloadParityProblems({ ...base, bundle }).join('\n')).toMatch(/boot image carries overlay\.d\/sbin\/glassworks_radio\.sh/);
+      const boot = base.boot.map((f) => f.path.endsWith('glassworks_agent.sh') ? { ...f, data: enc.encode('older agent') } : f);
+      expect(payloadParityProblems({ ...base, boot }).join('\n')).toMatch(/glassworks_agent\.sh is not the bundle's services\/agent\.sh/);
+    });
+
+    it('a boot stamp below the newest release (the XL at 0.2.1 against 1.1.5)', () => {
+      expect(payloadParityProblems({ ...base, bootStamp: '0.2.1', released: '1.1.5' }).join('\n')).toMatch(/BOOT_FRAME_VERSION 0\.2\.1 is below the newest frame release 1\.1\.5/);
+    });
+
+    it('a boot stamp above the newest release, which hides the releases up to it', () => {
+      expect(payloadParityProblems({ ...base, bootStamp: '1.2.0', released: '1.1.5' }).join('\n')).toMatch(/BOOT_FRAME_VERSION 1\.2\.0 is above the newest frame release 1\.1\.5/);
+    });
+
+    it('a boot image without its rc', () => {
+      const boot = base.boot.filter((f) => f.path !== 'overlay.d/glassworks.rc');
+      expect(payloadParityProblems({ ...base, boot }).join('\n')).toMatch(/has no overlay\.d\/glassworks\.rc/);
+    });
+
+    it('a stamp at the release on a frame with bundle-only files, which then never gets offered', () => {
+      const bundle = [...base.bundle, { dest: 'sisdk/' }];
+      expect(payloadParityProblems({ ...base, bundle, bundleOnly: { 'sisdk/': 'release-built' } }).join('\n')).toMatch(/is not below the newest frame release/);
+      expect(payloadParityProblems({ ...base, bundle, bundleOnly: { 'sisdk/': 'release-built' }, bootStamp: '0.2.0' })).toEqual([]);
+    });
+
+    it('services that run from /dev/glassworks_boot without a copy of a file they use', () => {
+      const devRc = [
+        'on post-fs-data',
+        '    copy ${MAGISKTMP}/glassworks_loader.sh /dev/glassworks_boot/glassworks_loader.sh',
+        '    copy ${MAGISKTMP}/glassworks_frame.sh /dev/glassworks_boot/glassworks_frame.sh',
+        '    copy ${MAGISKTMP}/glassworks_agent.sh /dev/glassworks_boot/glassworks_agent.sh',
+        '    copy ${MAGISKTMP}/glassworks_serial_bridge /dev/glassworks_boot/glassworks_serial_bridge',
+        'service glassworks_agent /system/bin/sh /dev/glassworks_boot/glassworks_loader.sh run agent',
+      ].join('\n');
+      const problems = payloadParityProblems({ ...base, boot: withRc(devRc) }).join('\n');
+      expect(problems).toMatch(/never copies glassworks_radio\.sh there/);
+      // the verifier is boot-only, but bundle installs on the NSPanel run it from /dev/glassworks_boot
+      expect(problems).toMatch(/never copies glassworks_verify there/);
+      const noCopies = devRc.split('\n').filter((l) => !l.includes(' copy ')).join('\n');
+      expect(payloadParityProblems({ ...base, boot: withRc(noCopies) }).join('\n')).toMatch(/never copies glassworks_loader\.sh there/);
+      const renamed = devRc.replace('${MAGISKTMP}/glassworks_frame.sh', '${MAGISKTMP}/glassworks_agent.sh');
+      expect(payloadParityProblems({ ...base, boot: withRc(renamed) }).join('\n')).toMatch(/copies glassworks_agent\.sh to \/dev\/glassworks_boot\/glassworks_frame\.sh: a copy keeps its name/);
+    });
+
+    it('a bundle file at a path its consumer does not open (the serial bridge outside bin/)', () => {
+      const bundle = base.bundle.map((e) => e.dest === 'bin/glassworks_serial_bridge' ? { dest: 'glassworks_serial_bridge' } : e);
+      expect(payloadParityProblems({ ...base, bundle }).join('\n')).toMatch(/boot image carries overlay\.d\/sbin\/glassworks_serial_bridge, which the frame bundle doesn't \(want bin\/glassworks_serial_bridge/);
+    });
+
+    it('bundle entries are only the arguments make-bundle.py gets', () => {
+      const script = [
+        '# make-bundle.py --file "services/old.sh=$REPO/old.sh" (a comment naming the tool)',
+        'EXTRA=(--file "ot-ctl=$REPO/ot-ctl:0700")',
+        'UNUSED=(--dir "bootwriter=$REPO/bootwriter")',
+        'python3 make-bundle.py --frame x \\',
+        '  --file "services/agent.sh=$REPO/agent.sh:0755" ${EXTRA[@]+"${EXTRA[@]}"} \\',
+        '  --dir "sisdk=$REPO/sisdk"  # release-built',
+        '  # --file "services/radio.sh=$REPO/radio.sh:0755"',
+        'echo --file "bin/x=$REPO/x"',
+      ].join('\n');
+      expect(bundleEntries('/repo/frames/x/tools/root/frame-bundle.sh', script, '/repo')).toEqual([
+        { dest: 'services/agent.sh', src: 'agent.sh' },
+        { dest: 'sisdk/', src: 'sisdk' },
+        { dest: 'ot-ctl', src: 'ot-ctl' },
+      ]);
     });
   });
 });

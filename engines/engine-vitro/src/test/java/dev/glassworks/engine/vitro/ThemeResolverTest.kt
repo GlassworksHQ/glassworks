@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.vitro.cards.MarkdownInline
 import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.CssBackground
@@ -11,6 +12,7 @@ import dev.glassworks.engine.vitro.theme.ThemeBackground
 import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.theme.ViewImageBackground
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -148,6 +150,7 @@ class ThemeResolverTest {
         assertEquals(argb(0xFFE1E1E1), t.primaryTextColor)
         assertEquals(argb(0xFF9B9B9B), t.secondaryTextColor)
         assertEquals(argb(0xFF6F6F6F), t.disabledTextColor)
+        assertEquals("#464646", t.vars["disabled-color"])
         assertEquals(argb(0x1FE1E1E1), t.dividerColor) // rgba(225, 225, 225, 0.12)
         // ha-card.ts: var(--ha-card-border-color, var(--divider-color)), and HA's page declares no ha-card-border-color.
         assertEquals(argb(0x1FE1E1E1), t.cardBorderColor)
@@ -171,6 +174,7 @@ class ThemeResolverTest {
         assertEquals(argb(0xFF141414), t.primaryTextColor)
         assertEquals(argb(0xFF5E5E5E), t.secondaryTextColor)
         assertEquals(argb(0xFFBDBDBD), t.disabledTextColor)
+        assertEquals("#bdbdbd", t.vars["disabled-color"])
         assertEquals(argb(0x1F000000), t.dividerColor)
         assertEquals(argb(0x1F000000), t.cardBorderColor) // the divider color, as ha-card.ts falls back to it
         assertFalse("ha-card-border-color" in t.vars)
@@ -314,6 +318,13 @@ class ThemeResolverTest {
     }
 
     @Test
+    fun parseColorReadsPercentageRgbChannelsAndRejectsMixedCommaUnits() {
+        assertEquals(argb(0xFF0000FF), ThemeResolver.parseColor("rgb(0%, 0%, 100%)"))
+        assertEquals(argb(0x808040FF), ThemeResolver.parseColor("rgba(50%, 25%, 120%, 50%)"))
+        assertNull(ThemeResolver.parseColor("rgb(0%, 0, 100%)"))
+    }
+
+    @Test
     fun parseColorReadsRgbAndRgba() {
         assertEquals(argb(0xFFFF8000), ThemeResolver.parseColor("rgb(255, 128, 0)"))
         assertEquals(argb(0x80000000), ThemeResolver.parseColor("rgba(0, 0, 0, 0.5)"))
@@ -332,6 +343,61 @@ class ThemeResolverTest {
         assertEquals(argb(0x80FFFFFF), ThemeResolver.parseColor("hsla(0, 0%, 100%, 0.5)"))
         assertEquals(argb(0xFF336699), ThemeResolver.parseColor("hsl(210deg, 50%, 40%)"))
         assertEquals(argb(0xFFFF0000), ThemeResolver.parseColor("hsl(360, 100%, 50%)")) // hue wraps
+        // CodeRabbit's #3417 review: a hue too big for a double is no color, where NaN reached roundToInt and threw.
+        assertEquals(null, ThemeResolver.parseColor("hsl(1${"0".repeat(400)}, 100%, 50%)"))
+    }
+
+    @Test
+    fun cardModUsesCssNamedColorsWithoutChangingTheHomeAssistantPalette() {
+        val style = ThemeResolver.parseCardMod(
+            "ha-card { background: var(--ink); color: red; border: 2px solid RebeccaPurple }",
+            mapOf("ink" to "papayawhip"),
+        )
+        assertEquals(argb(0xFFFFEFD5), style.backgroundColor)
+        assertEquals(argb(0xFFFF0000), style.textColor)
+        assertEquals(argb(0xFF663399), style.borderColor)
+        assertEquals(argb(0xFFF44336), ThemeResolver.parseColor("red"))
+        assertNull(ThemeResolver.parseCardMod("ha-card { background: amber }").backgroundColor)
+    }
+
+    @Test
+    fun aBorderColorCanPrecedeItsStyleOrWidthOnTheCardAndInTheTheme() {
+        for ((value, expected) in listOf(
+            "rebeccapurple solid 2px" to argb(0xFF663399),
+            "2px teal solid" to argb(0xFF008080),
+            "rgb(102, 51, 153) 2px solid" to argb(0xFF663399),
+        )) {
+            val css = "ha-card { border: $value; }"
+            val card = ThemeResolver.parseCardMod(css)
+            val theme = ThemeResolver.parseCardMod(mapOf("card-mod-card" to css))
+            for (style in listOf(card, theme)) {
+                assertEquals(value, expected, style.borderColor)
+                assertEquals(value, 2f, style.borderWidthDp)
+            }
+        }
+    }
+
+    @Test
+    fun aCardModGradientUsesTheSameCssNamesAsASolidFill() {
+        val style = ThemeResolver.parseCardMod("ha-card { background: linear-gradient(red, rebeccapurple) }")
+        assertArrayEquals(intArrayOf(argb(0xFFFF0000), argb(0xFF663399)), style.backgroundGradient?.colors)
+    }
+
+    @Test
+    fun aThemeCardModUsesTheSameCssNamesAsAPerCardStyle() {
+        val theme = ThemeResolver.parseCardMod(
+            mapOf("card-mod-card" to "ha-card { background-color: grey; border: 1px solid PaleTurquoise; }"),
+        )
+        assertEquals(argb(0xFF808080), theme.backgroundColor)
+        assertEquals(argb(0xFFAFEEEE), theme.borderColor)
+    }
+
+    @Test
+    fun markdownResolvesCssColorNamesEvenWhenTheyAlsoNameAnHaPaletteColor() {
+        assertEquals(argb(0xFF008000), MarkdownInline.parseCssColor("green"))
+        assertEquals(argb(0xFF663399), MarkdownInline.parseCssColor("RebeccaPurple !important"))
+        assertEquals(0, MarkdownInline.parseCssColor("transparent"))
+        assertNull(MarkdownInline.parseCssColor("amber"))
     }
 
     @Test
@@ -379,13 +445,28 @@ class ThemeResolverTest {
 
     @Test
     fun backgroundUrlIsAnImageWithTheFallbackColor() {
-        assertEquals(ThemeBackground.ImageUrl("/local/bg.jpg", 0x22), ThemeResolver.parseBackground("url('/local/bg.jpg') center / cover", 0x22))
-        assertEquals(ThemeBackground.ImageUrl("/local/bg.png", 0x22), ThemeResolver.parseBackground("""url("/local/bg.png")""", 0x22))
-        assertEquals(ThemeBackground.ImageUrl("/local/bg.webp", 0x22), ThemeResolver.parseBackground("url(/local/bg.webp)", 0x22))
-        assertEquals(
-            ThemeBackground.ImageUrl("http://192.0.2.10:8123/local/bg.jpg", 0x22),
-            ThemeResolver.parseBackground("URL( 'http://192.0.2.10:8123/local/bg.jpg' )", 0x22),
-        )
+        val cover = ThemeResolver.parseBackground("url('/local/bg.jpg') center / cover", 0x22) as ThemeBackground.ImageUrl
+        assertEquals("/local/bg.jpg", cover.url)
+        assertEquals(0x22, cover.fallbackColor)
+        assertEquals(ViewImageBackground.Size.Cover, cover.style.size)
+        assertEquals(ViewImageBackground.Align.Fraction(0.5f), cover.style.alignX)
+        assertEquals(ViewImageBackground.Align.Fraction(0.5f), cover.style.alignY)
+        assertTrue(cover.style.repeatX && cover.style.repeatY)
+
+        val plain = ThemeResolver.parseBackground("""url("/local/bg.png")""", 0x22) as ThemeBackground.ImageUrl
+        assertEquals("/local/bg.png", plain.url)
+        assertEquals(0x22, plain.fallbackColor)
+        assertEquals(ViewImageBackground.Size.Auto, plain.style.size)
+        assertEquals(ViewImageBackground.Align.Fraction(0f), plain.style.alignX)
+        assertEquals(ViewImageBackground.Align.Fraction(0f), plain.style.alignY)
+
+        val unquoted = ThemeResolver.parseBackground("url(/local/bg.webp)", 0x22) as ThemeBackground.ImageUrl
+        assertEquals("/local/bg.webp", unquoted.url)
+        assertEquals(0x22, unquoted.fallbackColor)
+
+        val upper = ThemeResolver.parseBackground("URL( 'http://192.0.2.10:8123/local/bg.jpg' )", 0x22) as ThemeBackground.ImageUrl
+        assertEquals("http://192.0.2.10:8123/local/bg.jpg", upper.url)
+        assertEquals(0x22, upper.fallbackColor)
     }
 
     @Test
@@ -576,7 +657,9 @@ class ThemeResolverTest {
         assertEquals(argb(0xFF0A0A14), themed.backgroundColor)
 
         val view = resolveWith(vars, viewBackground = "url(/local/x.png)")
-        assertEquals(ThemeBackground.ImageUrl("/local/x.png", argb(0xFF0A0A14)), view.background)
+        val img = view.background as ThemeBackground.ImageUrl
+        assertEquals("/local/x.png", img.url)
+        assertEquals(argb(0xFF0A0A14), img.fallbackColor)
 
         // A blank view background does not hide the theme's.
         assertTrue(resolveWith(vars, viewBackground = "  ").background is ThemeBackground.LinearGradient)
@@ -776,7 +859,9 @@ class ThemeResolverTest {
         val t = resolveWith(
             """{"primary-color": "#ff5722", "card-mod-card": "ha-card { opacity: 0.9; }", "card-mod-card-yaml": "opacity: 0.9", "multi": "a;b\nc"}""",
         )
-        val css = t.toCssRootBlock()
+        assertFalse("setProperty rejects the unquoted semicolon", t.toCssRootBlock().contains("--multi:"))
+        // Inherited card styles still go through the serializer's escaping, outside the page theme.
+        val css = t.toCssRootBlock(mapOf("multi" to "a;b\nc"))
         assertTrue(css.startsWith(":root {\n"))
         assertTrue(css.endsWith("}\n"))
         assertTrue(css.contains("  --primary-color: #ff5722;\n"))

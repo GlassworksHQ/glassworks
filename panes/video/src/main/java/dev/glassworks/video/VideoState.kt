@@ -39,7 +39,23 @@ data class VideoState(
     val videoHeight: Int = 0,
     val error: String? = null,
     val errorDetail: String? = null,
-)
+    val problem: VideoProblem? = null,
+) {
+    val displayError: String? get() = problem?.label?.invoke() ?: error
+}
+
+/** FCast gets the same English error even if the panel switches languages during playback. */
+enum class VideoProblem(val english: String, val label: () -> String) {
+    UNSUPPORTED("This panel plays video and audio files and HLS streams, not this kind of link yet.", { videoText("video.unsupported") }),
+    UNREACHABLE("The panel couldn't reach the link.", { videoText("video.unreachable") }),
+    REFUSED("The server refused the link.", { videoText("video.refused") }),
+    MISSING("There's nothing at that link.", { videoText("video.missing") }),
+    SERVER("The server couldn't send it.", { videoText("video.server") }),
+    HTTPS("The panel only plays this over https.", { videoText("video.https") }),
+    FORMAT("That link isn't a video or audio file the panel can play.", { videoText("video.format") }),
+    DECODE("This panel can't decode it. A smaller H.264 video may play.", { videoText("video.decode") }),
+    STOPPED("It stopped with an error.", { videoText("video.stoppedError") })
+}
 
 /**
  * What the player does: the overlay's buttons, and the action's play and stop. [VideoController] is the one there is;

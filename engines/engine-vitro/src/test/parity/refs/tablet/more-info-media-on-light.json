@@ -2,9 +2,9 @@
  "case": "more-info-media-on-light",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "6159735e1b49cbed2b3500ee697a9b4f3ed7af377dbfd76c89131e0e623656cf",
- "captureEnv": 3,
- "haVersion": "2026.12.0b2",
+ "pngSha256": "04440afa79d96e8c3f471c783527814521db4896105957b686dfc7660f5cd3e2",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -30,7 +30,8 @@
    "w": 580,
    "h": 650.27,
    "type": "ha-more-info-dialog",
-   "mode": "dialog"
+   "mode": "dialog",
+   "toggleButtons": []
   }
  ],
  "texts": [
@@ -40,7 +41,7 @@
    "text": "Lounge",
    "x": 60,
    "y": 18,
-   "w": 48,
+   "w": 46.56,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -53,7 +54,7 @@
    "text": "Speaker",
    "x": 60,
    "y": 34,
-   "w": 73,
+   "w": 72.89,
    "h": 24,
    "size": 20,
    "weight": 500,
@@ -66,7 +67,7 @@
    "text": "The Quartet",
    "x": 32,
    "y": 446.27,
-   "w": 83,
+   "w": 84.06,
    "h": 19,
    "size": 16,
    "weight": 400,

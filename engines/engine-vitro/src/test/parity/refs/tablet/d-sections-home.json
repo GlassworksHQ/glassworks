@@ -2,8 +2,9 @@
  "case": "d-sections-home",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "4ac59583f42379f42f9e7b2203f65f15e036b8fd099f5a0045403ea8e2c169ba",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "3f7024bbaebedb938b09d27512dd3e8880562069b017eb7d13a462a6f7675798",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -355,7 +356,7 @@
    "text": "Evening Tide",
    "x": 17,
    "y": 56.94,
-   "w": 94.56,
+   "w": 94.52,
    "h": 20,
    "size": 16.8,
    "weight": 400,
@@ -446,7 +447,7 @@
    "text": "°C",
    "x": 214.13,
    "y": 153.52,
-   "w": 18.78,
+   "w": 18.77,
    "h": 22,
    "size": 18.81,
    "weight": 400,
@@ -2330,8 +2331,10 @@
     "component.alarm_control_panel.entity_component._.state_attributes.code_format.state.text": "Text",
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
     "component.binary_sensor.entity_component.door.state.off": "Closed",
     "component.binary_sensor.entity_component.door.state.on": "Open",
+    "component.binary_sensor.entity_component.motion.name": "Motion",
     "component.binary_sensor.entity_component.motion.state.off": "Clear",
     "component.binary_sensor.entity_component.motion.state.on": "Detected",
     "component.climate.entity_component._.state.auto": "Auto",
@@ -2406,6 +2409,7 @@
     "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
     "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
     "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow",
+    "component.cover.entity_component.blind.name": "Blind",
     "component.fan.entity_component._.state.off": "Off",
     "component.fan.entity_component._.state.on": "On",
     "component.fan.entity_component._.state_attributes.direction.name": "Direction",
@@ -2518,6 +2522,7 @@
     "component.media_player.entity_component._.state_attributes.source.name": "Source",
     "component.media_player.entity_component._.state_attributes.source_list.name": "Available sources",
     "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume",
+    "component.media_player.entity_component.speaker.name": "Speaker",
     "component.sensor.entity_component._.state.off": "Off",
     "component.sensor.entity_component._.state.on": "On",
     "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
@@ -2527,8 +2532,12 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
     "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.battery.name": "Battery",
+    "component.sensor.entity_component.power.name": "Power",
+    "component.sensor.entity_component.temperature.name": "Temperature",
     "component.switch.entity_component._.state.off": "Off",
     "component.switch.entity_component._.state.on": "On",
+    "component.switch.entity_component.outlet.name": "Outlet",
     "component.switch.entity_component.outlet.state.off": "Off",
     "component.switch.entity_component.outlet.state.on": "On",
     "component.weather.entity_component._.state.clear-night": "Clear, night",
@@ -2569,6 +2578,23 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "weather/subscribe_forecast",

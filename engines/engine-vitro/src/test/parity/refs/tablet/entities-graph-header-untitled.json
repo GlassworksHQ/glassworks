@@ -2,8 +2,9 @@
  "case": "entities-graph-header-untitled",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "bf26a849397e1bc26873d65c6336671a0e28b9f2cb34e2a8719ea4f30039e5a6",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "1f97aaabede2e8e904fa582480f4bf16fe51f23e8a3b0215897703042598cb36",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Living Humidity",
    "x": 73,
    "y": 144.8,
-   "w": 96,
+   "w": 96.02,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "48%",
-   "x": 457,
+   "x": 457.02,
    "y": 144.8,
-   "w": 26,
+   "w": 25.98,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -64,7 +65,7 @@
    "text": "Reading Lamp",
    "x": 73,
    "y": 192.8,
-   "w": 90,
+   "w": 89.27,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -180,7 +181,8 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.humidity.name": "Humidity"
    },
    "entity": {}
   }

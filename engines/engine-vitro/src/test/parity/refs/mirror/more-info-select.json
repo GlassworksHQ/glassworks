@@ -2,8 +2,9 @@
  "case": "more-info-select",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "7767450cc40c26146ae8981f2d93ea13a9d563e1869205fadfa7b4c4aa2044c5",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "685b88feb65fbfec9abba35156faac2314f3010c0d7e5d942551c2789a60b1f2",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -28,7 +29,8 @@
    "w": 720,
    "h": 1232,
    "type": "ha-more-info-dialog",
-   "mode": "bottom-sheet"
+   "mode": "bottom-sheet",
+   "toggleButtons": []
   }
  ],
  "texts": [
@@ -259,6 +261,58 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "select.dryer_program"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": "dev-dryer",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "select.dryer_program",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-select-dryer_program",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": "Program",
+    "platform": "mqtt",
+    "translation_key": null,
+    "unique_id": "select.dryer_program",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  },
   {
    "request": {
     "type": "history/stream",

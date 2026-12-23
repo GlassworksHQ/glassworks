@@ -2,8 +2,10 @@
  "case": "mushroom-alarm-no-states",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "0de36666bc08530f43a3f7ca368f75970b767f10efae48d0133e1cbe60fa7117",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "cc8e2f41c5076f0f24305fb0ca67eba569fa2d03397d00d4a98f0b5063892e0e",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -131,5 +133,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

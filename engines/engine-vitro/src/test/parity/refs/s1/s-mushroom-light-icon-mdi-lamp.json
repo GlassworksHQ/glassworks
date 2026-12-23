@@ -2,8 +2,9 @@
  "case": "s-mushroom-light-icon-mdi-lamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "35cc623f5b9eb205fe61f14089d28243fbe482e9ac534cb43a44ec349b248c82",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "05c02c6c6d89e500ee7a8a104c0a2f2f8b8a38d075bc0b6ae7020d09e4418027",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -155,5 +156,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

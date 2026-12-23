@@ -4,68 +4,89 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.view.Gravity
-import android.view.View
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
-import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 
 /**
- * Native `custom:mushroom-vacuum-card`: status and battery, with a button per `commands:` entry (`on_off`,
- * `start_pause`, `stop`, `locate`, `clean_spot`, `return_home`).
+ * Native `custom:mushroom-vacuum-card` (Mushroom 5.3.0): the state under the name, and the buttons of `commands:` the
+ * vacuum has ([BUTTONS]), in Mushroom's order whatever the config's.
  */
 class MushroomVacuumCardView(ctx: VitroCardContext, config: CardConfig) : MushroomShellCardView(ctx, config) {
-    private val commands = stringList(config.raw, "commands").distinct()
-    private val startPauseIcon = MdiIconView(ctx.context)
-    private var startPause: View? = null
+    /**
+     * One of `VACUUM_BUTTONS` (`controls/vacuum-commands-control.ts`): shown for its command when the vacuum has all of
+     * [needs] and none of [without], in the states [shown] says, and disabled in those [dead] says.
+     */
+    private class Command(
+        val command: String,
+        val icon: String,
+        val service: String,
+        val label: String,
+        val needs: Int,
+        val without: Int = 0,
+        val shown: (EntityState) -> Boolean = { true },
+        val dead: (EntityState) -> Boolean = { false },
+    )
+
+    private val buttons: List<Pair<Command, FrameLayout>> = stringList(config.raw, "commands").let { commands ->
+        BUTTONS.filter { it.command in commands }.map { c -> c to mushroomButton(c.icon, c.label) { call("vacuum", c.service) } }
+    }
 
     init {
-        if (commands.isNotEmpty()) {
-            val row = controlRow()
-            for (c in commands) when (c) {
-                "on_off" -> addCell(row, mushroomButton("mdi:power", "Power") {
-                    call("vacuum", if (current()?.state == "off") "turn_on" else "turn_off")
-                })
-                "start_pause" -> addCell(row, mushroomButton("mdi:play", "Start") {
-                    call("vacuum", if (current()?.state == "cleaning") "pause" else "start")
-                }.also { b ->
-                    b.removeAllViews()
-                    b.addView(startPauseIcon, FrameLayout.LayoutParams(controlIconPx, controlIconPx, Gravity.CENTER))
-                    startPause = b
-                })
-                "stop" -> addCell(row, mushroomButton("mdi:stop", "Stop") { call("vacuum", "stop") })
-                "locate" -> addCell(row, mushroomButton("mdi:map-marker", "Locate") { call("vacuum", "locate") })
-                "clean_spot" -> addCell(row, mushroomButton(iconOr("mdi:target-variant", "mdi:broom"), "Clean spot") { call("vacuum", "clean_spot") })
-                "return_home" -> addCell(row, mushroomButton("mdi:home-map-marker".let { iconOr(it, "mdi:home") }, "Return home") {
-                    call("vacuum", "return_to_base")
-                })
-            }
-        }
+        if (buttons.isNotEmpty()) controlRow().let { row -> buttons.forEach { (_, b) -> addCell(row, b) } }
         start()
     }
 
-    private fun current(): EntityState? = eid?.let { ctx.store[it] }
-
     override fun render(s: EntityState?) {
-        val active = s?.isActive == true
         // Mushroom: HA's icon for the entity (its own `icon` first), teal (--rgb-state-vacuum) while active, the
         // disabled look otherwise; HA's state label under the name ("Docked").
         val icon = MdiIcons.resolveIconName(null, s).takeIf { s != null } ?: "mdi:robot-vacuum"
-        if (active) setShape(icon, TEAL, true) else setShapeDisabled(icon)
+        if (s != null && mushroomActive(s)) setShape(icon, TEAL, true) else setShapeDisabled(icon)
         setSecondary(s?.formattedState() ?: "…")
-        val cleaning = s?.state == "cleaning"
-        startPauseIcon.setIcon(if (cleaning) "mdi:pause" else "mdi:play", ctx.theme.primaryTextColor)
-        startPause?.contentDescription = if (cleaning) "Pause" else "Start"
-        // Mushroom's `isCommandsControlVisible`: no `commands`, no actions block at all. Shown empty, its 12 px bottom
-        // padding took the height the state item centers in, and cut the state line ("Docked") at the card's edge.
-        controls.visibility = if (commands.isEmpty() || s == null || s.isUnavailable) GONE else VISIBLE
+        for ((c, button) in buttons) {
+            val shown = s != null && (c.needs == 0 || supportsAll(s, c.needs)) && !supports(s, c.without) && c.shown(s)
+            button.visibility = if (shown) VISIBLE else GONE
+            if (s != null) setMushroomButtonEnabled(button, s.state != "unavailable" && !c.dead(s))
+        }
+        // Mushroom's `isCommandsControlVisible`: with no button to show, no actions block at all. Shown empty, its 12 px
+        // bottom padding took the height the state item centers in, and cut the state line ("Docked") at the card's edge.
+        controls.visibility = if (buttons.any { it.second.visibility == VISIBLE }) VISIBLE else GONE
     }
 
     private companion object {
         val TEAL = 0xFF009688.toInt()
+
+        /** `VacuumEntityFeature`. */
+        const val TURN_ON = 1
+        const val TURN_OFF = 2
+        const val PAUSE = 4
+        const val STOP = 8
+        const val RETURN_HOME = 16
+        const val LOCATE = 512
+        const val CLEAN_SPOT = 1024
+        const val START = 8192
+
+        fun supportsAll(s: EntityState, bits: Int) = ((s.attributes["supported_features"] as? Number)?.toInt() ?: 0) and bits == bits
+
+        fun cleaning(s: EntityState) = s.state == "cleaning" || s.state == "on"
+
+        const val POWER = "Power"
+        const val PLAY = "Start"
+
+        val BUTTONS = listOf(
+            Command("on_off", "mdi:power", "turn_on", POWER, TURN_ON, shown = { !mushroomActive(it) }),
+            Command("on_off", "mdi:power", "turn_off", POWER, TURN_OFF, shown = { mushroomActive(it) }),
+            Command("start_pause", "mdi:play", "start", PLAY, START, shown = { !cleaning(it) }),
+            Command("start_pause", "mdi:pause", "pause", "Pause", START or PAUSE, shown = { cleaning(it) }),
+            // A vacuum that can't start has one button for both.
+            Command("start_pause", "mdi:play-pause", "start_pause", PLAY, PAUSE, without = START),
+            Command("stop", "mdi:stop", "stop", "Stop", STOP, dead = { it.state in setOf("docked", "off", "idle", "returning") }),
+            Command("clean_spot", "mdi:target-variant", "clean_spot", "Clean spot", CLEAN_SPOT),
+            Command("locate", "mdi:map-marker", "locate", "Locate", LOCATE, dead = { it.state == "returning" }),
+            Command("return_home", "mdi:home-map-marker", "return_to_base", "Return home", RETURN_HOME),
+        )
     }
 }
 

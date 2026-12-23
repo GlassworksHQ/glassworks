@@ -4,6 +4,7 @@ import { REFRACT, releaseFileUrl, type OnDevice } from '@glassworks/kiln-core';
 import type { FrameDesign } from '@glassworks/frame-card';
 import type { LatestRelease } from '../../app/api/release/[frame]/latest/route';
 import type { RailStep } from '../../wizard/state';
+import { kilnText as t } from '../../i18n/kiln';
 
 /** Device, Get the app, Set up; `kiln` is Set up's optional finish over USB; `elsewhere`, `too-old` stop at Device. */
 export type TabletScreen = 'device' | 'get' | 'setup' | 'kiln' | 'elsewhere' | 'too-old';
@@ -67,7 +68,7 @@ export async function loadRelease(line: Line, get: typeof fetch = fetch, stallMs
   const timer = setTimeout(() => { controller.abort(); }, stallMs);
   try {
     const r = await get(`/api/release/${line}/latest`, { signal: controller.signal });
-    if (!r.ok) return { state: 'error', why: `the release server answered ${r.status}` };
+    if (!r.ok) return { state: 'error', why: t('onDevice.release.status', { status: String(r.status) }) };
     const { release } = (await r.json()) as { release: LatestRelease | null };
     return release ? { state: 'out', ...release } : { state: 'none' };
   } catch (e) {
@@ -78,11 +79,11 @@ export async function loadRelease(line: Line, get: typeof fetch = fetch, stallMs
   }
 }
 
-const NAMES = ['Device', 'Get the app', 'Set up'];
+const names = () => [t('usb.rail.device'), t('onDevice.rail.get'), t('wizard.rail.setUp')];
 const AT: Record<TabletScreen, number> = { device: 0, elsewhere: 0, 'too-old': 0, get: 1, setup: 2, kiln: 2 };
 
 export function rail(screen: TabletScreen): RailStep[] {
   const at = AT[screen];
-  return NAMES.map((name, i) => ({ name, mark: i < at ? 'done' : i > at ? 'todo' : screen === 'too-old' ? 'bad' : 'now' }));
+  return names().map((name, i) => ({ name, mark: i < at ? 'done' : i > at ? 'todo' : screen === 'too-old' ? 'bad' : 'now' }));
 }
 

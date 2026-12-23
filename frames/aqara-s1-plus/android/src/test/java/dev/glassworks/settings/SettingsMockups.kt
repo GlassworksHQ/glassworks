@@ -87,6 +87,68 @@ class SettingsMockups {
         Mockup.save(name, o)
     }
 
+    private fun bounds(o: KioskSettingsOverlay, v: android.view.View) = android.graphics.Rect().also { r ->
+        v.getDrawingRect(r)
+        o.offsetDescendantRectToMyCoords(v, r)
+    }
+
+    /**
+     * #2825: a question (no text field) sits in the middle of the screen; a sheet with a text field sits 40 dp from
+     * the top, clear of the keyboard. At [w] by [h] px; [name] also writes both as mock-ups when asked.
+     */
+    private fun sheetPlacement(w: Int, h: Int, name: String? = null) {
+        val dp = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+        val ask = menu(radioRunning = true, facts = coordinator)
+        ask.previewSection("radio")
+        ask.previewConfirm("radio")
+        Mockup.idle()
+        Mockup.layout(ask, w, h)
+        val question = ask.previewSheet()!!
+        val q = bounds(ask, question)
+        val room = bounds(ask, question.parent as android.view.View)
+        org.junit.Assert.assertTrue("a question in the middle: $q in $room", kotlin.math.abs(q.centerY() - room.centerY()) <= 2)
+        org.junit.Assert.assertTrue("inside the screen: $q in $room", room.contains(q))
+        if (name != null && Mockup.dir != null) Mockup.save("$name-question", ask, w, h)
+
+        val edit = menu(radioRunning = true)
+        edit.previewSection("dashboard")
+        edit.previewEdit("Home Assistant")
+        Mockup.idle()
+        Mockup.layout(edit, w, h)
+        val field = edit.previewSheet()!!
+        val f = bounds(edit, field)
+        org.junit.Assert.assertEquals("a text field's sheet near the top", bounds(edit, field.parent as android.view.View).top + Math.round(40 * dp), f.top)
+        if (name != null && Mockup.dir != null) Mockup.save("$name-text-field", edit, w, h)
+    }
+
+    @Test
+    fun questionsSitInTheMiddleAndTextFieldsNearTheTop() = sheetPlacement(Mockup.W, Mockup.H, "settings-14c-sheet-landscape")
+
+    /** The NSPanel Pro 120's portrait screen: 750×1334 at 240 dpi, 500 dp wide. */
+    @Test
+    @Config(qualifiers = "w500dp-h889dp-port-hdpi")
+    fun questionsSitInTheMiddleOnAPortraitPanel() = sheetPlacement(750, 1334, "settings-14d-sheet-portrait")
+
+    @Test @Config(qualifiers = Mockup.PORTRAIT)
+    fun portraitFit() = actionsFit()
+
+    @Test @Config(qualifiers = Mockup.LANDSCAPE)
+    fun landscapeFit() = actionsFit()
+
+    private fun actionsFit() {
+        val o = menu(radioRunning = true, facts = coordinator, panelIp = "192.0.2.10")
+        o.previewSection(CoreSettings.SOUND)
+        Mockup.assertFits("sound", o)
+        o.previewSection(CoreSettings.SECURITY)
+        Mockup.assertFits("security", o)
+        o.previewSection(CoreSettings.SECURITY)
+        o.previewRestart()
+        Mockup.assertFits("restart", o)
+        o.previewSection("radio")
+        o.previewConfirm("radio")
+        Mockup.assertFits("radio-confirm", o)
+    }
+
     @Test
     fun mockups() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
@@ -138,25 +200,21 @@ class SettingsMockups {
         shot("settings-20-diagnostics", menu(radioRunning = true), "diagnostics")
         // Notifications at their default, as on a panel that never touched the switch (on since 2026-11-20).
         shot("settings-21-notifications", menu(radioRunning = true), "notifications")
-        // Labs: experimental features, Vitro off (the default), then just turned on: the change waits for a restart.
-        shot("settings-22-labs", menu(radioRunning = true), CoreSettings.LABS)
         KioskPrefs(RuntimeEnvironment.getApplication()).vitroEnabled = true
-        shot("settings-22b-labs-vitro-restart", menu(radioRunning = true), CoreSettings.LABS) { it.previewRestart() }
+        shot("settings-22b-vitro-restart", menu(radioRunning = true), "dashboard") { it.previewRestart() }
         KioskPrefs(RuntimeEnvironment.getApplication()).vitroEnabled = false
-        // The app turned Vitro off after it crashed twice at start (VitroSentinel): Labs says why.
+        // The app turned Vitro off after it crashed twice at startup.
         KioskPrefs(RuntimeEnvironment.getApplication()).turnVitroOffAfterCrashes("ClassCastException in WeatherCardView.showMetric", 0L)
-        shot("settings-22c-labs-vitro-turned-off", menu(radioRunning = true), CoreSettings.LABS)
+        shot("settings-22c-vitro-turned-off", menu(radioRunning = true), "dashboard")
         KioskPrefs(RuntimeEnvironment.getApplication()).run { vitroEnabled = true; vitroEnabled = false } // its record goes
         // Turned off after three crashes in Vitro, each within ten minutes of a start (a card's timer that throws).
         KioskPrefs(RuntimeEnvironment.getApplication()).turnVitroOffAfterLateCrashes("ClassCastException in WeatherCardView.showMetric", 0L)
-        shot("settings-22c2-labs-vitro-turned-off-late", menu(radioRunning = true), CoreSettings.LABS)
+        shot("settings-22c2-vitro-turned-off-late", menu(radioRunning = true), "dashboard")
         KioskPrefs(RuntimeEnvironment.getApplication()).run { vitroEnabled = true; vitroEnabled = false }
-        // Vitro draws the dashboard: Labs says how it draws the view on screen, its cards in browser views and why, and
-        // each view. The before is the same state without the rows (22d-before), as main draws it.
         KioskPrefs(RuntimeEnvironment.getApplication()).vitroEnabled = true
-        shot("settings-22d-labs-vitro-drawing-before", menu(radioRunning = true), CoreSettings.LABS)
-        shot("settings-22d-labs-vitro-drawing", menu(radioRunning = true, drawing = VitroDrawingMockup.drawing), CoreSettings.LABS)
-        shot("settings-22e-labs-vitro-drawing-scrolled", menu(radioRunning = true, drawing = VitroDrawingMockup.drawing), CoreSettings.LABS) { o ->
+        shot("settings-22d-vitro-enabled", menu(radioRunning = true, drawing = VitroDrawingMockup.drawing), "dashboard")
+        shot("settings-22d-vitro-drawing", menu(radioRunning = true, drawing = VitroDrawingMockup.drawing), CoreSettings.VITRO_DETAILS)
+        shot("settings-22e-vitro-drawing-scrolled", menu(radioRunning = true, drawing = VitroDrawingMockup.drawing), CoreSettings.VITRO_DETAILS) { o ->
             Mockup.layout(o)
             o.previewScrollTo(Mockup.label(o, "Cameras"), alignBottom = true)
         }

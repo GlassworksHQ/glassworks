@@ -187,6 +187,7 @@ internal class MmpLayout(
         val coverRatio: Float,
         val responsive: Boolean,
         val flow: Boolean,
+        val rtl: Boolean = false,
     ) {
         val showIcon: Boolean get() = header.showIcon
         val showName: Boolean get() = header.showName
@@ -199,7 +200,7 @@ internal class MmpLayout(
         val sourceFull: Boolean get() = stripSpec.sourceFull
 
         /** The same card at [w] CSS px. */
-        fun at(w: Float) = Input(w, header, stripSpec, adds, padding, coverRatio, responsive, flow)
+        fun at(w: Float) = Input(w, header, stripSpec, adds, padding, coverRatio, responsive, flow, rtl)
     }
 
     /** One `mmp-media-controls`: its groups ([volume], shuffle, repeat, [media]) and whether it lays its buttons out wide. */
@@ -227,6 +228,10 @@ internal class MmpLayout(
 
     private val button = 48f
     private val buttonMin get() = unit
+    /** Width of an unshrunk `ha-icon-button` (`min-width: var(--mmp-unit)` over HA's 48 px inner button). */
+    private val buttonWidth get() = max(button, buttonMin)
+    /** Height of `ha-icon-button`: 48 px until the card's line strut (at `font-size: 0.35 * unit`) exceeds HA's 28.67 px button baseline (#3371). */
+    val buttonHeight: Float get() = buttonHeight(unit)
 
     private fun buttonItem(min: Float = buttonMin) = CssFlexRow.Item(basis = button, shrink = 1f, min = min)
 
@@ -250,7 +255,7 @@ internal class MmpLayout(
      * Lays out a `mmp-media-controls` [w] wide at [x], [y]: its groups in one row (or wrapped, [wrap]), each 48 px tall,
      * into [out]; the height it takes.
      */
-    private fun controls(c: Controls, x: Float, y: Float, w: Float, wrap: Boolean, justify: String, out: MutableList<Pair<MmpControl, MmpBox>>): Float {
+    private fun controls(c: Controls, x: Float, y: Float, w: Float, wrap: Boolean, justify: String, rtl: Boolean, out: MutableList<Pair<MmpControl, MmpBox>>): Float {
         // mediaControls.js styles: `.flex { flex: 1; justify-content: space-between }`, the volume group `flex: 100`,
         // shuffle and repeat `flex: 3; flex-shrink: 200`, the media group `margin-left: auto`.
         class G(val kind: String, val item: CssFlexRow.Item)
@@ -280,24 +285,24 @@ internal class MmpLayout(
                 val gx = x + pos[i]
                 val gw = sizes[i]
                 when (g.kind) {
-                    "volume" -> volume(c, gx, top, gw, out)
-                    "shuffle" -> out += MmpControl.SHUFFLE to MmpBox(gx + (gw - button) / 2f, top, button, button)
-                    "repeat" -> out += MmpControl.REPEAT to MmpBox(gx + (gw - button) / 2f, top, button, button)
+                    "volume" -> volume(c, gx, top, gw, rtl, out)
+                    "shuffle" -> out += MmpControl.SHUFFLE to MmpBox(gx + (gw - buttonWidth) / 2f, top, buttonWidth, buttonHeight)
+                    "repeat" -> out += MmpControl.REPEAT to MmpBox(gx + (gw - buttonWidth) / 2f, top, buttonWidth, buttonHeight)
                     "media" -> {
                         val bi = c.media.map { buttonItem() }
                         val bs = CssFlexRow.sizes(gw, bi)
                         // `.mmp-media-controls__media { justify-content: inherit }`, or space-between with [flow].
                         val bp = CssFlexRow.positions(gw, bi, bs, if (c.flow) "space-between" else justify)
-                        c.media.forEachIndexed { k, kind -> out += kind to MmpBox(gx + bp[k], top, bs[k], button) }
+                        c.media.forEachIndexed { k, kind -> out += kind to MmpBox(gx + bp[k], top, bs[k], buttonHeight) }
                     }
                 }
             }
-            top += button
+            top += buttonHeight
         }
         return top - y
     }
 
-    private fun volume(c: Controls, x: Float, y: Float, w: Float, out: MutableList<Pair<MmpControl, MmpBox>>) {
+    private fun volume(c: Controls, x: Float, y: Float, w: Float, rtl: Boolean, out: MutableList<Pair<MmpControl, MmpBox>>) {
         // `.mmp-media-controls__volume > ha-icon-button { flex-shrink: 0 }`; `ha-slider { width: 100%; min-width: 100px }`.
         val items = c.volume.map { k ->
             when (k) {
@@ -307,14 +312,16 @@ internal class MmpLayout(
             }
         }
         val sizes = CssFlexRow.sizes(w, items)
-        val pos = CssFlexRow.positions(w, items, sizes, if (c.stateless) "flex-start" else "space-between")
+        // mediaControls.js:305-307: `.--buttons { justify-content: left }` is physical; `.flip()` maps flex-end to left.
+        val volJustify = if (!c.stateless) "space-between" else if (rtl) "flex-end" else "flex-start"
+        val pos = CssFlexRow.positions(w, items, sizes, volJustify)
         c.volume.forEachIndexed { i, k ->
             val h = when (k) {
                 MmpControl.SLIDER -> 4f
                 MmpControl.LEVEL -> lineHeight
-                else -> button
+                else -> buttonHeight
             }
-            out += k to MmpBox(x + pos[i], y + (button - h) / 2f, sizes[i], h)
+            out += k to MmpBox(x + pos[i], y + (buttonHeight - h) / 2f, sizes[i], h)
         }
     }
 
@@ -326,11 +333,13 @@ internal class MmpLayout(
         val controls = ArrayList<Pair<MmpControl, MmpBox>>()
 
         // ---- the core row (`.mmp-player__core`, a flex row): the icon, the info, the powerstrip.
-        val iconItem = CssFlexRow.Item(basis = unit, shrink = 1f, min = unit, marginEnd = unit / 5f)
+        // style.ts:262-265, 293-296: under `--rtl`, the icon drops its end margin (`margin-right: auto`) and the info
+        // takes `margin-right: unit / 5` (8 px instead of LTR's 8 + 8 = 16 px gap).
+        val iconItem = CssFlexRow.Item(basis = unit, shrink = 1f, min = unit, marginEnd = if (i.rtl) 0f else unit / 5f)
         val nameW = if (i.showName) text.nameWidth() else 0f
         val mediaW = if (i.showInfo) text.mediaWidth().let { if (i.inactiveCore) min(it, 200f) else it } else 0f
         // `.entity__info` is `overflow: hidden`, so it shrinks to nothing; its basis is its widest line.
-        val infoItem = CssFlexRow.Item(basis = max(nameW, mediaW), shrink = 1f, min = 0f, marginStart = 8f)
+        val infoItem = CssFlexRow.Item(basis = max(nameW, mediaW), shrink = 1f, min = 0f, marginStart = if (i.rtl) unit / 5f else 8f)
         // `mmp-powerstrip { flex: 1; max-width: 100% }`: its automatic minimum (its children's min-content) is clamped
         // by that maximum, so a narrow card's controls spill past the row rather than widen it.
         val stripItem = CssFlexRow.Item(basis = 0f, grow = 1f, shrink = 1f, min = min(stripMinWidth(i), innerW), max = innerW, autoStart = true)
@@ -375,7 +384,7 @@ internal class MmpLayout(
                 val sc = i.stripControls
                 if (s == MmpStrip.CONTROLS && sc != null) {
                     // In the powerstrip: `max-width: calc(var(--mmp-unit) * 5); justify-content: flex-end`, no wrap.
-                    controls(sc, box.x, top + (coreH - button) / 2f, box.w, wrap = false, justify = "flex-end", out = controls)
+                    controls(sc, box.x, top + (coreH - buttonHeight) / 2f, box.w, wrap = false, justify = "flex-end", rtl = i.rtl, out = controls)
                 }
             }
         }
@@ -383,7 +392,7 @@ internal class MmpLayout(
         // ---- the adds: the controls under the header, indented by 1.2 units unless the card is narrow.
         val addsX = left + if (i.responsive) 0f else unit * 1.2f
         val addsW = innerW - if (i.responsive) 0f else unit * 1.2f
-        val addsH = i.adds?.let { controls(it, addsX, top + coreH, addsW, wrap = true, justify = "space-between", out = controls) } ?: 0f
+        val addsH = i.adds?.let { controls(it, addsX, top + coreH, addsW, wrap = true, justify = "space-between", rtl = i.rtl, out = controls) } ?: 0f
 
         val playerH = pad[0] + coreH + addsH + pad[2]
         val coverH = contentW * i.coverRatio
@@ -392,16 +401,18 @@ internal class MmpLayout(
         // A full-cover card puts the player at its bottom: move what was laid out from the top down to it.
         val dy = playerY - border
         fun MmpBox.down() = if (dy == 0f) this else copy(y = y + dy)
-        val nameBox = if (hasInfo && i.showName) MmpBox(infoX!!, top + (coreH - infoH) / 2f, infoW, nameH).down() else null
-        val mediaBox = if (hasInfo && mediaShown) MmpBox(infoX!!, top + (coreH - infoH) / 2f + nameH, if (i.inactiveCore) min(infoW, 200f) else infoW, mediaH).down() else null
+        // style.ts:262-265, 293-296, 386-389, 409-411, 418-420: `--rtl` mirrors every horizontal flex box and auto margin.
+        fun MmpBox.flip() = if (i.rtl) copy(x = i.width - x - w) else this
+        val nameBox = if (hasInfo && i.showName) MmpBox(infoX!!, top + (coreH - infoH) / 2f, infoW, nameH).down().flip() else null
+        val mediaBox = if (hasInfo && mediaShown) MmpBox(infoX!!, top + (coreH - infoH) / 2f + nameH, if (i.inactiveCore) min(infoW, 200f) else infoW, mediaH).down().flip() else null
         return Result(
             height = contentH + 2 * border,
-            icon = iconX?.let { MmpBox(it, top, unit, unit).down() },
-            info = if (hasInfo) MmpBox(infoX!!, top, infoW, coreH).down() else null,
+            icon = iconX?.let { MmpBox(it, top, unit, unit).down().flip() },
+            info = if (hasInfo) MmpBox(infoX!!, top, infoW, coreH).down().flip() else null,
             name = nameBox,
             media = mediaBox,
-            strip = strip.map { it.first to it.second.down() },
-            controls = controls.map { it.first to it.second.down() },
+            strip = strip.map { it.first to it.second.down().flip() },
+            controls = controls.map { it.first to it.second.down().flip() },
             player = MmpBox(border, playerY, contentW, playerH),
         )
     }
@@ -419,15 +430,15 @@ internal class MmpLayout(
         }
         // `mmp-source-menu { min-width: 0; max-width: 120px; flex: 0 1 auto }` (no maximum with `source: full`): the
         // chevron's 48 px button, or the source's name and the chevron in an `mmp-button`.
-        MmpStrip.SOURCE -> CssFlexRow.Item(basis = if (i.sourceIcon) button else text.sourceWidth(), shrink = 1f, min = 0f, max = if (i.sourceFull) Float.POSITIVE_INFINITY else 120f)
+        MmpStrip.SOURCE -> CssFlexRow.Item(basis = if (i.sourceIcon) buttonWidth else text.sourceWidth(), shrink = 1f, min = 0f, max = if (i.sourceFull) Float.POSITIVE_INFINITY else 120f)
         else -> buttonItem()
     }
 
-    /** A powerstrip child's height: the label's line, the source menu's unit (dropdown.js `.icon`), a 48 px button. */
+    /** A powerstrip child's height: the label's line, the source menu's unit (dropdown.js `.icon`), a button. */
     private fun stripHeight(s: MmpStrip): Float = when (s) {
         MmpStrip.LABEL -> lineHeight
         MmpStrip.SOURCE -> unit
-        else -> button
+        else -> buttonHeight
     }
 
     /** The powerstrip's min-content width: what keeps it from shrinking below its children. */
@@ -435,8 +446,31 @@ internal class MmpLayout(
         when (s) {
             MmpStrip.LABEL -> (text.labelWidth() + 16f).toDouble()
             MmpStrip.CONTROLS -> i.stripControls!!.let { c -> min(if (i.flow) Float.POSITIVE_INFINITY else unit * 5f, controlsMin(c)) }.toDouble()
-            MmpStrip.SOURCE -> (if (i.sourceIcon) button else min(if (i.sourceFull) Float.POSITIVE_INFINITY else 120f, text.sourceWidth())).toDouble()
-            else -> button.toDouble()
+            MmpStrip.SOURCE -> (if (i.sourceIcon) min(if (i.sourceFull) Float.POSITIVE_INFINITY else 120f, buttonWidth) else min(if (i.sourceFull) Float.POSITIVE_INFINITY else 120f, text.sourceWidth())).toDouble()
+            else -> buttonWidth.toDouble()
         }
     }.toFloat()
+
+    companion object {
+        // HA 2026.12's `ha-icon-button` is `display: inline-block` holding a 48 px `ha-button` (`vertical-align:
+        // baseline`, whose 14 px inner baseline sits 27.94 px below its top in GeckoView on Android; 28.67 px in
+        // Linux Chromium). When the card's inherited `font-size: 0.35 * unit` strut (Roboto `line-height: 1.6`,
+        // 1.1418 em above baseline) exceeds that baseline (scale > ~1.75), the host grows vertically and pushes the
+        // 48 px inner button down by the difference (at scale 2 / unit 80: +4.03 px top offset, 52.03 px row height).
+        private const val BUTTON_SIZE = 48f
+        private const val BUTTON_BASELINE = 27.94f
+        private const val STRUT_ABOVE_EM = 1.1418f
+
+        fun buttonTopOffset(unit: Float): Float {
+            val strutAbove = unit * 0.35f * STRUT_ABOVE_EM
+            return max(0f, strutAbove - BUTTON_BASELINE)
+        }
+
+        fun buttonHeight(unit: Float): Float {
+            val font = unit * 0.35f
+            val strutAbove = font * STRUT_ABOVE_EM
+            val strutBelow = font * 1.6f - strutAbove
+            return max(BUTTON_BASELINE, strutAbove) + max(BUTTON_SIZE - BUTTON_BASELINE, strutBelow)
+        }
+    }
 }

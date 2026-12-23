@@ -1367,6 +1367,27 @@ def vitro_camera_line(tier, shown="web_rtc"):
 class VitroCameras(unittest.TestCase):
     """docs/perf.md, "Vitro": Vitro's camera line is read as the web harness's, and says which kind each camera played."""
 
+    def test_visible_playback_and_occlusion_on_both_camera_paths(self):
+        for tier in ("typical", "heavy"):
+            for path in ("web_rtc", "hls"):
+                with self.subTest(tier=tier, path=path):
+                    line = vitro_camera_line(tier)
+                    line["path"] = path
+                    for stream in line["streams"]:
+                        stream.update(transport=path, occluded=False)
+                    self.assertEqual(G.camera_level(R.camera_run(line, tier)), "good")
+                    # Even one grid child disappearing mid-window invalidates the group.
+                    stream = line["streams"][-1]
+                    stream.update(occluded=True, shown_pct=0, stall_total_ms=30000)
+                    run = R.camera_run(line, tier)
+                    self.assertIsNone(G.camera_level(run))
+                    self.assertIsNone(run["shown_pct"])
+                    self.assertIsNotNone(run["first_frame_ms"])
+                    self.assertIn("off screen", R.camera_cell({"camera_runs": [run]}, {}))
+                    self.assertTrue(S.camera_summary({"camera_runs": [run]})["runs"][0]["occluded"])
+                    stream["occluded"] = False
+                    self.assertEqual(G.camera_level(R.camera_run(line, tier)), G.BELOW)
+
     def test_cameras_that_played_are_graded_with_nothing_left_out(self):
         run = R.camera_run(vitro_camera_line("heavy"), "heavy")
         self.assertEqual(run["transports"], ["web_rtc"] * 4)
@@ -1984,6 +2005,21 @@ class Build(unittest.TestCase):
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         return mod
+
+    def test_only_deferred_camera_windows_are_named_in_both_reports(self):
+        key = "narrow_camera_windows"
+        self.assertNotIn(key, self.rep["graded"]["reference"])
+        self.assertNotIn("Narrow-layout camera window", R.markdown(self.rep))
+        with open(os.path.join(self.dir, "refstart-2.json")) as f:
+            run = json.load(f)
+        for entry in [run["tiers"]["heavy"], run["fallback"]["typical-hls"]]:
+            for stream in entry["camera"]["streams"]:
+                stream["separate"] = True
+        self.write("refstart-2.json", run)
+        rep = R.build(self.dir)
+        self.assertEqual(rep["graded"]["reference"][key], [[2, "heavy"], [2, "typical-hls"]])
+        self.assertIn("Narrow-layout camera window (run 2 heavy, run 2 typical-hls)", R.markdown(rep))
+        self.assertEqual(rep["grade"], self.rep["grade"])
 
     def test_this_clarity_is_this_clarity(self):
         self.assertEqual((self.rep["clarity"], self.rep["protocol_version"]), (G.CLARITY, G.PROTOCOL_VERSION))

@@ -2,8 +2,9 @@
  "case": "m-tile-vertical-light-long-name",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "e9c66387ff4dfa154fe70c69646b402b130905e0ed77496c2aa0986b88f87315",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "901e2a3ca852dfd94e5d212886d12d281bdfbcc4625ab4571b33d182c4220616",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -155,5 +156,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

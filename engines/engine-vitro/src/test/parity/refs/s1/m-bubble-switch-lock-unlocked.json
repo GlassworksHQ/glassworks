@@ -2,8 +2,9 @@
  "case": "m-bubble-switch-lock-unlocked",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "8a384bde0d4ea4857bc8d07bbcf57d88493f8fc095b2397aeb663b3a5d3a3b2a",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "0cb82aafc7a9cce930e43e70dba49211fd951a0246822643eaab8420d9240b45",
+ "captureEnv": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Front Door Lock",
    "x": 60,
    "y": 20,
-   "w": 92.98,
+   "w": 91,
    "h": 15,
    "size": 13,
    "weight": 600,
@@ -112,5 +113,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -1,5 +1,5 @@
 // /api/report's problem kind (src/report/problem.ts): a problem report from any step, checked, scrubbed and escaped as a
-// device report is, filed with the bug template's labels; and the GitHub username either report may carry.
+// device report is, filed with the bug template's labels; and the contact either report may carry.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { clean, EMPTY, issueOf, MAX_BYTES, problems, type ReportFields } from '../src/report/report';
@@ -13,7 +13,7 @@ const PROBLEM: ProblemFields = {
   steps: '1. Pick the panel\n2. Press Connect',
   where: 'Android device · Connect, stopped',
   browser: 'Chrome 142 on macOS',
-  github: '@octocat',
+  contact: '@octocat',
 };
 
 function github() {
@@ -44,9 +44,9 @@ describe('a problem report', () => {
     expect(sent.body).toContain('(removed)');
     expect(sent.body).toContain('`@someone`');
     expect(sent.body).toContain('`#12`');
-    // the username: in a code span, never an @mention, and said to be unchecked
-    expect(sent.body).toContain('they left the GitHub username `octocat` (Kiln doesn\'t check it)');
-    expect(sent.body).not.toContain('@octocat');
+    // the contact: as typed, in a code block at the end (never an @mention)
+    expect(sent.body.endsWith('They left the following contact info on Kiln:\n\n```\n@octocat\n```\n')).toBe(true);
+    expect(sent.body.split('@octocat')).toHaveLength(2);
     expect(sent.body).not.toMatch(/Pwned/);
   });
 
@@ -103,7 +103,7 @@ describe('a problem report', () => {
   });
 
   it('the longest problem the fields allow fits the route\'s request limit', async () => {
-    const wide: ProblemFields = { diagnostic: 'downloading', what: '漢'.repeat(PROBLEM_LIMITS.what), steps: '字'.repeat(PROBLEM_LIMITS.steps), where: 'Ä'.repeat(PROBLEM_LIMITS.where), browser: 'Ö'.repeat(PROBLEM_LIMITS.browser), github: 'a'.repeat(39) };
+    const wide: ProblemFields = { diagnostic: 'downloading', what: '漢'.repeat(PROBLEM_LIMITS.what), steps: '字'.repeat(PROBLEM_LIMITS.steps), where: 'Ä'.repeat(PROBLEM_LIMITS.where), browser: 'Ö'.repeat(PROBLEM_LIMITS.browser), contact: 'Ü'.repeat(PROBLEM_LIMITS.contact) };
     expect(problemProblems(cleanProblem(wide))).toEqual({});
     const body = JSON.stringify({ kind: 'problem', fields: cleanProblem(wide), token: token(), [HONEYPOT]: '' });
     expect(new TextEncoder().encode(body).length).toBeLessThanOrEqual(MAX_BYTES);
@@ -130,39 +130,32 @@ describe('a problem report', () => {
   });
 });
 
-describe('the GitHub username', () => {
+describe('the contact', () => {
   const FIELDS: ReportFields = { ...EMPTY, model: 'Lenovo Tab M10', android: '10', osKind: 'stock', flow: 'usb', worked: 'All of it.', didnt: 'Nothing so far.' };
 
-  it.each([['octocat', 'octocat'], ['@octocat', 'octocat'], ['https://github.com/octocat/', 'octocat'], ['  github.com/Octo-Cat ', 'Octo-Cat'], ['', '']])('%s is kept as %s', (typed, kept) => {
-    expect(clean({ ...FIELDS, github: typed }).github).toBe(kept);
-    expect(problems(clean({ ...FIELDS, github: typed }))).toEqual({});
+  it.each([['octocat', 'octocat'], ['  name@example.com ', 'name@example.com'], ['Discord: octo#1234', 'Discord: octo#1234'], ['https://github.com/octocat', 'https://github.com/octocat'], ['a\nb', 'a b'], ['`x`', '\'x\''], ['', '']])('%s is kept as %s, free-form and unscrubbed', (typed, kept) => {
+    expect(clean({ ...FIELDS, contact: typed }).contact).toBe(kept);
+    expect(cleanProblem({ ...PROBLEM, contact: typed }).contact).toBe(kept);
+    expect(problems(clean({ ...FIELDS, contact: typed }))).toEqual({});
   });
 
-  it.each(['octo cat', '-octocat', 'octo--cat', 'octocat-', 'a'.repeat(40), 'name@example.com'])('%s isn\'t a username, and says so', (typed) => {
-    expect(problems(clean({ ...FIELDS, github: typed })).github).toMatch(/doesn't look like a GitHub username/);
-    expect(problemProblems(cleanProblem({ ...PROBLEM, github: typed })).github).toMatch(/doesn't look like a GitHub username/);
+  it('a contact over the limit says so', () => {
+    const long = 'a'.repeat(PROBLEM_LIMITS.contact + 1);
+    expect(problems(clean({ ...FIELDS, contact: long })).contact).toMatch(/Keep this under 120 characters/);
+    expect(problemProblems(cleanProblem({ ...PROBLEM, contact: long })).contact).toMatch(/Keep this under 120 characters/);
   });
 
-  it('GitHub\'s longest name fits pasted as its whole profile address', () => {
-    const name = 'a'.repeat(39);
-    expect(clean({ ...FIELDS, github: `https://www.github.com/${name}/` }).github).toBe(name);
+  it('goes in a code block, so GitHub neither links, mails nor notifies anything in it', () => {
+    const { body } = issueOf(clean({ ...FIELDS, contact: 'i am @alex on Discord <b>hi</b> name@example.com ```x```' }));
+    expect(body).toContain("They left the following contact info on Kiln:\n\n```\ni am @alex on Discord <b>hi</b> name@example.com '''x'''\n```\n");
+    expect(body.match(/```/g)).toHaveLength(2);
   });
 
-  it('cleaning and checking stay linear on long, hostile input (the route runs them before the rate limit)', () => {
-    const slashes = 'a' + '/'.repeat(30_000) + 'x';
-    const dashes = 'a' + '-a'.repeat(15_000) + '-';
-    const t0 = performance.now();
-    expect(clean({ ...FIELDS, github: slashes }).github).toBe(slashes);
-    expect(problems(clean({ ...FIELDS, github: slashes })).github).toMatch(/GitHub username/);
-    expect(problemProblems(cleanProblem({ ...PROBLEM, github: dashes })).github).toMatch(/GitHub username/);
-    expect(clean({ ...FIELDS, github: 'octocat' + '/'.repeat(30_000) }).github).toBe('octocat');
-    expect(performance.now() - t0).toBeLessThan(500);
-  });
-
-  it('a device report carries it the same way, and says "without a GitHub account" only of how it was sent', () => {
-    const { body } = issueOf(clean({ ...FIELDS, github: 'octocat' }));
-    expect(body).toMatch(/_Sent from Kiln, without a GitHub account\. For a follow-up, they left the GitHub username `octocat` \(Kiln doesn't check it\)\._/);
-    expect(issueOf(clean(FIELDS)).body).not.toContain('username');
+  it('a device report carries it the same way, after "Sent from Kiln, without a GitHub account"', () => {
+    const { body } = issueOf(clean({ ...FIELDS, contact: 'GitHub: @octocat' }));
+    expect(body.endsWith('---\n\n_Sent from Kiln, without a GitHub account._\n\nThey left the following contact info on Kiln:\n\n```\nGitHub: @octocat\n```\n')).toBe(true);
+    expect(issueOf(clean(FIELDS)).body).not.toContain('contact info');
+    expect(issueOf(clean(FIELDS)).body.endsWith('_Sent from Kiln, without a GitHub account._\n')).toBe(true);
   });
 });
 

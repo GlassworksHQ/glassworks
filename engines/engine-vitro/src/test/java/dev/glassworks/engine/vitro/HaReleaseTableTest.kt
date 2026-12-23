@@ -93,7 +93,7 @@ class HaReleaseTableTest {
             "TILE_FIXED_INFO_HEIGHT" to "2026.8",
         ) + HaChange.values().filter { it != HaChange.TILE_VERTICAL_ZERO_SIDE_PADDING && it != HaChange.TILE_FIXED_INFO_HEIGHT }.associate { it.name to "2026.12" }
         assertEquals(expected, table)
-        assertEquals(18, table.size)
+        assertEquals(22, table.size)
     }
 
     @Test

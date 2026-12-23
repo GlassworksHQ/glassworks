@@ -2,8 +2,10 @@
  "case": "markdown-cardmod",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "eabd3ebfe13535794714594b1a384c5e68977babecca8448e3de3c6d942eb6e4",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "e408c2fedcee3edbf7d8d68d0576eeeb3b04bf5cbc5fbee4f08ea11c8de8a351",
+ "captureEnv": 4,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +40,7 @@
    "text": "Inside",
    "x": 22,
    "y": 20,
-   "w": 49.56,
+   "w": 49.58,
    "h": 15,
    "size": 12,
    "weight": 600,
@@ -51,7 +53,7 @@
    "text": "21.4°",
    "x": 22,
    "y": 35,
-   "w": 110.11,
+   "w": 110.13,
    "h": 68,
    "size": 56,
    "weight": 300,
@@ -158,9 +160,30 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.humidity.name": "Humidity",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

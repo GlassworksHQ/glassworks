@@ -24,6 +24,7 @@ method HaDashboardClient$Listener.onConnected(java.lang.String): void
 method HaDashboardClient$Listener.onCurrentUser(org.json.JSONObject): void
 method HaDashboardClient$Listener.onDashboardConfig(java.lang.String, dev.glassworks.engine.vitro.model.DashboardConfig): void
 method HaDashboardClient$Listener.onDashboardConfigFailed(java.lang.String, java.lang.String): void
+method HaDashboardClient$Listener.onDashboardEdited(java.lang.String): void
 method HaDashboardClient$Listener.onDashboardRefused(java.lang.String): void
 method HaDashboardClient$Listener.onDashboards(java.util.List<dev.glassworks.engine.vitro.model.DashboardSummary>): void
 method HaDashboardClient$Listener.onDisconnected(java.lang.String): void
@@ -43,6 +44,7 @@ method HaDashboardClient.close(): void
 method HaDashboardClient.dashboardShown(): void
 method HaDashboardClient.fetchDashboard(java.lang.String): void
 method HaDashboardClient.fetchHistory(java.util.List<java.lang.String>, int, kotlin.jvm.functions.Function1<? super java.util.Map<java.lang.String, ? extends java.util.List<dev.glassworks.engine.vitro.data.HistoryPoint>>, kotlin.Unit>): void
+method HaDashboardClient.fetchHistoryUntil(java.util.List<java.lang.String>, int, long, kotlin.jvm.functions.Function1<? super java.util.Map<java.lang.String, ? extends java.util.List<dev.glassworks.engine.vitro.data.HistoryPoint>>, kotlin.Unit>): void
 method HaDashboardClient.fetchResources(): void
 method HaDashboardClient.followEntities(java.util.Set<java.lang.String>, java.util.Set<java.lang.String>, boolean): void
 method HaDashboardClient.followEntitiesIfUnscoped(java.util.Set<java.lang.String>, java.util.Set<java.lang.String>): boolean

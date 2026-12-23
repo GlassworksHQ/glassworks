@@ -15,11 +15,14 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ArtworkColors
 import dev.glassworks.engine.vitro.cards.MediaControlCardView
 import dev.glassworks.engine.vitro.cards.MediaControlCardView.Control
+import dev.glassworks.engine.vitro.cards.StackInCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.ExactStackColumn
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -163,16 +166,18 @@ class MediaControlCardTest {
     private fun progressOf(card: View): View = all(card).single { it.javaClass.simpleName == "MediaProgressBar" }
     private fun fractionOf(bar: View): Float = bar.javaClass.getDeclaredMethod("getFraction").apply { isAccessible = true }.invoke(bar) as Float
 
-    private fun card(s: EntityState?): MediaControlCardView {
+    private fun card(s: EntityState?, haVersion: String? = null): MediaControlCardView {
         s?.let(store::putLocal)
-        val ctx = VitroCardContext(
-            context = activity, haBase = FakeHaServer.BASE, store = store,
-            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
-            accessToken = { FakeHaServer.TOKEN }, callService = { d, sv, data, _ -> calls += "$d.$sv ${data ?: ""}" }, navigate = {}, openMoreInfo = {},
-            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-        )
-        return MediaControlCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "media-control", "entity": "media_player.lounge"}""")))
+        return MediaControlCardView(context(haVersion), LovelaceParser.parseCard(JSONObject("""{"type": "media-control", "entity": "media_player.lounge"}""")))
     }
+
+    private fun context(haVersion: String? = null) = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = store,
+        haConfig = { haVersion?.let { JSONObject().put("version", it) } ?: JSONObject() },
+        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+        accessToken = { FakeHaServer.TOKEN }, callService = { d, sv, data, _ -> calls += "$d.$sv ${data ?: ""}" }, navigate = {}, openMoreInfo = {},
+        fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+    )
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private fun shown(root: View, v: View): Boolean {
@@ -204,6 +209,178 @@ class MediaControlCardTest {
         val bar = progressOf(c)
         assertEquals(View.VISIBLE, bar.visibility)
         assertEquals(0.25f, fractionOf(bar), 0.001f)
+    }
+
+    private fun playingSpeaker() = card(player("playing", 152511, mapOf(
+        "friendly_name" to "Den Speaker", "media_content_type" to "music", "media_title" to "Evening Tide",
+        "media_artist" to "The Placeholder Trio", "media_duration" to 245, "media_position" to 92,
+        "entity_picture" to "/local/vitro-harness-fixtures/images/album.png",
+    )))
+
+    private fun topInCard(card: View, child: View): Int {
+        var y = 0
+        var v = child
+        while (v !== card) {
+            y += v.top
+            v = v.parent as View
+        }
+        return y
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun tabletHomeSnapsTheProgressBarAndCardBottomFromTheSameOrigin() {
+        val c = playingSpeaker()
+        val config = LovelaceParser.parseCard(JSONObject("""{"type":"custom:stack-in-card","cards":[
+            {"type":"media-control","entity":"media_player.lounge"}]}"""))
+        val stack = StackInCardView(context(), config, { c })
+        measureAt(stack, 492)
+        // r-tablet-home, slot 2. GeckoView's 8 CSS px track occupies rows 264 through 275.
+        val bar = progressOf(c)
+        assertEquals(264, topInCard(stack, bar))
+        assertEquals(12, bar.height)
+        assertEquals(300, c.height)
+        assertEquals(300.1f, c.exactHeightPx, 0.001f)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theTitleAndControlsSnapTheirOwnEdgesWhenOnlyTheOriginChanges() {
+        val c = playingSpeaker()
+        val params = ExactStackColumn.CardParams(ViewGroup.LayoutParams(645, ViewGroup.LayoutParams.WRAP_CONTENT))
+        c.layoutParams = params
+        measureAt(c, 430)
+        val title = all(c).filterIsInstance<TextView>().single { it.text.toString() == "Evening Tide" }
+        val pause = all(c).single { it.contentDescription == "Pause" }
+        val bar = progressOf(c)
+        // A 36.25 px name row followed by 69.85 px of title and artist. At +0.3 only the
+        // title moves. At +0.4 the cumulative height hits the half pixel and the controls move too.
+        // Without the outer stack's 1 px border, the track starts at 85 + 70 + 108 = 263.
+        val positions = listOf(Triple(0f, 85, 263), Triple(0.3f, 86, 263),
+            Triple(0.4f, 86, 264), Triple(-0.5f, 85, 263), Triple(0f, 85, 263))
+        for ((fy, titleY, trackY) in positions) {
+            params.originFractionY = fy
+            ExactOrigin.relayoutY(c)
+            measureAt(c, 430)
+            assertEquals("title at $fy", titleY, topInCard(c, title))
+            assertEquals("pause at $fy", trackY - 96, topInCard(c, pause))
+            assertEquals("track at $fy", trackY, topInCard(c, bar))
+            assertEquals("bottom at $fy", trackY + 37, c.height)
+            assertEquals(300.1f, c.exactHeightPx, 0.001f)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aTitleWithoutAnArtistDoesNotReserveADescriptionLine() {
+        val c = card(player("playing", 152511, mapOf(
+            "media_title" to "Solo", "media_duration" to 245, "media_position" to 92,
+        )))
+        measureAt(c, 430)
+        // Name and title each use 36.25 px. Their sum is a half-pixel tie.
+        // No artwork, so the controls take 84 px with no vertical padding.
+        assertEquals(242.5f, c.exactHeightPx, 0.001f)
+        assertEquals(206, topInCard(c, progressOf(c)))
+        assertEquals(243, c.height)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aStackCarriesThePlayersFractionToTheNextTrack() {
+        val stack = ExactStackColumn(activity)
+        val players = List(6) { playingSpeaker().also { stack.addView(it) } }
+        measureAt(stack, 430)
+        // The fifth player starts at 1200.4 and ends at 1500.5. Only that card needs the extra pixel.
+        assertEquals(listOf(300, 300, 300, 300, 301, 300), players.map { it.height })
+        assertEquals(listOf(263, 563, 863, 1163, 1464, 1764), players.map { topInCard(stack, progressOf(it)) })
+        assertEquals(1801, stack.height)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun artistIsClippedAtTheFourthPlayersSnappedTitleBlock() {
+        checkTitleInk(0.3f, 69)
+    }
+
+    @Test
+    @Config(qualifiers = "xxhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun artistIsClippedAtTheSnappedTitleBlockAtTripleDensity() {
+        checkTitleInk(0f, 139)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun artistStartsAtTheSnappedEndOfTheMarqueeAndItsGap() {
+        val c = playerAt(0.1f)
+        val artist = all(c).filterIsInstance<TextView>().single { it.text.toString() == "The Placeholder Trio" }
+        // The two 36.25 px runs end at +72.6. Rounding them individually starts the artist a pixel early.
+        assertEquals(1 + 48 + 73, topInCard(c, artist))
+        assertEquals(263, topInCard(c, progressOf(c)))
+    }
+
+    @Test
+    @Config(qualifiers = "216dpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun bothPaddingFractionsCountWhenPlacingTheTitleAndControls() {
+        val c = playerAt(0f)
+        val labels = all(c).filterIsInstance<TextView>()
+        val name = labels.single { it.text.toString() == "Den Speaker" }.parent as View
+        val title = labels.single { it.text.toString() == "Evening Tide" }
+        val player = name.parent as View
+        // At 1.35x the two 16 px insets each take 21.6 px, the name 32.625 and the title block 62.865.
+        assertEquals(22, name.top)
+        assertEquals(54, name.bottom)
+        assertEquals(76, topInCard(player, title))
+        val info = title.parent as ViewGroup
+        assertEquals(139, topInCard(player, (info.parent as ViewGroup).getChildAt(1)))
+    }
+
+    private fun playerAt(fraction: Float): MediaControlCardView {
+        val c = playingSpeaker()
+        c.layoutParams = ExactStackColumn.CardParams(ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        )).apply { originFractionY = fraction }
+        measureAt(c, 430)
+        return c
+    }
+
+    private fun checkTitleInk(fraction: Float, blockHeight: Int) {
+        val c = playerAt(fraction)
+        val labels = all(c).filterIsInstance<TextView>()
+        val title = labels.single { it.text.toString() == "Evening Tide" }
+        val artist = labels.single { it.text.toString() == "The Placeholder Trio" }
+        val info = artist.parent as ViewGroup
+        val column = info.parent as ViewGroup
+        assertEquals(blockHeight, info.height)
+        assertEquals(info.height + 1, artist.bottom)
+        assertEquals(info.bottom, column.getChildAt(1).top)
+        // Color the last device row too, so clipping is observable even for a font with short descenders.
+        artist.setBackgroundColor(Color.MAGENTA)
+        val expected = Bitmap.createBitmap(info.width, artist.bottom, Bitmap.Config.ARGB_8888)
+        val actual = Bitmap.createBitmap(info.width, artist.bottom, Bitmap.Config.ARGB_8888)
+        try {
+            val ink = Canvas(expected)
+            ink.clipRect(0, 0, info.width, info.height)
+            title.draw(ink)
+            ink.translate(0f, artist.top.toFloat())
+            artist.draw(ink)
+            val canvas = Canvas(actual)
+            canvas.translate(-info.left.toFloat(), -info.top.toFloat())
+            column.draw(canvas)
+            assertEquals(Color.TRANSPARENT, actual.getPixel(0, artist.bottom - 1))
+            assertTrue("only the snapped block is visible", expected.sameAs(actual))
+            assertTrue("HA clips .media-info", info.clipChildren)
+        } finally {
+            expected.recycle()
+            actual.recycle()
+        }
     }
 
     @Test
@@ -416,6 +593,31 @@ class MediaControlCardTest {
         val dp = activity.resources.displayMetrics.density
         c.measure(View.MeasureSpec.makeMeasureSpec((cssWidth * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         c.layout(0, 0, c.measuredWidth, c.measuredHeight)
+    }
+
+    /**
+     * hui-media-control-card.ts at 20261125.6 (#56256): a narrow card (300 to 349 px) gives Pause and Stop the play
+     * button's 50 px with a 36 px icon. A missing comma had joined their two selectors into one that matched nothing, so
+     * 2026.11 leaves both at `.narrow ha-icon-button`'s 40 and 28. A card of 350 px and more keeps 56 and 40.
+     */
+    @Test
+    fun aNarrowCardsPauseAndStopTakeThePlayButtonsSize() {
+        val dp = activity.resources.displayMetrics.density
+        fun px(css: Float) = Math.round(css * dp)
+        val pause = MediaControlCardView.PAUSE
+        val stop = MediaControlCardView.STOP
+        for ((features, label) in listOf(pause to "Pause", stop to "Stop")) {
+            for ((version, narrow) in listOf(null to 50f, "2026.12.2" to 50f, "2026.11.3" to 40f)) {
+                for ((width, size) in listOf(300 to narrow, 349 to narrow, 350 to 56f)) {
+                    val c = card(player("playing", features), version)
+                    measureAt(c, width)
+                    val button = all(c).single { it.contentDescription == label }
+                    assertEquals("$label at $width on ${version ?: "the newest"}", px(size), button.layoutParams.width)
+                    val icon = (button as ViewGroup).getChildAt(0)
+                    assertEquals("$label icon at $width on ${version ?: "the newest"}", px(if (size == 50f) 36f else if (size == 56f) 40f else 28f), icon.layoutParams.width)
+                }
+            }
+        }
     }
 
     /**

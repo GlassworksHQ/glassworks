@@ -21,27 +21,30 @@ import android.widget.ListView
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.cards.borderNeutralQuiet
-import dev.glassworks.engine.vitro.cards.cssText
 import dev.glassworks.engine.vitro.cards.lineBox
+import dev.glassworks.engine.vitro.cards.logbookUserBadge
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.HaCheckbox
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.ui.Inter
 import java.util.Locale
 import java.util.concurrent.Executor
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** ha-filter-entity-types and ha-filter-integrations: the search stays above a separately scrolling, controlled list. */
+/** The controlled Sources lists. Only Type and Integrations have a search field above the rows. */
 internal class RecorderFilterView(
     private val ctx: VitroCardContext,
     private val selected: List<String>,
@@ -55,6 +58,7 @@ internal class RecorderFilterView(
     enum class Kind(val caption: String) {
         TYPE("ui.components.filter-entity-types.caption"),
         INTEGRATIONS("ui.panel.config.integrations.caption"),
+        CAUSES("ui.components.logbook.cause_filter.caption"),
     }
 
     data class State(
@@ -64,7 +68,7 @@ internal class RecorderFilterView(
     ) {
         companion object {
             fun open(kind: Kind, keys: List<String>, search: String) =
-                State(kind, keys.filter { '/' in it }.map { it.substringBefore('/') }.toSet(), search)
+                State(kind, if (kind == Kind.TYPE) keys.filter { '/' in it }.map { it.substringBefore('/') }.toSet() else emptySet(), search)
         }
     }
 
@@ -104,7 +108,21 @@ internal class RecorderFilterView(
     init {
         orientation = VERTICAL
         isFocusableInTouchMode = true
-        val field = LinearLayout(context).apply {
+        if (restored.kind != Kind.CAUSES) addSearch()
+        list.divider = null
+        list.dividerHeight = 0
+        list.isNestedScrollingEnabled = true
+        list.adapter = adapter
+        list.contentDescription = HaText.ui(restored.kind.caption)
+        addView(FrameLayout(context).apply {
+            addView(list, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(progress, FrameLayout.LayoutParams(ctx.px(32f), ctx.px(32f), Gravity.CENTER))
+        }, LayoutParams(MATCH_PARENT, 0, 1f))
+        if (restored.focused) search.requestFocus()
+    }
+
+    private fun addSearch() {
+        val field = MirrorLinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(9f), 0, ctx.px(9f), 0)
             background = GradientDrawable().apply {
@@ -113,10 +131,22 @@ internal class RecorderFilterView(
                 setStroke(ctx.px(1f).coerceAtLeast(1), borderNeutralQuiet(ctx))
             }
         }
-        field.addView(icon("mdi:magnify"), LayoutParams(ctx.px(18f), ctx.px(18f)).apply { marginEnd = ctx.px(4f) })
-        val clear = icon("mdi:close", theme.secondaryTextColor).apply {
+        // ha-input-search centers 18px icons in the 40px field. Gecko rounds a half-pixel
+        // inset right/down. LinearLayout and MdiIconView both floor it, so lead with the odd pixel.
+        val fieldHeight = ctx.px(40f)
+        val iconSize = ctx.px(18f)
+        val clearWidth = ctx.px(24f)
+        field.addView(icon("mdi:magnify"), LayoutParams(iconSize, iconSize).apply {
+            topMargin = (fieldHeight - iconSize) % 2
+            marginEnd = ctx.px(4f)
+        })
+        // ha-input gives its clear button the semantic text token, distinct from secondary-text-color.
+        val clear = icon("mdi:close", inputSecondaryColor()).apply {
             contentDescription = HaText.ui("ui.common.clear")
             glyphPx = 18f * ctx.dp
+            // The clear glyph keeps its fractional size. Round the inset, not the glyph.
+            fun remainder(slot: Int) = (slot - glyphPx).toInt() % 2
+            setPadding(remainder(clearWidth), remainder(fieldHeight), 0, 0)
             visibility = if (restored.search.isEmpty()) GONE else VISIBLE
             setOnClickListener {
                 search.text.clear()
@@ -127,6 +157,10 @@ internal class RecorderFilterView(
             background = null
             setPadding(0, 0, 0, 0)
             isSingleLine = true
+            // Align the hint and typed value without adding direction marks to the query.
+            if (rtlByHand(this)) gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
+            // Center the input line and its placeholder without Android's outer font padding.
+            includeFontPadding = false
             textSize = 14f
             cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 14f)
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
@@ -134,7 +168,7 @@ internal class RecorderFilterView(
                 (field.background as GradientDrawable).setStroke(ctx.px(1f).coerceAtLeast(1),
                     if (focused) theme.primaryColor else borderNeutralQuiet(ctx))
             }
-            setHintTextColor(ThemeResolver.parseColor(theme.vars["ha-color-neutral-60"]) ?: 0xFF989898.toInt())
+            setHintTextColor(theme.color("ha-color-neutral-60"))
             setTextColor(theme.primaryTextColor)
             hint = HaText.ui("ui.common.search")
             setText(restored.search)
@@ -158,28 +192,21 @@ internal class RecorderFilterView(
             })
         }
         field.addView(search, LayoutParams(0, MATCH_PARENT, 1f))
-        field.addView(clear, LayoutParams(ctx.px(24f), MATCH_PARENT))
-        addView(field, LayoutParams(MATCH_PARENT, ctx.px(40f)).apply {
+        field.addView(clear, LayoutParams(clearWidth, MATCH_PARENT))
+        addView(field, LayoutParams(MATCH_PARENT, fieldHeight).apply {
             setMargins(ctx.px(8f), ctx.px(4f), ctx.px(8f), 0)
         })
-        list.divider = null
-        list.dividerHeight = 0
-        list.isNestedScrollingEnabled = true
-        list.adapter = adapter
-        list.contentDescription = HaText.ui(restored.kind.caption)
-        addView(FrameLayout(context).apply {
-            addView(list, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            addView(progress, FrameLayout.LayoutParams(ctx.px(32f), ctx.px(32f), Gravity.CENTER))
-        }, LayoutParams(MATCH_PARENT, 0, 1f))
-        if (restored.focused) search.requestFocus()
     }
 
+    private val peopleWatches = mutableListOf<() -> Unit>()
     private var generation = 0
     private var active = false
     private var checking = false
     private var brands: TargetPickerBrands? = null
 
     fun stop() {
+        peopleWatches.forEach { it() }
+        peopleWatches.clear()
         brands?.close()
         brands = null
         active = false
@@ -195,6 +222,11 @@ internal class RecorderFilterView(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         active = true
+        if (restored.kind == Kind.CAUSES) {
+            followPeople()
+            list.setSelectionFromTop(restored.first, restored.top)
+            return
+        }
         if (options != null) {
             refresh()
             list.setSelectionFromTop(restored.first, restored.top)
@@ -208,7 +240,11 @@ internal class RecorderFilterView(
                 .put("language", language).put("category", category)
             add(translations("title"))
             if (type) {
-                add(translations("entity_component"))
+                // HA loads English at startup. Its subsequent language load explicitly requests
+                // component names outside config flows, while the title request stays unchanged.
+                add(translations("entity_component").apply {
+                    if (language != "en") put("config_flow", false)
+                })
                 if (resolvedClasses == null) add(JSONObject().put("type", "get_states"))
             } else add(JSONObject().put("type", "manifest/list"))
         }
@@ -240,6 +276,26 @@ internal class RecorderFilterView(
                 }
             }
         }
+    }
+
+    // ha-filter-logbook-causes follows person states, never the administrator's user list.
+    private fun followPeople() {
+        val gen = generation
+        fun update() {
+            options = RecorderCauses(ctx.store.all().values, Locale.forLanguageTag(HaLocale.current.language))
+            refresh()
+        }
+        fun watchMissing() {
+            for (id in HaDisplay.registry.keys) if (id.startsWith("person.") && ctx.store[id] == null) ctx.watchEntity(id)
+        }
+        peopleWatches += ctx.store.subscribeAny { ids ->
+            if (ids.any { it.startsWith("person.") }) ctx.main.post { if (gen == generation) update() }
+        }
+        peopleWatches += ctx.store.subscribe(EntityStore.DISPLAY_KEY) {
+            ctx.main.post { if (gen == generation) { watchMissing(); update() } }
+        }
+        watchMissing()
+        update()
     }
 
     private fun choose(key: String) {
@@ -277,6 +333,8 @@ internal class RecorderFilterView(
         adapter.notifyDataSetChanged()
     }
 
+    private fun inputSecondaryColor(): Int = theme.color("ha-color-text-secondary")
+
     private fun icon(name: String, color: Int = theme.primaryTextColor) = MdiIconView(context).apply { setIcon(name, color) }
 
     /** ha-domain-icon with brand-fallback. An unavailable image still occupies the icon slot. */
@@ -292,11 +350,12 @@ internal class RecorderFilterView(
 
     private fun option(item: RecorderOption): View {
         val key = item.key
-        val domain = key.substringBefore('/')
-        val dc = key.substringAfter('/', "")
+        // A user/<id> cause is a flat key. Only Type has parent and child rows.
+        val domain = if (restored.kind == Kind.TYPE) key.substringBefore('/') else key
+        val dc = if (restored.kind == Kind.TYPE) key.substringAfter('/', "") else ""
         val checked = domain in selected || key in selected
-        val mixed = dc.isEmpty() && !checked && selected.any { it.startsWith("$domain/") }
-        val row = if (dc.isEmpty()) LinearLayout(context) else TreeRow(ctx, item.last)
+        val mixed = restored.kind == Kind.TYPE && dc.isEmpty() && !checked && selected.any { it.startsWith("$domain/") }
+        val row = if (dc.isEmpty()) MirrorLinearLayout(context) else TreeRow(ctx, item.last)
         row.apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -308,14 +367,24 @@ internal class RecorderFilterView(
             VitroAccess.role(this, A11yRole.CHECKBOX, stateDescription = partial) { checked }
             setOnClickListener { if (isAttachedToWindow) choose(key) }
         }
-        val leading = if (restored.kind == Kind.INTEGRATIONS) integrationIcon(domain) else icon(when {
-            dc == "none" -> "mdi:shape"
-            key == "sensor/battery" -> "mdi:battery"
-            else -> MdiIcons.resolveIconName(null, EntityState("$domain.option", if (domain == "binary_sensor") "on" else "",
-                if (dc.isEmpty()) emptyMap() else mapOf("device_class" to dc)))
-        })
+        val leading = when (restored.kind) {
+            Kind.CAUSES -> when (key) {
+                "automation" -> icon("mdi:robot")
+                "script" -> icon("mdi:script-text")
+                "integration" -> icon("mdi:puzzle")
+                "other" -> icon("mdi:dots-horizontal")
+                else -> logbookUserBadge(ctx, item.label, (options as RecorderCauses).picture(key), 10f)
+            }
+            Kind.INTEGRATIONS -> integrationIcon(domain)
+            Kind.TYPE -> icon(when {
+                dc == "none" -> "mdi:shape"
+                key == "sensor/battery" -> "mdi:battery"
+                else -> MdiIcons.resolveIconName(null, EntityState("$domain.option", if (domain == "binary_sensor") "on" else "",
+                    if (dc.isEmpty()) emptyMap() else mapOf("device_class" to dc)))
+            })
+        }
         row.addView(leading, LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(16f) })
-        row.addView(cssText(ctx, 14f, theme.primaryTextColor).apply {
+        row.addView(recorderText(ctx, 14f, theme.primaryTextColor).apply {
             text = item.label
             maxLines = 1
             lineBox(ctx, this, 14f, 1.6f)
@@ -332,7 +401,7 @@ internal class RecorderFilterView(
             }
             row.addView(arrow, LayoutParams(ctx.px(32f), ctx.px(32f)).apply { marginEnd = ctx.px(16f) })
         }
-        row.addView(SourceCheckbox(ctx, checked, mixed), LayoutParams(ctx.px(20f), ctx.px(20f)))
+        row.addView(HaCheckbox(ctx, checked, mixed), LayoutParams(ctx.px(20f), ctx.px(20f)))
         applyEnabled(row)
         return row
     }

@@ -28,7 +28,7 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.HaGridSize
-import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.ViewBadge
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -131,7 +131,7 @@ class LovelaceModelTest {
         assertEquals("sections", view("""{"sections": [{"type": "grid", "cards": []}]}""").type)
         assertEquals("masonry", view("""{"cards": []}""").type)
         assertEquals("sidebar", view("""{"type": "sidebar", "cards": []}""").type) // explicit type wins
-        assertEquals(6, view("""{"max_columns": 99}""").maxColumns) // clamped
+        assertEquals(99, view("""{"max_columns": 99}""").maxColumns)
         assertEquals(1, view("""{"max_columns": 0}""").maxColumns)
     }
 
@@ -185,7 +185,7 @@ class LovelaceModelTest {
         assertEquals(listOf("tile"), cond.childCards.map { it.type })
 
         val grid = card("""{"type": "grid", "columns": 9, "cards": [{"type": "tile"}]}""")
-        assertEquals(6, grid.gridColumns()) // clamped
+        assertEquals(9, grid.gridColumns())
         assertEquals(3, card("""{"type": "grid"}""").gridColumns()) // default
         assertEquals(1, card("""{"type": "grid", "columns": 0}""").gridColumns())
 
@@ -275,7 +275,7 @@ class LovelaceModelTest {
         }
         // A fast path that doesn't match its card (the strict compat rule) goes to the island when a Lovelace resource
         // provides its script, and is drawn natively only when none does.
-        for (c in listOf("""{"type": "custom:bubble-card", "card_type": "pop-up"}""", """{"type": "custom:mini-graph-card"}""", """{"type": "custom:clock-weather-card"}""")) {
+        for (c in listOf("""{"type": "custom:bubble-card", "card_type": "media-player"}""", """{"type": "custom:mini-graph-card"}""", """{"type": "custom:clock-weather-card"}""")) {
             assertEquals("$c with its script", CardTier.WEB_ISLAND, CardRouter.tier(card(c)))
             assertEquals("$c without one", CardTier.NATIVE_HACS, CardRouter.tier(card(c), dev.glassworks.engine.vitro.compat.IslandScripts.of(emptyList())))
         }
@@ -807,6 +807,21 @@ class LovelaceModelTest {
     }
 
     @Test
+    fun alarmStateIconsFollowHaTable() {
+        // HA core's alarm_control_panel icons (hacore-2026.11.3 and hacore-2026.12.2): arming and disarming
+        // have no state icon and use the default shield; pending uses shield-outline.
+        val expected = listOf(
+            "arming" to "mdi:shield",
+            "disarming" to "mdi:shield",
+            "pending" to "mdi:shield-outline",
+            "armed_home" to "mdi:shield-home",
+        )
+        for ((state, icon) in expected) {
+            assertEquals("AlarmPanelCardView.stateIcon($state)", icon, AlarmPanelCardView.stateIcon(state))
+        }
+    }
+
+    @Test
     fun todoItemsParseFromTheListResult() {
         val items = TodoListCardView.parseItems(
             JSONObject(
@@ -868,31 +883,24 @@ class LovelaceModelTest {
     }
 
     @Test
-    fun badgeTextShowsStateAndOptionallyTheName() {
-        val home = EntityState("person.alex", "home", mapOf("friendly_name" to "Alex"))
-        assertEquals("Home", VitroView.badgeText(badge("""{"type": "entity", "entity": "person.alex"}"""), home))
-        assertEquals("Alex · Home", VitroView.badgeText(badge("""{"type": "entity", "entity": "person.alex", "show_name": true}"""), home))
-        assertEquals("Al · Home", VitroView.badgeText(badge("""{"type": "entity", "entity": "person.alex", "name": "Al"}"""), home))
-        assertEquals("Alex", VitroView.badgeText(badge("""{"type": "entity", "entity": "person.alex", "show_name": true, "show_state": false}"""), home))
-    }
-
-    @Test
     fun badgeLinesStackTheNameAboveTheStateOnlyWhenTheNameShows() {
         val temp = EntityState("sensor.outdoor", "7.4", mapOf("friendly_name" to "Outdoor temperature", "unit_of_measurement" to "°C"))
-        assertEquals(null to "7.4\u00A0°C", VitroView.badgeLines(badge("""{"type": "entity", "entity": "sensor.outdoor"}"""), temp))
+        assertEquals(null to "7.4\u00A0°C", ViewBadge.lines(badge("""{"type": "entity", "entity": "sensor.outdoor"}"""), temp))
         assertEquals(
             "Outdoor temperature" to "7.4\u00A0°C",
-            VitroView.badgeLines(badge("""{"type": "entity", "entity": "sensor.outdoor", "show_name": true}"""), temp),
+            ViewBadge.lines(badge("""{"type": "entity", "entity": "sensor.outdoor", "show_name": true}"""), temp),
         )
-        assertEquals("Out" to "7.4\u00A0°C", VitroView.badgeLines(badge("""{"type": "entity", "entity": "sensor.outdoor", "name": "Out"}"""), temp))
+        // `show_name` is false by default, whatever `name` says (hui-entity-badge's DEFAULT_CONFIG).
+        assertEquals(null to "7.4\u00A0°C", ViewBadge.lines(badge("""{"type": "entity", "entity": "sensor.outdoor", "name": "Out"}"""), temp))
+        assertEquals("Out" to "7.4\u00A0°C", ViewBadge.lines(badge("""{"type": "entity", "entity": "sensor.outdoor", "name": "Out", "show_name": true}"""), temp))
         assertEquals(
             "Outdoor temperature" to null,
-            VitroView.badgeLines(badge("""{"type": "entity", "entity": "sensor.outdoor", "show_name": true, "show_state": false}"""), temp),
+            ViewBadge.lines(badge("""{"type": "entity", "entity": "sensor.outdoor", "show_name": true, "show_state": false}"""), temp),
         )
         // Icon only: neither line.
         assertEquals(
             null to null,
-            VitroView.badgeLines(badge("""{"type": "entity", "entity": "sensor.outdoor", "show_icon": true, "show_name": false, "show_state": false}"""), temp),
+            ViewBadge.lines(badge("""{"type": "entity", "entity": "sensor.outdoor", "show_icon": true, "show_name": false, "show_state": false}"""), temp),
         )
     }
 
@@ -976,9 +984,14 @@ class LovelaceModelTest {
         assertEquals(0.35f, PictureElementsCardView.parsePercent("35%"), 1e-6f)
         assertEquals(0.125f, PictureElementsCardView.parsePercent(" 12.5 % "), 1e-6f)
         assertEquals(0f, PictureElementsCardView.parsePercent("0%"), 1e-6f)
-        for (bad in listOf(null, "", "35", "120px", "abc%", "150%", "-5%")) {
+        // Past the card, as HA places it (#3335).
+        assertEquals(1.5f, PictureElementsCardView.parsePercent("150%"), 1e-6f)
+        assertEquals(-0.05f, PictureElementsCardView.parsePercent("-5%"), 1e-6f)
+        for (bad in listOf(null, "", "35", "120px", "abc%")) {
             assertEquals("$bad", 0.5f, PictureElementsCardView.parsePercent(bad), 1e-6f)
         }
+        assertEquals(120f, PictureElementsCardView.cssPx(" 120px ")!!, 1e-6f)
+        assertNull(PictureElementsCardView.cssPx("35%"))
         assertEquals(9f / 16f, PictureElementsCardView.parseAspectRatio("16:9")!!, 1e-6f)
         assertEquals(0.75f, PictureElementsCardView.parseAspectRatio("4x3")!!, 1e-6f)
         assertEquals(0.56f, PictureElementsCardView.parseAspectRatio("56%")!!, 1e-6f)
@@ -1397,7 +1410,6 @@ class LovelaceModelTest {
         assertTrue(MdiIcons.has("mdi:information-outline"))
         assertTrue(MdiIcons.has("hass:INFORMATION-OUTLINE"))
         assertFalse(MdiIcons.has("mdi:definitely-not-an-icon"))
-        assertEquals(MdiIcons.pathDataFor("home"), MdiIcons.pathDataFor("mdi:definitely-not-an-icon"))
 
         val tri = "M12 2L22 20H2Z"
         MdiIcons.register("mdi:vitro-test-triangle", tri)

@@ -3,8 +3,8 @@
  "frame": "mirror",
  "source": "fakeha",
  "pngSha256": "ab3727125d289fab020ee8e9a2f2d16aee03f7dd28eb3d232fefc418da32b1c6",
- "captureEnv": 2,
- "haVersion": "2026.12.0b2",
+ "captureEnv": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -602,11 +602,6 @@
   "devices": [],
   "areas": [
    {
-    "area_id": "bedroom",
-    "name": "Bedroom",
-    "floor_id": "upstairs"
-   },
-   {
     "area_id": "kitchen",
     "name": "Kitchen",
     "floor_id": "ground"
@@ -615,16 +610,23 @@
     "area_id": "lounge",
     "name": "Lounge",
     "floor_id": "ground"
+   },
+   {
+    "area_id": "bedroom",
+    "name": "Bedroom",
+    "floor_id": "upstairs"
    }
   ],
   "floors": [
    {
     "floor_id": "ground",
-    "name": "Ground floor"
+    "name": "Ground floor",
+    "level": 0
    },
    {
     "floor_id": "upstairs",
-    "name": "Upstairs"
+    "name": "Upstairs",
+    "level": 1
    }
   ],
   "requested": {

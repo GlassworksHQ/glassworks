@@ -46,6 +46,12 @@
   </a>
 </p>
 
+<p align="center">
+  <a href="https://www.glassworks.dev/frames/lululemon-mirror">Frame page on glassworks.dev</a> ·
+  <a href="https://kiln.glassworks.dev/lululemon-mirror">Install with Kiln</a> ·
+  <a href="https://www.glassworks.dev/frames">All frames</a>
+</p>
+
 This folder defines the Glassworks **frame** for the lululemon Studio Mirror. Its hardware profile lives in [`design/frame.json`](design/frame.json) (see [frames/README.md](../README.md)) and is published at [glassworks.dev/frames/lululemon-mirror](https://www.glassworks.dev/frames/lululemon-mirror).
 
 ## Credits
@@ -167,7 +173,7 @@ If your Mirror already runs the Lemon Glass Panes image and you only want to ins
 | **Timers** | Stable | On-screen voice timers paired with Assist. |
 | **Sendspin** | Stable | Synced Music Assistant playback over the Mirror's stereo speakers. |
 | **Notifications** | Stable | Because the Mirror has no touchscreen, high/critical alerts without a tag or timeout dismiss automatically after 2 minutes. |
-| **Video** | Alpha | Plays a video or audio link from Home Assistant. With no touchscreen, Home Assistant stops it. Off by default. |
+| **Video** | Stable | Plays a video or audio link from Home Assistant. With no touchscreen, Home Assistant stops it. Off by default. |
 | **Camera** | Stable | Uses the 5 MP front camera for local motion presence (no images leave the Mirror in *Presence only* mode). Starts off until enabled in Home Assistant. The live video stream costs memory and can make the dashboard reload ([Known issues](#known-issues)). |
 | **Bluetooth proxy** | Stable | Uses the built-in Bluetooth LE radio once location permission is granted. |
 | **Diagnostics** | Stable | Reports uptime and memory (no CPU temperature sensor on this board). |

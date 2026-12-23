@@ -13,15 +13,20 @@ const SOURCE = readFileSync(process.env.CONTENT_JS, "utf8");
 /**
  * content.js in a fresh page: [launchScreen] in the body or not, [externalAuth] in the URL or not. [hui]: HA's
  * dashboard is drawn, `hui-root` behind home-assistant's shadow roots, its own shadow root stubbed ([editing]: in edit
- * mode): the styles content.js puts in it are `huiStyles`.
+ * mode): the styles content.js puts in it are `huiStyles`. [haPanel]: a function giving what partial-panel-resolver
+ * shows now (null: nothing yet), in place of [hui].
  */
-function page({ launchScreen = true, externalAuth = true, search = null, origin = "https://homeassistant.local", pathname = "/", hass = null, vars = {}, storage = null, frame = false, hui = false, editing = false, clone = (x) => x } = {}) {
+function page({ launchScreen = true, externalAuth = true, search = null, origin = "https://homeassistant.local", pathname = "/", hass = null, vars = {}, storage = null, frame = false, hui = false, panel = "ha-panel-lovelace", editing = false, clone = (x) => x, sidebar = null, haPanel = undefined } = {}) {
   const posted = [];
   const timers = [];
   let frames = [];
+  let tasks = []; // what runs once a frame is painted (a MessageChannel's messages)
+  let busy = false; // a thread with no room for timers or posted messages, as HA's page keeps it ([thread])
   let now = 0;
   let observer = null;
-  let launch = launchScreen ? { id: "ha-launch-screen", parentNode: {} } : null;
+  // HA's launch screen: what its info box holds, by selector ([launchHolds]).
+  const launchHolds = {};
+  let launch = launchScreen ? { id: "ha-launch-screen", parentNode: {}, querySelector: (sel) => launchHolds[sel] ?? null } : null;
   const domListeners = {};
   const toPage = [];
   const appended = [];
@@ -42,13 +47,19 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   };
   const shadowOf = (name, inner) => ({ shadowRoot: { querySelector: (sel) => (sel === name ? inner : null) } });
   const huiElement = { shadowRoot: huiRoot, wrappedJSObject: { hass } };
-  const lovelace = shadowOf("hui-root", huiElement);
-  const main = shadowOf("ha-panel-lovelace", lovelace);
+  // What ha-panel-lovelace shows, by selector: hui-root unless the test puts something else there ([panelHolds]).
+  const panelHolds = { "hui-root": huiElement };
+  const lovelace = { shadowRoot: { querySelector: (sel) => sel.split(", ").map((s) => panelHolds[s]).find(Boolean) ?? null }, wrappedJSObject: {} };
+  // [sidebar]: home-assistant-main's ha-sidebar, beside the panel.
+  const main = { shadowRoot: { querySelector: (sel) => (sel.split(", ").includes(panel) ? lovelace : sel === "ha-sidebar" ? sidebar
+    : sel === "partial-panel-resolver" ? { lastElementChild: haPanel ? haPanel() : lovelace } : null) } };
   main.dispatchEvent = (event) => events.push(event);
-  const haElement = { wrappedJSObject: { hass }, ...shadowOf("home-assistant-main", main) };
+  // What else home-assistant's shadow root holds, by selector (its dialogs).
+  const haHolds = { "home-assistant-main": main };
+  const haElement = { wrappedJSObject: { hass }, shadowRoot: { querySelector: (sel) => haHolds[sel] ?? null } };
 
   const window = {
-    wrappedJSObject: { externalBus: (m) => toPage.push(m) },
+    wrappedJSObject: { externalBus: (m) => toPage.push(m), history: { state: null } },
     dispatchEvent: (e) => events.push(e),
     addEventListener: (type, fn) => { (winListeners[type] ||= []).push(fn); },
   };
@@ -59,7 +70,7 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
     addEventListener: (type, fn) => { (domListeners[type] ||= []).push(fn); },
     getElementById: (id) => (id === "ha-launch-screen" ? launch : null),
     // <home-assistant> with the frontend's hass object, when the test gives one.
-    querySelector: (sel) => (sel !== "home-assistant" ? null : hui ? haElement : hass ? { wrappedJSObject: { hass } } : null),
+    querySelector: (sel) => (sel !== "home-assistant" ? null : hui || haPanel ? haElement : hass ? { wrappedJSObject: { hass } } : null),
     createElement: (tag) => ({ tag, removed: false, remove() { this.removed = true; } }),
     head: null, // document_start: no <head> yet
     documentElement: { appendChild: (el) => appended.push(el) },
@@ -74,6 +85,7 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
       key: (i) => Object.keys(items)[i] ?? null,
       getItem: (k) => { gets.push(k); return k in items ? items[k] : null; },
       setItem: (k, v) => { items[k] = String(v); },
+      removeItem: (k) => { delete items[k]; },
     },
     CustomEvent: class { constructor(t, o) { this.type = t; Object.assign(this, o); } },
     browser: { runtime: { connectNative: () => ({
@@ -93,14 +105,26 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
     clearTimeout() {},
     setInterval: () => 0,
     requestAnimationFrame: (fn) => { frames.push(fn); return frames.length; },
+    performance: { now: () => now },
+    MessageChannel: class {
+      constructor() {
+        this.port1 = { onmessage: null, close() {} };
+        this.port2 = { postMessage: () => tasks.push(() => this.port1.onmessage?.()) };
+      }
+    },
     // The theme variables Home Assistant puts on the document ([vars], changed by the test as it goes).
     getComputedStyle: () => ({ getPropertyValue: (name) => vars[name] ?? "" }),
   };
   vm.runInNewContext(SOURCE, ctx);
 
   return {
-    posted, toPage, window, appended, events, items, gets, huiRoot, huiElement,
-    emit(type, detail) { for (const fn of winListeners[type] || []) fn({ wrappedJSObject: { detail } }); },
+    launchHolds, posted, toPage, window, appended, events, items, gets, huiRoot, huiElement, panelHolds, haHolds, lovelace, document,
+    location: ctx.location,
+    edit(on) { editing = on; },
+    emit(type, detail, source) {
+      const path = Array.isArray(source) ? source : [{ localName: source }];
+      for (const fn of winListeners[type] || []) fn({ wrappedJSObject: { detail }, composedPath: () => path });
+    },
     /** The styles in hui-root's shadow root, not removed. */
     huiStyles: () => huiStyles.filter((st) => !st.removed),
     /** How often the script looked at localStorage. */
@@ -128,11 +152,22 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
     domContentLoaded() { document.readyState = "interactive"; (domListeners.DOMContentLoaded || []).forEach((f) => f()); },
     /** HA's frontend removes its launch screen. */
     removeLaunchScreen() { launch = null; observer?.cb([]); },
-    /** One painted frame: the requestAnimationFrame callbacks queued before it run. */
-    frame() { const due = frames; frames = []; due.forEach((f) => f()); },
+    /** Home Assistant works on: frames are drawn, and nothing else gets a turn, neither timers nor posted messages. */
+    thread(full) { busy = full; },
+    /** The panel says its first render is done. */
+    panelReady() { (domListeners["hass-panel-ready"] || []).forEach((f) => f()); },
+    /** One painted frame: the requestAnimationFrame callbacks queued before it run, [beforePaint], then what waited for it. */
+    frame(beforePaint) {
+      const due = frames; frames = []; due.forEach((f) => f());
+      beforePaint?.();
+      now += 16;
+      if (busy) return;
+      const after = tasks; tasks = []; after.forEach((f) => f());
+    },
     /** Time passes: due timers run. */
     advance(ms) {
       now += ms;
+      if (busy) return;
       for (;;) {
         const i = timers.findIndex((t) => t.at <= now);
         if (i < 0) break;
@@ -151,7 +186,7 @@ test("no ready while Home Assistant's launch screen is up; it says launch", () =
   assert.ok(p.posted.some((m) => m.type === "launch"));
 });
 
-test("after the launch screen goes, ready waits for two painted frames and the margin", () => {
+test("after the launch screen goes, ready waits for a painted frame, and asks the app for the margin", () => {
   // Round 4: "ready" went out on the DOM change, and the app faded over a frame Gecko hadn't
   // repainted yet, with the white splash still in it.
   const p = page();
@@ -159,14 +194,111 @@ test("after the launch screen goes, ready waits for two painted frames and the m
   p.removeLaunchScreen();
   p.advance(1_000);
   assert.deepEqual(p.ready(), [], "not before a frame is painted");
+  p.frame(() => assert.deepEqual(p.ready(), [], "not as the frame starts: it isn't painted yet"));
+  assert.deepEqual(p.ready(), [{ type: "ready", why: "removed", settleMs: 150 }]);
+});
+
+test("ready comes with the first painted frame, however busy Home Assistant keeps the page", () => {
+  // The Shelly XL: cards on screen after 10 s, "ready" after 18, once the thread had time for a 150 ms timer.
+  const p = page();
+  p.domContentLoaded();
+  p.window.externalApp.externalBus(JSON.stringify({ id: 7, type: "frontend/loaded" }));
+  p.removeLaunchScreen();
+  p.thread(true);
+  p.frame(() => assert.deepEqual(p.ready(), []));
   p.frame();
-  p.advance(1_000);
-  assert.deepEqual(p.ready(), [], "not after one frame");
+  assert.deepEqual(p.ready().map((m) => m.why), ["frontend/loaded"], "the next frame says the last one is painted");
+});
+
+/** An element with [children], and what its shadow root holds. */
+function el(localName, { children = [], shadow = null, height = 0, shown = true } = {}) {
+  const find = (nodes, name) => { for (const n of nodes) { if (n.localName === name) return n; const f = find(n.children, name); if (f) return f; } return null; };
+  return {
+    localName, children, firstElementChild: children[0] ?? null, offsetHeight: height, getClientRects: () => (shown ? [{}] : []),
+    querySelector: (sel) => find(children, sel),
+    shadowRoot: shadow && { children: shadow, querySelector: (sel) => find(shadow, sel) },
+  };
+}
+/** A dashboard panel whose sections view has [cards]; null: no view yet. */
+const dashboard = (cards) => el("ha-panel-home", { shadow: [el("style"), el("hui-root", { shadow: [el("div", { children: cards
+  ? [el("hui-view", { children: [el("hui-sections-view", { shadow: [el("div", { children: [
+    el("hui-section", { children: [el("hui-grid-section", { shadow: cards })] })] })] })] })] : [] })] })] });
+/** A card [height] high; [defined]: its code is here. */
+const card = (height, { shown = true, defined = true, name = "hui-tile-card" } = {}) => el("hui-card", { shown, children: [Object.assign(el(name, { height }), { matches: (sel) => sel === ":defined" && defined })] });
+
+test("an empty page is never ready: it waits for the panel, its data and its cards", () => {
+  // HA drops its launch screen 5 s into a slow panel's start, drawn or not.
+  const blank = {
+    "no panel yet": null,
+    "HA's spinner": el("hass-loading-screen"),
+    "a panel's own spinner": el("ha-panel-lovelace", { shadow: [el("hass-loading-screen")] }),
+    "a panel that drew nothing": el("ha-panel-home", { shadow: [el("style")] }),
+    "no view": dashboard(null),
+    "no cards": dashboard([]),
+    "cards with nothing to show": dashboard([card(40), card(0), card(0)]),
+    "cards whose code isn't here, in a grid of fixed rows": dashboard([card(40), card(56, { defined: false }), card(56, { defined: false })]),
+    "cards without an element": dashboard([el("hui-card"), el("hui-card")]),
+    "only cards its conditions hide": dashboard([card(0, { shown: false })]),
+  };
+  const drawn = [dashboard([card(40), card(120), card(0), card(0, { shown: false }), card(0, { shown: false })]), el("ha-panel-history", { shadow: [el("style"), el("div")] }), el("ha-panel-app")];
+  for (const [what, before] of Object.entries(blank)) {
+    for (const after of drawn) {
+      let shown = before;
+      const p = page({ haPanel: () => shown });
+      p.domContentLoaded();
+      p.removeLaunchScreen();
+      for (let i = 0; i < 100; i++) p.frame();
+      assert.deepEqual(p.ready(), [], what);
+      shown = after;
+      p.frame(() => assert.deepEqual(p.ready(), [], what));
+      assert.equal(p.ready().length, 1, `${what}, then ${after.localName}`);
+    }
+  }
+});
+
+test("once the panel is ready, cards with nothing to show don't hold the page, and code still to come does", () => {
+  const styles = card(0, { name: "kiosk-styles" }); // a custom card that only styles the view
+  const late = card(56, { defined: false });
+  const missing = card(0, { name: "hui-error-card" }); // HA's stand-in for a custom card, unseen for 2 s
+  const cases = [
+    [[card(40), styles, styles, styles], true, "one card and three that never show anything"],
+    [[card(40), late, late, late], false, "built-in cards whose code is still to come"],
+    [[card(40), missing, missing], false, "custom cards whose file is still to come"],
+    [[card(40), card(80, { name: "hui-error-card" }), card(80, { name: "hui-error-card" })], true, "a missing file, once HA says so"],
+    [[styles, styles], false, "nothing at all to see"],
+  ];
+  for (const [cards, ready, what] of cases) {
+    const p = page({ haPanel: () => dashboard(cards) });
+    p.domContentLoaded();
+    p.removeLaunchScreen();
+    p.panelReady();
+    p.frame();
+    assert.equal(p.ready().length, ready ? 1 : 0, what);
+  }
+});
+
+test("a dashboard without cards is ready when it says so, and nothing waits for ever", () => {
+  for (const haPanel of [() => dashboard([]), () => el("ha-panel-calendar", { shadow: [el("style")] })]) {
+    const p = page({ haPanel });
+    p.domContentLoaded();
+    p.removeLaunchScreen();
+    p.frame();
+    assert.deepEqual(p.ready(), []);
+    p.panelReady();
+    p.frame();
+    assert.equal(p.ready().length, 1);
+  }
+  const p = page({ haPanel: () => dashboard([card(0)]) });
+  p.domContentLoaded();
+  p.removeLaunchScreen();
+  p.panelReady();
   p.frame();
-  p.advance(149);
-  assert.deepEqual(p.ready(), [], "not before the margin");
-  p.advance(1);
-  assert.deepEqual(p.ready().map((m) => m.why), ["removed"]);
+  p.advance(4_900);
+  p.frame();
+  assert.deepEqual(p.ready(), [], "its cards still have nothing to show");
+  p.advance(100);
+  p.frame();
+  assert.equal(p.ready().length, 1, "5 s: the page as it is");
 });
 
 test("the frontend's own frontend/loaded says ready the same way, once", () => {
@@ -187,6 +319,40 @@ test("config/get tells the frontend the app has its own splash screen", () => {
   const reply = p.toPage.find((m) => m.id === 1);
   assert.equal(reply.success, true);
   assert.equal(reply.result.hasSplashscreen, true);
+});
+
+test("a start Home Assistant can't finish says so once, and never why", () => {
+  const stuck = {
+    "ha-init-page": [{ wrappedJSObject: { error: true } }, { wrappedJSObject: { migration: true } }],
+    ".ha-launch-screen-actions": [{}],
+  };
+  for (const [selector, states] of Object.entries(stuck)) {
+    for (const state of states) {
+      const p = page();
+      p.domContentLoaded();
+      // A normal start has the same element, still loading.
+      p.launchHolds["ha-init-page"] = { wrappedJSObject: { error: false, migration: false } };
+      p.advance(5000);
+      const failed = () => p.posted.filter((m) => m.type === "startFailed");
+      assert.equal(failed().length, 0);
+      p.launchHolds[selector] = state;
+      p.advance(500);
+      p.advance(5000);
+      assert.deepEqual(failed(), [{ type: "startFailed" }]);
+      // It went on after all: ready as ever.
+      p.removeLaunchScreen(); p.frame(); p.frame(); p.advance(150);
+      assert.equal(p.ready().length, 1);
+    }
+  }
+});
+
+test("a finished start never says it failed", () => {
+  const p = page();
+  p.domContentLoaded();
+  p.removeLaunchScreen(); p.frame(); p.frame(); p.advance(150);
+  p.launchHolds["ha-init-page"] = { wrappedJSObject: { error: true } };
+  p.advance(60_000);
+  assert.equal(p.posted.filter((m) => m.type === "startFailed").length, 0);
 });
 
 test("a page without a launch screen is ready once it has painted", () => {
@@ -370,7 +536,7 @@ test("the copy starts when the app's config asks for it, from the reply or a lat
   p.send({ type: "reply", id: ask.id, config: { pageStorage: true } });
   await new Promise((r) => setImmediate(r)); // the reply's promise settles
   p.advance(5_000);
-  assert.deepEqual(p.storage(), [{ a: "1", dockedSidebar: '"always_hidden"' }]);
+  assert.deepEqual(p.storage(), [{ a: "1", dockedSidebar: '"always_hidden"', glassworksDockedSidebar: "none", glassworksDockMigrated: "1" }]);
   p.send(VITRO_CONFIG); // a second config doesn't start a second watch
   p.items.a = "2";
   p.advance(5_000);
@@ -381,8 +547,10 @@ test("Home Assistant's localStorage is sent without credentials, and again only 
   const p = page({ hass: { themes: {} }, storage: { thc_snooze: '{"h_1":99}', hassTokens: '{"access_token":"x"}', selectedTheme: '"dark"' } });
   p.send(VITRO_CONFIG);
   p.advance(5_000);
-  // The helper's own dockedSidebar is there too: HA's page holds it, so an island sees it as well.
-  assert.deepEqual(p.storage(), [{ dockedSidebar: '"always_hidden"', selectedTheme: '"dark"', thc_snooze: '{"h_1":99}' }]);
+  // The helper's own dockedSidebar is there too: HA's page holds it, so an island sees it as well. So is what HA held
+  // before the kiosk hid it (here nothing), which Vitro reads to bring the sidebar back with Hide sidebar off (#2890),
+  // and the one-time flag for sidebars hidden before that marker.
+  assert.deepEqual(p.storage(), [{ dockedSidebar: '"always_hidden"', glassworksDockedSidebar: "none", glassworksDockMigrated: "1", selectedTheme: '"dark"', thc_snooze: '{"h_1":99}' }]);
   p.advance(5_000);
   assert.equal(p.storage().length, 1, "nothing new: nothing sent");
   p.items.thc_snooze = '{"h_1":99,"h_2":120}';
@@ -455,6 +623,48 @@ test("the kiosk's header style stays off in edit mode and on a page opened with 
   assert.deepEqual(kioskCss({ search: "?kiosk=0" }), []);
 });
 
+test("a page opened with ?edit=1 hides both header and sidebar again once editing ends", () => {
+  const storage = { dockedSidebar: '"always_hidden"', glassworksDockedSidebar: '"auto"', glassworksDockMigrated: "1" };
+  const p = page({ search: "?edit=1", hui: true, editing: true, storage, hass: { dockedSidebar: "always_hidden" } });
+  p.send({ type: "config", config: { hideHeader: true, hideSidebar: true } });
+  assert.deepEqual(p.huiStyles(), [], "header visible while editing");
+  assert.equal(p.items.dockedSidebar, '"auto"', "sidebar restored while editing");
+  assert.deepEqual(docks(p), ["auto"]);
+
+  // HA's strip-and-restore during editing: search clears briefly while lovelace.editMode stays true.
+  p.location.search = "";
+  p.lovelace.wrappedJSObject.lovelace = { editMode: true };
+  p.edit(false);
+  p.domContentLoaded();
+  assert.deepEqual(p.huiStyles(), [], "header stays visible while editMode is true");
+  assert.equal(p.items.dockedSidebar, '"auto"', "sidebar stays visible while editMode is true");
+
+  // Strategy / raw YAML editor (hui-editor) also keeps kiosk off even without ?edit=1.
+  p.lovelace.wrappedJSObject.lovelace = { editMode: false };
+  p.panelHolds["hui-editor"] = {};
+  p.domContentLoaded();
+  assert.deepEqual(p.huiStyles(), [], "header stays visible while hui-editor is open");
+  assert.equal(p.items.dockedSidebar, '"auto"', "sidebar stays visible while hui-editor is open");
+
+  // Once editing ends (or never started for non-admin/YAML), both header and sidebar re-hide together.
+  delete p.panelHolds["hui-editor"];
+  p.domContentLoaded();
+  assert.equal(p.huiStyles().length, 1, "header hidden again after editing");
+  assert.equal(p.items.dockedSidebar, '"always_hidden"', "sidebar hidden again after editing");
+  assert.equal(p.items.glassworksDockedSidebar, '"auto"', "restorable dock recorded again");
+  assert.deepEqual(docks(p), ["auto", "always_hidden"]);
+});
+
+test("?kiosk=0 keeps both header and sidebar visible even if location.search clears", () => {
+  const storage = { dockedSidebar: '"always_hidden"', glassworksDockedSidebar: '"auto"', glassworksDockMigrated: "1" };
+  const p = page({ search: "?kiosk=0", hui: true, storage, hass: { dockedSidebar: "always_hidden" } });
+  p.send({ type: "config", config: { hideHeader: true, hideSidebar: true } });
+  p.location.search = "";
+  p.domContentLoaded();
+  assert.deepEqual(p.huiStyles(), [], "header stays visible for ?kiosk=0");
+  assert.equal(p.items.dockedSidebar, '"auto"', "sidebar stays visible for ?kiosk=0");
+});
+
 test("the parity harness, its device extension and the showcase hide the header with the kiosk's own CSS", () => {
   // Vitro's references are HA as the kiosk shows it: a copy that kept the old rule would capture subviews without
   // their toolbar, and Vitro's would then differ from its references (#1001).
@@ -518,6 +728,50 @@ test("HA's live recorder read requires a top-level matching origin and returns f
 });
 
 const assistSearch = "?conversation=1&glassworks_assist=1";
+
+test("Assist replays HA's original request after three seconds without options", () => {
+  const p = page({ search: assistSearch });
+  const dialog = "ha-voice-command-dialog";
+  const detail = { dialogTag: dialog, dialogParams: { pipeline_id: "last_used", start_listening: false } };
+  const shown = p.fire("show-dialog", detail);
+  p.advance(2999);
+  assert.equal(shown.length, 0);
+  p.advance(1);
+  assert.deepEqual(shown, [detail]);
+  p.send({ type: "assist", pipeline_id: "office", start_listening: true });
+  assert.equal(shown.length, 1);
+  assert.deepEqual(detail.dialogParams, { pipeline_id: "last_used", start_listening: false });
+  p.fire("dialog-closed", { dialog });
+  assert.equal(p.posted.filter((m) => m.type === "assistClosed").length, 1);
+});
+
+test("a second early Assist event reaches its own target and only the first gets native options", () => {
+  const p = page({ search: assistSearch });
+  const dialogTag = "ha-voice-command-dialog";
+  const first = p.fire("show-dialog", { dialogTag, dialogParams: {} });
+  const second = p.fire("show-dialog", { dialogTag, dialogParams: { pipeline_id: "kitchen", start_listening: true } });
+  assert.equal(first.length, 0);
+  assert.equal(second.length, 0);
+  p.send({ type: "assist", pipeline_id: "office", start_listening: true });
+  p.advance(3000);
+  assert.deepEqual(first, [{ dialogTag, dialogParams: { pipeline_id: "office", start_listening: true } }]);
+  assert.deepEqual(second, [{ dialogTag, dialogParams: { pipeline_id: "kitchen", start_listening: false } }]);
+});
+
+test("an Assist timeout silences all later replays but leaves new requests alone", () => {
+  const p = page({ search: assistSearch });
+  const dialogTag = "ha-voice-command-dialog";
+  const request = (pipeline_id) => p.fire("show-dialog", { dialogTag, dialogParams: { pipeline_id, start_listening: true } });
+  const first = p.fire("show-dialog", { dialogTag, dialogParams: {} });
+  p.advance(2999);
+  const second = request("kitchen");
+  const third = request("office");
+  p.advance(1);
+  assert.deepEqual(first, [{ dialogTag, dialogParams: {} }]);
+  assert.deepEqual(second, [{ dialogTag, dialogParams: { pipeline_id: "kitchen", start_listening: false } }]);
+  assert.deepEqual(third, [{ dialogTag, dialogParams: { pipeline_id: "office", start_listening: false } }]);
+  assert.deepEqual(request("new"), [{ dialogTag, dialogParams: { pipeline_id: "new", start_listening: true } }]);
+});
 
 test("an early Assist waits for native options and immediately reports a fast dismissal", () => {
   const p = page({ search: assistSearch });
@@ -628,6 +882,221 @@ test("a failed or ignored storage write gets no successful acknowledgement", () 
   }
 });
 
+test("More Info reports Close only for a Vitro hand-off in the top document", () => {
+  const search = "?more-info-entity-id=person.alex";
+  const signal = { type: "watchMoreInfo" };
+  const close = (p, source = "ha-more-info-dialog") => p.emit("dialog-closed", { dialog: "ha-more-info-dialog" }, source);
+  const plain = page({ search });
+  const before = plain.posted.slice();
+  close(plain);
+  assert.deepEqual(plain.posted, before, "plain GeckoView has no Vitro request");
+  for (const p of [page({ search, frame: true }), page({ search: "" })]) {
+    p.send(signal);
+    close(p);
+    assert.equal(p.posted.some((m) => m.type === "moreInfoClosed"), false);
+  }
+  const p = page({ search });
+  p.send(signal);
+  p.send(signal);
+  const reports = () => p.posted.filter((m) => m.type === "moreInfoClosed");
+  p.emit("dialog-closed", { dialog: "ha-other-dialog" }, "ha-more-info-dialog");
+  assert.equal(reports().length, 0);
+  close(p, "custom-card");
+  assert.equal(reports().length, 0, "a card cannot close a dialog that is still loading");
+  close(p);
+  close(p);
+  assert.deepEqual(reports(), [{ type: "moreInfoClosed" }]);
+});
+
+test("the app may take the page back only once nothing of the user's is open in it", () => {
+  const start = () => page({ hui: true, search: "" });
+  const idle = (p) => p.posted.filter((m) => m.type === "frontendIdle").length;
+  const field = (localName, more) => ({ localName, ...more });
+  // What each opens, and what closes it.
+  const cases = {
+    "nothing": [() => {}, null],
+    "HA's edit mode": [(p) => p.edit(true), (p) => p.edit(false)],
+    "edit mode not drawn yet": [(p) => { p.lovelace.wrappedJSObject.lovelace = { editMode: true }; }, (p) => { p.lovelace.wrappedJSObject.lovelace.editMode = false; }],
+    "the address's editor": [(p) => { p.location.search = "?edit=1"; }, (p) => { p.location.search = ""; }],
+    "a strategy dashboard's YAML editor": [
+      (p) => { p.panelHolds["hui-editor"] = {}; delete p.panelHolds["hui-root"]; },
+      (p) => { delete p.panelHolds["hui-editor"]; p.panelHolds["hui-root"] = p.huiElement; }],
+    // show-save-config-dialog.ts never fires show-dialog: it registers an event of its own that shows it.
+    "Take control's dialog": [
+      (p) => {
+        p.emit("register-dialog", { dialogShowEvent: "show-save-config", dialogTag: "hui-dialog-save-config" });
+        p.emit("show-save-config", { mode: "storage" });
+      },
+      (p) => {
+        p.emit("dialog-closed", { dialog: "hui-dialog-save-config" }, "custom-card");
+        p.advance(600);
+        assert.equal(idle(p), 0, "a card can't close HA's dialog");
+        p.emit("dialog-closed", { dialog: "hui-dialog-save-config" }, "hui-dialog-save-config");
+      }],
+    "a dialog HA's history says is open": [
+      (p) => { p.window.wrappedJSObject.history.state = { dialog: "hui-dialog-save-config" }; }, (p) => { p.window.wrappedJSObject.history.state = {}; }],
+    "a dialog": [
+      (p) => p.emit("show-dialog", { dialogTag: "ha-more-info-dialog" }), (p) => p.emit("dialog-closed", { dialog: "ha-more-info-dialog" }, "ha-more-info-dialog")],
+    "a dialog that closes without its name": [
+      (p) => p.emit("show-dialog", { dialogTag: "dialog-box" }), (p) => p.emit("dialog-closed", {}, "dialog-box")],
+    "a page HA is still loading": [(p) => { delete p.panelHolds["hui-root"]; delete p.panelHolds["hass-error-screen"]; }, (p) => { p.panelHolds["hass-error-screen"] = {}; }],
+    "a text field": [
+      (p) => { p.document.activeElement = field("home-assistant", { shadowRoot: { activeElement: field("textarea") } }); },
+      (p) => { p.document.activeElement = field("home-assistant", { shadowRoot: { activeElement: null } }); }],
+    "a text input": [(p) => { p.document.activeElement = field("input", { type: "text" }); }, (p) => { p.document.activeElement = field("input", { type: "checkbox" }); }],
+  };
+  for (const [name, [open, close]] of Object.entries(cases)) {
+    const p = start();
+    open(p);
+    p.advance(60_000);
+    assert.equal(idle(p), 0, "nobody asked: " + name);
+    p.send({ type: "whenIdle" });
+    if (close) {
+      p.send({ type: "whenIdle" }); // asked twice, it still answers once
+      p.advance(60_000);
+      assert.equal(idle(p), 0, name);
+      close(p);
+      p.advance(600);
+    }
+    assert.equal(idle(p), 1, "one answer: " + name);
+    p.advance(60_000);
+    assert.equal(idle(p), 1, "and no more by itself: " + name);
+    // Asked again later, it looks again.
+    open(p);
+    p.send({ type: "whenIdle" });
+    assert.equal(idle(p), close ? 1 : 2, "again: " + name);
+  }
+});
+
+test("the user's own Take control never leaves a moment to take the page back", () => {
+  // hui-dialog-save-config.ts: the save goes out (and every page hears lovelace_updated), then its answer comes, then the
+  // editor opens, and the dialog closes last.
+  const p = page({ hui: true, search: "" });
+  const idle = () => p.posted.filter((m) => m.type === "frontendIdle").length;
+  p.emit("register-dialog", { dialogShowEvent: "show-save-config", dialogTag: "hui-dialog-save-config" });
+  p.emit("show-save-config", {});
+  p.send({ type: "whenIdle" });
+  p.advance(3_000);
+  p.lovelace.wrappedJSObject.lovelace = { editMode: true };
+  p.advance(3_000);
+  p.edit(true);
+  p.emit("dialog-closed", { dialog: "hui-dialog-save-config" }, "hui-dialog-save-config");
+  p.advance(60_000);
+  assert.equal(idle(), 0, "saved, and editing");
+  p.lovelace.wrappedJSObject.lovelace = { editMode: false };
+  p.edit(false);
+  p.advance(600);
+  assert.equal(idle(), 1, "Done");
+  // Shown again later, it's registered already.
+  p.emit("show-save-config", {});
+  p.send({ type: "whenIdle" });
+  p.advance(3_000);
+  assert.equal(idle(), 1);
+});
+
+test("HA's own dashboards can go too: Home, and the panels without an editor", () => {
+  for (const [panel, holds] of [["ha-panel-home", "hui-root"], ...["light", "climate", "security", "maintenance"].map((p) => ["ha-panel-" + p, "hui-view"])]) {
+    const p = page({ hui: true, search: "", panel });
+    const drawn = holds === "hui-root" ? p.huiElement : {};
+    delete p.panelHolds["hui-root"];
+    p.send({ type: "whenIdle" });
+    p.advance(5_000);
+    const idle = () => p.posted.filter((m) => m.type === "frontendIdle").length;
+    assert.equal(idle(), 0, panel + " still loading");
+    p.panelHolds[holds] = drawn;
+    p.advance(600);
+    assert.equal(idle(), 1, panel);
+  }
+});
+
+test("text typed and left in a field holds the page until it's sent, cleared or gone", () => {
+  const p = page({ hui: true, search: "" });
+  const idle = () => p.posted.filter((m) => m.type === "frontendIdle").length;
+  const ask = () => { const before = idle(); p.send({ type: "whenIdle" }); p.advance(5_000); return idle() - before; };
+  const add = { localName: "input", type: "text", value: "Milk", isConnected: true };
+  // A to-do card's add field: a tap elsewhere takes the focus and leaves the text.
+  p.emit("input", null, [add, { localName: "ha-input" }, { localName: "hui-todo-list-card" }]);
+  assert.equal(ask(), 0, "typed, not added");
+  add.value = ""; // Enter: HA clears it
+  p.advance(600);
+  assert.equal(idle(), 1);
+  add.value = "Eggs";
+  p.emit("input", null, [add, { localName: "hui-todo-list-card" }]);
+  assert.equal(ask(), 0);
+  add.isConnected = false;
+  p.advance(600);
+  assert.equal(idle(), 2, "the card went");
+  // An entity's row saves as the field is left, and a slider has no text.
+  p.emit("input", null, [{ localName: "input", type: "text", value: "Kitchen", isConnected: true }, { localName: "hui-input-text-entity-row" }]);
+  p.emit("input", null, [{ localName: "input", type: "range", value: "40", isConnected: true }]);
+  assert.equal(ask(), 1);
+});
+
+test("text typed on a view HA keeps aside holds the page from the other tabs too", () => {
+  // hui-root.ts keeps the views it showed (_viewCache) and puts the same element back, its text with it.
+  const p = page({ hui: true, search: "" });
+  const idle = () => p.posted.filter((m) => m.type === "frontendIdle").length;
+  const waived = {};
+  const view = { localName: "hui-view", wrappedJSObject: waived, parentNode: null };
+  const card = { localName: "hui-todo-list-card", parentNode: { host: undefined, parentNode: view } };
+  const add = { localName: "input", type: "text", value: "Milk", isConnected: true, parentNode: { parentNode: null, host: card } };
+  p.huiElement.wrappedJSObject._viewCache = { 0: waived, 1: {} };
+  p.emit("input", null, [add]);
+  add.isConnected = false; // tab B
+  p.send({ type: "whenIdle" });
+  p.advance(5_000);
+  assert.equal(idle(), 0, "kept on the view aside");
+  add.isConnected = true; // back on tab A
+  p.advance(5_000);
+  assert.equal(idle(), 0, "and still there");
+  add.isConnected = false;
+  p.huiElement.wrappedJSObject._viewCache = { 1: {} }; // the dashboard changed: HA dropped it
+  p.advance(600);
+  assert.equal(idle(), 1);
+});
+
+test("a dialog opened again is not taken for the one that went", () => {
+  const p = page({ hui: true, search: "" });
+  const idle = () => p.posted.filter((m) => m.type === "frontendIdle").length;
+  p.haHolds["dialog-box"] = {};
+  p.emit("show-dialog", { dialogTag: "dialog-box" });
+  p.send({ type: "whenIdle" });
+  p.advance(600);
+  p.emit("dialog-closed", { dialog: "dialog-box" }, "dialog-box");
+  delete p.haHolds["dialog-box"];
+  p.emit("show-dialog", { dialogTag: "dialog-box" }); // its new element comes a moment later
+  p.advance(600);
+  assert.equal(idle(), 0);
+});
+
+test("a dialog taken off the page without closing doesn't hold it for good", () => {
+  const p = page({ hui: true, search: "" });
+  const idle = () => p.posted.filter((m) => m.type === "frontendIdle").length;
+  p.emit("show-dialog", { dialogTag: "ha-dialog-x" });
+  p.send({ type: "whenIdle" });
+  p.advance(5_000);
+  assert.equal(idle(), 0, "still being fetched");
+  p.haHolds["ha-dialog-x"] = {};
+  p.advance(5_000);
+  assert.equal(idle(), 0, "open");
+  delete p.haHolds["ha-dialog-x"];
+  p.advance(600);
+  assert.equal(idle(), 1);
+});
+
+test("a frame or a page that isn't HA's never says it can go, and HA's toasts don't hold it", () => {
+  for (const p of [page({ hui: true, frame: true, search: "" }), page({ search: "" }), page({ hass: {}, search: "" })]) {
+    p.send({ type: "whenIdle" });
+    p.advance(60_000);
+    assert.equal(p.posted.filter((m) => m.type === "frontendIdle").length, 0);
+  }
+  // Shown as a dialog, but not one: HA never says it closed.
+  const p = page({ hui: true, search: "" });
+  p.emit("show-dialog", { dialogTag: "notification-manager" });
+  p.send({ type: "whenIdle" });
+  assert.equal(p.posted.filter((m) => m.type === "frontendIdle").length, 1);
+});
+
 test("a native header tap invokes HA's matching overflow action once and waits for nested dialogs", () => {
   const key = "ui.panel.lovelace.menu.search_home_assistant";
   const p = page({ hui: true, hass: { localize: () => "Search" } });
@@ -723,6 +1192,106 @@ test("opening a non-kiosk page keeps the browser's own sidebar preference", asyn
   }
 });
 
+// #2890: turning Hide sidebar off brings back the dock the kiosk hid, and only that one.
+const docks = (p) => p.events.filter((e) => e.type === "hass-dock-sidebar").map((e) => e.detail.dock);
+
+test("turning Hide sidebar off brings back the dock the kiosk hid", () => {
+  const p = page({ hui: true, hass: { dockedSidebar: "auto" }, storage: { dockedSidebar: '"auto"' } });
+  p.send({ type: "config", config: { hideSidebar: true } });
+  assert.equal(p.items.dockedSidebar, '"always_hidden"');
+  assert.equal(p.items.glassworksDockedSidebar, '"auto"', "what HA held before");
+  p.send({ type: "config", config: { hideSidebar: false } });
+  assert.equal(p.items.dockedSidebar, '"auto"');
+  assert.equal(p.items.glassworksDockedSidebar, undefined);
+  assert.deepEqual(docks(p), ["always_hidden", "auto"]);
+});
+
+test("with no dock stored before, turning it off goes back to HA's default", () => {
+  const p = page({ hui: true, hass: {}, storage: {} });
+  p.send({ type: "config", config: { hideSidebar: true } });
+  assert.equal(p.items.glassworksDockedSidebar, "none");
+  p.send({ type: "config", config: { hideSidebar: false } });
+  assert.equal(p.items.dockedSidebar, undefined, "no key, as before");
+  assert.equal(p.items.glassworksDockedSidebar, undefined);
+  assert.deepEqual(docks(p), ["always_hidden", "docked"]);
+});
+
+test("a user's own Always hide the sidebar stays theirs", () => {
+  // Past the one-time pass below: an always_hidden the kiosk didn't mark is the user's.
+  const p = page({ hui: true, hass: { dockedSidebar: "always_hidden" }, storage: { dockedSidebar: '"always_hidden"', glassworksDockMigrated: "1" } });
+  p.send({ type: "config", config: { hideSidebar: true } });
+  assert.equal(p.items.glassworksDockedSidebar, undefined, "the kiosk didn't hide it: nothing of its own to undo");
+  p.send({ type: "config", config: { hideSidebar: false } });
+  assert.equal(p.items.dockedSidebar, '"always_hidden"');
+  assert.deepEqual(docks(p), ["always_hidden"]);
+});
+
+test("a dock changed since the kiosk hid it stays as it is", () => {
+  const p = page({ hui: true, hass: { dockedSidebar: "auto" }, storage: { dockedSidebar: '"auto"' } });
+  p.send({ type: "config", config: { hideSidebar: true } });
+  p.items.dockedSidebar = '"docked"'; // the user, or HA, since
+  p.send({ type: "config", config: { hideSidebar: false } });
+  assert.equal(p.items.dockedSidebar, '"docked"');
+  assert.equal(p.items.glassworksDockedSidebar, undefined, "the marker goes either way");
+  assert.deepEqual(docks(p), ["always_hidden"]);
+});
+
+test("on, off and on again hides it again, and off again brings it back", () => {
+  const p = page({ hui: true, hass: { dockedSidebar: "auto" }, storage: { dockedSidebar: '"auto"' } });
+  for (const hide of [true, false, true, false]) p.send({ type: "config", config: { hideSidebar: hide } });
+  assert.equal(p.items.dockedSidebar, '"auto"');
+  assert.equal(p.items.glassworksDockedSidebar, undefined);
+  assert.deepEqual(docks(p), ["always_hidden", "auto", "always_hidden", "auto"]);
+});
+
+test("a page opened after Hide sidebar was turned off brings the dock back from the app's reply", async () => {
+  const p = page({ hui: true, hass: {}, storage: { dockedSidebar: '"always_hidden"', glassworksDockedSidebar: '"docked"' } });
+  const ask = p.posted.find((m) => m.type === "config");
+  p.send({ type: "reply", id: ask.id, config: { hideSidebar: false } });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(p.items.dockedSidebar, '"docked"');
+  assert.equal(p.items.glassworksDockedSidebar, undefined);
+  assert.deepEqual(docks(p), ["docked"]);
+});
+
+test("a sidebar the kiosk hid before this update comes back too", () => {
+  // The kiosk used to rewrite always_hidden on every load while Hide sidebar was on, without a marker. The first run of
+  // this code finding it unmarked with the setting on takes it as the kiosk's, once.
+  const p = page({ hui: true, hass: { dockedSidebar: "always_hidden" }, storage: { dockedSidebar: '"always_hidden"' } });
+  p.send({ type: "config", config: { hideSidebar: true } });
+  assert.equal(p.items.glassworksDockedSidebar, "none", "HA's default before the old kiosk hid it: nothing older is known");
+  assert.equal(p.items.glassworksDockMigrated, "1");
+  p.send({ type: "config", config: { hideSidebar: false } });
+  assert.equal(p.items.dockedSidebar, undefined);
+  assert.equal(p.items.glassworksDockedSidebar, undefined);
+  assert.deepEqual(docks(p), ["always_hidden", "docked"]);
+});
+
+test("a first run with Hide sidebar off leaves an unmarked always_hidden alone, for good", () => {
+  // Whose it is can't be told, and HA's menu button still opens the sidebar.
+  const p = page({ hui: true, hass: { dockedSidebar: "always_hidden" }, storage: { dockedSidebar: '"always_hidden"' } });
+  p.send({ type: "config", config: { hideSidebar: false } });
+  assert.equal(p.items.dockedSidebar, '"always_hidden"');
+  assert.equal(p.items.glassworksDockedSidebar, undefined);
+  assert.equal(p.items.glassworksDockMigrated, "1", "the one-time pass is spent");
+  p.send({ type: "config", config: { hideSidebar: true } });
+  assert.equal(p.items.glassworksDockedSidebar, undefined, "turning it on later doesn't claim it");
+  p.send({ type: "config", config: { hideSidebar: false } });
+  assert.equal(p.items.dockedSidebar, '"always_hidden"');
+  assert.deepEqual(docks(p), ["always_hidden"]);
+});
+
+test("a page opened with ?kiosk=0 or ?edit=1 brings back the dock the kiosk hid", () => {
+  for (const search of ["?kiosk=0", "?edit=1"]) {
+    const storage = { dockedSidebar: '"always_hidden"', glassworksDockedSidebar: '"auto"', glassworksDockMigrated: "1" };
+    const p = page({ search, hui: true, hass: { dockedSidebar: "always_hidden" }, storage });
+    p.send({ type: "config", config: { hideSidebar: true } });
+    assert.equal(p.items.dockedSidebar, '"auto"', search);
+    assert.equal(p.items.glassworksDockedSidebar, undefined, search);
+    assert.deepEqual(docks(p), ["auto"], search);
+  }
+});
+
 test("sidebar notifications open HA's drawer once, and the dock command only accepts native modes", () => {
   const p = page({ hui: true, hass: {} });
   p.send({ type: "config", config: { hideSidebar: false } });
@@ -746,4 +1315,41 @@ test("the wide sidebar handoff stays on HA when the drawer is already docked", (
     for (let i = 0; i < 105; i++) p.advance(50);
     assert.equal(p.posted.filter((m) => m.type === "headerClosed").length, 0);
   }
+});
+
+test("a native sidebar hold sends ha-sidebar's menu its own hold once, then waits for HA's editor to close", () => {
+  for (const clone of [(x) => x, null]) {
+    const actions = [];
+    const menu = { dispatchEvent: (event) => actions.push([event.type, event.detail.action]) };
+    const sidebar = { shadowRoot: { querySelector: (sel) => (sel === ".menu" ? menu : null) } };
+    const p = page({ hui: true, sidebar, clone });
+    p.send({ type: "headerAction", key: "ui.sidebar.edit_sidebar" });
+    p.send({ type: "headerAction", key: "ui.sidebar.edit_sidebar" });
+    assert.deepEqual(actions, [["action", "hold"]]);
+    const closes = () => p.posted.filter((m) => m.type === "headerClosed").length;
+    p.emit("show-dialog", { dialogTag: "dialog-edit-sidebar" });
+    p.frame(); p.frame();
+    assert.equal(closes(), 0);
+    p.emit("dialog-closed", { dialog: "dialog-edit-sidebar" });
+    p.frame(); p.frame();
+    assert.equal(closes(), 1);
+  }
+});
+
+test("the sidebar hold waits for ha-sidebar to render, and a frame never sends it", () => {
+  const actions = [];
+  const menu = { dispatchEvent: (event) => actions.push(event.detail.action) };
+  let rendered = null;
+  const sidebar = { shadowRoot: { querySelector: (sel) => (sel === ".menu" ? rendered : null) } };
+  const p = page({ hui: true, sidebar });
+  p.send({ type: "headerAction", key: "ui.sidebar.edit_sidebar" });
+  p.advance(200);
+  assert.deepEqual(actions, []);
+  rendered = menu;
+  p.advance(50);
+  assert.deepEqual(actions, ["hold"]);
+  const frame = page({ hui: true, frame: true, sidebar: { shadowRoot: { querySelector: () => menu } } });
+  frame.send({ type: "headerAction", key: "ui.sidebar.edit_sidebar" });
+  frame.advance(500);
+  assert.deepEqual(actions, ["hold"]);
 });

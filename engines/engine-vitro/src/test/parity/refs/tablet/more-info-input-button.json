@@ -2,8 +2,9 @@
  "case": "more-info-input-button",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "c54d19294c4e9ab2dda10d681a538fc34fe10a0bbff372a4ffc69126ea2dc26a",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "34285e4bd6a947625f12b452a7b3e6b222ff0886bee05fbfcf6dcf87f0bfb4a3",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -29,7 +30,8 @@
    "w": 580,
    "h": 398.39,
    "type": "ha-more-info-dialog",
-   "mode": "dialog"
+   "mode": "dialog",
+   "toggleButtons": []
   }
  ],
  "texts": [
@@ -193,6 +195,58 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "input_button.ring_doorbell"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "input_button.ring_doorbell",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-input_button-ring_doorbell",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": "Ring doorbell",
+    "platform": "input_button",
+    "translation_key": null,
+    "unique_id": "input_button.ring_doorbell",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  },
   {
    "request": {
     "type": "history/stream",

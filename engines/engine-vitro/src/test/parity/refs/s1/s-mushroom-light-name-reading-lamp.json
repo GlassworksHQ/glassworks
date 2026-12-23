@@ -2,8 +2,9 @@
  "case": "s-mushroom-light-name-reading-lamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "5b06a9c98e404c70d9e930c4364c2443deade834c3c362fd0215e3eb174d5cde",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "1ce60664dfccfcbd142cc57c6f9a3abc08e7ed064b3e95e5bec9e4b31a469f11",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -155,5 +156,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

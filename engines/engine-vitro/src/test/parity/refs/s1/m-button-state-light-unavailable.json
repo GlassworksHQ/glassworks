@@ -2,8 +2,10 @@
  "case": "m-button-state-light-unavailable",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "a15dffaef8f80d907c84a328879cddea57bf407aa5f81c30e8d880716ed3cdc9",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "30fb6d87a63523b7d7e4c7470a638b60d3521e3f33c09acea7c8bdbf74367662",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -49,9 +51,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Unavailable",
-   "x": 90.73,
+   "x": 90.75,
    "y": 105.38,
-   "w": 64.53,
+   "w": 64.5,
    "h": 15,
    "size": 12.6,
    "weight": 400,
@@ -154,5 +156,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

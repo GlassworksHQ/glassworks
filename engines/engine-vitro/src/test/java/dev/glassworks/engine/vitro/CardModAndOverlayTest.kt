@@ -60,12 +60,12 @@ class CardModAndOverlayTest {
         }
     }
 
-    private fun context(store: EntityStore, templates: Templates = Templates()) =
+    private fun context(store: EntityStore, templates: Templates = Templates(), catalog: ThemeCatalog = ThemeCatalog()) =
         VitroCardContext(
             context = activity,
             haBase = FakeHaServer.BASE,
             store = store,
-            theme = ThemeResolver.resolve(ThemeCatalog(), true),
+            theme = ThemeResolver.resolve(catalog, true),
             resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN },
             callService = { _, _, _, _ -> },
@@ -129,9 +129,9 @@ class CardModAndOverlayTest {
     @Test
     fun parsesEachSideOfTheBorderAsTheCascadeLeavesIt() {
         val orange = 0xFFFF9800.toInt()
-        // HA's named colors (`red` is #f44336).
-        val red = ThemeResolver.parseColor("red")!!
-        val blue = ThemeResolver.parseColor("blue")!!
+        // Border declarations use the CSS keywords, independent of HA's palette.
+        val red = 0xFFFF0000.toInt()
+        val blue = 0xFF0000FF.toInt()
         fun sides(css: String, vars: Map<String, String> = emptyMap()) = ThemeResolver.parseCardMod(css, vars).borderSides!!
         // The census's stripe: the left side alone; every other part is HA's own rule's (null), and so is the border.
         val stripe = ThemeResolver.parseCardMod("ha-card { border-left: 4px solid var(--accent-color); }", mapOf("accent-color" to "#ff9800"))
@@ -340,6 +340,228 @@ class CardModAndOverlayTest {
         // Even an explicit shadow: the card shares its parent's surface, background kept or not.
         tile.applyStyleCss("ha-card { box-shadow: 0 2px 6px #000 }")
         assertEquals(0f, tile.elevation, 0.001f)
+    }
+
+    @Test
+    fun cardModClassKeepsDescendantsForTheMarkdownAndClockCascades() {
+        for ((type, selector) in listOf("markdown" to "ha-card.text-only ha-markdown", "clock" to "ha-card.no-background .time-wrapper")) {
+            val raw = JSONObject().put("type", type)
+            val css = ThemeResolver.cardStyle(raw, emptyMap(), "$selector { padding: 0 }")
+            assertTrue(type, selector in css.orEmpty())
+            assertNull(ThemeResolver.parseCardMod(css!!).paddingDp)
+        }
+    }
+
+    @Test
+    fun cardModClassThemeStillCompetesWithPlainImportantRules() {
+        val theme = mapOf("card-mod-card" to "ha-card { border-width: 8px !important } :host(.hero) ha-card { border-width: 2px }")
+        val mod = JSONObject().put("class", "hero")
+        assertEquals(8f, ThemeResolver.parseCardMod(mod, theme).borderWidthDp)
+    }
+
+    @Test
+    fun cardModClassSurfaceInheritsOnlyUnsetHostProperties() {
+        val css = ":host(.hero) { --stack-card-gap: 20px !important; --space: 9px } ha-card { --stack-card-gap: 4px }"
+        val style = ThemeResolver.parseCardMod(JSONObject().put("class", "hero").put("style", css), emptyMap())
+        assertEquals("4px", style.customProperties["stack-card-gap"])
+        assertEquals("9px", style.customProperties["space"])
+    }
+
+    @Test
+    fun cardModClassSurfaceReadsTheParentStacksVariables() {
+        val ctx = context(EntityStore()).apply { cardVars = mapOf("custom-gap" to "12px") }
+        val cfg = card("""{"type":"tile","entity":"light.room","card_mod":{"class":"hero",
+            "style":":host(.hero) { padding: var(--custom-gap, 4px) }"}}""")
+        val tile = TileCardView(ctx, cfg).apply { applyCardMod(cfg) }
+        assertEquals(12f, tile.activeCardMod.paddingDp)
+    }
+
+    @Test
+    fun cardModClassPinningUsesTheThemeChosenByTheCard() {
+        val vv = VitroView(activity, EntityStore(), 0xFF000000.toInt())
+        vv.useTestSession(accessToken = { FakeHaServer.TOKEN })
+        val css = ":host(.hero) ha-card { position: fixed; top: 0; left: 0; width: 132px }"
+        vv.setThemes(ThemeCatalog(themes = mapOf("pinned" to ThemeCatalog.ThemeDefinition(mapOf("card-mod-card" to css)))))
+        val dashboard = """{"views":[{"type":"sections","sections":[{"type":"grid","cards":[
+            {"type":"tile","theme":"pinned","entity":"light.room","card_mod":{"class":"hero"}}
+        ]}]}]}"""
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard)), null)
+        assertEquals(1, vv.overlayLayer.all().filterIsInstance<TileCardView>().size)
+    }
+
+    @Test
+    fun cardModClassOnAStandardCardBelongsToTheHost() {
+        val ctx = context(EntityStore())
+        val style = ":host(.hero.warn) ha-card { border-width: 5px } ha-card.hero { opacity: 0.2 }"
+        fun render(classes: String): CardSurface {
+            val cfg = card("""{"type":"tile","entity":"light.kitchen","card_mod":{"class":$classes,"style":"$style"}}""")
+            return TileCardView(ctx, cfg).apply { applyCardMod(cfg) }
+        }
+        assertEquals(5f, render("\"hero warn\"").activeCardMod.borderWidthDp)
+        assertNull(render("\"hero warn\"").activeCardMod.opacity)
+        assertNull(render("\"Hero warn\"").activeCardMod.borderWidthDp)
+        assertNull(render("\"hero\"").activeCardMod.borderWidthDp)
+        assertEquals(5f, render("""["warn","hero"]""").activeCardMod.borderWidthDp)
+    }
+
+    @Test
+    fun cardModClassSelectorsOutrankLaterPlainRulesButNotImportantOnes() {
+        val css = """
+            :host(.hero.warn) ha-card { opacity: 0.4; padding: 7px; }
+            :host(.hero) ha-card { opacity: 0.5; }
+            ha-card { opacity: 0.8; padding: 4px !important; }
+        """.trimIndent()
+        val mod = JSONObject().put("class", "hero warn").put("style", css)
+        val style = ThemeResolver.parseCardMod(mod, emptyMap())
+        assertEquals(0.4f, style.opacity)
+        assertEquals(4f, style.paddingDp)
+    }
+
+    @Test
+    fun cardModClassUnsupportedCompoundsNeverBecomePlainSurfaceRules() {
+        for (selector in listOf("ha-card.hero:not(.x)", "ha-card.hero[foo]", "ha-card[foo].hero", ":host(.hero) ha-card:hover")) {
+            val css = "$selector { border-width: 7px }"
+            val local = JSONObject().put("style", css)
+            assertNull(selector, ThemeResolver.parseCardMod(local, emptyMap()).borderWidthDp)
+            assertNull(selector, ThemeResolver.parseCardMod(mapOf("card-mod-card" to css)).borderWidthDp)
+        }
+    }
+
+    @Test
+    fun cardModClassCascadeComparesThemeAndLocalTogether() {
+        val theme = mapOf("card-mod-card" to ":host(.hero) ha-card { border-width: 6px; opacity: 0.6; padding: 9px }")
+        val mod = JSONObject().put("class", "hero").put("style",
+            "ha-card { border-width: 1px; padding: 2px !important } :host(.hero) ha-card { opacity: 0.3 }")
+        val result = ThemeResolver.parseCardMod(mod, theme)
+        assertEquals(6f, result.borderWidthDp)
+        assertEquals(0.3f, result.opacity)
+        assertEquals(2f, result.paddingDp)
+    }
+
+    @Test
+    fun cardModClassChildCombinatorDoesNotRequireSpaces() {
+        for (space in listOf(">", " > ", "> ", " >")) {
+            val mod = JSONObject().put("class", "hero").put("style", ":host(.hero)${space}ha-card { opacity: 0.4 }")
+            assertEquals(space, 0.4f, ThemeResolver.parseCardMod(mod, emptyMap()).opacity)
+        }
+    }
+
+    @Test
+    fun cardModClassThemeAppliesWhileTheTemplateIsPendingAndAfterEachUpdate() {
+        val sheet = ":host(.hero) ha-card { opacity: 0.4 }"
+        val catalog = ThemeCatalog(defaultTheme = "test", themes = mapOf(
+            "test" to ThemeCatalog.ThemeDefinition(base = mapOf("card-mod-card" to sheet)),
+        ))
+        val templates = Templates()
+        val ctx = context(EntityStore(), templates, catalog)
+        val cfg = card("""{"type":"tile","entity":"light.kitchen","card_mod":{"class":"hero","style":"{{ 1 }}"}}""")
+        val tile = TileCardView(ctx, cfg).apply { applyCardMod(cfg) }
+        assertEquals(0.4f, tile.alpha)
+        templates.push("{{ 1 }}", ":host(.hero) ha-card { opacity: 0.8 }")
+        assertEquals(0.8f, tile.alpha)
+        templates.push("{{ 1 }}", "ha-card { opacity: 0.2 }")
+        assertEquals(0.4f, tile.alpha)
+    }
+
+    @Test
+    fun cardModClassStackChildrenKeepConfiguredClassesOnTheHost() {
+        // hui-stack-card.ts:88 creates a hui-card for each child in all three layouts.
+        val child = """{"type":"tile","entity":"light.kitchen","card_mod":{"class":"hero",
+            "style":":host(.hero) ha-card { border-width: 4px } ha-card.hero { opacity: 0.2 }"}}"""
+        for (stack in listOf("horizontal-stack", "vertical-stack", "grid")) {
+            val view = vitroView(EntityStore(), """{"views":[{"cards":[{"type":"$stack","cards":[$child]}]}]}""")
+            val tile = view.all().filterIsInstance<TileCardView>().single()
+            assertEquals(stack, 4f, tile.activeCardMod.borderWidthDp)
+            assertNull(stack, tile.activeCardMod.opacity)
+        }
+    }
+
+    @Test
+    fun cardModClassIncludesButtonCardsOwnClassAlongsideConfiguredClasses() {
+        val ctx = context(EntityStore())
+        fun render(colorType: String): CardSurface {
+            val css = "ha-card.button-card-main { opacity: 0.3 } ha-card.button-card-main.hero.section { border-width: 6px }"
+            val cfg = card("""{"type":"custom:button-card","section_mode":true,"color_type":"$colorType",
+                "card_mod":{"class":"hero","style":"$css"}}""")
+            return object : CardSurface(ctx) {}.apply { applyCardMod(cfg) }
+        }
+        val normal = render("icon")
+        assertEquals(0.3f, normal.alpha)
+        assertEquals(6f, normal.activeCardMod.borderWidthDp)
+        assertEquals(1f, render("blank-card").alpha)
+    }
+
+    @Test
+    fun cardModClassMatchesOnlyTheSurfaceClassesTheCardRenders() {
+        fun matches(type: String, selector: String, options: String = "{}"): Boolean {
+            val style = "ha-card.$selector { border-width: 5px }"
+            val raw = JSONObject(options).put("type", type).put("card_mod", JSONObject().put("style", style))
+            return ThemeResolver.cardStyleForLayout(raw, emptyMap()).borderWidthDp == 5f
+        }
+        val fill = """{"fill_container":true}"""
+        assertTrue(matches("custom:mushroom-light-card", "fill-container", fill))
+        assertFalse(matches("custom:mushroom-light-card", "fill-container"))
+        assertFalse(matches("custom:mushroom-template-card", "fill-container", fill))
+        assertTrue(matches("custom:mushroom-title-card", "header.align-center", """{"alignment":"center"}"""))
+        assertTrue(matches("custom:mini-graph-card", "flex"))
+        assertTrue(matches("custom:button-card", "disabled"))
+        assertFalse(matches("custom:button-card", "disabled", """{"entity":"light.kitchen"}"""))
+        assertTrue(matches("custom:mini-media-player", "--group.--flow", """{"group":true,"hide":{"icon":true,"name":true,"info":true}}"""))
+        assertTrue(matches("custom:clock-weather-card", "clickable"))
+        assertTrue(matches("custom:modern-circular-gauge", "flex-column-reverse", """{"header_position":"top"}"""))
+        assertTrue(matches("date", "no-background", """{"no_background":true}"""))
+        assertTrue(matches("empty-state", "content-only", """{"content_only":true}"""))
+        assertTrue(matches("home-summary", "alert", """{"summary":"alerts"}"""))
+        assertTrue(matches("iframe", "hide-background", """{"hide_background":true}"""))
+        assertTrue(matches("logbook", "no-header"))
+        assertTrue(matches("todo-list", "has-header", """{"title":""}"""))
+        assertTrue(matches("markdown", "with-header.text-only.action",
+            """{"title":"Hi","text_only":true,"hold_action":{"action":"more-info"}}"""))
+        assertFalse(matches("markdown", "action"))
+        assertTrue(matches("entity", "action"))
+        assertTrue(matches("picture", "clickable"))
+        val noTap = """{"tap_action":{"action":"none"}}"""
+        assertFalse(matches("gauge", "action", noTap))
+        assertTrue(matches("weather-forecast", "no-action", noTap))
+        assertFalse(matches("tile", "button-card-main"))
+    }
+
+    @Test
+    fun cardModClassFiltersInnerButtonRulesEvenForIdenticalStyles() {
+        val ctx = context(EntityStore())
+        fun render(name: String): CardSurface {
+            val cfg = card("""{"type":"custom:button-card","card_mod":{"class":"$name","style":{".":"ha-card.hero { opacity: 0.4 }"}}}""")
+            return object : CardSurface(ctx) {}.apply { applyCardMod(cfg) }
+        }
+        assertEquals(0.4f, render("hero").alpha)
+        assertEquals(1f, render("heroes").alpha)
+        assertEquals(0.4f, render("hero").alpha)
+    }
+
+    @Test
+    fun cardModClassKeepsThemeRulesOffUnrelatedCards() {
+        val css = ":host(.hero) ha-card, ha-card.hero { border-width: 6px; } ha-card { border-radius: 4px; }"
+        val vars = mapOf("card-mod-card" to css)
+        assertNull(ThemeResolver.parseCardMod(vars).borderWidthDp)
+        assertEquals(4f, ThemeResolver.parseCardMod(vars).borderRadiusDp)
+        assertEquals(6f, ThemeResolver.parseCardMod(JSONObject("""{"class":"hero"}"""), vars).borderWidthDp)
+        assertNull(ThemeResolver.parseCardMod(JSONObject("""{"class":"Hero"}"""), vars).borderWidthDp)
+    }
+
+    @Test
+    fun cardModClassChecksPositionBeforeLayoutAndAgainWhenATemplateChanges() {
+        val css = ":host(.pinned) > ha-card { position: fixed; top: 12px; }"
+        val mod = JSONObject().put("style", css)
+        assertFalse(ThemeResolver.parseCardMod(mod, emptyMap()).positionFixed)
+        assertTrue(ThemeResolver.parseCardMod(mod.put("class", "pinned"), emptyMap()).positionFixed)
+        val templates = Templates()
+        val cfg = card("""{"type":"tile","entity":"light.kitchen","card_mod":{"class":"hero","style":"{{ 1 }}"}}""")
+        val tile = TileCardView(context(EntityStore(), templates), cfg)
+        tile.applyCardMod(cfg)
+        templates.push("{{ 1 }}", ":host(.hero) ha-card { opacity: 0.3 }")
+        assertEquals(0.3f, tile.alpha)
+        templates.push("{{ 1 }}", ":host(.other) ha-card { opacity: 0.6 }")
+        assertEquals(1f, tile.alpha)
     }
 
     @Test

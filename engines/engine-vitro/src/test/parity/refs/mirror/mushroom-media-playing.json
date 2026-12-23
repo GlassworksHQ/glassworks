@@ -2,8 +2,9 @@
  "case": "mushroom-media-playing",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "63508aa19f366a5ec5ac08e366193368a221524d521841c3f27cec5295939a0b",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "aec38a9ad6c38c0a64d32d26fb7947bba30cb71b31c0f2558219d1500738b92e",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -37,7 +38,7 @@
    "text": "Evening Tide",
    "x": 56,
    "y": 17,
-   "w": 84.2,
+   "w": 80.94,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -50,7 +51,7 @@
    "text": "The Placeholder Trio ⸱ 31%",
    "x": 56,
    "y": 36,
-   "w": 155.41,
+   "w": 150.47,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -188,9 +189,29 @@
     "component.media_player.entity_component._.state_attributes.sound_mode_list.name": "Available sound modes",
     "component.media_player.entity_component._.state_attributes.source.name": "Source",
     "component.media_player.entity_component._.state_attributes.source_list.name": "Available sources",
-    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume"
+    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume",
+    "component.media_player.entity_component.speaker.name": "Speaker"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

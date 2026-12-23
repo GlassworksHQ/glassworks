@@ -16,9 +16,11 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ErrorCardRow
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
 import dev.glassworks.engine.vitro.ui.errorCardContent
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -38,7 +40,7 @@ import kotlin.math.roundToInt
  * `--error-color`, bold. With a picture the name sits on it, in white over a dark band. Each reading opens its
  * sensor's more-info.
  */
-class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     private val entityId = config.entity.orEmpty()
     private val root = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private var builtFor: String? = null
@@ -51,7 +53,17 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
      * HA's hui-warning, drawn in place of the whole card while its plant is missing. Declared before [init]: the first
      * [render] runs inside it, and a later initializer would forget the warning it added.
      */
-    private var missingWarning: View? = null
+    private var missingWarning: ErrorCardRow? = null
+
+    /** The name's lines and the readings' before rounding (#3469, #3470), and a picture's 30 % of the cell's exact width. */
+    override val exactHeightPx: Float
+        get() = missingWarning?.exactHeightPx ?: ExactOrigin.exactWidthOf(this)?.let(::exactPx) ?: Float.NaN
+
+    private fun exactPx(width: Float): Float = paddingTop + paddingBottom +
+        root.exactColumnPx { c -> (c as? PlantReadingsRow)?.exactHeightPx ?: bannerPx?.invoke(width - paddingLeft - paddingRight) }
+
+    /** The banner's height before rounding in a card that wide inside, device px. */
+    private var bannerPx: ((Float) -> Float)? = null
 
     init {
         addView(root, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -109,6 +121,10 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
             }
         }
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
+        // Its lines rounded once for the card, not once for the name and once for the readings (#3470).
+        if (missingWarning == null && builtFor != null && MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) {
+            setMeasuredDimension(measuredWidth, Math.round(exactPx(measuredWidth.toFloat())))
+        }
     }
 
     private fun render(s: EntityState?) {
@@ -142,7 +158,7 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
             if (hasPicture) Inter.MEDIUM else Inter.REGULAR).apply {
             wraps()
             text = name
-            lineBox(ctx, this, headerSize, if (hasPicture) 1f else 1.6f)
+            lineBox(ctx, this, headerSize, if (hasPicture) 1f else 1.6f, cumulative = true)
             gravity = Gravity.CENTER_VERTICAL
             if (hasPicture) {
                 val p = ctx.px(16f)
@@ -173,8 +189,12 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
             banner.setPadding(0, ctx.px(12f), 0, 0)
             banner.addView(header, LayoutParams(MATCH_PARENT, if (name.isEmpty()) ctx.px(16f) else WRAP_CONTENT))
         }
+        bannerPx = { inside ->
+            val text = if (name.isEmpty()) (header.paddingTop + header.paddingBottom).toFloat() else header.exactTextPx((if (hasPicture) 1f else 1.6f) * header.textSize)
+            banner.paddingTop + text + if (hasPicture) 0.3f * inside else 0f
+        }
         root.addView(banner, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        val content = PlantReadingsRow(ctx.context).apply {
+        val content = PlantReadingsRow(ctx.context, 1.6f * 14f * ctx.dp * ctx.theme.fontScale).apply {
             setPadding(ctx.px(32f), ctx.px(16f), ctx.px(32f), ctx.px(if (hasPicture) 16f else 24f))
         }
         val shown = ATTRIBUTES.filter { it in s.attributes }
@@ -205,7 +225,9 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
                 gravity = Gravity.CENTER_HORIZONTAL
                 wraps()
                 text = ((s.attributes["unit_of_measurement_dict"] as? Map<*, *>)?.get(item) as? String).orEmpty()
-                lineBox(ctx, this, 14f, 1.6f)
+                // An empty `.uom` is a block with no line.
+                if (text.isEmpty()) visibility = View.GONE
+                lineBox(ctx, this, 14f, 1.6f, cumulative = true)
             }
             cell.addView(uom, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             values += Triple(item, icon, value)
@@ -218,7 +240,7 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
         followSensors(s)
     }
 
-    private fun errorColor(): Int = ThemeResolver.parseColor(ctx.theme.vars["error-color"]) ?: 0xFFDB4437.toInt()
+    private fun errorColor(): Int = ctx.theme.color("error-color")
 
     private fun sensorOf(s: EntityState?, item: String): String? = (s?.attributes?.get("sensors") as? Map<*, *>)?.get(item) as? String
 
@@ -236,9 +258,10 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
             val sensor = sensorOf(s, item)?.let { ctx.store[it] }
             val text = if (sensor != null) EntityCardView.valueAndUnit(JSONObject(), sensor).first
                 else s.attributes[item]?.let { HaDisplayValue.plain(it) }.orEmpty()
+            value.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
             if (value.text.toString() != text) {
                 value.text = text
-                lineBox(ctx, value, 14f, 1.6f)
+                lineBox(ctx, value, 14f, 1.6f, cumulative = true)
             }
         }
     }
@@ -249,15 +272,6 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
             "moisture" to "mdi:water-percent", "temperature" to "mdi:thermometer",
             "brightness" to "mdi:white-balance-sunny", "conductivity" to "mdi:sprout",
         )
-
-        /** HA's `batteryLevelIcon`. */
-        fun batteryLevelIcon(level: Any?): String {
-            val v = level?.toString()?.toDoubleOrNull()
-            if (v == null) return when (level?.toString()) { "off" -> "mdi:battery"; "on" -> "mdi:battery-alert"; else -> "mdi:battery-unknown" }
-            if (v <= 5) return "mdi:battery-alert-variant-outline"
-            val round = (Math.round(v / 10) * 10).toInt()
-            return if (round >= 100) "mdi:battery" else "mdi:battery-$round"
-        }
     }
 }
 
@@ -278,7 +292,7 @@ private fun TextView.wraps() {
  * the row's padding: ha-card doesn't clip, so GeckoView draws it there, and the unit that no longer fits its column
  * wraps ("µS/" over "cm").
  */
-internal class PlantReadingsRow(context: android.content.Context) : ViewGroup(context) {
+internal class PlantReadingsRow(context: android.content.Context, private val linePx: Float) : ViewGroup(context) {
     /** Each reading's wrapping texts, in order, two per reading: they set its min-content width. */
     val texts = ArrayList<TextView>()
     private var widths = FloatArray(0)
@@ -308,10 +322,22 @@ internal class PlantReadingsRow(context: android.content.Context) : ViewGroup(co
         for (i in 0 until n) {
             val child = getChildAt(i)
             child.measure(MeasureSpec.makeMeasureSpec(Math.round(widths[i]), MeasureSpec.EXACTLY), unspecified)
-            height = max(height, child.measuredHeight)
+            // The reading's own lines rounded once, not each: 48.25 + 33.6 + 33.6 is 115 px, where its views add up to 116.
+            height = max(height, Math.round(readingPx(i)))
         }
         setMeasuredDimension(width, resolveSize(height + paddingTop + paddingBottom, heightMeasureSpec))
     }
+
+    /** Reading [i] before rounding: its icon in a line of the card's text and 8 px, then its value's lines and its unit's. */
+    private fun readingPx(i: Int): Float {
+        val icon = (getChildAt(i) as ViewGroup).getChildAt(0)
+        val lp = icon.layoutParams as MarginLayoutParams
+        val (value, unit) = texts[2 * i] to texts[2 * i + 1]
+        return iconLinePx(unit, linePx, lp.height.toFloat()) + lp.bottomMargin + value.exactTextPx(linePx) + unit.exactTextPx(linePx)
+    }
+
+    /** The row before rounding, as the last measure broke its lines. */
+    val exactHeightPx: Float get() = paddingTop + paddingBottom + (0 until childCount).maxOfOrNull(::readingPx).let { it ?: 0f }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val n = childCount

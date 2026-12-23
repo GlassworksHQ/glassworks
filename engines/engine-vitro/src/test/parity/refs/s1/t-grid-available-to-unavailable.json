@@ -2,8 +2,9 @@
  "case": "t-grid-available-to-unavailable",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "c3040a32de8b6bcd7dec2393caf83e67e71501583e55de1e32c2966b8175aae3",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "241fcd7d97da953fb163e7e2d637a677a35c1672cdd2646bdb49ae30ddadbb30",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -237,5 +238,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

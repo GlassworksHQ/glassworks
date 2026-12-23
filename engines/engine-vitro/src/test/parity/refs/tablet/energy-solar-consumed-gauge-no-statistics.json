@@ -1,0 +1,161 @@
+{
+ "case": "energy-solar-consumed-gauge-no-statistics",
+ "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "9646389a341b0c54a25c447a018e76f4a384ffbd1fded31994173e866db6a1f1",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 1280,
+  "height": 800,
+  "density": 2,
+  "touch": true
+ },
+ "clip": {
+  "x": 382,
+  "y": 16,
+  "width": 516,
+  "height": 73
+ },
+ "docSize": {
+  "width": 1280,
+  "height": 800
+ },
+ "slots": [
+  {
+   "x": 390,
+   "y": 24,
+   "w": 500,
+   "h": 56.39,
+   "type": "hui-energy-solar-consumed-gauge-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "You have not produced any solar energy",
+   "x": 126.33,
+   "y": 20,
+   "w": 247.34,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {},
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {},
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "energy/get_prefs"
+   },
+   "events": [],
+   "result": {
+    "energy_sources": [
+     {
+      "type": "grid",
+      "stat_energy_from": "sensor.grid_import",
+      "stat_energy_to": "sensor.grid_export",
+      "stat_cost": null,
+      "entity_energy_price": null,
+      "number_energy_price": null,
+      "stat_compensation": null,
+      "entity_energy_price_export": null,
+      "number_energy_price_export": null
+     },
+     {
+      "type": "solar",
+      "stat_energy_from": "sensor.solar",
+      "config_entry_solar_forecast": null
+     }
+    ],
+    "device_consumption": [],
+    "device_consumption_water": [],
+    "device_consumption_gas": []
+   }
+  },
+  {
+   "request": {
+    "type": "energy/info"
+   },
+   "events": [],
+   "result": {
+    "cost_sensors": {},
+    "solar_forecast_domains": []
+   }
+  },
+  {
+   "request": {
+    "type": "recorder/get_statistics_metadata",
+    "statistic_ids": [
+     "sensor.grid_import",
+     "sensor.grid_export",
+     "sensor.solar"
+    ]
+   },
+   "events": [],
+   "result": []
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-12T06:00:00.000Z",
+    "end_time": "2026-11-13T05:59:59.999Z",
+    "statistic_ids": [
+     "sensor.grid_import",
+     "sensor.grid_export",
+     "sensor.solar"
+    ],
+    "period": "hour",
+    "units": {
+     "energy": "kWh",
+     "volume": "m³"
+    },
+    "types": [
+     "change"
+    ]
+   },
+   "events": [],
+   "result": {}
+  }
+ ]
+}

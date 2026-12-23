@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
+import android.graphics.Color
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -15,6 +16,9 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.MeasuresFromOriginY
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
@@ -33,7 +37,7 @@ import dev.glassworks.engine.vitro.ui.guardedRunnable
  * hourly statistics before it, as HA does), drawn as HA's charts stack them (`state-history-charts`): one timeline
  * for the entities without a unit, then one line chart per unit with its legend. The charts share the y-axis width.
  */
-class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     private val entities = config.entities().filter { it.isEntity }
     private val entityIds = entities.map { it.entity }
     /**
@@ -43,8 +47,8 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
     private val names: Map<String, String>
         get() = entities.mapNotNull { e -> e.nameFor(ctx.store[e.entity])?.takeIf { it.isNotEmpty() }?.let { e.entity to it } }.toMap()
     private val colors: Map<String, Int> = entities.mapNotNull { e ->
-        (config.raw.optJSONArray("entities")?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.firstOrNull { it.optString("entity") == e.entity } })
-            ?.optString("color")?.takeIf { it.isNotEmpty() }?.let { c -> dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(c) }?.let { e.entity to it }
+        (config.raw.optJSONArray("entities")?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.firstOrNull { it.text("entity") == e.entity } })
+            ?.text("color")?.takeIf { it.isNotEmpty() }?.let { c -> HaStateColor.theme2hex(ctx, c) }?.let { e.entity to it }
     }.toMap()
     private val hours: Double = config.raw.optDouble("hours_to_show", 24.0).takeIf { !it.isNaN() && it != 0.0 } ?: 24.0
     private val charts = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
@@ -104,23 +108,91 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
     private val slotCharts = ArrayList<SlotChart>()
     private val fixedHeight = hasFixedHeight(config)
 
+    /** The title's header row, when the card has a title. */
+    private var titleRow: CardHeaderRow? = null
+
+    /**
+     * The card's exact height ([ExactHeight], #3007): each line chart's default height from the cell's exact width
+     * ([ExactOrigin.exactWidthOf]), not its whole-px one, and the title's exact line ([CardHeaderRow.exactExtraPx]).
+     * NaN in a fixed slot, with no line chart or no exact width.
+     */
+    override val exactHeightPx: Float
+        get() {
+            val lines = shown?.lines
+            if (fixedHeight || lines.isNullOrEmpty()) return Float.NaN
+            val exact = ExactOrigin.exactWidthOf(this) ?: return Float.NaN
+            var charts = 0
+            for (i in lines.indices) charts += lines[i].host.chart.measuredHeight
+            // The title's exact line too: 0.2 px past the view's at 1.5x (#2475).
+            return exactHistoryHeightPx(measuredHeight - contentShiftPx, charts, lines.size, exact, drawnBorderAcrossPx, ctx.dp) +
+                (titleRow?.exactExtraPx ?: 0f)
+        }
+
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         if (fixedHeight && slotCharts.isNotEmpty() && MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
-            measureInSlot(this, slotCharts, widthMeasureSpec, heightMeasureSpec, ctx.dp) { w, h -> super.measureCard(w, h) }
+            measureInSlot(this, slotCharts, widthMeasureSpec, heightMeasureSpec, ctx.dp, titleRow) { w, h -> super.measureCard(w, h) }
+            shown?.lines?.forEach { it.legendFrom = ExactOrigin.ofY(this) + (titleRow?.exactExtraPx ?: 0f) }
         } else {
             super.measureCard(widthMeasureSpec, heightMeasureSpec)
         }
     }
 
+    // A title that crosses a pixel boundary moves the entire chart stack. Remove that whole-pixel
+    // shift from the measured height when adding the title's exact remainder above.
+    private var contentShiftPx = 0
+
+    /** The header has its current line count by the time LinearLayout measures the content under it. */
+    private inner class HistoryColumn : LinearLayout(ctx.context), MeasuresFromOriginY {
+        init { orientation = VERTICAL }
+
+        override fun measureChildWithMargins(child: View, widthSpec: Int, widthUsed: Int, heightSpec: Int, heightUsed: Int) {
+            if (child !== titleRow && !fixedHeight) {
+                contentShiftPx = snapChartHeights()
+                (child.layoutParams as LinearLayout.LayoutParams).topMargin = contentShiftPx
+            }
+            super.measureChildWithMargins(child, widthSpec, widthUsed, heightSpec, heightUsed)
+        }
+    }
+
+    /**
+     * At 497.8 CSS px each line chart is 348.35 device px high. The timeline, legends and gaps add
+     * whole pixels at 1.5x, preserving the fraction from the card's top, title and earlier charts.
+     * A title line adds 43.2 px, so the first chart ends at .55 and rounds up instead of down.
+     */
+    private fun snapChartHeights(): Int {
+        val lines = shown?.lines ?: return 0
+        if (lines.isEmpty()) return 0
+        val width = ExactOrigin.exactWidthOf(this)
+        val height = width?.let { historyChartPx(it, drawnBorderAcrossPx, ctx.dp).toDouble() }
+        val start = ExactOrigin.ofY(this).toDouble() + (titleRow?.exactExtraPx ?: 0f)
+        val shift = if (height == null) 0 else ExactOrigin.roundHalfUp(start)
+        for (i in lines.indices) {
+            val chart = lines[i].host.chart
+            val px = if (height == null) -1 else {
+                val top = start + i * height
+                ExactOrigin.roundHalfUp(top + height) - ExactOrigin.roundHalfUp(top)
+            }
+            // Its legend starts at the chart's exact bottom, which the view rounds. With no exact width the charts are whole
+            // px, and only the title and the card's top move it.
+            lines[i].legendFrom = if (height == null) start.toFloat() else ExactOrigin.fraction(start + (i + 1) * height)
+            if (chart.snappedHeightPx == px) continue
+            chart.snappedHeightPx = px
+            // The content can get the same specs when only a track fraction or the card's top changed.
+            var v: View? = chart
+            while (v != null && v !is HistoryColumn) { v.forceLayout(); v = v.parent as? View }
+        }
+        return shift
+    }
+
     init {
-        val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+        val col = HistoryColumn()
         config.title?.let {
             col.addView(cardHeader(ctx, it) {
                 // The header's link: the history panel for these entities from the window's start (local hours).
                 val cal = Calendar.getInstance().apply { timeInMillis = ctx.now() }
                 cal.set(Calendar.HOUR_OF_DAY, (cal.get(Calendar.HOUR_OF_DAY) - hours).toInt())
                 ctx.navigate(historyPath(entityIds, cal.timeInMillis))
-            })
+            }.also { row -> titleRow = row })
         }
         val content = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
@@ -409,7 +481,11 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
 
     /** The charts [render] built, so a history with the same kinds and units redraws them where they are. */
     private class ShownCharts(val kinds: List<String>, val timeline: ChartView?, val lines: List<ShownLine>)
-    private class ShownLine(val host: LineChartHost, val legend: ChartLegendView?, val legendBox: View?)
+    private class ShownLine(val host: LineChartHost, val legend: ChartLegendView?, val legendBox: View?) {
+        /** How far the legend's exact top is from its whole px ([snapChartHeights]). */
+        var legendFrom = 0f
+        init { legend?.origin = { legendFrom } }
+    }
 
     private fun entry(child: View, timeline: Boolean, first: Boolean): View = historyEntry(ctx, child, timeline, first)
 
@@ -453,6 +529,25 @@ internal fun historyEntry(ctx: VitroCardContext, child: View, timeline: Boolean,
     return box
 }
 
+/** ECharts' `LineView` defaults `areaStyle.opacity` to 0.7, multiplying any alpha already in `areaStyle.color`. */
+internal fun areaStyleColor(color: Int, colorAlpha: Int): Int =
+    Color.argb(Math.round(colorAlpha * ECHARTS_AREA_OPACITY), Color.red(color), Color.green(color), Color.blue(color))
+
+private const val ECHARTS_AREA_OPACITY = 0.7f
+
+/**
+ * A history graph card's exact height, device px: its [measured] height with its [count] line charts' whole-px
+ * heights ([charts], summed) replaced by their default one ([defaultHistoryChartHeight]) from the card's [exactWidthPx] less its [borderPx] and 32 px
+ * of content padding. A 497.8 CSS px card at 1.5x: 464.47 px charts, 232.23 tall (348.35 px where the view is 349), so
+ * 429 px is 428.35, HA's 285.567 (#3007).
+ */
+internal fun exactHistoryHeightPx(measured: Int, charts: Int, count: Int, exactWidthPx: Float, borderPx: Int, dp: Float): Float {
+    return measured - charts + count * historyChartPx(exactWidthPx, borderPx, dp)
+}
+
+private fun historyChartPx(width: Float, border: Int, dp: Float) =
+    defaultHistoryChartHeight((width - border) / dp.toDouble() - 32.0) * dp
+
 /** `_getDefaultHeight`: half the chart's width, at least 200, at most `--chart-max-height` (350). */
 internal fun defaultHistoryChartHeight(widthCss: Double): Float = min(max(widthCss.toFloat() / 2f, 200f), 350f)
 
@@ -480,8 +575,9 @@ internal fun stateHistoryLineSpec(
             val xs = DoubleArray(sampled.size) { sampled[it][0] }
             val ys = DoubleArray(sampled.size) { sampled[it][1] }
             lines += if (sr.fill) {
-                // A fill: no line, the area down to the axis at half opacity (`color + "7F"`).
-                ChartLine(xs, ys, sr.color, 0f, step = true, areaColor = CardSurface.withAlpha(sr.color, 0x7F / 255f), areaToOrigin = true)
+                // A fill: no line, the area down to the axis (`areaStyle: { color: color + "7F" }` multiplied by
+                // ECharts' default `areaStyle.opacity` of 0.7 -> alpha 89 / 0x59).
+                ChartLine(xs, ys, sr.color, 0f, step = true, areaColor = areaStyleColor(sr.color, 0x7F), areaToOrigin = true)
             } else {
                 ChartLine(xs, ys, sr.color, 1.5f, step = true)
             }

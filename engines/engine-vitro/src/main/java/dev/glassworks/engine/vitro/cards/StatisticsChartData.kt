@@ -2,6 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
+/*
+ * `lttbIndices` is ported to Kotlin from Apache ECharts 6.1.0 (https://github.com/apache/echarts), Copyright 2017-2026 The
+ * Apache Software Foundation, under the Apache License 2.0 (LICENSES/Apache-2.0.txt): `src/data/DataStore.ts`
+ * (`lttbDownSample`) and `src/processor/dataSample.ts`. Changed: it gives the kept points' indices, not a new store.
+ */
+
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Paint
@@ -33,13 +39,14 @@ object GraphWork {
         pending.incrementAndGet()
         executor.execute {
             val result = runCatching(work)
-            main.post {
+            val posted = main.post {
                 try {
                     result.onSuccess(done).onFailure { Log.w("VitroGraph", "graph data failed", it) }
                 } finally {
                     pending.decrementAndGet()
                 }
             }
+            if (!posted) pending.decrementAndGet()
         }
     }
 }
@@ -76,6 +83,8 @@ object StatisticsChartData {
         val fitYData: Boolean,
         /** Down-sample as HA 2026.12's frontend does ([HaGraph.downSample]'s `holdLast`). */
         val since202612: Boolean = true,
+        /** The card's recorder `period` (e.g. `"month"` forces a month x-axis as `statistics-chart` does). */
+        val period: String? = null,
     )
 
     /** One series before sampling: its points, and for a band's top edge the band's bottom edge at the same rows. */
@@ -101,9 +110,11 @@ object StatisticsChartData {
             // ha-chart-base: differenceInMinutes(axis.max || new Date(), axis.min); the statistics chart sets no max.
             val minutes = floor((input.nowMs - minX) / 60000.0)
             val dayDiff = minutes / 60 / 24
-            val minInterval = if (dayDiff >= 89) 28 * ECharts.DAY else if (dayDiff > 2) ECharts.DAY else null
+            val monthPeriod = input.period == "month"
+            val minInterval = if (monthPeriod || dayDiff >= 89) 28 * ECharts.DAY else if (dayDiff > 2) ECharts.DAY else null
             return LineChartSpec(lines, minX, maxX, input.unit, heightCss, true, input.minYAxis, input.maxYAxis,
-                minInterval = minInterval, labelMinutes = minutes, fitYData = input.fitYData)
+                minInterval = minInterval, labelMinutes = minutes, fitYData = input.fitYData,
+                timeAxisPeriod = if (monthPeriod) "month" else null)
         }
     }
 
@@ -213,7 +224,9 @@ object StatisticsChartData {
                 val lx = xs.getValue(t).toDoubleArray()
                 val ly = ys.getValue(t).toDoubleArray()
                 val top = isBandTop(t)
-                out += Series(lx, ly, lineColor, CardSurface.withAlpha(color, 0x3F / 255f), lttb = band,
+                // HA sets areaStyle: { color: color + "3F" } with no opacity; ECharts' LineView defaults
+                // areaStyle.opacity to 0.7 -> alpha round(0x3F * 0.7) = 44 (0x2C) (#2375).
+                out += Series(lx, ly, lineColor, areaStyleColor(color, 0x3F), lttb = band,
                     sampleBy = if (top) heights.getValue(t).toDoubleArray() else ly,
                     bandBottom = if (top) bottoms.getValue(t).toDoubleArray() else null)
                 legendItems += LegendItem("$id-$t", "$name ($t)", lineColor, null)

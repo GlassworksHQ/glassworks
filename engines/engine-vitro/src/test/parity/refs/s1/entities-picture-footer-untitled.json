@@ -2,8 +2,9 @@
  "case": "entities-picture-footer-untitled",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "3fe7a1fa66e7f843194f33e80ba4174e4e77e2eb11bfe99dd1ddc7744b20b82b",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "bdf594faa96d4cd8b11c9d873daea617c3e55043e2104f7d17ef05da0e71d11a",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Reading Lamp",
    "x": 73,
    "y": 28.8,
-   "w": 90,
+   "w": 89.27,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -51,7 +52,7 @@
    "text": "Living Temperature",
    "x": 73,
    "y": 76.8,
-   "w": 119,
+   "w": 118.92,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "21.4 °C",
-   "x": 438,
+   "x": 437.92,
    "y": 76.8,
-   "w": 45,
+   "w": 45.08,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -180,7 +181,8 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }

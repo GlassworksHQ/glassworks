@@ -58,6 +58,8 @@ fun testSession(
     navigate: (path: String) -> Unit = {},
     openMoreInfo: (entityId: String) -> Unit = {},
     fetchHistory: (entityIds: List<String>, hours: Int, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit = { _, _, _ -> },
+    fetchHistoryUntil: (entityIds: List<String>, hours: Int, endMs: Long, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit =
+        { ids, hours, _, done -> fetchHistory(ids, hours, done) },
     subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit = { _, _ -> {} },
     islandServer: VitroIslandServer? = null,
     openIslandPage: ((url: String) -> Page?)? = null,
@@ -110,6 +112,7 @@ fun testSession(
     navigate = navigate,
     openMoreInfo = openMoreInfo,
     fetchHistory = fetchHistory,
+    fetchHistoryUntil = fetchHistoryUntil,
     subscribeTemplate = subscribeTemplate,
     islandServer = islandServer,
     openIslandPage = openIslandPage,
@@ -177,6 +180,8 @@ fun VitroView.useTestSession(
     navigate: (path: String) -> Unit = {},
     openMoreInfo: (entityId: String) -> Unit = {},
     fetchHistory: (entityIds: List<String>, hours: Int, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit = { _, _, _ -> },
+    fetchHistoryUntil: (entityIds: List<String>, hours: Int, endMs: Long, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit =
+        { ids, hours, _, done -> fetchHistory(ids, hours, done) },
     subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit = { _, _ -> {} },
     now: () -> Long = VitroClock::now,
     islandServer: VitroIslandServer? = null,
@@ -194,6 +199,7 @@ fun VitroView.useTestSession(
         navigate = navigate,
         openMoreInfo = openMoreInfo,
         fetchHistory = fetchHistory,
+        fetchHistoryUntil = fetchHistoryUntil,
         subscribeTemplate = subscribeTemplate,
         now = now,
         islandServer = islandServer,

@@ -2,8 +2,10 @@
  "case": "t-history-graph-available-to-unavailable",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "19fa17bb7cf6eee8e038c58d1e522594e3b0a8e41b1b0fd666630d8bac3f4c4b",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "e425baa520a285c4dfaa779ce0bac6c5ee3c46eaa54c3d6e8e7d4d8300ea8691",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -168,7 +170,8 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.atmospheric_pressure.name": "Atmospheric pressure"
    },
    "entity": {}
   }
@@ -202,6 +205,23 @@
   "enabled": 5
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "history/stream",

@@ -2,8 +2,9 @@
  "case": "m-tile-switch-off",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "2c8b386a170726a4a02f93e2c745e1edab34291fcc9b6654eda307404ef2a730",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "72d4890ecd743c166c11a09f292f08b1d6d4b0ca52505d970795952c05798e4e",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -112,5 +113,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -2,8 +2,9 @@
  "case": "tile-number",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "7ebf617f10c572de8ed7ee72d9021b78662c6336d2b492e277449d2a010174ad",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "cc955177fbb384fe66527ffb593a385373f0b93fc5a03df79252bde94c9e7989",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -138,5 +139,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

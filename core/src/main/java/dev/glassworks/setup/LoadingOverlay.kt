@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Color
 import android.os.SystemClock
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -12,10 +13,13 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
 import dev.glassworks.frame.BootRest
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.StackView
 import dev.glassworks.ui.StackView.Look
+
+private val T = Catalog("onboarding")
 
 /**
  * The connecting screen (#63): the boot animation's last frame, carried on. The stack and the
@@ -31,7 +35,11 @@ import dev.glassworks.ui.StackView.Look
  * countdown) changes the words only. MainActivity shows it on page start and hides it on first
  * contentful paint.
  */
-class LoadingOverlay(context: Context, private val bootRest: BootRest? = null) : FrameLayout(context) {
+class LoadingOverlay(
+    context: Context,
+    private val bootRest: BootRest? = null,
+    private val scaleFloor: Float = 0f,
+) : FrameLayout(context) {
 
     /** What the screen says. */
     sealed interface State {
@@ -78,6 +86,7 @@ class LoadingOverlay(context: Context, private val bootRest: BootRest? = null) :
         includeFontPadding = false
         gravity = Gravity.CENTER
         setSingleLine()
+        if (scaleFloor > 0f) ellipsize = TextUtils.TruncateAt.END
     }
     private val action = g.ghost("").apply { visibility = View.GONE; setOnClickListener { onAction?.invoke() } }
 
@@ -109,7 +118,7 @@ class LoadingOverlay(context: Context, private val bootRest: BootRest? = null) :
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         val w = measuredWidth; val h = measuredHeight
-        val scale = minOf(w / REF_W, h / REF_H)
+        val scale = scale(w, h)
         val side = (STACK_CSS * scale).toInt()
         stack.measure(MeasureSpec.makeMeasureSpec(side, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(side, MeasureSpec.EXACTLY))
         rest.drawable?.let { d -> rest.measure(MeasureSpec.makeMeasureSpec(d.intrinsicWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(d.intrinsicHeight, MeasureSpec.EXACTLY)) }
@@ -120,8 +129,7 @@ class LoadingOverlay(context: Context, private val bootRest: BootRest? = null) :
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val w = r - l; val h = b - t
         if (w <= 0 || h <= 0) return
-        // branding/boot/target.py Layout: a 960x480 reference page, scaled to fit the screen.
-        val scale = minOf(w / REF_W, h / REF_H)
+        val scale = scale(w, h)
         val viewH = h / scale
         val lockTop = (viewH - (STACK_CSS + GAP_CSS + WORD_CSS * WORD_LINE)) / 2
         val sx = w / 2f - STACK_CSS / 2 * scale
@@ -144,7 +152,10 @@ class LoadingOverlay(context: Context, private val bootRest: BootRest? = null) :
     private fun measureExact(v: View, w: Int, h: Int) =
         v.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
 
-    private fun scale(): Float = if (width > 0) minOf(width / REF_W, height / REF_H) else resources.displayMetrics.density
+    // branding/boot/target.py Layout. A density override must never move the live stack away from the baked one.
+    private fun scale(w: Int = width, h: Int = height): Float =
+        if (w > 0) maxOf(minOf(w / REF_W, h / REF_H), scaleFloor)
+        else if (scaleFloor > 0f) scaleFloor else resources.displayMetrics.density
 
     // ------------------------------------------------------------------ showing
 
@@ -332,8 +343,8 @@ class LoadingOverlay(context: Context, private val bootRest: BootRest? = null) :
     fun previewPhase(p: Float) { stack.held = p }
 
     companion object {
-        const val CONNECTING = "Connecting to Home Assistant"
-        const val UNREACHABLE = "Can't reach Home Assistant"
+        val CONNECTING: String get() = T("onboarding.loading.connecting")
+        val UNREACHABLE: String get() = T("onboarding.loading.unreachable")
         const val WORDMARK = "Glassworks"
 
         /** A new state shows once it has held this long (the boot's Wi-Fi state flickers). */
@@ -381,7 +392,7 @@ class LoadingOverlay(context: Context, private val bootRest: BootRest? = null) :
         /** "Trying again in 4 s · homeassistant.local"; "Trying again…" once the time has come. */
         fun unreachableLine(s: State.Unreachable, now: Long): String {
             val left = ((s.retryAt - now + 999) / 1000).coerceAtLeast(0)
-            val when_ = if (left > 0) "Trying again in $left s" else "Trying again…"
+            val when_ = if (left > 0) T("onboarding.loading.retry_in", "seconds" to left) else T("onboarding.loading.retrying")
             return if (s.host.isEmpty()) when_ else "$when_ · ${s.host}"
         }
     }

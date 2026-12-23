@@ -1,5 +1,5 @@
 {
- "title": "card:custom:stack-in-card: keep = {\"box_shadow\": true} (branch sweep)",
+ "title": "card:custom:stack-in-card: keep = {\"box_shadow\": true}, with cards = [{\"type\": \"tile\", \"entity\": \"light.light_on_dimmed\", \"card_mod\": {\"style\": \"ha-card { box-shadow: 0 0 6px 2px rgba(255,120,0,0.6); }\"}}, {\"type\": \"tile\", \"entity\": \"switch.switch_on\", \"card_mod\": {\"style\": \"ha-card { box-shadow: 0 0 6px 2px rgba(255,120,0,0.6); }\"}}] (branch sweep)",
  "generated": "tools/vitro-parity/sweep.py",
  "frames": [
   "s1"
@@ -14,17 +14,22 @@
   "light.light_on_dimmed": "on",
   "switch.switch_on": "on"
  },
- "route": "frontend",
  "card": {
   "type": "custom:stack-in-card",
   "cards": [
    {
     "type": "tile",
-    "entity": "light.light_on_dimmed"
+    "entity": "light.light_on_dimmed",
+    "card_mod": {
+     "style": "ha-card { box-shadow: 0 0 6px 2px rgba(255,120,0,0.6); }"
+    }
    },
    {
     "type": "tile",
-    "entity": "switch.switch_on"
+    "entity": "switch.switch_on",
+    "card_mod": {
+     "style": "ha-card { box-shadow: 0 0 6px 2px rgba(255,120,0,0.6); }"
+    }
    }
   ],
   "keep": {

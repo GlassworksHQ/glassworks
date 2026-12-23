@@ -17,6 +17,16 @@ export const NSPANEL_OVERLAY = {
   bundleKeys: FRAME_AGENT_OVERLAY.bundleKeys,
   adbKeys: FRAME_AGENT_OVERLAY.adbKeys,
   bootAnimation: FRAME_AGENT_OVERLAY.bootAnimation,
+  /** The radio helper (frames/sonoff-nspanel-pro-120/tools/root/glassworks_radio.sh), copied to /dev/glassworks_boot. */
+  radioSh: `${FRAME_AGENT_OVERLAY.sbin}/glassworks_radio.sh`,
+  /** Static arm64 serial-to-TCP bridge (glassworks_serial_bridge-aarch64), copied to /dev/glassworks_boot. */
+  serialBridge: `${FRAME_AGENT_OVERLAY.sbin}/glassworks_serial_bridge`,
+  modesSh: `${FRAME_AGENT_OVERLAY.sbin}/glassworks_modes.sh`,
+  radioTool: `${FRAME_AGENT_OVERLAY.sbin}/radio-tool`,
+  otbrAgent: `${FRAME_AGENT_OVERLAY.sbin}/otbr-agent`,
+  otCtl: `${FRAME_AGENT_OVERLAY.sbin}/ot-ctl`,
+  rcp: `${FRAME_AGENT_OVERLAY.sbin}/rcp.gbl`,
+  router: `${FRAME_AGENT_OVERLAY.sbin}/router.gbl`,
   /** The hotspot-name overlay (tools/root/overlays), copied to /dev/glassworks_boot by glassworks.rc for the agent. */
   hotspotName: `${FRAME_AGENT_OVERLAY.sbin}/hotspot-name.apk`,
 } as const;
@@ -32,6 +42,16 @@ export interface NspanelOverlayInputs {
   agentLibSh: Uint8Array;
   /** The frame agent (frames/sonoff-nspanel-pro-120/tools/root/glassworks_agent.sh). */
   agentSh: Uint8Array;
+  /** The Zigbee coordinator mode helper (frames/sonoff-nspanel-pro-120/tools/root/glassworks_radio.sh, staged as `ns-radio-sh`). */
+  radioSh: Uint8Array;
+  /** Static arm64 serial-to-TCP bridge (`glassworks_serial_bridge-aarch64`, staged as `ns-serial-bridge`). */
+  serialBridge: Uint8Array;
+  modesSh: Uint8Array;
+  radioTool: Uint8Array;
+  otbrAgent: Uint8Array;
+  otCtl: Uint8Array;
+  rcp: Uint8Array;
+  router: Uint8Array;
   /** The shared silent update service (frame-agent/glassworks_update.sh). */
   updateSh: Uint8Array;
   /** The frame's first boot (frames/sonoff-nspanel-pro-120/tools/root/glassworks_firstboot.sh, staged as `ns-firstboot-sh`). */
@@ -59,6 +79,7 @@ export function nspanelOverlay(i: NspanelOverlayInputs): OverlayFile[] {
   if (!/^\s*service\s/m.test(text(i.rc))) throw new Error('glassworks.rc declares no service');
   if (!/^FRAME_ID=/m.test(text(i.frameSh))) throw new Error('glassworks_frame.sh declares no FRAME_ID');
   if (!i.agentLibSh.length) throw new Error('glassworks_agent_lib.sh is empty');
+  if (!i.radioSh.length) throw new Error('glassworks_radio.sh is empty');
   for (const [name, sh] of [
     ['glassworks_loader.sh', i.loaderSh],
     ['glassworks_agent.sh', i.agentSh],
@@ -73,8 +94,25 @@ export function nspanelOverlay(i: NspanelOverlayInputs): OverlayFile[] {
   if (!isArm64Elf(i.verify)) {
     throw new Error('glassworks_verify is not an arm64 ELF (build with frame-agent/verify/build.sh --pq --arch aarch64)');
   }
+  if (!isArm64Elf(i.serialBridge)) {
+    throw new Error('glassworks_serial_bridge is not an arm64 ELF (build with frames/sonoff-nspanel-pro-120/tools/serial-bridge/build.sh --arch aarch64)');
+  }
+  if (!i.modesSh.length) throw new Error('glassworks_modes.sh is empty');
+  for (const [name, host] of [['radio-tool', i.radioTool], ['otbr-agent', i.otbrAgent], ['ot-ctl', i.otCtl]] as const) {
+    if (!isArm64Elf(host)) throw new Error(`${name} is not an arm64 ELF`);
+  }
+  if (!i.rcp.length || !i.router.length) throw new Error('Missing NSPanel radio firmware');
   if (!i.bundleKeys.length) throw new Error('glassworks_bundle.keys is empty');
-  const extra: OverlayFile[] = [];
+  const extra: OverlayFile[] = [
+    { path: NSPANEL_OVERLAY.radioSh, mode: 0o644, data: i.radioSh },
+    { path: NSPANEL_OVERLAY.serialBridge, mode: 0o700, data: i.serialBridge },
+    { path: NSPANEL_OVERLAY.modesSh, mode: 0o644, data: i.modesSh },
+    { path: NSPANEL_OVERLAY.radioTool, mode: 0o700, data: i.radioTool },
+    { path: NSPANEL_OVERLAY.otbrAgent, mode: 0o700, data: i.otbrAgent },
+    { path: NSPANEL_OVERLAY.otCtl, mode: 0o700, data: i.otCtl },
+    { path: NSPANEL_OVERLAY.rcp, mode: 0o600, data: i.rcp },
+    { path: NSPANEL_OVERLAY.router, mode: 0o600, data: i.router },
+  ];
   if (i.hotspotName) {
     if (![...zipEntries(i.hotspotName).keys()].includes('AndroidManifest.xml')) throw new Error('hotspot-name.apk has no AndroidManifest.xml');
     extra.push({ path: NSPANEL_OVERLAY.hotspotName, mode: 0o644, data: i.hotspotName });

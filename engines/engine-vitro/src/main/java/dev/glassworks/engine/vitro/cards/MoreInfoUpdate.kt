@@ -29,7 +29,6 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -519,8 +518,7 @@ internal class MoreInfoStateRow(private val ctx: VitroCardContext, private val e
  */
 internal class HaProgressBar(private val ctx: VitroCardContext) : View(ctx.context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val track = ThemeResolver.parseColor(ctx.theme.vars["ha-color-fill-neutral-normal-hover"])
-        ?: if (ctx.theme.dark) 0xFF363636.toInt() else 0xFFCCCCCC.toInt()
+    private val track = ctx.theme.color("ha-color-fill-neutral-normal-hover")
     private val indicator = onPrimaryNormal(ctx)
     private var percent: Float? = null
     private val start = SystemClock.uptimeMillis()

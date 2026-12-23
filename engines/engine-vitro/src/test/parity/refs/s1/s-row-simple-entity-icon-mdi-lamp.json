@@ -2,8 +2,9 @@
  "case": "s-row-simple-entity-icon-mdi-lamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "81e151ffb412392112a1e5a727832d4a5c077b090f1362a0cf2e5d0e641662d3",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "42b39c41122697a8777b3b41faa7a294c081494accb442b26b6cefabc5ec0ef2",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Kitchen Pendant",
    "x": 73,
    "y": 28.8,
-   "w": 103,
+   "w": 102.09,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "On",
-   "x": 465,
+   "x": 465.64,
    "y": 28.8,
-   "w": 18,
+   "w": 17.36,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -155,5 +156,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

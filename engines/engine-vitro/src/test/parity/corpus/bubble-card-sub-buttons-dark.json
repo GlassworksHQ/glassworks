@@ -1,0 +1,361 @@
+{
+ "title": "Bubble Card sub-buttons: states and their colors, names, layouts, conditions, on buttons and separators, dark (#3544)",
+ "frames": [],
+ "dark": true,
+ "device_viewports": [
+  "wide",
+  "narrow"
+ ],
+ "route": "native",
+ "view_config": {
+  "title": "Sub-buttons",
+  "type": "masonry",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.attic",
+    "name": "Hall",
+    "icon": "mdi:sofa",
+    "sub_button": [
+     {
+      "entity": "sensor.hall_temperature",
+      "show_state": true,
+      "show_background": false
+     },
+     {
+      "entity": "switch.fan",
+      "icon": "mdi:fan"
+     },
+     {
+      "entity": "switch.pump",
+      "icon": "mdi:pump"
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.attic",
+    "name": "Hall",
+    "icon": "mdi:sofa",
+    "sub_button": [
+     {
+      "entity": "light.hall_lamp"
+     },
+     {
+      "entity": "light.desk",
+      "show_state": true
+     },
+     {
+      "entity": "lock.front",
+      "show_name": true
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.hall_lamp",
+    "name": "Hall",
+    "icon": "mdi:sofa",
+    "sub_button": [
+     {
+      "entity": "light.hall_lamp",
+      "light_background": false,
+      "icon": "mdi:palette"
+     },
+     {
+      "entity": "binary_sensor.hall_motion",
+      "state_background": false,
+      "show_state": true
+     },
+     {
+      "icon": "mdi:movie-open"
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.pump",
+    "name": "Hall",
+    "icon": "mdi:sofa",
+    "button_type": "switch",
+    "sub_button": [
+     {
+      "entity": "switch.fan",
+      "icon": "mdi:fan"
+     },
+     {
+      "entity": "switch.fan",
+      "show_name": true,
+      "show_state": true,
+      "show_icon": false
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "name": "Hall",
+    "icon": "mdi:sofa",
+    "sub_button": [
+     {
+      "entity": "switch.fan",
+      "icon": "mdi:fan"
+     },
+     {
+      "icon": "mdi:cog"
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.attic",
+    "name": "Hall",
+    "icon": "mdi:sofa",
+    "button_type": "state",
+    "sub_button": [
+     {
+      "show_last_changed": true,
+      "show_icon": false
+     },
+     {
+      "entity": "cover.blind",
+      "show_attribute": true,
+      "attribute": "current_position"
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.attic",
+    "name": "Hall",
+    "icon": "mdi:sofa",
+    "button_type": "name",
+    "sub_button": [
+     {
+      "entity": "light.desk",
+      "state_content": [
+       "name",
+       "state",
+       "brightness"
+      ],
+      "show_background": false
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.attic",
+    "name": "Hall",
+    "icon": "mdi:sofa",
+    "sub_button": [
+     {
+      "entity": "sensor.hall_power",
+      "show_state": true,
+      "content_layout": "icon-right"
+     },
+     {
+      "icon": "mdi:star",
+      "name": "Star",
+      "show_name": true,
+      "content_layout": "icon-top"
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.attic",
+    "name": "A long name that runs into them",
+    "icon": "mdi:sofa",
+    "sub_button": [
+     {
+      "entity": "sensor.hall_power",
+      "show_state": true,
+      "show_name": true,
+      "show_background": false
+     },
+     {
+      "entity": "switch.pump",
+      "show_name": true,
+      "show_state": true
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.attic",
+    "name": "Hall",
+    "icon": "mdi:sofa",
+    "sub_button": [
+     {
+      "icon": "mdi:eye",
+      "visibility": [
+       {
+        "condition": "state",
+        "entity": "switch.fan",
+        "state": "off"
+       }
+      ]
+     },
+     {
+      "icon": "mdi:eye-check",
+      "visibility": [
+       {
+        "condition": "or",
+        "conditions": [
+         {
+          "condition": "numeric_state",
+          "entity": "sensor.hall_power",
+          "above": 100
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "separator",
+    "name": "Hall",
+    "icon": "mdi:lightbulb-group",
+    "sub_button": [
+     {
+      "entity": "sensor.hall_temperature",
+      "show_state": true,
+      "show_background": false
+     },
+     {
+      "entity": "switch.fan",
+      "icon": "mdi:fan"
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "separator",
+    "name": "",
+    "icon": "",
+    "sub_button": [
+     {
+      "icon": "mdi:cog"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": 180,
+     "color_mode": "rgb",
+     "rgb_color": [
+      90,
+      140,
+      250
+     ],
+     "supported_color_modes": [
+      "rgb"
+     ],
+     "supported_features": 40
+    }
+   },
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Desk",
+     "brightness": 128,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40
+    }
+   },
+   "light.attic": {
+    "state": "off",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Attic",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "supported_features": 0
+    }
+   },
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "switch.pump": {
+    "state": "off",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Pump"
+    }
+   },
+   "lock.front": {
+    "state": "unlocked",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Front door",
+     "supported_features": 0
+    }
+   },
+   "sensor.hall_temperature": {
+    "state": "21.4",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall temperature",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "state_class": "measurement"
+    }
+   },
+   "sensor.hall_power": {
+    "state": "132",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall power",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "state_class": "measurement"
+    }
+   },
+   "binary_sensor.hall_motion": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall motion",
+     "device_class": "motion"
+    }
+   },
+   "cover.blind": {
+    "state": "open",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Blind",
+     "current_position": 60,
+     "supported_features": 15
+    }
+   }
+  }
+ }
+}

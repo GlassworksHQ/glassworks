@@ -2,8 +2,9 @@
  "case": "tile-state-content-weather",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "f4a5742c75b409a0bccc421a6bc0e452930d346d7bbe3f5a6bc47332645b4e4d",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "f5b6600defc009a9259699eb57936d9df2a58b6c481106b8cb48d42a47ac862a",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -247,5 +248,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

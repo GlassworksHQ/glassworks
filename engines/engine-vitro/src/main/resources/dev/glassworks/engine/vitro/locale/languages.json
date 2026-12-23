@@ -1,14 +1,18 @@
 {
- "frontend": "20261125.1",
+ "frontend": "20261125.5",
  "browser": "141.0.7390.37",
+ "rangesFirefox": "159.0",
  "node": {
-  "icu": "77.1",
-  "cldr": "47.0"
- },
- "durationNode": {
   "icu": "78.3",
   "cldr": "48.0"
  },
+ "shortNode": {
+  "icu": "78.3",
+  "cldr": "48.0"
+ },
+ "relativeFromNode": [
+  "he"
+ ],
  "languages": [
   "af",
   "ar",

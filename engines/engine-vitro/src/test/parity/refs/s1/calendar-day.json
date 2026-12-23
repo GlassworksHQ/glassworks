@@ -2,8 +2,10 @@
  "case": "calendar-day",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "6af9374ab621a96069f3b52e35171c6c669c2f170269c727d77aa4016f1ed3fd",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "15c980c4d767160cfbd4c541f127dc34f74f370cef036ee9e475cfd29fb7670a",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -148,6 +150,23 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "calendar/event/subscribe",

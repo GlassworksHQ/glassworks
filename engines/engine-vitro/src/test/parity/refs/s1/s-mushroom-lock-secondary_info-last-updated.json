@@ -2,8 +2,10 @@
  "case": "s-mushroom-lock-secondary_info-last-updated",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "b11a8c2738d2f0ff3534b54890973f40c0162b7d0dafe0ddb56a9aee6b3ddb4f",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "5cd3bdb54360d59cd8b7f2914d4f6bae0d18670388451aa9678e6117f09b365f",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +40,7 @@
    "text": "Front Door Lock",
    "x": 56,
    "y": 17,
-   "w": 101.5,
+   "w": 101.27,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +53,7 @@
    "text": "5 minutes ago",
    "x": 56,
    "y": 36,
-   "w": 83.2,
+   "w": 81.13,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -125,5 +127,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

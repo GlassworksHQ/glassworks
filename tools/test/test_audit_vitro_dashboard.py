@@ -22,6 +22,43 @@ def run_audit(data: dict) -> tuple[int, str, str]:
 
 
 class AuditVitroDashboardTest(unittest.TestCase):
+    def test_host_classes_end_at_the_card(self):
+        for selector in (":host(.hero)", ":host(.hero.warn) ha-card", ":host(.hero)>ha-card", ":host(.hero) > ha-card"):
+            with self.subTest(selector=selector):
+                card = {"type": "custom:button-card", "card_mod": {"class": "hero warn", "style": selector + " { opacity: .5 }"}}
+                self.assertIsNone(auditor.card_mod_reason(card, card["type"]))
+                card["card_mod"]["style"] = selector + " .label { opacity: .5 }"
+                self.assertIsNotNone(auditor.card_mod_reason(card, card["type"]))
+
+    def test_iframe_errors_do_not_open_an_island(self):
+        for options, expected in [({}, "-> NATIVE"), ({"url": None}, "-> NATIVE"),
+                                  ({"url": ""}, "[HA FRONTEND]"), ({"url": "/history"}, "[HA FRONTEND]"),
+                                  ({"url": "https://example.com/"}, "[GECKOVIEW]")]:
+            with self.subTest(options=options):
+                _, out, _ = run_audit({"views": [{"cards": [{"type": "iframe", **options}]}]})
+                self.assertIn(expected, out)
+
+    def test_picture_element_styles_follow_the_panel(self):
+        # CodeRabbit's #3417 review: the panel's Java regex has no no-break space in `\s`, nor Unicode digits in `\d`;
+        # the checkers read the same patterns, so a style that falls back there falls back here too.
+        def view(style):
+            el = {"type": "icon", "icon": "mdi:home", "style": {"left": "50%", "top": "50%", **style}}
+            return {"views": [{"path": "p", "cards": [{"type": "picture-elements", "image": "/local/p.png", "elements": [el]}]}]}
+        for style in ({"left": "\u00a050%"}, {"left": "\u0665\u0660%"}, {"top": "1" + "0" * 400 + "px"},
+                      {"color": "rgba(255,0,0,.)"}, {"color": "hsla(0, 100%, 50% / 50%)"}):
+            with self.subTest(style=style):
+                _, out, _ = run_audit(view(style))
+                self.assertNotIn("-> NATIVE", out)
+        _, out, _ = run_audit(view({"color": "rgba(255, 0, 0, .5)", "left": "33.33333333%"}))
+        self.assertIn("-> NATIVE", out)
+        # An opacity as text is read as the panel reads a number: ASCII digits, and only CSS whitespace around them.
+        for opacity in ("\u00a00.25", "\u0660.\u0665"):
+            with self.subTest(opacity=opacity):
+                _, out, _ = run_audit(view({"opacity": opacity}))
+                self.assertNotIn("-> NATIVE", out)
+        _, out, _ = run_audit(view({"opacity": " 0.25 "}))
+        self.assertIn("-> NATIVE", out)
+
     def test_plain_native_view_passes(self):
         rc, out, err = run_audit({"views": [{"path": "home", "cards": [{"type": "tile", "entity": "light.lamp"}]}]})
         self.assertEqual(rc, 0)
@@ -46,18 +83,25 @@ class AuditVitroDashboardTest(unittest.TestCase):
             self.assertEqual(rc, 1, f"{hf}: {out}")
             self.assertIn("TIER 3", out)
 
-    def test_a_picture_url_the_browser_resolves_goes_to_the_frontend(self):
-        # A leading space (the browser trims it) and a protocol-relative URL (`//host`, the page's scheme) are resolved
-        # by HA's page, not by Vitro's image loader (#1783); a path on HA stays native.
+    def test_picture_urls_the_browser_resolves_are_native(self):
+        # ImageBody.resolve handles leading whitespace, tabs, protocol-relative URLs and backslashes as the browser
+        # does (#3353); unsupported data: URIs and blank strings still go to HA's frontend.
         def card(image):
             return {"views": [{"path": "home", "cards": [{"type": "picture", "image": image}]}]}
-        # With backslashes too: an http(s) page reads `\` as `/`, so `\\host` and `/\host` are `//host` (#1805).
-        for image in (" /local/a.png", "//example.com/a.png", "\\\\example.com/a.png", "/\\example.com/a.png"):
+        for image in (
+            "/local/a.png",
+            " /local/a.png",
+            "//example.com/a.png",
+            "\\\\example.com/a.png",
+            "/\\example.com/a.png",
+            "/\t/example.com/a.png",
+        ):
+            rc, out, _ = run_audit(card(image))
+            self.assertEqual(rc, 0, f"{image!r}: {out}")
+        for image in ("   ", "data:image/bmp;base64,AA=="):
             rc, out, _ = run_audit(card(image))
             self.assertEqual(rc, 1, f"{image!r}: {out}")
             self.assertIn("TIER 3", out)
-        rc, out, _ = run_audit(card("/local/a.png"))
-        self.assertEqual(rc, 0, out)
 
     def test_an_svg_picture_by_url_is_native(self):
         # Since #1804 Vitro draws an SVG by URL with AndroidSVG, and sends its view to HA's frontend once it has loaded
@@ -67,7 +111,8 @@ class AuditVitroDashboardTest(unittest.TestCase):
         for image in ("/local/plan.svg", "/local/PLAN.SVG?v=2", "/local/plan.svg ", "/local/plan.s\nv\tg", "/local/plan.svg\f"):
             rc, out, _ = run_audit(card(image))
             self.assertEqual(rc, 0, f"{image!r}: {out}")
-        rc, out, _ = run_audit(card("/\t/example.com/a.png"))
+        # Unsupported SVG data: URI still goes to HA's frontend.
+        rc, out, _ = run_audit(card("data:image/svg+xml,<svg><foreignObject/></svg>"))
         self.assertEqual(rc, 1, out)
         self.assertIn("TIER 3", out)
         for image in ("/local/svg/plan.png", "/local/plan.png?from=a.svg", "/local/a.png ", "/local/a.svg\u2028", "/local/a.svg\u0085"):
@@ -140,6 +185,121 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual(rc, 2)
                 self.assertEqual(out, "")
                 self.assertIn(auditor.AUTO_GENERATED_DASHBOARD_ERROR, err)
+
+    def test_auto_entities_inner_lists_match_engine_shared_cases(self):
+        cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
+        cases = json.loads(cases_path.read_text(encoding="utf-8"))["cards"]
+        for case in cases:
+            card = case["card"]
+            if card.get("type") != "custom:auto-entities" or card.get("card_param", "entities") not in card.get("card", {}):
+                continue
+            with self.subTest(what=case["what"]):
+                rc, out, err = run_audit({"views": [{"cards": [card]}]})
+                self.assertEqual(err, "")
+                self.assertEqual(rc, 0 if case["route"] == "native" else 1, out)
+                self.assertEqual("[HA FRONTEND]" in out, case["route"] == "frontend", out)
+                self.assertNotIn(auditor.MATCHED_ROWS_NOTE, out)
+
+    def test_routes_match_engine_shared_cases(self):
+        path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
+        cases = json.loads(path.read_text(encoding="utf-8"))["cards"]
+        markdown = [c for c in cases if c["card"].get("type") == "markdown"]
+        trends = [c for c in cases if c["card"].get("type") == "tile" and any(
+            isinstance(f, dict) and f.get("type") == "trend-graph" for f in c["card"].get("features", []))]
+        self.assertTrue(any(c["card"].get("card_size") == "2.5" for c in markdown))
+        self.assertTrue(trends)
+        self.assertTrue(any(c["card"].get("type") == "custom:clock-weather-card" for c in cases))
+        self.assertTrue(any(c["card"].get("type") == "custom:mod-card" for c in cases))
+        for case in cases:
+            with self.subTest(what=case["what"]):
+                rc, out, err = run_audit({"button_card_templates": case.get("templates", {}), "views": [{"cards": [case["card"]]}]})
+                self.assertEqual(err, "")
+                self.assertEqual(rc, 0 if case["route"] == "native" else 1, out)
+                self.assertEqual("[HA FRONTEND]" in out, case["route"] == "frontend", out)
+                if case["route"] == "island":
+                    self.assertIn("[GECKOVIEW]", out)
+
+    def test_pop_ups_and_their_links_match_engine_shared_views(self):
+        path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
+        cases = [c for c in json.loads(path.read_text(encoding="utf-8"))["views"] if '"pop-up"' in json.dumps(c["view"])]
+        self.assertGreaterEqual(len(cases), 3)
+        for case in cases:
+            with self.subTest(what=case["what"]):
+                rc, out, err = run_audit({"views": [case["view"]]})
+                self.assertEqual(err, "")
+                self.assertEqual(rc, 0 if case["route"] == "native" else 1, out)
+                self.assertEqual("[HA FRONTEND]" in out, case["route"] == "frontend", out)
+                self.assertIn(case.get("reason", ""), out)
+
+    def test_a_pop_up_vitro_cannot_draw_is_named_but_leaves_its_view_native(self):
+        pop_up = {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#kitchen", "cards": [{"type": "tile", "entity": "light.a"}]}
+        for change, why in (({}, None), ({"popup_mode": "centered"}, "`popup_mode`"), ({"cards": [{"type": "map"}]}, "the built-in `map` card")):
+            with self.subTest(change=change):
+                rc, out, err = run_audit({"views": [{"cards": [{**pop_up, **change}]}]})
+                self.assertEqual((rc, err), (0, ""), out)
+                self.assertEqual("the pop-up opens in Home Assistant's frontend" in out, why is not None, out)
+                self.assertIn(why or "", out)
+
+    def test_gradient_key_uses_ecmascript_whitespace_and_digits(self):
+        self.assertTrue(auditor._gradient_key("\ufeff \u2007-2.5e2\u2029\ufeff"))
+        for key in ("\ufeff \t", "\x1c10", "10\u0085", "١٠", "0x" + "f" * 300):
+            with self.subTest(key=key):
+                self.assertFalse(auditor._gradient_key(key))
+
+    def test_mod_card_checks_declarations_outside_keyframes(self):
+        frames = '@-webkit-keyframes pulse { from { border-image: none } 50%, to { opacity: 1 } }'
+        for css, frontend in (
+            (frames + ' ha-card { animation: none !important }', False),
+            (frames + ' ha-card { animation-name: pulse }', True),
+            (frames + ' @media screen { ha-card { opacity: 1 } }', True),
+            ('border-image: none; ha-card { opacity: .5 }', False),
+            ('ha-card { --label: "}; border-image: none"; /* animation: pulse */ opacity: .5 }', False),
+            ('ha-card { background: url(data:image/png;base64,AAA); BORDER-IMAGE: var(--frame) }', True),
+            ('ha-card { --border-image: none; border: none }', False),
+            ('ha-card { animation: {{ states("sensor.effect") }} }', True),
+        ):
+            with self.subTest(css=css):
+                card = {"type": "custom:mod-card", "card_mod": {"style": {".": css}},
+                        "card": {"type": "markdown", "content": "Hi"}}
+                rc, out, err = run_audit({"views": [{"cards": [card]}]})
+                self.assertEqual(err, "")
+                self.assertEqual(rc, int(frontend), out)
+                self.assertEqual("[HA FRONTEND]" in out, frontend, out)
+
+    def test_mod_card_host_selectors_and_surface_values(self):
+        for css, frontend in (
+            ('ha-card:hover, ha-card:focus-visible { color: red }', False),
+            ('ha-card:hover, :host { color: red }', True),
+            ('ha-card:hover { filter: blur(1px) } ha-card { color: red }', True),
+            ('ha-card[data-name="a,b"] { filter: none !important }', False),
+            ('ha-card { cursor: pointer; backdrop-filter: blur(2px); --accent: red }', False),
+            ('ha-card { --accent: red; font-size: 16px }', True),
+            ('ha-card { unknown-property: var(--accent) }', True),
+            ('ha-card { background: linear-gradient(red, blue); border-left: 1px solid red }', False),
+            ('ha-card { background: red, blue }', True),
+            ('ha-card { background-image: url(/local/test.png) }', True),
+            ('ha-card { border-left-style: dotted }', True),
+            ('ha-card { box-shadow: inset 0 0 1px red }', True),
+            ('ha-card { height: 10px }', True),
+            ('ha-card { width: 50% }', True),
+            ('ha-card { width: var(--card-width) }', True),
+            (':host(.pinned) { position: fixed }', True),
+            ('ha-card:not(:hover) { opacity: .7 }', True),
+            ('ha-card { width: 300px !important; width: auto }', True),
+            ('ha-card { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) }', False),
+            ('ha-card { position: fixed; left: 50%; transform: translateX(-50%) translateX(-50%) }', True),
+            ('ha-card { position: fixed; left: 50%; width: 40% !important } :host { width: auto; transform: translateX(-50%) }', False),
+            ('ha-card { position: absolute; left: 0; right: 0 }', True),
+            ('ha-card { position: fixed; transform: translateX(-50%) }', True),
+        ):
+            with self.subTest(css=css):
+                self.assertEqual(auditor.unsupported_sheet(css, "custom:mod-card", True), frontend)
+
+    def test_a_bubble_card_names_both_reasons_of_its_sub_buttons(self):
+        card = {"type": "custom:bubble-card", "card_type": "button", "button_type": "state", "entity": "select.mode",
+                "card_layout": "large-2-rows", "sub_button": [{"icon": "mdi:cog", "content_layout": "icon-top"}]}
+        reasons = auditor.option_reasons(card, "custom:bubble-card")
+        self.assertEqual([True, True], ["opens a menu" in reasons[0], "too short for both" in reasons[1]], reasons)
 
     def test_mini_graph_card_cases_match_engine_shared_cases(self):
         cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
@@ -240,6 +400,66 @@ class AuditVitroDashboardTest(unittest.TestCase):
             [],
         )
         self.assertLess(time.monotonic() - t0, 0.5)
+
+    def test_entity_filter_nested_quantifier_regex_goes_to_ha_frontend(self):
+        for label, card in (
+            ("card-level", {"type": "entity-filter", "entities": ["sensor.a"], "state_filter": [{"operator": "regex", "value": "(a+)+$"}]}),
+            ("per-entry", {"type": "entity-filter", "entities": [{"entity": "sensor.a", "state_filter": [{"operator": "regex", "value": "([a-z]*)*x"}]}]}),
+            ("repeated-alternation", {"type": "entity-filter", "entities": ["sensor.a"], "state_filter": [{"operator": "regex", "value": "(a|aa)+$"}]}),
+        ):
+            with self.subTest(where=label):
+                rc, out, err = run_audit({"views": [{"path": "home", "cards": [card]}]})
+                self.assertEqual(err, "")
+                self.assertEqual(rc, 1, out)
+                self.assertIn("TIER 3 [HA FRONTEND]", out)
+                self.assertIn("an entity-filter regex with nested quantifiers", out)
+        for safe in (r"^kitchen_\d+$", "(a|b)?x", "^(on|off)$"):
+            with self.subTest(safe=safe):
+                rc, out, err = run_audit({
+                    "views": [{"path": "home", "cards": [{"type": "entity-filter", "entities": ["sensor.a"], "state_filter": [{"operator": "regex", "value": safe}]}]}]
+                })
+                self.assertEqual(err, "")
+                self.assertEqual(rc, 0, out)
+                self.assertIn("-> NATIVE", out)
+
+    def test_auto_entities_unsafe_regex_and_dynamic_options_fall_back(self):
+        unsafe_cards = [
+            ("state-regex", {"type": "custom:auto-entities", "card": {"type": "entities"}, "filter": {"include": [{"state": "/^(a+)+$/"}]}}),
+            ("glob-regex", {"type": "custom:auto-entities", "card": {"type": "entities"}, "filter": {"include": [{"entity_id": r"*(\w+)+x"}]}}),
+            ("attr-regex", {"type": "custom:auto-entities", "card": {"type": "entities"}, "filter": {"include": [{"attributes": {"note": "/(a|aa)+$/"}}]}}),
+            ("nested-not-or", {"type": "custom:auto-entities", "card": {"type": "entities"}, "filter": {"exclude": [{"not": {"or": [{"name": "/(a*)*b/"}]}}]}}),
+        ]
+        for label, card in unsafe_cards:
+            with self.subTest(where=label):
+                rc, out, err = run_audit({"views": [{"path": "home", "cards": [card]}]})
+                self.assertEqual(err, "")
+                self.assertEqual(rc, 1, out)
+                self.assertIn("TIER 3 [HA FRONTEND]", out)
+                self.assertIn("an auto-entities regex with nested quantifiers", out)
+                custom = {**card, "card": {"type": "custom:mushroom-entity-card"}}
+                rc2, out2, err2 = run_audit({"views": [{"path": "home", "cards": [custom]}]})
+                self.assertEqual(err2, "")
+                self.assertEqual(rc2, 1, out2)
+                self.assertIn("an auto-entities regex with nested quantifiers", out2)
+
+        dynamic_cards = [
+            ("this-entity-id", {"type": "custom:auto-entities", "card": {"type": "entities"}, "filter": {"include": [{"domain": "scene", "options": {"tap_action": {"service_data": {"entity_id": "this.entity_id"}}}}]}}),
+            ("eval-js", {"type": "custom:auto-entities", "card": {"type": "entities"}, "filter": {"include": [{"domain": "light", "options": {"eval_js": True}}]}}),
+        ]
+        for label, card in dynamic_cards:
+            with self.subTest(where=label):
+                rc, out, err = run_audit({"views": [{"path": "home", "cards": [card]}]})
+                self.assertEqual(err, "")
+                self.assertEqual(rc, 1, out)
+                self.assertIn("TIER 3 [HA FRONTEND]", out)
+                self.assertIn("auto-entities options with this.entity_id or eval_js", out)
+
+        rc, out, err = run_audit({
+            "views": [{"path": "home", "cards": [{"type": "custom:auto-entities", "card": {"type": "entities"}, "filter": {"include": [{"entity_id": r"/^(light|switch)\..+/", "attributes": {"room": "*kitchen*"}}]}}]}]
+        })
+        self.assertEqual(err, "")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("-> NATIVE", out)
 
 
 if __name__ == "__main__":

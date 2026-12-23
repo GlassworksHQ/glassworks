@@ -15,10 +15,20 @@ import dev.glassworks.engine.vitro.camera.CameraMicrophone.State
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 
-/** more-info-camera.ts:175–226, 335–394. The player stays audible while the user talks. */
-internal class CameraTalkRow(private val ctx: VitroCardContext, private val toggle: () -> Unit) : FrameLayout(ctx.context) {
+/**
+ * more-info-camera.ts:175–226, 335–394. The player stays audible while the user talks. [probe] is the parity harness's
+ * microphone ([probeMicrophone]).
+ */
+internal class CameraTalkRow(
+    private val ctx: VitroCardContext,
+    private val probe: (State, Float) -> Unit = { _, _ -> },
+    private val toggle: () -> Unit,
+) : FrameLayout(ctx.context) {
+    /** more-info-camera.ts: two 16 px paddings around a 40 px button. */
+    companion object { const val HEIGHT_DP = 72f }
+
     private val animateMeter = AnimatorScale.animating(context)
-    private val waveColor = dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(ctx.theme.vars["ha-color-fill-primary-loud-resting"]) ?: 0xFF009AC7.toInt()
+    private val waveColor = ctx.theme.color("ha-color-fill-primary-loud-resting")
     private val start = HaButton(ctx, accent = false, filled = true).apply {
         setLabel(HaText.ui("ui.dialogs.more_info_control.camera.start_talking"))
         setStartIcon("mdi:microphone-off")
@@ -58,8 +68,8 @@ internal class CameraTalkRow(private val ctx: VitroCardContext, private val togg
     }
 
     init {
-        minimumHeight = ctx.px(72f)
-        addView(waves, LayoutParams(LayoutParams.MATCH_PARENT, ctx.px(72f)))
+        minimumHeight = ctx.px(HEIGHT_DP)
+        addView(waves, LayoutParams(LayoutParams.MATCH_PARENT, ctx.px(HEIGHT_DP)))
         for (b in listOf(start, stop)) {
             b.setOnClickListener { toggle() }
             addView(b, LayoutParams(WRAP_CONTENT, ctx.px(40f), Gravity.END or Gravity.CENTER_VERTICAL).apply {
@@ -69,6 +79,13 @@ internal class CameraTalkRow(private val ctx: VitroCardContext, private val togg
         }
         update(State.OFF, 0f, false, false)
     }
+
+    /**
+     * The parity harness's microphone (#2880): the sheet draws [state] at [level] on a WebRTC stream, through the calls
+     * a talking player makes (MoreInfoCamera's `peer` and `render`), as HA's side is sent `ha-camera-player`'s events.
+     * Never CameraTalk: no permission, no Assist hand-over, no recorder.
+     */
+    internal fun probeMicrophone(state: State, level: Float) = probe(state, level)
 
     fun update(state: State, level: Float, webRtc: Boolean, unavailable: Boolean) {
         val canStart = webRtc && !unavailable && state != State.DENIED

@@ -1,5 +1,6 @@
 package dev.glassworks.radio
 
+import dev.glassworks.i18n.Language
 import dev.glassworks.s1.radio.AqaraRadio
 import dev.glassworks.s1.radio.RadioHelper
 import org.junit.Assert.assertEquals
@@ -59,6 +60,29 @@ class RadioControllerTest {
 
     // ------------------------------------------------------------------ firewall (helper v3)
     // Documentation addresses only (RFC 5737 / 3849).
+
+    @Test
+    fun theCachedCoordinatorStatusFollowsThePanelWhileTheSensorStaysEnglish() {
+        val init = FakeInit(helper = true, helperVersion = 3)
+        val c = controller(init, initial = "zigbee_tcp", ip = "192.0.2.10")
+        init.props[RadioHelper.PROP_MODE] = "zigbee_tcp"
+        init.props[RadioHelper.PROP_STATUS] = "ok zigbee_tcp: EZSP on tcp:6638"
+        init.props[RadioHelper.PROP_ALLOWED] = "app none"
+        try {
+            Language.setProfile("en")
+            c.start()
+            val sensor = c.statusText()
+            val detail = requireNotNull(c.shown.panelDetail)
+            assertEquals(sensor.substringAfter(" (TCP): "), detail())
+            Language.setProfile("de")
+            assertTrue(detail().startsWith("Port 6638"))
+            assertTrue(detail().contains("socket://192.0.2.10:6638"))
+            assertEquals(sensor, c.statusText())
+        } finally {
+            c.stop()
+            Language.reset()
+        }
+    }
 
     @Test
     fun noHomeAssistantYetMeansNobodyAndTheStatusSaysWhy() {

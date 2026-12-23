@@ -1,0 +1,420 @@
+{
+ "case": "rtl-he-calendar-list",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "97caeca26ce52d90a346bec1ab496359c1d9242568643b877a4a1eea0d4528e4",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 392
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 376,
+   "type": "hui-calendar-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "12–18 בנוב׳ 2026",
+   "x": 294.03,
+   "y": 17.08,
+   "w": 188.97,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "היום",
+   "x": 444.63,
+   "y": 69.95,
+   "w": 25.38,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(55, 200, 253)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "יום חמישי",
+   "x": 414.67,
+   "y": 116.95,
+   "w": 64.33,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "12 בנובמבר 2026",
+   "x": 21,
+   "y": 116.95,
+   "w": 119.98,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 9,
+    "y": 106.953125,
+    "w": 482,
+    "h": 260
+   },
+   "text": "כל היום",
+   "x": 435.69,
+   "y": 160.8,
+   "w": 43.31,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 9,
+    "y": 106.953125,
+    "w": 482,
+    "h": 260
+   },
+   "text": "Recycling pickup",
+   "x": 226.17,
+   "y": 160.8,
+   "w": 104.33,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 9,
+    "y": 106.953125,
+    "w": 482,
+    "h": 260
+   },
+   "text": "09:30 - 10:15",
+   "x": 398.52,
+   "y": 204.8,
+   "w": 80.48,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 9,
+    "y": 106.953125,
+    "w": 482,
+    "h": 260
+   },
+   "text": "פגישה עם המורה",
+   "x": 230.53,
+   "y": 204.8,
+   "w": 99.97,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 9,
+    "y": 106.953125,
+    "w": 482,
+    "h": 260
+   },
+   "text": "13:00 - 00:00",
+   "x": 398.52,
+   "y": 248.8,
+   "w": 80.48,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 9,
+    "y": 106.953125,
+    "w": 482,
+    "h": 260
+   },
+   "text": "להביא את הטופס החתום וכריך לטיול למוזיאון",
+   "x": 69.13,
+   "y": 248.8,
+   "w": 261.38,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "יום שישי",
+   "x": 424.2,
+   "y": 288.8,
+   "w": 54.8,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "13 בנובמבר 2026",
+   "x": 21,
+   "y": 288.8,
+   "w": 119.98,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 9,
+    "y": 106.953125,
+    "w": 482,
+    "h": 260
+   },
+   "text": "00:00 - 07:30",
+   "x": 398.52,
+   "y": 332.64,
+   "w": 80.48,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 9,
+    "y": 106.953125,
+    "w": 482,
+    "h": 260
+   },
+   "text": "להביא את הטופס החתום וכריך לטיול למוזיאון",
+   "x": 69.13,
+   "y": 332.64,
+   "w": 261.38,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "calendar.family": {
+   "s": "on",
+   "a": {
+    "message": "Recycling pickup",
+    "all_day": true,
+    "start_time": "2026-11-12 00:00:00",
+    "end_time": "2026-11-13 00:00:00",
+    "location": "",
+    "description": "Blue bin out the night before",
+    "friendly_name": "משפחה"
+   },
+   "lc": 1794488280,
+   "lu": 1794488280
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "calendar.family",
+    "pl": "local_calendar",
+    "en": "משפחה"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "calendar"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "calendar": {
+     "_": {
+      "default": "mdi:calendar",
+      "state": {
+       "off": "mdi:calendar-blank",
+       "on": "mdi:calendar-check"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.calendar.entity_component._.state.off": "כבוי",
+    "component.calendar.entity_component._.state.on": "מופעל",
+    "component.calendar.entity_component._.state_attributes.all_day.name": "כל היום",
+    "component.calendar.entity_component._.state_attributes.all_day.state.false": "לא",
+    "component.calendar.entity_component._.state_attributes.all_day.state.true": "כן",
+    "component.calendar.entity_component._.state_attributes.description.name": "תיאור",
+    "component.calendar.entity_component._.state_attributes.end_time.name": "שעת סיום",
+    "component.calendar.entity_component._.state_attributes.location.name": "מיקום",
+    "component.calendar.entity_component._.state_attributes.message.name": "הודעה",
+    "component.calendar.entity_component._.state_attributes.start_time.name": "שעת התחלה"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "calendar/event/subscribe",
+    "entity_id": "calendar.family",
+    "start": "2026-11-12T06:00:00.000Z",
+    "end": "2026-11-19T06:00:00.000Z"
+   },
+   "events": [
+    {
+     "events": [
+      {
+       "description": "Blue bin out the night before",
+       "location": null,
+       "all_day": true,
+       "summary": "Recycling pickup",
+       "start": "2026-11-12",
+       "end": "2026-11-13"
+      },
+      {
+       "description": null,
+       "location": null,
+       "all_day": false,
+       "summary": "Dentist",
+       "start": "2026-11-13T09:30:00-06:00",
+       "end": "2026-11-13T10:15:00-06:00"
+      },
+      {
+       "description": null,
+       "location": null,
+       "all_day": false,
+       "summary": "Book club",
+       "start": "2026-11-15T19:00:00-06:00",
+       "end": "2026-11-15T21:00:00-06:00"
+      },
+      {
+       "description": null,
+       "location": null,
+       "all_day": true,
+       "summary": "Garden waste",
+       "start": "2026-11-18",
+       "end": "2026-11-19"
+      },
+      {
+       "description": null,
+       "location": null,
+       "all_day": false,
+       "summary": "פגישה עם המורה",
+       "start": "2026-11-12T09:30:00-06:00",
+       "end": "2026-11-12T10:15:00-06:00"
+      },
+      {
+       "description": null,
+       "location": null,
+       "all_day": false,
+       "summary": "להביא את הטופס החתום וכריך לטיול למוזיאון",
+       "start": "2026-11-12T13:00:00-06:00",
+       "end": "2026-11-13T07:30:00-06:00"
+      }
+     ]
+    }
+   ],
+   "result": null
+  }
+ ]
+}

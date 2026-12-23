@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.Application
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.FanSpeedSelect
 import dev.glassworks.engine.vitro.cards.HaControlSelectMenu
@@ -106,19 +107,101 @@ class MoreInfoFanTest {
     }
 
     @Test
+    @Config(qualifiers = "w1000dp-h360dp-land-mdpi")
+    fun aShorterWindowBeforeFirstLayoutAlsoShrinksTheFanControl() {
+        // Full-width vertical split. Android still reports the physical display in the metrics.
+        val metrics = activity.resources.displayMetrics
+        val oldHeight = metrics.heightPixels
+        try {
+            metrics.heightPixels = 800
+            val sheet = open("on", "supported_features" to 1, "percentage_step" to 20, "percentage" to 60)
+            assertTrue(sheet.isAttachedToWindow)
+            val select = shown(sheet, FanSpeedSelect::class.java).single()
+            assertEquals("HA's CSS minimum in a short split", 200, select.height)
+        } finally {
+            metrics.heightPixels = oldHeight
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h456dp-land-hdpi")
+    fun insetContentUsesThePageHeightEvenWhenTheDisplayIsTaller() {
+        val metrics = activity.resources.displayMetrics
+        val oldHeight = metrics.heightPixels
+        try {
+            metrics.heightPixels = 720
+            val sheet = open("on", "supported_features" to 1, "percentage_step" to 20, "percentage" to 60)
+            assertEquals(612, sheet.height)
+            val select = shown(sheet, FanSpeedSelect::class.java).single()
+            // Same-emulator GeckoView: innerHeight 408, 45vh 183.6, min-height 200 CSS px.
+            assertEquals(300, select.height)
+            val scroll = all(sheet).filterIsInstance<ScrollView>().single()
+            fun top(view: View) = IntArray(2).also { view.getLocationOnScreen(it) }[1]
+            val below = top(select) + select.height - top(scroll) - scroll.height
+            assertTrue("the last speed starts below the fold", below > 0)
+            scroll.scrollBy(0, below)
+            assertTrue(top(select) >= top(scroll))
+            assertTrue(top(select) + select.height <= top(scroll) + scroll.height)
+        } finally {
+            metrics.heightPixels = oldHeight
+        }
+    }
+
+    @Test
     @Config(qualifiers = "w960dp-h456dp-land-hdpi")
     fun speedHeightUsesTheFullViewportWhenConfigurationExcludesTheStatusBar() {
-        // The fullscreen emulator draws 480 CSS px but Android's configuration deducts 24.
+        // A fullscreen 720 px page has 480 CSS px even if Android reports a 456 dp configuration.
         val metrics = activity.resources.displayMetrics
         val oldHeight = metrics.heightPixels
         try {
             metrics.heightPixels = 720
             val sheet = open("on", "supported_features" to 1, "percentage_step" to 20, "percentage" to 60)
             val select = shown(sheet, FanSpeedSelect::class.java).single()
-            assertEquals(324, select.layoutParams.height) // 45vh at 1.5x
+            sheet.measure(exact(1440), exact(720))
+            sheet.layout(0, 0, 1440, 720)
+            assertEquals(324, select.height)
         } finally {
             metrics.heightPixels = oldHeight
         }
+    }
+
+    private fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun sideInsetKeepsTheFullWindowHeightOnATallerDisplay() {
+        val metrics = activity.resources.displayMetrics
+        val oldHeight = metrics.heightPixels
+        try {
+            metrics.heightPixels = 900
+            val sheet = open("on", "supported_features" to 1, "percentage_step" to 20, "percentage" to 60)
+            // A 1440 × 720 split window, with 72 px reserved on the side only. Set the content
+            // bounds before measuring the sheet so the old decor heuristic would choose 900.
+            val decor = activity.window.decorView
+            assertEquals(1440, decor.width)
+            assertEquals(720, decor.height)
+            val content = decor.findViewById<View>(android.R.id.content)
+            content.layout(0, 0, 1368, 720)
+            sheet.measure(exact(content.width), exact(content.height))
+            sheet.layout(0, 0, content.width, content.height)
+            assertEquals(1368, sheet.width)
+            assertEquals(720, sheet.height)
+            assertEquals(324, shown(sheet, FanSpeedSelect::class.java).single().height)
+        } finally {
+            metrics.heightPixels = oldHeight
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h720dp-land-mdpi")
+    fun theFirstMeasureAlreadyUsesTheShorterOffer() {
+        store.putLocal(EntityState(ID, "on", mapOf("supported_features" to 1, "percentage_step" to 20, "percentage" to 60)))
+        val sheet = MoreInfoSheet(ctx()) {}
+        sheet.show(ID)
+        val select = all(sheet).filterIsInstance<FanSpeedSelect>().single()
+        assertEquals(320, select.layoutParams.height)
+        sheet.measure(exact(600), exact(480))
+        assertEquals(216, select.measuredHeight)
     }
 
     @Test
@@ -200,9 +283,11 @@ class MoreInfoFanTest {
         val (preset, direction, oscillating) = menus
         // A real pick: the menu opens HA's options, and choosing one sends it.
         direction.performClick()
-        val popup = org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu()
-        assertEquals("forward and reverse", 2, popup.menu.size())
-        org.robolectric.Shadows.shadowOf(popup).onMenuItemClickListener.onMenuItemClick(popup.menu.getItem(1))
+        ShadowLooper.idleMainLooper()
+        val popup = org.robolectric.Shadows.shadowOf(activity.application).latestPopupWindow
+        val options = all(popup.contentView).filter { it is android.widget.LinearLayout && it.contentDescription != null }
+        assertEquals("forward and reverse", 2, options.size)
+        options[1].performClick()
         assertEquals(listOf("""fan.set_direction {"entity_id":"$ID","direction":"reverse"}"""), services)
         services.clear()
         preset.onPick!!.invoke("auto")

@@ -2,8 +2,9 @@
  "case": "x-census-tile-icon-name",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "4c3179e8675a14049242757de48c694bb6321e6b29823468c727be02e3e555dd",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "e101716cfa249cbfb10eb8396157120a677af72f4f1db97f310982328c529773",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -112,5 +113,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

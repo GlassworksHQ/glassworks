@@ -53,14 +53,17 @@ class VitroListenerReleaseTest {
     private fun vitroView(store: EntityStore, dashboard: String): VitroView {
         val vv = VitroView(activity, store, 0xFF000000.toInt())
         vv.holdFirstBuildForStatesMs = 0
-        vv.useTestSession(
+        fun trackTemplate(): () -> Unit {
+            val token = Any()
+            liveTemplates += token
+            return { liveTemplates -= token }
+        }
+        vv.useTestSession(testSession(
+            store = store,
             accessToken = { FakeHaServer.TOKEN },
-            subscribeTemplate = { _, _ ->
-                    val token = Any()
-                    liveTemplates += token
-                    ({ liveTemplates -= token; Unit })
-                },
-        )
+            subscribeTemplate = { _, _ -> trackTemplate() },
+            subscribeWs = { msg, _, _ -> if (msg.optString("type") == "render_template") trackTemplate() else ({}) },
+        ))
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard)), null)
         return vv
     }
@@ -180,7 +183,7 @@ class VitroListenerReleaseTest {
         put(store, "light.desk", "on")
         idle()
         put(store, "light.porch", "on")
-        idle()
+        ShadowLooper.idleMainLooper(AutoEntitiesCardView.REFRESH_COOLDOWN_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertFalse(vv.isAttachedToWindow)
         val auto = all(vv).filterIsInstance<AutoEntitiesCardView>().single()
         assertEquals(listOf("light.desk", "light.porch"), auto.matchedEntities)
@@ -216,7 +219,7 @@ class VitroListenerReleaseTest {
         assertTrue("the heading's badge follows its entity", store.listenerCount("sensor.hall") > 0)
         assertTrue("the chip follows its entity", store.listenerCount("light.porch") > 0)
         assertTrue("the conditional chip follows its condition", store.listenerCount("input_boolean.guest") > 0)
-        assertEquals("the heading's, the chip's and the title's templates", 3, liveTemplates.size)
+        assertEquals("only the Mushroom chip and title subscribe to templates", 2, liveTemplates.size)
 
         dropView(vv)
         assertEquals(0, store.listenerCount("sensor.hall"))
@@ -321,7 +324,7 @@ class VitroListenerReleaseTest {
         put(store, "light.desk", "on")
         idle()
         put(store, "light.porch", "on")
-        idle()
+        ShadowLooper.idleMainLooper(AutoEntitiesCardView.REFRESH_COOLDOWN_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertEquals(listOf("light.desk", "light.porch"), auto.matchedEntities)
         assertEquals("one island per inner card built", 3, pages.size)
         assertEquals("only the inner card shown keeps its page", listOf(true, true, false), pages.map { it.closed })

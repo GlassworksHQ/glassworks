@@ -1,0 +1,33 @@
+{
+  "title": "Picture card with tap, hold, and double-tap actions",
+  "frames": [
+    "s1"
+  ],
+  "card": {
+    "type": "picture",
+    "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAYCAIAAAAH5iiXAAAAOElEQVR42mPQjm4hG53MsiYbMYxaPGrxqMWjFo9aTLTFtlVRZKNqvx6y0ajFoxaPWjxq8ajFRCMAc6iQXUrkKSEAAAAASUVORK5CYII=",
+    "alt_text": "Kitchen",
+    "tap_action": {
+      "action": "navigate",
+      "navigation_path": "/lovelace/kitchen"
+    },
+    "hold_action": {
+      "action": "perform-action",
+      "perform_action": "light.toggle",
+      "target": {
+        "entity_id": "light.hall_lamp"
+      }
+    }
+  },
+  "fixture": {
+    "states": {
+      "light.hall_lamp": {
+        "state": "on",
+        "last_changed": "-40m",
+        "attributes": {
+          "friendly_name": "Hall Lamp"
+        }
+      }
+    }
+  }
+}

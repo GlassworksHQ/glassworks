@@ -2,8 +2,9 @@
  "case": "m-bubble-state-sensor-unavailable",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "8c2d3af316defa829e113fbcab98ddd8c6176ddf200f6afa2a14608a6e450af9",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "fa658e4dd9688001aed3fbdd69833f9babc9fbe8dd7b22ccedcfd478131efea3",
+ "captureEnv": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Living Room Temperature",
    "x": 60,
    "y": 11,
-   "w": 150.5,
+   "w": 147,
    "h": 15,
    "size": 13,
    "weight": 600,
@@ -51,7 +52,7 @@
    "text": "Unavailable",
    "x": 60,
    "y": 30,
-   "w": 61.45,
+   "w": 64,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -120,9 +121,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

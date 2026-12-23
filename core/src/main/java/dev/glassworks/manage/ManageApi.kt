@@ -4,6 +4,9 @@
 
 package dev.glassworks.manage
 
+import dev.glassworks.settings.CoreSettings
+import dev.glassworks.settings.copyKeys
+import dev.glassworks.pane.copyKey
 import dev.glassworks.pane.SettingsChange
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
@@ -43,15 +46,16 @@ class ManageApi(
 ) {
     fun handle(req: HttpRequest): HttpResponse {
         if (req.method == "OPTIONS") return HttpResponse(204, cors(req), ByteArray(0))
+        if (req.method == "POST" && refusesShardPost(req.path)) return shardsUnavailable(req)
         if (req.path == HELLO && req.method == "GET") return json(req, 200, JSONObject().put("api", VERSION).put("glassworks", true).put("model", host.model))
-        if (req.path != SETTINGS) return json(req, 404, JSONObject().put("problem", "Not found."))
-        if (req.method != "GET" && req.method != "POST") return json(req, 405, JSONObject().put("problem", "Not allowed."))
+        if (req.path != SETTINGS) return json(req, 404, JSONObject().put("problem", manageText("manage.error.notFound")))
+        if (req.method != "GET" && req.method != "POST") return json(req, 405, JSONObject().put("problem", manageText("manage.error.notAllowed")))
         val token = HaTokenCheck.bearer(req.headers["authorization"])
         val user = when (val r = check.check(token)) {
             // Bound to the address that confirmed the user, as the handoff is (CodeRabbit on #487): if it changed since, start again.
             is HaTokenCheck.Result.Ok -> if (r.haBase == haBase()?.trim()?.trimEnd('/')) r.user
                 else return json(req, 401, JSONObject().put("problem", ADDRESS_CHANGED), mapOf("WWW-Authenticate" to "Bearer"))
-            is HaTokenCheck.Result.NotAdmin -> return json(req, 403, JSONObject().put("problem", "${r.name} isn't a Home Assistant administrator."))
+            is HaTokenCheck.Result.NotAdmin -> return json(req, 403, JSONObject().put("problem", manageText("manage.api.admin", "name" to r.name)))
             HaTokenCheck.Result.NoHa -> return json(req, 409, JSONObject().put("problem", NO_HA))
             HaTokenCheck.Result.Refused -> return json(req, 401, JSONObject().put("problem", REFUSED), mapOf("WWW-Authenticate" to "Bearer"))
             HaTokenCheck.Result.Busy -> return json(req, 503, JSONObject().put("problem", BUSY), mapOf("Retry-After" to "2"))
@@ -60,15 +64,22 @@ class ManageApi(
         return if (req.method == "GET") json(req, 200, settings(host.status())) else change(req, user, "api:" + SessionStore.hash(token!!))
     }
 
+    private fun shardsUnavailable(req: HttpRequest) =
+        json(req, 403, JSONObject().put("problem", manageText("manage.shards.unavailable")))
+
     private fun change(req: HttpRequest, user: HaUser, owner: String): HttpResponse {
         val f = req.form
-        val section = host.status().sections.firstOrNull { it.id == f["section"] }
+        if (f["section"] == SHARDS_PAGE && refusesShardPost("/$SHARDS_PAGE")) return shardsUnavailable(req)
+        val section = host.status().copySections().firstOrNull { it.id == f["section"] }
+        // By its copy key, the same on every panel (`key`); or, asked for by its titles in this panel's language, by its
+        // path (`path`). Each is looked for in its own space: a title path never stands for another item's key.
         val key = f["key"].orEmpty()
-        val item = section?.let { SettingsChange.find(it, key) }
-            ?: return json(req, 404, JSONObject().put("problem", "This panel doesn't have that setting.").put("missing", true))
-        if (item is SettingsItem.SignIn || item is SettingsItem.Action) return json(req, 422, JSONObject().put("problem", "Change this on the panel's own Manage page."))
-        // The panel's own connection and dashboard choice: never overwritten from another panel's page (#466 panel run).
-        if ((item is SettingsItem.Text && item.perPanel) || (item is SettingsItem.Choice && item.perPanel)) return json(req, 422, JSONObject().put("problem", PER_PANEL))
+        val path = f["path"]
+        val item = section?.let { s -> copyItems(s).firstOrNull { if (path != null) it.path == path else it.key == key }?.item }
+            ?: return json(req, 404, JSONObject().put("problem", manageText("manage.api.missing")).put("missing", true))
+        if (item is SettingsItem.SignIn || item is SettingsItem.Action) return json(req, 422, JSONObject().put("problem", manageText("manage.api.local")))
+        // The panel's own connection, dashboard choice and relays: never overwritten from another panel's page (#466 panel run).
+        if ((item is SettingsItem.Text && item.perPanel) || (item is SettingsItem.Choice && item.perPanel) || (item is SettingsItem.Switch && item.perPanel)) return json(req, 422, JSONObject().put("problem", PER_PANEL))
         val raw = f["value"].orEmpty().trim()
         val what = what(section, key)
         question(item, raw)?.takeIf { !answered(f["answer"], owner, section.id, key, raw) }?.let { q ->
@@ -105,11 +116,11 @@ class ManageApi(
         /** Bumped when a page on an older panel couldn't read the answer any more. */
         const val VERSION = 1
 
-        const val REFUSED = "Home Assistant didn't confirm this sign-in. Sign in again."
-        const val NO_HA = "This panel has no Home Assistant address on your network, so it can't check who you are."
-        const val PER_PANEL = "This is the panel's own, not copied from another panel. Change it on this panel's own Manage page."
-        const val ADDRESS_CHANGED = "This panel's Home Assistant address changed. Sign in again."
-        const val BUSY = "The panel is still asking Home Assistant about other sign-ins. Try again in a moment."
+        val REFUSED: String get() = manageText("manage.api.refused")
+        val NO_HA: String get() = manageText("manage.api.address")
+        val PER_PANEL: String get() = manageText("manage.api.perPanel")
+        val ADDRESS_CHANGED: String get() = manageText("manage.api.changed")
+        val BUSY: String get() = manageText("manage.api.busy")
 
         /**
          * Whether a page at [origin] is on the local network: its host is a private, link-local or loopback IP
@@ -124,12 +135,46 @@ class ManageApi(
             return runCatching { HaSignIn.isLocalAddress(java.net.InetAddress.getByName(host)) }.getOrDefault(false)
         }
 
+        internal class CopyItem(val key: String, val path: String, val item: SettingsItem)
+
+        /**
+         * [section]'s changeable items with their copy keys: each step's own key ([dev.glassworks.pane.copyKey]) where it
+         * has one, else the core's English title for its own sections ([copyKeys]), else the title as it reads now.
+         */
+        internal fun copyItems(section: SettingsSection): List<CopyItem> =
+            SettingsChange.keyed(section, keyFallback(section.id)).map { CopyItem(it.key, it.path, it.item) }
+
+        /**
+         * A key step for a title in section [sectionId], for a step with no copy key: the core's English title for its
+         * own sections ([copyKeys], their names before catalogs), else the title as it reads now.
+         */
+        internal fun keyFallback(sectionId: String): (String) -> String {
+            val keys = copyKeys(sectionId)
+            return { title -> keys[title] ?: title }
+        }
+
+        /** The item at copy key [key] in [section], as the Manage page and the API name it; null when it has none now. */
+        internal fun find(section: SettingsSection, key: String): SettingsItem? = SettingsChange.find(section, key, keyFallback(section.id))
+
+        // API v1 matches settings by section id AND key across versions. Only the wire format
+        // keeps Vitro under "labs". Both sections use the dashboard's current display title.
+        private fun PanelStatus.copySections() = sections.flatMap { section ->
+            if (section.id != "dashboard") return@flatMap listOf(section)
+            val (vitro, others) = section.items.partition { it.copyKey == CoreSettings.VITRO_KEY }
+            if (vitro.isEmpty()) listOf(section) else listOf(
+                SettingsSection(section.id, section.title, others),
+                SettingsSection("labs", section.title, vitro),
+            )
+        }
+
         /** Every section with something to change, and its items, as [item] lists them. */
         fun settings(status: PanelStatus): JSONObject = JSONObject()
             .put("api", VERSION).put("name", status.name).put("frame", status.frame).put("version", status.version)
             .put("sections", JSONArray().also { out ->
-                for (s in status.sections) {
-                    val items = SettingsChange.changeable(s).mapNotNull { (k, i) -> item(k, i) }
+                for (s in status.copySections()) {
+                    val items = copyItems(s).mapNotNull { row ->
+                        item(row.key, row.item)?.also { if (row.path != row.key) it.put("path", row.path) }
+                    }
                     if (items.isNotEmpty()) out.put(JSONObject().put("id", s.id).put("title", s.title).put("items", JSONArray(items)))
                 }
             })
@@ -138,7 +183,8 @@ class ManageApi(
         fun item(key: String, i: SettingsItem): JSONObject? = runCatching {
             val o = JSONObject().put("key", key).put("title", SettingsChange.titleOf(i))
             when (i) {
-                is SettingsItem.Switch -> i.value().let { on -> o.put("kind", "switch").put("value", if (on) "on" else "off").put("shown", if (on) "On" else "Off").put("restarts", i.restartsApp) }
+                is SettingsItem.Switch -> i.value().let { on -> o.put("kind", "switch").put("value", if (on) "on" else "off").put("shown", if (on) manageText("manage.on") else manageText("manage.off")).put("restarts", i.restartsApp) }
+                    .also { if (i.perPanel) it.put("copy", false) }
                 is SettingsItem.Slider -> i.value().let { v ->
                     o.put("kind", "slider").put("value", SettingsChange.plain(v)).put("shown", i.shown(v))
                         .put("min", SettingsChange.plain(i.min)).put("max", SettingsChange.plain(i.max)).put("step", SettingsChange.plain(i.step))

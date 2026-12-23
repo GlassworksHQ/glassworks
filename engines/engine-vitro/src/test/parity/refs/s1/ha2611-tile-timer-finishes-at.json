@@ -2,8 +2,9 @@
  "case": "ha2611-tile-timer-finishes-at",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "4bcd10c39cf8109090f78e93db788a74fc1bc6ab8c84bb4559e465abc69a0f06",
- "haVersion": "2026.11.0",
+ "pngSha256": "8ce4ccb889cae2c05661ada232e3a156f65a546beb988f02f7cc3b0db7b5050b",
+ "captureEnv": 4,
+ "haVersion": "2026.11.3",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -115,5 +116,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

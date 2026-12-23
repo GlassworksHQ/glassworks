@@ -1,0 +1,77 @@
+{
+ "title": "vertical-stack-in-card: lazy-loaded gauge and Markdown keep borders while tile loses its border",
+ "card": {
+  "type": "custom:vertical-stack-in-card",
+  "title": "Printer",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.living_room_lamp"
+   },
+   {
+    "type": "gauge",
+    "entity": "sensor.printer_black_ink",
+    "name": "Black ink"
+   },
+   {
+    "type": "markdown",
+    "content": "## Ink status\nReplace cartridge when below **15%**."
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.living_room_lamp": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 166,
+     "friendly_name": "Living Room Lamp",
+     "supported_features": 32
+    }
+   },
+   "sensor.printer_black_ink": {
+    "state": "74",
+    "last_changed": "-69m",
+    "attributes": {
+     "state_class": "measurement",
+     "marker_high_level": 100,
+     "marker_low_level": 15,
+     "marker_type": "ink",
+     "unit_of_measurement": "%",
+     "friendly_name": "Office Printer Black ink"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.living_room_lamp",
+    "pl": "zha",
+    "di": "dev-living-room-lamp",
+    "tk": "light",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.printer_black_ink",
+    "pl": "demo",
+    "di": "dev-office-printer",
+    "en": "Black ink",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room-lamp",
+    "name": "Living Room Lamp"
+   },
+   {
+    "id": "dev-office-printer",
+    "name": "Office Printer"
+   }
+  ]
+ }
+}

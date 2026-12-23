@@ -2,8 +2,9 @@
  "case": "sensor-graph-no-state-class",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "41e1a50fc34f09ae05991100441364128c7ed3ddd2a73555a3896149f39b7209",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "0f0a928eec7c5a3d7ab73f7bbd609826ac05a5017fa4edc42342542ff2db4b70",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -133,6 +134,23 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "history/stream",

@@ -1,0 +1,15 @@
+{
+ "title": "Mushroom title with the signed-in name and a default action",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:mushroom-title-card",
+  "title": "Hi {{ user }}",
+  "subtitle": "{{ area | default(config.title_tap_action.action) }}"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

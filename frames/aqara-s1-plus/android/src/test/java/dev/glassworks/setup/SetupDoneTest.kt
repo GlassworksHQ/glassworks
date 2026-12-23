@@ -64,4 +64,23 @@ class SetupDoneTest {
         chip.performClick()
         assertEquals(1, closed)
     }
+
+    /** The relays tab (#3524) stays away while the panel is being set up, not when a set-up panel only lost its Wi-Fi. */
+    @Test
+    fun aLostWifiOnASetUpPanelIsNotSettingUp() {
+        val a = Mockup.activity()
+        val s = SetupOverlay(a, TestFrames.s1())
+        a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
+        fun at(step: String, vararg done: String): Boolean {
+            s.render(SetupOverlay.Model(
+                step = step, done = done.toSet(), wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.NOT_CONNECTED),
+                haUrl = "http://homeassistant.local:8123", haSource = "mdns", panelIp = null, signedIn = true,
+            ))
+            return s.settingUp
+        }
+        assertFalse("not on screen", s.settingUp)
+        assertTrue("a new panel", at(SetupFlow.WIFI))
+        assertFalse("set up, lost its Wi-Fi", at(SetupFlow.WIFI, SetupFlow.HA, SetupFlow.SIGNIN))
+        assertTrue("a later step", at(SetupFlow.SIGNIN, SetupFlow.WIFI, SetupFlow.HA))
+    }
 }

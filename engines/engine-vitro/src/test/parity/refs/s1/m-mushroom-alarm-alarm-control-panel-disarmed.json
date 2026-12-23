@@ -2,8 +2,10 @@
  "case": "m-mushroom-alarm-alarm-control-panel-disarmed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "9e3816464b83831117398f3a0c481e242d4faff06c2539b15421a08a06ea9464",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "7828a0090c0638951c77e193becc41b4ba9a32abf9d630a108946be2e1562df0",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -138,5 +140,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

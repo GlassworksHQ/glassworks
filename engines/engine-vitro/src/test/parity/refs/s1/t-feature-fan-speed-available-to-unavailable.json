@@ -2,8 +2,9 @@
  "case": "t-feature-fan-speed-available-to-unavailable",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "cfcbbb01ce0d15a3d11243169b1de2480d255e3df378d4fa88be737d5822921a",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "18a475e96d24bb004d4380c3c5869970e90d33a717dfe4387a013f765c2833f0",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -152,5 +153,24 @@
  "controls": {
   "total": 1,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -2,8 +2,9 @@
  "case": "m-tile-lock-jammed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "81add640c8643302bc33d2b2d502c03cdf789b362e4e3b11a39b5adc2f512843",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "723e7982c5ee7c458973274837e5c77c0ffcd0d5fa0f0502778d5ff4071ea699",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -125,5 +126,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -1,0 +1,45 @@
+{
+ "title": "Area: the legacy camera header with a wide aspect ratio",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "area",
+  "area": "den",
+  "show_camera": true,
+  "aspect_ratio": "2:1"
+ },
+ "fixture": {
+  "states": {
+   "camera.porch": {
+    "state": "idle",
+    "last_changed": "-12m",
+    "attributes": {
+     "friendly_name": "Porch camera",
+     "supported_features": 2,
+     "entity_picture": "/local/vitro-harness-fixtures/images/camera.png"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "camera.porch",
+    "pl": "demo",
+    "en": "Porch camera",
+    "ai": "den"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "den",
+    "name": "Den",
+    "icon": "mdi:flower"
+   }
+  ],
+  "floors": []
+ },
+ "expect": {
+  "camera.porch": "idle"
+ }
+}

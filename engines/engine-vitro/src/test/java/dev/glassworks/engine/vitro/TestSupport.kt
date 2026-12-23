@@ -810,7 +810,7 @@ class RecordingHost : PageHost {
         answer(androidAnswer)
     }
     override fun onConnect(port: PagePort) { ports += port }
-    override fun onPortMessage(port: PagePort, message: JSONObject) { portMessages += message }
+    override fun onPortMessage(port: PagePort, message: JSONObject) { if (port !is QuietDocument) portMessages += message }
 
     fun messages(type: String): List<JSONObject> = portMessages.filter { it.optString("type") == type }
 }
@@ -822,10 +822,15 @@ class RecordingEngine(
     /** Each page's view holds a [android.view.SurfaceView], as a GeckoView does. */
     private val surfaces: Boolean = false,
     /**
-     * Each page paints its first screen as soon as a load starts, as a quick page does (posted to the main looper):
-     * false for a page that hasn't painted until the test says so (its host's onFirstPaint).
+     * Each page paints its first screen and says it's ready as soon as a load starts, as a quick page does (posted to the
+     * main looper): false for a page that does neither until the test says so (its host's onFirstPaint, [readyPage]).
      */
     private val paints: Boolean = true,
+    /**
+     * Each page's view is on screen at a size when it's made, and its surface ([surfaces]) is up, as a GeckoView already
+     * showing is: Vitro loads into it at once. False for a view that has neither until the test says so (#2884).
+     */
+    private val sized: Boolean = true,
 ) : Engine {
     class Opened(val activity: Activity, val host: PageHost, val background: Int)
 
@@ -866,13 +871,31 @@ class RecordingEngine(
         if (host is dev.glassworks.engine.vitro.panels.RecorderStorageHost) return recorderPage(activity, host)
         started = EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false)
         opens += Opened(activity, host, background)
-        return RecordingPage(activity, host.takeIf { paints }).also { page ->
-            if (surfaces) (page.view as FrameLayout).addView(android.view.SurfaceView(activity))
+        return RecordingPage(activity, host.takeIf { paints }, helper = background == android.graphics.Color.BLACK).also { page ->
+            if (surfaces) (page.view as FrameLayout).addView(RecordingSurfaceView(activity, sized))
+            if (sized) page.view.layout(0, 0, 1080, 1920)
             pages += page
         }
     }
 
     override fun isContentProcess(processName: String): Boolean = processName.endsWith(":tab")
+}
+
+/**
+ * The helper in the top document of a fake page at [url] (content.js), which only says the page can be used. That isn't
+ * what a test counts, so [RecordingHost] leaves it out, and it never connects as a document: a test with something to ask
+ * a page connects one of its own.
+ */
+class QuietDocument(override val url: String) : PagePort {
+    override val topLevel = true
+    override fun post(message: JSONObject) {}
+}
+
+/** The page at [url] starts and loads, as GeckoView reports of every document, then says it can be used (#3454). */
+fun PageHost.readyPage(url: String) {
+    onPageStart(url)
+    onPageStop(true)
+    onPortMessage(QuietDocument(url), JSONObject().put("type", "ready"))
 }
 
 /**
@@ -884,7 +907,22 @@ fun settleHandoff() {
         .idleFor(java.time.Duration.ofMillis(HandoffCurtain.FADE_MS + 2 * HandoffCurtain.FRAME_MS))
 }
 
-class RecordingPage(activity: Activity, private val paintsTo: PageHost? = null) : Page {
+/**
+ * GeckoView's [android.view.SurfaceView]. Robolectric's holder has no surface, so a [sized] one reports a valid
+ * surface at a size, as a GeckoView already showing does; one that isn't waits for the test's `surfaceChanged`.
+ */
+class RecordingSurfaceView(activity: Activity, private val sized: Boolean) : android.view.SurfaceView(activity) {
+    private val shown: android.view.Surface by lazy { android.view.Surface(android.graphics.SurfaceTexture(0)) }
+
+    override fun getHolder(): android.view.SurfaceHolder = super.getHolder().let { fake ->
+        if (!sized) fake else object : android.view.SurfaceHolder by fake {
+            override fun getSurface(): android.view.Surface = shown
+            override fun getSurfaceFrame(): android.graphics.Rect = android.graphics.Rect(0, 0, 1080, 1920)
+        }
+    }
+}
+
+class RecordingPage(activity: Activity, private val paintsTo: PageHost? = null, private val helper: Boolean = false) : Page {
     override val view: View = FrameLayout(activity)
     val loads = CopyOnWriteArrayList<String>()
     val posted = CopyOnWriteArrayList<JSONObject>()
@@ -906,7 +944,7 @@ class RecordingPage(activity: Activity, private val paintsTo: PageHost? = null) 
     override fun close() { closed = true }
     override fun load(url: String) {
         loads += url
-        paintsTo?.let { h -> android.os.Handler(android.os.Looper.getMainLooper()).post { if (!closed) h.onFirstPaint() } }
+        paintsTo?.let { h -> android.os.Handler(android.os.Looper.getMainLooper()).post { if (!closed) { h.onFirstPaint(); if (helper) h.readyPage(url) } } }
     }
     override fun reload() { reloads++ }
     override fun goBack() { backs++ }
@@ -952,7 +990,7 @@ fun awaitImageLoads(before: Int, timeoutMs: Long = 10_000) {
     }
     org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
     org.junit.Assert.assertEquals(
-        "every picture load this test started has finished", before,
+        "every picture load this test started has finished (${dev.glassworks.engine.vitro.ui.ImageLoads.describe()})", before,
         dev.glassworks.engine.vitro.ui.VitroCardContext.pendingImageLoads.get(),
     )
 }

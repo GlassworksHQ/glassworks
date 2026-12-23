@@ -2,8 +2,9 @@
  "case": "s-alarm-panel-name-reading-lamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "edcaa6a65161d054ceb23da98e037a93b83794faae39fa229ba494e9351a5dc4",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "db9df25fb98c166534c17b37a8a6ee96634ba6290f6e25f621209fd9f10b5e6d",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -307,5 +308,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

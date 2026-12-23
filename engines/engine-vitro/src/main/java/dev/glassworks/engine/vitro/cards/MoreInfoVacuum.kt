@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
@@ -66,6 +67,8 @@ internal class MoreInfoVacuumView(
         batteryText.gravity = Gravity.CENTER_VERTICAL
         visibility = GONE
     }
+    private val above: View
+    private val below: View
     private val status = VacuumStatusView(ctx)
     private val startPause = HaControlButton(ctx, "mdi:play", "", 12f)
     private val stop = HaControlButton(ctx, "mdi:stop", HaText.ui("ui.dialogs.more_info_control.vacuum.stop"), 12f)
@@ -84,12 +87,12 @@ internal class MoreInfoVacuumView(
         header.setAfterTime(battery)
         addView(header, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // `.controls` (flex: 1): the robot and the buttons, centred between the header and the fan speed ([MoreInfoFlex]).
-        MoreInfoFlex.addGap(this)
+        above = MoreInfoFlex.addGap(this)
         addView(status, LayoutParams(ctx.px(200f), ctx.px(200f)).apply { gravity = Gravity.CENTER_HORIZONTAL })
         // .buttons: 8 px around the group, 12 px under the row.
         buttons.addView(group, LayoutParams(WRAP_CONTENT, ctx.px(48f)).apply { setMargins(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f)) })
         addView(buttons, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(12f) })
-        MoreInfoFlex.addGap(this)
+        below = MoreInfoFlex.addGap(this)
         startPause.setOnGuardedClick { startOrPause() }
         stop.setOnGuardedClick { call("stop") }
         home.setOnGuardedClick { call("return_to_base") }
@@ -101,10 +104,27 @@ internal class MoreInfoVacuumView(
                 ctx.callService("vacuum", "set_fan_speed", JSONObject().put("entity_id", entityId).put("fan_speed", speed), null)
             }
         }
-        selects.addView(fanSpeed, LayoutParams(WRAP_CONTENT, ctx.px(48f)))
+        val rtl = pageRtl(selects)
+        selects.layoutDirection = LAYOUT_DIRECTION_LTR
         cleanAreas.setOnGuardedClick { if (cleanAreas.isEnabled) onCleanAreas() }
-        selects.addView(cleanAreas, LayoutParams(WRAP_CONTENT, ctx.px(48f)))
+        if (rtl) {
+            selects.addView(cleanAreas, LayoutParams(WRAP_CONTENT, ctx.px(48f)))
+            selects.addView(fanSpeed, LayoutParams(WRAP_CONTENT, ctx.px(48f)))
+        } else {
+            selects.addView(fanSpeed, LayoutParams(WRAP_CONTENT, ctx.px(48f)))
+            selects.addView(cleanAreas, LayoutParams(WRAP_CONTENT, ctx.px(48f)))
+        }
         addView(selectContainer(ctx, selects))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        // LinearLayout gives the second equal weight any odd pixel. Gecko rounds the centered
+        // controls' top up at half a pixel, leaving the shorter gap below them (#2418).
+        if (below.height > above.height) {
+            status.offsetTopAndBottom(1)
+            if (buttons.visibility != GONE) buttons.offsetTopAndBottom(1)
+        }
     }
 
     private fun call(service: String) {
@@ -155,8 +175,18 @@ internal class MoreInfoVacuumView(
         val byArea = s.supports(VacuumFeatures.CLEAN_AREA)
         cleanAreas.visibility = if (byArea) VISIBLE else GONE
         cleanAreas.bind(enabled = !unavailable)
-        // The container's 12 px gap between the two.
-        (cleanAreas.layoutParams as LayoutParams).marginStart = if (showFan && byArea) ctx.px(12f) else 0
+        // The container's 12 px gap between the two, kept explicit so panels without supportsRtl match HA.
+        val gap = if (showFan && byArea) ctx.px(12f) else 0
+        // Do not call marginStart here: setting it marks the margins relative and lets LinearLayout overwrite rightMargin.
+        (cleanAreas.layoutParams as LayoutParams).apply {
+            if (pageRtl(selects)) {
+                leftMargin = 0
+                rightMargin = gap
+            } else {
+                rightMargin = 0
+                leftMargin = gap
+            }
+        }
         (selects.parent as View).visibility = if (showFan || byArea) VISIBLE else GONE
         if (showFan && s != null) {
             fanSpeed.setLabel(HaDisplay.attributeName(s, "fan_speed"))
@@ -251,7 +281,11 @@ internal object MoreInfoSheetLists {
 internal fun selectContainer(ctx: VitroCardContext, row: ViewGroup): View {
     val cfg = ctx.context.resources.configuration
     val centred = !ctx.touch || (cfg.screenWidthDp >= 600 && cfg.screenHeightDp >= 501)
-    (row as? LinearLayout)?.gravity = if (centred) Gravity.CENTER_HORIZONTAL else Gravity.START
+    (row as? LinearLayout)?.gravity = when {
+        centred -> Gravity.CENTER_HORIZONTAL
+        pageRtl(row) -> Gravity.RIGHT
+        else -> Gravity.LEFT
+    }
     (row as? SelectFlow)?.wraps = centred
     if (centred) {
         return LinearLayout(ctx.context).apply {
@@ -262,7 +296,28 @@ internal fun selectContainer(ctx: VitroCardContext, row: ViewGroup): View {
             setTag(dev.glassworks.engine.vitro.R.id.vitro_sheet_swipe_locked, true)
         }
     }
-    return HorizontalScrollView(ctx.context).apply {
+    return object : HorizontalScrollView(ctx.context) {
+        private var initialRtlScrollDone = false
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            // A row that fits starts at the right in RTL (`.controls-scroll` is a flex row whose start is the right),
+            // where the scroller's own gravity would leave it at the left.
+            if (pageRtl(this) && row.width > 0 && row.width <= width - paddingLeft - paddingRight) {
+                row.offsetLeftAndRight(width - paddingRight - row.width - row.left)
+            }
+            // In RTL, SelectFlow puts the primary menu (Mode) at the far right. Open scrolled to the right end the first
+            // time the row overflows (a row that fits first may grow when a state adds menus), then keep whatever
+            // scroll position the user moves to across later state updates.
+            if (!initialRtlScrollDone && pageRtl(this) && row.width > 0 && width > 0) {
+                val target = row.width + paddingLeft + paddingRight - width
+                if (target > 0) {
+                    if (scrollX == 0) scrollTo(target, 0)
+                    initialRtlScrollDone = true
+                }
+            }
+        }
+    }.apply {
         isHorizontalScrollBarEnabled = false
         clipToPadding = false
         setPadding(ctx.px(24f), ctx.px(2f), ctx.px(24f), ctx.px(2f))
@@ -332,15 +387,27 @@ internal class SelectFlow(private val ctx: VitroCardContext) : ViewGroup(ctx.con
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val rtl = pageRtl(this)
         var y = 0
         // An empty row (none is measured, but a subclass or a future change could add one) has nothing to lay out.
         for (row in rows.filter { it.isNotEmpty() }) {
             val w = row.sumOf { it.measuredWidth } + gap * (row.size - 1)
-            var x = if (wraps) (width - w) / 2 else 0
+            var x = when {
+                rtl && wraps -> (width + w) / 2
+                rtl -> width
+                wraps -> (width - w) / 2
+                else -> 0
+            }
             val rowH = row.maxOf { it.measuredHeight }
             for (k in row) {
-                k.layout(x, y, x + k.measuredWidth, y + k.measuredHeight)
-                x += k.measuredWidth + gap
+                if (rtl) {
+                    x -= k.measuredWidth
+                    k.layout(x, y, x + k.measuredWidth, y + k.measuredHeight)
+                    x -= gap
+                } else {
+                    k.layout(x, y, x + k.measuredWidth, y + k.measuredHeight)
+                    x += k.measuredWidth + gap
+                }
             }
             y += rowH + gap
         }

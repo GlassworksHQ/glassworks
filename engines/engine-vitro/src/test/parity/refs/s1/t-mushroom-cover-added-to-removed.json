@@ -2,8 +2,10 @@
  "case": "t-mushroom-cover-added-to-removed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "7f7ff7f8b94d09f3b6e59dc77a7eddf3733e4bfb2a614ec9940e5db41058ba92",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "9fb88f231f41182fad3e6150a54bae456df6363bcabbdae74ad0f776df107112",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -131,5 +133,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

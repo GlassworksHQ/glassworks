@@ -1,0 +1,91 @@
+{
+ "title": "Entities: rows with a time format and a style, and one under a name",
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "entity": "sensor.next_sunrise",
+    "time_format": {
+     "type": "datetime",
+     "style": "short"
+    }
+   },
+   {
+    "entity": "sensor.last_boot",
+    "time_format": {
+     "type": "relative",
+     "style": "short"
+    }
+   },
+   {
+    "entity": "sensor.router_uptime",
+    "time_format": {
+     "type": "total",
+     "style": "long"
+    }
+   },
+   {
+    "entity": "switch.fan",
+    "secondary_info": "last_changed",
+    "time_format": {
+     "type": "time",
+     "style": "long"
+    }
+   },
+   {
+    "type": "attribute",
+    "entity": "sun.sun",
+    "attribute": "next_rising",
+    "time_format": {
+     "type": "date",
+     "style": "short"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.next_sunrise": {
+    "state": "@+3h",
+    "last_changed": "-5h",
+    "attributes": {
+     "device_class": "timestamp",
+     "friendly_name": "Next sunrise"
+    }
+   },
+   "sensor.last_boot": {
+    "state": "@-2d",
+    "last_changed": "-2d",
+    "attributes": {
+     "device_class": "timestamp",
+     "friendly_name": "Last boot"
+    }
+   },
+   "sensor.router_uptime": {
+    "state": "@-3d",
+    "last_changed": "-3d",
+    "attributes": {
+     "device_class": "uptime",
+     "friendly_name": "Router uptime"
+    }
+   },
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-25m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "sun.sun": {
+    "state": "above_horizon",
+    "last_changed": "-2h",
+    "attributes": {
+     "next_rising": "@+14h",
+     "next_setting": "@+3h",
+     "elevation": 20.5,
+     "friendly_name": "Sun"
+    }
+   }
+  }
+ }
+}

@@ -9,11 +9,13 @@ import android.app.Application
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.EntityRowLayout
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.HaSwitchView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -23,8 +25,10 @@ import dev.glassworks.engine.vitro.model.EntityFilterConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.TimestampText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroImageCache
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -184,6 +188,19 @@ class EntityRowViewTest {
     }
 
     @Test
+    fun anArabicNameShapesWithItsOwnFallbackWithoutChangingTheStateOrNextRow() {
+        put("sensor.first", "21", "friendly_name" to "درجة الحرارة")
+        put("sensor.second", "18", "friendly_name" to "Kitchen")
+        val (card, _) = render("""{"type":"entities","entities":["sensor.first","sensor.second"]}""", widthPx = 672)
+        val rows = all(card).filterIsInstance<EntityRowView>()
+        val name = rows.first().drawnTexts().first()
+        assertTrue(name.paint.isElegantTextHeight)
+        assertEquals(android.text.Layout.getDesiredWidth(name.layout.text, name.paint), name.layout.getLineWidth(0), 0.5f)
+        assertFalse(rows.first().drawnTexts().last().paint.isElegantTextHeight)
+        assertFalse(rows.last().drawnTexts().first().paint.isElegantTextHeight)
+    }
+
+    @Test
     fun plainRowsDrawAsTheirViewsDid() {
         plainHome()
         for (d in listOf(true, false)) {
@@ -271,6 +288,43 @@ class EntityRowViewTest {
         assertEquals(listOf("Hal", "Stai", "Por", "Pati", "Kitc"), read)
     }
 
+    /**
+     * #2828: HA's `hui-generic-entity-row` sets no `dir` on its name, so the name takes the page's direction. In a
+     * left-to-right dashboard a name in Hebrew or Arabic is a left-to-right paragraph, from the name box's left edge by
+     * the icon, where Android's first-strong default set it against the box's right edge, by the toggle.
+     */
+    @Test
+    fun aRightToLeftNameInALeftToRightCardStartsByTheIcon() {
+        val names = linkedMapOf("light.kitchen" to "מנורת המטבח", "light.hall" to "مصباح المدخل", "light.porch" to "2. (מנורה) בכניסה")
+        for ((id, name) in names) put(id, "on", "friendly_name" to name)
+        val ids = names.keys.joinToString(", ") { "\"$it\"" }
+        val (card, _) = render("""{"type": "entities", "entities": [$ids]}""", widthPx = 464)
+        val rows = all(card).filterIsInstance<EntityRowView>()
+        assertEquals(names.size, rows.size)
+        for (row in rows) {
+            val t = row.drawnTexts().first()
+            assertEquals("${t.text}: a left-to-right paragraph", android.text.Layout.DIR_LEFT_TO_RIGHT, t.layout.getParagraphDirection(0))
+            assertTrue("${t.text}: at its box's left edge, ${t.layout.getLineLeft(0)}", t.layout.getLineLeft(0) < 0.5f)
+        }
+    }
+
+    /** #2828: in a Hebrew dashboard the row keeps its name's first strong direction (#3027 tracks right-to-left pages). */
+    @Test
+    fun inARightToLeftLanguageANameKeepsItsFirstStrongDirection() {
+        put("light.kitchen", "on", "friendly_name" to "מנורת המטבח")
+        dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "he"), notify = false)
+        try {
+            val (card, _) = render("""{"type": "entities", "entities": ["light.kitchen"]}""", widthPx = 464)
+            val t = all(card).filterIsInstance<EntityRowView>().single().drawnTexts().first()
+            val paint = android.text.TextPaint(t.paint)
+            val firstStrong = android.text.StaticLayout.Builder.obtain(t.text, 0, t.text.length, paint, 400)
+                .setTextDirection(android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR).build()
+            assertEquals("${t.text}: the first strong letter's paragraph", firstStrong.getParagraphDirection(0), t.layout.getParagraphDirection(0))
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(), notify = false)
+        }
+    }
+
     @Test
     fun aNameThatFitsKeepsAndroidsReading() {
         // Only a name cut bare is read at Gecko's advances: one that fits its box has no exact clip and shows every
@@ -280,6 +334,77 @@ class EntityRowViewTest {
         val t = all(card).filterIsInstance<EntityRowView>().single().drawnTexts().first()
         assertEquals(null, t.exact)
         assertEquals("Kitchen Pendant", shownLetters(t))
+    }
+
+    private fun pictureUrl(): String {
+        val url = FakeHaServer.BASE + "/local/restart-picture.png"
+        val picture = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.MAGENTA) }
+        VitroImageCache.putBitmap(url, picture, VitroImageCache.generation)
+        return url
+    }
+
+    private fun assertPictureBounds(row: View) {
+        val drawn = pixels(row)
+        val ink = drawn.indices.filter { drawn[it] == Color.MAGENTA }
+        assertEquals("40 CSS px wide", 60, ink.map { it % row.width }.distinct().size)
+        val lines = ink.map { it / row.width }.distinct()
+        assertEquals("40 CSS px tall", 60, lines.size)
+        assertEquals("top", 20, lines.first())
+        assertEquals("bottom", 79, lines.last())
+    }
+
+    private fun timestampPicture(flat: Boolean): View {
+        EntityRowView.enabled = flat
+        put("button.restart", java.time.Instant.ofEpochMilli(NOW - 3_600_000L).toString(),
+            "friendly_name" to "Restart", "entity_picture" to pictureUrl())
+        val json = """{"type":"entities","entities":[{"type":"simple-entity","entity":"button.restart","time_format":"relative"}]}"""
+        val (card, _) = render(json, widthPx = 225)
+        showWindow(activity.window.decorView)
+        idle()
+        return if (flat) all(card).filterIsInstance<EntityRowView>().single()
+            else all(card).filterIsInstance<EntityRowLayout>().single()
+    }
+
+    // The 60 px picture in a 100.8 px row starts at 20.4 (20). Subtracting 12 from the snapped SVG's 33 gives 21.
+    @Test fun flatTimestampPictureSnapsToTheBadge() {
+        assertPictureBounds(timestampPicture(flat = true))
+    }
+
+    @Test fun layoutTimestampPictureSnapsToTheBadge() {
+        assertPictureBounds(timestampPicture(flat = false))
+    }
+
+    @Test fun unplacedPictureStaysCenteredAroundTheIcon() {
+        val row = EntityRowLayout(activity, endPadPx = 12, fontScale = 1f, badgeInsetAu = 0).apply {
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(12, 0, 12, 0)
+            addView(MdiIconView(activity), 36, 36)
+            setPicture(ctx(), pictureUrl(), corners = 12f)
+        }
+        idle()
+        // Only LinearLayout has run. No fractional column has called placeAt yet.
+        row.measure(View.MeasureSpec.makeMeasureSpec(225, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(101, View.MeasureSpec.EXACTLY))
+        row.layout(0, 0, 225, 101)
+        assertEquals(32, row.getChildAt(0).top)
+        assertPictureBounds(row)
+    }
+
+    @Test
+    fun theInlineBadgeIconSnapsInsideAThreeLineTimestamp() {
+        put("button.restart", java.time.Instant.ofEpochMilli(NOW - 3_600_000L).toString(), "friendly_name" to "Restart")
+        val json = """{"type":"entities","entities":[{"type":"simple-entity","entity":"button.restart","time_format":"relative"}]}"""
+        val (card, _) = render(json, widthPx = 225)
+        val row = all(card).filterIsInstance<EntityRowView>().single()
+        assertEquals("1 hour ago", row.stateText.toString())
+        assertEquals(3, row.drawnTexts().last().layout.lineCount)
+        // GeckoView at 1.5×: row y=1270, badge y=1290.4, 36.25 px line y=1302.275, SVG y=1302.525.
+        // Centering just the 36 px SVG would put it 32.4 px into the row, one device pixel too high.
+        assertEquals(33, row.iconBounds().top)
+        val (wide, _) = render(json, widthPx = 486)
+        val single = all(wide).filterIsInstance<EntityRowView>().single()
+        assertEquals(1, single.drawnTexts().last().layout.lineCount)
+        assertEquals(12, single.iconBounds().top)
     }
 
     @Test
@@ -748,6 +873,84 @@ class EntityRowViewTest {
         put("binary_sensor.b", "on", "friendly_name" to "B")
         idle()
         assertEquals(listOf(View.VISIBLE, View.VISIBLE), rows.map { it.visibility })
+    }
+
+    /**
+     * The width a toggle row's name box takes from a card [widthPx] wide: a long name's cut line is laid out that wide.
+     * The box is the card's width less a fixed part (padding, icon, toggle).
+     */
+    private fun nameBoxLess(widthPx: Int = 464): Int {
+        put("light.probe", "on", "friendly_name" to "Kitchen pendant over the sink by the window, the long one")
+        val (card, _) = render("""{"type": "entities", "entities": ["light.probe"]}""", widthPx = widthPx)
+        val t = all(card).filterIsInstance<EntityRowView>().single().drawnTexts().first()
+        assertTrue("the probe is cut: ${t.layout.text}", t.layout.text.contains('\u2026'))
+        return widthPx - t.layout.width
+    }
+
+    /** What a row's name layout shows, without direction marks or Android's U+FEFF padding. */
+    private fun letters(t: EntityRowView.DrawnText) = t.layout.text.toString().filter { it != '\u200E' && it != '\u200F' && it != '\uFEFF' }
+
+    /**
+     * #3035 review: a right-to-left name whose logical first letter doesn't fit before the "…" but whose visual first one
+     * does is cut as Gecko cuts it, from the left, and isn't clipped bare. The letters are the host's widest and
+     * narrowest Hebrew ones (its fonts have their own Hebrew widths).
+     */
+    @Test
+    fun aNameWhoseVisualFirstLetterFitsIsCutFromTheLeft() {
+        val less = nameBoxLess()
+        val paint = EntityRowView.paint(ctx())
+        val hebrew = ('\u05D0'..'\u05EA').filter { Character.getType(it) == Character.OTHER_LETTER.toInt() }
+        val wide = hebrew.maxBy { paint.measureText(it.toString()) }
+        val narrow = hebrew.minBy { paint.measureText(it.toString()) }
+        val ellipsis = paint.measureText("\u2026")
+        val box = kotlin.math.ceil(paint.measureText(narrow.toString()) + ellipsis + 1f).toInt()
+        assertTrue("$wide is wider than $narrow by 3 px", paint.measureText(wide.toString()) + ellipsis > box + 1f)
+        // Three wide letters, so the name overflows; the narrow one ends it, at its left.
+        put("light.kitchen", "on", "friendly_name" to "$wide$wide$wide$narrow")
+        val (card, _) = render("""{"type": "entities", "entities": ["light.kitchen"]}""", widthPx = less + box)
+        val row = all(card).filterIsInstance<EntityRowView>().single()
+        assertFalse("not clipped bare", row.nameSqueezed)
+        assertEquals("$narrow\u2026", letters(row.drawnTexts().first()))
+    }
+
+    /**
+     * #3035 review: in a right-to-left page a name keeps the cut it had (#3027 tracks those pages): "Kitchen מנורת
+     * המטבח" starts with a Latin word, so it's a left-to-right paragraph, and it keeps its logical start.
+     */
+    @Test
+    fun inARightToLeftPageACutNameKeepsItsLogicalStart() {
+        dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "he"), notify = false)
+        try {
+            val less = nameBoxLess()
+            val box = kotlin.math.ceil(EntityRowView.paint(ctx()).measureText("Kitchen מנורת")).toInt()
+            put("light.kitchen", "on", "friendly_name" to "Kitchen מנורת המטבח")
+            val (card, _) = render("""{"type": "entities", "entities": ["light.kitchen"]}""", widthPx = less + box)
+            val shown = letters(all(card).filterIsInstance<EntityRowView>().single().drawnTexts().first())
+            assertTrue("the logical start: $shown", shown.startsWith("Kitchen מנ"))
+            assertFalse("not the second word's end: $shown", shown.contains('ח'))
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(), notify = false)
+        }
+    }
+
+    /**
+     * #3035's device run (w150 `entities-name-hebrew-full-width`): a Hebrew name cut bare at its box shows its visual
+     * left, the end of its text, as GeckoView does. The dump reads those letters: each char at Gecko's advances in
+     * visual order ([GeckoBareCut][dev.glassworks.engine.vitro.cards.GeckoBareCut]), not its first letters.
+     */
+    @Test
+    fun aHebrewNameCutBareIsReadFromItsVisualLeft() {
+        val less = nameBoxLess()
+        // Not even the "…" and a letter fit: the name is clipped bare.
+        val box = kotlin.math.ceil(EntityRowView.paint(ctx()).measureText("\u2026")).toInt()
+        val name = "מנורת המטבח"
+        put("light.kitchen", "on", "friendly_name" to name)
+        val (card, _) = render("""{"type": "entities", "entities": ["light.kitchen"]}""", widthPx = less + box)
+        val row = all(card).filterIsInstance<EntityRowView>().single()
+        assertTrue("clipped bare", row.nameSqueezed)
+        val shown = shownLetters(row.drawnTexts().first())
+        assertTrue("some letters show", shown.isNotEmpty())
+        assertTrue("the end of the name, at its left: $shown", name.endsWith(shown))
     }
 
     private companion object {

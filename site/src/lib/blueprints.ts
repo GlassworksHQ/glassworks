@@ -21,8 +21,10 @@ const REPO = "GlassworksHQ/glassworks";
 const RAW = `https://raw.githubusercontent.com/${REPO}`;
 /** The newest 100 releases, as the app's update check reads them (Releases.LIST_URL in core). */
 const RELEASES = `https://api.github.com/repos/${REPO}/releases?per_page=100`;
-/** The app's list (Blueprint.ASSET in pane-api). */
-export const ASSET = "frames/aqara-s1-plus/android/src/main/assets/blueprints.json";
+/** The app's list (Blueprint.ASSET in pane-api), in the core so every frame's app carries it. */
+export const ASSET = "core/src/main/assets/blueprints.json";
+/** Where the list was before 1.2, in the S1's app alone: older releases have it only here. */
+export const OLD_ASSET = "frames/aqara-s1-plus/android/src/main/assets/blueprints.json";
 
 export type Blueprint = {
   /** the pane, or the core settings page, that offers it */
@@ -83,6 +85,11 @@ async function file(get: typeof fetch, url: string): Promise<string | null> {
 export const importLink = (raw: string) =>
   `https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=${encodeURIComponent(raw)}`;
 
+/** The list at [ref]: the core's, else the S1's from before 1.2. Null when the ref has neither. */
+async function listAt(get: typeof fetch, ref: string): Promise<string | null> {
+  return (await file(get, `${RAW}/${ref}/${ASSET}`)) ?? file(get, `${RAW}/${ref}/${OLD_ASSET}`);
+}
+
 /** The asset's `[{pane, path, name, summary}]` at [ref], with the links a panel on that ref offers. */
 export function fromAsset(json: string, ref: string): Blueprint[] {
   const listed: { pane: string; path: string; name: string; summary: string }[] = JSON.parse(json);
@@ -122,11 +129,11 @@ export async function findBlueprints(
   releases: () => Promise<GithubRelease[]> = () => fetchReleases(get),
 ): Promise<Blueprints> {
   if (pinned) {
-    const json = await file(get, `${RAW}/${pinned}/${ASSET}`);
+    const json = await listAt(get, pinned);
     return { ref: pinned, list: json ? fromAsset(json, pinned) : [] };
   }
   for (const tag of appReleases(await releases())) {
-    const json = await file(get, `${RAW}/${tag}/${ASSET}`);
+    const json = await listAt(get, tag);
     if (json) return { ref: tag, list: fromAsset(json, tag) };
   }
   return { ref: null, list: [] };

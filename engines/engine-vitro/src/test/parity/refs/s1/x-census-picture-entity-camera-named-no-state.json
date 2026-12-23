@@ -2,8 +2,10 @@
  "case": "x-census-picture-entity-camera-named-no-state",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "41601aa6de63e2aa08750625d89a04f041c1b247999defa442bd72bc4429bccc",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "e4a5598e06f0220f2f4adf6a421fee777e70c75b45d95c6eb5b6f1abd5bd20aa",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -98,5 +100,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

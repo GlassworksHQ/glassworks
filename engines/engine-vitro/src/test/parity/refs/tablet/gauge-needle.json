@@ -2,8 +2,10 @@
  "case": "gauge-needle",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "c9af0e8287fe3b72f412674f425efacaaacfb36b1fe95eb95756a45e189237c1",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "c075cdfc36f70d2055cce40081199f858e2e0985fa7ce088546a179b751c1fde",
+ "captureEnv": 4,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -121,5 +123,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

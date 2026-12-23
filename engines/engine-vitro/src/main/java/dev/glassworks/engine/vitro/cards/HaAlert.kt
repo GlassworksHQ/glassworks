@@ -11,7 +11,6 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoWrapText
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -27,10 +26,10 @@ import dev.glassworks.ui.Inter
 internal class HaAlert(private val ctx: VitroCardContext, type: String = "error") : LinearLayout(ctx.context) {
     // `ha-alert`'s icon and tint for its type: info, warning, error (and success).
     private val error = when (type) {
-        "info" -> ThemeResolver.parseColor(ctx.theme.vars["info-color"]) ?: 0xFF039BE5.toInt()
-        "warning" -> ThemeResolver.parseColor(ctx.theme.vars["warning-color"]) ?: 0xFFFFA600.toInt()
-        "success" -> ThemeResolver.parseColor(ctx.theme.vars["success-color"]) ?: 0xFF43A047.toInt()
-        else -> ThemeResolver.parseColor(ctx.theme.vars["error-color"]) ?: 0xFFDB4437.toInt()
+        "info" -> ctx.theme.color("info-color")
+        "warning" -> ctx.theme.color("warning-color")
+        "success" -> ctx.theme.color("success-color")
+        else -> ctx.theme.color("error-color")
     }
     private val icon = when (type) {
         "info" -> "mdi:information-outline"

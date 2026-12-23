@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable.Orientation
 import android.view.View
@@ -38,6 +39,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 /** hui-root, ha-tab-group and ha-tab-group-tab, frontend 20261125.1. */
 @RunWith(RobolectricTestRunner::class)
@@ -79,6 +81,12 @@ class DashboardHeaderTest {
 
     private fun VitroView.tab(i: Int) = ParityViews.all(this).first { it.tag == i && it.isClickable }
     private fun VitroView.label(s: String) = ParityViews.all(this).filterIsInstance<TextView>().first { it.isShown && it.text.toString() == s }
+
+    @Test
+    fun tabAdvanceUsesTheSingleLineDisplayedTitle() = dashboard("""{"title":"Living\nRoom"},{"title":"Living Room"}""") {
+        measureAt(498)
+        assertEquals(label("Living Room").width, label("Living\nRoom").width)
+    }
 
     @Test
     fun singleViewTitleAndFullScreenSwitch() {
@@ -158,10 +166,9 @@ class DashboardHeaderTest {
                     val boxes = row.getJSONArray("tabs")
                     val visible = dashboard!!.views.indices.filter { !dashboard!!.views[it].subview && tab(it).isShown }
                     assertEquals((0 until boxes.length()).map { boxes.getJSONArray(it).getInt(0) }, visible)
-                    // At mdpi every inset and gap here is an integral pixel. Compare them exactly.
-                    // TextView rounds a run up to a whole pixel. Account for that measured difference
-                    // in later positions without giving the tab padding or the icon gap any slack.
-                    var advance = 0
+                    // Use HA's unhinted advances for the text, retaining the exact measured
+                    // icon, gap and padding. Only the cumulative tab edges land on pixels.
+                    var edge = boxes.getJSONArray(0).getDouble(1)
                     for (k in visible.indices) {
                         val box = boxes.getJSONArray(k)
                         val item = tab(visible[k])
@@ -177,10 +184,12 @@ class DashboardHeaderTest {
                             // TextView rounds the unhinted run up to a pixel, independently of the tab.
                             assertEquals("label width of ${label.text}", ceil(css.getDouble("advance")).toInt(), textWidth)
                         }
-                        assertEquals("tab ${visible[k]} at $w", box.getInt(1) + advance, left(item))
-                        assertEquals("non-text width of tab ${visible[k]} at $w", box.getInt(2) - haText, item.width - textWidth)
+                        val fixed = box.getInt(2) - haText
+                        assertEquals("tab ${visible[k]} at $w", edge.roundToInt(), left(item))
+                        if (label != null) assertEquals("label inset", fixed - 16, left(label) - left(item))
                         assertEquals("text width of tab ${visible[k]} at $w", haText.toDouble(), textWidth.toDouble(), 1.0)
-                        advance += textWidth - haText
+                        edge += fixed + (box.optJSONObject(6)?.getDouble("advance") ?: 0.0)
+                        assertEquals("end of tab ${visible[k]} at $w", edge.roundToInt(), left(item) + item.width)
                         assertEquals(box.getInt(3), item.height)
                     }
                     val indicator = ParityViews.all(tab(0)).single { it.height == 2 && it.isShown }
@@ -204,6 +213,47 @@ class DashboardHeaderTest {
         // hui-root.ts:1506, 84 px toolbar minus a 1 px rule and a 72 px button.
         // GeckoView snaps the resulting 5.5 px top to 6, including the leading toggle or Back.
         for (icon in icons) assertEquals(icon.icon, 6, y(icon) - y(bar))
+    }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
+    fun tabStripCarriesTheFractionPastHiddenTabsInBothDirections() {
+        // Five 66.13 px runs. The fourth visible label takes the accumulated pixel.
+        val views = (0..5).joinToString { """{"title":"Rooms","visible":${it != 1}}""" }
+        for (rtl in listOf(false, true)) dashboard(views) {
+            val info = context.applicationInfo
+            info.flags = info.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+            header.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            measureAt(1008)
+            assertEquals(View.GONE, tab(1).visibility)
+            val visible = listOf(0, 2, 3, 4, 5).map { tab(it) }
+            assertEquals(listOf(114, 114, 114, 115, 114), visible.map { it.width })
+            val strip = visible.first().parent as View
+            assertEquals(571, strip.width)
+            assertEquals(listOf(0, 114, 228, 342, 457), visible.map { if (rtl) strip.width - it.right else it.left })
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
+    fun dashboardTabsSnapCumulativeAdvancesAtOneAndAHalfDensity() {
+        // #2171, frontend 20261125.1. Rooms, Energy, Cameras and Lights advance
+        // 66.13, 64.14, 83.89 and 58.11 device pixels at 21 px Roboto Medium.
+        for (dark in listOf(false, true)) dashboard(tabs, dark) {
+            measureAt(1008)
+            fun x(v: View) = IntArray(2).also { v.getLocationInWindow(it) }[0]
+            val labels = listOf("Rooms", "Energy", "Cameras", "Lights")
+            assertEquals(listOf(234, 348, 460, 592), labels.map { x(label(it)) - x(header) })
+            val edges = listOf(78, 162, 324, 436, 568, 674)
+            for (i in 0..4) {
+                val item = tab(i) as ViewGroup
+                val indicator = item.getChildAt(1)
+                assertEquals(edges[i], x(item) - x(header))
+                assertEquals(edges[i + 1] - edges[i], item.width)
+                assertEquals(item.width, indicator.width)
+                assertEquals(0, indicator.left)
+            }
+        }
     }
 
     @Test
@@ -239,13 +289,110 @@ class DashboardHeaderTest {
     }
 
     @Test
+    fun aTappedOverflowKeepsTheTriggerTintWithoutHighlightingAnAction() = dashboard(views("single"), conversation = true) {
+        val trigger = openOverflow(w = 672, tap = true)
+        val item = label(HeaderAction.ADD.label).parent as View
+        assertTrue(trigger.isSelected)
+        assertFalse((item.parent as View).hasFocus())
+        assertEquals(null, item.background)
+        assertTrue(goBack())
+        assertFalse(trigger.isSelected)
+    }
+
+    private fun VitroView.openOverflow(w: Int = 1080, tap: Boolean = true): View {
+        measureAt(w, 1920)
+        val button = ParityViews.all(header).single { it.isShown && it.contentDescription == HeaderAction.OVERFLOW.label }
+        button.setDropdownTouchMode(tap)
+        assertTrue(button.performClick())
+        measureAt(w, 1920)
+        return button
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
+    fun selectedDropdownTriggerPaintsTenPercentOfCurrentColor() {
+        for (dark in listOf(false, true)) dashboard(views("single"), dark, conversation = true) {
+            val button = openOverflow()
+            val pixels = Bitmap.createBitmap(button.width, button.height, Bitmap.Config.ARGB_8888)
+            // ha-icon-button::after over the stock surface in the GeckoView captures at 1.5×.
+            pixels.eraseColor(if (dark) 0xff1c1c1c.toInt() else 0xffffffff.toInt())
+            button.draw(Canvas(pixels))
+            val expected = if (dark) 0xff303030.toInt() else 0xffe7e7e7.toInt()
+            assertEquals(expected, pixels.getPixel(button.width / 4, button.height / 2))
+            pixels.recycle()
+            assertTrue(goBack())
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
+    fun dropdownOutlineFollowsTheFourCssPixelItemCorners() {
+        for (dark in listOf(false, true)) dashboard(views("single"), dark, conversation = true) {
+            openOverflow(tap = false)
+            val row = label(HeaderAction.ADD.label).parent as View
+            val rows = row.parent as View
+            val pixels = Bitmap.createBitmap(rows.width, rows.height, Bitmap.Config.ARGB_8888)
+            rows.draw(Canvas(pixels))
+            // A 6 px inner radius and a 3 px outside outline. GeckoView covers (3, 2)
+            // from the outline's outer corner with #989898. Allow Skia edge antialiasing.
+            val corner = pixels.getPixel(row.left, row.top - 1)
+            assertTrue("focus arc coverage ${Color.alpha(corner)}", Color.alpha(corner) >= 204)
+            assertEquals(0, Color.alpha(pixels.getPixel(row.left - 2, row.top - 2)))
+            pixels.recycle()
+            assertTrue(goBack())
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
+    fun overflowLabelsStartAtTheSameFractionalColumnAsGecko() {
+        for (dark in listOf(false, true)) dashboard(views("single"), dark, conversation = true) {
+            openOverflow()
+            val search = label(HeaderAction.SEARCH.label)
+            val menu = generateSequence<View>(search) { it.parent as? View }.filterIsInstance<ScrollView>().first()
+            // #2281, chrome-header-overflow. The longest label ends 28 device px before the menu edge.
+            for (action in listOf(HeaderAction.ADD, HeaderAction.SEARCH, HeaderAction.ASSIST, HeaderAction.EDIT)) {
+                val label = label(action.label)
+                val row = label.parent as View
+                assertEquals(action.label, 817.45f, menu.x + row.x + label.x, 0.1f)
+            }
+            assertTrue(goBack())
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
+    fun overflowMirrorsTheLabelColumnAndClearsTheRemainderWhenClipped() = dashboard(views("single"), conversation = true) {
+        val info = context.applicationInfo
+        val flags = info.flags
+        try {
+            info.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+            header.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            openOverflow()
+            val search = label(HeaderAction.SEARCH.label)
+            val add = label(HeaderAction.ADD.label)
+            val row = add.parent as View
+            val menu = generateSequence<View>(row) { it.parent as? View }.filterIsInstance<ScrollView>().first()
+            assertEquals(15, menu.left)
+            assertEquals(1080 - 817.45f, menu.x + row.x + add.x + add.width, 0.1f)
+            assertEquals(add.translationX, search.translationX, 0f)
+
+            measureAt(240, 600)
+            assertTrue(search.layout.getEllipsisCount(0) > 0)
+            assertEquals(0f, add.translationX, 0f)
+            measureAt(1080, 1920)
+            assertEquals(-0.45f, add.translationX, 0.1f)
+            assertTrue(goBack())
+        } finally {
+            info.flags = flags
+        }
+    }
+
+    @Test
     @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
     fun overflowMatchesTheGeckoViewMenuAtPanelDensity() {
         for (dark in listOf(false, true)) dashboard(views("single"), dark, conversation = true) {
-            measureAt(1080, 1920)
-            val button = ParityViews.all(header).single { it.isShown && it.contentDescription == HeaderAction.OVERFLOW.label }
-            assertTrue(button.performClick())
-            measureAt(1080, 1920)
+            val button = openOverflow(tap = false)
             val menu = generateSequence<View>(label(HeaderAction.ADD.label)) { it.parent as? View }.filterIsInstance<ScrollView>().first()
             // chrome-header-overflow-{light,dark}: 218.2 × 169.3 CSS px at 1.5 device px per CSS px.
             assertEquals(327, menu.width)
@@ -282,6 +429,7 @@ class DashboardHeaderTest {
                 measureAt(w)
                 val trigger = row.getJSONArray("buttons").getJSONArray(0).getString(0)
                 val button = ParityViews.all(this).single { it.isShown && it.isClickable && it.contentDescription == trigger }
+                button.setDropdownTouchMode(tap = false)
                 assertTrue(button.performClick())
                 measureAt(w)
                 fun menuLabels() = ParityViews.all(this).filterIsInstance<TextView>().filter { it.isShown }
@@ -456,6 +604,81 @@ class DashboardHeaderTest {
     }
 
     @Test
+    @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
+    fun tabScrollArrowsMatchTheWebAwesomeInkAndFadeAtBothEnds() {
+        for (dark in listOf(false, true)) dashboard(tabs, dark) {
+            val surface = if (dark) 28 else 255
+            for (width in listOf(225, 486, 747)) {
+                measureAt(width)
+                val strip = ParityViews.all(header).filterIsInstance<HorizontalScrollView>().single()
+                for (right in listOf(true, false)) {
+                    strip.scrollTo(if (right) 0 else strip.getChildAt(0).width, 0)
+                    val name = if (right) "Next" else "Previous"
+                    val button = ParityViews.all(header).single { it.isShown && it.contentDescription == name }
+                    assertEquals(32, button.width)
+                    val image = Bitmap.createBitmap(button.width, button.height, Bitmap.Config.ARGB_8888)
+                    image.eraseColor(Color.rgb(surface, surface, surface))
+                    button.draw(Canvas(image))
+                    // GeckoView at 498 CSS px (#2172) has a solid tip at x659 and caps at y33 and y51.
+                    fun ink(x: Int, y: Int) = kotlin.math.abs(surface - Color.red(image.getPixel(if (right) x else 31 - x, y)))
+                    assertTrue("$name tip at $width", ink(22, 42) > 165)
+                    // The viewport's left edge snaps first. Its fractional 13.125 px
+                    // width leaves a faint last column on the right arrow only.
+                    if (right) assertTrue("$name outer edge at $width", ink(23, 42) in 1..45)
+                    else assertEquals(0, ink(23, 42))
+                    assertTrue("$name caps at $width", ink(13, 33) > 55 && ink(13, 51) > 55)
+                    assertEquals(0, ink(13, 42))
+                    assertEquals(0, ink(13, 32))
+                    assertEquals(0, ink(13, 52))
+                    // The fade covers the divider too. Over a uniform surface it must add no dark band.
+                    for (x in 0..31) assertTrue(ink(x, 83) <= 1)
+                    image.eraseColor(Color.TRANSPARENT)
+                    button.draw(Canvas(image))
+                    fun alpha(x: Int) = Color.alpha(image.getPixel(if (right) x else 31 - x, 83))
+                    assertTrue(alpha(0) < 10 && alpha(15) in 116..130 && alpha(31) > 245)
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
+    fun firstRevealOfAWiderHomeTabExposesTheClippedEdgeOnlyOnce() {
+        for (rtl in listOf(false, true)) for (dark in listOf(false, true)) dashboard(tabs, dark) {
+            if (rtl) {
+                val info = context.applicationInfo
+                info.flags = info.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+                header.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            }
+            // Open directly at 150 CSS px. The header oracle instead resizes an already open dashboard.
+            fun layoutHeader() {
+                header.measure(MeasureSpec.makeMeasureSpec(225, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(84, MeasureSpec.EXACTLY))
+                header.layout(0, 0, 225, 84)
+            }
+            layoutHeader()
+            val scroll = ParityViews.all(header).filterIsInstance<HorizontalScrollView>().single()
+            fun button(name: String) = ParityViews.all(header).single { it.contentDescription == name }
+            val start = if (rtl) scroll.getChildAt(0).width - scroll.width else 0
+            val forward = if (rtl) -1 else 1
+            assertEquals(69, scroll.width)
+            assertEquals(84, tab(0).width)
+            assertEquals("first reveal rtl=$rtl", start + forward * 15, scroll.scrollX)
+            assertEquals(if (rtl) 120 else 105, scroll.left + tab(0).left + tab(0).width / 2 - scroll.scrollX)
+            assertTrue(button("Next").isShown && button("Previous").isShown)
+            button("Previous").performClick()
+            assertEquals(start, scroll.scrollX)
+            assertFalse(button("Previous").isShown)
+            refreshHeader()
+            layoutHeader()
+            assertEquals("refresh preserves manual scroll", start, scroll.scrollX)
+            button("Next").performClick()
+            assertEquals(start + forward * 69, scroll.scrollX)
+            assertEquals(0, currentViewIndex)
+        }
+    }
+
+    @Test
     fun rtlOverflowStartsOnTheRightWithNextOnTheLeft() = dashboard(tabs) {
         val info = context.applicationInfo
         info.flags = info.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
@@ -464,18 +687,22 @@ class DashboardHeaderTest {
         // on the end button even when that button moves to the physical left.
         measureAt(150)
         val scroll = ParityViews.all(header).filterIsInstance<HorizontalScrollView>().single()
-        fun arrow(label: String, edge: Int, icon: String, fade: Orientation) {
+        fun arrow(label: String, edge: Int, tipX: Int, fade: Orientation) {
             val button = ParityViews.all(header).single { it.isShown && it.contentDescription == label }
             assertEquals(edge, button.left)
-            assertEquals(icon, ParityViews.all(button).filterIsInstance<MdiIconView>().single().icon)
+            val glyph = (button as ViewGroup).getChildAt(0)
+            val image = Bitmap.createBitmap(glyph.width, glyph.height, Bitmap.Config.ARGB_8888)
+            glyph.draw(Canvas(image))
+            assertTrue(Color.alpha(image.getPixel(tipX, 10)) > 128)
+            assertEquals(0, Color.alpha(image.getPixel(20 - tipX, 10)))
             assertEquals(fade, (button.background as android.graphics.drawable.GradientDrawable).orientation)
             button.performClick()
         }
         val end = scroll.scrollX
         assertTrue(end > 0)
-        arrow("Next", scroll.left, "mdi:chevron-left", Orientation.RIGHT_LEFT)
+        arrow("Next", scroll.left, 7, Orientation.RIGHT_LEFT)
         assertEquals(end - 46, scroll.scrollX)
-        arrow("Previous", scroll.right - 21, "mdi:chevron-right", Orientation.LEFT_RIGHT)
+        arrow("Previous", scroll.right - 21, 13, Orientation.LEFT_RIGHT)
         assertEquals(end, scroll.scrollX)
     }
 

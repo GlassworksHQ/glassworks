@@ -2,8 +2,9 @@
  "case": "tile-update",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "412871c4a449b4ca47faeb7a6552a14aee035968e4a4dc28b5d76d58fc93b2ea",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "036fc11824a3783f52fe8be6cb2060722f3bb02546cfb0b28879550b276315b1",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -132,9 +133,29 @@
     "component.update.entity_component._.state_attributes.release_summary.name": "Release summary",
     "component.update.entity_component._.state_attributes.release_url.name": "Release URL",
     "component.update.entity_component._.state_attributes.skipped_version.name": "Skipped version",
-    "component.update.entity_component._.state_attributes.title.name": "Title"
+    "component.update.entity_component._.state_attributes.title.name": "Title",
+    "component.update.entity_component.firmware.name": "Firmware"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

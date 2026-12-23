@@ -37,6 +37,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -111,7 +112,7 @@ class HacsParityWaveTest {
         assertEquals("M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2Z", MdiIcons.pathDataFor("mdi:circle"))
         assertTrue(MdiIcons.names().size >= 7447)
         assertFalse(MdiIcons.has("mdi:definitely-not-an-icon"))
-        assertEquals(MdiIcons.pathDataFor("home"), MdiIcons.pathDataFor("mdi:definitely-not-an-icon"))
+        assertEquals("", MdiIcons.pathDataFor("mdi:definitely-not-an-icon"))
         // Registered glyphs still win over the catalog.
         MdiIcons.register("mdi:vitro-wave-test", "M0 0L24 24H0Z")
         assertEquals("M0 0L24 24H0Z", MdiIcons.pathDataFor("vitro-wave-test"))
@@ -158,7 +159,9 @@ class HacsParityWaveTest {
 
     @Test
     fun mushroomVacuumRunsItsCommands() {
-        val st = store(entity("vacuum.robo", "docked", "battery_level" to 85))
+        // START, PAUSE, STOP, RETURN_HOME, LOCATE and CLEAN_SPOT: Mushroom shows a button only for what the vacuum can do.
+        val features = 8192 or 4 or 8 or 16 or 512 or 1024
+        val st = store(entity("vacuum.robo", "docked", "battery_level" to 85, "supported_features" to features))
         val card = MushroomVacuumCardView(
             context(st),
             card("""{"type": "custom:mushroom-vacuum-card", "entity": "vacuum.robo", "commands": ["start_pause", "stop", "locate", "clean_spot", "return_home"]}"""),
@@ -168,7 +171,7 @@ class HacsParityWaveTest {
         assertTrue(card.texts().toString(), card.texts().any { it == "Docked" })
         card.click("Start")
         assertEquals("vacuum.start", calls.last().service)
-        st.putLocal(entity("vacuum.robo", "cleaning", "battery_level" to 80))
+        st.putLocal(entity("vacuum.robo", "cleaning", "battery_level" to 80, "supported_features" to features))
         idle()
         card.click("Pause")
         assertEquals("vacuum.pause", calls.last().service)
@@ -405,7 +408,7 @@ class HacsParityWaveTest {
         assertEquals(listOf("light.attic", "light.bedroom", "light.kitchen"), view.matchedEntities)
 
         for (id in listOf("light.attic", "light.bedroom", "light.kitchen")) st.putLocal(entity(id, "off"))
-        idle()
+        ShadowLooper.idleMainLooper(AutoEntitiesCardView.REFRESH_COOLDOWN_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertEquals(emptyList<String>(), view.matchedEntities)
         assertEquals(View.GONE, view.visibility)
     }
@@ -526,6 +529,61 @@ class HacsParityWaveTest {
         )
     }
 
+    // auto-entities v1.16.1 (360722dc5), main.ts:167–171 spreads card last.
+    @Test fun autoEntitiesKeepsTheInnerRowsWhenTheFilterMatchesAnotherEntity() {
+        val st = store(entity("light.desk", "on"), entity("light.porch", "off"))
+        val config = card("""{"type":"custom:auto-entities","card":{"entities":["light.porch"]},
+            "filter":{"include":[{"entity_id":"light.desk"}]}}""")
+        val view = AutoEntitiesCardView(context(st), config, builder(st))
+        assertEquals(listOf("light.desk"), view.matchedEntities)
+        assertEquals(listOf("light.porch"), (view.getChildAt(0).tag as CardConfig).entities().map { it.entity })
+    }
+
+    @Test fun autoEntitiesRetainsFixedRowsWhileTheFilterChanges() {
+        val st = store(entity("light.desk", "on"), entity("light.porch", "off"))
+        fun fixed(showEmpty: Boolean) = AutoEntitiesCardView(
+            context(st),
+            card("""{"type":"custom:auto-entities","card":{"entities":["light.porch"]},"show_empty":$showEmpty,
+                "filter":{"include":[{"domain":"light","state":"on"}]}}"""),
+            builder(st),
+        )
+        val always = fixed(true)
+        val conditional = fixed(false)
+        val rows = always.getChildAt(0)
+        val conditionalRows = conditional.getChildAt(0)
+
+        st.putLocal(entity("light.hall", "on"))
+        idle()
+        assertEquals(listOf("light.desk", "light.hall"), always.matchedEntities)
+        assertSame(rows, always.getChildAt(0))
+        assertSame(conditionalRows, conditional.getChildAt(0))
+
+        st.putLocal(entity("light.desk", "off"))
+        st.putLocal(entity("light.hall", "off"))
+        ShadowLooper.idleMainLooper(AutoEntitiesCardView.REFRESH_COOLDOWN_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue(always.matchedEntities.isEmpty())
+        assertSame(rows, always.getChildAt(0))
+        assertEquals(View.GONE, conditional.visibility)
+
+        st.putLocal(entity("light.hall", "on"))
+        ShadowLooper.idleMainLooper(AutoEntitiesCardView.REFRESH_COOLDOWN_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertSame(rows, always.getChildAt(0))
+        assertEquals(listOf("light.hall"), conditional.matchedEntities)
+        assertEquals(View.VISIBLE, conditional.visibility)
+        assertNotNull(conditional.getChildAt(0))
+    }
+
+    @Test fun autoEntitiesKeepsTheInnerGridEvenWhenItsCardsAreEmpty() {
+        val st = store(entity("light.desk", "on"), entity("light.porch", "off"))
+        for (items in listOf("""[{"type":"tile","entity":"light.porch"}]""", "[]")) {
+            val config = card("""{"type":"custom:auto-entities","card_param":"cards","card":{"type":"grid","cards":$items},
+                "filter":{"include":[{"entity_id":"light.desk"}]}}""")
+            val view = AutoEntitiesCardView(context(st), config, builder(st))
+            val inner = view.getChildAt(0).tag as CardConfig
+            assertEquals(if (items == "[]") emptyList() else listOf("light.porch"), inner.childCards.map { it.entity })
+        }
+    }
+
     @Test
     fun autoEntitiesValueRulesAndCardsParam() {
         val temps = listOf(
@@ -543,11 +601,14 @@ class HacsParityWaveTest {
         assertEquals(listOf("sensor.b_temp", "sensor.c_temp"), matches.map { it.entityId })
         assertTrue(AutoEntitiesFilter.matchValue("/^sensor\\.[ab]_/", "sensor.a_temp"))
         assertTrue(AutoEntitiesFilter.matchValue("!= off", "on"))
-        assertTrue(AutoEntitiesFilter.matchValue(true, "on"))
-        // An attribute holding JSON true reads "true": the same boolean pattern matches it.
-        assertTrue(AutoEntitiesFilter.matchValue(true, "true"))
-        assertTrue(AutoEntitiesFilter.matchValue(false, "false"))
-        assertFalse(AutoEntitiesFilter.matchValue(true, "false"))
+        // auto-entities 1.16.1 (`match.ts:86`) uses strict `===` for non-string patterns: boolean rules match booleans,
+        // never string states like `"on"` or `"true"`.
+        assertTrue(AutoEntitiesFilter.matchValue(true, true))
+        assertTrue(AutoEntitiesFilter.matchValue(false, false))
+        assertFalse(AutoEntitiesFilter.matchValue(true, "on"))
+        assertFalse(AutoEntitiesFilter.matchValue(true, "true"))
+        assertFalse(AutoEntitiesFilter.matchValue(false, "false"))
+        assertFalse(AutoEntitiesFilter.matchValue(true, false))
         assertFalse(AutoEntitiesFilter.matchValue("<= 5", "unavailable"))
         // A key Vitro can't evaluate (here `area`) never widens an include to everything.
         assertTrue(AutoEntitiesFilter.evaluate(JSONObject("""{"filter": {"include": [{"area": "kitchen"}]}}"""), st.all().values, st::get).isEmpty())
@@ -743,7 +804,8 @@ class HacsParityWaveTest {
     fun aSqueezedCoverRowKeepsTheNamesFirstLetterAndSpacedButtons() {
         // HA in a 244 px entities card: the name's box shrinks to its padding, the three buttons (a space apart) run
         // past the row, and Chrome still draws the first letter in the 8 px end padding.
-        val st = store(entity("cover.kitchen_blind", "open", "friendly_name" to "Kitchen Blind"))
+        // Open, stop and close (1 + 8 + 2): HA's ha-cover-controls shows the three buttons a cover supports.
+        val st = store(entity("cover.kitchen_blind", "open", "friendly_name" to "Kitchen Blind", "supported_features" to 11))
         val v = dev.glassworks.engine.vitro.cards.EntitiesCardView(context(st), card("""{"type": "entities", "entities": ["cover.kitchen_blind"]}"""))
         val dp = activity.resources.displayMetrics.density
         fun lay(w: Int) {
@@ -757,8 +819,10 @@ class HacsParityWaveTest {
         lay(208)
         assertEquals(8f, name.width / dp, 0.5f)
         assertNull("drawn whole, clipped", name.ellipsize)
-        val buttons = v.all().filter { it.contentDescription in setOf("Open", "Stop", "Close") }
-        assertEquals(3, buttons.size)
+        // HA's own labels for them (ui.card.cover.*), in the order the row draws them.
+        val labels = listOf("open_cover", "stop_cover", "close_cover").map { dev.glassworks.engine.vitro.data.HaText.ui("ui.card.cover.$it") }
+        val buttons = labels.map { l -> v.all().single { it.contentDescription == l } }
+        assertTrue("all three shown", buttons.all { it.visibility == View.VISIBLE })
         assertEquals("a space apart", 48f + name.paint.measureText(" ") / dp, (buttons[1].left - buttons[0].left) / dp, 1f)
         // With room, the usual ellipsis.
         lay(400)
@@ -824,7 +888,7 @@ class HacsParityWaveTest {
         assertEquals(3, LayoutCardView.parseColumns("repeat(auto-fill, minmax(300px, 1fr))", 1280, 30f).size)
         // A percentage is of the grid's width, a fixed size; as a minmax maximum it still sizes the track.
         assertEquals(listOf(LayoutCardView.Track(0f, 200f), LayoutCardView.Track(1f, 0f, autoMin = true)), LayoutCardView.parseColumns("25% 1fr", 800))
-        assertEquals(LayoutCardView.Track(0f, 400f), LayoutCardView.parseColumns("minmax(0px, 50%) 1fr", 800)[0])
+        assertEquals(LayoutCardView.Track(0f, 0f, maxDp = 400f), LayoutCardView.parseColumns("minmax(0px, 50%) 1fr", 800)[0])
         assertEquals(LayoutCardView.Track(1f, 0f, 100f), LayoutCardView.parseColumns("minmax(100px, 1fr)", 800)[0])
 
         // In a half-width column, a percentage track is of the grid's measured width, not the display's.
@@ -841,6 +905,20 @@ class HacsParityWaveTest {
         val first = half.tracks[0].getChildAt(0)
         // grid-layout's 4 px side margins leave 632: the 50% track is 316, and the card's own 4 + 4 margin is in it.
         assertEquals(px(308).toFloat(), first.width.toFloat(), 2f)
+
+        // A fixed minmax() maximum is a growth limit (#814): in 400 dp, past grid-layout's 4 px side margins, two
+        // `minmax(100px, 300px)` tracks share the width, 200 each (Chromium), where Vitro made each 300 and overflowed.
+        val limited = LayoutCardView(
+            context(st),
+            card("""{"type": "custom:layout-card", "layout_type": "custom:grid-layout", "layout": {"grid-template-columns": "minmax(100px, 300px) minmax(100px, 300px)", "grid-gap": "0px"},
+                "cards": [{"type": "tile"}, {"type": "tile"}]}"""),
+            builder(st),
+            widthDp = 1280,
+        )
+        limited.measure(View.MeasureSpec.makeMeasureSpec(px(408), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        limited.layout(0, 0, limited.measuredWidth, limited.measuredHeight)
+        // Each card is its 200 track less its own 4 + 4 margin.
+        assertEquals(listOf(px(192), px(192)), (0..1).map { limited.tracks[0].getChildAt(it).width })
 
         val horizontal = LayoutCardView(
             context(st),

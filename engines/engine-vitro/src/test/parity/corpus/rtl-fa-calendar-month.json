@@ -1,0 +1,40 @@
+{
+ "title": "HA 2026.12, Persian profile (right to left): the calendar month shows Solar Hijri dates on the Gregorian grid (#3199)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "calendar",
+  "entities": [
+   "calendar.family"
+  ]
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "fa",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "calendar.family": {
+    "state": "off",
+    "attributes": {
+     "friendly_name": "خانواده"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "calendar.family",
+    "pl": "local_calendar",
+    "en": "خانواده"
+   }
+  ],
+  "calendar": {
+   "calendar.family": []
+  }
+ }
+}

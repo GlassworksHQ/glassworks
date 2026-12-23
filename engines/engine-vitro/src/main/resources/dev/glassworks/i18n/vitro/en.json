@@ -1,0 +1,15 @@
+{
+  "vitro.fallback.autoEntitiesDynamicOptions": "auto-entities options with this.entity_id or eval_js",
+  "vitro.fallback.autoEntitiesNestedRegex": "an auto-entities regex with nested quantifiers",
+  "vitro.fallback.iconColor": "an unsupported theme color for an icon",
+  "vitro.fallback.nestedRegex": "an entity-filter regex with nested quantifiers",
+  "vitro.handoff.cancel": "Cancel",
+  "vitro.handoff.pop_up_missing": "a link to a `#…` address that no Bubble Card pop-up on the view answers",
+  "vitro.handoff.pop_up_modules": "Bubble Card modules are set up in Home Assistant, and Bubble applies them to its pop-ups",
+  "vitro.handoff.pop_up_trigger": "a Bubble Card pop-up that opens itself (`trigger`)",
+  "vitro.handoff.opening": "Opening {name}",
+  "vitro.handoff.opening_page": "Opening page",
+  "vitro.handoff.page_tab": "More Info ({tab})",
+  "vitro.handoff.pop_up": "a Bubble Card pop-up",
+  "vitro.handoff.slow": "This is taking longer than usual"
+}

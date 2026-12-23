@@ -2,8 +2,10 @@
  "case": "m-mushroom-entity-binary-sensor-door-open",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "f67e4e23cb3078087af4f1e28188b55deb712148e49f12a12e2f463b71677194",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "28ecc9b722ff63d654c1172d67a0cd3a5a9e4f13d02075d4360786d1eaec317a",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -116,10 +118,30 @@
    "entity_component": {
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
     "component.binary_sensor.entity_component.door.state.off": "Closed",
     "component.binary_sensor.entity_component.door.state.on": "Open"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

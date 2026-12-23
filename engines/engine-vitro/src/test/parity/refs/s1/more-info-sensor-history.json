@@ -2,8 +2,9 @@
  "case": "more-info-sensor-history",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "4242a77965df3eba828d14fc4cd00bfa072792dea2b5662e144bde4c8c8ac73d",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "9c3e0e9ab6a72751687c4b33f462e5a8e6878348509b57a426ad284b6e927838",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -29,7 +30,8 @@
    "w": 960,
    "h": 432,
    "type": "ha-more-info-dialog",
-   "mode": "bottom-sheet"
+   "mode": "bottom-sheet",
+   "toggleButtons": []
   }
  ],
  "texts": [
@@ -173,6 +175,58 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "sensor.hallway_display_backlight"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": "dev-hallway-display",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "sensor.hallway_display_backlight",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-sensor-hallway_display_backlight",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": null,
+    "platform": "esphome",
+    "translation_key": null,
+    "unique_id": "sensor.hallway_display_backlight",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  },
   {
    "request": {
     "type": "history/stream",

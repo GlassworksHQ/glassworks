@@ -1,0 +1,33 @@
+{
+ "title": "Bubble Card slider button: number (#3363)",
+ "frames": [
+  "s1"
+ ],
+ "dark": true,
+ "expect": {
+  "input_number.target": "21.5"
+ },
+ "card": {
+  "type": "custom:bubble-card",
+  "card_type": "button",
+  "button_type": "slider",
+  "entity": "input_number.target",
+  "show_state": true
+ },
+ "fixture": {
+  "states": {
+   "input_number.target": {
+    "state": "21.5",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Target",
+     "min": 5,
+     "max": 35,
+     "step": 0.5,
+     "mode": "slider",
+     "unit_of_measurement": "°C"
+    }
+   }
+  }
+ }
+}

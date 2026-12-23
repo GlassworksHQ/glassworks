@@ -1,0 +1,58 @@
+{
+ "title": "Bubble Card: a button with more sub-buttons than a narrow card has room for (#3544)",
+ "card": {
+  "type": "custom:bubble-card",
+  "card_type": "button",
+  "entity": "light.living_room_lamp",
+  "name": "Living room lamp",
+  "icon": "mdi:floor-lamp",
+  "sub_button": [
+   {
+    "entity": "sensor.living_room_temperature",
+    "show_state": true
+   },
+   {
+    "entity": "light.living_room_lamp",
+    "icon": "mdi:palette"
+   },
+   {
+    "entity": "switch.living_room_fan",
+    "icon": "mdi:fan"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.living_room_lamp": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 166,
+     "friendly_name": "Living Room Lamp",
+     "supported_features": 32
+    }
+   },
+   "sensor.living_room_temperature": {
+    "state": "21.4",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Living Room Temperature",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "state_class": "measurement"
+    }
+   },
+   "switch.living_room_fan": {
+    "state": "off",
+    "last_changed": "-2h",
+    "attributes": {
+     "friendly_name": "Living Room Fan"
+    }
+   }
+  }
+ }
+}

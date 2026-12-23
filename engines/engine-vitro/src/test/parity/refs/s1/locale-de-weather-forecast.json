@@ -2,8 +2,10 @@
  "case": "locale-de-weather-forecast",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "cc9018ef99715498ae3c599a237194a9d214a630cda51f516d8e7ab78d0fabf8",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "e21a849088197e71a6efb94f076d3f51b315ca8c85f3d5e50f098be6922a7cc1",
+ "captureEnv": 4,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -567,6 +569,23 @@
   "time_format": "24"
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "weather/subscribe_forecast",

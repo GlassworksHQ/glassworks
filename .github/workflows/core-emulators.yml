@@ -117,6 +117,9 @@ jobs:
             # Probe on 2026-11-17: 11 of 12 copies passed with it, 7 of 7 with swangle_indirect.
             gpu: swangle_indirect
             gecko: current
+            # The image's default 2.5 GB ran out while its own apps updated during GeckoView's tests: zygote failed
+            # to fork ("Out of memory") and the test's process was killed (run 50369606848, #3030).
+            ram: 4096M
     name: conformance (API ${{ matrix.api }})
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -127,7 +130,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      # Read-only: pr.yml's three superset Gradle jobs own cache writes on main.
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: true
 
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
@@ -155,6 +161,7 @@ jobs:
           target: ${{ matrix.target }}
           disable-animations: true
           disk-size: ${{ matrix.disk || '' }}
+          ram-size: ${{ matrix.ram || '' }}
           emulator-options: -no-window -gpu ${{ matrix.gpu || 'swiftshader_indirect' }} -no-snapshot -noaudio -no-boot-anim
           # One line: the action runs each line of a script on its own.
           script: ./gradlew ${{ matrix.init }} :glassworks-core:connectedDebugAndroidTest ${{ matrix.gecko && format(':engine-conformance:connectedDebugAndroidTest -PengineConformanceGecko={0}', matrix.gecko) || '' }}
@@ -201,6 +208,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: true
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
           packages: platform-tools
@@ -247,6 +256,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: true
 
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
@@ -305,7 +316,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      # Read-only: pr.yml's three superset Gradle jobs own cache writes on main.
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: true
 
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:

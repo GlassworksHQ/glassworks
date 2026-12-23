@@ -67,8 +67,11 @@ export type AppPhase =
 /** What the person chose on the settings step: kept, so going back to the step shows them again. */
 export interface AppSettings { locale?: string; timezone?: string; clock24: boolean; keyboard: boolean }
 
-/** What the frame's setUp tells the wizard back. `switched.wifi` lost: the Wi-Fi step asks for it again. */
-export interface AppResult { ip?: string; switched?: { wifi: 'kept' | 'resent' | 'lost'; ssid?: string } }
+/**
+ * What the frame's setUp tells the wizard back. `switched.wifi` lost: the Wi-Fi step asks for it again.
+ * `otherLaunchers`: apps left on the device that may take the screen, by package; Done names them.
+ */
+export interface AppResult { ip?: string; switched?: { wifi: 'kept' | 'resent' | 'lost'; ssid?: string }; otherLaunchers?: string[] }
 
 /** The steps of the frame's real install only code can say, from its installer package (kiln.ts). */
 export interface FrameCode {

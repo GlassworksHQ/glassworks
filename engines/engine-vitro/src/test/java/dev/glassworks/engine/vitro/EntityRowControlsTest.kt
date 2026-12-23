@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.cards.EntityRowControls
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -39,7 +40,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowPopupMenu
 
 /**
  * The entities rows HA draws with a control (W5): the number slider and box, the dropdowns, and the Run, Cancel,
@@ -55,6 +55,7 @@ class EntityRowControlsTest {
     private val moreInfo = ArrayList<String>()
     private val ws = ArrayList<JSONObject>()
     private var services = JSONObject()
+    private var scriptEntry: JSONObject? = null
     private var wsAnswers = true
     private var now = NOW
 
@@ -65,7 +66,16 @@ class EntityRowControlsTest {
         theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN },
         callService = { d, s, data, _ -> calls += Triple(d, s, data) },
-        callWs = { msg, done -> ws += msg; if (wsAnswers) done(true, services, null) else done(false, null, JSONObject().put("code", "disconnected")) },
+        callWs = { msg, done ->
+            ws += msg
+            when {
+                !wsAnswers -> done(false, null, JSONObject().put("code", "disconnected"))
+                msg.optString("type") != "config/entity_registry/get" ||
+                    !msg.optString("entity_id").startsWith("script.") -> done(true, services, null)
+                scriptEntry != null -> done(true, scriptEntry, null)
+                else -> done(false, null, JSONObject().put("code", "not_found"))
+            }
+        },
         navigate = {}, openMoreInfo = { moreInfo += it },
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         now = { now },
@@ -120,6 +130,29 @@ class EntityRowControlsTest {
         assertEquals("input_number.volume", calls[0].third!!.getString("entity_id"))
         assertEquals(60L, calls[0].third!!.get("value"))
         assertTrue("the row didn't open more-info", moreInfo.isEmpty())
+    }
+
+    @Test fun draggingLeftRaisesTheValueOnAHebrewPage() {
+        val previous = HaLocale.current
+        try {
+            HaLocale.set(previous.copy(language = "he"), notify = false)
+            put("input_number.volume", "35", "min" to 0, "max" to 100, "step" to 5, "mode" to "slider")
+            val card = entities("\"input_number.volume\"")
+            layout(card, 500)
+            val slider = all(card).filterIsInstance<EntityRowControls.HaRowSlider>().single { shown(it, card) }
+            val inset = 8 * activity.resources.displayMetrics.density
+            val quarter = (slider.width - 2 * inset) / 4
+            touch(slider, MotionEvent.ACTION_DOWN, inset + 3 * quarter)
+            assertEquals(25.0, slider.value, 0.0)
+            touch(slider, MotionEvent.ACTION_MOVE, inset + quarter)
+            assertEquals(75.0, slider.value, 0.0)
+            assertTrue(calls.isEmpty())
+            touch(slider, MotionEvent.ACTION_UP, inset + quarter)
+            idle()
+            assertEquals(75.0, calls.single().third!!.getDouble("value"), 0.0)
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
     }
 
     @Test fun aNumberSliderKeepsDecimalStepsAndANumberWithoutAValueShowsADash() {
@@ -226,10 +259,70 @@ class EntityRowControlsTest {
         assertTrue(calls.isEmpty())
     }
 
+    /** Android takes the focus off a field it removes, hides or turns off, and a browser sends no `change` for one. */
+    @Test fun aBoxThatLeavesThePageWhileTypingSendsNothing() {
+        fun number(state: String) = put("input_number.away", state, "min" to 0, "max" to 100, "step" to 1, "mode" to "box", "friendly_name" to "Away")
+        val goes = mapOf<String, (android.widget.FrameLayout, View) -> Unit>(
+            "removed" to { root, card -> root.removeView(card) },
+            "hidden" to { root, _ -> root.visibility = View.GONE },
+            "unavailable" to { _, _ -> number("unavailable") },
+        )
+        for ((how, go) in goes) {
+            number("50")
+            val c = entities("\"input_number.away\"")
+            val root = android.widget.FrameLayout(activity).apply { addView(c) }
+            activity.setContentView(root)
+            idle()
+            val input = all(c).filterIsInstance<EditText>().single()
+            assertTrue(input.requestFocus())
+            input.setText("7")
+            go(root, c)
+            idle()
+            input.clearFocus()
+            idle()
+            assertTrue("$how: ${calls.map { it.third }}", calls.isEmpty())
+        }
+        // The user leaving it sends it.
+        number("50")
+        val c = entities("\"input_number.away\"")
+        val other = EditText(activity)
+        activity.setContentView(android.widget.FrameLayout(activity).apply { addView(c); addView(other) })
+        idle()
+        all(c).filterIsInstance<EditText>().single().run { requestFocus(); setText("7") }
+        other.requestFocus()
+        idle()
+        assertEquals(listOf(7L), calls.map { it.third!!.get("value") })
+    }
+
+    /** The row is drawn again after the focus went, before the field's own turn to send: what was typed still goes out (#3577). */
+    @Test fun aRowDrawnAgainAsItsBoxIsLeftKeepsWhatWasTyped() {
+        fun state(value: String) = EntityState("input_number.away", value, mapOf("min" to 0, "max" to 100, "step" to 1, "mode" to "box", "friendly_name" to "Away"))
+        put("input_number.away", "50", "min" to 0, "max" to 100, "step" to 1, "mode" to "box", "friendly_name" to "Away")
+        val c = entities("\"input_number.away\"")
+        activity.setContentView(c)
+        idle()
+        val input = all(c).filterIsInstance<EditText>().single()
+        assertTrue(input.requestFocus())
+        input.setText("7")
+        store.putLocal(state("51")) // its redraw is waiting as the user leaves
+        input.clearFocus()
+        idle()
+        assertEquals(listOf(7L), calls.map { it.third!!.get("value") })
+        // Turned off in between, it isn't the user's any more.
+        calls.clear()
+        assertTrue(input.requestFocus())
+        input.setText("8")
+        store.putLocal(state("unavailable"))
+        input.clearFocus()
+        idle()
+        assertTrue("${calls.map { it.third }}", calls.isEmpty())
+    }
+
     @Test fun anUntouchedBoxSendsNothingWhenLeftAfterHaChangedTheValue() {
         put("input_number.away", "20", "min" to 10, "max" to 25, "step" to 1, "mode" to "box", "friendly_name" to "Away")
         val c = entities("\"input_number.away\"")
-        layout(c, 500)
+        activity.setContentView(c)
+        idle()
         val input = all(c).filterIsInstance<EditText>().single()
         input.requestFocus()
         put("input_number.away", "25", "min" to 10, "max" to 25, "step" to 1, "mode" to "box", "friendly_name" to "Away")
@@ -285,23 +378,25 @@ class EntityRowControlsTest {
         put("input_select.mode", "Evening", "options" to listOf("Day", "Evening", "Night"), "friendly_name" to "House mode")
         put("select.dryer", "Cotton", "options" to listOf("Cotton", "Wool"), "friendly_name" to "Dryer")
         val c = entities("\"input_select.mode\"", "{\"entity\": \"select.dryer\", \"name\": \"Program\"}")
+        activity.setContentView(c)
         layout(c, 500)
         // The name is the field's label, over the value: HA's `hide-name`.
         assertEquals(listOf("House mode", "Evening", "Program", "Cotton"), texts(c))
         // The row's name moved into the field: TalkBack still reads the row (which opens More Info) by it.
         assertEquals("House mode", (button(c, "House mode").parent.parent as View).contentDescription)
         (button(c, "House mode").parent as View).performClick()
-        val menu = ShadowPopupMenu.getLatestPopupMenu()
-        assertEquals(listOf("Day", "Evening", "Night"), (0 until menu.menu.size()).map { menu.menu.getItem(it).title.toString() })
-        shadowOf(menu).onMenuItemClickListener.onMenuItemClick(menu.menu.getItem(2))
+        val menu = activity.shownDropdown()
+        assertEquals(listOf("Day", "Evening", "Night"), menu.dropdownRows().map { it.contentDescription.toString() })
+        menu.dropdownRows()[2].performClick()
         assertEquals(listOf("input_select.select_option"), calls())
         assertEquals("Night", calls[0].third!!.getString("option"))
         // The current option sends nothing.
-        shadowOf(menu).onMenuItemClickListener.onMenuItemClick(menu.menu.getItem(1))
+        (button(c, "House mode").parent as View).performClick()
+        activity.shownDropdown().dropdownRows()[1].performClick()
         assertEquals(1, calls.size)
         (button(c, "Program").parent as View).performClick()
-        val second = ShadowPopupMenu.getLatestPopupMenu()
-        shadowOf(second).onMenuItemClickListener.onMenuItemClick(second.menu.getItem(1))
+        val second = activity.shownDropdown()
+        second.dropdownRows()[1].performClick()
         assertEquals("select.select_option", calls().last())
         assertEquals("Wool", calls.last().third!!.getString("option"))
         assertTrue(moreInfo.isEmpty())
@@ -429,14 +524,166 @@ class EntityRowControlsTest {
         val vv = dashboardView(inFrontend = null)
         vv.openMoreInfo("script.greet")
         idle()
-        all(vv.openSheet!!).filterIsInstance<TextView>().first { it.text == "Run" }.performClick()
+        fun run() = all(vv.openSheet!!).first { it.contentDescription == "Run" && it.isClickable }.performClick()
+        run()
         idle()
         assertTrue("script.turn_on without the fields: ${calls()}", calls.isEmpty())
         vv.openMoreInfo("script.goodnight")
         idle()
-        all(vv.openSheet!!).filterIsInstance<TextView>().first { it.text == "Run" }.performClick()
+        run()
         idle()
-        assertEquals(listOf("script.turn_on"), calls())
+        // more-info-script.ts calls the script's action directly, unlike the entities row.
+        assertEquals(listOf("script.goodnight"), calls())
+        assertNull(calls.single().third)
+        services = JSONObject("""{"script":{"goodnight":{"fields":{"who":{"required":true}}}}}""")
+        run()
+        idle()
+        assertEquals("a reload added a field", listOf("script.goodnight"), calls())
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    fun theScriptSheetTracksTheQueueAndCancelsEveryRun() {
+        val id = "script.goodnight"
+        services = JSONObject("""{"script":{"goodnight":{"fields":{}}}}""")
+        fun update(mode: String, current: Int, unavailable: Boolean = false) {
+            put(id, if (unavailable) "unavailable" else if (current > 0) "on" else "off",
+                "mode" to mode, "current" to current, "max" to 2, "friendly_name" to "Goodnight")
+            idle()
+        }
+        update("single", 0)
+        val vv = dashboardView { error("plain script went to HA") }
+        vv.openMoreInfo(id)
+        idle()
+        val sheet = requireNotNull(vv.openSheet)
+        fun action(label: String) = all(sheet).first { it.contentDescription == label && it.isClickable && shown(it, sheet) }
+        assertTrue("Idle" in texts(sheet))
+        assertTrue("Never still toggles absolute time", button(sheet, "Never").isClickable)
+        assertFalse(action("Cancel").isEnabled)
+        update("single", 1)
+        assertTrue("Running…" in texts(sheet))
+        assertTrue(action("Cancel").isEnabled)
+        // more-info-script.ts:215: the first branch allows Run without required fields.
+        assertTrue(action("Run").isEnabled)
+        update("restart", 1)
+        assertTrue(action("Run").isEnabled)
+        update("queued", 2)
+        assertTrue(action("Run").isEnabled)
+        assertTrue("1 queued" in texts(sheet))
+        for (label in listOf("Run", "Cancel all")) {
+            val node = action(label).createAccessibilityNodeInfo()
+            assertEquals("android.widget.Button", node.className)
+            assertEquals(label, node.contentDescription)
+        }
+        // GeckoView rounds the 21 CSS px queue row at 1.5x so the controls start at device pixel 339.
+        assertEquals(32, button(sheet, "1 queued").layoutParams.height)
+        action("Cancel all").performClick()
+        assertEquals(listOf("script.turn_off"), calls())
+        assertEquals(id, calls.single().third!!.getString("entity_id"))
+        update("parallel", 2)
+        assertTrue(action("Run").isEnabled)
+        assertFalse("1 queued" in texts(sheet))
+        assertTrue("2 running…" in texts(sheet))
+        assertTrue(action("Cancel all").isEnabled)
+        update("single", 0, unavailable = true)
+        assertFalse(action("Run").isEnabled)
+        action("Run").performClick()
+        action("Cancel").performClick()
+        idle()
+        assertEquals(listOf("script.turn_off"), calls())
+    }
+
+    @Test fun aScriptWithMarkdownOrUnknownServiceMetadataOpensTheFrontendDialog() {
+        put("script.goodnight", "off", "current" to 0)
+        val handed = mutableListOf<String>()
+        val vv = dashboardView { handed += it }
+        services = JSONObject("""{"script":{"goodnight":{"description":"**Check** the windows."}}}""")
+        vv.openMoreInfo("script.goodnight")
+        idle()
+        assertNull(vv.openSheet)
+        services = JSONObject("""{"script":{}}""")
+        vv.openMoreInfo("script.goodnight")
+        idle()
+        wsAnswers = false
+        vv.openMoreInfo("script.goodnight")
+        idle()
+        assertEquals(List(3) { "script.goodnight" }, handed)
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun aRenamedScriptUsesTheRegistryActionEvenIfAnotherScriptHasItsNewName() {
+        val id = "script.goodnight"
+        put(id, "off", "current" to 0)
+        scriptEntry = JSONObject().put("entity_id", id).put("unique_id", "bedtime")
+        services = JSONObject("""{"script":{"goodnight":{},"bedtime":{}}}""")
+        val handed = mutableListOf<String>()
+        val vv = dashboardView { handed += it }
+        vv.openMoreInfo(id)
+        idle()
+        all(vv.openSheet!!).first { it.contentDescription == "Run" && it.isClickable }.performClick()
+        idle()
+        assertEquals(listOf("script.bedtime"), calls())
+        services = JSONObject("""{"script":{"goodnight":{},"bedtime":{"fields":{"who":{}}}}}""")
+        vv.openMoreInfo(id)
+        idle()
+        assertEquals(listOf(id), handed)
+    }
+
+    @Test fun cancellingInvalidatesEarlierLookupsButAllowsTheNextRun() {
+        val id = "script.goodnight"
+        services = JSONObject("""{"script":{"goodnight":{}}}""")
+        put(id, "on", "mode" to "queued", "current" to 2)
+        val vv = dashboardView { error("unexpected handoff") }
+        vv.openMoreInfo(id)
+        idle()
+        fun tap(label: String) = all(vv.openSheet!!).first { it.contentDescription == label && it.isClickable }.performClick()
+        // Both registry replies are posted to main. Cancel all before either lookup completes.
+        tap("Run")
+        tap("Run")
+        assertTrue(calls.isEmpty())
+        tap("Cancel all")
+        idle()
+        assertEquals(listOf("script.turn_off"), calls())
+        tap("Run")
+        idle()
+        assertEquals(listOf("script.turn_off", "script.goodnight"), calls())
+    }
+
+    @Test fun detachingOrReplacingTheBodyInvalidatesPendingScriptRuns() {
+        val id = "script.goodnight"
+        services = JSONObject("""{"script":{"goodnight":{}}}""")
+        put(id, "on", "current" to 1)
+        put("switch.lamp", "off")
+        val vv = dashboardView { error("unexpected handoff") }
+        for (replace in listOf(true, false)) {
+            vv.openMoreInfo(id)
+            idle()
+            val sheet = requireNotNull(vv.openSheet)
+            all(sheet).first { it.contentDescription == "Run" && it.isClickable }.performClick()
+            if (replace) sheet.show("switch.lamp") else activity.setContentView(View(activity))
+            idle()
+            assertTrue("replace=$replace", calls.isEmpty())
+            vv.closeMoreInfo()
+        }
+    }
+
+    @Test fun aPendingScriptRunCannotOutliveItsSheetOrAnAvailableState() {
+        val id = "script.goodnight"
+        services = JSONObject("""{"script":{"goodnight":{}}}""")
+        put(id, "off", "current" to 0)
+        val vv = dashboardView { error("unexpected handoff") }
+        vv.openMoreInfo(id)
+        idle()
+        fun run() = all(vv.openSheet!!).first { it.contentDescription == "Run" && it.isClickable }.performClick()
+        run()
+        vv.closeMoreInfo()
+        idle()
+        assertTrue("closed during get_services", calls.isEmpty())
+        vv.openMoreInfo(id)
+        idle()
+        run()
+        put(id, "unavailable", "current" to 0)
+        idle()
+        assertTrue("unavailable during get_services", calls.isEmpty())
     }
 
     @Test fun aRunningScriptCancelsAndAQueuedOneCanRunAgain() {

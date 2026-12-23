@@ -2,8 +2,9 @@
  "case": "d-masonry-home",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "48c38d62ae84a0b544fb99eb1a5dc8ca716d5ac7ed3425f3b603142cd2682ced",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "18a4d3a053e6cc032149074acc4b8d040610427bb445145096417247fd628d26",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -34,12 +35,12 @@
    "x": 8,
    "y": 330.8,
    "w": 310,
-   "h": 152.84,
+   "h": 162.84,
    "type": "hui-media-control-card"
   },
   {
    "x": 8,
-   "y": 491.64,
+   "y": 501.64,
    "w": 310,
    "h": 197.89,
    "type": "hui-gauge-card"
@@ -192,7 +193,7 @@
    "text": "Evening Tide",
    "x": 17,
    "y": 56.94,
-   "w": 94.56,
+   "w": 94.52,
    "h": 20,
    "size": 16.8,
    "weight": 400,
@@ -216,7 +217,7 @@
    "slot": 2,
    "clipped": false,
    "text": "12%",
-   "x": 110.09,
+   "x": 109.66,
    "y": 85.38,
    "w": 89.83,
    "h": 57,
@@ -296,7 +297,7 @@
    "text": "°C",
    "x": 177.13,
    "y": 176.52,
-   "w": 18.78,
+   "w": 18.77,
    "h": 22,
    "size": 18.81,
    "weight": 400,
@@ -1178,9 +1179,9 @@
    "slot": 9,
    "clipped": false,
    "text": "Kitchen Pendant",
-   "x": 93.78,
+   "x": 93.81,
    "y": 222.88,
-   "w": 122.44,
+   "w": 122.38,
    "h": 20,
    "size": 16.8,
    "weight": 400,
@@ -1907,8 +1908,10 @@
     "component.alarm_control_panel.entity_component._.state_attributes.code_format.state.text": "Text",
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
     "component.binary_sensor.entity_component.door.state.off": "Closed",
     "component.binary_sensor.entity_component.door.state.on": "Open",
+    "component.binary_sensor.entity_component.motion.name": "Motion",
     "component.binary_sensor.entity_component.motion.state.off": "Clear",
     "component.binary_sensor.entity_component.motion.state.on": "Detected",
     "component.climate.entity_component._.state.auto": "Auto",
@@ -1983,6 +1986,7 @@
     "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
     "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
     "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow",
+    "component.cover.entity_component.blind.name": "Blind",
     "component.fan.entity_component._.state.off": "Off",
     "component.fan.entity_component._.state.on": "On",
     "component.fan.entity_component._.state_attributes.direction.name": "Direction",
@@ -2095,6 +2099,7 @@
     "component.media_player.entity_component._.state_attributes.source.name": "Source",
     "component.media_player.entity_component._.state_attributes.source_list.name": "Available sources",
     "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume",
+    "component.media_player.entity_component.speaker.name": "Speaker",
     "component.sensor.entity_component._.state.off": "Off",
     "component.sensor.entity_component._.state.on": "On",
     "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
@@ -2104,6 +2109,9 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
     "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.battery.name": "Battery",
+    "component.sensor.entity_component.power.name": "Power",
+    "component.sensor.entity_component.temperature.name": "Temperature",
     "component.switch.entity_component._.state.off": "Off",
     "component.switch.entity_component._.state.on": "On",
     "component.weather.entity_component._.state.clear-night": "Clear, night",
@@ -2144,6 +2152,23 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "weather/subscribe_forecast",

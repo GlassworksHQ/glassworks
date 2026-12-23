@@ -88,6 +88,41 @@ describe('read-only Kiln preflight', () => {
     expect(dev.readLba).toHaveBeenCalledTimes(2);
   });
 
+  it('accepts userdata lengths from both 7456 MB and 7296 MB Samsung eMMC variants (#2410)', async () => {
+    const { checkRockUsbLayout } = await import('@glassworks/kiln-core');
+    const { parseGpt } = await import('@glassworks/rockusb');
+    for (const sectors of [7_288_768, 6_961_119]) {
+      const table = parseGpt(buildGpt(parts.map(p => p.name === 'userdata' ? { ...p, sectors } : p)));
+      expect(checkRockUsbLayout(table, LAYOUT)).toContain('partition layout OK');
+    }
+    const tooSmall = parseGpt(buildGpt(parts.map(p => p.name === 'userdata' ? { ...p, sectors: 1000 } : p)));
+    expect(() => checkRockUsbLayout(tooSmall, LAYOUT)).toThrow(/userdata.*at least 4000000/);
+    const shifted = parseGpt(buildGpt(parts.map(p => p.name === 'userdata' ? { ...p, startLba: p.startLba + 1, sectors: 6_961_119 } : p)));
+    expect(() => checkRockUsbLayout(shifted, LAYOUT)).toThrow(/userdata is at LBA/);
+  });
+
+  it('verifies any structurally valid unsigned stock U-Boot without pinning a single firmware hash (#2410)', async () => {
+    const { buildLoaderImage } = await import('@glassworks/rockusb/fakes');
+    const { inspectLoaderImage } = await import('@glassworks/rockusb');
+    const { checkStockLoader, isTemporaryLoader, STOCK_LOADER_SHA256, temporaryLoader } = await import('../src/uboot');
+    const { copy } = await buildLoaderImage({ autoLoader: true });
+    const { hash } = await inspectLoaderImage(copy);
+    expect(hash).not.toBe(STOCK_LOADER_SHA256);
+    // Default live loader accepts any valid unsigned LOADER image with 1 read-guard + 1 BOOT_LOADER branch
+    const patched = await temporaryLoader(copy);
+    expect(await isTemporaryLoader(patched)).toBe(true);
+    // Refuses signed loaders, missing read-guard, and missing BOOT_LOADER branch
+    const signed = (await buildLoaderImage({ autoLoader: true, signTag: 0x4e474953 })).copy;
+    await expect(temporaryLoader(signed)).rejects.toThrow(/signed/i);
+    const noAuto = (await buildLoaderImage({ autoLoader: false })).copy;
+    await expect(temporaryLoader(noAuto)).rejects.toThrow(/BOOT_LOADER/);
+    const noGuard = (await buildLoaderImage({ autoLoader: true, guards: 0 })).copy;
+    await expect(temporaryLoader(noGuard)).rejects.toThrow(/read-guard/);
+    // Optional explicit pin still works if passed
+    await expect(checkStockLoader(copy, hash)).resolves.toBeUndefined();
+    await expect(checkStockLoader(copy, STOCK_LOADER_SHA256)).rejects.toThrow(/not a pinned stock U-Boot/);
+  });
+
   it('rejects disagreement on the second boot read', async () => {
     const dev = reader();
     dev.readLba.mockResolvedValueOnce(gpt).mockResolvedValueOnce(loader).mockResolvedValueOnce(loader)

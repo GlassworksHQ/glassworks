@@ -1,0 +1,143 @@
+import { describe, expect, it } from 'vitest';
+import { HOME, HOME_HOLD, PKG, VENDOR_APPS } from '../src/app';
+import { provision, unprovision } from '../src/provision';
+import { FakeGen2Android } from './fakes';
+
+describe('Gen 2 provision & unprovision', () => {
+  it('installs Glassworks, sets Device Owner + HOME, disables eWeLink, and clears HOME_HOLD', async () => {
+    const panel = new FakeGen2Android();
+    panel.homeHold = true;
+    const res = await provision(panel, { apk: new Uint8Array([1, 2, 3]), clock24: true });
+    expect(panel.installed.has(PKG)).toBe(true);
+    expect(panel.deviceOwner).toBe(true);
+    expect(panel.home).toBe(HOME);
+    expect(panel.homeHold).toBe(false);
+    for (const v of VENDOR_APPS) expect(panel.disabled.has(v)).toBe(true);
+    expect(res).toEqual({});
+  });
+
+  it('keeps HOME_HOLD set when provision fails before setting home', async () => {
+    const base = new FakeGen2Android({ deviceOwnerFails: 'Error: Not allowed\n', activeAdminFails: 'Error: denied\n' });
+    await expect(provision(base, { apk: new Uint8Array([1, 2, 3]) })).rejects.toThrow('could not obtain device admin');
+    expect(base.homeHold).toBe(true);
+  });
+
+  it('falls back to active admin when set-device-owner fails', async () => {
+    const panel = new FakeGen2Android({ deviceOwnerFails: 'Error: Not allowed\n' });
+    await provision(panel, { apk: new Uint8Array([1, 2, 3]) });
+    expect(panel.deviceOwner).toBe(false);
+    expect(panel.admin).toBe(true);
+    expect(panel.home).toBe(HOME);
+  });
+
+  it('unprovision removes Glassworks, sets HOME_HOLD, and re-enables eWeLink', async () => {
+    const panel = new FakeGen2Android();
+    await provision(panel, { apk: new Uint8Array([1, 2, 3]) });
+    const res = await unprovision(panel);
+    expect(res.app).toBe('removed');
+    expect(panel.installed.has(PKG)).toBe(false);
+    expect(panel.homeHold).toBe(true);
+    expect(panel.disabled.size).toBe(0);
+  });
+
+  it('unprovision handles adb going quiet when eWeLink disables USB debugging on enable', async () => {
+    const panel = new FakeGen2Android({ ewelinkKillsAdb: true });
+    await provision(panel, { apk: new Uint8Array([1, 2, 3]) });
+    const res = await unprovision(panel, () => {}, async () => {}, 25);
+    expect(res.app).toBe('removed');
+    expect(panel.disabled.size).toBe(0);
+  });
+
+  it('unprovision falls back to disabled when uninstall fails', async () => {
+    const base = new FakeGen2Android();
+    await provision(base, { apk: new Uint8Array([1, 2, 3]) });
+    const panel = {
+      push: () => Promise.resolve(),
+      run: async (cmd: string) => {
+        if (cmd.startsWith('pm uninstall ')) return { out: 'Failure\n', code: 1 };
+        return base.run(cmd);
+      },
+    };
+    const res = await unprovision(panel);
+    expect(res.app).toBe('disabled');
+    expect(base.disabled.has(PKG)).toBe(true);
+    expect(base.disabled.has(VENDOR_APPS[0])).toBe(false);
+  });
+
+  it('unprovision reports running if uninstall and disable both fail', async () => {
+    const base = new FakeGen2Android();
+    await provision(base, { apk: new Uint8Array([1, 2, 3]) });
+    const panel = {
+      push: () => Promise.resolve(),
+      run: async (cmd: string) => {
+        if (cmd.startsWith('pm uninstall ')) return { out: 'Failure\n', code: 1 };
+        if (cmd.startsWith('pm disable-user ')) return { out: 'Error: failed\n', code: 1 };
+        return base.run(cmd);
+      },
+    };
+    const res = await unprovision(panel);
+    expect(res.app).toBe('running');
+    expect(base.homeHold).toBe(false);
+    expect(base.disabled.has(VENDOR_APPS[0])).toBe(true);
+  });
+
+  it('unprovision throws if pm enable returns non-zero or fails to enable eWeLink', async () => {
+    const base = new FakeGen2Android();
+    await provision(base, { apk: new Uint8Array([1, 2, 3]) });
+    const panel = {
+      push: () => Promise.resolve(),
+      run: async (cmd: string) => {
+        if (cmd === `pm enable ${VENDOR_APPS[0]}`) return { out: 'SecurityException: denied\n', code: 1 };
+        return base.run(cmd);
+      },
+    };
+    await expect(unprovision(panel)).rejects.toThrow('SONOFF\'s app could not be re-enabled');
+  });
+
+  it('unprovision throws on USB disconnect during pm enable rather than treating it as success', async () => {
+    const base = new FakeGen2Android();
+    await provision(base, { apk: new Uint8Array([1, 2, 3]) });
+    const panel = {
+      push: () => Promise.resolve(),
+      run: async (cmd: string) => {
+        if (cmd === `touch ${HOME_HOLD}`) return base.run(cmd);
+        if (cmd.startsWith('pm enable ')) throw new Error('USB disconnected');
+        return base.run(cmd);
+      },
+    };
+    await expect(unprovision(panel)).rejects.toThrow('USB disconnected');
+  });
+
+  it('unprovision restores Zigbee NCP firmware before removing Glassworks when radio is in Thread or Router mode', async () => {
+    const panel = new FakeGen2Android({ radioMode: 'thread', radioStatus: 'ok thread: REST :8081 (leader)', radioRestorePolls: 2 });
+    await provision(panel, { apk: new Uint8Array([1, 2, 3]) });
+    const res = await unprovision(panel, () => {}, async () => {}, 25, 5_000, 10);
+    expect(res.app).toBe('removed');
+    expect(panel.radioMode).toBe('off');
+    expect(panel.radioStatus).toBe('ok off');
+    const offIdx = panel.cmds.indexOf('setprop persist.glassworks.radio_mode off');
+    const uninstallIdx = panel.cmds.indexOf(`pm uninstall ${PKG}`);
+    expect(offIdx).toBeGreaterThanOrEqual(0);
+    expect(uninstallIdx).toBeGreaterThan(offIdx);
+  });
+
+  it('unprovision aborts before removing Glassworks if Zigbee NCP rollback reports an error', async () => {
+    const panel = new FakeGen2Android({
+      radioMode: 'zigbee_router',
+      radioStatus: 'ok zigbee_router: not joined',
+      radioRestorePolls: 1,
+      radioRestoreError: 'error off: recovery failed',
+    });
+    await provision(panel, { apk: new Uint8Array([1, 2, 3]) });
+    await expect(unprovision(panel, () => {}, async () => {}, 25, 5_000, 10)).rejects.toThrow('Radio firmware did not return to stock');
+    expect(panel.installed.has(PKG)).toBe(true);
+    expect(panel.disabled.has(VENDOR_APPS[0])).toBe(true);
+  });
+
+  it('unprovision aborts when radio needs restore but frame agent is not running', async () => {
+    const panel = new FakeGen2Android({ radioMode: 'thread', radioStatus: 'ok thread', agentRunning: false });
+    await provision(panel, { apk: new Uint8Array([1, 2, 3]) });
+    await expect(unprovision(panel, () => {}, async () => {}, 25, 5_000, 10)).rejects.toThrow('frame agent is not running');
+    expect(panel.installed.has(PKG)).toBe(true);
+  });
+});

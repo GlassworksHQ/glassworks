@@ -2,8 +2,9 @@
  "case": "m-tile-alarm-control-panel-disarmed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "60bdd97af231ba67224a3304e9794f1e2dee4e2d7636dd94f19aadd07738fb99",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "f90c7fe4902ded0282a5fa3805a6668b65f9b20b8fa44f373fdaf1b1c5235067",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -138,5 +139,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

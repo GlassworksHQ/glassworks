@@ -104,7 +104,8 @@ class Walk {
       const [min, max] = spec.range as (number | null)[];
       const n = typeof value === "number" ? value : typeof value === "string" && NUMBER.test(value) ? Number(value.trim()) : NaN;
       const ex = Array.isArray(spec.exclusive) ? (spec.exclusive as string[]) : [];
-      const ok = Number.isFinite(n) &&
+      const ok = Number.isFinite(n) && (spec.numberOnly !== true || typeof value === "number") &&
+        (spec.integer !== true || (Number.isInteger(n) && (typeof value !== "string" || /^[+-]?[0-9]+$/.test(value)))) &&
         (min === null || (ex.includes("min") ? n > min : n >= min)) &&
         (max === null || (ex.includes("max") ? n < max : n <= max));
       // Never the value itself: a number that isn't one may be any text of the dashboard's.
@@ -184,6 +185,13 @@ export function cardOptionReasons(schema: NativeOptionsSchema, type: string, car
   const w = new Walk(schema, `\`${type}\``, read);
   w.check(card, schema.cards[type], "", schema.common as Obj);
   return [...w.reasons];
+}
+
+/** Why `key` of a `type` card isn't drawn, as the declaration's `defs[def]` says it (NativeOptions.gapReason). */
+export function gapReason(schema: NativeOptionsSchema, type: string, key: string, def: string): string {
+  const w = new Walk(schema, `\`${type}\``, null);
+  w.check("", `@${def}`, key, null);
+  return [...w.reasons][0];
 }
 
 /** Why a view's own config (its keys, sections and badges) isn't drawn exactly natively (NativeOptions.viewReasons). */

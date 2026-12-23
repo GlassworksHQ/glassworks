@@ -2,8 +2,9 @@
  "case": "m-tile-fan-unavailable",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "8ac1be8ee2a0b844583054dbfec25da3ba7d75dc979f43fed6866433b42d9dea",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "a0a6782cfac7c23862f483dfa313eac58be25ffc46d8a010b4f030e287471e62",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -136,5 +137,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

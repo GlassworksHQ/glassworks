@@ -21,6 +21,8 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ContainedCard
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
@@ -209,6 +211,69 @@ class ButtonCardViewTest {
         assertTrue("the name's ink shows in the card", inked)
     }
 
+    private fun cellLeft(track: Float, justify: String = "center", padding: String = "0", split: Boolean = false): Int {
+        val config = JSONObject("""{"type":"custom:button-card","icon":"mdi:home-floor-1",
+            "styles":{"icon":[{"width":"24px"}],"img_cell":[{"width":"48px"},{"height":"48px"},
+            {"justify-self":"$justify"}],"card":[{"padding":"$padding"}]}}""")
+        if (split) config.getJSONObject("styles").put("grid", org.json.JSONArray(
+            """[{"grid-template-areas":"'i .'"},{"grid-template-columns":"82px 1fr"}]"""))
+        val ctx = ctx()
+        val card = CustomButtonCardView(ctx, LovelaceParser.parseCard(config))
+        val slot = ContainedCard(ctx, "custom:button-card", card) { error("unexpected fallback") }
+        slot.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = track }
+        layout(slot, Math.round(track * 1.5f))
+        return box(card, icon(card).parent as View).left
+    }
+
+    @Test
+    @Config(sdk = [29], qualifiers = "hdpi")
+    fun aFixedColumnKeepsItsOwnCenterOnAFractionalTrack() {
+        // An 82 CSS px column has 51 device px free, regardless of the adjacent fr track.
+        assertEquals(27, cellLeft(497.8f, split = true))
+    }
+
+    @Test
+    @Config(sdk = [29], qualifiers = "hdpi")
+    fun aFractionalTrackKeepsTheStartAndEndAgainstTheBorder() {
+        assertEquals(1, cellLeft(497.8f, "start"))
+        assertEquals(674, cellLeft(497.8f, "end"))
+        // The two 1.5 px paddings occupy three pixels altogether.
+        assertEquals(3, cellLeft(324f, "start", "0 1px"))
+        assertEquals(412, cellLeft(324f, "end", "0 1px"))
+    }
+
+    @Test
+    @Config(sdk = [29], qualifiers = "hdpi")
+    fun centerUsesTheUnroundedDifferenceBetweenSidePaddings() {
+        // A 1 CSS px inset is 1.5 device px. Round after centering in the remaining space.
+        assertEquals(77, cellLeft(150f, padding = "0 0 0 1px"))
+        assertEquals(76, cellLeft(150f, padding = "0 1px 0 0"))
+        assertEquals(207, cellLeft(324f, padding = "0 1px"))
+        assertEquals(338, cellLeft(497.8f, padding = "0 0 0 1px"))
+        assertEquals(337, cellLeft(497.8f, padding = "0 1px 0 0"))
+    }
+
+    @Test
+    @Config(sdk = [29], qualifiers = "hdpi")
+    fun theCenteredIconCellUsesTheFractionalSectionWidth() {
+        // GeckoView, x-census-button-card-nav-icon-styles. Both 150 and 497.8 have odd device widths,
+        // but only the former puts the left edge of the cell exactly on the half pixel.
+        val config = LovelaceParser.parseCard(JSONObject("""{"type":"custom:button-card","icon":"mdi:home-floor-1",
+            "styles":{"icon":[{"width":"24px"}],"img_cell":[{"width":"48px"},{"height":"48px"}],
+            "card":[{"padding":"0"}]}}"""))
+        for ((track, x) in listOf(150f to 95, 324f to 225, 497.8f to 355, 672f to 486)) {
+            val ctx = ctx()
+            val card = CustomButtonCardView(ctx, config)
+            val slot = ContainedCard(ctx, config.type, card) { error("unexpected fallback") }
+            slot.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = track }
+            layout(slot, Math.round(track * 1.5f))
+            val glyph = icon(card)
+            val cell = glyph.parent as View
+            assertEquals("cell at $track", x - 18, box(card, cell).left)
+            assertEquals(Rect(x, 1, x + 36, 73), box(card, glyph))
+        }
+    }
+
     /**
      * A value that ends in `;` applies: lit's styleMap writes button-card's first render as the `style` attribute's text
      * (`width:24px;;`). HA 2026.12 with button-card v7.1.1 (`x-census-button-card-nav-icon-styles`, 500 CSS px): no
@@ -267,15 +332,15 @@ class ButtonCardViewTest {
     fun thePaddingIsGeckosAndTheCardRoundsItsEdgesOnce() {
         val four = dev.glassworks.engine.vitro.cards.ButtonCardCss.Length(4f, "%")
         // 4% of 672 CSS px is 1612.8 app units, floored to 1612: 40.3 device px at 1.5x.
-        assertEquals(40.3f, CustomButtonCardView.geckoPaddingPx(four, 672f, 1.5f), 1e-4f)
-        assertEquals(29.85f, CustomButtonCardView.geckoPaddingPx(four, 497.8f, 1.5f), 1e-4f)
+        assertEquals(40.3f, dev.glassworks.engine.vitro.cards.geckoPaddingPx(four, 672f, 1.5f), 1e-4f)
+        assertEquals(29.85f, dev.glassworks.engine.vitro.cards.geckoPaddingPx(four, 497.8f, 1.5f), 1e-4f)
         // A whole result stays whole (4% of 150 is 6 CSS px, not 5.983).
-        assertEquals(9f, CustomButtonCardView.geckoPaddingPx(four, 150f, 1.5f), 1e-4f)
-        assertEquals(4.5f, CustomButtonCardView.geckoPaddingPx(dev.glassworks.engine.vitro.cards.ButtonCardCss.Length(3f, "px"), 300f, 1.5f), 1e-4f)
+        assertEquals(9f, dev.glassworks.engine.vitro.cards.geckoPaddingPx(four, 150f, 1.5f), 1e-4f)
+        assertEquals(4.5f, dev.glassworks.engine.vitro.cards.geckoPaddingPx(dev.glassworks.engine.vitro.cards.ButtonCardCss.Length(3f, "px"), 300f, 1.5f), 1e-4f)
         // 40.3 + 40.3 is 81 px of padding: 40 before the content, 41 after it.
-        assertEquals(40 to 41, CustomButtonCardView.snapSides(40.3f, 40.3f))
-        assertEquals(5 to 4, CustomButtonCardView.snapSides(4.5f, 4.5f))
-        assertEquals(9 to 9, CustomButtonCardView.snapSides(9f, 9f))
+        assertEquals(40 to 41, dev.glassworks.engine.vitro.cards.snapSides(40.3f, 40.3f))
+        assertEquals(5 to 4, dev.glassworks.engine.vitro.cards.snapSides(4.5f, 4.5f))
+        assertEquals(9 to 9, dev.glassworks.engine.vitro.cards.snapSides(9f, 9f))
     }
 
     @Test

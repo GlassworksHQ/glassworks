@@ -2,8 +2,10 @@
  "case": "x-census-picture-glance-camera-ids-titled",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "f3f9c0d483daf9ad2c8cc83ad4cf60c04fd265d9b93e48cfa412d6bcac1b4ea5",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "ace07496a46ee37dac54dc6338e9b2ca44eb149dd0e015609f1ef188587f4cd0",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -176,8 +178,10 @@
    "entity_component": {
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
     "component.binary_sensor.entity_component.door.state.off": "Closed",
     "component.binary_sensor.entity_component.door.state.on": "Open",
+    "component.binary_sensor.entity_component.motion.name": "Motion",
     "component.binary_sensor.entity_component.motion.state.off": "Clear",
     "component.binary_sensor.entity_component.motion.state.on": "Detected",
     "component.camera.entity_component._.state.idle": "Idle",
@@ -200,9 +204,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

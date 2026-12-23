@@ -2,8 +2,9 @@
  "case": "s-calendar-title-living-room",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "475138f6c7aea2234cecb46a40fa0c1c03bf117bdbd6c1befb7e525faa5e93ac",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "e7f81677f49f47cdb04cb9cdbd6b6fa16cd36a2ba3e3248c95b6578b6de938b2",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -902,6 +903,23 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "calendar/event/subscribe",

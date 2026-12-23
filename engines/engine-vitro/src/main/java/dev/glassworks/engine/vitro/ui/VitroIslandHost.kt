@@ -9,6 +9,7 @@ import android.view.View
 import android.view.View.GONE
 import android.view.View.VISIBLE
 import dev.glassworks.engine.Page
+import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.IslandCard
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
@@ -20,6 +21,10 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.i18n.Catalog
+
+private val T = Catalog("vitro")
 
 /**
  * Why [view] went to HA's frontend this session after its islands kept failing ([IslandCoordinator.gaveUpViews]), or
@@ -32,7 +37,11 @@ internal fun VitroView.gaveUpReason(view: ViewConfig): String? = islands.gaveUpR
  * failing ([IslandCoordinator.learnedReason]), or null. Any thread, as [gaveUpReason]: what it reads are concurrent maps.
  */
 internal fun VitroView.learnedViewReason(view: ViewConfig, resources: List<LovelaceResource> = resourcesList): String? =
-    if (IslandFrontend.isEmpty && SvgFallback.isEmpty && islands.gaveUpIslands.isEmpty()) null else WebFallback.viewReason(view) { islands.learnedReason(it, resources) }
+    learnedDecision(view, resources)?.reason
+
+private fun VitroView.learnedDecision(view: ViewConfig, resources: List<LovelaceResource>) =
+    if (IslandFrontend.isEmpty && SvgFallback.isEmpty && islands.gaveUpIslands.isEmpty()) null
+    else WebFallback.viewDecision(view) { islands.learnedReason(it, resources) }
 
 /**
  * Why [view] goes to HA's frontend now: its own reason ([ViewConfig.webFallbackReason]), every entity it needs when
@@ -42,12 +51,36 @@ internal fun VitroView.learnedViewReason(view: ViewConfig, resources: List<Lovel
  * this Home Assistant at its full address ([haOrigin]), or more island pages than this device runs in one view
  * ([IslandCoordinator.islandBudget]). Null: Vitro draws it.
  */
-internal fun VitroView.fallbackReason(view: ViewConfig): String? =
-    panelFrontendReason?.invoke(view) ?: view.webFallbackReason ?: entityReason(view) ?: islands.gaveUpReason(view)
-        ?: (if (IslandFrontend.isEmpty && SvgFallback.isEmpty && islands.gaveUpIslands.isEmpty()) null else WebFallback.viewReason(view) { islands.learnedReason(it, resourcesList) })
+internal fun VitroView.fallbackReason(view: ViewConfig): String? = fallbackDecision(view)?.reason
+
+internal fun VitroView.fallbackDecision(view: ViewConfig): WebFallback.Decision? =
+    panelFrontendReason?.invoke(view)?.let { WebFallback.Decision(it) }
+        ?: view.webFallback
+        ?: iconThemeDecision(view)
+        ?: entityReason(view)?.let { WebFallback.Decision(it) }
+        ?: islands.gaveUpDecision(view)
+        ?: learnedDecision(view, resourcesList)
         ?: WebFallback.matchedRowsReason(view, IslandScripts.of(resourcesList), store.ordered(), store::get)
-        ?: WebFallback.haIframeReason(view, haOrigin())
-        ?: islands.scriptVerdict(view, resourcesList).let { v -> IslandBudget.reason(v.islands, islandBudget) ?: v.bubble }
+            ?.let { WebFallback.Decision(it, WebFallback.AUTO_ENTITIES) }
+        ?: WebFallback.haIframeDecision(view, haOrigin())
+        ?: islands.scriptVerdict(view, resourcesList).let { v ->
+            IslandBudget.reason(v.islands, islandBudget)?.let { WebFallback.Decision(it) }
+                ?: v.bubble?.let { WebFallback.Decision(it, "custom:bubble-card") }
+        }
+
+/** Check theme-dependent options here, outside the view's cached config verdict. */
+private fun VitroView.iconThemeDecision(view: ViewConfig): WebFallback.Decision? {
+    if (themeCatalog.themes.isEmpty()) return null
+    for ((override, colors) in view.iconColors) {
+        val name = ThemeResolver.pickedName(themeCatalog, darkMode, override ?: userThemeName)
+        if (name == "default" || name !in themeCatalog.themes) continue
+        val theme = ThemeResolver.resolve(themeCatalog, darkMode, name)
+        colors.entries.firstOrNull { HaStateColor.badgeColor(theme, it.key) == null }?.let {
+            return WebFallback.Decision(T("vitro.fallback.iconColor"), it.value)
+        }
+    }
+    return null
+}
 
 /** An island's [card] threw on something its page doesn't have ([IslandCoordinator.cardFailedInIsland]). */
 internal fun VitroView.cardFailedInIsland(card: CardConfig, reason: String, resources: List<LovelaceResource> = resourcesList) =
@@ -165,6 +198,7 @@ internal fun VitroView.updateIslandsShown() {
         // A pinned island hidden in its frame (its tab's box) pauses too.
         islandsIn(frame).forEach { it.setShown(shown && visibleWithin(it as View, frame)) }
     }
+    popUps.content?.let { c -> islandsIn(c).forEach { it.setShown(onScreen && visibleWithin(it as View, c)) } }
 }
 
 /**
@@ -183,6 +217,7 @@ internal fun VitroView.updateCardsHidden() {
     }
     viewCache.values.forEach(::follow)
     viewCache.overlayFrames.values.forEach(::follow)
+    popUps.content?.let(::follow)
 }
 
 /**
@@ -215,6 +250,9 @@ internal fun VitroView.islandPagesGone(pages: Set<Page>) {
     val now = SystemClock.elapsedRealtime()
     // Each dead card once, with the views it was in.
     val lost = LinkedHashMap<String, Pair<CardConfig, MutableSet<Int>>>()
+    // The open pop-up's, which stand over a view but not in it.
+    val inPopUp = popUps.content?.let { islandsIn(it).filter { card -> card.holds(pages) } }.orEmpty()
+    popUps.over?.let { over -> inPopUp.map { it.islandConfig }.forEach { lost.getOrPut(it.raw.toString()) { it to HashSet() }.second += over } }
     for ((index, root) in viewCache) {
         val dead = islandsIn(root) + (viewCache.overlayFrames[index]?.let { islandsIn(it) } ?: emptyList())
         for (card in dead.filter { it.holds(pages) }.map { it.islandConfig }) {
@@ -228,6 +266,8 @@ internal fun VitroView.islandPagesGone(pages: Set<Page>) {
     }
     islands.closePooledIn(pages)
     val hit = HashSet<Int>()
+    inPopUp.forEach { it.release() }
+    if (inPopUp.isNotEmpty()) popUps.over?.let { hit += it }
     for ((index, root) in viewCache) {
         val dead = islandsIn(root).filter { it.holds(pages) }
         val pinned = viewCache.overlayFrames[index]?.let { islandsIn(it).filter { card -> card.holds(pages) } }.orEmpty()

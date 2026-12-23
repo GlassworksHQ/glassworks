@@ -47,8 +47,8 @@ import org.json.JSONObject
  * What failed is tried again later, as HA's `ha-camera-stream` forgets what its players reported when Home Assistant
  * comes back: when HA's connection is back after a drop ([connectionRestored]; a camera fails all the way down to
  * stills while HA restarts), when the camera shows after a hide of [LONG_HIDE_MS] or more (the screen woke up), and
- * every [VIDEO_RETRY_MS] while a camera that offers video plays MJPEG because its video failed. MJPEG stays on screen
- * until the video that replaces it draws.
+ * every [VIDEO_RETRY_MS] while a camera that offers video plays MJPEG because its video failed. Cards keep MJPEG on screen
+ * until the replacement video draws. More Info returns to the poster while the video connects.
  *
  * Where a wall panel departs from HA's frontend, it changes only how soon a camera plays, never what it shows:
  * - HA's `camera/capabilities` answer is shared by every picture of the camera on the connection ([CameraKnowledge]),
@@ -97,6 +97,13 @@ internal class LiveCameraFeed(
     /** Only a two-way More Info dialog opts in. Detach before closing the player so Stop runs on its worker. */
     var onMicrophone: ((CameraMicrophone?) -> Unit)? = null
     var onTalkUnavailable: (() -> Unit)? = null
+    var onFrameVisibility: ((Boolean) -> Unit)? = null
+    var onSnapshotError: (() -> Unit)? = null
+    var onStreamStatus: ((CameraStatus) -> Unit)? = null
+    private var unwatchConnection: (() -> Unit)? = null
+
+    /** More Info can give playback to HA before opening a decoder, including on a failed capabilities request. */
+    var deferToFrontend: (() -> Boolean)? = null
 
     /** What the connection knows of its cameras: their capabilities, a WebRTC that failed to connect. */
     private val knowledge = CameraKnowledge.of(ctx.store)
@@ -152,12 +159,13 @@ internal class LiveCameraFeed(
     @Volatile
     private var active = true
     private var polling = false
-    private var inFlight = false
 
     /** Frames a player delivered this run: a still requested before the latest one never covers it. */
     private var streamFrames = 0
 
-    /** Bumped by [stop]: a snapshot or capabilities answer of an earlier run neither lands nor clears [inFlight]. */
+    private val snapshots = CameraSnapshots(ctx, picture, { streamFrames }, onBitmap) { onSnapshotError?.invoke() }
+
+    /** Bumped by [stop] to discard capabilities answers from a previous run. */
     private var generation = 0
 
     /**
@@ -168,7 +176,8 @@ internal class LiveCameraFeed(
     private var capabilitiesAsked = false
 
     /** The last `camera/capabilities` request failed: MJPEG plays until a later one answers. */
-    private var capabilitiesFailed = false
+    var capabilitiesFailed = false
+        private set
 
     /** The wait before asking again after a failed request: doubled each time, up to [CAPABILITIES_RETRY_MAX_MS]. */
     private var capabilitiesRetryMs = CAPABILITIES_RETRY_MS
@@ -216,6 +225,13 @@ internal class LiveCameraFeed(
     private val pollTick = object : Runnable {
         override fun run() {
             if (!polling) return
+            // A URL can first arrive between ticks. Give that GET its full interval, even across a poll.
+            val remaining = if (stream) 0L else snapshots.expireIfDue(pollMs)
+            if (remaining > 0) {
+                ctx.main.postDelayed(this, remaining)
+                return
+            }
+            if (!polling) return
             snapshot()
             ctx.main.postDelayed(this, pollMs)
         }
@@ -228,10 +244,7 @@ internal class LiveCameraFeed(
         }
     }
 
-    private val recomputeTask = Runnable {
-        recomputePosted = false
-        recompute()
-    }
+    private val recomputeTask = Runnable { recomputePosted = false; recompute() }
 
     init {
         // Asked now, while the view builds: the answer is usually in when the card starts.
@@ -243,23 +256,24 @@ internal class LiveCameraFeed(
     /** The kinds of player running now, in start order (tests, Clarity). */
     val runningKinds: List<CameraStreamKind> get() = slots.keys.toList()
 
-    /** The kind on screen (the visible player that has drawn a frame), or null while only the still shows. */
+    /** Selected player with a frame on record. A retained slot can be waiting to draw again after resume. */
     val shownKind: CameraStreamKind?
         get() = slots.entries.firstOrNull { (_, s) -> s.hasFrame && s.frame.alpha > 0f }?.key
 
-    /**
-     * A live camera whose capabilities this connection already knows (another picture of it asked, on this view or
-     * another): it can start before its card is on screen, its players getting ready while the view builds.
-     */
+    /** A camera with known capabilities can prepare its players while the view builds. */
     val capabilitiesKnown: Boolean get() = stream && knowledge.capabilities(entityId) != null
 
     /** Whether it runs, plays (shown) and is on screen now. Tests. */
     internal val stateForTests: Triple<Boolean, Boolean, Boolean> get() = Triple(running, shown, onScreen)
+    /** Each picture a snapshot asks for. Tests. */
+    internal var snapshotsForTests: ((String) -> Unit)? = null
 
     fun start() {
         if (running) return
         running = true
         live += this
+        // The badge says when Home Assistant's connection is lost (`_connection.connected`) or the camera is unavailable.
+        unwatchConnection = CameraStatus.watch(ctx, entityId) { if (running && onStreamStatus != null) scheduleRecompute() }
         watchPlayers()
         active = true
         shown = true
@@ -323,7 +337,7 @@ internal class LiveCameraFeed(
             offScreenOut = false
             // Its slot went while it was still active (the pause was posted): it asks for one again.
             if (active) scheduleRecompute() else applyActive()
-        }
+        } else if (onStreamStatus != null) scheduleRecompute()
     }
 
     private fun schedulePark() {
@@ -348,6 +362,7 @@ internal class LiveCameraFeed(
         if (this.active == active) return
         this.active = active
         if (!active) {
+            snapshots.invalidate()
             hiddenAt = SystemClock.elapsedRealtime()
             // Paused, nothing plays over the still; a resumed player shows a first frame again before it covers it.
             for (slot in slots.values) slot.drawing = false
@@ -427,13 +442,15 @@ internal class LiveCameraFeed(
     fun stop() {
         running = false
         live -= this
+        unwatchConnection?.invoke()
+        unwatchConnection = null
         stopPolling()
         cancelVideoRetry()
         cancelTimers()
         ctx.main.removeCallbacks(parkTask)
         parked = false
         offScreenOut = false
-        inFlight = false
+        snapshots.invalidate()
         generation++
         ctx.main.removeCallbacks(retry)
         ctx.main.removeCallbacks(recomputeTask)
@@ -461,11 +478,11 @@ internal class LiveCameraFeed(
             }
         }
         if (!stream) return
-        // HA may have restarted with other settings: its answer is asked again (the players run on meanwhile), now,
-        // or when the camera shows.
+        // Players keep drawing while capabilities are refreshed, now or when the camera shows.
         capabilities = null
         capabilitiesAsked = false
-        if (capabilities == null && !capabilitiesAsked && active) {
+        capabilitiesFailed = false
+        if (active) {
             ctx.main.removeCallbacks(askAgain)
             capabilitiesRetryMs = CAPABILITIES_RETRY_MS
             askCapabilities()
@@ -621,6 +638,7 @@ internal class LiveCameraFeed(
     private fun recompute() {
         if (!running || !active || !stream) return
         val offered = capabilities ?: (if (capabilitiesFailed) emptyList() else return)
+        if (deferToFrontend?.invoke() == true) return
         val supported = CameraStreamChoice.playable(offered) { ctx.cameraPlayers?.supports(it) == true }
         val both = CameraStreamKind.HLS in supported && CameraStreamKind.WEB_RTC in supported
         // WebRTC failed to connect a moment ago, on this picture of the camera or another: HLS first.
@@ -666,9 +684,9 @@ internal class LiveCameraFeed(
             releaseSlots()
         }
         val wanted = plan.associateBy { it.kind }
-        // MJPEG on screen stays until what replaces it draws (a slot freed for video, capabilities known at last): the
-        // video players are clear until their first frame and lie over it, so the card never blanks meanwhile.
-        val bridge = slots[CameraStreamKind.MJPEG]?.hasFrame == true && CameraStreamKind.MJPEG !in wanted &&
+        // Cards keep their last MJPEG picture while a video slot warms up. More Info follows
+        // ha-camera-stream's keyed repeat: only the selected streams remain, with the poster behind them.
+        val bridge = !foreground && slots[CameraStreamKind.MJPEG]?.hasFrame == true && CameraStreamKind.MJPEG !in wanted &&
             plan.none { p -> p.visible && slots[p.kind]?.hasFrame == true }
         for (kind in slots.keys.toList()) {
             if (kind !in wanted && !(bridge && kind == CameraStreamKind.MJPEG)) closeSlot(kind)
@@ -680,6 +698,9 @@ internal class LiveCameraFeed(
             if (p.visible && slot.hasFrame) sizeFrom(slot, force = true)
         }
         updateStill()
+        // `_webRtcFailed`: WebRTC, the camera's only stream type, failed to connect.
+        onStreamStatus?.invoke(CameraStatus.reported(ctx, entityId, plan, slots, shownKind,
+            webRtcFailed = webRtcVideo == false && offered == listOf(CameraStreamKind.WEB_RTC)))
         onMicrophone?.invoke(slots[CameraStreamKind.WEB_RTC]?.takeIf { it.frame.alpha > 0f }?.stream?.microphone)
         // The still polls only while nothing streams: once MJPEG (or video) draws, its frames are the picture.
         if (slots.values.any { it.hasFrame && it.frame.alpha > 0f }) stopPolling()
@@ -774,9 +795,10 @@ internal class LiveCameraFeed(
             streamFrames++
             // Its size is read when it changes, not every frame (a player that skips frames says so: onVideoSize).
             sizeFrom(slot)
-            if (!slot.drawing && onScreen) {
+            if (!slot.drawing && active && onScreen) {
                 slot.drawing = true
                 updateStill()
+                if (onStreamStatus != null) scheduleRecompute()
             }
         }
 
@@ -803,7 +825,7 @@ internal class LiveCameraFeed(
             if (!current()) return
             // WebRTC that never showed video, and not for want of HA's connection: it can't connect. HLS first for a
             // while, on every picture of the camera.
-            if (kind == CameraStreamKind.WEB_RTC && webRtcVideo != true && !notConnected(reason)) knowledge.webRtcFailed(entityId)
+            if (kind == CameraStreamKind.WEB_RTC && webRtcVideo != true && !CameraStreamError.notConnected(reason)) knowledge.webRtcFailed(entityId)
             log(kind, reason)
             closeSlot(kind)
             failed(kind)
@@ -831,13 +853,12 @@ internal class LiveCameraFeed(
     /** Whether the still shows now ([still]): hidden while a shown player's picture of this run is on screen. */
     private var stillHidden = false
 
-    /**
-     * Hides the still while a stream covers it, and shows it again as soon as nothing does. INVISIBLE, not GONE:
-     * the card's layout (and a card sized to the still's shape) stays as it is.
-     */
+    /** Keep the still's layout size while covered. A visible frame can precede the capabilities reply. */
     private fun updateStill() {
+        val showing = running && active && onScreen
+        if (showing) onFrameVisibility?.invoke(shownKind != null)
         val view = still ?: return
-        val covered = running && active && onScreen &&
+        val covered = showing &&
             slots.values.any { it.drawing && it.hasFrame && it.frame.alpha > 0f && it.frame.coversFrame }
         if (covered == stillHidden) return
         stillHidden = covered
@@ -954,7 +975,7 @@ internal class LiveCameraFeed(
      */
     private fun log(kind: CameraStreamKind, reason: String) {
         if (!logged.add(kind)) return
-        runCatching { Log.i(TAG, "$entityId: ${kind.name.lowercase()} fell back (${codeOf(reason)})") }
+        runCatching { Log.i(TAG, "camera.…: ${kind.name.lowercase()} fell back (${CameraStreamError.codeOf(reason)})") }
     }
 
     /** Runs a player's [block]; a throw is that player failing, logged once, never the card's crash. */
@@ -978,19 +999,12 @@ internal class LiveCameraFeed(
         ctx.main.removeCallbacks(pollTick)
     }
 
+    fun pictureAvailable() { if (running && active && streamFrames == 0) snapshot() }
+
     private fun snapshot() {
         val pic = picture() ?: return
-        if (inFlight) return
-        inFlight = true
-        val run = generation
-        val framesBefore = streamFrames
-        val sep = if ('?' in pic) '&' else '?'
-        ctx.loadImage("$pic${sep}t=${System.currentTimeMillis()}") { bmp ->
-            if (run != generation) return@loadImage
-            inFlight = false
-            // A streamed frame that arrived after this still was asked for is newer: the still never covers it.
-            if (running && bmp != null && streamFrames == framesBefore) onBitmap(bmp)
-        }
+        snapshotsForTests?.invoke(pic)
+        snapshots.load(pic)
     }
 
     companion object {
@@ -1050,16 +1064,5 @@ internal class LiveCameraFeed(
             CameraKnowledge.of(store).forget()
             for (feed in live.toList()) if (feed.ctx.store === store) feed.reconnected()
         }
-
-        /** The error codes leading a stream's reason (`start_failed: not_connected: …`): a word each, nothing else. */
-        private fun codesOf(reason: String): List<String> =
-            reason.split(": ").take(2).takeWhile { it.matches(CODE) }
-
-        internal fun codeOf(reason: String): String = codesOf(reason).joinToString(": ").ifEmpty { "error" }
-
-        /** The stream failed because there was no connection to Home Assistant, which isn't the camera failing. */
-        internal fun notConnected(reason: String): Boolean = "not_connected" in codesOf(reason)
-
-        private val CODE = Regex("[a-z][a-z0-9_]{0,39}")
     }
 }

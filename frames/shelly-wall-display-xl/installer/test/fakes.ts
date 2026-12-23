@@ -7,7 +7,7 @@ import { S_IFDIR, S_IFREG, bootImage, cpioNewc, elf, gzipStored, pattern } from 
 import type { RockUsbLayout } from '@glassworks/kiln-core';
 import { RockUsbDevice } from '@glassworks/rockusb';
 import { FakeRockUsbDevice, buildGpt, buildUbootFit, type FakeFaults } from '@glassworks/rockusb/fakes';
-import { PKG, VENDOR_APPS } from '../src/app';
+import { PKG, VENDOR_ADMIN, VENDOR_APPS } from '../src/app';
 import { SIM_LAYOUT } from '../src/layout';
 import { temporaryLoader } from '../src/recipe';
 import { UPDATE_SERVICE_PROP } from '../src/updates';
@@ -61,7 +61,7 @@ export const BUNDLE_KEYS = enc.encode(`${'ab'.repeat(32)} ${'cd'.repeat(32)}\n`)
 /** The root side's files, made up, as the overlay checks them. */
 export const ROOT_FILES = {
   rc: enc.encode('service glassworks_agent /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run agent\n    disabled\nservice glassworks_bundle /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh install\n    oneshot\n    disabled\n'),
-  frameSh: enc.encode('FRAME_ID=shelly-wall-display-xl\nBOOT_FRAME_VERSION=0.1.0\nPKG=dev.glassworks.shelly_xl\n'),
+  frameSh: enc.encode('FRAME_ID=shelly-wall-display-xl\nPKG=dev.glassworks.shelly_xl\n'),
   loaderSh: enc.encode('#!/system/bin/sh\necho loader\n'),
   agentLibSh: enc.encode('# shared agent lib\n'),
   agentSh: enc.encode('#!/system/bin/sh\necho agent\n'),
@@ -136,9 +136,10 @@ export class FakeXlAndroid implements PanelShell {
   home: string | undefined;
   admin = false;
   deviceOwner = false;
+  vendorDeviceOwner = false;
   /** Stargate ran with `stargateKillsAdb`: it turned USB debugging off, so adb never answers again. */
   adbOff = false;
-  constructor(private readonly o: { updates?: boolean; homeIgnored?: boolean; deviceOwnerFails?: string; activeAdminFails?: string; stargateKillsAdb?: boolean } = {}) {}
+  constructor(private readonly o: { updates?: boolean; homeIgnored?: boolean; deviceOwnerFails?: string; activeAdminFails?: string; vendorOwnerFails?: string; stargateKillsAdb?: boolean; otherHome?: string } = {}) {}
 
   async push(): Promise<void> {}
 
@@ -160,9 +161,20 @@ export class FakeXlAndroid implements PanelShell {
     if ((m = /^pm enable (\S+)$/.exec(cmd))) { this.disabled.delete(m[1]!); return ok(`Package ${m[1]} new state: enabled\n`); }
     if ((m = /^pm uninstall (\S+)$/.exec(cmd))) { const had = this.installed.delete(m[1]!); if (m[1] === PKG) this.home = undefined; return ok(had ? 'Success\n' : 'Failure [DELETE_FAILED_INTERNAL_ERROR]\n'); }
     if ((m = /^cmd package set-home-activity (\S+)$/.exec(cmd))) { if (!this.o.homeIgnored) this.home = m[1]; return ok('Success\n'); }
+    if (cmd === 'pm list packages -3 -e') return ok([...VENDOR_APPS, PKG, ...(this.o.otherHome ? [this.o.otherHome] : [])].filter((p) => !this.disabled.has(p)).map((p) => `package:${p}\n`).join(''));
+    if (cmd.startsWith('cmd package query-activities --brief') && this.o.otherHome) return ok(`1 activities found:\n  Activity #0:\n    priority=0\n    ${this.o.otherHome}/.Home\n`);
     if (cmd.startsWith('cmd package resolve-activity --brief')) {
       const stargate = this.disabled.has('cloud.shelly.stargate') ? 'com.android.settings/.FallbackHome' : 'cloud.shelly.stargate/.MainActivity';
       return ok(`priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true\n${this.home ?? stargate}\n`);
+    }
+    if (cmd.startsWith('CLASSPATH=/system/framework/dpm.jar app_process /system/bin com.android.commands.dpm.Dpm set-device-owner ')) {
+      const target = cmd.slice('CLASSPATH=/system/framework/dpm.jar app_process /system/bin com.android.commands.dpm.Dpm set-device-owner '.length);
+      if (this.o.vendorOwnerFails) return { out: this.o.vendorOwnerFails, code: 1 };
+      if (target === VENDOR_ADMIN && !this.deviceOwner && !this.disabled.has('cloud.shelly.stargate')) {
+        this.vendorDeviceOwner = true;
+        return ok(`Success: Device owner set to package ComponentInfo{${VENDOR_ADMIN}}\nActive admin set to component {${VENDOR_ADMIN}}\n`);
+      }
+      return { out: 'Error: Unknown admin\n', code: 1 };
     }
     if (cmd.startsWith('dpm set-device-owner')) {
       if (this.o.deviceOwnerFails) return { out: this.o.deviceOwnerFails, code: 1 };

@@ -164,7 +164,14 @@
    }
   },
   "compare_consumption": null,
-  "formatted": "-5 kWh"
+  "formatted": "-5 kWh",
+  "solar_consumed": 0,
+  "solar_consumed_no_battery": 0,
+  "growth": 7.6,
+  "home_circle": [
+   {},
+   {}
+  ]
  },
- "frontend": "20261125.1"
+ "frontend": "20261125.5"
 }

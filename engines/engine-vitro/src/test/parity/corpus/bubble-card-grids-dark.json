@@ -1,0 +1,532 @@
+{
+ "title": "Bubble Card's sub-buttons in the layouts `large-2-rows` and `large-sub-buttons-grid`, dark (#3363)",
+ "frames": [],
+ "dark": true,
+ "device_viewports": [
+  "wide",
+  "narrow"
+ ],
+ "view_config": {
+  "title": "Grids",
+  "type": "masonry",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.hall_lamp",
+    "sub_button": [
+     {
+      "entity": "switch.fan",
+      "name": "Fan",
+      "show_name": true
+     },
+     {
+      "entity": "switch.pump",
+      "name": "Pump",
+      "show_name": true
+     },
+     {
+      "entity": "sensor.hall_temperature",
+      "show_state": true
+     },
+     {
+      "entity": "light.desk",
+      "name": "Desk",
+      "show_name": true,
+      "show_icon": false
+     }
+    ],
+    "card_layout": "large-2-rows"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.hall_lamp",
+    "sub_button": [
+     {
+      "entity": "switch.fan",
+      "name": "Fan",
+      "show_name": true
+     },
+     {
+      "entity": "switch.pump",
+      "name": "Pump",
+      "show_name": true
+     },
+     {
+      "entity": "sensor.hall_temperature",
+      "show_state": true
+     },
+     {
+      "entity": "light.desk",
+      "name": "Desk",
+      "show_name": true,
+      "show_icon": false
+     }
+    ],
+    "card_layout": "large-2-rows",
+    "rows": 2
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.hall_lamp",
+    "sub_button": [
+     {
+      "entity": "switch.fan",
+      "name": "Fan",
+      "show_name": true
+     },
+     {
+      "entity": "switch.pump",
+      "name": "Pump",
+      "show_name": true
+     },
+     {
+      "entity": "sensor.hall_temperature",
+      "show_state": true
+     }
+    ],
+    "card_layout": "large-2-rows",
+    "rows": 3,
+    "show_state": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.hall_lamp",
+    "sub_button": [
+     {
+      "entity": "switch.fan",
+      "name": "Fan",
+      "show_name": true
+     }
+    ],
+    "card_layout": "large-2-rows",
+    "rows": 2
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.hall_lamp",
+    "sub_button": {
+     "main": [
+      {
+       "group": [
+        {
+         "entity": "switch.fan",
+         "icon": "mdi:fan"
+        },
+        {
+         "entity": "switch.pump",
+         "icon": "mdi:pump"
+        }
+       ]
+      },
+      {
+       "group": [
+        {
+         "entity": "light.desk",
+         "icon": "mdi:desk-lamp"
+        },
+        {
+         "entity": "light.hall_lamp",
+         "icon": "mdi:palette"
+        }
+       ]
+      },
+      {
+       "group": [
+        {
+         "entity": "sensor.hall_temperature",
+         "show_state": true
+        }
+       ]
+      }
+     ]
+    },
+    "card_layout": "large-2-rows",
+    "rows": 2
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.hall_lamp",
+    "sub_button": {
+     "main": [
+      {
+       "group": [
+        {
+         "entity": "switch.fan",
+         "icon": "mdi:fan"
+        },
+        {
+         "entity": "switch.pump",
+         "icon": "mdi:pump"
+        }
+       ]
+      }
+     ],
+     "bottom": [
+      {
+       "entity": "light.desk",
+       "icon": "mdi:desk-lamp"
+      },
+      {
+       "entity": "light.hall_lamp",
+       "name": "Lamp",
+       "show_name": true
+      }
+     ]
+    },
+    "card_layout": "large-2-rows",
+    "rows": 2
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.hall_lamp",
+    "sub_button": [
+     {
+      "entity": "switch.fan",
+      "name": "Fan",
+      "show_name": true,
+      "content_layout": "icon-right"
+     },
+     {
+      "entity": "switch.pump",
+      "name": "Pump",
+      "show_name": true,
+      "width": 110
+     },
+     {
+      "entity": "sensor.hall_temperature",
+      "show_state": true
+     }
+    ],
+    "card_layout": "large-2-rows",
+    "rows": 2,
+    "button_type": "slider"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "separator",
+    "name": "Hall",
+    "icon": "mdi:sofa",
+    "card_layout": "large-2-rows",
+    "rows": 1,
+    "sub_button": [
+     {
+      "entity": "switch.fan",
+      "name": "Fan",
+      "show_name": true
+     },
+     {
+      "entity": "switch.pump",
+      "name": "Pump",
+      "show_name": true
+     },
+     {
+      "entity": "sensor.hall_temperature",
+      "show_state": true
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.hall_lamp",
+    "sub_button": [
+     {
+      "entity": "switch.fan",
+      "name": "Fan",
+      "show_name": true
+     },
+     {
+      "entity": "switch.pump",
+      "name": "Pump",
+      "show_name": true
+     },
+     {
+      "entity": "sensor.hall_temperature",
+      "show_state": true
+     },
+     {
+      "entity": "light.desk",
+      "name": "Desk",
+      "show_name": true,
+      "show_icon": false
+     }
+    ],
+    "card_layout": "large-sub-buttons-grid"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.hall_lamp",
+    "sub_button": [
+     {
+      "entity": "switch.fan",
+      "name": "Fan",
+      "show_name": true
+     },
+     {
+      "entity": "switch.pump",
+      "name": "Pump",
+      "show_name": true
+     },
+     {
+      "entity": "sensor.hall_temperature",
+      "show_state": true
+     },
+     {
+      "entity": "light.desk",
+      "name": "Desk",
+      "show_name": true,
+      "show_icon": false
+     }
+    ],
+    "card_layout": "large-sub-buttons-grid",
+    "rows": 2
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.hall_lamp",
+    "sub_button": [
+     {
+      "entity": "switch.fan",
+      "name": "Fan",
+      "show_name": true
+     },
+     {
+      "entity": "switch.pump",
+      "name": "Pump",
+      "show_name": true
+     },
+     {
+      "entity": "sensor.hall_temperature",
+      "show_state": true
+     }
+    ],
+    "card_layout": "large-sub-buttons-grid",
+    "rows": 3,
+    "show_state": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.hall_lamp",
+    "sub_button": [
+     {
+      "entity": "switch.fan",
+      "name": "Fan",
+      "show_name": true
+     }
+    ],
+    "card_layout": "large-sub-buttons-grid",
+    "rows": 2
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.hall_lamp",
+    "sub_button": {
+     "main": [
+      {
+       "group": [
+        {
+         "entity": "switch.fan",
+         "icon": "mdi:fan"
+        },
+        {
+         "entity": "switch.pump",
+         "icon": "mdi:pump"
+        }
+       ]
+      },
+      {
+       "group": [
+        {
+         "entity": "light.desk",
+         "icon": "mdi:desk-lamp"
+        },
+        {
+         "entity": "light.hall_lamp",
+         "icon": "mdi:palette"
+        }
+       ]
+      },
+      {
+       "group": [
+        {
+         "entity": "sensor.hall_temperature",
+         "show_state": true
+        }
+       ]
+      }
+     ]
+    },
+    "card_layout": "large-sub-buttons-grid",
+    "rows": 2
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.hall_lamp",
+    "sub_button": {
+     "main": [
+      {
+       "group": [
+        {
+         "entity": "switch.fan",
+         "icon": "mdi:fan"
+        },
+        {
+         "entity": "switch.pump",
+         "icon": "mdi:pump"
+        }
+       ]
+      }
+     ],
+     "bottom": [
+      {
+       "entity": "light.desk",
+       "icon": "mdi:desk-lamp"
+      },
+      {
+       "entity": "light.hall_lamp",
+       "name": "Lamp",
+       "show_name": true
+      }
+     ]
+    },
+    "card_layout": "large-sub-buttons-grid",
+    "rows": 2
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.hall_lamp",
+    "sub_button": [
+     {
+      "entity": "switch.fan",
+      "name": "Fan",
+      "show_name": true,
+      "content_layout": "icon-right"
+     },
+     {
+      "entity": "switch.pump",
+      "name": "Pump",
+      "show_name": true,
+      "width": 110
+     },
+     {
+      "entity": "sensor.hall_temperature",
+      "show_state": true
+     }
+    ],
+    "card_layout": "large-sub-buttons-grid",
+    "rows": 2,
+    "button_type": "slider"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "separator",
+    "name": "Hall",
+    "icon": "mdi:sofa",
+    "card_layout": "large-sub-buttons-grid",
+    "rows": 1,
+    "sub_button": [
+     {
+      "entity": "switch.fan",
+      "name": "Fan",
+      "show_name": true
+     },
+     {
+      "entity": "switch.pump",
+      "name": "Pump",
+      "show_name": true
+     },
+     {
+      "entity": "sensor.hall_temperature",
+      "show_state": true
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.hall_lamp",
+    "sub_button": [
+     {
+      "entity": "switch.fan",
+      "icon": "mdi:fan"
+     }
+    ],
+    "card_layout": "large",
+    "rows": 0.8,
+    "show_state": true
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": 180,
+     "color_mode": "rgb",
+     "rgb_color": [
+      90,
+      140,
+      250
+     ],
+     "supported_color_modes": [
+      "rgb"
+     ],
+     "supported_features": 40
+    }
+   },
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Desk",
+     "brightness": 128,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40
+    }
+   },
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "switch.pump": {
+    "state": "off",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Pump"
+    }
+   },
+   "sensor.hall_temperature": {
+    "state": "21.4",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall temperature",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "state_class": "measurement"
+    }
+   }
+  }
+ }
+}

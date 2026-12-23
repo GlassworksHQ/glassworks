@@ -1,7 +1,7 @@
 // Provisioning over adb on the panel's Android: Glassworks in, Shelly's launcher disabled (never uninstalled), Glassworks
 // read back as HOME so Android shows no chooser; and undo's give-back, the same in reverse.
 import { describe, expect, it } from 'vitest';
-import { HOME, PKG, VENDOR_APPS, XL_APP } from '../src/app';
+import { HOME, PKG, VENDOR_ADMIN, VENDOR_APPS, XL_APP } from '../src/app';
 import { kilnFrame } from '../src/kiln';
 import { provision, unprovision } from '../src/provision';
 import { FakeXlAndroid } from './fakes';
@@ -64,6 +64,13 @@ describe('provision', () => {
     expect(a.cmds).not.toContain('pm disable-user --user 0 cloud.shelly.placeholder');
   });
 
+  it('reports another home screen a person installed, and leaves it on', async () => {
+    const a = new FakeXlAndroid({ otherHome: 'com.example.kiosk' });
+    expect(await provision(a, { apk })).toEqual({ otherLaunchers: ['com.example.kiosk'] });
+    expect(a.cmds.some((c) => /(disable|uninstall|force-stop).*com\.example\.kiosk/.test(c))).toBe(false);
+    expect(await provision(new FakeXlAndroid(), { apk })).toEqual({});
+  });
+
   it('stops when Android still opens another home screen', async () => {
     const a = new FakeXlAndroid({ homeIgnored: true });
     await expect(provision(a, { apk })).rejects.toThrow(/still opens com\.android\.settings\/\.FallbackHome/);
@@ -71,26 +78,43 @@ describe('provision', () => {
 });
 
 describe('unprovision (undo, keep its settings)', () => {
-  it('enables Shelly\'s apps again, drops the admin and removes Glassworks', async () => {
+  it('enables Shelly\'s apps again, drops Glassworks admin, removes Glassworks, and restores Stargate Device Owner', async () => {
     const a = new FakeXlAndroid();
     await provision(a, { apk });
-    const r = await unprovision(a, () => {}, async () => {});
+    const details: string[] = [];
+    const r = await unprovision(a, (_s, d) => { if (d) details.push(d); }, async () => {});
     for (const p of VENDOR_APPS) expect(a.cmds).toContain(`pm enable ${p}`);
     expect(a.disabled.size).toBe(0);
     expect(a.installed.has(PKG)).toBe(false);
+    expect(a.vendorDeviceOwner).toBe(true);
+    expect(details).toContain('device owner: restored to Shelly');
     expect(r.app).toBe('removed');
   });
 
-  it('removes Glassworks before Stargate comes back, Stargate last, then starts HOME', async () => {
+  it('removes Glassworks before Stargate comes back, restores Device Owner via dpm.jar, and does not launch Stargate under Glassworks boot', async () => {
     const a = new FakeXlAndroid();
     await provision(a, { apk });
     a.cmds.length = 0;
     await unprovision(a, () => {}, async () => {});
     const at = (c: string) => a.cmds.indexOf(c);
+    const dpmVendor = `CLASSPATH=/system/framework/dpm.jar app_process /system/bin com.android.commands.dpm.Dpm set-device-owner ${VENDOR_ADMIN}`;
     expect(at('pm enable cloud.shelly.placeholder')).toBeGreaterThan(at(`pm uninstall ${PKG}`));
     expect(at('pm enable cloud.shelly.stargate')).toBeGreaterThan(at('pm enable cloud.shelly.placeholder'));
-    expect(a.cmds.at(-1)).toBe('am start -a android.intent.action.MAIN -c android.intent.category.HOME');
+    expect(at(dpmVendor)).toBeGreaterThan(at('pm enable cloud.shelly.stargate'));
+    expect(a.cmds.some((c) => c.startsWith('am start -a android.intent.action.MAIN'))).toBe(false);
     expect(a.home).toBeUndefined();
+  });
+
+  it('succeeds cleanly on older Shelly firmware without ShellyDeviceAdminReceiver', async () => {
+    const a = new FakeXlAndroid({ vendorOwnerFails: 'java.lang.IllegalArgumentException: Unknown admin\n' });
+    await provision(a, { apk });
+    const details: string[] = [];
+    const r = await unprovision(a, (_s, d) => { if (d) details.push(d); }, async () => {});
+    expect(a.installed.has(PKG)).toBe(false);
+    expect(a.disabled.size).toBe(0);
+    expect(a.vendorDeviceOwner).toBe(false);
+    expect(details).toContain('device owner: skipped (older Shelly firmware or already set)');
+    expect(r.app).toBe('removed');
   });
 
   it('finishes when Stargate turns USB debugging off as it starts (adb never answers again)', async () => {

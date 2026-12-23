@@ -10,6 +10,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.HaConfigErrors
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -26,12 +27,23 @@ internal object EntitiesHeaderFooter {
         raw.optJSONObject("footer")?.let { headerFooter(ctx, it, footer = true, observe) },
     )
 
+    /**
+     * An entity card's [footer] of buttons, a graph or a picture. hui-entity-card.ts doesn't tell it that it's a footer (an
+     * entities card sets its `type`), so its buttons have no divider and their own 8 px over and under them.
+     */
+    fun entityFooter(ctx: VitroCardContext, footer: JSONObject, observe: (String, (EntityState?) -> Unit) -> Unit): View? =
+        if (footer.text("type") == "buttons") buttons(footer)?.let { SpecialRows.buttonsBase(ctx, it, observe, side = 12f, top = 8f, bottom = 8f) }
+        else headerFooter(ctx, footer, footer = true, observe)
+
     /** An entities card's drawn [header] and [footer] (either may be null). */
     class Parts(private val ctx: VitroCardContext, val header: View?, private val footer: View?) {
         /** The graphs, whose redraw waits with the card. */
         private val graphs = listOfNotNull(header, footer).filterIsInstance<GraphFooterView>()
 
         fun setPaused(paused: Boolean) = graphs.forEach { it.setPaused(paused) }
+
+        /** Neither a header nor a footer: the card is its column ([around]). */
+        val none: Boolean get() = header == null && footer == null
 
         /**
          * [col], the card's title and `#states`, with the header above it and the footer below, and the height the
@@ -111,6 +123,22 @@ internal object EntitiesHeaderFooter {
         observe: (String, (EntityState?) -> Unit) -> Unit,
     ): View? {
         if (config.optString("type") != "buttons") return null
+        val buttons = buttons(config) ?: return null
+        val chips = SpecialRows.buttonsBase(ctx, buttons, observe, side = 12f, top = if (footer) 8f else 16f, bottom = if (footer) 16f else 8f)
+        val divider = View(ctx.context).apply { setBackgroundColor(ctx.theme.dividerColor) }
+        return FractionalColumn(ctx.context).apply {
+            if (footer) {
+                addView(divider, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(1f)).apply { topMargin = ctx.px(16f); bottomMargin = ctx.px(16f) })
+                addView(chips, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            } else {
+                addView(chips, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                addView(divider, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(1f)).apply { bottomMargin = ctx.px(16f) })
+            }
+        }
+    }
+
+    /** A buttons header's or footer's entities as its setConfig reads them, each with its actions; null for a list HA refuses. */
+    private fun buttons(config: JSONObject): List<JSONObject>? {
         val arr = config.opt("entities") as? JSONArray ?: return null
         if (HaConfigErrors.processConfigEntities(arr) != null) return null
         val buttons = ArrayList<JSONObject>(arr.length())
@@ -133,16 +161,6 @@ internal object EntitiesHeaderFooter {
             }
             buttons += conf
         }
-        val chips = SpecialRows.buttonsBase(ctx, buttons, observe, side = 12f, top = if (footer) 8f else 16f, bottom = if (footer) 16f else 8f)
-        val divider = View(ctx.context).apply { setBackgroundColor(ctx.theme.dividerColor) }
-        return FractionalColumn(ctx.context).apply {
-            if (footer) {
-                addView(divider, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(1f)).apply { topMargin = ctx.px(16f); bottomMargin = ctx.px(16f) })
-                addView(chips, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            } else {
-                addView(chips, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                addView(divider, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(1f)).apply { bottomMargin = ctx.px(16f) })
-            }
-        }
+        return buttons
     }
 }

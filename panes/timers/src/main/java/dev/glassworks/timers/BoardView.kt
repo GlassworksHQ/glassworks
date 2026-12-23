@@ -15,6 +15,9 @@ import dev.glassworks.ui.Inter
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
+import dev.glassworks.i18n.Catalog
+
+private val T = Catalog("timers")
 
 /**
  * The timer board (#691's approved mockup): with [MIN_TIMERS] or more timers, the group is one glass card that lists
@@ -268,7 +271,8 @@ class BoardView(context: Context) : View(context) {
         const val HEAD_DP = 34f
         const val ROW_DP = 54f
         const val MORE_DP = 30f
-        const val HIDE = "Hide"
+        /** The heading's "Hide", read as drawn. */
+        val HIDE: String get() = T("timers.board.hide")
         private const val BLACK = 0xff000000.toInt()
 
         fun rowsFor(n: Int) = min(n, MAX_ROWS)

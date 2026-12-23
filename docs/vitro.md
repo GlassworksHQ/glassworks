@@ -1,9 +1,9 @@
 # Try Vitro
 
-Vitro is an experimental way for Glassworks to show your Home Assistant dashboard. Instead of loading the dashboard in a browser, the panel reads the dashboard you already have and draws each card with its own native views. It's meant for low-power panels, where the browser is the heaviest thing running. Your dashboard stays in Home Assistant, written the same way as before, and nothing gets installed there.
+Vitro draws supported cards in your Home Assistant dashboard with native Android views. It's meant for low-power panels, where the browser is the heaviest thing running. Your dashboard stays in Home Assistant, written the same way as before, and nothing gets installed there.
 
 > [!NOTE]
-> **Feature status:** Vitro is experimental and off by default. Some cards still look slightly different from Home Assistant, and some aren't drawn natively yet. While it's off, the app shows your dashboard in its browser the way it always has, and turning it off again puts the dashboard back the same way.
+> **Feature status:** Vitro is in beta. Browser is the default. Some cards still look slightly different from Home Assistant, and some aren't drawn natively yet. While it's off, the app shows your dashboard in its browser the way it always has, and turning it off again puts the dashboard back the same way.
 
 ## Where it runs
 
@@ -11,13 +11,17 @@ Vitro comes with every Glassworks app: the Aqara S1 Plus app, the Shelly Wall Di
 
 ## Turn it on
 
-1. Open **Settings → Labs** on the panel, or **Labs** on its [Manage page](manage.md) in a browser.
-2. Turn on **Vitro renderer**. A banner says the change takes effect after the app restarts.
+During setup, sign in to Home Assistant, choose **Vitro (Beta)** or **Browser**, and select the dashboard to open at startup. The artwork is a placeholder. The label describes how Vitro expects to draw the opening view. It can draw every card itself, open some cards in the browser, or use the Home Assistant frontend for the whole view. You can select an unchecked dashboard too.
+
+To change the mode later, follow these steps.
+
+1. Open **Settings → Home Assistant & dashboard** on the panel, or **Home Assistant & dashboard** on its [Manage page](manage.md) in a browser.
+2. Turn on **Vitro (Beta)**. A banner says the change takes effect after the app restarts.
 3. Tap **Restart now** on the banner. The app restarts, which takes about 5 seconds, and opens your dashboard with
    Vitro.
 
 The app doesn't restart by itself, so until you tap **Restart now**, or the app starts again for another reason, the
-dashboard stays as it was. To go back, turn **Vitro renderer** off the same way and tap **Restart now**. The app
+dashboard stays as it was. To go back, turn **Vitro (Beta)** off the same way and tap **Restart now**. The app
 restarts and shows your dashboard in its browser again.
 
 ## If something goes wrong
@@ -25,8 +29,8 @@ restarts and shows your dashboard in its browser again.
 If the app keeps failing right after it starts with Vitro on, it turns Vitro off by itself. Two failed starts in a row, each within a minute of starting, are enough, and so are three crashes in a row inside Vitro, each within ten minutes of starting. The panel then opens your dashboard in its browser, as it did before you turned Vitro on, and tells you what happened:
 
 - a short message on the panel says Vitro was turned off because the app kept stopping;
-- **Settings → Labs** says **Vitro was turned off** and why, until you turn Vitro on again;
-- the **Engine** tile on the Manage page's Overview turns red, reads **Vitro turned off after crashes**, and opens Labs.
+- **Settings → Home Assistant & dashboard** says **Vitro was turned off** and why, until you turn Vitro on again;
+- the **Engine** tile on the Manage page's Overview turns red, reads **Vitro turned off after crashes**, and opens **Home Assistant & dashboard**.
 
 These count as a failed start:
 
@@ -39,7 +43,7 @@ These count as a failed start:
 
 These never count: the panel restarting or losing power, an app update, the app restarting itself after a settings change, and a start that shows the setup or sign-in screen instead of a dashboard. Android closing the app to free memory, or someone stopping the app, never counts on Android 11 and newer. On Android 10 and older, Android doesn't say how an app ended, so if either happens before the dashboard first shows, it counts as a failed start. After the dashboard shows, it doesn't count there either. Turning Vitro off or on, or resetting the panel, starts the count over.
 
-A dashboard that misbehaves without the app stopping won't turn Vitro off, so turn it off yourself. When the panel's own settings menu is hard to reach, turn Vitro off from **Labs** on the Manage page. Developers with adb can also start the app with the extra `--ez vitro false`, which turns Vitro off and restarts the app.
+A dashboard that misbehaves without the app stopping won't turn Vitro off, so turn it off yourself. When the panel's own settings menu is hard to reach, turn Vitro off from **Home Assistant & dashboard** on the Manage page. Developers with adb can also start the app with the extra `--ez vitro false`, which turns Vitro off and restarts the app.
 
 If Vitro turned itself off, please [report it](#report-a-card-that-looks-wrong) and attach the panel's log: **Download diagnostics** on the Manage page's **Log** saves it.
 
@@ -51,11 +55,11 @@ Vitro draws the sidebar in your Home Assistant panel order and leaves hidden pan
 
 The sidebar opens supported dashboards, Home, History and Activity in Vitro. Home Assistant opens other panels, including your profile and Settings, as well as the notification drawer. The summary tiles on Home still open Lights, Climate, Security and Maintenance natively with a Back button. Settings and its repair and update count appear only for administrators.
 
-Vitro draws 46 of Home Assistant's built-in card types natively (plus the `iframe` card's page in a browser island of its own) and 31 popular HACS cards natively, including most of the Mushroom set, Bubble Card's buttons and separators, button-card (when it doesn't use JavaScript templates), auto-entities, swipe-card, stack-in-card, layout-card, mini-graph-card, mini-media-player, modern-circular-gauge, clock-weather-card and bar-card. It reads your themes, your fonts and the card-mod styles it can draw the way Home Assistant does. Tapping an entity opens a native More Info dialog for lights, climate, covers, fans, locks, timers, automations, weather, media players, vacuums, updates, sensors, scenes and light, switch or cover groups (with their members' tiles) and more.
+Vitro draws 46 of Home Assistant's built-in card types natively (plus the `iframe` card's page in a browser island of its own) and 31 popular HACS cards natively, including most of the Mushroom set, Bubble Card's buttons, separators and pop-ups (without Bubble's blur), button-card (when it doesn't use JavaScript templates), auto-entities, swipe-card, stack-in-card, layout-card, mini-graph-card, mini-media-player, modern-circular-gauge, clock-weather-card and bar-card. It reads your themes, your fonts and the card-mod styles it can draw the way Home Assistant does. Tapping an entity opens a native More Info dialog for lights, climate, covers, fans, locks, timers, automations, weather, media players, vacuums, updates, sensors, scenes and light, switch or cover groups (with their members' tiles) and more.
 
 Vitro follows the theme, light or dark mode and colors you choose in your Home Assistant profile. Pick **Default** for the stock look, even when the server sets a different theme. A custom theme can supply its own primary or accent color. In automatic mode, Vitro follows Android’s light or dark setting.
 
-Vitro follows Home Assistant 2026.12. If your Home Assistant is older, Vitro keeps your version's look wherever the two differ, such as a cover's color or how a sensor's graph draws a quiet stretch, so the panel matches what Home Assistant itself shows you. A cover's More Info, which 2026.12 redesigned, follows your version too: Vitro draws the new design on 2026.12 and the one before it on older releases.
+Vitro follows Home Assistant 2026.12. If your Home Assistant is older, Vitro keeps your version's look wherever the two differ, such as a cover's color or how a sensor's graph draws a quiet stretch, so the panel matches what Home Assistant itself shows you. Vitro draws the redesigned cover dialog on 2026.12 and later. On older releases, it shows your saved lift positions and opens Home Assistant’s own dialog for covers that tilt, so you can use both sets of controls and favorites.
 
 Vitro only draws what it can draw exactly the way Home Assistant does, and anything else still shows:
 
@@ -64,11 +68,16 @@ Vitro only draws what it can draw exactly the way Home Assistant does, and anyth
 - **The Security summary** on Home opens a native page with favorites, devices, active alerts and activity. Admins open Home Assistant's page so they can edit favorites and alerts.
 - **The Maintenance summary** opens a native page with battery levels and problem sensors grouped by floor and area. You can see healthy batteries and resolved problems there too. Tap an area name to open it or the back arrow to return to Home.
 - **Home Assistant's History panel** (a history graph's title, More Info's "Show more") is drawn by Vitro: its charts, the date range, and previous and next. On a screen wider than 870 pixels, Vitro also draws the sources pane beside the charts. It lists the picked entities, and you can remove one, clear them all, or close and reopen the pane. Add target opens Home Assistant's picker drawn by Vitro, as a popover or, on a smaller screen, a bottom sheet: it lists and searches your entities, devices, areas and labels the way Home Assistant does, and an entity you pick is added right there. Devices don't show their brand images yet. On wide screens you can search Type by name or device class, expand a type and pick individual classes. In Integrations, search by name or domain to filter by the integration that provides each entity. Vitro saves changes in Home Assistant's browser storage and waits for confirmation. If it can't read or confirm your selection, Home Assistant opens the range. Home Assistant also handles picking sources on a narrower screen, the date picker, menus and targets picked by device, area or label.
-- **Activity (Logbook)** shows a list on narrow screens and a timeline with a Sources pane on screens wider than 870 pixels. On wide screens you can add and remove entities and use the same Type and Integrations filters as in History. Whole-home ranges longer than 24 hours open in Home Assistant. Entity ranges can span any number of days. If the entries would use more than a quarter of the app's heap or half its remaining space, Vitro opens the range in Home Assistant so you can see the whole list. Home Assistant also handles the calendar, menus, Triggered by, the narrow Sources sheet and non-entity targets. Tap an entry to open the same range in Home Assistant, then tap the entry there for details.
+- **Activity (Logbook)** shows a list on narrow screens and a timeline with a Sources pane on screens wider than 870 pixels. On wide screens you can add and remove entities and use the same Type and Integrations filters as in History. Under **Triggered by**, select people, automations, scripts, integrations or other causes. Whole-home ranges longer than 24 hours open in Home Assistant. Entity ranges can span any number of days. If the entries would use more than a quarter of the app's heap or half its remaining space, Vitro opens the range in Home Assistant so you can see the whole list. Home Assistant also handles the calendar, menus, the narrow Sources sheet and non-entity targets. Tap an entry to open the same range in Home Assistant, then tap the entry there for details.
+- **Scripts** show when they last ran and how many runs are active or waiting. Tap **Cancel all** to stop every run of a queued or parallel script. If a script has input fields or a description, or Vitro can't confirm its action, Home Assistant opens its own dialog.
 - **A More Info dialog** Vitro doesn't draw yet, such as a person's or a calendar's, opens Home Assistant's own dialog over the same view.
-- **Two-way cameras** show **Start talking** in More Info when Home Assistant reports two-way audio. Talking requires WebRTC and microphone permission. Assist pauses while you talk. Tap **Stop talking** or close the dialog to give the microphone back. Camera cards stay silent. Builds without a two-way player open Home Assistant's own dialog. The lululemon Studio Mirror build disables WebRTC, so the button stays disabled there.
+- **One-way cameras and stills** open Home Assistant's player in More Info. You can zoom, use fullscreen when available, and mute or unmute streams that have sound. Vitro shows a snapshot if available while it waits for the camera's capabilities. It opens Home Assistant's player if the initial request fails. Once Talk is available, Vitro keeps the session open while it retries a failed refresh.
+- **Download snapshot** appears in the camera menu for members and admins. In Vitro’s native player, tapping it shows “Not supported on Glassworks”. The panel never requests or saves a snapshot for this action.
+- **Two-way cameras** show **Start talking** in More Info when Home Assistant reports two-way audio. The picture adjusts to the stream and leaves room for the button on short screens. Talking requires WebRTC and microphone permission. Assist pauses while you talk. Tap **Stop talking** or close the dialog to give the microphone back. Camera cards stay silent. Builds without a two-way player open Home Assistant's own dialog. The lululemon Studio Mirror build disables WebRTC, so the button stays disabled there.
+- **Fullscreen and zoom** are available in the two-way camera player. Double-tap the picture or pinch to zoom, drag to pan, and tap **Reset zoom** to see the whole picture again. Tap **Full screen** to fill the window. Back returns to the dialog. The screen stays awake while the player is visible. If the microphone is connecting or recording, **Stop talking** stays visible in fullscreen so you can release it without leaving the player.
+- **Stream connection** shows how your camera is connected. Tap the picture to reveal the badge, then tap the badge to see which protocols the camera supports and which one is in use. If HLS is playing while WebRTC connects, the badge shows both.
 
-When something opens in Home Assistant's frontend, the dashboard stays on screen while Home Assistant's page loads. If that takes more than a moment, it dims under "Opening in Home Assistant". It fades into Home Assistant's page once that page is ready, and the way back fades the dashboard in again. With Android's "Remove animations" on, both ways switch without fading.
+When something opens in Home Assistant's frontend, the dashboard stays on screen while Home Assistant's page loads. If that takes more than a moment, a screen in your theme's colors says what is opening, such as "Opening Energy". It fades into Home Assistant's page once that page is ready to use, and the way back fades the dashboard in again. **Back** cancels while you wait, and after two seconds there's a **Cancel** button too, if there's a dashboard to go back to. If someone edits a dashboard Vitro couldn't draw and now it can, Vitro takes it back by itself, but never while an editor, a dialog or a text field is open on the panel. With Android's "Remove animations" on, both ways switch without fading.
 
 Vitro follows the whole dashboard from the moment it opens, starting with the view on screen so that one draws first, so switching views doesn't wait for Home Assistant. If a custom card can't get the panel's data, its place says **Connection lost. Reconnecting…** until it can, instead of showing an empty or wrong card.
 
@@ -86,9 +95,9 @@ If you use an AI coding agent, it can do the same audit for you and go further. 
 
 ## See how Vitro draws your dashboard
 
-While Vitro is on, **Settings → Labs** on the panel, and **Labs** on the Manage page, show how it draws your dashboard right now. The page follows the view on screen, so it changes when you switch views or edit the dashboard.
+While Vitro is on, open **Home Assistant & dashboard → Vitro details** in Settings or on the Manage page to see how it draws your dashboard. The page follows the view on screen, so it changes when you switch views or edit the dashboard.
 
-| What Labs shows | What it means |
+| What Vitro details shows | What it means |
 |---|---|
 | **On screen now** | The view on screen and who draws it: Vitro, every card natively; Vitro, with some cards in small browser views of their own; or Home Assistant's frontend, with the reason Vitro left it there |
 | A row for each card in a browser view | Where the card sits, such as `home › section 2 › card 3 (custom:mushroom-media-player-card)`, and why Vitro doesn't draw it natively |
@@ -96,9 +105,8 @@ While Vitro is on, **Settings → Labs** on the panel, and **Labs** on the Manag
 
 Each browser view is a small browser of its own, which costs the panel memory, so a view with fewer of them runs lighter. A view you haven't opened yet is judged from its cards. Some things only show once the view is open, such as the rows an auto-entities card matches, so its line can change when you open it.
 
-On the Manage page, the Overview's **Engine** tile says the same for the view on screen in a few words (**All native**, **2 browser views** or **HA's frontend**) and opens Labs. The Labs page reloads itself every few seconds to keep up; **Pause** stops that.
+On the Manage page, the Overview's **Engine** tile says the same for the view on screen in a few words (**All native**, **2 browser views** or **HA's frontend**) and opens **Vitro details**. The page reloads itself every few seconds to keep up; **Pause** stops that.
 
-While Vitro is off, Labs shows only the switch.
 
 ## Updating Vitro for a new Home Assistant release
 

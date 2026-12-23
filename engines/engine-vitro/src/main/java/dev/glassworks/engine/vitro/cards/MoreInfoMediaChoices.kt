@@ -12,19 +12,19 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.panels.search.FuseIndex
 import dev.glassworks.engine.vitro.panels.search.FuseKey
 import dev.glassworks.engine.vitro.panels.search.MultiTermSearch
+import dev.glassworks.engine.vitro.ui.HaDropdown
 import org.json.JSONObject
 
 /** HA's Source and Sound mode buttons. Up to four items use a dropdown, longer lists a searchable, unsorted picker. */
 internal class MediaChoices(private val host: MoreInfoHost, private val id: String) {
     private val ctx = host.ctx
-    private var popup: PopupMenu? = null
+    private val popup = HaDropdownPopup()
 
     private fun options(s: EntityState, attribute: String) =
         (s.attributes[attribute + "_list"] as? List<*>)?.filterIsInstance<String>().orEmpty()
@@ -48,25 +48,11 @@ internal class MediaChoices(private val host: MoreInfoHost, private val id: Stri
             return
         }
         dismiss()
-        val menu = PopupMenu(ctx.context, anchor)
-        popup = menu
-        labels(s, attribute, items).forEachIndexed { i, label ->
-            menu.menu.add(0, i, i, label).apply {
-                isCheckable = true
-                isChecked = items[i] == s.attributes[attribute]
-            }
-        }
-        menu.setOnMenuItemClickListener { item ->
-            anchor.sheetGuarded("action") { pick(items[item.itemId]) }
-            true
-        }
-        menu.show()
+        val options = items.zip(labels(s, attribute, items))
+        popup.options(anchor, ctx.theme, options, s.attributes[attribute] as? String, HaDropdown.Placement.Start, pick = ::pick)
     }
 
-    fun dismiss() {
-        popup?.dismiss()
-        popup = null
-    }
+    fun dismiss() = popup.dismiss()
 
     private fun picker(title: String, initial: EntityState, attribute: String, feature: Int, pick: (String) -> Unit) {
         val body = LinearLayout(ctx.context).apply {

@@ -1,9 +1,11 @@
 """tools/ci/changes.py: which of pr.yml's jobs a change runs, and that pr.yml and docs/ci.md follow its table."""
 import importlib.util
+import json
 import re
 import subprocess
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
 spec = importlib.util.spec_from_file_location('changes', ROOT / 'tools/ci/changes.py')
@@ -16,6 +18,29 @@ def running(*files, deleted=()):
 
 
 class PrTypes(unittest.TestCase):
+    def test_shard_hosts_and_hello_run_their_ci_checks(self):
+        self.assertIn('app_others', running('core/src/withShards/java/dev/glassworks/shards/ShardOverlays.kt'))
+        self.assertIn('libs_publish', running('shards/hello/src/main/kotlin/dev/glassworks/shard/hello/HelloShard.kt'))
+        for library in ('shard-sdk', 'voice'):
+            jobs = running(f'libs/{library}/src/main/kotlin/Example.kt')
+            self.assertTrue({'app_others', 'libs_publish'} <= jobs)
+
+    def test_the_intercom_shard_runs_its_native_build_only_when_it_or_the_shard_libraries_change(self):
+        self.assertIn('intercom', running('shards/intercom/native/jni/intercom.c'))
+        self.assertIn('intercom', running('shards/intercom/src/main/kotlin/dev/glassworks/shard/intercom/Calls.kt'))
+        self.assertIn('intercom', running('libs/shard-sdk/src/main/kotlin/dev/glassworks/shard/ShardContext.kt'))
+        self.assertNotIn('intercom', running('shards/intercom/README.md'))
+        self.assertNotIn('intercom', running('shards/hello/src/main/kotlin/dev/glassworks/shard/hello/HelloShard.kt'))
+        self.assertNotIn('intercom', running('core/src/withShards/java/dev/glassworks/shards/ShardPane.kt'))
+
+    def test_the_immich_contract_runs_only_when_the_client_or_the_photos_shard_changes(self):
+        self.assertIn('immich_contract', running('libs/immich/src/main/kotlin/dev/glassworks/immich/ImmichClient.kt'))
+        self.assertIn('immich_contract', running('libs/immich/contract/setup.py'))
+        self.assertIn('immich_contract', running('shards/photos/src/main/kotlin/dev/glassworks/shard/photos/PhotosShard.kt'))
+        self.assertNotIn('immich_contract', running('libs/immich/README.md'))
+        self.assertNotIn('immich_contract', running('shards/intercom/src/main/kotlin/dev/glassworks/shard/intercom/Calls.kt'))
+        self.assertNotIn('immich_contract', running('libs/shard-sdk/src/main/kotlin/dev/glassworks/shard/ShardContext.kt'))
+
     def test_docs_markdown_runs_the_unit_tests_that_read_docs_and_the_site_only(self):
         # Docs/changelog PRs run only app-tests-others (+ app gate) and site: never Vitro's 6 runners or kiosk.
         self.assertEqual(running('docs/esphome.md'), {'app', 'app_others', 'site'})
@@ -44,6 +69,13 @@ class PrTypes(unittest.TestCase):
         self.assertIn('site', running('engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json'))
         self.assertNotIn('web', running('engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/compat/VitroSupport.kt'))
 
+    def test_the_shard_catalog_and_the_app_text_the_shards_page_shows_run_site(self):
+        self.assertIn('site', running('shards/catalog.json'))
+        self.assertIn('site', running('shards/photos/src/main/shard/icon.svg'))
+        self.assertIn('site', running('core/src/main/resources/dev/glassworks/i18n/shards/de.json'))
+        self.assertIn('site', running('kiln/packages/i18n/src/message.ts'))
+        self.assertNotIn('site', running('core/src/main/resources/dev/glassworks/i18n/settings/de.json'))
+
     def test_kiln_runs_web_only(self):
         self.assertEqual(running('kiln/apps/kiln/src/wizard/Flow.tsx'), {'web'})
 
@@ -52,6 +84,32 @@ class PrTypes(unittest.TestCase):
         self.assertEqual(running('frames/shelly-wall-display-xl/tools/root/glassworks_agent.sh'), {'root', 'web', 'site'})
         self.assertEqual(running('frames/sonoff-nspanel-pro-120/tools/root/glassworks_agent.sh'), {'root', 'web', 'site'})
         self.assertEqual(running('frame-agent/glassworks_agent_lib.sh'), {'root', 'size', 'web'})
+
+    def test_every_frames_root_shell_suite_runs_in_the_root_job(self):
+        # Mirror 1.1's suite existed for weeks without CI running it: neither the root job nor its path rule knew it.
+        suites = sorted(ROOT.glob('frames/*/tools/root/test/run.sh'))
+        self.assertGreaterEqual(len(suites), 3)
+        # Active `run:` lines only: a commented-out step doesn't run.
+        runs = set(re.findall(r'^\s*(?:- )?run: (\S+)\s*$', PrYmlFollowsTheTable.jobs['root'], flags=re.M))
+        for suite in suites:
+            rel = suite.relative_to(ROOT).as_posix()
+            self.assertIn(rel, runs, f'{rel} is not a step of pr.yml\'s root job')
+            self.assertIn('root', running(rel.replace('test/run.sh', 'glassworks_agent.sh')), f'{rel}: its tools/root does not select the root job')
+
+    def test_every_full_frame_has_a_root_shell_suite_in_the_root_job(self):
+        # The S1's root side came before the frame agent, so its suite sits under tools/radio.
+        suite = {'aqara-s1-plus': 'tools/radio/test/run.sh'}
+        runs = set(re.findall(r'^\s*(?:- )?run: (\S+)\s*$', PrYmlFollowsTheTable.jobs['root'], flags=re.M))
+        for design in sorted(ROOT.glob('frames/*/design/frame.json')):
+            if json.loads(design.read_text()).get('kind') != 'full':
+                continue
+            frame = design.parent.parent.name
+            rel = f'frames/{frame}/' + suite.get(frame, 'tools/root/test/run.sh')
+            self.assertTrue((ROOT / rel).is_file(), f'{frame} is a full frame without {rel}')
+            self.assertIn(rel, runs, f'{rel} is not a step of pr.yml\'s root job')
+
+    def test_a_frame_release_cut_runs_the_root_job_and_its_stamp_check(self):
+        self.assertIn('root', running('frames/lululemon-mirror-1.1/FRAME-CHANGELOG.md'))
 
     def test_the_radio_also_runs_the_s1_size_check_which_bundles_it(self):
         self.assertEqual(running('frames/aqara-s1-plus/tools/radio/firmware/x.gbl'), {'root', 'size', 'web', 'site'})
@@ -100,7 +158,7 @@ class PrTypes(unittest.TestCase):
             self.assertIn('vitro_parity', running(f), f)
         # The device comparison's own objects: the spill masks DeviceParityReportTest scores with (PR #799's review,
         # finding 6), its gates and its crops.
-        for name in ('DeviceParityReportTest', 'NeighbourSpill', 'ParityGates', 'ParityDiff'):
+        for name in ('DeviceParityReportTest', 'DeviceTextRuns', 'NeighbourSpill', 'CardOverflow', 'ParityGates', 'ParityDiff'):
             f = f'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{name}.kt'
             self.assertIn('vitro_parity', running(f), f)
         # A test with a drawing change beside it still runs it.
@@ -120,10 +178,16 @@ class PrTypes(unittest.TestCase):
         self.assertNotIn('size_generic', running('frames/aqara-s1-plus/panes/wall-base/src/main/java/a/B.kt'))
 
     def test_the_capture_browser_check_runs_where_ci_runs_it(self):
-        # app-tests' engine-vitro-parity shard runs it (#1869); the rest of tools/vitro-parity/test runs in scripts.
+        # app-tests' engine-vitro-parity shard runs it (#1869).
         self.assertIn('capture-env.e2e.test.mjs', (ROOT / '.github/workflows/pr.yml').read_text())
         self.assertTrue({'app', 'app_vitro'} <= running('tools/vitro-parity/test/capture-env.e2e.test.mjs'))
         self.assertNotIn('app_vitro', running('tools/vitro-parity/test/test_report_issues.py'))
+
+    def test_a_text_reader_test_change_runs_the_chromium_step(self):
+        suite = 'tools/vitro-parity/test/texts.e2e.test.mjs'
+        pr = (ROOT / '.github/workflows/pr.yml').read_text(encoding='utf-8')
+        self.assertRegex(pr, rf"GW_VITRO_TEXTS_E2E: '1'\n\s+run: node --test {re.escape(suite)}\n")
+        self.assertTrue({'app', 'app_vitro'} <= running(suite))
 
     def test_the_devicepage_e2e_suites_run_where_ci_runs_them(self):
         # Every suite GW_VITRO_DEVICEPAGE_E2E gates runs in app-tests' engine-vitro-parity shard, which has Chromium
@@ -152,6 +216,35 @@ class PrTypes(unittest.TestCase):
     def test_workflows_and_shared_build_files_run_everything(self):
         for f in ('.github/workflows/core-emulators.yml', 'settings.gradle.kts', 'build.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties',
                   'package.json', 'package-lock.json', 'tools/ci/changes.py', 'frames/lululemon-mirror/design/frame.json'):
+            self.assertEqual(running(f), set(changes.RULES), f)
+
+    def test_the_device_wide_readers_are_one_data_file(self):
+        # The device comparison's readers live in tools/vitro-parity/device-wide.json, which affected.py reads through
+        # this selector: an edit to the file runs Vitro's tests and the device run, as an edit to affected.py does,
+        # not every job.
+        data = json.loads((ROOT / 'tools/vitro-parity/device-wide.json').read_text(encoding='utf-8'))
+        self.assertEqual(tuple(data['readers']), changes.DEVICE_WIDE_READERS)
+        for f in changes.DEVICE_WIDE_READERS:
+            self.assertTrue((ROOT / f).is_file(), f)
+            self.assertIn('vitro_parity', running(f), f)
+        jobs = running('tools/vitro-parity/device-wide.json')
+        self.assertTrue({'app', 'app_vitro', 'vitro_parity'} <= jobs, jobs)
+        self.assertNotEqual(jobs, set(changes.RULES))
+        self.assertEqual(jobs, running('tools/vitro-parity/affected.py'))
+        for f in ('root', 'refract', 'branding', 'immich_contract', 'perf_webrtc', 'app_kiosk', 'site'):
+            self.assertNotIn(f, jobs)
+
+    def test_tools_ci_tests_run_only_the_scripts_job(self):
+        # The scripts job runs on every change (pr.yml: `if: ${{ !cancelled() }}`) and runs tools/ci/test: a change to
+        # those tests alone needs no other job.
+        self.assertRegex((ROOT / '.github/workflows/pr.yml').read_text(encoding='utf-8'),
+                         r"(?m)^  scripts:\n    needs: changes\n    if: \$\{\{ !cancelled\(\) \}\}\n")
+        self.assertEqual(running('tools/ci/test/test_changes.py'), set())
+        self.assertEqual(running('tools/ci/test/test_rerun_flakes.py', 'tools/ci/test/fixtures/x.json'), set())
+
+    def test_the_selector_its_scripts_and_the_workflows_still_run_everything(self):
+        for f in ('tools/ci/changes.py', 'tools/ci/rerun_flakes.py', 'tools/ci/gradle-without-central.sh',
+                  '.github/workflows/pr.yml', '.github/actions/setup/action.yml'):
             self.assertEqual(running(f), set(changes.RULES), f)
 
     def test_a_module_build_file_is_not_the_root_one(self):
@@ -212,6 +305,30 @@ class Patterns(unittest.TestCase):
         self.assertTrue(changes.matches('core/a.kt', ['!core/**', '**/*.kt']))
 
 
+class NSPanelRadio(unittest.TestCase):
+    def test_inputs_select_the_build(self):
+        for path in ('radio/radio-tool.c', 'radio/build-otbr.sh', 'radio/config/zcl/zcl_config.zap',
+                     'root/glassworks_modes.sh'):
+            self.assertIn('nspanel_radio', running('frames/sonoff-nspanel-pro-120/tools/' + path))
+
+    def test_only_radio_lock_changes_select_the_build(self):
+        radio = {'name': 'ns-router', 'url': '/blobs/nspanel-radio/v1/router.gbl', 'sha256': 'old'}
+        bridge = {'name': 'ns-serial-bridge', 'url': '/blobs/nspanel-serial-bridge/v1/bridge'}
+
+        def runs(assets, extra=''):
+            diff = subprocess.CompletedProcess([], 0, stdout='M\0kiln/assets.lock.json\0' + extra)
+            locks = [json.dumps({'assets': a}) for a in ([radio, bridge], assets)]
+            with patch.object(subprocess, 'run', return_value=diff), patch.object(subprocess, 'check_output', side_effect=locks):
+                return changes.from_git('base', 'head')['nspanel_radio'][0]
+
+        self.assertFalse(runs([radio]))
+        self.assertTrue(runs([bridge]))
+        self.assertTrue(runs([dict(radio, sha256='new'), bridge]))
+        self.assertTrue(runs([radio], 'M\0frames/sonoff-nspanel-pro-120/tools/radio/build.sh\0'))
+        # a second entry under a radio name runs the build, wherever its URL points
+        self.assertTrue(runs([radio, bridge, dict(radio, url='/elsewhere/router.gbl')]))
+
+
 class FailsClosed(unittest.TestCase):
     def test_no_base_runs_everything(self):
         for base in ('', '0' * 40):
@@ -260,9 +377,15 @@ class PrYmlFollowsTheTable(unittest.TestCase):
                     )
                     self.assertEqual(job_if, expected, job)
                     continue
-                # The device parity run also skips on draft PRs and when its case selection finds nothing drawn changed (affected.py).
-                more = " && github.event.pull_request.draft != true && needs.vitro-parity-select.outputs.mode != 'skip'" if job == 'vitro-parity' else ''
+                # The device parity run also skips on draft PRs, pushes to main (PRs and nightly cover it), and when its case selection finds nothing drawn changed (affected.py).
+                more = " && github.event.pull_request.draft != true && (github.event_name != 'push' || github.ref != 'refs/heads/main') && needs.vitro-parity-select.outputs.mode != 'skip'" if job == 'vitro-parity' else ''
                 self.assertEqual(job_if, f"${{{{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.{key} != 'false'){more} }}}}", job)
+
+    def test_push_to_main_skips_device_parity(self):
+        for job in ('vitro-parity-select', 'vitro-parity-apk', 'vitro-parity'):
+            job_if = re.search(r'^    if: (.*)$', self.jobs[job], re.M).group(1)
+            self.assertIn("(github.event_name != 'push' || github.ref != 'refs/heads/main')", job_if, job)
+        self.assertIn('Device parity skipped: push to main', self.jobs['changes'])
 
     def test_draft_prs_skip_device_parity_and_ready_for_review_runs_it(self):
         on = self.yml.split('\non:\n', 1)[1].split('\npermissions:\n', 1)[0]
@@ -475,6 +598,13 @@ class PrYmlSpeedUps(unittest.TestCase):
             self.assertIn(f"'{f}'", key, f)
         fake = job.split('      - name: The fake Home Assistant\n', 1)[1].split('\n      - ', 1)[0]
         self.assertIn('python3 tools/vitro-parity/frontend_pin.py\n', fake)
+        # The locale-string check caches the same frontend dir and must also key on both pin files.
+        loc_key = re.search(
+            r"(?m)^          key: vitro-locale-frontend-\$\{\{ hashFiles\(([^)]*)\) \}\}$",
+            self.jobs['scripts'],
+        ).group(1)
+        for f in ('tools/perf/hafrontend.py', 'tools/vitro-parity/frontend_pin.py'):
+            self.assertIn(f"'{f}'", loc_key, f)
 
     def test_ffmpeg_comes_from_the_cached_apt_packages(self):
         self.assertNotIn('apt-get -qq install -y --no-install-recommends ffmpeg', self.yml)
@@ -499,13 +629,17 @@ class EmulatorsRunOnMainAndNightly(unittest.TestCase):
         nightly = re.findall(r"cron: '([^']+)'", (self.workflows / 'pr.yml').read_text())
         self.assertEqual(re.findall(r"cron: '([^']+)'", self.on), nightly)
 
+    launchers = ('android-emulator-runner', 'tools/vitro-parity/draw-ci.sh')
+
     def test_no_other_workflow_runs_an_emulator(self):
         for f in sorted(self.workflows.glob('*.yml')):
             if f.name not in ('core-emulators.yml', 'pr.yml'):
-                self.assertNotIn('android-emulator-runner', f.read_text(), f.name)
+                for launcher in self.launchers:
+                    self.assertNotIn(launcher, f.read_text(), f.name)
 
     def test_on_pull_requests_only_device_parity_runs_an_emulator(self):
-        users = [job for job, body in PrYmlFollowsTheTable.jobs.items() if 'android-emulator-runner' in body]
+        users = [job for job, body in PrYmlFollowsTheTable.jobs.items()
+                 if any(launcher in body for launcher in self.launchers)]
         self.assertEqual(users, ['vitro-parity'])
         self.assertIn('vitro_parity', changes.RULES)
 

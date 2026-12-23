@@ -5,11 +5,20 @@
 package dev.glassworks.engine.vitro
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.view.View.MeasureSpec
+import dev.glassworks.engine.vitro.cards.ChartScene
+import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.HaHistory
 import dev.glassworks.engine.vitro.cards.HaHistoryLines
+import dev.glassworks.engine.vitro.cards.HaLineChart
 import dev.glassworks.engine.vitro.cards.HistorySeries
 import dev.glassworks.engine.vitro.cards.HistoryState
 import dev.glassworks.engine.vitro.cards.LineEntity
+import dev.glassworks.engine.vitro.cards.LineUnit
+import dev.glassworks.engine.vitro.cards.stateHistoryLineSpec
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -20,6 +29,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
 
 /**
  * Climate, humidifier and water-heater entities in `history-graph`, as HA's frontend draws them from their attributes
@@ -27,6 +38,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ClimateHistoryTest {
     private val theme = ThemeResolver.resolve(ThemeCatalog(), true)
 
@@ -162,5 +174,88 @@ class ClimateHistoryTest {
         assertEquals(18.0, s[0].ys.first(), 0.0)
         assertEquals(18.0, s[1].ys.first(), 0.0)
         assertEquals(22.0, s[2].ys.first(), 0.0)
+    }
+
+    private fun renderClimateHeatingChart(): Triple<dev.glassworks.engine.vitro.cards.LineChartSpec, ChartScene, Bitmap> {
+        val start = 1_794_413_280_000L
+        val end = start + 24 * 3_600_000L
+        val states = listOf(
+            st("heat", start / 1000.0, """{"current_temperature": 18.0, "temperature": 21.0, "hvac_action": "idle"}"""),
+            st("heat", (start + 4 * 3_600_000L) / 1000.0, """{"current_temperature": 19.5, "temperature": 21.0, "hvac_action": "heating"}"""),
+            st("heat", (start + 16 * 3_600_000L) / 1000.0, """{"current_temperature": 21.5, "temperature": 21.0, "hvac_action": "idle"}"""),
+        )
+        val current = EntityState("climate.living", "heat", mapOf("current_temperature" to 21.5, "temperature" to 21.0, "hvac_action" to "idle"))
+        val computed = HaHistory.compute({ if (it == current.entityId) current else null }, mapOf(current.entityId to states), listOf(current.entityId), "°C")
+        val unit: LineUnit = computed.line.single()
+        val ctx = chartTestContext(end)
+        val widthCss = 466.0
+        val spec = stateHistoryLineSpec(ctx, unit, start, end, widthCss, emptyMap(), emptyMap(), false, "°C", null, null, false).first
+        val scene = HaLineChart.scene(spec, widthCss.toFloat(), ctx)
+        val density = 1.5f
+        val chart = ChartView(ctx.context, density).apply {
+            heightCss = spec.heightCss
+            setSizedScene { w, h -> HaLineChart.scene(spec, w, ctx, h) }
+        }
+        val wPx = Math.round(widthCss.toFloat() * density)
+        val hPx = Math.round(spec.heightCss * density)
+        chart.measure(MeasureSpec.makeMeasureSpec(wPx, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(hPx, MeasureSpec.EXACTLY))
+        chart.layout(0, 0, wPx, hPx)
+        val bmp = Bitmap.createBitmap(wPx, hPx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        canvas.drawColor(0xFF1C1C1C.toInt())
+        chart.draw(canvas)
+        return Triple(spec, scene, bmp)
+    }
+
+    @Test
+    fun climateHeatingFillUsesEChartsDefaultAreaOpacity() {
+        val (spec, _, bmp) = renderClimateHeatingChart()
+        val heating = spec.lines.single { it.areaToOrigin }
+        assertEquals(0f, heating.width, 0f)
+        // HA sets areaStyle: { color: heat + "7F" } and ECharts defaults areaStyle.opacity to 0.7 -> round(127 * 0.7) = 89.
+        assertEquals(89, Color.alpha(heating.areaColor))
+        // Sample inside the heating fill band (mid-span x, lower-middle plot y) over dark #1C1C1C: rgb(107, 57, 30), not rgb(141, 69, 31).
+        val px = bmp.getPixel((bmp.width * 0.45f).toInt(), (bmp.height * 0.72f).toInt())
+        val r = Color.red(px)
+        val g = Color.green(px)
+        val b = Color.blue(px)
+        assertTrue("expected heating fill ~rgb(107,57,30), got rgb($r,$g,$b)", abs(r - 107) <= 2 && abs(g - 57) <= 2 && abs(b - 30) <= 2)
+    }
+
+    @Test
+    fun climateHeatingFillDrawsUnderCurrentTemperatureLine() {
+        val (spec, scene, bmp) = renderClimateHeatingChart()
+        val currentLine = spec.lines.first { !it.areaToOrigin && it.width > 0f }
+        val lastFill = scene.order.indexOfLast { it is ChartScene.Fill }
+        val firstSeriesStroke = scene.order.indexOfFirst { it is ChartScene.Stroke && it.color == currentLine.color }
+        assertTrue("expected all fills before series strokes (lastFill=$lastFill, firstSeriesStroke=$firstSeriesStroke)", lastFill in 0 until firstSeriesStroke)
+
+        // At 1.5x density the 1.5 CSS px current-temperature line spans 2.25 device px on top of the heating fill:
+        // the peak row must stay pure blue rgb(66, 105, 208), and the lower stroke edge directly below it (which the
+        // heating fill would overwrite to orange-dominant if drawn on top) must stay blue-dominant.
+        val colX = (bmp.width * 0.45f).toInt()
+        val lr = Color.red(currentLine.color)
+        val lg = Color.green(currentLine.color)
+        val lb = Color.blue(currentLine.color)
+        val peakY = (0 until bmp.height).maxBy { y ->
+            val px = bmp.getPixel(colX, y)
+            Color.blue(px) - Color.red(px)
+        }
+        val peak = bmp.getPixel(colX, peakY)
+        assertTrue(
+            "expected pure current-temp line at row $peakY ~rgb($lr,$lg,$lb), got rgb(${Color.red(peak)},${Color.green(peak)},${Color.blue(peak)})",
+            abs(Color.red(peak) - lr) <= 3 && abs(Color.green(peak) - lg) <= 3 && abs(Color.blue(peak) - lb) <= 3,
+        )
+        val lowerEdge = bmp.getPixel(colX, peakY + 1)
+        assertTrue(
+            "expected lower stroke row ${peakY + 1} to stay blue-dominant over heating fill, got rgb(${Color.red(lowerEdge)},${Color.green(lowerEdge)},${Color.blue(lowerEdge)})",
+            Color.blue(lowerEdge) - Color.red(lowerEdge) >= 40,
+        )
+        // Below the line sits the heating fill at ECharts' 0.7 opacity.
+        val below = bmp.getPixel(colX, peakY + 6)
+        assertTrue(
+            "expected heating fill below current-temperature line, got rgb(${Color.red(below)},${Color.green(below)},${Color.blue(below)})",
+            abs(Color.red(below) - 107) <= 2 && abs(Color.green(below) - 57) <= 2 && abs(Color.blue(below) - 30) <= 2,
+        )
     }
 }

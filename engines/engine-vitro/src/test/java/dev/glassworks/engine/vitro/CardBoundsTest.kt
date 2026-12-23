@@ -120,13 +120,16 @@ class CardBoundsTest {
         MdiIcons::class.java.getDeclaredField("cache").apply { isAccessible = true }.get(MdiIcons) as Map<String, *>
 
     @Test fun unknownIconNamesDontGrowTheGlyphCache() {
-        val home = MdiIcons.pathFor("mdi:home")
+        MdiIcons.init(activity)
+        MdiIcons.catalogSize()
+        MdiIcons.pathFor("mdi:home")
         val before = glyphCache().size
         // A template can name a new icon on every state (`mdi:battery-{{ level }}`, a typo, a pasted name).
         val stand = (0 until 5_000).map { MdiIcons.pathFor("mdi:no-such-icon-$it") }
         assertEquals("unknown names were cached", before, glyphCache().size)
-        // They draw the one shared fallback, the home glyph.
-        stand.forEach { assertSame(home, it) }
+        // They share one path that draws nothing.
+        assertTrue(stand.first().isEmpty)
+        stand.forEach { assertSame(stand.first(), it) }
         // Known names still cache, and the cache stays bounded however many there are.
         assertSame(MdiIcons.pathFor("mdi:lightbulb"), MdiIcons.pathFor("mdi:lightbulb"))
     }

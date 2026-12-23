@@ -2,8 +2,9 @@
  "case": "x-census-glance-rows-titled",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "c78d106d5ac8dac8a783ae214f3ec678a1cdf640360146d4394ee86e19bd3028",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "31ab16935e54b82da60dc0721bedec28cd8da2366f04cb9629bff7ffc257a48d",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -355,5 +356,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

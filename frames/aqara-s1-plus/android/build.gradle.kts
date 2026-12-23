@@ -115,6 +115,10 @@ dependencies {
     // PaneCatalogTest finds every Pane class on this classpath: another frame's own pane (the Shelly XL's relay) is
     // here so its pane.json counts as registered. Tests only: the S1 APK never carries it.
     testImplementation(project(":pane-xl-relay"))
+    // ManageShardsTest builds and signs the shard packages it uploads (#940). Tests only: the APK has it through core.
+    testImplementation(project(":shard-format"))
+    // PhotosMockups draws the Photos shard's settings through Core's ShardPane, with the SDK's Setting types.
+    testImplementation(project(":shard-sdk"))
     // The panes' blueprints parsed as YAML (BlueprintCatalogTest): the version GeckoView already puts in the APK.
     testImplementation("org.yaml:snakeyaml:2.2")
     // StartPathVerifyTest reads the app's compiled classes: the ASM Robolectric already brings (BSD-3-Clause), tests only.
@@ -128,8 +132,13 @@ val apiVersions = androidComponents.sdkComponents.bootClasspath.map { jars ->
 tasks.withType<Test>().configureEach {
     inputs.file(apiVersions).withPropertyName("apiVersions").withPathSensitivity(PathSensitivity.NONE)
     jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dglassworks.apiVersions=${apiVersions.get().path}") })
-    // :kiosk runs in its own CI shard with 170+ test files; use up to 3 parallel forks on a 4-core runner.
+    // Native Robolectric graphics across 50+ mockup and layout suites outgrow Gradle's 512 MB default worker heap.
+    maxHeapSize = "2g"
+    // :kiosk runs in its own CI shard with 170+ test files; use up to 3 parallel forks on a 4-core / 16 GB runner.
     maxParallelForks = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 3)
+    // A failure's whole message reaches CI's log, which keeps no test reports, as :engine-vitro's does: Gradle's
+    // default prints only the exception's class and line ("AssertionError at PanelManageParityTest.kt:192", #3228).
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
 
 // Open source licences screen (hidden settings → "Open source licences"): the repo's

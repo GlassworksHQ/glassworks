@@ -8,6 +8,8 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import org.json.JSONObject
+import dev.glassworks.engine.vitro.data.LightColor
+import dev.glassworks.engine.vitro.ui.VitroCardContext
 import kotlin.math.roundToInt
 
 /** Mushroom's state separator in a secondary line ("Open ⸱ 100%"). */
@@ -33,13 +35,13 @@ internal fun mushroomActive(s: EntityState): Boolean {
  * (orange, or the light's own color with `use_light_color`) while on, the fan card `--rgb-state-fan` (green) while on,
  * the cover card `--rgb-state-cover-open` (blue) while open or opening.
  */
-internal fun mushroomIconColor(type: String, raw: org.json.JSONObject, s: EntityState?, theme: dev.glassworks.engine.vitro.theme.ResolvedTheme): Int? {
+internal fun mushroomIconColor(type: String, raw: org.json.JSONObject, s: EntityState?, ctx: VitroCardContext): Int? {
     if (s == null) return null
-    fun named(name: String, fallback: Long) = MushroomColors.parse(name, theme) ?: fallback.toInt()
+    fun named(name: String, fallback: Long) = MushroomColors.parse(name, ctx.theme) ?: fallback.toInt()
     return when (type) {
         "custom:mushroom-cover-card" -> if (s.state == "open" || s.state == "opening") named("blue", 0xFF2196F3) else null
         "custom:mushroom-light-card" -> if (!mushroomActive(s)) null
-            else (if (raw.optBoolean("use_light_color", false)) s.lightTintColor() else null) ?: named("orange", 0xFFFF9800)
+            else (if (raw.optBoolean("use_light_color", false)) s.mushroomOwnColor() else null) ?: mushroomLightColor(ctx)
         "custom:mushroom-fan-card" -> if (mushroomActive(s)) named("green", 0xFF4CAF50) else null
         else -> if (mushroomActive(s)) named("blue", 0xFF2196F3) else null
     }
@@ -62,3 +64,44 @@ internal fun mushroomStateLine(type: String, s: EntityState): String {
         else -> plain
     }
 }
+
+/**
+ * How opaque an icon's disc is: 20%, or 25% on Mushroom's light card in the light's own color (its `renderIcon`, with
+ * `use_light_color` and an `rgb_color`).
+ */
+internal fun mushroomDisc(type: String, raw: JSONObject, s: EntityState?): Float =
+    if (type == "custom:mushroom-light-card" && s?.attributes?.get("rgb_color") != null && raw.optBoolean("use_light_color", false)) 0.25f else 0.2f
+
+/** Mushroom's `--rgb-state-light` (`--mush-rgb-state-light`, else its orange): a light that is on. */
+internal fun mushroomLightColor(ctx: VitroCardContext): Int =
+    mushroomRgb(ctx, listOf("mush-rgb-state-light", "mush-rgb-orange"), MUSH_ORANGE)
+
+/**
+ * `use_light_color` in Mushroom's light card and chip: the light's `rgb_color` through `improveColorContrast`
+ * (`cards/light-card/utils.ts`), which draws a pale color at 40% saturation and a nearly white one at a value of 225, so
+ * it stands out on a light card. Null without an `rgb_color`, whatever else the light reports.
+ */
+internal fun EntityState.mushroomOwnColor(): Int? {
+    val (r, g, b) = (attributes["rgb_color"] as? List<*>)?.mapNotNull { (it as? Number)?.toFloat() }?.takeIf { it.size >= 3 } ?: return null
+    val max = maxOf(r, g, b)
+    val chroma = max - minOf(r, g, b)
+    val saturation = if (max == 0f) 0f else chroma / max
+    if (saturation >= 0.4f) return LightColor.pack(r.roundToInt(), g.roundToInt(), b.roundToInt())
+    val value = if (saturation < 0.1f) 225f else max
+    val s = if (saturation < 0.1f) saturation else 0.4f
+    // hsv2rgb with the hue kept: each channel's share of the chroma stays the same.
+    fun channel(c: Float) = (value * (1f - s * (if (chroma == 0f) 0f else (max - c) / chroma))).roundToInt()
+    return LightColor.pack(channel(r), channel(g), channel(b))
+}
+
+/** An alarm's color in Mushroom's alarm card and chip (`alarm-control-panel-card/const.ts`), by its state's first word. */
+internal fun mushroomAlarmColor(ctx: VitroCardContext, state: String): Int = when (state.substringBefore('_')) {
+    "disarmed" -> mushroomRgb(ctx, listOf("mush-rgb-state-alarm-disarmed", "mush-rgb-info", "mush-rgb-blue"), MUSH_BLUE)
+    "armed" -> mushroomRgb(ctx, listOf("mush-rgb-state-alarm-armed", "mush-rgb-success", "mush-rgb-green"), MUSH_GREEN)
+    "triggered" -> mushroomRgb(ctx, listOf("mush-rgb-state-alarm-triggered", "mush-rgb-danger", "mush-rgb-red"), MUSH_RED)
+    "unavailable" -> mushroomWarningColor(ctx)
+    else -> mushroomRgb(ctx, listOf("mush-rgb-grey"), MUSH_GREY)
+}
+
+/** Mushroom's `shouldPulse` (`alarm-control-panel-card/utils.ts`). */
+internal fun mushroomAlarmPulses(state: String): Boolean = state in setOf("arming", "triggered", "pending", "unavailable")

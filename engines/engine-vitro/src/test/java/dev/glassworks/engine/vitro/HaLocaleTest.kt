@@ -27,8 +27,8 @@ import java.util.TimeZone
 
 /**
  * Vitro's text, numbers, dates and times follow the signed-in HA user's profile the way HA frontend 2026.11 does
- * (claim 4d of the exp/vitro review). The expected strings are what Chromium's `Intl` writes for HA's own options, the
- * same tables `tools/vitro-parity/locale-data.mjs` captured.
+ * (claim 4d of the exp/vitro review). The expected strings follow HA's Intl options. The locale generator uses
+ * Chromium and, for Hebrew relative times, Node's newer CLDR patterns to match GeckoView (#3115).
  */
 class HaLocaleTest {
     private val utc = TimeZone.getTimeZone("UTC")
@@ -137,8 +137,8 @@ class HaLocaleTest {
     @Test
     fun theTimeZoneIsThePanelsForLocalAndHasForServer() {
         HaLocale.applyConfig(JSONObject().put("time_zone", "America/New_York"))
-        assertEquals("9:07 PM", HaFormat.formatTime(evening, locale()))
-        assertEquals("4:07 PM", HaFormat.formatTime(evening, locale(zone = "server")))
+        assertEquals("9:07 PM", HaFormat.formatTime(evening, locale()))
+        assertEquals("4:07 PM", HaFormat.formatTime(evening, locale(zone = "server")))
     }
 
     // ---- numbers, one per number_format
@@ -220,10 +220,10 @@ class HaLocaleTest {
 
     @Test
     fun timesAndDatesAreTheLanguages() {
-        assertEquals("9:07 PM", HaFormat.formatTime(evening, locale()))
+        assertEquals("9:07 PM", HaFormat.formatTime(evening, locale()))
         assertEquals("21:07", HaFormat.formatTime(evening, locale(time = "24")))
         assertEquals("21:07", HaFormat.formatTime(evening, locale("de")))
-        assertEquals("9:07 PM", HaFormat.formatTime(evening, locale("de", time = "12")))
+        assertEquals("9:07 PM", HaFormat.formatTime(evening, locale("de", time = "12")))
         assertEquals("January 5, 2023", HaFormat.formatDate(evening, locale()))
         assertEquals("5. Januar 2023", HaFormat.formatDate(evening, locale("de")))
         assertEquals("5 janvier 2023", HaFormat.formatDate(evening, locale("fr")))
@@ -285,6 +285,56 @@ class HaLocaleTest {
         assertEquals("5 Minuten", HaFormat.relativeTime(now - 300_000L, now, locale("de"), includeTense = false))
     }
 
+    @Test
+    fun hebrewRelativeTimesUseTheSameCldrPatternsAcrossUnits() {
+        val minute = 60_000L
+        val hour = 60 * minute
+        fun relative(offset: Long) = HaFormat.relativeTime(evening + offset, evening, locale("he"))
+        assertEquals("לפני שעה (1)", relative(-hour))
+        assertEquals("לפני שעתיים (2)", relative(-2 * hour))
+        assertEquals("לפני 2 דקות", relative(-2 * minute))
+        // January 5 to March 5, 2023.
+        assertEquals("בעוד חודשיים (2)", relative(59 * 24 * hour))
+    }
+
+    @Test
+    fun hebrewRelativeWeeksIncludeTheNumberInTheDualForm() {
+        // rtl-he-todo-list: from Thursday, a due date 12 days ahead falls two calendar weeks later.
+        fun weeksAway(days: Int) = HaFormat.relativeTime(evening + days * 86_400_000L, evening, locale("he"))
+        assertEquals("בעוד שבועיים (2)", weeksAway(12))
+        assertEquals("לפני שבועיים (2)", weeksAway(-14))
+        assertEquals("השבוע הבא", weeksAway(7))
+        assertEquals("בעוד 3 שבועות", weeksAway(21))
+    }
+
+    @Test
+    fun russianPicksItsOneFewAndManyFormsAsHaDoes() {
+        // #2971: Russian's plural forms by the last digits (1, 21: one; 2-4, 22: few; 5-20, 11: many), which HA
+        // 20261125.1-.3 lost to an English-only polyfill and 20261125.4 has again. HA's own message, from its strings.
+        installStrings("ru")
+        val issues = { n: Int -> HaText.ui("ui.card.repairs.count_issues", "count" to n, language = "ru") }
+        assertEquals("1 проблема", issues(1))
+        assertEquals("3 проблемы", issues(3))
+        assertEquals("5 проблем", issues(5))
+        assertEquals("11 проблем", issues(11))
+        assertEquals("21 проблема", issues(21))
+        assertEquals("22 проблемы", issues(22))
+        assertEquals("111 проблем", issues(111))
+        // Past the table's 0-199, by the last two digits as CLDR's rules go.
+        assertEquals("211 проблем", issues(211))
+        assertEquals("221 проблема", issues(221))
+        // HA's Russian messages give many and other the same words; each category is its own.
+        val categories = "{count, plural, one {# one} few {# few} many {# many} other {# other}}"
+        assertEquals(listOf("1 one", "2 few", "5 many", "11 many"), listOf(1, 2, 5, 11).map { HaText.format(categories, mapOf("count" to it), "ru") })
+        // Relative times, from the tables.
+        val now = evening
+        assertEquals("1 минуту назад", HaFormat.relativeTime(now - 60_000L, now, locale("ru")))
+        assertEquals("2 минуты назад", HaFormat.relativeTime(now - 2 * 60_000L, now, locale("ru")))
+        assertEquals("5 минут назад", HaFormat.relativeTime(now - 5 * 60_000L, now, locale("ru")))
+        assertEquals("21 минуту назад", HaFormat.relativeTime(now - 21 * 60_000L, now, locale("ru")))
+        assertEquals("5 часов назад", HaFormat.relativeTime(now - 5 * 3_600_000L, now, locale("ru")))
+    }
+
     // ---- the frontend's own words
 
     @Test
@@ -322,6 +372,17 @@ class HaLocaleTest {
     }
 
     // ---- an entity's state, end to end
+
+    /** The narrow no-break space (U+202F) of the browser's locale data: plain in `format()`, kept in `formatToParts()`. */
+    @Test
+    fun aTimeHasABrowsersPlainSpaceBeforeItsPm() {
+        val at = 1_794_496_080_000L // 2026-11-12T15:08Z
+        fun time(tag: String) = HaIntl.of(tag).dateFormat("time.h12")!!
+        assertEquals("3:08 PM", time("en").format(at, utc))
+        assertEquals("3:08 p.m.", time("es-419").format(at, utc).replace('\u00A0', ' '))
+        assertTrue(time("en").parts(at, utc).any { it.first == "literal" && '\u202F' in it.second })
+        assertEquals("November 12, 2026 at 3:08 PM", HaFormat.formatDateTime(at, locale()))
+    }
 
     @Test
     fun aStateIsWrittenInTheUsersLanguageAndFormat() {

@@ -2,8 +2,10 @@
  "case": "t-weather-forecast-removed-to-added",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "dfa36315854860f785db652fbe76d5c9f6c7ac4e2d2f9116dbd8ad2876516f35",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "d7d74c04574cb9efab441522f9ac023af29cc58996373c561fe528bbb0c0372f",
+ "captureEnv": 4,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -560,6 +562,23 @@
   "enabled": 0
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "weather/subscribe_forecast",

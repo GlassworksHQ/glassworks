@@ -1,6 +1,5 @@
 // A frame's design data, `frames/<id>/design/frame.json` (the format is in frames/README.md), and the
 // card's words for it. Kiln and glassworks.dev read the same files through these types.
-import type { FrameFacts, FrameRun } from './completeness';
 
 type V3 = [number, number, number];
 /** a side's colour facing away from the light, and facing it */
@@ -114,8 +113,8 @@ export interface FrameDesign {
   render?: string;
   /** the screen in px, upright, as people see it (the Mirror: 1080x1920; branding/boot reads it). A panel that stands turned says so with `boot.rotate` */
   display?: { width: number; height: number; screenButton?: boolean };
-  /** the boot branding's format limits (branding/boot/target.py); `rotate`: degrees counter-clockwise from `display` into the panel's framebuffer */
-  boot?: { androidApi?: number; splash?: 'allwinner-boot-resource' | 'rockchip-rsce' | 'rockchip-rsce-rgb8'; zipBudget?: number; rotate?: 90 | 270; compactBudget?: number };
+  /** the boot branding's format limits (branding/boot/target.py); `rotate`: degrees counter-clockwise from `display` into the panel's framebuffer; `fps`: the boot animation's frame rate, 30 when absent */
+  boot?: { androidApi?: number; splash?: 'allwinner-boot-resource' | 'rockchip-rsce' | 'rockchip-rsce-rgb8'; zipBudget?: number; rotate?: 90 | 270; compactBudget?: number; scaleFloor?: number; fps?: number };
   /** what the device's userspace runs, preferred first; the app's release builds every frame's (#98). Optional so code that builds a FrameDesign without it still compiles */
   abis?: Abi[];
   /** the engines its app carries, one `default` (frames/README.md#engines); Clarity grades each in its own folder */
@@ -141,7 +140,7 @@ export interface FrameDesign {
   /** its frame agent, the root-side service the app asks for what it can't do itself (docs/frame-agent.md); leave it out for none */
   agent?: { capabilities: AgentCapability[] };
   /** href: where it installs from, only for a frame without `kiln` */
-  install: { how: string; href?: string };
+  install: { how: string; href?: string; compatibility?: string };
   /** `label`: the card's tag in the frame's own words, instead of the value's default (e.g. reversible: partly). */
   ratings: Record<RatingKey, { value: string; detail?: string; label?: string }>;
   ratingsNote?: string;
@@ -151,10 +150,6 @@ export interface FrameDesign {
   unverified?: boolean;
   /** the outside work the frame stands on: images, unlocks, tools, research (frames/README.md#credits) */
   credits?: FrameCredit[];
-  /** what its panels show, for the checklist (completeness.ts; frames/README.md#how-complete-it-is). Not on a tested device */
-  facts?: FrameFacts;
-  /** a tested device only: its run on a real unit, which its checklist comes from */
-  run?: FrameRun;
   /** a tested device only, and every one has it: who tested it, on which Android, and where they wrote it up */
   tested?: FrameTested;
   /** what the Release workflow ships for it: its app lines and its frame release (tools/release/plan.py; frames/README.md#release) */
@@ -200,12 +195,12 @@ export function testedProblems(f: Pick<FrameDesign, 'kind' | 'tested'>): string[
 export const ENGINE_IDS = ['web', 'vitro'] as const;
 export type EngineId = (typeof ENGINE_IDS)[number];
 /** How far along an engine is on the frame: `stable` (left out), or `labs`, behind Settings → Labs. */
-export const ENGINE_MATURITIES = ['stable', 'labs'] as const;
+export const ENGINE_MATURITIES = ['stable', 'beta', 'labs'] as const;
 export type EngineMaturity = (typeof ENGINE_MATURITIES)[number];
 
 /**
  * One engine a frame's app carries. `default`: the one it runs out of the box, whose Clarity grade is the frame's.
- * `maturity`: `labs` for one behind Settings → Labs; left out, stable. `published: false` keeps its Clarity grade off
+ * `maturity`: `labs` for an experiment, `beta` during beta, omitted for stable. `published: false` keeps its Clarity grade off
  * glassworks.dev until a release ships the engine to the frame's panels (Vitro: issue 799, release 1.1); left out, it is shown.
  */
 export interface FrameEngine {
@@ -239,9 +234,9 @@ export function engineProblems(f: Pick<FrameDesign, 'engines'>): string[] {
     else if (seen.has(o.id)) out.push(`${at}.id: ${String(o.id)} is listed twice`);
     seen.add(o.id);
     if (o.default !== undefined && o.default !== true) out.push(`${at}.default: true, or left out`);
-    if (o.maturity !== undefined && !(ENGINE_MATURITIES as readonly unknown[]).includes(o.maturity)) out.push(`${at}.maturity: should be labs, or left out for stable`);
+    if (o.maturity !== undefined && !(ENGINE_MATURITIES as readonly unknown[]).includes(o.maturity)) out.push(`${at}.maturity: should be beta or labs, or left out for stable`);
     if (o.published !== undefined && typeof o.published !== 'boolean') out.push(`${at}.published: should be false, or left out`);
-    if (o.default === true && (o.maturity === 'labs' || o.published === false)) out.push(`${at}: the default engine is the frame's grade, so it is stable and published`);
+    if (o.default === true && ((o.maturity !== undefined && o.maturity !== 'stable') || o.published === false)) out.push(`${at}: the default engine is the frame's grade, so it is stable and published`);
   });
   const defaults = list.filter((e) => (e as { default?: unknown } | null)?.default === true).length;
   if (defaults !== 1) out.push(`engines: exactly one is the default, not ${defaults}`);
@@ -363,7 +358,7 @@ export function kindProblems(f: Pick<FrameDesign, 'kind' | 'base' | 'kiln' | 'ap
 const FIELDS: Record<keyof FrameDesign, true> = {
   id: true, kind: true, base: true, name: true, brand: true, aka: true, status: true, summary: true, tagline: true, project: true,
   kiln: true, model: true, recovery: true, render: true, display: true, boot: true, abis: true, engines: true, app: true, specs: true, panes: true,
-  provides: true, agent: true, dock: true, camera: true, install: true, ratings: true, ratingsNote: true, notice: true, legacy: true, unverified: true, credits: true, facts: true, run: true, tested: true, release: true,
+  provides: true, agent: true, dock: true, camera: true, install: true, ratings: true, ratingsNote: true, notice: true, legacy: true, unverified: true, credits: true, tested: true, release: true,
 };
 
 /**

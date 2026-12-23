@@ -2,8 +2,9 @@
  "case": "s-area-name-reading-lamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "341b29787d6f061190c9e923196f29ec385063aea9a2c03c405e54572c62ec04",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "8bf17754188d32176dae2a55a255d5ee0f2fca2ae9e2091dd44f229df7e38b2b",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -70,5 +71,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

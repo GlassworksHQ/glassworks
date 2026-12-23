@@ -5,6 +5,9 @@ import android.app.AlertDialog
 import android.graphics.Typeface
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.i18n.Catalog
+
+private val T = Catalog("panel")
 
 /**
  * "Open source licences" in the hidden settings: THIRD-PARTY-NOTICES.md, the project's LICENSE and the
@@ -21,17 +24,17 @@ object Licences {
     /** The list shown: the notices, the project's own licence, then each text in [texts] (file names) by SPDX id. */
     fun documents(texts: List<String>): List<Doc> =
         listOf(
-            Doc("Notices: what ships, versions, sources", "$DIR/$NOTICES"),
-            Doc("Glassworks license (MIT)", "$DIR/$LICENSE"),
+            Doc(T("panel.licenses.notices"), "$DIR/$NOTICES"),
+            Doc(T("panel.licenses.own"), "$DIR/$LICENSE"),
         ) + texts.filter { it.endsWith(".txt") }.sorted().map { Doc(it.removeSuffix(".txt"), "$DIR/texts/$it") }
 
     fun show(activity: Activity) {
         val texts = try { activity.assets.list("$DIR/texts")?.toList().orEmpty() } catch (_: Exception) { emptyList() }
         val docs = documents(texts)
         AlertDialog.Builder(activity)
-            .setTitle("Open source licenses")
+            .setTitle(T("panel.licenses.title"))
             .setItems(docs.map { it.label }.toTypedArray()) { _, i -> showText(activity, docs[i]) }
-            .setNegativeButton("Close", null)
+            .setNegativeButton(T("panel.close"), null)
             .show()
     }
 
@@ -39,7 +42,7 @@ object Licences {
         val text = try {
             activity.assets.open(doc.path).bufferedReader().use { it.readText() }
         } catch (_: Exception) {
-            "Couldn't open this license file."
+            T("panel.licenses.unreadable")
         }
         val pad = (16 * activity.resources.displayMetrics.density).toInt()
         val view = TextView(activity).apply {
@@ -51,7 +54,7 @@ object Licences {
         AlertDialog.Builder(activity)
             .setTitle(doc.label)
             .setView(ScrollView(activity).apply { addView(view) })
-            .setPositiveButton("Close", null)
+            .setPositiveButton(T("panel.close"), null)
             .show()
     }
 }

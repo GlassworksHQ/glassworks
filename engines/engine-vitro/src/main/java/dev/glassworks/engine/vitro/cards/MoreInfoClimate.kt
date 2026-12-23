@@ -16,8 +16,10 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
@@ -71,6 +73,9 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
     private val selects = SelectFlow(ctx)
     private val defaultIcons = mapOf(preset to "mdi:tune-variant", fan to "mdi:fan", swing to "mdi:arrow-oscillating", swingHorizontal to "mdi:arrow-oscillating")
     private var control = Control.TEMPERATURE
+    private val gapAbove: View
+    private val gapBelow: View
+    private val stepsMargin = ctx.px(10f)
 
     /** The picks waiting on HA ([wire]'s `_callServiceHelper`), each menu's, for the state [pickedOn] they were made on. */
     private val picked = HashMap<HaControlSelectMenu, String>()
@@ -82,7 +87,7 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
         current.addView(currentHumidity.root, LayoutParams(0, WRAP_CONTENT, 1f))
         addView(current, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(40f) })
         // `.controls` (flex: 1): the dial and the toggle, centred between the current values and the menus.
-        MoreInfoFlex.addGap(this)
+        gapAbove = MoreInfoFlex.addGap(this)
         val dial = ctx.px(320f)
         for ((frame, pair) in listOf(temperatureFrame to (temperature to temperatureSteps), humidityFrame to (humidity to humiditySteps))) {
             frame.addView(pair.first, FrameLayout.LayoutParams(dial, dial))
@@ -98,7 +103,7 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
         // `.controls > *:not(:last-child)`: 24 px between the dial and the toggle.
         controls.addView(toggle, LayoutParams(WRAP_CONTENT, ctx.px(48f)).apply { topMargin = ctx.px(24f) })
         addView(controls, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        MoreInfoFlex.addGap(this)
+        gapBelow = MoreInfoFlex.addGap(this)
         // `.controls:not(:last-child)`: 24 px over the menus.
         addView(View(ctx.context), LayoutParams(MATCH_PARENT, ctx.px(24f)))
         for (menu in listOf(mode, preset, fan, swing, swingHorizontal)) selects.addView(menu, android.view.ViewGroup.LayoutParams(WRAP_CONTENT, ctx.px(48f)))
@@ -106,13 +111,69 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
         wire()
     }
 
-    /** `.current div`: the label (14 px at 80 %, 0.4 px tracking, 4 px under it) over the value (20 px / 500). */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        placeDialContent()
+    }
+
+    /**
+     * HA shares the unused height equally above and below the dial. Android rounds the current readings
+     * (67.2 device px at 1.5x) and truncates the first gap. The temperature needs the fractional top until
+     * each baseline snaps, since even 0.2 px changes the unit's row (#2235). The buttons sit 10 CSS px
+     * above the dial's bottom and snap as one box. Remeasure the frame if their margin changes.
+     */
+    private fun placeDialContent() {
+        val dp = ctx.dp
+        val (above, content) = exactContent()
+        // No leftover while the column wraps its content (its gaps took none), as HA's flex has none to share.
+        val leftover = if (gapAbove.measuredHeight + gapBelow.measuredHeight == 0) 0f else (measuredHeight - content).coerceAtLeast(0f)
+        // `.buttons`: 10 px over the bottom of the 320 px dial, 48 px tall.
+        val exactDialTop = above + leftover / 2f
+        val exactTop = exactDialTop + (320f - 10f - 48f) * dp
+        val dialTop = current.measuredHeight + (current.layoutParams as LayoutParams).bottomMargin + gapAbove.measuredHeight
+        temperature.numberTopOffset = exactDialTop - dialTop
+        for ((frame, steps) in listOf(temperatureFrame to temperatureSteps, humidityFrame to humiditySteps)) {
+            val lp = steps.layoutParams as FrameLayout.LayoutParams
+            // Gecko snaps the border box's top to the nearest device px; the margin puts Vitro's top there.
+            val margin = if (frame.measuredHeight > 0 && steps.measuredHeight > 0) {
+                dialTop + frame.measuredHeight - steps.measuredHeight - kotlin.math.floor(exactTop + 0.5f).toInt()
+            } else stepsMargin
+            if (lp.bottomMargin == margin) continue
+            lp.bottomMargin = margin
+            frame.forceLayout()
+            frame.measure(MeasureSpec.makeMeasureSpec(frame.measuredWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(frame.measuredHeight, MeasureSpec.EXACTLY))
+        }
+    }
+
+    /**
+     * HA's column in device px at this density, from its CSS: how far the dial's top is under the column's top with no
+     * leftover (`.current`'s lines, 4 px between them, its 40 px margin), and the whole content's height (that, the
+     * 320 px dial, the toggle's 24 + 48 when shown, the 24 px over the menus, and the menus' rows: 48 px each, 12
+     * apart).
+     */
+    private fun exactContent(): Pair<Float, Float> {
+        val dp = ctx.dp
+        val row = if (current.measuredHeight > 0) ((14f + 20f) * 1.2f * ctx.theme.fontScale + 4f) * dp else 0f
+        val above = row + 40f * dp
+        val toggleShown = toggle.visibility != GONE
+        val rows = if (selects.measuredHeight > 0) (selects.measuredHeight + ctx.px(12f)) / (ctx.px(48f) + ctx.px(12f)) else 0
+        val menus = if (rows > 0) (rows * 48f + (rows - 1) * 12f) * dp else 0f
+        return above to above + 320f * dp + (if (toggleShown) (24f + 48f) * dp else 0f) + 24f * dp + menus
+    }
+
+    /**
+     * `.current div`: the label (14 px at 80 %, 0.4 px tracking, 4 px under it) over the value (20 px / 500). The label
+     * sits where GeckoView draws it (#2235): its baseline on Gecko's line box ([lineBox] `gecko`), and its line from
+     * where Gecko's centred advance starts ([GeckoCutText.centreExactly]).
+     */
     private inner class CurrentValue {
-        val label: TextView = cssLine(ctx, 14f, ctx.theme.primaryTextColor).apply {
+        val label = (cssLine(ctx, 14f, ctx.theme.primaryTextColor) as GeckoCutText).apply {
             alpha = 0.8f
             setCssLetterSpacing(0.4f / 14f)
             gravity = Gravity.CENTER
+            centreExactly = true
         }
+        private var labelText: String? = null
         val value: TextView = cssLine(ctx, 20f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply { gravity = Gravity.CENTER }
         val root = LinearLayout(ctx.context).apply {
             orientation = VERTICAL
@@ -125,7 +186,14 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
             val v = s.attributes[attribute]
             root.visibility = if (v == null) GONE else VISIBLE
             if (v == null) return false
-            label.text = HaDisplay.attributeName(s, attribute)
+            val name = HaDisplay.attributeName(s, attribute)
+            if (name != labelText) {
+                labelText = name
+                label.text = name
+                lineBox(ctx, label, 14f, 1.2f, gecko = true)
+                // A fixed-size TextView takes a new text without a layout: one, so the line is placed again.
+                label.requestLayout()
+            }
             value.text = HaStateDisplay.attributeValue(s, attribute, v, config())
             return true
         }
@@ -147,9 +215,12 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
         val row = LinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER
+            layoutDirection = LAYOUT_DIRECTION_LTR
         }
-        for (sign in listOf(-1, 1)) {
+        val signs = if (pageRtl(row)) listOf(1, -1) else listOf(-1, 1)
+        signs.forEachIndexed { i, sign ->
             val button = FrameLayout(ctx.context).apply {
+                tag = sign
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
                     setColor(Color.TRANSPARENT)
@@ -164,7 +235,7 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
                 }
                 setOnGuardedClick { dial.nudge(sign) }
             }
-            row.addView(button, LayoutParams(ctx.px(48f), ctx.px(48f)).apply { if (sign > 0) marginStart = ctx.px(24f) })
+            row.addView(button, LayoutParams(ctx.px(48f), ctx.px(48f)).apply { if (i > 0) leftMargin = ctx.px(24f) })
         }
         return row
     }
@@ -288,8 +359,8 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
         val colored = handle != null && s?.isActive == true
         val outline = if (colored) temperature.handleColor(handle!!) else ctx.theme.secondaryTextColor
         for (i in 0 until temperatureSteps.childCount) {
-            val up = i == 1
             val button = temperatureSteps.getChildAt(i)
+            val up = button.tag == 1
             button.contentDescription = HaText.ui("ui.components.climate-control." + when (handle) {
                 ClimateHandle.LOW -> if (up) "lower_temperature_up" else "lower_temperature_down"
                 ClimateHandle.HIGH -> if (up) "upper_temperature_up" else "upper_temperature_down"

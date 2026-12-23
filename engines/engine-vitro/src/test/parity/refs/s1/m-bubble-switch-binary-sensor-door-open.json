@@ -2,8 +2,9 @@
  "case": "m-bubble-switch-binary-sensor-door-open",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "8051afa61cd594bd8eb78696cdc0315566998e821be766b6165675789fad8576",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "2e16fac5447c959584458371a9ded4e53449e8101305aee46035af297082cad8",
+ "captureEnv": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Back Door",
    "x": 60,
    "y": 20,
-   "w": 60.13,
+   "w": 59,
    "h": 15,
    "size": 13,
    "weight": 600,
@@ -103,10 +104,30 @@
    "entity_component": {
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
     "component.binary_sensor.entity_component.door.state.off": "Closed",
     "component.binary_sensor.entity_component.door.state.on": "Open"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

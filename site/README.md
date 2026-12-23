@@ -76,11 +76,14 @@ src/lib/frames.ts      the frame catalog: every ../frames/<id>/design/frame.json
 src/lib/frameText.ts   the site's words for that data: install ratings, pane support
 src/lib/clarity.ts     each frame's Clarity grade, worked out from its clarity.json at build time
 src/lib/release.ts     the latest app release, from ../CHANGELOG.md, at its tag on GitHub
+src/i18n/              the site in other languages (docs/i18n.md, "The website's text"); src/app/[lang]/ has their routes
+src/lib/shards.ts      the official shards, from ../shards/catalog.json
 src/lib/docs/          the docs: sources.ts (repo file → URL and nav group), render.ts (Markdown → HTML, GitHub's rules), index.ts (renders all, checks every link)
                        research.ts: the research notes by frame and topic (front matter words in notes.ts, summaries from docs/research/README.md)
 src/app/docs/          /docs, each doc page, the panes and libraries indexes; the docs' own sidebar
 src/components/search/ the ⌘K search over the Pagefind index that `npm run build` writes
 blog/<YYYY-MM-DD>-<slug>/index.md  a post (front matter: title, date, author, summary, draft); src/lib/blog/posts.ts reads them
+blog/<YYYY-MM-DD>-<slug>/cover.webp  optional hero (set cover_alt). Dev and build generate card.png beside it for social previews. Restart dev after changing a cover.
 src/components/clarity/  the Clarity seal, the frame page's panel, the catalog line
 scripts/brand/banner.mjs  the part banner every banner shares, the mark, each part's light
 scripts/brand/frame.mjs   a frame's README banner, banner-frame-<id>, drawn from its frame.json

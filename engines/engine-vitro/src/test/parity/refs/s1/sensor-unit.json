@@ -2,8 +2,9 @@
  "case": "sensor-unit",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "a3fed0602c44dfc24419f2417695dd683a5594bfd99f77c65f9c27966353fdbc",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "2da1207a62e67debf217b823aea29e3989a0cd91cd3eb3917b72d5808b367728",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Pressure",
    "x": 17,
    "y": 19,
-   "w": 65,
+   "w": 63.77,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "1,017",
    "x": 17,
    "y": 45,
-   "w": 70,
+   "w": 68.39,
    "h": 33,
    "size": 28,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "mbar",
-   "x": 91,
+   "x": 89.39,
    "y": 56,
-   "w": 37,
+   "w": 37.13,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -132,12 +133,30 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.atmospheric_pressure.name": "Atmospheric pressure"
    },
    "entity": {}
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "history/stream",

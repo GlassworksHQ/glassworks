@@ -1,0 +1,6 @@
+# fontTools for u2e31_fallback.py, the capture's U+2E31 fallback (#2907; pr.yml's engine-vitro-parity shard and any
+# capture host). MIT. Exactly 4.69.1, which the script checks, so every host builds the same bytes. No dependencies.
+# Hashes of the CPython 3.12 Linux x86_64 wheel and the pure-Python one, from PyPI.
+fonttools==4.69.1 \
+    --hash=sha256:b5d90b9fac1989a85661c3e4b2a9d482f98b62b7fdc817178f117a26e7329118 \
+    --hash=sha256:20e9dfac71694d9eeae48bb53c877bdf43b914794d69a769940728a1929cc835

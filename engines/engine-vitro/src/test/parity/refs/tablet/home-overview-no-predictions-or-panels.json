@@ -3,7 +3,8 @@
  "frame": "tablet",
  "source": "fakeha",
  "pngSha256": "eb3f08f8daa9f25713d549511b6d7fdd27c4073ff3f0662e2e5beddebc0ad802",
- "haVersion": "2026.12.0b2",
+ "captureEnv": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -521,34 +522,37 @@
   ],
   "areas": [
    {
-    "area_id": "hall",
-    "name": "Hall"
-   },
-   {
     "area_id": "kitchen",
     "name": "Kitchen",
     "temperature_entity_id": "sensor.kitchen_temp",
     "floor_id": "ground"
    },
    {
-    "area_id": "loft",
-    "name": "Loft",
-    "floor_id": "upstairs"
-   },
-   {
     "area_id": "lounge",
     "name": "Lounge",
     "floor_id": "ground"
+   },
+   {
+    "area_id": "hall",
+    "name": "Hall"
+   },
+   {
+    "area_id": "loft",
+    "name": "Loft",
+    "floor_id": "upstairs"
    }
   ],
   "floors": [
    {
     "floor_id": "ground",
-    "name": "Ground floor"
+    "name": "Ground floor",
+    "level": 0
    },
    {
     "floor_id": "upstairs",
-    "name": "Upstairs"
+    "name": "Upstairs",
+    "icon": "mdi:stairs-up",
+    "level": 1
    }
   ],
   "requested": {
@@ -689,6 +693,7 @@
    "entity_component": {
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.smoke.name": "Smoke",
     "component.binary_sensor.entity_component.smoke.state.off": "Clear",
     "component.binary_sensor.entity_component.smoke.state.on": "Detected",
     "component.camera.entity_component._.state.idle": "Idle",
@@ -812,6 +817,8 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
     "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.battery.name": "Battery",
+    "component.sensor.entity_component.temperature.name": "Temperature",
     "component.sun.entity_component._.state.above_horizon": "Above horizon",
     "component.sun.entity_component._.state.below_horizon": "Below horizon",
     "component.switch.entity_component._.state.off": "Off",

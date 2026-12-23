@@ -6,6 +6,13 @@
       "armeabi-v7a": 120000000
     }
   },
+  "play": {
+    "note": "The Google Play bundle's per-ABI download (#2483): every file of the bundle but the other ABIs' native libraries and its BUNDLE-METADATA, compressed as stored, read by tools/release/check_play_natives.py from check-play-bundle.sh (PR CI's size-generic job, play-bundle.yml). Set on 2026-12-15 from the bundle with Photos and Intercom built in (next/1.2 at dbce26f82 plus #2483 A and C): 108,717,411 bytes arm64-v8a and 102,990,990 bytes armeabi-v7a, of which Intercom's three native libraries are 3,503,071 and 2,683,430 bytes compressed and the built-in shards' words 34,825 bytes; plus about 2.5%, as the APK budgets.",
+    "abi_max_bytes": {
+      "arm64-v8a": 111500000,
+      "armeabi-v7a": 105600000
+    }
+  },
   "panes": {
     "assist": {
       "switch": "voice_enabled",

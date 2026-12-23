@@ -10,7 +10,11 @@ import Link from 'next/link';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Mark } from './Mark';
 import { Stack } from './Stack';
+import { AdbKeyControl } from './AdbKeyDialog';
 import { FlowAction, GoControl, LinkContext, LockGlyph, NavContext, type Go, type NavValue } from './Nav';
+import { LanguagePicker } from './LanguagePicker';
+import { useText } from '../i18n/I18n';
+import { kilnText, useKilnT } from '../i18n/kiln';
 import { useBench, type BenchDetails } from '../report/Bench';
 import type { Diagnostic } from '../report/diagnostics';
 import { ReportProblem } from '../report/ProblemDialog';
@@ -18,6 +22,7 @@ import { browserLine, whereLine } from '../report/problem';
 
 /** A flow's own action (Start over, Restore the original system): under the rail, and in the phone's Steps sheet. */
 export interface FlowActionSpec { label: string; icon?: 'restart' | 'restore'; run(): void }
+import { rich } from '../i18n/rich';
 import type { RailStep } from '../wizard/state';
 
 export type Chip = { kind: 'ok' | 'work' | 'bad'; text: string };
@@ -30,12 +35,13 @@ const demoOn = () => process.env.NODE_ENV === 'development' || process.env.NEXT_
  * as a browser without WebUSB, on any page, so its Browser screen can be seen in Chrome.
  */
 export function useBrowserChip(): Chip | undefined {
-  const [chip, setChip] = useState<Chip>();
+  const t = useKilnT();
+  const [state, setState] = useState<'ready' | 'needsHttps' | 'useChrome'>();
   useEffect(() => {
     const usb = 'usb' in navigator && !(demoOn() && new URLSearchParams(location.search).get('browser') === 'no-usb');
-    setChip(usb && isSecureContext ? { kind: 'ok', text: 'Ready' } : { kind: 'bad', text: usb ? 'Needs HTTPS' : 'Use Chrome or Edge' });
+    setState(usb && isSecureContext ? 'ready' : usb ? 'needsHttps' : 'useChrome');
   }, []);
-  return chip;
+  return useMemo(() => (state ? { kind: state === 'ready' ? 'ok' : 'bad', text: t(`shell.browser.${state}`) } : undefined), [state, t]);
 }
 
 /** Whether the page is at phone width (the stylesheet's 760px), following it as the window changes. False without matchMedia. */
@@ -76,19 +82,21 @@ export function backOf(steps: readonly RailStep[]): { back?: Go; locked?: boolea
 }
 
 function Rail({ steps, onGo }: { steps: RailStep[]; onGo?: () => void }) {
+  const t = useKilnT();
+  const tx = useText();
   return (
     <ol className="steps">
       {steps.map((s) => (
         <li key={s.name} className={`${s.mark}${s.sub ? ' has-sub' : ''}${s.mark === 'done' && s.go ? ' can-go' : ''}`} aria-current={!s.sub && (s.mark === 'now' || s.mark === 'turn' || s.mark === 'bad') ? 'step' : undefined}>
           <span className="mk" />
           {s.mark === 'done' && s.go
-            ? <GoControl go={s.go} className="step-go" onDone={onGo} aria-label={`Back to ${s.name}`}>{s.name}</GoControl>
-            : <span className="step-name">{s.name}</span>}
+            ? <GoControl go={s.go} className="step-go" onDone={onGo} aria-label={t('shell.rail.backTo', { step: tx(s.name) })}>{tx(s.name)}</GoControl>
+            : <span className="step-name">{tx(s.name)}</span>}
           {s.sub && (
             <ol className="sub">
               {s.sub.map((x) => (
                 <li key={x.name} className={x.mark} aria-current={x.mark === 'now' ? 'step' : undefined}>
-                  {x.mark === 'done' && x.go ? <GoControl go={x.go} onDone={onGo}>{x.name}</GoControl> : <span>{x.name}</span>}
+                  {x.mark === 'done' && x.go ? <GoControl go={x.go} onDone={onGo}>{tx(x.name)}</GoControl> : <span>{tx(x.name)}</span>}
                 </li>
               ))}
             </ol>
@@ -101,14 +109,23 @@ function Rail({ steps, onGo }: { steps: RailStep[]; onGo?: () => void }) {
 
 /** What the rail says under its steps: once, why the done ones can't be returned to, then the flow's own actions. */
 function RailFoot({ steps, lock, actions, run = (a) => a.run() }: { steps: RailStep[]; lock?: string; actions?: readonly FlowActionSpec[]; run?: (a: FlowActionSpec) => void }) {
+  const t = useKilnT();
+  // the lock and the actions' labels may be a session's made text (i18n/made.ts)
+  const tx = useText();
   const locked = !!lock && steps.some((s) => s.mark === 'done' && s.lock);
   if (!locked && !actions?.length) return null;
   return (
     <div className="rail-foot">
-      {locked && <p className="rail-note"><LockGlyph /><span>{`${lock}, so the steps before this one are done for good.`}</span></p>}
-      {!!actions?.length && <div className="rail-actions">{actions.map((a) => <FlowAction key={a.label} icon={a.icon} onClick={() => run(a)}>{a.label}</FlowAction>)}</div>}
+      {locked && lock && <p className="rail-note"><LockGlyph /><span>{t('shell.rail.locked', { lock: tx(lock) })}</span></p>}
+      {!!actions?.length && <div className="rail-actions">{actions.map((a) => <FlowAction key={a.label} icon={a.icon} onClick={() => run(a)}>{tx(a.label)}</FlowAction>)}</div>}
     </div>
   );
+}
+
+/** The state Remote Bench shows: English, whatever Kiln's language (made texts, so `t` is English here). */
+function benchState(stopped: boolean, complete: boolean, turn: boolean): string {
+  const t = kilnText;
+  return stopped ? t('shell.stopped') : complete ? t('shell.complete') : turn ? t('wizard.yourTurn') : t('shell.inProgress');
 }
 
 export function Shell({ steps: given, level, error, chip, href, lock, actions, back, diagnostic, bench, children }: {
@@ -128,20 +145,22 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
   back?: Go | null;
   children: ReactNode;
 }) {
+  const t = useKilnT();
   const steps = useMemo(() => withSubLinks(given, href), [given, href]);
   const now = Math.max(0, steps.findIndex((s) => s.mark !== 'done'));
   const allDone = steps.every((s) => s.mark === 'done');
   const at = allDone ? steps.length : now + 1;
   const cur = steps.at(now);
   const badge = chip?.kind === 'bad' ? chip
-    : error || cur?.mark === 'bad' ? { kind: 'stopped', text: 'Stopped' }
-    : allDone ? { kind: 'ok', text: 'Complete' }
-    : cur?.mark === 'turn' ? { kind: 'work', text: 'Your turn' }
+    : error || cur?.mark === 'bad' ? { kind: 'stopped', text: t('shell.stopped') }
+    : allDone ? { kind: 'ok', text: t('shell.complete') }
+    : cur?.mark === 'turn' ? { kind: 'work', text: t('wizard.yourTurn') }
     : chip?.kind === 'ok' ? undefined : chip;
-  const curName = allDone ? 'Done' : cur?.sub?.find((x) => x.mark !== 'done')?.name ?? cur?.name ?? '';
-  const benchState = error || cur?.mark === 'bad' || chip?.kind === 'bad' ? 'Stopped'
-    : allDone ? 'Complete' : cur?.mark === 'turn' ? 'Your turn' : 'In progress';
-  useBench(curName, benchState, diagnostic, bench, at, steps.length);
+  const tx = useText();
+  const name = allDone ? kilnText('shell.done') : cur?.sub?.find((x) => x.mark !== 'done')?.name ?? cur?.name ?? '';
+  const curName = tx(name);
+  // Remote Bench reads the step and state in English (tools/remote-bench/view.ts compares `Stopped`)
+  useBench(name, benchState(!!error || cur?.mark === 'bad' || chip?.kind === 'bad', allDone, cur?.mark === 'turn'), diagnostic, bench, at, steps.length);
   const [sheet, setSheet] = useState(false);
   // an action from the Steps sheet runs once the sheet has gone: its own dialog (Start over) must not open under a closing one
   const after = useRef<FlowActionSpec | undefined>(undefined);
@@ -190,43 +209,48 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
       <div className="pline" aria-hidden="true"><i style={{ width: `${allDone ? 100 : ((now + 0.5) / steps.length) * 100}%` }} /></div>
       <header className="top">
         {/* client-side, so a running install keeps going while the picker shows (wizard/registry.ts) */}
-        <Link className="brand" href="/" aria-label="Glassworks Kiln, pick another panel">
+        <Link className="brand" href="/" aria-label={t('shell.home')}>
           <Mark />
           <span className="wide">Glassworks <b>Kiln</b></span>
           <span className="narrow">Kiln</span>
         </Link>
-        {badge && <span className={`chip ${badge.kind}`}><span className="dot" />{badge.text}</span>}
+        <span className="top-end">
+          <LanguagePicker />
+          {badge && <span className={`chip ${badge.kind}`}><span className="dot" />{badge.text}</span>}
+        </span>
       </header>
       <div className="body">
-        <nav className="rail" aria-label="Steps">
+        <nav className="rail" aria-label={t('shell.steps')}>
           <div className="rail-progress">
-            <span>{allDone ? 'Completed' : 'Step'} <b>{at}</b> of {steps.length}</span>
+            <span>{allDone
+              ? rich(t, 'shell.completedOf', { at: <b>{at}</b> }, { count: steps.length })
+              : rich(t, 'shell.stepOf', { at: <b>{at}</b> }, { count: steps.length })}</span>
             <div aria-hidden="true">{steps.map((step, i) => <i key={i} className={step.mark} />)}</div>
           </div>
           <Rail steps={steps} />
           <RailFoot steps={steps} lock={lock} actions={actions} />
-          <div className="rail-report">{report}</div>
+          <div className="rail-report">{report}<AdbKeyControl /></div>
           <div className="rail-stack"><Stack level={level} error={error} /></div>
         </nav>
         {/* a phone: the step, its place, and the whole rail one tap away */}
         <div className="stepbar">
           <span className="sb-stack" aria-hidden="true"><Stack level={level} error={error} width={46} /></span>
           <span className="sb-t">
-            <span className="sb-n">{allDone ? `All ${steps.length} steps done` : `Step ${at} of ${steps.length}`}</span>
+            <span className="sb-n">{allDone ? t('shell.allDone', { count: steps.length }) : t('shell.stepOf', { at, count: steps.length })}</span>
             <b>{curName}</b>
           </span>
           <Dialog.Root open={sheet} onOpenChange={setSheet}>
-            <Dialog.Trigger className="btn ghost sm sb-steps">Steps</Dialog.Trigger>
+            <Dialog.Trigger className="btn ghost sm sb-steps">{t('shell.steps')}</Dialog.Trigger>
             <Dialog.Portal>
               <Dialog.Overlay className="overlay" />
               {/* after a step or a flow action, focus stays put: the action's own dialog opens as the sheet closes, and focus
                   going back to Steps would close it. Close and Escape give focus back to Steps, as usual */}
               <Dialog.Content className="sheet steps-sheet" onCloseAutoFocus={(e) => { if (handOff.current) e.preventDefault(); handOff.current = false; }}>
-                <Dialog.Title asChild><h3>Steps</h3></Dialog.Title>
-                <Dialog.Description className="visually-hidden">Where you are in the install, and the steps you can go back to</Dialog.Description>
+                <Dialog.Title asChild><h3>{t('shell.steps')}</h3></Dialog.Title>
+                <Dialog.Description className="visually-hidden">{t('shell.steps.description')}</Dialog.Description>
                 <Rail steps={steps} onGo={() => { handOff.current = true; setSheet(false); }} />
                 <RailFoot steps={steps} lock={lock} actions={actions} run={(a) => { after.current = a; handOff.current = true; setSheet(false); }} />
-                <Dialog.Close className="btn ghost">Close</Dialog.Close>
+                <Dialog.Close className="btn ghost">{t('shell.close')}</Dialog.Close>
               </Dialog.Content>
             </Dialog.Portal>
           </Dialog.Root>
@@ -236,10 +260,10 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
           {/* a phone: the flow's ways out stay one tap away, under the card, not only in the Steps sheet */}
           {phone && !!actions?.length && (
             <div className="flow-under">
-              {actions.map((a) => <FlowAction key={a.label} icon={a.icon} onClick={() => a.run()}>{a.label}</FlowAction>)}
+              {actions.map((a) => <FlowAction key={a.label} icon={a.icon} onClick={() => a.run()}>{tx(a.label)}</FlowAction>)}
             </div>
           )}
-          <div className="report-under phone-only">{reportUnder}</div>
+          <div className="report-under phone-only">{reportUnder}<AdbKeyControl /></div>
         </main>
       </div>
     </div>

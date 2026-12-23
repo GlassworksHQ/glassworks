@@ -2,8 +2,10 @@
  "case": "s-mushroom-vacuum-primary_info-last-updated",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "49dcf588f4eb63b0ec953d270235c3f7eaccc2fb4658ff3c648c9f63ed9db4e9",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "98ab6d84178e8809bef378d5687769827030def0df8bf2589bcc992f5efad716",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -122,5 +124,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

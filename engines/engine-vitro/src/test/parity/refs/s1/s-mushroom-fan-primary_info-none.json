@@ -2,8 +2,10 @@
  "case": "s-mushroom-fan-primary_info-none",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "dc9ea070a895f77855dea21076983ec17488b4c19e1b82457ef9d401d159a6e5",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "bd2ec54c8dba54aea8e3b5f0c61e38b6db039c99f5edba4d168f3f291a126a39",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -124,5 +126,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

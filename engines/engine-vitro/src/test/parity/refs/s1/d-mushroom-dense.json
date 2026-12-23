@@ -2,8 +2,10 @@
  "case": "d-mushroom-dense",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "487c3173a06883384799624e82ed4ba08c86da5ccab53ee8c683a72a2e303606",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "7ded6acf05878cea0a0eaf002264617325e42aaafc225a943883e429a148f3df",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -178,7 +180,7 @@
    "text": "Home",
    "x": 33.39,
    "y": 11.59,
-   "w": 28.94,
+   "w": 28.92,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -189,9 +191,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Away",
-   "x": 113.72,
+   "x": 113.7,
    "y": 11.59,
-   "w": 26.17,
+   "w": 26.16,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -202,9 +204,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Sunny ⸱ 14.2 °C",
-   "x": 191.28,
+   "x": 191.25,
    "y": 11.59,
-   "w": 74.48,
+   "w": 74.11,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -215,9 +217,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Locked",
-   "x": 317.16,
+   "x": 316.75,
    "y": 11.59,
-   "w": 35.19,
+   "w": 35.17,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -230,7 +232,7 @@
    "text": "1,235 W",
    "x": 33.39,
    "y": 57.59,
-   "w": 39.56,
+   "w": 39.55,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -399,7 +401,7 @@
    "text": "Heat ⸱ 19.5 °C",
    "x": 56,
    "y": 36,
-   "w": 78.83,
+   "w": 77.83,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -555,7 +557,7 @@
    "text": "Open ⸱ 40%",
    "x": 56,
    "y": 36,
-   "w": 63.45,
+   "w": 62.45,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -1571,6 +1573,7 @@
     "component.alarm_control_panel.entity_component._.state_attributes.code_format.state.text": "Text",
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
     "component.binary_sensor.entity_component.door.state.off": "Closed",
     "component.binary_sensor.entity_component.door.state.on": "Open",
     "component.climate.entity_component._.state.auto": "Auto",
@@ -1645,6 +1648,7 @@
     "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
     "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
     "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow",
+    "component.cover.entity_component.blind.name": "Blind",
     "component.fan.entity_component._.state.off": "Off",
     "component.fan.entity_component._.state.on": "On",
     "component.fan.entity_component._.state_attributes.direction.name": "Direction",
@@ -1721,6 +1725,8 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
     "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.power.name": "Power",
+    "component.sensor.entity_component.temperature.name": "Temperature",
     "component.switch.entity_component._.state.off": "Off",
     "component.switch.entity_component._.state.on": "On",
     "component.vacuum.entity_component._.state.cleaning": "Cleaning",
@@ -1767,5 +1773,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

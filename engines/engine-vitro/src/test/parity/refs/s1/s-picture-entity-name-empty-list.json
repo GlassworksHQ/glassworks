@@ -2,8 +2,9 @@
  "case": "s-picture-entity-name-empty-list",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "d1e7b577e776415fdd9af15e75fdd49dedf2d232cc74fa3207cc352d2128ac44",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "00815956aaa5d523092446561f8bf0c44cdca6acfd2461a9b2b7ccbc06706a73",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -168,5 +169,24 @@
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

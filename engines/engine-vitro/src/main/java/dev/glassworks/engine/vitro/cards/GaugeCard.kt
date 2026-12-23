@@ -25,7 +25,11 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ErrorCardRow
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
 import dev.glassworks.engine.vitro.ui.errorCardContent
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -47,12 +51,12 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
  * and 40% of its height, its box ending 10% above the bottom. In place of the card, HA's `hui-warning` when the
  * entity is missing, unavailable, or its value isn't a number (`isNaN`: unknown, a word, a missing attribute).
  */
-class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     private val raw = config.raw
     private val minVal = raw.optDouble("min", 0.0).takeIf { !it.isNaN() } ?: 0.0
     private val maxVal = raw.optDouble("max", 100.0).takeIf { !it.isNaN() } ?: 100.0
     private val needle = raw.optBoolean("needle", false)
-    private val info = themeColor("info-color", INFO)
+    private val info = ctx.theme.color("info-color")
     private val segments = parseSegments(raw.optJSONArray("segments"))
     private val severity = parseSeverity(raw.optJSONObject("severity"), ::severityColorOf)
     private val dial = GaugeCanvasView(
@@ -71,7 +75,7 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
     }
-    private var warning: View? = null
+    private var warning: ErrorCardRow? = null
     private var warningTitle: String? = null
 
     init {
@@ -92,6 +96,21 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             observe(eid) { s -> if (!showEntityNotFound(eid, s)) render(s) }
         }
     }
+
+    /**
+     * The card's exact height ([ExactHeight], #3467): [gaugeExactHeightPx] in the cell's exact width, or in its whole one
+     * when the gauge is at its widest either way. With a warning in the gauge's place, the warning's; NaN with a padding of card_mod's.
+     */
+    override val exactHeightPx: Float
+        get() {
+            val border = 2 * drawnBorderPx
+            warning?.let { return it.exactHeightPx }
+            if (paddingTop + paddingBottom != border) return Float.NaN
+            val nameCss = if (nameView.text.isEmpty()) 0f else NAME_LINE
+            val width = ExactOrigin.exactWidthOf(this)
+                ?: (measuredWidth - 1f).takeIf { it - border >= (GAUGE_MAX_WIDTH + 2 * GAUGE_PADDING) * ctx.dp } ?: return Float.NaN
+            return gaugeExactHeightPx(width, border, nameCss, ctx.dp)
+        }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // A fixed grid height: the gauge also fits the height the name leaves (`100cqh * 100 / 55`).
@@ -189,7 +208,7 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     /** HA's `_computeSeverity`: the segment (or old severity threshold) the value is in, else `--info-color`. */
     internal fun severityOf(v: Double): Int {
         if (segments != null) return segments.lastOrNull { v >= it.from }?.color ?: info
-        if (severity.isEmpty()) return raw.optString("color", "").ifEmpty { null }?.let(::cssColor) ?: info
+        if (severity.isEmpty()) return raw.truthyText("color")?.let(::cssColor) ?: info
         return severityColor(severity, v) ?: info
     }
 
@@ -207,7 +226,7 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             // HA 2026.12 starts the one level at `min`; before, at 0. Its new `color` isn't claimed (native-options.json
             // leaves it out, so HA's frontend draws a gauge that sets it).
             else -> listOf(GaugeLevel(if (HaRelease.has(HaChange.GAUGE_LEVEL_FROM_MIN, ctx.haConfig())) minVal else 0.0,
-                raw.optString("color", "").ifEmpty { null }?.let(::cssColor) ?: info, null))
+                raw.truthyText("color")?.let(::cssColor) ?: info, null))
         }.sortedBy { it.level }
         // ha-gauge: a first level that doesn't start at min gets one in `--info-color` before it.
         return if (out.isNotEmpty() && out[0].level != minVal) listOf(GaugeLevel(minVal, info, null)) + out else out
@@ -217,17 +236,17 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         levels().lastOrNull { v >= it.level }?.label?.takeIf { it.isNotEmpty() }
 
     private fun severityColorOf(key: String): Int? = when (key) {
-        "green" -> themeColor("success-color", SEVERITY_GREEN)
-        "yellow" -> themeColor("warning-color", SEVERITY_YELLOW)
-        "red" -> themeColor("error-color", SEVERITY_RED)
+        "green" -> ctx.theme.color("success-color")
+        "yellow" -> ctx.theme.color("warning-color")
+        "red" -> ctx.theme.color("error-color")
         else -> null
     }
 
-    /** HA's `computeCssColor`: a theme color name is its `--<name>-color`, anything else a CSS color. */
+    /** HA 2026.12+: `computeCssColor` (theme color names + CSS colors); before 2026.12: raw CSS color (`var()` included). */
     private fun cssColor(c: String): Int? =
-        ThemeResolver.parseColor(ctx.theme.vars["$c-color"]) ?: MushroomColors.parse(c, ctx.theme)
+        if (HaRelease.has(HaChange.GAUGE_SEGMENT_THEME_COLOR, ctx.haConfig())) HaStateColor.cssColor(ctx, c)
+        else HaStateColor.rawCssColor(ctx, c)
 
-    private fun themeColor(name: String, fallback: Int): Int = ThemeResolver.parseColor(ctx.theme.vars[name]) ?: fallback
 
     private fun parseSegments(arr: JSONArray?): List<Segment>? {
         if (arr == null) return null
@@ -272,6 +291,30 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     }
 }
 
+/** `ha-gauge { max-width: 250px }`, the card's `padding: var(--ha-space-3)` and its name's line, CSS px. */
+private const val GAUGE_MAX_WIDTH = 250f
+private const val GAUGE_PADDING = 12f
+private const val NAME_LINE = 28f
+
+/**
+ * A gauge card's height as GeckoView lays it out, device px, [widthPx] wide with [borderPx] of border top and bottom:
+ * the 100 x 55 SVG in whole app units (1/60 CSS px), and under its baseline half the leading and the descent of the
+ * page's 14 px Roboto on a 1.6 line, its ascent and descent rounded to whole device px. That is 9.8 px at 1.5x, so
+ * 296.05 px for a gauge 250 CSS px wide with its [nameCss] line, and 192.65 in a 150 px cell.
+ */
+internal fun gaugeExactHeightPx(widthPx: Float, borderPx: Int, nameCss: Float, dp: Float): Float {
+    val gauge = minOf((widthPx - borderPx) / dp - 2 * GAUGE_PADDING, GAUGE_MAX_WIDTH).coerceAtLeast(0f)
+    val svg = kotlin.math.floor(gauge * 0.55 * 60 + 1e-3) / 60
+    val ascent = (ROBOTO_ASCENT * 14 * dp).roundToInt()
+    val descent = (ROBOTO_DESCENT * 14 * dp).roundToInt()
+    val underSvg = (1.6f * 14 * dp - ascent - descent) / 2 + descent
+    return ((svg + 2 * GAUGE_PADDING + nameCss) * dp).toFloat() + underSvg + borderPx
+}
+
+/** Roboto's `hhea` ascender and descender, em. */
+private const val ROBOTO_ASCENT = 1900f / 2048
+private const val ROBOTO_DESCENT = 500f / 2048
+
 /** One of `ha-gauge`'s levels: from [level] to the end of the arc, in [color]; [label] replaces the value there. */
 internal class GaugeLevel(val level: Double, val color: Int, val label: String?)
 
@@ -279,7 +322,7 @@ internal class GaugeLevel(val level: Double, val color: Int, val label: String?)
  * `ha-gauge`: the 100 x 55 SVG box (radius 40, stroke 12, centered at 50, 50), as wide as the card allows up to 250
  * px, plus the 6.4 px the inline SVG's line box adds under it; the value text fitted over it.
  */
-private class GaugeCanvasView(
+internal class GaugeCanvasView(
     context: Context,
     private val track: Int,
     textColor: Int,
@@ -316,7 +359,7 @@ private class GaugeCanvasView(
         close()
     }
 
-    /** The value text's width at 16 px, " $text " ([measuredText]): measured as the text changes, not each frame of the sweep. */
+    /** The value text's width at 16 px ([measuredText]): measured as the text changes, not each frame of the sweep. */
     private var measuredText: String? = null
     private var measured16 = 0f
     private var levels: List<GaugeLevel>? = null
@@ -422,20 +465,20 @@ private class GaugeCanvasView(
             canvas.drawPath(needlePath, needleLine)
             canvas.restore()
         }
-        // The value: HA measures it at 16 px and scales that box into 55% x 40% of the gauge, its bottom at 90%. The
-        // box (getBBox) holds the space ha-gauge's template leaves on each side of the value (its line breaks, and
-        // the " ${label}" after it, collapse to one space each), so the glyphs fill less than the 55%.
+        // The value: HA measures it at 16 px (getBBox, no space around it) and scales that box to 40% of the gauge's
+        // height or, if that's less, to half its width: the box starts at `left: 50%` before its transform, so what's
+        // right of the middle is all it's given, under its own `max-width: 55%`. Its bottom is at 90%.
         val h = height.toFloat()
         textPaint.textSize = 16f * dp
         if (text.isBlank()) return
         if (text != measuredText) {
-            measured16 = textPaint.measureText(" $text ")
+            measured16 = textPaint.measureText(text)
             measuredText = text
         }
         val w16 = measured16
         if (w16 <= 0f) return
         val h16 = BOX_EM * 16f * dp
-        val k = minOf(0.55f * gw / w16, 0.4f * h / h16)
+        val k = minOf(0.5f * gw / w16, 0.4f * h / h16)
         textPaint.textSize = 16f * dp * k
         canvas.drawText(text, width / 2f, 0.9f * h - DESCENT_EM * textPaint.textSize, textPaint)
     }

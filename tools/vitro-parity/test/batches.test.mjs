@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { aliasTransitions, batchManifest, batchManifestPath, buttonCardTemplates, caseViewports, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, flowRows, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, MAX_ISLAND_AREA, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, sizedCard, skipReason, sortByViewport, spillsRight, VIEWPORTS, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
-import { heightOf as planHeightOf, loadCases, refOf } from '../lib/corpus.mjs';
+import { aliasTransitions, batchManifest, caseTheme, CASE_THEME_PREFIX, viewThemeOf, withCaseThemes, batchManifestPath, fixtureForEngine, buttonCardTemplates, caseViewports, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, flowRows, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, islandLoad, MAX_ISLAND_AREA, MAX_ISLAND_LOAD, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, shardPlan, screenCost, SCREENS_PER_SHARD, sizedCard, skipReason, sortByViewport, spillsRight, VIEWPORTS, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
+import { devicePlan, heightOf as planHeightOf, loadCases, refOf } from '../lib/corpus.mjs';
 
 const light = (id, state, extra = {}) => ({
   id, card: { type: 'tile', entity: 'light.desk' },
@@ -10,6 +10,42 @@ const light = (id, state, extra = {}) => ({
   ...extra,
 });
 const sensor = (id) => ({ id, card: { type: 'tile', entity: 'sensor.t' }, fixture: { states: { 'sensor.t': { state: '21' } } } });
+
+test('a fixture with a different set of loaded components gets its own screen', () => {
+  const minimal = sensor('minimal');
+  minimal.fixture.components = ['sensor'];
+  const screens = planBatches([minimal, sensor('standard')], { heightOf: () => 100, budget: 2400 });
+  assert.equal(screens.length, 2);
+  assert.deepEqual(screens.find((b) => b.cases.includes('minimal')).fixture.components, ['sensor']);
+  assert.equal(screens.find((b) => b.cases.includes('standard')).fixture.components, undefined);
+});
+
+test('a frontend patch is isolated to its own reference screen', () => {
+  const cases = [sensor('stock'), sensor('patched'), sensor('other')];
+  cases[1].fixture.oracle_patch = '#123';
+  cases[2].fixture.oracle_patch = '#456';
+  const batches = planBatches(cases, { heightOf: () => 100, budget: 2400 });
+  assert.equal(batches.length, 3);
+  for (const b of batches) {
+    const c = cases.find((candidate) => candidate.id === b.cases[0]);
+    assert.equal(b.fixture.oracle_patch, c.fixture.oracle_patch);
+    if (b.fixture.oracle_patch) b.oraclePatchSha256 = 'a'.repeat(64);
+    const manifest = batchManifest(b, [c]);
+    assert.equal(manifest.oraclePatch, c.fixture.oracle_patch);
+    assert.equal(manifest.oraclePatchSha256, b.oraclePatchSha256);
+  }
+  const b = batches.find((batch) => batch.fixture.oracle_patch === '#123');
+  assert.deepEqual(fixtureForEngine(b, 'vitro'), cases[0].fixture);
+  assert.deepEqual(fixtureForEngine(b, 'web'), cases[1].fixture);
+});
+
+test('only cases entering from the same warm-up card share a device screen', () => {
+  const warm = { type: 'shopping-list', entity: 'todo.chores' };
+  const cases = [sensor('cold'), ...['a', 'b'].map((id) => ({ ...sensor(id), warmup_card: warm })),
+    { ...sensor('other'), warmup_card: { ...warm, entity: 'todo.other' } }];
+  const screens = planBatches(cases, { heightOf: () => 100, budget: 2400 });
+  assert.deepEqual(screens.map((s) => s.cases), [['a', 'b'], ['cold'], ['other']]);
+});
 
 test('fixtures that agree merge; a disagreement leaves the batch alone', () => {
   const into = {};
@@ -65,7 +101,7 @@ test('a screen holds a few island pages at most: each island is a browser page, 
   assert.equal(islandCards(stack), 0);
   assert.equal(islandCards({ ...stack, islands: true }), 2 * ISLAND_WIDTHS.length);
   assert.equal(islandCards(bubble('0')), ISLAND_WIDTHS.length);
-  const b = planBatches(Array.from({ length: 9 }, (_, i) => bubble(String(i).padStart(2, '0'))), { heightOf: () => 50, budget: 5000 });
+  const b = planBatches(Array.from({ length: 9 }, (_, i) => bubble(String(i).padStart(2, '0'))), { heightOf: () => 50, budget: 5000, maxIslandLoad: Infinity });
   assert.deepEqual(b.map((x) => x.cases.length), [6, 3]); // 12 island pages a screen (two widths a card), Vitro's own budget
   // A native port of a community card costs nothing extra.
   const native = (i) => ({ ...bubble(i), route: undefined });
@@ -81,7 +117,7 @@ test("the five mini-media-player island cases of shard 6's b138 take two screens
   const five = ['background-empty', 'background-false', 'background-lounge', 'collapse-false', 'collapse-true'].map(mmp);
   const heightOf = (c) => 180 * rowsOf(c);
   assert.equal(five.reduce((a, c) => a + islandArea(c, 180), 0), 583_200);
-  const screens = planBatches(five, { heightOf, budget: 5400 });
+  const screens = planBatches(five, { heightOf, budget: 5400, maxIslandLoad: Infinity }); // by their surface alone
   assert.deepEqual(screens.map((x) => x.cases), [
     ['s-mini-media-player-background-empty', 's-mini-media-player-background-false', 's-mini-media-player-background-lounge'],
     ['s-mini-media-player-collapse-false', 's-mini-media-player-collapse-true'],
@@ -108,14 +144,51 @@ test("a screen holds so much island surface at most: tall chart islands split wh
   // [maxIslandArea] can say otherwise.
   assert.deepEqual(planBatches(charts, { heightOf: () => row(360), budget: 5400, maxIslandArea: Infinity }).map((x) => x.cases.length), [6]);
   assert.deepEqual(planBatches(charts, { heightOf: () => row(80), budget: 5400, islandAreaOf: () => MAX_ISLAND_AREA / 3 }).map((x) => x.cases.length), [3, 3]);
-  // A case whose islands alone are past the budget still gets a screen, and native cases still join it.
+  // A case whose islands alone are past the budget still gets a screen, and native cases still join it when ungrouped.
   const native = { id: 'tile-x', card: { type: 'tile', entity: 'sensor.p' }, fixture: { states: { 'sensor.p': { state: '1' } } } };
-  const b = planBatches([island('big'), native], { heightOf: () => 100, budget: 5400, islandAreaOf: (c) => (c.id === 'big' ? 2 * MAX_ISLAND_AREA : 0) });
+  const b = planBatches([island('big'), native], { heightOf: () => 100, budget: 5400, islandAreaOf: (c) => (c.id === 'big' ? 2 * MAX_ISLAND_AREA : 0), groupBy: () => '' });
   assert.deepEqual(b.map((x) => x.cases), [['big', 'tile-x']]);
   // A limit that isn't a number (`--max-island-area abc`) is refused, not taken as no limit.
   for (const bad of [NaN, 0, -1, 'abc']) {
     assert.throws(() => planBatches(charts, { heightOf: () => 100, maxIslandArea: bad }), /maxIslandArea/);
     assert.throws(() => planBatches(charts, { heightOf: () => 100, maxIslands: bad }), /maxIslands/);
+  }
+});
+
+test('a screen holds so much island work at most: Bubble Card and mini-media-player pages count for three (#3564)', () => {
+  const island = (type) => (_, i) => ({ id: `c-${String(i).padStart(2, '0')}`, route: 'island', card: { type, entity: 'light.a' }, fixture: { states: { 'light.a': { state: 'on' } } } });
+  const plan = (cases, o = {}) => planBatches(cases, { heightOf: () => 50, budget: 5400, ...o });
+  const pages = (screens, cases) => screens.map((b) => b.cases.reduce((n, id) => n + islandCards(cases.find((c) => c.id === id)), 0));
+  for (const [type, most] of [['custom:bubble-card', 4], ['custom:mini-media-player', 4], ['custom:mushroom-light-card', MAX_ISLANDS]]) {
+    const cases = Array.from({ length: 12 }, island(type));
+    const screens = plan(cases);
+    assert.equal(Math.max(...pages(screens, cases)), most, type);
+    assert.deepEqual(screens.flatMap((b) => b.cases).sort(), cases.map((c) => c.id), `${type}: each case once`);
+  }
+  // Drawn natively it's no page, and no work.
+  const native = Array.from({ length: 12 }, island('custom:bubble-card')).map((c) => ({ ...c, route: undefined }));
+  assert.equal(islandLoad(native[0]), 0);
+  assert.equal(plan(native).length, 1);
+  // Together they share the budget, and a native case costs nothing.
+  const mixed = [...Array.from({ length: 1 }, island('custom:bubble-card')), ...Array.from({ length: 5 }, island('custom:mushroom-light-card')), native[7]].map((c, i) => ({ ...c, id: `m-${i}` }));
+  assert.deepEqual(plan(mixed, { groupBy: () => '' }).map((b) => b.cases.length), [5, 2]); // 6 + 3 x 2 (and the native one), then the rest
+  // One case past the budget by itself still gets a screen.
+  const stack = { ...island('custom:bubble-card')(null, 0), id: 'stack', card: { type: 'vertical-stack', cards: Array.from({ length: 4 }, () => ({ type: 'custom:bubble-card' })) } };
+  assert.ok(islandLoad(stack) > MAX_ISLAND_LOAD);
+  assert.deepEqual(plan([stack, ...native.slice(1, 3)], { groupBy: () => '' }).flatMap((b) => b.cases).sort(), ['c-01', 'c-02', 'stack']);
+  for (const bad of [NaN, 0, -1]) assert.throws(() => plan([], { maxIslandLoad: bad }), /maxIslandLoad/);
+});
+
+test('the corpus loses no case and draws none twice for its island work', () => {
+  const drawn = (o) => devicePlan(corpusDir, loadCases(corpusDir), o);
+  const key = ({ screens }) => screens.flatMap((b) => b.cases.map((id) => [id, b.viewport, b.onlyWidth?.css].join('|'))).sort();
+  const now = drawn({});
+  assert.deepEqual(key(now), key(drawn({ maxIslandLoad: Infinity })));
+  assert.equal(new Set(key(now)).size, key(now).length);
+  const byId = new Map(now.cases.map((c) => [c.id, c]));
+  for (const b of now.screens) {
+    const load = b.cases.reduce((n, id) => n + islandLoad(byId.get(id), b.onlyWidth), 0);
+    assert.ok(load <= MAX_ISLAND_LOAD || b.cases.filter((id) => islandLoad(byId.get(id), b.onlyWidth)).length === 1, `${b.id}: ${load} pages' work`);
   }
 });
 
@@ -147,6 +220,19 @@ test('every case is a section a width, three cases filling whole rows of six col
   assert.equal(themes[gridTheme('Glass').name]['primary-color'], 'red');
   assert.equal(themes[gridTheme('Glass').name]['ha-view-sections-column-max-width'], `${GRID.column}px`);
   assert.equal(themes[GRID_THEME]['ha-view-sections-column-min-width'], `${GRID.column}px`);
+  // A case's own theme variables (#3438) are a theme named after it, with the grid over it, and a screen of their own.
+  const themeRows = { 'ha-section-grid-row-height': '64px', 'ha-section-grid-row-gap': '12px' };
+  const own = { ...sensor('r'), theme_vars: themeRows };
+  assert.equal(batchView('b4', [own]).theme, gridTheme(`${CASE_THEME_PREFIX}r`).name);
+  assert.notEqual(batchKey(own), batchKey(sensor('a')));
+  assert.notEqual(batchKey(own), batchKey({ ...sensor('a'), theme_vars: themeRows }));
+  const withOwn = withGridThemes(withCaseThemes([own, sensor('a')], { Glass: { 'primary-color': 'red' } }));
+  assert.deepEqual(withOwn[gridTheme(`${CASE_THEME_PREFIX}r`).name], { ...themeRows, ...withOwn[GRID_THEME] });
+  assert.equal(withOwn.Glass['primary-color'], 'red');
+  assert.throws(
+    () => withCaseThemes([own], { [`${CASE_THEME_PREFIX}r`]: { 'primary-color': 'red' } }),
+    /collides with a shared theme/,
+  );
   // A whole view is its own screen, as written, at the canvas's width.
   const view = { id: 'd-x', view_config: { type: 'masonry', cards: [] }, fixture: { states: {} } };
   assert.equal(batchView('b2', [view]).type, 'masonry');
@@ -194,17 +280,111 @@ test("a spilling section ends its row, so its spill runs onto no other case; the
   assert.ok(sectionOrder([grid('g1'), sensor('s')]).every((s) => !('spills' in s)), 'sections keep their shape');
 });
 
+const parityRoot = new URL('../../../engines/engine-vitro/src/test/parity/', import.meta.url);
+const corpusDir = decodeURIComponent(parityRoot.pathname).replace(/^\/([A-Za-z]:)/, '$1');
+
+const corpusCase = (id) => ({ id, ...JSON.parse(readFileSync(new URL(`corpus/${id}.json`, parityRoot), 'utf8')) });
+
+function planPair(pair) {
+  const screens = planBatches(pair, { heightOf: (c) => planHeightOf(c, refOf(corpusDir, c.id)), groupBy: () => '' });
+  const orders = screens.map((b) => sectionOrder(pair.filter((c) => b.cases.includes(c.id)), b.onlyWidth));
+  for (const c of pair) {
+    const widths = orders.flat().filter((s) => s.case === c.id).map((s) => s.width);
+    assert.deepEqual(widths.sort((a, b) => a - b), widthsOf(c).map((w) => w.css));
+  }
+  return orders;
+}
+
+test('a centered layout-card column cannot spill left into the Living Room stack (#2707)', () => {
+  const stack = corpusCase('s-horizontal-stack-title-living-room');
+  const layout = corpusCase('s-layout-layout-card-margin-16px-4px');
+  const pair = [stack, layout];
+  const narrow = (s) => s.case === layout.id && s.width === GRID.column;
+  const row = planPair(pair).flatMap((order) => flowRows(order)).find((r) => r.items.some(narrow));
+  assert.ok(narrow(row.items[0]), 'the centered column needs clear space on its left');
+  assert.equal(row.items.length, 1, 'the same column also overhangs on the right');
+  layout.card.layout.width = GRID.column;
+  assert.equal(planPair(pair).length, 1, 'a column fitting the slot can share the screen');
+});
+
+test('a wide layout-card column has a row to itself at every width where it overhangs (#2707)', () => {
+  const layout = corpusCase('s-layout-layout-card-margin-16px-4px');
+  for (const width of [400, 372, 546, 547, 720, 721]) {
+    layout.card.layout.width = width;
+    const [screen] = planBatches([layout], { heightOf: () => 200 });
+    const sections = batchSections([layout]);
+    assert.deepEqual(sections.map((s) => s.width).sort((a, b) => a - b), [150, 324, 498, 672]);
+    const order = screen.view.sections.map((s, i) => ({ span: s.column_span, width: sections[i].width }));
+    const rows = flowRows(order, screen.view.max_columns).map((r) => r.items.map((s) => s.width));
+    for (const row of rows) {
+      for (const slot of row) {
+        if (width > slot + 48) assert.deepEqual(row, [slot], `${width}px column overhangs the ${slot}px slot`);
+      }
+    }
+    if (width === 372) assert.deepEqual(rows, [[498], [672, 324], [150]], 'exactly one gap on either side still fits');
+  }
+});
+
+test('each width of a fixed Bubble stack gets its own viewport and report section (#3314)', () => {
+  const person = corpusCase('picture-image-entity-person');
+  const stack = corpusCase('s-bubble-card_type-horizontal-buttons-stack');
+  const containers = ['vertical-stack', 'horizontal-stack', 'grid'].map((type) => ({ type, cards: [stack.card] }));
+  const conditional = { type: 'conditional', conditions: [], card: stack.card };
+  for (const card of [stack.card, ...containers, conditional]) {
+    const overlay = { ...stack, card };
+    const screens = planBatches([overlay, person], { heightOf: () => 100 });
+    const isolated = screens.filter((b) => b.cases.includes(overlay.id));
+    assert.equal(isolated.length, ISLAND_WIDTHS.length, card.type);
+    assert.equal(screens.length, isolated.length + 1);
+    for (const [i, batch] of isolated.entries()) {
+      const width = ISLAND_WIDTHS[i];
+      assert.deepEqual(batch.cases, [overlay.id]);
+      assert.equal(islandCards(overlay, batch.onlyWidth), 1);
+      assert.equal(islandArea(overlay, 100, batch.onlyWidth), width.css * 100);
+      assert.deepEqual(batch.view.sections.map((s) => s.column_span), [width.span]);
+      assert.deepEqual(batchManifest(batch, [overlay]).sections, [{ case: overlay.id, width: width.css }]);
+    }
+  }
+  stack.card.card_type = 'button';
+  assert.equal(planPair([person, stack]).length, 1, 'an ordinary Bubble button can share the screen');
+});
+
+test('a fixed-row ApexCharts island cannot paint down through a transparent Mushroom title (#2704)', () => {
+  const chart = corpusCase('x-census-apexcharts-card-day-power-annotated');
+  const title = corpusCase('x-census-mushroom-title-cardmod');
+  const pair = [chart, title];
+  for (const order of planPair(pair)) {
+    for (const row of flowRows(order).slice(0, -1)) {
+      assert.ok(!row.items.some((s) => s.case === chart.id), 'the chart must have clear space below it');
+    }
+  }
+  chart.card.grid_options.rows = 'auto';
+  assert.equal(planPair(pair).length, 1, 'an auto-height chart can still share the screen');
+});
+
+test('Bubble Card scrolling and wrapping stay distinct even at the widest device width', () => {
+  const name = (arm) => refOf(corpusDir, `s-bubble-scrolling_effect-${arm}`).texts[0];
+  const wrapped = name('false');
+  const widest = Math.max(...WIDTHS.map((width) => width.css));
+  for (const arm of ['true', 'unset']) {
+    const scrolling = name(arm);
+    assert.equal(scrolling.text, wrapped.text);
+    // Even without the icon and padding, the full line must overflow the card.
+    assert.ok(scrolling.w > widest, `${arm}: ${scrolling.w}px fits a ${widest}px card`);
+    assert.equal(scrolling.clipped, true);
+    assert.ok(wrapped.h > scrolling.h);
+  }
+});
+
 test("on the whole corpus, as the device run packs it, no spilling section has a case after it in its row", () => {
-  const corpus = new URL('../../../engines/engine-vitro/src/test/parity/', import.meta.url);
-  const dir = decodeURIComponent(corpus.pathname).replace(/^\/([A-Za-z]:)/, '$1');
-  const cases = aliasTransitions(loadCases(dir)).filter((c) => !skipReason(c));
+  const cases = aliasTransitions(loadCases(corpusDir)).filter((c) => !skipReason(c));
   const byId = new Map(cases.map((c) => [c.id, c]));
-  const screens = planBatches(cases, { heightOf: (c) => planHeightOf(c, refOf(dir, c.id)), budget: CANVAS.height, maxCards: 60, prefix: 'b' });
+  const screens = planBatches(cases, { heightOf: (c) => planHeightOf(c, refOf(corpusDir, c.id)), budget: CANVAS.height, maxCards: 60, prefix: 'b' });
   let spilling = 0;
   for (const b of screens) {
     const cs = b.cases.map((id) => byId.get(id));
-    if (batchSections(cs) === null) continue;
-    const order = sectionOrder(cs);
+    if (batchSections(cs, b.onlyWidth) === null) continue;
+    const order = sectionOrder(cs, b.onlyWidth);
     spilling += order.filter((s) => spillsRight(byId.get(s.case), s.width)).length;
     assert.deepEqual(blocked(order, (id) => byId.get(id)).map((s) => `${b.id}: w${s.width}/${s.case}`), []);
   }
@@ -299,6 +479,29 @@ test('every corpus case the device skipped for More Info or stylesheets is drawn
   for (const c of [...moreInfo, ...sheets].filter((x) => x.route !== 'frontend')) assert.equal(skipReason(c), null, c.id);
 });
 
+test('the alarm and both vacuum states reach the tall bottom sheet as well as the centered dialog (#1012)', () => {
+  const dir = new URL('../../../engines/engine-vitro/src/test/parity/corpus/', import.meta.url);
+  for (const id of ['more-info-alarm-disarmed', 'more-info-vacuum-cleaning', 'more-info-vacuum-docked']) {
+    const c = { id, ...JSON.parse(readFileSync(new URL(`${id}.json`, dir), 'utf8')) };
+    assert.equal(skipReason(c), null, id);
+    assert.ok(c.more_info, id);
+    const screens = planBatches([c], { heightOf: () => 200 }).filter((b) => b.more_info === c.more_info);
+    assert.ok(screens.some((b) => !b.viewport), `${id} centered dialog`);
+    assert.ok(screens.some((b) => b.viewport === 'narrow' && b.canvas.width <= 870 && b.canvas.height > b.canvas.width),
+      `${id} tall bottom sheet`);
+  }
+});
+
+test('switch groups in both themes keep the centered dialog and exercise the compact sheet (#2231)', () => {
+  const dir = new URL('../../../engines/engine-vitro/src/test/parity/corpus/', import.meta.url);
+  for (const id of ['more-info-switch-group-members', 'more-info-switch-group-members-light']) {
+    const c = { id, ...JSON.parse(readFileSync(new URL(`${id}.json`, dir), 'utf8')) };
+    const screens = planBatches([c], { heightOf: () => 200 }).filter((b) => b.more_info === c.more_info);
+    assert.ok(screens.some((b) => !b.viewport), id);
+    assert.ok(screens.some((b) => b.viewport === 'compact'), id);
+  }
+});
+
 const change = (c, states) => ({ ...c, transition: { states } });
 
 test('a transition shares its screen with transitions only, and its change is the screen\'s', () => {
@@ -352,7 +555,9 @@ test('transitions of one entity get it under ids of their own, renamed wherever 
 test('a failed batch splits in halves until the culprit is alone, and shards interleave', () => {
   assert.deepEqual(halves(['a', 'b', 'c']), [['a', 'b'], ['c']]);
   assert.deepEqual(halves(['a']), [['a']]);
-  assert.deepEqual(shard([0, 1, 2, 3, 4], 1, 2), [1, 3]);
+  const screens = Array.from({ length: 5 }, (_, i) => ({ id: i, cases: ['tile'] }));
+  assert.deepEqual(shard(screens, 0, 2).map(b => b.id), [0, 3, 4]);
+  assert.deepEqual(shard(screens, 1, 2).map(b => b.id), [1, 2]);
 });
 
 test("a screen's profile language: the fixture's user data, else the home's, else none", () => {
@@ -390,7 +595,7 @@ test("every case's clock stands still, unless it says so", () => {
 
 test("a case on the running clock gets a screen of its own kind, and only that screen says so", () => {
   const live = light('b', 'on', { freeze_clock: false });
-  const b = planBatches([light('a', 'on'), { id: 'clock', card: { type: 'clock' }, fixture: { states: {} } }, timer('tile-timer', 'active'), sensor('s'), live], { heightOf: () => 100, budget: 2400 });
+  const b = planBatches([light('a', 'on'), { id: 'clock', card: { type: 'clock' }, fixture: { states: {} } }, timer('tile-timer', 'active'), sensor('s'), live], { heightOf: () => 100, budget: 2400, groupBy: () => '' });
   assert.equal(b.length, 2);
   const running = b.find((x) => x.live_clock);
   const held = b.find((x) => !x.live_clock);
@@ -400,6 +605,14 @@ test("a case on the running clock gets a screen of its own kind, and only that s
   assert.notEqual(batchKey(live), batchKey(light('a', 'on')));
   // A clock and a light share a screen now: both are held.
   assert.equal(batchKey({ id: 'clock', card: { type: 'clock' }, fixture: { states: {} } }), batchKey(light('a', 'on')));
+});
+
+test('packed screens group by card type so adding a case does not shift unrelated types', () => {
+  const pe = (id) => ({ id, card: { type: 'picture-elements', image: '/local/a.png', elements: [] }, fixture: { states: {} } });
+  const before = planBatches([sensor('tile-a'), sensor('tile-b')], { heightOf: () => 100, budget: 2400 });
+  const after = planBatches([pe('picture-elements-new'), sensor('tile-a'), sensor('tile-b')], { heightOf: () => 100, budget: 2400 });
+  assert.deepEqual(after.map((x) => x.cases), [['picture-elements-new'], ['tile-a', 'tile-b']]);
+  assert.deepEqual(before.map((x) => x.cases), [['tile-a', 'tile-b']]);
 });
 
 test("no corpus case keeps the running clock (one that does needs a reason in its title)", () => {
@@ -448,9 +661,9 @@ test('the cases\' button-card templates go at the top of the device dashboard, a
   assert.ok(device.indexOf('buttonCardTemplates(cases)') < device.indexOf('await startFakeServer('), 'before the fake server starts');
 });
 
-test('panel and bottom-sheet viewports fit inside the emulator skin and sort to at most three switches per shard (#2122)', () => {
-  // All three viewport profiles fit inside CANVAS (1080x5400 CSS at 1.5 = 1620x8100 px) with no density change.
-  assert.deepEqual(Object.keys(VIEWPORTS).sort(), ['compact', 'narrow', 'wide']);
+test('panel and bottom-sheet viewports fit inside the emulator skin and sort to at most four switches per shard (#2122)', () => {
+  // All four viewport profiles fit inside CANVAS (1080x5400 CSS at 1.5 = 1620x8100 px) with no density change.
+  assert.deepEqual(Object.keys(VIEWPORTS).sort(), ['compact', 'narrow', 'phone', 'wide']);
   for (const vp of Object.values(VIEWPORTS)) {
     assert.equal(vp.density, CANVAS.density);
     assert.ok(vp.width <= CANVAS.width, `${vp.id} width ${vp.width} <= ${CANVAS.width}`);
@@ -574,4 +787,114 @@ test('chrome_dashboard preserves button_card_templates and batchManifest preserv
   for (const bad of ['../escape', '..\\escape', '..', '.', 'a/b', '/abs', '']) {
     assert.throws(() => batchManifestPath('/tmp/parity-out', bad), /invalid batch id|not inside/i, `refuses ${JSON.stringify(bad)}`);
   }
+});
+
+test('shards distribute expensive screens even when every fourth batch needs a redraw', () => {
+  const batches = Array.from({ length: 40 }, (_, i) => i % 4 === 0
+    ? { id: i, cases: ['a', 'b'] } : { id: i, panel: '/history', viewport: 'wide', cases: ['c'] });
+  const groups = [0, 1, 2, 3].map(i => shard(batches, i, 4));
+  assert.deepEqual(groups.flat().map(b => b.id).sort((a, b) => a - b), batches.map(b => b.id));
+  for (const group of groups) {
+    assert.equal(group.length, 10);
+    assert.ok([2, 3].includes(group.filter(b => !b.panel).length));
+  }
+});
+
+test('every screen kind contributes positive draw time', () => {
+  const kinds = {
+    panel: { panel: '/history' }, chrome: { chrome: {} }, toast: { toast: { message: 'Saved' }, viewport: 'wide' },
+    transition: { transition: {} },
+    dialog: { more_info: 'light.demo' }, sheet: { more_info: 'light.demo', viewport: 'compact' },
+    cameraTalk: { more_info: 'camera.demo', camera_can_talk: true, viewport: 'wide' },
+    actionDialog: { dialog: 'confirm' }, actionDialogViewport: { dialog: 'code-number', viewport: 'narrow' },
+    view: { key: 'view:example' }, packed: { cases: ['a', 'b'] }, single: { cases: ['a'] },
+  };
+  for (const [kind, batch] of Object.entries(kinds)) assert.ok(screenCost(batch) > 0, kind);
+  assert.equal(screenCost(kinds.toast), 20);
+  assert.equal(screenCost(kinds.actionDialog), 32);
+  assert.equal(screenCost(kinds.actionDialogViewport), 32);
+  assert.ok(screenCost(kinds.cameraTalk) > screenCost(kinds.dialog));
+  assert.ok(screenCost({ cases: Array.from({ length: 30 }, (_, i) => `c${i}`) }) > screenCost(kinds.packed));
+});
+
+test('both count and cost limit a shard, with a separate charge for each sheet', () => {
+  const panel = { panel: '/history' };
+  const dialog = { more_info: 'light.demo' };
+  const sheet = { ...dialog, viewport: 'compact' };
+  const packed = { cases: ['a', 'b'] };
+  assert.ok(screenCost(dialog) + 2 * screenCost(sheet) > screenCost(packed));
+  assert.deepEqual(shardPlan(Array(SCREENS_PER_SHARD).fill(panel)).sizes, [SCREENS_PER_SHARD]);
+  assert.equal(shardPlan(Array(SCREENS_PER_SHARD + 1).fill(panel)).sizes.length, 2);
+  assert.ok(shardPlan(Array(SCREENS_PER_SHARD).fill(packed)).sizes.length > 1);
+  const mixed = Array.from({ length: 574 }, (_, i) => [panel, dialog, sheet, packed][i % 4]);
+  const { sizes, seconds } = shardPlan(mixed);
+  assert.ok(sizes.length > 12);
+  assert.ok(Math.max(...sizes) <= SCREENS_PER_SHARD);
+  assert.ok(Math.max(...sizes) - Math.min(...sizes) <= 1);
+  assert.ok(Math.max(...seconds) - Math.min(...seconds) <= screenCost(packed));
+});
+
+test('a matrix case cannot read a reference outside its frame', () => {
+  assert.throws(() => refOf('/corpus', '../other/fixture'), /not inside/);
+});
+
+test('view_config cases expand device_viewports alongside their default canvas screen (#2227)', () => {
+  const withVp = {
+    id: 'view-sidebar',
+    device_viewports: ['narrow'],
+    view_config: { type: 'sidebar', cards: [{ type: 'tile', entity: 'light.a' }] },
+    fixture: { states: { 'light.a': { state: 'on' } } },
+  };
+  const plain = {
+    id: 'view-plain',
+    view_config: { type: 'masonry', cards: [{ type: 'tile', entity: 'light.a' }] },
+    fixture: { states: { 'light.a': { state: 'on' } } },
+  };
+  const batches = planBatches([withVp, plain], { heightOf: () => 200, budget: 5400 });
+  const sidebarBatches = batches.filter((b) => b.cases[0] === 'view-sidebar');
+  assert.equal(sidebarBatches.length, 2, 'default canvas view plus narrow viewport screen');
+  assert.equal(sidebarBatches[0].viewport, undefined);
+  assert.equal(sidebarBatches[1].viewport, 'narrow');
+  assert.deepEqual(sidebarBatches[1].canvas, VIEWPORTS.narrow);
+  const manifest = batchManifest(sidebarBatches[1], [withVp]);
+  assert.equal(manifest.viewport, 'narrow');
+  assert.equal(manifest.sections, null);
+
+  const plainBatches = batches.filter((b) => b.cases[0] === 'view-plain');
+  assert.equal(plainBatches.length, 1, 'view_config without device_viewports stays a single default view screen');
+  assert.equal(plainBatches[0].viewport, undefined);
+});
+
+test('real narrow-view corpus files (view-sidebar, view-masonry, sections-sidebar-tabs) plan narrow screens, and the two 500 px views a phone\'s (#2227, #3567)', () => {
+  const ids = ['view-sidebar', 'view-masonry', 'sections-sidebar-tabs'];
+  const cases = ids.map((id) => {
+    const url = new URL(`../../../engines/engine-vitro/src/test/parity/corpus/${id}.json`, import.meta.url);
+    return { id, ...JSON.parse(readFileSync(url, 'utf8')) };
+  });
+  const batches = planBatches(cases, { heightOf: () => 200, budget: 5400 });
+  for (const id of ids) {
+    const forCase = batches.filter((b) => b.cases[0] === id);
+    const want = id === 'sections-sidebar-tabs' ? ['narrow'] : ['phone', 'narrow'];
+    assert.deepEqual(forCase.map((b) => b.viewport), [undefined, ...want], `${id}: the default canvas view, then each viewport's screen`);
+    for (const b of forCase.slice(1)) assert.deepEqual(b.canvas, VIEWPORTS[b.viewport], `${id}: ${b.viewport} canvas dimensions`);
+  }
+});
+
+test('a case\'s own theme is its theme_vars over its named theme, for a card case only (#3438)', () => {
+  const rows = { 'ha-section-grid-row-height': '64px', 'ha-section-grid-row-gap': '12px' };
+  const themes = { Glass: { 'primary-color': 'red', 'ha-section-grid-row-gap': '4px' } };
+  const card = { id: 'c', card: { type: 'tile' } };
+  assert.equal(caseTheme(card, themes), null);
+  assert.equal(viewThemeOf(card), null);
+  assert.equal(viewThemeOf({ ...card, theme: 'Glass' }), 'Glass');
+  assert.deepEqual(caseTheme({ ...card, theme_vars: rows }, themes), { name: 'Parity case c', vars: rows });
+  // Over the named theme's variables: the case's win.
+  assert.deepEqual(caseTheme({ ...card, theme: 'Glass', theme_vars: rows }, themes).vars, { 'primary-color': 'red', ...rows });
+  assert.equal(viewThemeOf({ ...card, theme: 'Glass', theme_vars: rows }), 'Parity case c');
+  assert.deepEqual(withCaseThemes([card, { ...card, id: 'd', theme_vars: rows }], themes), { ...themes, 'Parity case d': rows });
+  for (const bad of [[], {}, 'x', { '--row-height': '64px' }, { 'row-height': 64 }]) {
+    assert.throws(() => caseTheme({ ...card, theme_vars: bad }), /theme/);
+  }
+  assert.throws(() => caseTheme({ id: 'v', view_config: { cards: [] }, theme_vars: rows }), /card case/);
+  assert.throws(() => caseTheme({ id: 'p', panel: '/history', theme_vars: rows }), /card case/);
 });

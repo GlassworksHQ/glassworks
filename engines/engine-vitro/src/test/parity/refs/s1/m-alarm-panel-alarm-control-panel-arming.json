@@ -2,8 +2,9 @@
  "case": "m-alarm-panel-alarm-control-panel-arming",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "e815e93141345a3dc5e9703c75adf732db1f5b65f3cc3bc1d5047b32a02d027e",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "2ba20cbff382fe39d22cfaf8813e4dcb3df3f37cc3e70aca5cc7c4017c38fae7",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -294,5 +295,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

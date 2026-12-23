@@ -134,6 +134,7 @@ To enable any disabled entity in Home Assistant: open **Settings → Devices & s
 | Mute microphone | `mute_microphone` | Assist | Config | Yes | Everyday privacy toggle |
 | Voice status | `voice_status` | Assist | Diagnostic | Yes | Wake word readiness & error reporting |
 | Voice, Wake sound, Voice overlay, Mic gain, Wake word threshold | `voice`, `wake_sound`, `voice_overlay`, `mic_gain`, `wake_word_threshold` | Assist | Config | No | One-time voice tuning |
+| Custom wake word URL | `custom_wake_word_url` | Assist | Config | No | Add or remove your own microWakeWord model by its manifest address |
 | Music (pane switch) | `music` | Music | Config | No | Pane on/off |
 | Sendspin, AirPlay | `sendspin`, `airplay` | Music | Config | No | Each source on/off (Sendspin on, AirPlay off by default) |
 | Show what's playing | `music_card` | Music | Config | No | The audio halo over the dashboard on/off (off by default) |
@@ -180,8 +181,8 @@ Home Assistant applies `disabled_by_default` only when an entity is registered f
 | `binary_sensor` **Presence** (`occupancy`) | `presence` | Reports `on` when someone is within range of the panel's presence/proximity sensor (VI5300 ToF on S1 Plus). Camera-based presence uses `camera_presence` instead. |
 | `sensor` **Illuminance** (`lx`) | `illuminance` | Ambient light reading in lux (MK6212 on S1 Plus). |
 | `binary_sensor` **Docked** (`plug`) | `docked` | Reports whether a docking tablet is sitting on its charging dock ([Docked](#docked)). |
-| `select` **Screen mode** | `screen_mode` | `presence` (wakes on approach and sleeps after idle timeout) or `always` (stays awake and ignores approach wake so Home Assistant can turn the screen off and keep it off). Presence sensor continues reporting in both modes. |
-| `number` **Idle timeout** (`s`) | `idle_timeout` | Seconds of inactivity before turning the screen off (`0` = never). Setting a value above 0 switches **Screen mode** to `presence`. Automated by [Panel night mode](blueprints.md). |
+| `select` **Screen mode** | `screen_mode` | `presence` wakes on approach and sleeps after the idle timeout. Switching to `always` wakes the panel and keeps it awake. Turning the screen off explicitly keeps it off even if someone approaches or Home Assistant sends `always` again. Presence still reports in both modes. |
+| `number` **Idle timeout** (`s`) | `idle_timeout` | Seconds of inactivity before turning the screen off (`0` = never). Setting a value above 0 switches **Screen mode** to `presence`. By default, the panel returns to its saved dashboard when the timeout expires. To keep the last view, turn off **Screen → Return to dashboard when idle** on the panel or in Manage. Automated by [Panel night mode](blueprints.md). |
 | `number` **Max auto brightness** (`%`, 5–100, step 5) | `max_brightness` | Caps the maximum brightness that **Auto brightness** can reach (default 100%). Manual brightness and high/critical notifications are not capped. |
 | `number` **Presence range** (`m`, 0–2.5, step 0.1) | `presence_range` | Adjusts VI5300 detection distance on the S1 Plus (`0` = firmware default; requires `WRITE_SECURE_SETTINGS`). |
 | `select` **Screen rotation** | `screen_rotation` | Overrides the frame's orientation live (`Default`, `Landscape`, `Landscape (flipped)`, `Portrait`, `Portrait (flipped)`, plus `Auto` on devices with a working accelerometer). |
@@ -206,6 +207,7 @@ Home Assistant applies `disabled_by_default` only when an entity is registered f
 | `switch` **Voice overlay** | `voice_overlay` | Displays the full-screen Assist overlay during voice interactions; tap anywhere to cancel (default on). |
 | `number` **Mic gain** | `mic_gain` | Scales microphone input gain from `0.5` to `4.0×`. |
 | `number` **Wake word threshold** | `wake_word_threshold` | Detection cutoff (`0.10`–`0.99`; lower = more sensitive). Resets to each microWakeWord model's default cutoff when switching wake words (`0.97` for Okay Nabu and Hey Jarvis, `0.95` for Hey Mycroft, `0.90` for Alexa; `0.50` for legacy openWakeWord). |
+| `text` **Custom wake word URL** | `custom_wake_word_url` | Address of a microWakeWord manifest (`.json`, as ESPHome's `micro_wake_word` takes). Setting it downloads the model in the background, checks it, and offers the word in Home Assistant's wake word select; clearing it removes the word. Shows the address being added, or the last one that failed, or the word's own. Progress and failures are on the Manage page ([Voice and timers](voice-and-timers.md#adding-your-own-wake-word)). 255 characters at most; longer addresses are added on the Manage page. |
 | `text_sensor` **Voice status** | `voice_status` | Wake word readiness (`Ready`, `Getting ready`, or specific failure reason; see [When voice can't get ready](#when-voice-cant-get-ready)). |
 | `select` **Radio mode** | `radio_mode` | `Off` (default), `Zigbee coordinator (TCP)`, `Zigbee router (repeater)`, `Thread border router`, `Thread router (repeater)` ([Radio guide](../frames/aqara-s1-plus/docs/radio-guide.md)). Requires root helper (encrypted connection only). |
 | `text_sensor` **Radio status** | `radio_status` | Active radio mode, port/URL details, and allowed clients. |
@@ -406,7 +408,7 @@ Under the hood, Glassworks implements the ESPHome voice assistant protocol ident
 | Direction | ESPHome message | Panel behavior |
 |---|---|---|
 | HA → panel | `SubscribeVoiceAssistantRequest` | Registers this connection for voice traffic |
-| HA → panel | `VoiceAssistantConfigurationRequest` | Lists the four microWakeWord models plus any legacy openWakeWord models on disk (max 1 active) |
+| HA → panel | `VoiceAssistantConfigurationRequest` | Lists the four microWakeWord models, the custom word if one was added, plus any legacy openWakeWord models on disk (max 1 active) |
 | HA → panel | `VoiceAssistantSetConfiguration` | Switches the active wake word live and persists `wake_word` |
 | panel → HA | `VoiceAssistantRequest` (`USE_VAD`) | Fired on local wake word detection (HA starts directly at STT) |
 | HA → panel | `VoiceAssistantResponse{port=0}` | Begins streaming microphone audio over the API |
@@ -443,6 +445,7 @@ The engine runs ESPHome microWakeWord v2 streaming models (`MicroWakeWord.kt`):
 | Model input / output | `int8 [1, 3, 40]` (one inference every 30 ms); streaming `uint8 [1, 1]` scaled by `1/256` |
 | Scoring & trigger | Mean of last 5 outputs ≥ `wake_word_threshold` (default: manifest `probability_cutoff`), followed by a 3-second cooldown |
 | Official models | `okay_nabu`, `hey_jarvis`, `alexa`, `hey_mycroft` from `esphome/micro-wake-word-models` `models/v2`, pinned by SHA-256 in `WakeWords.kt` |
+| Custom model | One more, from a manifest URL (`CustomWords.kt`): `type` `micro` (or none), `version` 2, `feature_step_size` 10, `wake_word`, `model` (relative to the manifest, or a full address), `micro.probability_cutoff` (above 0, up to 1) and `micro.sliding_window_size` (1–50). Its id is `custom_` and the phrase (`Hey Computer` is `custom_hey_computer`); the model is `custom/<id>.tflite` in the models directory, with its record (address, values, SHA-256 taken at download) in the pane's settings. It loads only while the file matches that hash. |
 
 Technical benchmarks and implementation notes live in [research/microwakeword.md](research/microwakeword.md).
 
@@ -538,7 +541,7 @@ The test suite exercises `EspHomeApiTest` (end-to-end against real `aioesphomeap
 
 ## Limitations / known gaps
 
-- **mDNS hostname target:** mDNS advertises Android's hostname rather than `<node name>.local`; Home Assistant connects via the advertised IP and adopts `DeviceInfoResponse.name` automatically.
+- **mDNS hostname target:** mDNS advertises Android's hostname rather than `<node name>.local`; Home Assistant connects via the advertised IP and adopts `DeviceInfoResponse.name` automatically. Until the panel is added, Home Assistant's Discovered list shows that hostname in parentheses after the panel's name. Most Android devices use the fixed name `Android`, or `Android_` and random characters on newer versions, and apps can't change it. Shelly Wall Displays without a hostname get their node name.
 - **URL-based TTS:** Speech responses stream from Home Assistant URLs via ExoPlayer rather than raw PCM API audio (`SPEAKER` flag is not advertised).
 - **One active wake word:** `max_active_wake_words = 1`; custom wake word downloads pushed from Home Assistant are not supported (use the four built-in microWakeWord models).
 - **No acoustic echo cancellation / barge-in:** Wake word detections are paused while listening or speaking; tap the overlay to interrupt.

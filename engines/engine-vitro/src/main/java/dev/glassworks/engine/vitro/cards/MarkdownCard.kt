@@ -6,16 +6,23 @@ package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Rect
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
+import android.widget.TextView
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.MeasuresFromOriginY
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.bindHaActions
+import dev.glassworks.engine.vitro.ui.hasConfiguredAction
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import kotlin.math.roundToInt
 
 /**
  * Native HA `markdown` card with live Jinja2 template support via `render_template`. The content goes through the
@@ -25,7 +32,25 @@ import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
  * Markdown); the `"ha-markdown$"` sheet styles the rendered elements. Templates in the content and in either sheet
  * re-render the card when they change. `text_only: true` drops the card surface and pads `2px 4px`, like HA.
  */
-class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx) {
+class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx), ExactHeight, MeasuresFromOriginY {
+    private val column: LinearLayout
+    private val header: TextView?
+    private var hostInsetsPx = 0f
+
+    /**
+     * The card's exact height, into the next card (#2912, #3244): its blocks' as its root column stacks them ([MdColumn],
+     * #2647), the header's (its 28.8 CSS px line and its paddings) and the card's paddings. None with a failure, or in a
+     * slot that stretched the card past its content.
+     */
+    override val exactHeightPx: Float
+        get() {
+            if (body.childCount != 1 || failure != null || getChildAt(0) !== column) return Float.NaN
+            // A stretched slot owns its height. The content's fraction no longer applies.
+            if (column.measuredHeight + paddingTop + paddingBottom != measuredHeight) return Float.NaN
+            val content = (body.getChildAt(0) as? MdColumn)?.stack?.exactHeight ?: return Float.NaN
+            return paddingTop + paddingBottom + (header?.exactTextPx(1.2f * header.textSize) ?: 0f) + hostInsetsPx + content
+        }
+
     /** The `ha-markdown-element` box the rendered content fills, rebuilt on each update. */
     val body = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; unclip() }
 
@@ -44,7 +69,7 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         dropSurfaceIfTextOnly()
         // Content taller than the card's slot overflows visibly, as `ha-markdown` does in the browser (its padding
         // box is no clip): a 56 px text-only card with a big heading keeps its descenders.
-        val col = object : LinearLayout(ctx.context) {
+        column = object : LinearLayout(ctx.context) {
             // Laid out at its natural height even when the card's slot is shorter: a squeezed last line would
             // lose its descenders, where the browser lets the content overflow.
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -60,19 +85,36 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             // baseline 33 down, put the title a px high and everything under it 1.2 px high
             // (x-census-markdown-titled-sections-full-width, #1437). As the glance card's, a word wider than the card
             // stays whole ([CssBlockText], #1440).
-            col.addView(cssBlockText(ctx, 24f, ctx.theme.primaryTextColor).apply {
+            header = cssBlockText(ctx, 24f, ctx.theme.primaryTextColor).apply {
                 text = config.title
                 setCssLetterSpacing(-0.012f)
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
                 lineBox(ctx, this, 24f, 1.2f, gecko = true)
-            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            }
+            column.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        } else {
+            header = null
         }
         host.addView(body, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        col.addView(host, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        column.addView(host, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addView(column, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
+        // hui-markdown-card: interactive whenever any action is configured and not `none` (#3354). Links inside the
+        // rendered text take gestures that start on a link ([MdLinkSpan.Touch]), so tapping, double-tapping, or
+        // long-pressing a link never triggers the card's own actions.
+        val interactive = hasConfiguredAction(config.raw, "tap_action") ||
+            hasConfiguredAction(config.raw, "hold_action") ||
+            hasConfiguredAction(config.raw, "double_tap_action")
+        if (interactive) {
+            bindHaActions(ctx, config.raw, config.entity, defaultTap = "none", defaultHold = "none")
+            isClickable = true
+            isFocusable = true
+            applyHaRipple(this, if (textOnly) 0f else ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
+            VitroAccess.role(this, A11yRole.BUTTON)
+        }
 
         val cardMod = config.raw.optJSONObject("card_mod")
-        ThemeResolver.cardModStyleString(cardMod)?.takeIf { !isTemplate(it) }?.let { css ->
+        ThemeResolver.cardStyle(config.raw, ctx.theme.vars)?.takeIf { !isTemplate(it) }?.let { css ->
             cardCss = css
             cardSheet = MdSheet.parse(css)
         }
@@ -85,7 +127,7 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             }
         }
         val rawContent = config.raw.optString("content", "")
-        if (isTemplate(rawContent)) {
+        if (isMarkdownTemplate(rawContent)) {
             // HA's card renders with the variables `config` and `user`, the signed-in user's name (`hui-markdown-card.ts`
             // _subscribeRenderTemplate), and subscribes again when `hass.user` changes: HA's own view header greets
             // "Welcome {{ user }}", and a name changed in HA greets the new one ([VitroCardContext.watchToken] tells
@@ -94,17 +136,33 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                 var user: String? = null
                 var unsubscribe: (() -> Unit)? = null
                 var ended = false
+                var generation = 0
                 fun subscribe() {
                     val name = ctx.haUser().optString("name", "").ifEmpty { null }
                     if (ended || (unsubscribe != null && name == user)) return
+                    val current = ++generation
                     user = name
                     unsubscribe?.invoke()
                     val template = withTemplateCardVariables(rawContent, null, null, name, config.raw)
-                    unsubscribe = ctx.subscribeTemplate(template) { rendered -> ctx.main.post { if (rendered != content) { content = rendered; rerender() } } }
+                    unsubscribe = ctx.subscribeTemplate(template) { rendered ->
+                        ctx.main.post {
+                            // An old user or a detached card can still have a result in the main queue.
+                            if (generation == current && unsubscribe != null && rendered != content) {
+                                content = rendered
+                                rerender()
+                            }
+                        }
+                    }
                 }
                 subscribe()
                 val unwatch = ctx.watchToken { ctx.main.post { subscribe() } }
-                ({ ended = true; unwatch(); unsubscribe?.invoke(); unsubscribe = null })
+                ({
+                    ended = true
+                    generation++
+                    unwatch()
+                    unsubscribe?.invoke()
+                    unsubscribe = null
+                })
             }
         } else {
             content = rawContent
@@ -112,7 +170,7 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         }
     }
 
-    private fun isTemplate(s: String) = "{{" in s || "{%" in s
+    private fun isMarkdownTemplate(s: String) = isTemplate(s) || "{#" in s
 
     private fun android.view.ViewGroup.unclip() {
         clipChildren = false
@@ -186,12 +244,13 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         val cardHost = MdNode("hui-markdown-card", mapOf(CssSelector.HOST_ATTR to ""))
         val haCard = cardHost.add(MdNode("ha-card", if (classes.isEmpty()) emptyMap() else mapOf("class" to classes)))
         val haMarkdown = haCard.add(MdNode("ha-markdown"))
-        MdCascade.apply(cardHost, renderer.defaultRootStyle(), listOf(CARD_HOST to 1, cardSheet to 2, CARD_STYLES to 3), ctx.theme.vars)
+        MdCascade.apply(cardHost, renderer.defaultRootStyle(), listOf(CARD_HOST to 1, cardSheet to 2, CARD_STYLES to 3), ctx.theme.vars, pageRtl(this))
         // A card rule the surface's own reading can't place (`ha-card:has(ha-markdown) { background }`, which needs
         // the card's content): the cascade's background for ha-card fills the card.
         cascadeFill = if (!textOnly && cardCss?.contains(":has(") == true) haCard.style?.background else null
         cascadeFill?.let { fillFromCascade(it) }
         val ms = haMarkdown.style!!
+        hostInsetsPx = (ms.padding[0] + ms.padding[2]) * ctx.dp
         host.setPadding(
             (ms.padding[3] * ctx.dp).roundToInt(), (ms.padding[0] * ctx.dp).roundToInt(),
             (ms.padding[1] * ctx.dp).roundToInt(), (ms.padding[2] * ctx.dp).roundToInt(),
@@ -241,7 +300,7 @@ internal object MarkdownCardSpec : CardSpec(
     type = "markdown",
     build = { MarkdownCardView(ctx, card) },
     masonry = MasonrySize.Static {
-        if (raw.has("card_size")) (raw.opt("card_size") as? Number)?.toInt() ?: 0 // a null size adds 0, as in HA's masonry
+        if (raw.has("card_size")) (raw.opt("card_size") as? Number) ?: 0 // a null size adds 0, as in HA's masonry
             else Math.round(raw.optString("content", "").split("\n").size / 2.0).toInt() + (if (titled()) 1 else 0)
     },
     fullHeight = true,

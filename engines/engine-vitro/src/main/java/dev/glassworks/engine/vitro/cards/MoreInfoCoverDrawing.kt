@@ -129,17 +129,18 @@ internal object CoverLogic {
         if (s?.attributes?.containsKey("current_position") == true) return number(s, "current_position") == 0.0
         return s?.state == "closed"
     }
-    private fun isFullyOpenTilt(s: EntityState?) = number(s, "current_tilt_position") == openTilt(s)
-    private fun isFullyClosedTilt(s: EntityState?): Boolean {
+    private fun isFullyOpenTilt(s: EntityState?, modern: Boolean) =
+        number(s, "current_tilt_position") == (if (modern) openTilt(s) else 100.0)
+    private fun isFullyClosedTilt(s: EntityState?, modern: Boolean): Boolean {
         val tilt = number(s, "current_tilt_position") ?: return false
-        return tilt in closedTilts(s)
+        return if (modern) tilt in closedTilts(s) else tilt == 0.0
     }
 
     fun canOpen(s: EntityState?) = !unavailable(s) && (assumed(s) || (!isFullyOpen(s) && !isOpening(s)))
     fun canClose(s: EntityState?) = !unavailable(s) && (assumed(s) || (!isFullyClosed(s) && !isClosing(s)))
     fun canStop(s: EntityState?) = !unavailable(s)
-    fun canOpenTilt(s: EntityState?) = !unavailable(s) && (assumed(s) || !isFullyOpenTilt(s))
-    fun canCloseTilt(s: EntityState?) = !unavailable(s) && (assumed(s) || !isFullyClosedTilt(s))
+    fun canOpenTilt(s: EntityState?, modern: Boolean = true) = !unavailable(s) && (assumed(s) || !isFullyOpenTilt(s, modern))
+    fun canCloseTilt(s: EntityState?, modern: Boolean = true) = !unavailable(s) && (assumed(s) || !isFullyClosedTilt(s, modern))
 
     /** `computeOpenIcon`. */
     fun openIcon(s: EntityState?): String = when (s?.deviceClass) {
@@ -301,11 +302,12 @@ internal class CoverPalette(dark: Boolean, val frame: Int) {
     val lift = if (dark) 0xFF6E757E.toInt() else 0xFFF5F5F5.toInt()
     val stripe = if (dark) 0xFF676E78.toInt() else 0xFFFFFFFF.toInt()
     val slot = if (dark) 0xFF3B5F96.toInt() else 0xFFCFE8FB.toInt()
-    val ghost = if (dark) 0xFF9AA3AD.toInt() else 0xFFE1E1E1.toInt()
     val metal = if (dark) 0xFF9AA5B0.toInt() else 0xFF6F7A84.toInt()
     val grassTop = if (dark) 0xFF3F6B45.toInt() else 0xFFA8D49A.toInt()
     val grassBottom = if (dark) 0xFF2B4A31.toInt() else 0xFF7FB071.toInt()
     val handle = if (dark) 0xFFF2F4F6.toInt() else 0xFFFFFFFF.toInt()
+    /** `--cover-drawing-handle-icon`: the knob's chevrons. */
+    val handleIcon = if (dark) 0xFF3A4149.toInt() else 0xFF5F6A74.toInt()
     val gauge = if (dark) 0x47000000 else 0x1F000000
     val handleShadow = if (dark) 0x99000000.toInt() else 0x47000000
 }
@@ -417,7 +419,6 @@ internal abstract class CoverShape(val opens: CoverOpens) {
     abstract fun handleAt(value: Double): DoubleArray
     abstract fun valueAt(x: Double, y: Double): Double
     open fun targetLine(value: Double): Path? = null
-    open fun targetShape(value: Double): Path? = null
 }
 
 /** `shapes/shared.ts`, `roller.ts`, `awning.ts`, `curtain.ts`, `slide.ts`, `venetian.ts`, `slats.ts`. */
@@ -431,6 +432,18 @@ internal object CoverShapes {
     const val HEIGHT = 180.0
     const val CENTER_X = 100.0
     const val CENTER_Y = 100.0
+
+    /** `KNOB_RADIUS`: the round handle (HA #56420). */
+    const val KNOB_RADIUS = 12.0
+
+    /** `.knob-chevron`'s two arms, each from, through and to: "M-2.5 -3.5 L-6 0 L-2.5 3.5 M2.5 -3.5 L6 0 L2.5 3.5". */
+    val KNOB_CHEVRONS = listOf(doubleArrayOf(-2.5, -3.5, -6.0, 0.0, -2.5, 3.5), doubleArrayOf(2.5, -3.5, 6.0, 0.0, 2.5, 3.5))
+
+    /** `knobHandle`'s turn: its chevrons point along the way the cover moves. */
+    fun knobRotation(shape: CoverShape): Float = if (shape.horizontal) 0f else 90f
+
+    /** `_renderMovingHint`: the arrows sit halfway across the open part, from the [anchor] value (HA #56435). */
+    fun movingHintValue(anchor: Double): Double = if (anchor >= 50) anchor / 2 else (anchor + 100) / 2
 
     /** SVG numbers written with `toFixed(1)` / `toFixed(2)`. */
     fun f1(v: Double) = Math.round(v * 10) / 10.0
@@ -493,7 +506,6 @@ internal object CoverShapes {
         override fun handleAt(value: Double) = doubleArrayOf(CENTER_X, handleY(value))
         override fun valueAt(x: Double, y: Double) = coverBottom.valueAt(y + HANDLE_INSET)
         override fun targetLine(value: Double) = horizontalLine(handleY(value))
-        override fun targetShape(value: Double) = rectPath(LEFT, TOP, WIDTH, f1(coverBottom.coordAt(value) - TOP))
     }
 
     private fun fabric(p: CoverPainter, bottom: Double) = p.rect(LEFT, TOP, WIDTH, f1(bottom - TOP), p.palette.fabric)
@@ -602,7 +614,6 @@ internal object CoverShapes {
             }
         }
 
-        override fun targetShape(value: Double) = awningOutline(hemY(value))
     }
 
     // ---- curtain.ts
@@ -684,7 +695,6 @@ internal object CoverShapes {
             lineTo(x, BOTTOM.toFloat())
         }
 
-        override fun targetShape(value: Double) = rectPath(LEFT, TOP, f1(freeEdge.coordAt(value) - LEFT), HEIGHT)
     }
 
     // ---- slide.ts
@@ -741,7 +751,6 @@ internal object CoverShapes {
             lineTo(x, GROUND.toFloat())
         }
 
-        override fun targetShape(value: Double) = rectPath(gateLeft(value), GATE_TOP, WIDTH, GATE_HEIGHT, 2.0)
     }
 
     // ---- venetian.ts

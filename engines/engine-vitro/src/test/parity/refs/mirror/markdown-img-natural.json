@@ -2,8 +2,10 @@
  "case": "markdown-img-natural",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "fae354eb42d20f93b1d1c571807d9ce39f267d4d87c385c91562161b12149bc8",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "1352132d52d61cf3888a40136dbff74845d1c2b60beecde4ba05999a49a3faea",
+ "captureEnv": 4,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -15,7 +17,7 @@
   "x": 102,
   "y": 16,
   "width": 516,
-  "height": 321
+  "height": 323
  },
  "docSize": {
   "width": 720,
@@ -26,7 +28,7 @@
    "x": 110,
    "y": 24,
    "w": 500,
-   "h": 304.16,
+   "h": 306.16,
    "type": "hui-markdown-card"
   }
  ],
@@ -36,8 +38,8 @@
    "clipped": false,
    "text": "Picture",
    "x": 17,
-   "y": 17,
-   "w": 52.8,
+   "y": 18,
+   "w": 52.77,
    "h": 19,
    "size": 16.38,
    "weight": 700,
@@ -49,7 +51,7 @@
    "clipped": false,
    "text": "Text under the picture.",
    "x": 17,
-   "y": 267.77,
+   "y": 269.77,
    "w": 138.78,
    "h": 16,
    "size": 14,
@@ -75,5 +77,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

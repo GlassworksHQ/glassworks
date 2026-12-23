@@ -77,7 +77,7 @@ function setupChrome({
     shadow: [menuEl],
     props: {
       open: dropdownOpen,
-      showMenu() { this.showCalls = (this.showCalls || 0) + 1; this.open = true; menuEl._rect = menuRect; menuEl._style = { visibility: 'visible', display: 'block', opacity: '1' }; },
+      showMenu() { this.open = true; menuEl._rect = menuRect; menuEl._style = { visibility: 'visible', display: 'block', opacity: '1' }; },
     },
   });
   const actionItems = new El('div', {
@@ -148,18 +148,29 @@ test('chromeState and pageProbe emit header, toggle, and actions regions at rest
   assert.equal(byName.sidebar, undefined, 'no sidebar region when always_hidden');
 });
 
-test('chromeState opens overflow menu once without double-toggling and emits overflow-menu with colour check (#2211)', async () => {
-  const { dropdown } = setupChrome({ width: 720, height: 1280, dockedSidebar: 'always_hidden', dropdownOpen: false });
+test('overflow requests a tap on the visible trigger and waits for the menu (#3286)', async () => {
   const opts = { chrome: { sidebar: 'always_hidden', action: 'overflow' } };
-  const s1 = chromeState(opts);
-  assert.ok(s1.pending > 0, 'waits after triggering overflow menu');
-  assert.equal(dropdown.showCalls, 1, 'opens overflow dropdown once');
+  setupChrome({ hasCard: false });
+  assert.equal(chromeState(opts).overflowTap, undefined);
+  const { dropdown, dashTrigger } = setupChrome({ width: 720, height: 1280 });
+  dashTrigger._style.display = 'none';
+  assert.equal(chromeState(opts).overflowTap, undefined);
+  dashTrigger._style.display = 'block';
+  const pending = await pageProbe({ ...opts, chromeInfo: chromeState(opts) });
+  assert.ok(pending.chromePending > 0);
+  assert.deepEqual(pending.overflowTap, { x: 692, y: 28 }, 'trigger center in CSS pixels');
+  assert.equal(dropdown.open, false, 'script focus would give a tap the keyboard outline');
+  assert.equal(dashTrigger.clicks, 0);
 
-  const s2 = chromeState(opts);
-  assert.equal(s2.pending, 0, 'ready once overflow menu is visible');
-  assert.equal(dropdown.showCalls, 1, 'never re-opens already-open menu');
-
-  const res = await pageProbe({ ...opts, chromeInfo: s2 });
+  // Android delivers the tap. While the dropdown is opening, another probe must not toggle it shut.
+  dropdown.open = true;
+  const opening = chromeState(opts);
+  assert.ok(opening.pending > 0);
+  assert.equal(opening.overflowTap, undefined);
+  dropdown.showMenu();
+  const res = await pageProbe({ ...opts, chromeInfo: chromeState(opts) });
+  assert.equal(res.chromePending, 0);
+  assert.equal(res.overflowTap, undefined);
   const byName = Object.fromEntries(res.regions.map((r) => [r.name, r]));
   assert.ok(byName['overflow-menu'], 'overflow-menu region emitted');
   assert.equal(byName['overflow-menu'].color, true, 'overflow-menu checks interior colour');

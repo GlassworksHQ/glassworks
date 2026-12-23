@@ -115,7 +115,8 @@ const FE = "src/panels/lovelace";
 /** Built-in HA frontend cards extracted from home-assistant/frontend. */
 const BUILTIN_CARDS = [
   "alarm-panel", "alert", "area", "button", "calendar", "clock", "conditional", "date", "discovered-devices",
-  "empty-state", "entities", "entity", "entity-button", "entity-filter", "gauge", "glance", "grid",
+  "empty-state", "energy-carbon-consumed-gauge", "energy-compare", "energy-date-selection", "energy-distribution", "energy-grid-neutrality-gauge",
+  "energy-self-sufficiency-gauge", "energy-solar-consumed-gauge", "entities", "entity", "entity-button", "entity-filter", "gauge", "glance", "grid",
   "heading", "history-graph", "home-summary", "horizontal-stack", "humidifier", "iframe", "light", "logbook",
   "markdown", "media-control", "picture", "picture-elements", "picture-entity", "picture-glance",
   "plant-status", "repairs", "section", "sensor", "shopping-list", "shortcut", "starting", "statistic",
@@ -129,13 +130,19 @@ const MUSHROOM_CARDS = [
 ];
 /** Tile features extracted from home-assistant/frontend. */
 const TILE_FEATURES = [
-  "alarm-modes", "climate-hvac-modes", "cover-open-close", "cover-position", "fan-speed",
+  "alarm-modes", "climate-fan-modes", "climate-hvac-modes", "climate-preset-modes", "climate-swing-horizontal-modes",
+  "climate-swing-modes", "cover-open-close", "cover-position", "fan-speed",
   "light-brightness", "light-color", "light-color-temp", "lock-commands", "media-player-playback",
   "media-player-volume-slider", "numeric-input", "select-options", "target-temperature",
   "toggle", "vacuum-commands",
 ];
+/**
+ * Tile features drawn by HuiModeSelectCardFeatureBase (hui-mode-select-card-feature-base.ts), whose render path
+ * reads their `style`: its file is theirs too, so configReads derives the field.
+ */
+const MODE_SELECT_FEATURES = new Set(["climate-fan-modes", "climate-preset-modes", "climate-swing-modes", "climate-swing-horizontal-modes"]);
 /** Mushroom chips extracted from piitaya/lovelace-mushroom. */
-const MUSHROOM_CHIPS = ["action", "entity", "spacer", "template", "weather"];
+const MUSHROOM_CHIPS = ["action", "alarm-control-panel", "back", "entity", "light", "menu", "spacer", "template", "weather"];
 /**
  * Native targets whose upstream source this extractor doesn't read yet, with why:
  * test/branches.test.mjs fails on any other native target in native-options.json missing from targets().
@@ -152,7 +159,8 @@ export const UNSWEPT = {
 };
 /**
  * Config fields for untyped targets that can't be derived from configReads(root, files) alone:
- * - Bubble Card is pure JS whose configReads finds 150+ keys across all card types (most unsupported);
+ * - Bubble Card is pure JS whose configReads finds 150+ keys across all card types (most unsupported). A card type with
+ *   files of its own is derived from those instead (JS_CARD_FILES);
  * - climate-hvac-modes and select-options inherit `style` from hui-mode-select-card-feature-base.ts.
  * Kept here so branches.json never depends on native-options.json; test/branches.test.mjs fails if
  * native-options.json claims a field on an untyped target that is neither derived nor listed here.
@@ -162,10 +170,14 @@ export const UNTYPED_FIELDS = {
     "attribute", "button_action", "button_type", "card_layout", "card_type", "double_tap_action",
     "entity", "force_icon", "hold_action", "icon", "modules", "name", "rows", "scrolling_effect",
     "show_attribute", "show_icon", "show_last_changed", "show_last_updated", "show_name",
-    "show_state", "tap_action", "use_accent_color",
+    "show_state", "state_color", "tap_action", "use_accent_color",
   ],
   "feature:climate-hvac-modes": ["style"],
   "feature:select-options": ["style"],
+};
+/** A pure-JS card's files whose config reads are its fields: Bubble Card's pop-up, drawn natively (#3362). */
+const JS_CARD_FILES = {
+  "custom:bubble-card": /^src\/(cards\/pop-up|components\/slider)\//,
 };
 /** Cards whose file doesn't follow hui-<type>-card.ts. */
 const CARD_FILES = {
@@ -207,7 +219,7 @@ const ROW_FILES = {
 export function targets() {
   const out = {};
   for (const type of BUILTIN_CARDS) {
-    const files = CARD_FILES[type] || [`${FE}/cards/hui-${type}-card.ts`];
+    const files = CARD_FILES[type] || [`${FE}/cards/${type.startsWith("energy-") ? "energy/" : ""}hui-${type}-card.ts`];
     out[`card:${type}`] = { source: "frontend", files, editors: [`${FE}/editor/config-elements/hui-${type}-card-editor.ts`] };
   }
   for (const n of MUSHROOM_CARDS) {
@@ -222,13 +234,14 @@ export function targets() {
     };
   }
   for (const [type, source] of Object.entries(CUSTOM)) {
-    out[`card:${type}`] = { source, files: type === "custom:mod-card" ? ["src/mod-card.ts"] : "src", js: type === "custom:bubble-card" };
+    out[`card:${type}`] = { source, files: type === "custom:mod-card" ? ["src/mod-card.ts"] : "src", js: type === "custom:bubble-card", own: JS_CARD_FILES[type] };
   }
   for (const [row, files] of Object.entries(ROW_FILES)) {
     out[`row:${row}`] = { source: "frontend", files };
   }
   for (const f of TILE_FEATURES) {
-    out[`feature:${f}`] = { source: "frontend", files: [`${FE}/card-features/hui-${f}-card-feature.ts`], editors: [`${FE}/editor/config-elements/hui-${f}-card-feature-editor.ts`] };
+    const files = [`${FE}/card-features/hui-${f}-card-feature.ts`, ...(MODE_SELECT_FEATURES.has(f) ? [`${FE}/card-features/hui-mode-select-card-feature-base.ts`] : [])];
+    out[`feature:${f}`] = { source: "frontend", files, editors: [`${FE}/editor/config-elements/hui-${f}-card-feature-editor.ts`] };
   }
   for (const chip of MUSHROOM_CHIPS) {
     out[`chip:${chip}`] = { source: "mushroom", files: [`src/cards/chips-card/chips/${chip}-chip.ts`], types: ["src/utils/lovelace/chip/types.ts"], editors: [`src/cards/chips-card/chips/${chip}-chip-editor.ts`] };
@@ -1426,14 +1439,18 @@ export function extractTarget(id, t, root, idx) {
   // The keys it reads that its type doesn't declare, and where the whole config goes that configReads can't follow.
   const cr = configReads(root, files);
   // Untyped TypeScript targets derive their fields from what the upstream render path actually reads (configReads),
-  // plus any non-derivable fields listed in UNTYPED_FIELDS. JS targets (Bubble Card) use UNTYPED_FIELDS directly so
-  // unsupported card types don't flood the sweep. Either way, branches.json never depends on native-options.json.
+  // plus any non-derivable fields listed in UNTYPED_FIELDS. JS targets (Bubble Card) derive them only from the files of
+  // the card types in JS_CARD_FILES, so unsupported ones don't flood the sweep, and take the rest from UNTYPED_FIELDS.
+  // Either way, branches.json never depends on native-options.json.
   const typed = fields.size > 0;
   let fieldsFrom = null;
   if (!typed) {
     if (t.js) {
-      for (const k of UNTYPED_FIELDS[id] || []) if (!BASE_FIELDS.has(k)) fields.set(k, { kinds: new Set(["any"]), values: [], optional: true });
-      if (fields.size) fieldsFrom = "branches.mjs";
+      // `config.cards.some(…)` is a read of `cards`, not of a `some` option.
+      const derived = t.own ? [...configReads(root, files.filter((f) => t.own.test(f))).reads.keys()].filter((k) => !(k in Array.prototype)) : [];
+      for (const k of [...(UNTYPED_FIELDS[id] || []), ...derived]) if (!BASE_FIELDS.has(k)) fields.set(k, { kinds: new Set(["any"]), values: [], optional: true });
+      if (derived.length) fieldsFrom = "configReads";
+      else if (fields.size) fieldsFrom = "branches.mjs";
     } else {
       const derived = [...cr.reads.keys()].filter((k) => !BASE_FIELDS.has(k));
       for (const k of derived) fields.set(k, { kinds: new Set(["any"]), values: [], optional: true });

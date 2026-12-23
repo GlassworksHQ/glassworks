@@ -1,0 +1,64 @@
+{
+ "title": "Heading badges: a time and a date helper, a date, a time and a datetime",
+ "card": {
+  "type": "heading",
+  "heading": "Plan",
+  "badges": [
+   {
+    "type": "entity",
+    "entity": "input_datetime.bed"
+   },
+   {
+    "type": "entity",
+    "entity": "date.trip"
+   },
+   {
+    "type": "entity",
+    "entity": "time.alarm"
+   },
+   {
+    "type": "entity",
+    "entity": "datetime.party"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "input_datetime.bed": {
+    "state": "22:15:00",
+    "last_changed": "-5m",
+    "attributes": {
+     "has_date": false,
+     "has_time": true,
+     "hour": 22,
+     "minute": 15,
+     "second": 0,
+     "timestamp": 80100,
+     "editable": true,
+     "friendly_name": "Bedtime"
+    }
+   },
+   "date.trip": {
+    "state": "2026-12-05",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Trip"
+    }
+   },
+   "time.alarm": {
+    "state": "06:45:00",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Alarm"
+    }
+   },
+   "datetime.party": {
+    "state": "2026-11-14T19:30:00+00:00",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Party"
+    }
+   }
+  }
+ }
+}

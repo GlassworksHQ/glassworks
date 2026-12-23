@@ -2,8 +2,10 @@
  "case": "mushroom-lock-unlocked",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "72292fcc0a13cd3c6f4a416a1142e4e5ea5688722b4783b9dcd2675755810795",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "bc782c4a6c44ea5f9e358f7c1d5a84d9e7e8ca5fcfb04f4b81ffe99f2eed23e8",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +40,7 @@
    "text": "Front Door",
    "x": 56,
    "y": 17,
-   "w": 68,
+   "w": 67.11,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +53,7 @@
    "text": "Unlocked",
    "x": 56,
    "y": 36,
-   "w": 53.2,
+   "w": 52.73,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -124,5 +126,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -2,8 +2,9 @@
  "case": "tile-cover-closed",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "8bcb6c198655fccdcfc423b3855328c624a8c1b63ed0396a0d559b1b5cab050a",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "585a76b7e6507460620996479e0229cfdc081f6161e8c7c1482cbc0e9c648542",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -123,9 +124,29 @@
     "component.cover.entity_component._.state_attributes.speed.name": "Speed",
     "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
     "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
-    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow"
+    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow",
+    "component.cover.entity_component.curtain.name": "Curtain"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

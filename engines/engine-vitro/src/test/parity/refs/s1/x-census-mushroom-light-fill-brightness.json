@@ -2,8 +2,9 @@
  "case": "x-census-mushroom-light-fill-brightness",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "fac7a29a426b8745bc6e8b1286725496fbab7510b7ab8cbd0226bf1acb72f7bb",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "ae28ebaf02c981e19695db642a13169ee99a8bfdd0cfa571ce01d936651bd0a3",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -173,5 +174,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -40,6 +40,23 @@ Glassworks supports the four official ESPHome microWakeWord v2 models:
 
 One wake word can be active at a time. Panels upgrading from older openWakeWord installs automatically migrate to the matching microWakeWord model; any legacy openWakeWord models already stored on the panel remain selectable with an `(openWakeWord)` label for compatibility.
 
+### Adding your own wake word
+
+You can add one more microWakeWord model of your own, for example a German word or one you trained yourself. It is the same kind of model ESPHome's `micro_wake_word` loads from a URL, so a model you already use on an ESPHome voice satellite works here too.
+
+1. **Host the model.** You need its manifest (a small `.json` file) and the `.tflite` file it names, next to each other on a web server the panel can reach. Home Assistant works: put both in `/config/www/` and use `http://homeassistant.local:8123/local/hey_computer.json`. The manifest has to be a microWakeWord version 2 one (`"version": 2`), with the word under `wake_word`, the file under `model`, and `probability_cutoff` and `sliding_window_size` under `micro`. The panel takes the cutoff and the window from the manifest.
+2. **Add it on the Manage page.** Open **Voice**, then **Custom wake word**, and paste the manifest's address under **Manifest address**. The page shows each step as it happens (reading the manifest, downloading the model with a progress bar, checking it) and, once it is on the panel, the word, its cutoff and window, and the model's SHA-256. If something goes wrong it says why, and **Add it again** tries once more. The same field is on the panel under **Settings → Panes → Assist**.
+3. **Pick it.** The word now appears in Home Assistant's **Wake word** select next to the four official ones, and under **Wake word** on the Manage page. Home Assistant reads the list again by itself when the panel connects, so give it a few seconds.
+
+Things to know:
+
+- **One custom word at a time.** Adding another address replaces the first, but only after the new model has downloaded and checked out. A failed try leaves the old word as it was.
+- **The model is pinned.** The panel takes the SHA-256 of the file when you add it and loads the file only while it still matches. A model that changes later at the same address doesn't replace yours; add the address again to take the new one. Compare the hash on the Manage page with your own copy if you want to be sure it is the file you meant.
+- **Plain `http://` addresses work**, so you can keep the model on your own network. Models can be up to 8 MB.
+- **Removing it** (the **Remove** button, or clearing the address) deletes the model. If it was the active wake word, the panel goes back to Hey Jarvis.
+- **Home Assistant entity:** the disabled-by-default **Custom wake word URL** (`text`) does the same as the address field, for automations. Home Assistant limits a text entity to 255 characters, so add a longer address on the Manage page.
+- **Experimental.** Glassworks can't judge how well a model works. If it triggers too often or not at all, tune **Wake word threshold** and **Mic gain**.
+
 ## Voice timers
 
 Voice timers are managed by Home Assistant and displayed automatically on the panel whenever the Voice pane is active. There is no separate setup required—just ask your assistant to set, pause, cancel, or add time to a timer (for example, *"Set a 10-minute pasta timer"* or *"Pause the pasta timer"*).
@@ -72,6 +89,7 @@ Home Assistant creates the standard Assist entities on your panel's device page 
 | **Voice overlay** (`switch`) | No | Shows the full-screen voice overlay while listening, thinking, and speaking (on by default). |
 | **Mic gain** (`number`, 0.5–4x) | No | Adjusts microphone gain before wake word detection and speech streaming. |
 | **Wake word threshold** (`number`, 0.10–0.99) | No | Sets detection sensitivity for the active wake word. Lower values make the panel more sensitive; switching wake words resets this to the new model's default cutoff. |
+| **Custom wake word URL** (`text`) | No | The address of your own [microWakeWord manifest](#adding-your-own-wake-word). Setting it downloads and adds the word; clearing it removes the word. |
 
 To enable any disabled entity, open the panel's device page in Home Assistant, expand the hidden entities list, select the entity, and turn on **Enabled**. All of these settings can also be adjusted directly in **Settings → Panes → Assist** on the panel or on the [Manage page](manage.md).
 

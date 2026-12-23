@@ -1,0 +1,56 @@
+{
+ "title": "Glance applies CSS colors to active icons only",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "light.desk": "on",
+  "switch.fan": "on",
+  "switch.pump": "off"
+ },
+ "card": {
+  "type": "glance",
+  "color": "#12ab34",
+  "entities": [
+   {
+    "entity": "light.desk",
+    "name": "Desk"
+   },
+   {
+    "entity": "switch.fan",
+    "name": "Fan",
+    "color": "rgb(132, 45, 211)"
+   },
+   {
+    "entity": "switch.pump",
+    "name": "Pump",
+    "color": "red"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "friendly_name": "Desk"
+    }
+   },
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "switch.pump": {
+    "state": "off",
+    "last_changed": "-35m",
+    "attributes": {
+     "friendly_name": "Pump"
+    }
+   }
+  }
+ }
+}

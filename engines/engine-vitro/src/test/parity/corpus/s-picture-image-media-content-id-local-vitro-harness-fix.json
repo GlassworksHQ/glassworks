@@ -1,0 +1,23 @@
+{
+ "title": "card:picture: image = {\"media_content_id\": \"/local/vitro-harness-fixtures/images/album.png\"} (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "image",
+   "arm": "media-content-id-local-vitro-harness-fix"
+  }
+ ],
+ "card": {
+  "type": "picture",
+  "image": {
+   "media_content_id": "/local/vitro-harness-fixtures/images/album.png"
+  }
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

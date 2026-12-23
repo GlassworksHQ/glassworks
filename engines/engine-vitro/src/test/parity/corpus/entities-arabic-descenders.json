@@ -1,0 +1,38 @@
+{
+ "title": "Arabic descenders in a wrap-content entity label beside a Run button (#3133).",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   "script.goodnight"
+  ]
+ },
+ "text_rows": true,
+ "expect": {
+  "script.goodnight": "off"
+ },
+ "fixture": {
+  "states": {
+   "script.goodnight": {
+    "state": "off",
+    "last_changed": "-600m",
+    "attributes": {
+     "last_triggered": null,
+     "mode": "single",
+     "current": 0,
+     "icon": "mdi:weather-night",
+     "friendly_name": "يومي"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "script.goodnight",
+    "pl": "script",
+    "en": "يومي"
+   }
+  ]
+ }
+}

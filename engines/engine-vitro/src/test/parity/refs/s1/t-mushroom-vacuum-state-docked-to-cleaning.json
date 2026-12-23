@@ -2,8 +2,10 @@
  "case": "t-mushroom-vacuum-state-docked-to-cleaning",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "6df70671720e482d70a3cd8f250e1cf0cd6c74120620d51f5dae6746bbaeb8a6",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "d9fb93fe3ca9e006ce67eb06899c4b773ff727af254f1b7dd103a93f352ae375",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -143,5 +145,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

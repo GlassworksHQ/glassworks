@@ -2,8 +2,9 @@
  "case": "modern-circular-gauge-below-zero",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "a8f9c6427b618b4153b7a36c6d1091045b5bc21a6e91619c8cf93175440b944c",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "3a2c34e93eda07af7c7b477d30ba387d8dc739cdec7b17c3e04ebf081d9064a6",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -35,9 +36,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Outdoor Temperature",
-   "x": 55.05,
+   "x": 55.67,
    "y": 219,
-   "w": 135.91,
+   "w": 134.64,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -48,9 +49,9 @@
    "slot": 0,
    "clipped": false,
    "text": "-4.6",
-   "x": 66.98,
+   "x": 67.07,
    "y": 88.2,
-   "w": 89,
+   "w": 89.34,
    "h": 63,
    "size": 24,
    "weight": 400,
@@ -61,9 +62,9 @@
    "slot": 0,
    "clipped": false,
    "text": "°C",
-   "x": 160.02,
+   "x": 160.76,
    "y": 98.49,
-   "w": 19,
+   "w": 18.17,
    "h": 20,
    "size": 7.92,
    "weight": 400,
@@ -131,9 +132,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

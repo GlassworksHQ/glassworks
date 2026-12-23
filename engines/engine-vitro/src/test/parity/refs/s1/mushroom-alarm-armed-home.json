@@ -2,8 +2,10 @@
  "case": "mushroom-alarm-armed-home",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "73b5b6d69ab06ae0df0c1c01bab8370e5b1196520734c8f02abc2f9317db86dd",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "bf4d02d8dd87ff691630d423ed9d76593c95b5c0d87170677e9fa1849e79f390",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -132,5 +134,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

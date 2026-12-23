@@ -7,8 +7,15 @@ publish the matching section below as the release notes.
 
 ## [Unreleased]
 
+### Added
+- **A host can run an action's handler itself.** `ApiAction.invoke(call)` runs it as a call from Home Assistant would, so a host can publish its own action in front of another's (Glassworks does, to keep every shard's action auth-only). Additive: a minor version when it's next released.
+- **Date entities.** `DateEntity` is a calendar date Home Assistant reads and sets, such as a vacation start. Return a `DateData` with named year, month, and day fields, or null for unknown.
+- **Action and argument descriptions and examples.** `ApiAction.description` and `ActionArg.description` / `ActionArg.example` are sent in the action list (ESPHome's fields 5, 3 and 4), so Home Assistant's action picker shows them. ESPHome has no action-level example field, so none is sent.
+- **Text sensors can report a device class.** `TextSensorEntity(deviceClass = "timestamp")` or `"date"` tells Home Assistant to read the text as that value (ESPHome's `device_class`, list field 8).
+
 ### Changed
 - **Update entities can wait for the first version check.** Return null from the getter to withhold the state. Callers of `UpdateEntity.state()` now need to handle null.
+- **Apps built against 0.2.0 need a recompile to use user-defined actions.** `ApiAction` takes `description` before `run`, and `ActionArg` takes `description` and `example`. The 0.2.0 JVM constructors and `ActionArg.copy(name, type)` are gone, so code compiled against 0.2.0 fails at runtime with `NoSuchMethodError`.
 
 ## [0.2.0] - 2026-11-22
 

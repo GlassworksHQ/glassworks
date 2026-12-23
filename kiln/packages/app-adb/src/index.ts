@@ -108,10 +108,58 @@ export async function grantPermissions(r: Steps, app: AppId): Promise<void> {
   if (app.admin) await r.try(`dpm set-active-admin ${app.admin}`);
 }
 
+/**
+ * Apps that may take the screen from ours, by package: installed by a person (not in the system image), and either a
+ * home screen or one that starts at boot and may draw over other apps (from Android 10 a boot receiver needs that to
+ * open a screen). Read-only, and never fails: `known` (ours and the maker's) are left out. Nothing here disables them,
+ * since only the person knows whether they still want one.
+ */
+export async function otherLaunchers(r: Steps, app: AppId, known: readonly string[] = []): Promise<string[]> {
+  const lines = async (cmd: string) => (await r.try(cmd)).split(/\r?\n/).map((l) => l.trim());
+  const components = async (cmd: string) => new Set((await lines(cmd)).flatMap((l) => /^([\w.]+)\/[\w.$]+$/.exec(l)?.[1] ?? []));
+  const own = (await lines('pm list packages -3 -e')).flatMap((l) => /^package:([\w.]+)$/.exec(l)?.[1] ?? []);
+  const homes = await components('cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME');
+  const boots = await components('cmd package query-receivers --brief -a android.intent.action.BOOT_COMPLETED');
+  const overlays = new Set(await lines('cmd appops query-op SYSTEM_ALERT_WINDOW allow'));
+  const found = own.filter((p) => p !== app.package && !known.includes(p) && (homes.has(p) || (boots.has(p) && overlays.has(p)))).sort();
+  if (found.length) {
+    r.step('Other launchers');
+    for (const p of found) r.detail(`${homes.has(p) ? 'home screen' : 'starts at boot'}: ${p} (left as it is)`);
+  }
+  return found;
+}
+
 /** Starts the app, handing it the Home Assistant URL and the language when given. */
 export async function startApp(r: Steps, opts: { haUrl?: string; locale?: string }, app: AppId): Promise<void> {
   const extras = [opts.haUrl ? `--es url ${q(opts.haUrl)}` : '', opts.locale ? `--es set_locale ${q(opts.locale)}` : ''].filter(Boolean);
   await r.run(`am start -n ${app.activity}${extras.length ? ` ${extras.join(' ')}` : ''}`);
+}
+
+/** What the compile needs free to start, in kB: the update service's own limit (frame-agent/glassworks_update.sh). */
+const COMPILE_MIN_KB = 300 * 1024;
+
+/**
+ * Compiles the app's start path on the device, as the frame agent does after an update: a plain `pm install` compiles
+ * nothing, and Android's own optimizer waits for an idle night that a wall panel rarely has
+ * (docs/research/art-start-path.md). The app's baseline profile is written first, since that is what it compiles.
+ *
+ * Runs on the device by itself, after this returns: nothing waits for it, and it goes on once Kiln lets go of adb. It
+ * starts after the app's first seconds and once there is memory for it (up to about 3 minutes), and Android runs it at
+ * background priority. A device that loses power first just stays as it was, until its next update. Never fails.
+ * Android 6 compiles the whole app as it installs it, so it is skipped there. The result is in logcat, tag `Kiln`.
+ */
+export async function compileInBackground(r: Steps, app: AppId): Promise<void> {
+  const sdk = Number((await r.try('getprop ro.build.version.sdk')).trim());
+  if (!(sdk >= 24)) return;
+  const job = [
+    'i=0',
+    `while sleep 20; m=$(sed -n "s/^MemAvailable: *\\([0-9]*\\) kB.*/\\1/p" /proc/meminfo); [ "\${m:-0}" -lt ${COMPILE_MIN_KB} ]; do i=$((i+1)); [ $i -lt 10 ] || { log -t Kiln "compile: skipped, low memory"; exit; }; done`,
+    `am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n ${app.package}/androidx.profileinstaller.ProfileInstallReceiver`,
+    `log -t Kiln "compile: $(cmd package compile -m speed-profile -f ${app.package} 2>&1)"`,
+  ].join('; ');
+  r.step('Compile the app in the background');
+  const res = await r.p.run(`nohup sh -c ${q(job)} </dev/null >/dev/null 2>&1 &`);
+  r.detail(res.code === 0 ? 'started on the device; it takes a minute or two' : `not started (exit ${res.code})`);
 }
 
 /**
@@ -130,7 +178,7 @@ export async function wifiSsid(p: PanelShell, signal?: AbortSignal): Promise<{ s
  * frame whose install put the app on, issue 621). The same commands a frame's provisioning runs after an install, each a `try`: a vendor build
  * that refuses one still gets the rest. Then the app starts again with the language, which it applies itself.
  */
-export async function applySettings(r: Steps, s: { locale?: string; timezone?: string; clock24?: boolean; now?: number }, app: AppId): Promise<void> {
+export async function applySettings(r: Steps, s: { locale?: string; timezone?: string; useTimeZoneAgent?: boolean; clock24?: boolean; now?: number }, app: AppId): Promise<void> {
   if (s.timezone && !/^[A-Za-z0-9_+\-/]+$/.test(s.timezone)) throw new Error(`bad time zone ${s.timezone}`);
   if (s.locale && !/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(s.locale)) throw new Error(`bad locale ${s.locale}`);
   if (s.now !== undefined && !(Number.isSafeInteger(s.now) && s.now > 0)) throw new Error(`bad time ${s.now}`);
@@ -148,6 +196,14 @@ export async function applySettings(r: Steps, s: { locale?: string; timezone?: s
     r.step(`Time zone ${s.timezone}`);
     await r.try('settings put global auto_time_zone 0');
     await r.try(`service call alarm 3 s16 ${q(s.timezone)}`);
+    if (s.useTimeZoneAgent) {
+      // A rejected request must be visible without interrupting the other independent preferences.
+      try {
+        await r.run(`setprop persist.glassworks.timezone ${q(s.timezone)}`);
+      } catch {
+        r.detail('Could not save the time zone with the frame agent. Check the time zone on the panel.');
+      }
+    }
     r.detail(`now ${(await r.try('getprop persist.sys.timezone')).trim() || 'unknown'}`);
   }
   if (s.locale) {
@@ -175,6 +231,149 @@ export async function dropAdmin(p: PanelShell, sleep: (ms: number) => Promise<vo
     await sleep(500);
   }
   return false;
+}
+
+export const RADIO_OFF_MS = 90_000;
+export const RADIO_POLL_MS = 1_000;
+export const RADIO_FW_MS = 240_000;
+export const RADIO_CMD_MS = 15_000;
+
+export interface RestoreRadioOptions {
+  /** Restart `glassworks_agent` after setting `persist.glassworks.radio_mode off` (for agents that read mode only at start). */
+  restartAgent?: boolean;
+  /** Also check `sys.glassworks.radio.fw` and flash `stock` via `files/radio/fw-request` if non-stock firmware is loaded. */
+  stockFirmware?: { appPackage: string; fwTimeoutMs?: number };
+  timeoutMs?: number;
+  pollMs?: number;
+  cmdTimeoutMs?: number;
+}
+
+const isRadioStatusOff = (status: string): boolean => status === 'ok off' || status.startsWith('ok off:');
+
+const isStockFwStatus = (fw: string): boolean =>
+  fw === '' || /^(?:idle|ok) stock\b/.test(fw) || /\b(?:restored|rolled back to) stock\b/.test(fw);
+
+/**
+ * Undo pre-flight for frames with an on-board radio: before removing Glassworks or handing the screen back to the
+ * vendor app, switch `persist.glassworks.radio_mode` back to `off` and wait for `sys.glassworks.radio.status` to
+ * report `ok off` (which restores stock radio firmware or releases the radio stack). When `stockFirmware` is set and
+ * non-stock radio firmware was flashed, also request a `stock` firmware restore and wait for `ok stock`. No-op
+ * (read-only `getprop`s only) when already `off` and on stock firmware.
+ */
+export async function restoreRadioOff(
+  p: PanelShell,
+  r: Steps,
+  sleep: (ms: number) => Promise<void>,
+  opts: RestoreRadioOptions = {},
+): Promise<void> {
+  const timeoutMs = opts.timeoutMs ?? RADIO_OFF_MS;
+  const pollMs = opts.pollMs ?? RADIO_POLL_MS;
+  const cmdTimeoutMs = opts.cmdTimeoutMs ?? RADIO_CMD_MS;
+  const runCmd = async (cmd: string): Promise<{ out: string; code: number }> => {
+    const c = new AbortController();
+    const t = setTimeout(() => {
+      c.abort(new Error(`Timed out waiting for the panel over ADB (${cmd}). Check the USB cable and retry Undo.`));
+    }, cmdTimeoutMs);
+    try {
+      const res = await p.run(cmd, c.signal);
+      return res;
+    } finally {
+      clearTimeout(t);
+    }
+  };
+  const mode = (await runCmd('getprop persist.glassworks.radio_mode')).out.trim();
+  const status = (await runCmd('getprop sys.glassworks.radio.status')).out.trim();
+  const fw = opts.stockFirmware ? (await runCmd('getprop sys.glassworks.radio.fw')).out.trim() : '';
+  const needsModeOff = (mode !== '' && (mode !== 'off' || !isRadioStatusOff(status)))
+    || (status !== '' && !isRadioStatusOff(status));
+  const needsStockFw = opts.stockFirmware !== undefined && !isStockFwStatus(fw);
+  if (!needsModeOff && !needsStockFw) return;
+
+  r.step('Radio firmware');
+  const agentState = (await runCmd('getprop init.svc.glassworks_agent')).out.trim();
+  if (agentState !== 'running') {
+    throw new Error('The frame agent is not running to restore stock radio firmware. Restart the panel and retry Undo.');
+  }
+
+  if (needsModeOff) {
+    const set = await runCmd('setprop persist.glassworks.radio_mode off');
+    if (set.code !== 0) {
+      throw new Error('Could not switch radio mode to off before Undo. Reconnect and try again.');
+    }
+  }
+
+  // When explicit stock-firmware flashing is enabled, fw-request stops all radio services and restarts the agent with
+  // persist.glassworks.radio_mode already set to off (also clearing any FW_HOLD state from an interrupted flash).
+  if (needsStockFw && opts.stockFirmware) {
+    const targets = (await runCmd('getprop sys.glassworks.radio.fw_targets')).out.trim();
+    const match = /(?:^|\s)stock:([0-9a-f]{12,64}):\S+/.exec(targets);
+    if (!match?.[1]) {
+      throw new Error(`Non-stock radio firmware is installed (${fw}), but no stock rollback target was found. Restore stock radio firmware in Settings before Undo.`);
+    }
+    const sha = match[1];
+    const pkg = opts.stockFirmware.appPackage;
+    if (!/^[a-zA-Z0-9_.]+$/.test(pkg)) throw new Error(`bad package ${pkg}`);
+    const dataDir = `/data/data/${pkg}`;
+    const filesDir = `${dataDir}/files`;
+    const reqCmd = `su -c 'u=$(stat -c %u:%g ${dataDir}) && mkdir -p ${filesDir}/radio && printf "stock %s\\n" ${sha} > ${filesDir}/radio/fw-request.tmp && chown "$u" ${filesDir} ${filesDir}/radio ${filesDir}/radio/fw-request.tmp && chmod 600 ${filesDir}/radio/fw-request.tmp && mv -f ${filesDir}/radio/fw-request.tmp ${filesDir}/radio/fw-request'`;
+    const req = await runCmd(reqCmd);
+    if (req.code !== 0) {
+      throw new Error(`Non-stock radio firmware is installed (${fw}) and could not be restored over ADB. Restore stock radio firmware in Settings before Undo.`);
+    }
+    r.detail(`restoring stock radio firmware (was ${fw})`);
+    const fwTimeoutMs = opts.stockFirmware.fwTimeoutMs ?? RADIO_FW_MS;
+    let lastFw = fw;
+    let sawFwChange = false;
+    let fwRestored = false;
+    for (let waited = 0; waited < fwTimeoutMs; waited += pollMs) {
+      lastFw = (await runCmd('getprop sys.glassworks.radio.fw')).out.trim();
+      if (lastFw !== fw) sawFwChange = true;
+      if (/^ok stock\b/.test(lastFw)) {
+        r.detail(`stock radio firmware restored (${lastFw})`);
+        fwRestored = true;
+        break;
+      }
+      if (lastFw.startsWith('error ') && sawFwChange) {
+        throw new Error(`Radio firmware did not return to stock (${lastFw}). Keep power connected and retry Undo.`);
+      }
+      await sleep(pollMs);
+    }
+    if (!fwRestored) {
+      throw new Error(`Timed out waiting for stock radio firmware to restore (last status: ${lastFw || 'none'}). Keep power connected and retry Undo.`);
+    }
+  }
+
+  // Confirm `ok off` both when switching mode to off and after a stock-firmware flash restarts the agent.
+  if (opts.restartAgent && !needsStockFw) {
+    const restart = await runCmd('setprop ctl.restart glassworks_agent');
+    if (restart.code !== 0) {
+      throw new Error('Could not restart the frame agent to turn the radio off before Undo. Reconnect and try again.');
+    }
+  }
+  r.detail(`restoring stock radio state (was ${mode || status})`);
+  // If status was already `ok off` before this step (in-flight mode switch or post-flash agent restart), give the
+  // agent one poll interval to react before accepting `ok off`.
+  if (isRadioStatusOff(status)) await sleep(pollMs);
+  let last = status;
+  let sawStatusChange = false;
+  let restored = false;
+  for (let waited = 0; waited < timeoutMs; waited += pollMs) {
+    last = (await runCmd('getprop sys.glassworks.radio.status')).out.trim();
+    if (last !== status) sawStatusChange = true;
+    if (isRadioStatusOff(last)) {
+      r.detail(`stock radio restored (${last})`);
+      restored = true;
+      break;
+    }
+    // Ignore a stale error from before this Undo attempt until the agent publishes a new status.
+    if (last.startsWith('error ') && sawStatusChange) {
+      throw new Error(`Radio firmware did not return to stock (${last}). Keep power connected and retry Undo.`);
+    }
+    await sleep(pollMs);
+  }
+  if (!restored) {
+    throw new Error(`Timed out waiting for stock radio firmware to restore (last status: ${last || 'none'}). Keep power connected and retry Undo.`);
+  }
 }
 
 export { ManifestError, apkHome, apkInfo, apkPermissions, apkPackage, axmlAttribute, axmlTree, zipEntry, zipNames, type ApkInfo, type AxmlElement, type AxmlValue } from './apk';

@@ -12,6 +12,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.roundToInt
 
 /**
@@ -92,13 +93,33 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
         start()
     }
 
+    /** The fixed switch and the active group share the same fractional end of the actions row. */
+    private fun actionsTrackBox(): DoubleArray? {
+        val box = actionsExactBox() ?: return null
+        val track = (layoutParams as? dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams)?.exactWidthCss?.times(ctx.dp)
+        if (track != null && track.isFinite()) box[1] += track - Math.round(track)
+        return box
+    }
+
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        if (controls.visibility != VISIBLE) return
+        val button = switchButtons.values.firstOrNull { it.visibility == VISIBLE } ?: return
+        val row = button.parent as View
+        if (pageRtl(row) || row.width < button.width + actionsGap) return
+        val box = actionsTrackBox() ?: return
+        val end = row.width + box[0] + box[1]
+        button.offsetLeftAndRight(end.roundToInt() - button.right)
+        button.snapMushroomButtonGlyph(end - controlHeight * ctx.dp / 2, button.left)
+    }
+
     /**
-     * The active control's exact box against Vitro's whole px ([GapRow.geckoBox]): the actions' ([actionsExactBox]),
+     * The active control's exact box against Vitro's whole px ([GapRow.geckoBox]): the actions' ([actionsTrackBox]),
      * less each other control's button shown beside it and the `--control-spacing` before it, whose exact sizes Vitro
      * rounds (at density 1.75, a 73.5 px button in 73 px). The active control comes first, so its origin is the actions'.
      */
     private fun groupExactBox(): DoubleArray? {
-        val box = actionsExactBox() ?: return null
+        val box = actionsTrackBox() ?: return null
         val shown = switchButtons.values.count { it.visibility != GONE }
         box[1] += shown * ((buttonPx - controlHeight * ctx.dp) + (actionsGap - 12.0 * ctx.dp))
         return box

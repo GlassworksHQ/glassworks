@@ -2,8 +2,9 @@
  "case": "m-entity-binary-sensor-unavailable",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "2b348733afa6bb591ce460727f8b06f3b43c1f7faca0a25f5789433af288e597",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "12e631719d78a6affdab2389ce14876eec43d0ba372cccf2f0945af612a5a5e9",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -117,10 +118,30 @@
    "entity_component": {
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
     "component.binary_sensor.entity_component.door.state.off": "Closed",
     "component.binary_sensor.entity_component.door.state.on": "Open"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

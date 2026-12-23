@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
@@ -21,7 +22,6 @@ import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
@@ -270,9 +270,9 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
     private fun drawSecondary(s: EntityState, controls: Controls, primary: List<Player.Control>) {
         val actions = controls.actions
         secondary.removeAllViews()
-        fun add(icon: String, label: String, click: ((View) -> Unit)? = null): FrameLayout {
+        fun add(icon: String, label: String, tint: Int? = null, click: ((View) -> Unit)? = null): FrameLayout {
             secondary.space(if (secondary.childCount == 0) 1f else 2f)
-            return button(icon, label, quiet = true, click = click).also {
+            return button(icon, label, quiet = true, tint = tint, click = click).also {
                 secondary.addView(it, ctx.px(48f), ctx.px(48f))
             }
         }
@@ -283,7 +283,9 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
             host.inFrontend(id, "info", "More Info: browse media in Home Assistant's media browser")
         }
         if (s.supports(Player.GROUPING)) {
-            val join = add("mdi:speaker-multiple", "join") {
+            // The grouping button slots its own ha-svg-icon, which `.controls-row ha-svg-icon` colors
+            // `--ha-color-on-neutral-quiet`; the others' icons sit in ha-icon-button's shadow root, in its color.
+            val join = add("mdi:speaker-multiple", "join", theme.color("ha-color-on-neutral-quiet")) {
                 host.inFrontend(id, "info", "More Info: join media players in Home Assistant")
             }
             if (controls.members > 1) join.addView(badge(controls.members), FrameLayout.LayoutParams(WRAP_CONTENT, ctx.px(16f), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
@@ -338,20 +340,20 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
     private fun pill(fill: Int) = GradientDrawable().apply { cornerRadius = 999f * ctx.dp; setColor(fill) }
 
     private fun button(
-        icon: String, label: String, center: Boolean = false, quiet: Boolean = false, small: Boolean = false,
+        icon: String, label: String, center: Boolean = false, quiet: Boolean = false, small: Boolean = false, tint: Int? = null,
         click: ((View) -> Unit)? = null,
     ) = FrameLayout(context).apply {
         contentDescription = HaText.ui("ui.card.media_player.$label")
-        val tint = when {
+        // `.controls-row ha-icon-button { color: var(--secondary-text-color) }`.
+        val ink = tint ?: when {
             center -> onPrimaryNormal(ctx)
-            quiet -> ThemeResolver.parseColor(theme.vars["ha-color-on-neutral-quiet"]) ?: theme.secondaryTextColor
+            quiet -> theme.secondaryTextColor
             else -> theme.primaryTextColor
         }
         if (center) background = pill(filledFill(ctx))
-        if (quiet) background = pill(ThemeResolver.parseColor(theme.vars["ha-color-fill-neutral-quiet-resting"])
-            ?: if (theme.dark) 0xFF141414.toInt() else 0xFFF3F3F3.toInt())
+        if (quiet) background = pill(theme.color("ha-color-fill-neutral-quiet-resting"))
         val size = ctx.px(if (small) 16f else 24f)
-        addView(MdiIconView(context).apply { setIcon(icon, tint) }, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
+        addView(MdiIconView(context).apply { setIcon(icon, ink) }, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
         isFocusable = true
         applyHaRipple(this, 999f, theme.dark)
         setOnGuardedClick {
@@ -417,21 +419,29 @@ internal class MediaCover(
     val boxHeight = ctx.px(if (small) 120f else 320f)
     private val resting = ctx.px(if (small) 100f else 240f)
     private val radius = ctx.px(4f).toFloat()
+    private val shadow = MediaCoverShadow(ctx.dp, radius)
     private val image = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_XY }
     private val note = MdiIconView(context).apply { setIcon("mdi:music-note", ctx.theme.secondaryTextColor) }
     private val label = cssLine(ctx, 21f, ctx.theme.secondaryTextColor)
     private val tile = FrameLayout(context).apply {
         clipToOutline = true
-        elevation = ctx.px(3f).toFloat()
         addView(image, MATCH_PARENT, MATCH_PARENT)
         addView(note, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
-        addView(label, MATCH_PARENT, MATCH_PARENT)
     }
     private var url: String? = null
     private var generation = 0L
 
     init {
         addView(tile, LayoutParams(resting, resting, Gravity.CENTER))
+        // HA centers the empty-cover text even when it extends past the 100 px artwork.
+        // Keep it above the clipped tile, which already announces the state.
+        label.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        addView(label, LayoutParams(MATCH_PARENT, resting, Gravity.CENTER))
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        shadow.draw(canvas, tile)
+        super.dispatchDraw(canvas)
     }
 
     fun bind(s: EntityState) {

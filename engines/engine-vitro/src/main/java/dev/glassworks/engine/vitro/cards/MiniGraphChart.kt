@@ -15,6 +15,10 @@ import android.graphics.PorterDuff
 import android.graphics.Shader
 import android.view.MotionEvent
 import android.view.View
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * mini-graph-card 0.13.0's SVG (`src/main.js:546-563`) on a canvas: a viewBox 500 wide and `height` tall, scaled to the
@@ -42,6 +46,9 @@ internal class MiniGraphChart(
         val gradient: List<MiniGraphColors.GradientStop>?,
         /** With a [gradient], each point's own color (`renderSvgPoint`, `main.js:451`). */
         val pointColors: IntArray?,
+        /** `show.graph: bar`: its bars in place of the rest, each in its value's own of [barColors] (`renderSvgBars`). */
+        val bars: MiniGraphGraph.Bars? = null,
+        val barColors: IntArray? = null,
     )
 
     private var series: List<Series> = emptyList()
@@ -51,6 +58,7 @@ internal class MiniGraphChart(
     private var fade = false
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val pointFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val pointRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -77,7 +85,10 @@ internal class MiniGraphChart(
     }
 
     /** The SVG's height for a width: `width * height / 500`, its viewBox's aspect ratio. */
-    fun heightFor(widthPx: Int): Int = Math.round(widthPx * svgHeight / MiniGraphGraph.SVG_WIDTH).toInt()
+    fun heightFor(widthPx: Int): Int = Math.round(exactHeightFor(widthPx.toFloat()))
+
+    /** [heightFor] an exact width, before rounding. */
+    fun exactHeightFor(widthPx: Float): Float = (widthPx * svgHeight / MiniGraphGraph.SVG_WIDTH).toFloat()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
@@ -95,8 +106,10 @@ internal class MiniGraphChart(
         fillPaths.clear(); linePaths.clear(); fillShaders.clear(); lineShaders.clear(); pointXs.clear(); pointYs.clear()
         // The gradients run down the whole SVG: `<rect height='100%'>` with `gradientTransform='rotate(90)'`.
         val bottom = (svgHeight * s).toFloat()
+        // In a view a px taller than the graph the fills' bottom edge goes on to the view's; the curve stays on its line.
+        val floor = if (height > bottom && height - bottom < 2f) height.toFloat() else bottom
         for (se in series) {
-            fillPaths += se.fill?.let { scaled(it, s) }
+            fillPaths += se.fill?.let { scaled(it, s, floor) }
             linePaths += se.line?.let { scaled(it, s) }
             val colorShader = se.gradient?.let { thresholdShader(it, bottom) }
             fillShaders += se.fill?.let {
@@ -145,15 +158,17 @@ internal class MiniGraphChart(
         return LinearGradient(0f, 0f, 0f, bottom, colors, positions, Shader.TileMode.CLAMP)
     }
 
-    private fun scaled(p: MiniGraphGraph.Path, s: Double): Path {
+    /** [p] at [s] device px an SVG unit, a fill's closing edge at [floor]: a point of the curve that low stays on its line. */
+    private fun scaled(p: MiniGraphGraph.Path, s: Double, floor: Float = (svgHeight * s).toFloat()): Path {
         val out = Path()
         var a = 0
+        fun y(i: Int) = if (i >= p.closesAt) floor else (p.args[i] * s).toFloat()
         for (op in p.ops) {
             when (op) {
-                MiniGraphGraph.MOVE -> { out.moveTo((p.args[a] * s).toFloat(), (p.args[a + 1] * s).toFloat()); a += 2 }
-                MiniGraphGraph.LINE -> { out.lineTo((p.args[a] * s).toFloat(), (p.args[a + 1] * s).toFloat()); a += 2 }
+                MiniGraphGraph.MOVE -> { out.moveTo((p.args[a] * s).toFloat(), y(a + 1)); a += 2 }
+                MiniGraphGraph.LINE -> { out.lineTo((p.args[a] * s).toFloat(), y(a + 1)); a += 2 }
                 MiniGraphGraph.QUAD -> {
-                    out.quadTo((p.args[a] * s).toFloat(), (p.args[a + 1] * s).toFloat(), (p.args[a + 2] * s).toFloat(), (p.args[a + 3] * s).toFloat())
+                    out.quadTo((p.args[a] * s).toFloat(), y(a + 1), (p.args[a + 2] * s).toFloat(), y(a + 3))
                     a += 4
                 }
                 MiniGraphGraph.CLOSE -> out.close()
@@ -173,6 +188,7 @@ internal class MiniGraphChart(
             else fillPaint.color = if (fade) 0xFF000000.toInt() else alpha(0xFF000000.toInt(), FILL_OPACITY)
             canvas.drawPath(path, fillPaint)
         }
+        for (s in series) drawBars(canvas, s.bars ?: continue, s.barColors ?: continue)
         // `stroke-width: 0` and `r: 0` draw nothing in the card's SVG, where Android strokes a width of 0 as a one-pixel
         // hairline: with `line_width: 0` there is no line and no point (main.js:439, 459).
         if (lineWidth <= 0.0) return
@@ -196,6 +212,25 @@ internal class MiniGraphChart(
         }
     }
 
+    /** `<rect>`s where the browser puts them, their edges between two px too; one with no width or height draws nothing. */
+    private fun drawBars(canvas: Canvas, bars: MiniGraphGraph.Bars, colors: IntArray) {
+        if (bars.width <= 0) return
+        val s = width / MiniGraphGraph.SVG_WIDTH
+        val thin = bars.width * s < THIN_BAR
+        fun start(px: Double) = px.toFloat().let { if (thin) startOf(it) else it }
+        fun end(px: Double) = px.toFloat().let { if (thin) endOf(it) else it }
+        for (i in 0 until bars.size) {
+            if (!(bars.height[i] > 0)) continue
+            val left = start(bars.x[i] * s)
+            val right = end((bars.x[i] + bars.width) * s)
+            val top = start(bars.y[i] * s)
+            val bottom = end((bars.y[i] + bars.height[i]) * s)
+            if (left >= right || top >= bottom) continue
+            barPaint.color = colors[i]
+            canvas.drawRect(left, top, right, bottom, barPaint)
+        }
+    }
+
     private companion object {
         /** `@keyframes reveal` ends at .15, `reveal-2` (the fade) at .4 (`style.js:398-405`). */
         const val FILL_OPACITY = 0.15f
@@ -203,6 +238,21 @@ internal class MiniGraphChart(
 
         /** The fade mask's bottom stop: `stop-opacity='.15'` (`main.js:409`). */
         const val FADE_BOTTOM = 0.15f
+
+        /**
+         * Bars under 2 device px wide (96 of them in a 150 px card) are filled as WebRender fills a rect: the px whose
+         * middle is in it, each as far as it's covered, and none covered less than half. Their gaps, half a px wide, stay
+         * dark then, where blending both edges runs the bars together. GeckoView draws a chart's rects either that way or
+         * blended (its WebRenderCommandBuilder picks by the items around each); the wider bars of the device run are blended.
+         * The 2 px limit is measured from the device run's pictures; it isn't in GeckoView's source.
+         */
+        const val THIN_BAR = 2.0
+
+        /** Where a thin bar's left or top edge at [px] starts to show. */
+        fun startOf(px: Float): Float = max(px, ceil(px - 0.5f))
+
+        /** The same for its right or bottom edge. */
+        fun endOf(px: Float): Float = min(px, floor(px - 0.5f) + 1f)
 
         fun alpha(color: Int, a: Float): Int = (Math.round(((color ushr 24) and 0xFF) * a) shl 24) or (color and 0xFFFFFF)
     }

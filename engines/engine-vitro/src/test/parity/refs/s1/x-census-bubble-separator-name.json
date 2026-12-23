@@ -2,8 +2,9 @@
  "case": "x-census-bubble-separator-name",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "e519bedc8c09e1b03a96dec31bcb9f9b2e346330da581377ff826bb0a5680572",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "e052a5a49709da3827f52722384ffcb8c0058823a26518ffad6b74dec863b242",
+ "captureEnv": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Today and tomorrow",
    "x": 16,
    "y": 11.8,
-   "w": 146.67,
+   "w": 148,
    "h": 19,
    "size": 16,
    "weight": 600,
@@ -63,5 +64,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

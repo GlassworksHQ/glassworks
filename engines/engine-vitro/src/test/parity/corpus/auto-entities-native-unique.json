@@ -1,0 +1,51 @@
+{
+ "title": "auto-entities: show the first occurrence of each matched switch",
+ "card": {
+  "type": "custom:auto-entities",
+  "filter": {
+   "include": [
+    {
+     "entity_id": "switch.desk",
+     "state": "on"
+    },
+    {
+     "entity_id": "switch.study",
+     "state": "on"
+    },
+    {
+     "entity_id": "switch.desk",
+     "state": "on"
+    }
+   ]
+  },
+  "unique": true
+ },
+ "fixture": {
+  "states": {
+   "switch.desk": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Desk"
+    }
+   },
+   "switch.study": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Bookcase"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "switch.desk",
+    "pl": "template",
+    "en": "Desk"
+   },
+   {
+    "ei": "switch.study",
+    "pl": "template",
+    "en": "Bookcase"
+   }
+  ]
+ }
+}

@@ -1,5 +1,6 @@
 package dev.glassworks.notifications
 
+import dev.glassworks.i18n.Language
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
@@ -76,7 +77,8 @@ class NotificationOverlay(
     private val now: () -> Long = SystemClock::elapsedRealtime,
     /** The orb layers the critical alert shares with the timer-done stage. */
     orbs: OrbBakes = OrbBakes(),
-) : FrameLayout(context) {
+) : FrameLayout(context), dev.glassworks.IdleInterruption {
+    override val interruptsIdle: Boolean get() = listOpen || state.page != null || state.cards.isNotEmpty()
 
     /** Whether the screen is on: a card's fold time counts only then. */
     var screenOn: () -> Boolean = { true }
@@ -142,7 +144,7 @@ class NotificationOverlay(
     private val sheetLayer = FrameLayout(context)
 
     /** A picture loaded for an entry, or why not. */
-    private class Picture(val bitmap: Bitmap?, val reason: String?)
+    private class Picture(val bitmap: Bitmap?, val reason: (() -> String)?)
 
     init {
         clipChildren = false
@@ -151,7 +153,8 @@ class NotificationOverlay(
         addView(dialog, LayoutParams(-1, -1))
         addView(footer, LayoutParams(0, 0))
         addView(column, LayoutParams(px(CARD_DP), -2, Gravity.TOP or Gravity.END).apply { topMargin = px(MARGIN_DP); marginEnd = px(MARGIN_DP) })
-        column.addView(stack, LinearLayout.LayoutParams(-1, -2))
+        // Reserve the list pill's height before limiting the front card.
+        column.addView(stack, LinearLayout.LayoutParams(-1, -2, 1f))
         column.addView(pill, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(12f) })
         addView(pageBar, LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = px(MARGIN_DP) })
         addView(stage, LayoutParams(-1, -1))
@@ -196,8 +199,13 @@ class NotificationOverlay(
         return false
     }
 
+    private val languageChanged: () -> Unit = {
+        post { if (isAttachedToWindow) render() }
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        Language.addListener(languageChanged)
         detached = false
         windowShown = windowVisibility == VISIBLE
     }
@@ -209,6 +217,7 @@ class NotificationOverlay(
     }
 
     override fun onDetachedFromWindow() {
+        Language.removeListener(languageChanged)
         // A picture that arrives later, or a tick, must not keep this (and its activity) alive.
         detached = true
         main.removeCallbacks(refold)
@@ -267,11 +276,11 @@ class NotificationOverlay(
         val count = state.list.count { it.id != state.page?.id && !it.queued }
         val text = when {
             // Held ones wait in a list a screen without touch can't open: Do not disturb's pill says only that it is on.
-            state.doNotDisturb && !touch -> "Do not disturb" to ""
-            state.doNotDisturb -> "Do not disturb" to if (held > 0) "  ·  $held held" else ""
+            state.doNotDisturb && !touch -> notificationText("notifications.dnd") to ""
+            state.doNotDisturb -> notificationText("notifications.dnd") to if (held > 0) notificationText("notifications.pillHeld", "held" to held) else ""
             // Show all opens the list. Without touch nobody can, and the folded cards it counts never leave: no pill.
             !touch -> null
-            count > 1 || count > inView -> "$count notification${if (count == 1) "" else "s"}" to "  ·  Show all"
+            count > 1 || count > inView -> notificationText("notifications.count", "count" to count) to notificationText("notifications.showAll")
             else -> null
         }
         if (text == null || listOpen) { pill.visibility = View.GONE; return }
@@ -304,7 +313,7 @@ class NotificationOverlay(
         val text = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            addView(g.label(if (n.tag != null) "Critical · ${n.tag.replace('_', ' ')}" else "Critical").apply { setTextColor(ROSE); gravity = Gravity.CENTER })
+            addView(g.label(if (n.tag != null) notificationText("notifications.criticalTag", "tag" to n.tag.replace('_', ' ')) else notificationText("notifications.critical")).apply { setTextColor(ROSE); gravity = Gravity.CENTER })
             val title = n.title.ifEmpty { n.message }
             addView(g.heading(if (title.length > LONG_TITLE) 32f else 44f).apply { this.text = title; gravity = Gravity.CENTER },
                 LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(12f) })
@@ -332,7 +341,7 @@ class NotificationOverlay(
             buttons.forEachIndexed { i, (title, onTap) ->
                 addView((if (i == 0) g.primary(title) else g.ghost(title)).apply { setOnClickListener { onTap() } })
             }
-            addView(g.ghost("Dismiss").apply { setOnClickListener { hub.dismiss(e.id) } })
+            addView(g.ghost(notificationText("notifications.dismiss")).apply { setOnClickListener { hub.dismiss(e.id) } })
         }, LinearLayout.LayoutParams(-1, -2).apply {
             marginStart = px(STAGE_SIDE_DP)
             marginEnd = px(STAGE_SIDE_DP)
@@ -345,7 +354,7 @@ class NotificationOverlay(
      * The stage's buttons in one centred row, as on the S1. When they don't fit (a narrow portrait screen, or many
      * actions), they go on as many centred rows as it takes, in the same order, so Dismiss keeps its natural width.
      */
-    private class ButtonRows(context: Context, private val gap: Int) : ViewGroup(context) {
+    private class ButtonRows(context: Context, private val gap: Int, private val equalWhenPossible: Boolean = false) : ViewGroup(context) {
         private fun rows(max: Int): List<List<View>> {
             val rows = mutableListOf<MutableList<View>>()
             var x = 0
@@ -360,9 +369,23 @@ class NotificationOverlay(
             val max = MeasureSpec.getSize(widthMeasureSpec)
             for (i in 0 until childCount) getChildAt(i).measure(
                 MeasureSpec.makeMeasureSpec(max, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            // Regular cards keep their equal-width buttons when every caption fits.
+            if (equalWhenPossible && childCount > 0) {
+                val share = ((max - gap * (childCount - 1)) / childCount).coerceAtLeast(0)
+                // A very short window may not even fit the rows without the body.
+                val tooTall = MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED &&
+                    rowsHeight(max) > MeasureSpec.getSize(heightMeasureSpec)
+                if (tooTall || (0 until childCount).all { getChildAt(it).measuredWidth <= share }) {
+                    for (i in 0 until childCount) getChildAt(i).measure(
+                        MeasureSpec.makeMeasureSpec(share, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                }
+            }
+            setMeasuredDimension(max, resolveSize(rowsHeight(max), heightMeasureSpec))
+        }
+
+        private fun rowsHeight(max: Int): Int {
             val rows = rows(max)
-            val h = rows.sumOf { r -> r.maxOf { it.measuredHeight } } + gap * (rows.size - 1).coerceAtLeast(0)
-            setMeasuredDimension(max, h)
+            return rows.sumOf { r -> r.maxOf { it.measuredHeight } } + gap * (rows.size - 1).coerceAtLeast(0)
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -370,7 +393,8 @@ class NotificationOverlay(
             for (row in rows(r - l)) {
                 val rowH = row.maxOf { it.measuredHeight }
                 var x = (r - l - (row.sumOf { it.measuredWidth } + gap * (row.size - 1))) / 2
-                for (c in row) {
+                val ordered = if (layoutDirection == LAYOUT_DIRECTION_RTL) row.asReversed() else row
+                for (c in ordered) {
                     val top = y + (rowH - c.measuredHeight) / 2
                     c.layout(x, top, x + c.measuredWidth, top + c.measuredHeight)
                     x += c.measuredWidth + gap
@@ -525,11 +549,12 @@ class NotificationOverlay(
             elevation = 10 * dp
             setPadding(px(20f), px(8f), px(if (button != null) 8f else 20f), px(8f))
         }
+        // A full view's pill hugs short titles. A long title yields to the countdown and Back now.
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(g.text(15f, TX, Inter.MEDIUM).apply { text = n.title.ifEmpty { n.message }; setSingleLine(); ellipsize = TextUtils.TruncateAt.END })
             addView(g.text(13f, MU).apply { text = barLine(e, half) }.also { pageLine = it })
-        }, if (half) LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(18f) } else LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(18f) })
+        }, LinearLayout.LayoutParams(if (half) 0 else -2, -2, 1f).apply { marginEnd = px(18f) })
         val ends = e.expiresAt
         if (ends != null && n.timeoutS != null) {
             addView(TimeLeft(context, ends, n.timeoutS * 1000L).also { pageTime = it },
@@ -544,10 +569,10 @@ class NotificationOverlay(
         val left = e.expiresAt?.let { (it - now()).coerceAtLeast(0) }
         val waiting = state.waiting
         return when {
-            waiting > 0 -> listOfNotNull(left?.let { "Next in ${clock(it)}" }, "$waiting more waiting").joinToString("  ·  ")
-            left != null -> if (half) "Closes in ${clock(left)}" else "Back to your dashboard in ${clock(left)}"
-            half -> "Open until you close it"
-            else -> "Your dashboard is one tap away"
+            waiting > 0 -> listOfNotNull(left?.let { notificationText("notifications.nextIn", "time" to clock(it)) }, notificationText("notifications.waiting", "waiting" to waiting)).joinToString("  ·  ")
+            left != null -> if (half) notificationText("notifications.closes", "time" to clock(left)) else notificationText("notifications.backIn", "time" to clock(left))
+            half -> notificationText("notifications.keepOpen")
+            else -> notificationText("notifications.oneTap")
         }
     }
 
@@ -613,31 +638,38 @@ class NotificationOverlay(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             val important = n.priority == Priority.HIGH
-            val label = (if (important) "Important · " else "") + NotificationsDefinition.ago(now() - e.postedAt).replaceFirstChar { it.uppercase() }
+            val label = (if (important) notificationText("notifications.important") else "") + NotificationsDefinition.ago(now() - e.postedAt).replaceFirstChar { it.uppercase() }
             addView(g.label(label).apply { setTextColor(if (important) AMBER else FA) }, LinearLayout.LayoutParams(0, -2, 1f))
-            if (n.priority == Priority.LOW) addView(g.text(12f, FA).apply { text = "Silent" }, LinearLayout.LayoutParams(-2, -2).apply { if (touch) marginEnd = px(12f) })
+            if (n.priority == Priority.LOW) addView(g.text(12f, FA).apply { text = notificationText("notifications.silent") }, LinearLayout.LayoutParams(-2, -2).apply { if (touch) marginEnd = px(12f) })
             // Without touch the card folds away by itself, or Home Assistant clears it: no close.
             if (touch) addView(g.text(22f, MU, Inter.LIGHT).apply {
                 text = "×"
-                contentDescription = "Close"
+                contentDescription = notificationText("notifications.close")
                 setPadding(px(10f), 0, 0, 0)
                 setOnClickListener { hub.dismiss(e.id) }
             })
         })
-        if (n.title.isNotEmpty()) addView(g.text(19f, TX, Inter.MEDIUM).apply { text = n.title; maxLines = 2; ellipsize = TextUtils.TruncateAt.END },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8f) })
-        if (n.message.isNotEmpty()) addView(g.text(15.5f, MU).apply { text = n.message; setLineSpacing(0f, 1.2f); maxLines = 3; ellipsize = TextUtils.TruncateAt.END },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(5f) })
-        if (n.image != null && !compact) addView(picture(e), LinearLayout.LayoutParams(-1, px(190f)).apply { topMargin = px(12f) })
-        // Home Assistant's buttons need a tap: none without touch.
-        if (n.actions.isNotEmpty() && !compact && touch) addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            n.actions.forEachIndexed { i, a ->
-                addView(smallPill(a.title).apply { setOnClickListener { tap(e, a.id, a.uri) } },
-                    LinearLayout.LayoutParams(0, -2, 1f).apply { if (i > 0) marginStart = px(8f) })
-            }
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14f) })
-        val left = e.expiresAt?.let { (it - now()).coerceAtLeast(0) }
+        // A tall picture and wrapped actions can exceed the S1's height. Only the body scrolls.
+        // Compact cards and panels without touch have no actions to reserve space for.
+        val hasActions = n.actions.isNotEmpty() && !compact && touch
+        val body = if (hasActions) LinearLayout(context).apply { orientation = LinearLayout.VERTICAL } else this
+        body.apply {
+            if (n.title.isNotEmpty()) addView(g.text(19f, TX, Inter.MEDIUM).apply { text = n.title; maxLines = 2; ellipsize = TextUtils.TruncateAt.END },
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8f) })
+            if (n.message.isNotEmpty()) addView(g.text(15.5f, MU).apply { text = n.message; setLineSpacing(0f, 1.2f); maxLines = 3; ellipsize = TextUtils.TruncateAt.END },
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(5f) })
+            if (n.image != null && !compact) addView(picture(e), LinearLayout.LayoutParams(-1, px(190f)).apply { topMargin = px(12f) })
+        }
+        if (hasActions) {
+            addView(ScrollView(context).apply {
+                addView(body, FrameLayout.LayoutParams(-1, -2))
+            }, LinearLayout.LayoutParams(-1, -2, 1f))
+            addView(ButtonRows(context, px(8f), equalWhenPossible = true).apply {
+                n.actions.forEach { a ->
+                    addView(smallPill(a.title).apply { setOnClickListener { tap(e, a.id, a.uri) } })
+                }
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14f) })
+        }
         val ends = e.expiresAt
         if (ends != null && n.timeoutS != null && !compact) {
             addView(TimeLeft(context, ends, n.timeoutS * 1000L), LinearLayout.LayoutParams(-1, px(3f)).apply { topMargin = px(14f) })
@@ -654,7 +686,7 @@ class NotificationOverlay(
         if (p?.bitmap != null) return Rounded(context, p.bitmap)
         if (p == null) load(e)
         return g.text(14f, MU).apply {
-            text = p?.reason?.let { "No picture: $it" } ?: ""
+            text = p?.reason?.invoke()?.let { notificationText("notifications.noPicture", "it" to it) } ?: ""
             gravity = Gravity.CENTER
             setPadding(px(16f), 0, px(16f), 0)
             background = GradientDrawable().apply { cornerRadius = 14 * dp; setColor(Glass.S1); setStroke(px(1f).coerceAtLeast(1), BD) }
@@ -668,8 +700,8 @@ class NotificationOverlay(
         val width = px(CARD_DP - 40f)
         worker.execute {
             val p = when (val r = src.fetch(url)) {
-                is ImageFetch.Ok -> decode(r.bytes, width)?.let { Picture(it, null) } ?: Picture(null, "the picture couldn't be read")
-                is ImageFetch.Failed -> Picture(null, r.reason)
+                is ImageFetch.Ok -> decode(r.bytes, width)?.let { Picture(it, null) } ?: Picture(null) { notificationText("notifications.unreadable") }
+                is ImageFetch.Failed -> Picture(null) { r.reason }
             }
             main.post {
                 loading.remove(e.id)
@@ -700,8 +732,8 @@ class NotificationOverlay(
         s.addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(g.heading(28f).apply { text = "Notifications" }, LinearLayout.LayoutParams(0, -2, 1f))
-            if (state.list.isNotEmpty()) addView(g.plain("Clear all").apply { setPadding(px(10f), px(8f), px(10f), px(8f)); setOnClickListener { hub.clearAll() } })
+            addView(g.heading(28f).apply { text = notificationText("notifications.title") }, LinearLayout.LayoutParams(0, -2, 1f))
+            if (state.list.isNotEmpty()) addView(g.plain(notificationText("notifications.clear")).apply { setPadding(px(10f), px(8f), px(10f), px(8f)); setOnClickListener { hub.clearAll() } })
         })
         s.addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -709,8 +741,8 @@ class NotificationOverlay(
             setPadding(0, px(10f), 0, px(12f))
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(g.text(16.5f, TX).apply { text = "Do not disturb" })
-                addView(g.text(14f, MU).apply { text = if (state.doNotDisturb) "On · critical ones still ring" else "Off" },
+                addView(g.text(16.5f, TX).apply { text = notificationText("notifications.dnd") })
+                addView(g.text(14f, MU).apply { text = if (state.doNotDisturb) notificationText("notifications.criticalSound") else notificationText("notifications.off") },
                     LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(4f) })
             }, LinearLayout.LayoutParams(0, -2, 1f))
             addView(g.toggle(state.doNotDisturb) { on -> onDoNotDisturb?.invoke(on) })
@@ -756,9 +788,9 @@ class NotificationOverlay(
             val critical = n.priority == Priority.CRITICAL
             if (e.held || n.url != null || critical) addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
-                if (critical) addView(g.label("Critical").apply { setTextColor(ROSE) }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(12f) })
-                if (e.held && n.url == null) addView(g.label(if (state.doNotDisturb) "Held · Do not disturb" else "Held"), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(12f) })
-                if (n.url != null) addView(g.text(13.5f, TX, Inter.MEDIUM).apply { text = "Open the page ›" })
+                if (critical) addView(g.label(notificationText("notifications.critical")).apply { setTextColor(ROSE) }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(12f) })
+                if (e.held && n.url == null) addView(g.label(if (state.doNotDisturb) notificationText("notifications.heldDnd") else notificationText("notifications.held")), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(12f) })
+                if (n.url != null) addView(g.text(13.5f, TX, Inter.MEDIUM).apply { text = notificationText("notifications.openPage") })
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8f) })
         }, LinearLayout.LayoutParams(0, -2, 1f))
         pictures[e.id]?.bitmap?.let { addView(Rounded(context, it), LinearLayout.LayoutParams(px(84f), px(56f)).apply { marginStart = px(12f) }) }
@@ -873,12 +905,18 @@ class NotificationOverlay(
             a?.cancel()
         }
 
-        override fun onAttachedToWindow() {
+        private val languageChanged: () -> Unit = {
+        post { if (isAttachedToWindow) render() }
+    }
+
+    override fun onAttachedToWindow() {
             super.onAttachedToWindow()
+        Language.addListener(languageChanged)
             slide()
         }
 
         override fun onDetachedFromWindow() {
+        Language.removeListener(languageChanged)
             stop()
             super.onDetachedFromWindow()
         }
@@ -932,7 +970,7 @@ class NotificationOverlay(
         /** The half view's bar, at the dialog's foot. */
         const val FOOTER_DP = 72f
         const val SHEET_RADIUS_DP = 28f
-        const val OPEN_THE_VIEW = "Open the view"
+        val OPEN_THE_VIEW: String get() = notificationText("notifications.openView")
         /** How long a half view waits for the dashboard's picture, with the screen on, before it opens without it. */
         const val CAPTURE_DEADLINE_MS = 750L
 

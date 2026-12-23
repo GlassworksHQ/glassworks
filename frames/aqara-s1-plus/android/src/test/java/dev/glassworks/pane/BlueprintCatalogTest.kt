@@ -26,7 +26,9 @@ import java.io.File
  * every YAML in a `blueprints/` folder is listed, and no two share a file name: Home Assistant saves an
  * import from GitHub as `GlassworksHQ/<file>`, without the folder.
  *
- * The app reads the list from its asset [Blueprint.ASSET], which this test checks against the files.
+ * Every app reads the list from the core's asset [Blueprint.ASSET] (`core/src/main/assets`), which this test checks
+ * against the files. A card shows only on a page the app has, so a blueprint for one device belongs to a pane of that
+ * frame (`frames/<id>/panes/<pane>/blueprints/`): every app carries the entry, and only that frame shows it.
  * After changing a pane.json or a blueprint's name, write it again:
  *   ./gradlew :kiosk:testDebugUnitTest --tests '*BlueprintCatalogTest*' -Ps1RegenGolden=true
  *
@@ -163,7 +165,7 @@ class BlueprintCatalogTest {
     @Test
     fun theAppsAssetMatchesTheFiles() {
         val want = asset()
-        val file = File(RepoFiles.s1App, "src/main/assets/${Blueprint.ASSET}")
+        val file = File(RepoFiles.root, "core/src/main/assets/${Blueprint.ASSET}")
         if (System.getProperty("s1.regenGolden") == "true") {
             file.writeText(want)
             return

@@ -2,8 +2,9 @@
  "case": "mushroom-light-on",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "1582779eb48df56135961faf270e9688cc2f4ea5d61abc9a547dea974c4ec56d",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "442603fae0682626c43a9235f17bfda38894ad88c3dd4b5136db717a4e77905f",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -154,5 +155,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

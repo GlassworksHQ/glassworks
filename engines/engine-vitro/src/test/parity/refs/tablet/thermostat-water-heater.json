@@ -2,8 +2,9 @@
  "case": "thermostat-water-heater",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "8992f0132b2819f37f826cc6b29342f915327fdf02ad9529e3021088d92a9914",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "8a9d3f8c0aba95dee9a28733c66868c51d80463b11e1bffb4076cb7aa11e9660",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -90,7 +91,7 @@
    "text": "°C",
    "x": 272.13,
    "y": 153.52,
-   "w": 18.78,
+   "w": 18.77,
    "h": 22,
    "size": 18.81,
    "weight": 400,
@@ -227,5 +228,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

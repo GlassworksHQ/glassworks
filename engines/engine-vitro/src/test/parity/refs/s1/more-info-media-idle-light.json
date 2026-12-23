@@ -2,9 +2,9 @@
  "case": "more-info-media-idle-light",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "92f1edeafe726a5ee8b471b16811b5e71802685b13b52efdacfc0f7f1d50a0ea",
- "captureEnv": 3,
- "haVersion": "2026.12.0b2",
+ "pngSha256": "9bb880a321f5a60194f3b7f6ed8742de2f09ce9a6a7025ffa33bf1e87880f362",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -30,7 +30,8 @@
    "w": 960,
    "h": 432,
    "type": "ha-more-info-dialog",
-   "mode": "bottom-sheet"
+   "mode": "bottom-sheet",
+   "toggleButtons": []
   }
  ],
  "texts": [
@@ -40,7 +41,7 @@
    "text": "Lounge",
    "x": 56,
    "y": 18,
-   "w": 48,
+   "w": 46.56,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -53,7 +54,7 @@
    "text": "Speaker",
    "x": 56,
    "y": 34,
-   "w": 73,
+   "w": 72.89,
    "h": 24,
    "size": 20,
    "weight": 500,
@@ -66,7 +67,7 @@
    "text": "Local news",
    "x": 32,
    "y": 246.27,
-   "w": 80,
+   "w": 80.23,
    "h": 19,
    "size": 16,
    "weight": 400,

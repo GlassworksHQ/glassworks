@@ -1,0 +1,53 @@
+{
+ "title": "HA 2026.12: More Info of a camera with no stream (#1908): HA's dialog, which Vitro hands off to (its player controls aren't native); the picture is the fake HA's synthetic still, its MJPEG stream the same bytes",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "picture-entity",
+  "show_state": false,
+  "entity": "camera.front_porch",
+  "camera_image": "camera.front_porch"
+ },
+ "more_info": "camera.front_porch",
+ "more_info_handoff": true,
+ "expect": {
+  "camera.front_porch": "idle"
+ },
+ "device_viewports": [
+  "narrow",
+  "compact",
+  "wide"
+ ],
+ "fixture": {
+  "admin": false,
+  "states": {
+   "camera.front_porch": {
+    "state": "idle",
+    "last_changed": -5400,
+    "attributes": {
+     "friendly_name": "Front Porch Camera",
+     "supported_features": 0,
+     "entity_picture": "/local/vitro-harness-fixtures/images/camera.png"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "camera.front_porch",
+    "pl": "onvif",
+    "di": "dev-front-porch-camera",
+    "en": "Camera",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-front-porch-camera",
+    "name": "Front Porch"
+   }
+  ]
+ }
+}

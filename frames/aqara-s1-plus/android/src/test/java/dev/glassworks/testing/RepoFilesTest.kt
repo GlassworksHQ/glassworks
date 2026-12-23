@@ -77,6 +77,19 @@ class RepoFilesTest {
         assertTrue(r.inPackage(platform, "dev/glassworks/platform") && !r.inPackage(platform, "dev/glassworks/plat"))
     }
 
+    @Test fun codeScansBothCoreVariantsAndExcludesTheirTests() {
+        val r = tree(
+            "core/src/main/java/Panel.kt",
+            "core/src/play/java/Routes.kt", "core/src/withShards/java/Routes.kt",
+            "core/src/testPlay/java/RoutesTest.kt", "core/src/testWithShards/java/RoutesTest.kt",
+        )
+        assertEquals(
+            listOf("core/src/main/java/Panel.kt", "core/src/play/java/Routes.kt", "core/src/withShards/java/Routes.kt"),
+            r.names(r.code(atLeast = 1)),
+        )
+        assertThrows(AssertionError::class.java) { r.code(atLeast = 2) }
+    }
+
     /** The point of the guard: a scan that sees nothing fails instead of passing with nothing checked. */
     @Test fun aScanThatFindsTooLittleFails() {
         val r = tree("core/src/main/java/dev/glassworks/A.kt", "core/src/main/res/x.xml", "pane-api/src/main/res/x.xml")

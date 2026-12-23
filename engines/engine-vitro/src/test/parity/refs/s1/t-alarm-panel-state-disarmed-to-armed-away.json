@@ -2,8 +2,9 @@
  "case": "t-alarm-panel-state-disarmed-to-armed-away",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "0a0effd766fd1934270fc765edc0bd26f9ae9686216d40c310b0a283a7468dc0",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "d19b2d9fdc7f2c1dfad56e7a1736c01a4407d4a878cddb3d69d7847059573251",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -311,5 +312,24 @@
  "controls": {
   "total": 25,
   "enabled": 23
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

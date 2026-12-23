@@ -6,9 +6,14 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Typeface
+import android.text.Layout
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.HaSwitchView
 import dev.glassworks.engine.vitro.cards.HaTimelineChart
@@ -16,13 +21,18 @@ import dev.glassworks.engine.vitro.cards.LogbookCardView
 import dev.glassworks.engine.vitro.cards.MoreInfoLogbookView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.MoreInfoStateCard
+import dev.glassworks.engine.vitro.cards.StateCardRow
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.testing.RepoFiles
+import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -37,7 +47,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
-import org.robolectric.shadows.ShadowPopupMenu
 
 /**
  * The state rows of HA's default More Info view that Vitro's sheet draws ([MoreInfoStateCard], frontend 20261125.1):
@@ -102,6 +111,66 @@ class MoreInfoStateRowsTest {
 
     private fun MoreInfoSheet.row(): MoreInfoStateCard = all(this).filterIsInstance<MoreInfoStateCard>().single()
 
+    private fun withHebrewPage(check: () -> Unit) {
+        val previous = HaLocale.current
+        try {
+            HaLocale.set(previous.copy(language = "he"), notify = false)
+            check()
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
+    }
+
+    private fun MoreInfoStateCard.show(state: EntityState): ViewGroup {
+        bind(state)
+        measure(View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        layout(0, 0, measuredWidth, measuredHeight)
+        return getChildAt(0) as ViewGroup
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun stateInfoFollowsTheHebrewPageButValuesWithUnitsStayLtr() = withHebrewPage {
+        val state = EntityState("sensor.cycle", "idle", mapOf("friendly_name" to "2. Kitchen"), now / 1000.0 - 10800)
+        val row = MoreInfoStateCard(context(store(state)), state.entityId)
+        val line = row.show(state)
+        val badge = line.getChildAt(0)
+        val labels = line.getChildAt(1) as ViewGroup
+        val name = labels.getChildAt(0) as TextView
+        val time = labels.getChildAt(1) as TextView
+        val value = line.getChildAt(2) as TextView
+        assertEquals("badge at inline start", line.width, badge.right)
+        assertEquals("state at inline end", 0, value.left)
+        assertTrue(labels.left > value.right && labels.right < badge.left)
+        for (label in listOf(name, time, value)) {
+            assertEquals(label.text.toString(), Layout.DIR_RIGHT_TO_LEFT, label.layout.getParagraphDirection(0))
+        }
+        for (label in listOf(name, time)) {
+            assertEquals("aligned to the right", label.width.toFloat(), label.layout.getLineRight(0), 1f)
+        }
+        for (unit in listOf("°C", "מטר")) {
+            row.show(state.copy(state = "21", attributes = state.attributes + ("unit_of_measurement" to unit)))
+            assertEquals(unit, Layout.DIR_LEFT_TO_RIGHT, value.layout.getParagraphDirection(0))
+        }
+        row.show(state)
+        assertEquals(Layout.DIR_RIGHT_TO_LEFT, value.layout.getParagraphDirection(0))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun hebrewEventLinesAlignAtTheLeftEdge() = withHebrewPage {
+        val state = EntityState("event.doorbell", "2026-11-12T15:43:00+00:00",
+            mapOf("event_type" to "pressed", "event_types" to listOf("pressed"), "friendly_name" to "פעמון"))
+        val row = MoreInfoStateCard(context(store(state)), state.entityId)
+        val column = row.show(state).getChildAt(2) as ViewGroup
+        assertEquals(0, column.left)
+        val type = column.getChildAt(1) as TextView
+        assertTrue(type.width < column.width)
+        assertEquals(0, type.left)
+        assertEquals(Layout.DIR_RIGHT_TO_LEFT, type.layout.getParagraphDirection(0))
+    }
+
     private fun dryer(state: String = "Cotton") =
         EntityState(DRYER, state, mapOf("options" to listOf("Cotton", "Synthetics", "Wool"), "friendly_name" to "Dryer Program"))
 
@@ -122,21 +191,28 @@ class MoreInfoStateRowsTest {
         assertFalse(shown.toString(), "Wool" in shown)
     }
 
+    /** The option list a select menu opened ([MoreInfoSelectOptionsTest]): its rows, by label. */
+    private fun optionRows(): List<View> {
+        val popup = shadowOf(activity.application).latestPopupWindow
+        assertTrue("the option list is open", popup.isShowing)
+        return all(popup.contentView).filter { it is android.widget.LinearLayout && it.contentDescription != null }
+    }
+
     @Test
     fun pickingAnotherOptionSelectsIt() {
         val sheet = open(store(dryer()), DRYER)
         val menu = all(sheet.row()).single { it.contentDescription?.toString() == "Program, Cotton" || it.contentDescription?.toString() == "Dryer Program, Cotton" }
         menu.performClick()
-        val popup = ShadowPopupMenu.getLatestPopupMenu()
-        val items = (0 until popup.menu.size()).map { popup.menu.getItem(it) }
-        assertEquals(listOf("Cotton", "Synthetics", "Wool"), items.map { it.title.toString() })
-        assertTrue("the selected option is checked", items[0].isChecked)
-        shadowOf(popup).onMenuItemClickListener.onMenuItemClick(items[2])
+        idle()
+        val items = optionRows()
+        assertEquals(listOf("Cotton", "Synthetics", "Wool"), items.map { it.contentDescription.toString() })
+        assertTrue("the selected option is highlighted", items[0].isSelected)
+        items[2].performClick()
         assertEquals(Triple("select", "select_option", "Wool"), services.single().let { Triple(it.first, it.second, it.third?.getString("option")) })
         // The selected one again sends nothing (`_selectedOptionChanged`).
         menu.performClick()
-        val again = ShadowPopupMenu.getLatestPopupMenu()
-        shadowOf(again).onMenuItemClickListener.onMenuItemClick(again.menu.getItem(0))
+        idle()
+        optionRows()[0].performClick()
         assertEquals(1, services.size)
     }
 
@@ -145,8 +221,8 @@ class MoreInfoStateRowsTest {
         val mode = EntityState("input_select.house_mode", "Day", mapOf("options" to listOf("Day", "Night")))
         val sheet = open(store(mode), mode.entityId)
         all(sheet.row()).single { it.contentDescription?.toString()?.endsWith(", Day") == true }.performClick()
-        val popup = ShadowPopupMenu.getLatestPopupMenu()
-        shadowOf(popup).onMenuItemClickListener.onMenuItemClick(popup.menu.getItem(1))
+        idle()
+        optionRows()[1].performClick()
         assertEquals("input_select" to "select_option", services.single().first to services.single().second)
     }
 
@@ -176,6 +252,128 @@ class MoreInfoStateRowsTest {
     // ---- number, input_number ----
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w1080dp-h900dp-hdpi")
+    fun numberRowsFollowThePageAndKeepTheEditableDigitsInOrder() {
+        val previous = HaLocale.current
+        try {
+            for (language in listOf("he", "en")) {
+                HaLocale.set(previous.copy(language = language), notify = false)
+                for (domain in listOf("number", "input_number")) {
+                    for (mode in listOf("slider", "box")) checkNumberRow(domain, mode, language == "he")
+                }
+            }
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
+    }
+
+    private fun checkNumberRow(domain: String, mode: String, rtl: Boolean) {
+        val state = EntityState("$domain.target", "21.5", mapOf(
+            "friendly_name" to "Room", "mode" to mode, "min" to 5, "max" to 30, "step" to 0.5, "unit_of_measurement" to "°C",
+        ), lastChanged = now / 1000.0 - 7200)
+        val row = all(open(store(state), state.entityId)).filterIsInstance<StateCardRow>().single()
+        val badge = row.getChildAt(0)
+        val labels = row.getChildAt(1)
+        val control = row.getChildAt(2)
+        val direction = if (rtl) Layout.DIR_RIGHT_TO_LEFT else Layout.DIR_LEFT_TO_RIGHT
+        assertEquals("badge at inline start", if (rtl) row.width else badge.width, badge.right)
+        assertEquals("control at inline end", if (rtl) 0 else row.width - control.width, control.left)
+        assertEquals(Math.round(8 * activity.resources.displayMetrics.density), if (rtl) badge.left - labels.right else labels.left - badge.right)
+        for (line in all(labels).filterIsInstance<TextView>()) {
+            assertEquals(direction, line.layout.getParagraphDirection(0))
+            if (rtl) assertEquals(line.width.toFloat(), line.layout.getLineRight(0), 1f)
+            else assertEquals(0f, line.layout.getLineLeft(0), 1f)
+        }
+        val shown = all(control).filterIsInstance<TextView>().filter { it.isShown }
+        if (mode == "slider") {
+            assertEquals("21.5\u00a0°C", shown.single().text.toString())
+            assertEquals(direction, shown.single().layout.getParagraphDirection(0))
+        } else {
+            val digits = shown.single { it.text.toString() == "21.5" }
+            val unit = shown.single { it.text.toString() == "°C" }
+            assertEquals(Layout.DIR_LEFT_TO_RIGHT, digits.layout.getParagraphDirection(0))
+            assertEquals(direction, unit.layout.getParagraphDirection(0))
+            assertEquals(View.LAYOUT_DIRECTION_LTR, digits.layoutDirection)
+            val gap = if (rtl) digits.left + digits.layout.getLineLeft(0) - digits.scrollX - unit.right
+                else unit.left - (digits.left + digits.layout.getLineRight(0) - digits.scrollX)
+            assertEquals("digits next to their unit", 0f, gap, 1f)
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun hebrewEntitiesNumberBoxStillPlacesItsUnitAfterTheDigits() {
+        val previous = HaLocale.current
+        try {
+            HaLocale.set(previous.copy(language = "he"), notify = false)
+            val state = EntityState("input_number.target", "21.5", mapOf(
+                "mode" to "box", "min" to 5, "max" to 30, "step" to 0.5, "unit_of_measurement" to "°C",
+            ))
+            val card = EntitiesCardView(context(store(state)), LovelaceParser.parseCard(
+                JSONObject("""{"type":"entities","entities":["input_number.target"]}"""),
+            ))
+            activity.setContentView(card)
+            idle()
+            val input = all(card).filterIsInstance<EditText>().single()
+            val unit = all(card).filterIsInstance<TextView>().single { it.text.toString() == "°C" }
+            assertEquals(unit.left.toFloat(), input.left + input.layout.getLineRight(0) - input.scrollX, 1f)
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w1080dp-h900dp-hdpi")
+    fun numberBoxCentersTheNameAndTimestampLikeStateInfo() {
+        // more-info-input-number-box at 1.5x: the GeckoView row starts at y198. The two
+        // 26 px text ranges start at y219 and y246, with their baselines 20 px below.
+        val id = "input_number.guest_room_target"
+        val state = EntityState(id, "21.5", mapOf(
+            "friendly_name" to "Guest Room Target", "mode" to "box", "min" to 5, "max" to 30, "step" to 0.5,
+        ), lastChanged = now / 1000.0 - 108000)
+        val sheet = open(store(state), id)
+        val row = all(sheet).filterIsInstance<StateCardRow>().single()
+        val labels = all(row.getChildAt(1)).filterIsInstance<TextView>()
+        assertEquals(96, row.height)
+        assertEquals("Guest Room Target", labels.first().text.toString())
+        assertTrue(labels.last().text.isNotEmpty())
+        assertEquals(listOf(41, 68), labels.map { (it.parent as View).top + it.top + it.baseline })
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w1080dp-h900dp-hdpi")
+    fun onlyInputNumberInheritsNormalLineHeightInBothModes() {
+        // state-card-number.ts:156-159 installs haStyle (1.6). state-card-input_number.ts:116
+        // leaves state-info's time on the dialog's normal line (28 device px for 21 px Roboto).
+        for (mode in listOf("box", "slider")) {
+            for ((domain, height) in listOf("number" to 34, "input_number" to 28)) {
+                val state = EntityState("$domain.target", "20", mapOf(
+                    "mode" to mode, "min" to 5, "max" to 30, "step" to 1,
+                ), lastChanged = now / 1000.0 - 108000)
+                val row = all(open(store(state), state.entityId)).filterIsInstance<StateCardRow>().single()
+                val time = all(row.getChildAt(1)).filterIsInstance<TextView>().last()
+                assertEquals("$domain $mode", height, time.height)
+            }
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w1080dp-h900dp-hdpi")
+    fun aTallInputNumberNameIsCenteredOnlyOnce() {
+        val state = EntityState("input_number.target", "20", mapOf("mode" to "box", "min" to 5, "max" to 30, "step" to 1))
+        val row = all(open(store(state), state.entityId)).filterIsInstance<StateCardRow>().single()
+        val name = all(row.getChildAt(1)).filterIsInstance<GeckoCutText>().first()
+        name.typeface = Typeface.createFromFile(File(RepoFiles.root, "engines/engine-vitro/src/test/parity/fixtures/fonts/pacifico.ttf"))
+        idle()
+        assertTrue(name.lineBoxShiftPx < 0)
+        assertEquals("GeckoCutText already centers the glyphs inside the first line", 0, name.top)
+    }
+
+    @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE) // real text widths: the name is wider than the row
     fun aLongNumberNameGivesWayToItsControl() {
         // state-info shrinks to its 120 px min-width and ellipsizes; the `.flex` keeps its content (the slider, the box).
@@ -185,7 +383,7 @@ class MoreInfoStateRowsTest {
             EntityState("number.volume", "40", mapOf("friendly_name" to long, "mode" to "box", "min" to 0, "max" to 100, "step" to 1)),
         )) {
             val sheet = open(store(state), "number.volume")
-            val row = all(sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.StateCardRow>().single()
+            val row = all(sheet).filterIsInstance<StateCardRow>().single()
             val w = Math.round(400 * activity.resources.displayMetrics.density)
             row.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
             row.layout(0, 0, row.measuredWidth, row.measuredHeight)
@@ -200,6 +398,26 @@ class MoreInfoStateRowsTest {
             // Android's ellipsis, or Gecko's cut (the "…" a run of its own where the last kept letter would kern against it).
             assertTrue("the name ellipsizes", (name.layout?.getEllipsisCount(0) ?: 0) > 0 || name.layout?.text?.toString()?.replace("﻿", "")?.endsWith("…") == true)
         }
+    }
+
+    // ---- scene ----
+
+    /**
+     * state-card-scene's row is `.horizontal.justified.layout`, with no `align-items`, so its small Activate button
+     * (32 px) stretches to the 40 px row and draws at the row's top: its label's center is 16 px down, not 20 (#3097:
+     * more-info-scene-members' "Activate" drew 6 device px lower in Vitro than in GeckoView).
+     */
+    @Test
+    @Config(qualifiers = "w1080dp-h900dp-hdpi")
+    fun aScenesActivateButtonSitsAtTheTopOfItsRow() {
+        val scene = EntityState("scene.lights_on", "2026-11-12T15:00:00+00:00", mapOf("friendly_name" to "Lights on"))
+        val sheet = open(store(scene), scene.entityId)
+        assertEquals("scene", sheet.row().shownType)
+        val button = all(sheet.row()).single { it is HaButton }
+        val row = button.parent as View
+        assertEquals(60, row.height)
+        assertEquals(48, button.height)
+        assertEquals(0, button.top)
     }
 
     // ---- button, input_button ----

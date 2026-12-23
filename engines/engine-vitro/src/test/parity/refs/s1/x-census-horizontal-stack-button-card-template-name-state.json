@@ -2,8 +2,9 @@
  "case": "x-census-horizontal-stack-button-card-template-name-state",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "551f7c90e64ac79ddf5d5630b1592c1072c34b4b58f1dc298023c822b90ac53a",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "3580dd5afe9790869da5fdef01012f6328d3ad038f85d6339aff74be2712a9cb",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -16,7 +17,7 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 40
+  "height": 42
  },
  "docSize": {
   "width": 960,
@@ -27,7 +28,7 @@
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 24,
+   "h": 26,
    "type": "hui-horizontal-stack-card"
   }
  ],
@@ -37,7 +38,7 @@
    "clipped": false,
    "text": "Attic: 21.4 °C",
    "x": 82.58,
-   "y": 4,
+   "y": 5,
    "w": 80.83,
    "h": 16,
    "size": 14,
@@ -50,7 +51,7 @@
    "clipped": false,
    "text": "Load: 1,235 W",
    "x": 333.02,
-   "y": 4,
+   "y": 5,
    "w": 87.97,
    "h": 16,
    "size": 14,
@@ -141,9 +142,30 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.power.name": "Power",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -2,8 +2,9 @@
  "case": "s-alert-icon-mdi-lamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "b9b4a4e572f15aa4851f1558e2d2a8a88aa49a8903ff8f3a3e3eab19fb580558",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "e2f13a66a487a1f4d43b79ab15b60cfa51fd4ee00ead78d8c4005021e69b96a9",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -167,10 +168,30 @@
    "entity_component": {
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
     "component.binary_sensor.entity_component.door.state.off": "Closed",
     "component.binary_sensor.entity_component.door.state.on": "Open"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

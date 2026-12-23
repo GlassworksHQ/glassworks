@@ -6,17 +6,22 @@ Needs no network and no device: HA's real frontend is used only if it is already
 cache (tools/perf/hafrontend.py); otherwise a one-page stub stands in, as in Clarity's off-device tests.
 """
 import base64
+import contextlib
+from concurrent.futures import ThreadPoolExecutor
 import datetime
+import io
 import json
 import os
 import re
 import socket
+import signal
 import struct
 import sys
 import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.request
 import zlib
@@ -125,6 +130,8 @@ class ShowcaseTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.srv = S.serve(0)
+        cls.calendar_now = datetime.datetime(2026, 11, 13, 9, 15, tzinfo=datetime.timezone.utc).timestamp()
+        cls.srv.calendar_clock = lambda: cls.calendar_now
         cls.port = cls.srv.server_address[1]
         cls.hub = cls.srv.hub
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
@@ -209,17 +216,77 @@ class ShowcaseTest(unittest.TestCase):
         self.assertEqual(len({px(x, y) for x in range(0, w, 7) for y in range(0, h, 7)}) >= 6, True)    # walls, floor, furniture, labels
         self.assertEqual(png, http(self.port, "/local/vitro-demo/floorplan.png")[2])                     # the same bytes every time
 
+    def test_calendar_interval_includes_partial_events_but_not_touching_edges(self):
+        path = "/api/calendars/calendar.studio_schedule"
+        for start, end, expected in [
+            ("11:00", "11:30", ["Design review"]),
+            ("10:30", "11:00", ["Design review"]),
+            ("11:30", "14:30", []),
+            ("11:00", "11:00", []),
+            ("14:30", "15:00", ["Lighting calibration"]),
+        ]:
+            with self.subTest(start=start, end=end):
+                status, _, body = http(self.port, f"{path}?start=2026-11-13T{start}:00Z&end=2026-11-13T{end}:00Z")
+                self.assertEqual(status, 200)
+                self.assertEqual([e["summary"] for e in json.loads(body)], expected)
+
+    def test_calendar_bounds_respect_timezone_offsets(self):
+        path = "/api/calendars/calendar.studio_schedule"
+        for plus in ("+", "%2B"):
+            with self.subTest(plus=plus):
+                query = f"start=2026-11-13T12:45:00{plus}02:00&end=2026-11-13T13:00:00{plus}02:00"
+                status, _, body = http(self.port, f"{path}?{query}")
+                self.assertEqual(status, 200)
+                self.assertEqual([e["summary"] for e in json.loads(body)], ["Design review"])
+
+    def test_calendar_preserves_space_separators_and_only_repairs_complete_offsets(self):
+        path = "/api/calendars/calendar.studio_schedule"
+        for offset in ("+00:00", "%2B00:00"):
+            with self.subTest(offset=offset):
+                query = f"start=2026-11-13%2010:45:00{offset}&end=2026-11-13%2011:00:00{offset}"
+                status, _, body = http(self.port, f"{path}?{query}")
+                self.assertEqual(status, 200)
+                self.assertEqual([e["summary"] for e in json.loads(body)], ["Design review"])
+        query = "start=2026-11-13%2010:45:00%2002&end=2026-11-13T11:00:00Z"
+        self.assertEqual(http(self.port, f"{path}?{query}")[0], 400)
+
+    def test_calendar_rejects_missing_malformed_and_reversed_bounds(self):
+        path = "/api/calendars/calendar.studio_schedule?"
+        start, end = "2026-11-13T10:30:00Z", "2026-11-13T12:00:00Z"
+        for query in (f"end={end}", f"start={start}", f"start=bad&end={end}", f"start={start}&end=bad",
+                      f"start={end}&end={start}"):
+            with self.subTest(query=query):
+                self.assertEqual(http(self.port, path + query)[0], 400)
+
+    def test_checklist_rename_publishes_items_without_a_count_change(self):
+        eid = "todo.panel_tasks"
+        self.ws.n += 1
+        sid = self.ws.n
+        self.ws.send({"id": sid, "type": "todo/item/subscribe", "entity_id": eid})
+
+        def first_summary():
+            event = self.ws.until(lambda m: m.get("id") == sid and m["type"] == "event")
+            return event["event"]["items"][0]["summary"]
+
+        original = first_summary()
+        before = self.state(eid).copy()
+        self.ws.call("call_service", domain="todo", service="update_item",
+                     service_data={"item": original, "rename": "Renamed"}, target={"entity_id": eid})
+        self.assertEqual(first_summary(), "Renamed")
+        self.assertEqual(self.state(eid), before)
+
     def test_calendar_events_are_upcoming(self):
         status, headers, body = http(self.port, "/api/calendars/calendar.studio_schedule?start=2026-11-01T00:00:00Z&end=2026-12-01T00:00:00Z")
         self.assertEqual((status, headers["Content-Type"]), (200, "application/json"))
         events = json.loads(body)
         self.assertEqual(len(events), 4)
-        now = time.time()
+        now = self.calendar_now
         for e in events:
             start = datetime.datetime.fromisoformat(e["start"]["dateTime"]).timestamp()
             end = datetime.datetime.fromisoformat(e["end"]["dateTime"]).timestamp()
             self.assertTrue(now < start < end, e)
             self.assertTrue(e["summary"] and e["description"])
+        self.assertEqual(events[0]["start"]["dateTime"], "2026-11-13T10:30:00+00:00")
         self.assertEqual(events[0]["summary"], self.state("calendar.studio_schedule")["attributes"]["message"])
         self.assertEqual([e["start"]["dateTime"] for e in events], sorted(e["start"]["dateTime"] for e in events))
         fixed = S.calendar_events(now=1_000_000_000.0)                                  # anchored to the time it is given
@@ -244,7 +311,9 @@ class ShowcaseTest(unittest.TestCase):
         tok = json.loads(body)
         self.assertEqual((status, tok["token_type"]), (200, "Bearer"))
         self.assertIn("refresh_token", tok)
-        self.assertEqual(json.loads(http(self.port, "/manifest.json")[2])["name"], "Vitro Parity")
+        # HA's own name (#2901): the app takes a server as HA only if its manifest's name says "Home Assistant"
+        # (HaUrls.looksLikeHaManifest), so with any other the app refused the fake.
+        self.assertEqual(json.loads(http(self.port, "/manifest.json")[2])["name"], "Home Assistant")
         status, headers, body = http(self.port, "/vitro-parity/sections")
         self.assertEqual((status, headers["Content-Type"]), (200, "text/html; charset=utf-8"))
         cfg = json.loads(http(self.port, "/api/config")[2])
@@ -294,6 +363,16 @@ class ShowcaseTest(unittest.TestCase):
         self.assertEqual(self.ws.call("ping")["type"], "pong")
         self.assertEqual(len(self.ws.call("get_states")["result"]), len(S.ENTITIES))
 
+    def test_the_profile_panel_lets_a_run_change_the_sidebar_dock(self):
+        # #2866: the profile panel's "This browser" page holds "Always hide the sidebar", the frontend's only way to move
+        # dockedSidebar off always_hidden. HA core registers the panel for every user, with no title, so it stays out of
+        # the sidebar's list.
+        self.assertEqual(self.ws.call("get_panels")["result"]["profile"], {
+            "component_name": "profile", "icon": None, "title": None, "config": None, "url_path": "profile",
+            "require_admin": False, "config_panel_domain": None})
+        status, headers, _ = http(self.port, "/profile/browser")
+        self.assertEqual((status, headers["Content-Type"]), (200, "text/html; charset=utf-8"))
+
     def test_registries_and_small_commands(self):
         for cmd in ("config/device_registry/list", "repairs/list_issues"):
             self.assertTrue(self.ws.call(cmd)["success"], cmd)
@@ -314,6 +393,14 @@ class ShowcaseTest(unittest.TestCase):
         self.assertEqual(tr["component.lock.entity_component._.state.locked"], "Locked")
         ic = self.ws.call("frontend/get_icons", category="entity_component")["result"]["resources"]
         self.assertIn("lightbulb", ic["light"]["_"]["default"])
+
+    def test_system_data_is_read_like_user_data(self):
+        # #2897: HA's Overview reads its home and security settings with frontend/get_system_data. HA core answers it as it
+        # does frontend/get_user_data; unknown_command made the frontend log "Failed to load home configuration".
+        for key in ("home", "security"):
+            r = self.ws.call("frontend/get_system_data", key=key)
+            self.assertTrue(r["success"], key)
+            self.assertEqual(r["result"], {"value": None})
 
     def test_user_data_and_notification_subscriptions(self):
         for cmd, kw in (("frontend/subscribe_user_data", {"key": "core"}), ("frontend/subscribe_system_data", {"key": "default_panel"}),
@@ -356,7 +443,7 @@ class ShowcaseTest(unittest.TestCase):
         data = [u for u in urls if u.startswith("data:text/javascript;base64,")]
         self.assertEqual(len(data), 1)
         js = base64.b64decode(data[0].split(",", 1)[1]).decode()
-        for needle in ("attachShadow", "color-mix(", "mdi:lightbulb", 'callService("light", "toggle"', "todo/item/list",
+        for needle in ("attachShadow", "color-mix(", "mdi:lightbulb", 'callService("light", "toggle"', "todo/item/subscribe",
                        'customElements.define("vitro-panel-card"'):
             self.assertIn(needle, js)
 
@@ -738,6 +825,40 @@ class ShowcaseTest(unittest.TestCase):
         second = self.ws.until(lambda m: m.get("id") == mid and m["type"] == "event")["event"]
         self.assertEqual(second["result"], "7.4 °C, None/255 off")
 
+    def test_render_template_reads_the_frontends_variables_live_too(self):
+        # #2897: HA's home strategy greets the user with {{ user }} in the Overview's header, a variable the frontend sends
+        # with the template. HA core renders with them; dropping them made the card an "unknown name user" error.
+        self.ws.n += 1
+        mid = self.ws.n
+        self.ws.send({"id": mid, "type": "render_template", "template": "Hi {{ user }}, the lamp is {{ states('light.desk_lamp') }}",
+                      "variables": {"user": "Vitro Showcase"}})
+        self.assertTrue(self.ws.until(lambda m: m.get("id") == mid and m["type"] == "result")["success"])
+        self.assertEqual(self.ws.until(lambda m: m.get("id") == mid and m["type"] == "event")["event"]["result"],
+                         "Hi Vitro Showcase, the lamp is on")
+        self.ws.call("call_service", domain="light", service="turn_off", target={"entity_id": "light.desk_lamp"})
+        self.assertEqual(self.ws.until(lambda m: m.get("id") == mid and m["type"] == "event")["event"]["result"],
+                         "Hi Vitro Showcase, the lamp is off", "a live render keeps the variables")
+        self.assertEqual(S.render_template(self.hub, "{% if user %}Hi {{ user }}{% else %}Hi{% endif %}", {"user": "Alex"})[0],
+                         "Hi Alex", "an {% if %} reads them too")
+
+    def test_a_render_copies_the_variables_once_and_never_hands_out_the_callers(self):
+        # One detached copy per render_template, shared by its expressions and conditions (Codacy, #2900).
+        items = ["Studio", "Lounge"]
+        variables = {"areas": items}
+        seen = []
+
+        class Spy(S._Eval):
+            def __init__(self, text, hub, variables=None):
+                super().__init__(text, hub, variables)
+                seen.append(self.env["areas"])
+        with mock.patch.object(S, "_Eval", Spy):
+            text, _ = S.render_template(self.hub, "{{ areas | length }} {% if areas %}{{ areas | length }}{% endif %}", variables)
+        self.assertEqual(text, "2 2")
+        self.assertEqual(variables, {"areas": ["Studio", "Lounge"]})
+        self.assertEqual(len(seen), 3, "two expressions and a condition")
+        self.assertTrue(all(v is seen[0] for v in seen), "one copy for the whole render")
+        self.assertIsNot(seen[0], items, "never the caller's own list")
+
     def test_template_filters_and_numbers(self):
         def render(t):
             self.ws.n += 1
@@ -841,6 +962,174 @@ class ShowcaseTest(unittest.TestCase):
         self.assertFalse(self.ws.call("camera/stream", entity_id="camera.studio_front")["success"])
 
 
+class AvdRelayTest(unittest.TestCase):
+    """--avd-relay (#2867): tcp_relay.py on the Windows side, so an emulator Windows started reaches a fake in WSL."""
+
+    class Proc:
+        """The relay's process: what it printed, and its exit code once it has one."""
+
+        def __init__(self, out="tcp_relay: 127.0.0.1:8093 -> 127.0.0.1:8091\n", code=None, reaped=True):
+            self.stdin, self.stdout, self.code, self.reaped = self, io.StringIO(out), code, reaped
+            self.closed = self.waited = False
+
+        def close(self):
+            self.closed = True
+
+        def poll(self):
+            return self.code if self.reaped else None
+
+        def wait(self, timeout=None):
+            self.waited = True
+            if self.code is None and not self.closed:
+                raise S.subprocess.TimeoutExpired("python.exe", timeout)
+            return self.code if self.code is not None else 0
+
+    def start(self, wsl=True, listen=8093, **proc):
+        calls = []
+
+        def runner(cmd, **kw):
+            calls.append((cmd, kw))
+            self.proc = self.Proc(**proc)
+            return self.proc
+        return S.start_avd_relay(listen, 8091, runner=runner, wsl=lambda: wsl, python="/mnt/c/Python/python.exe",
+                                 ready_seconds=2, check_path=self.check), calls
+
+    check = None
+
+    def test_the_relay_starts_on_the_windows_side_and_stops_by_closing_its_stdin(self):
+        stop, calls = self.start()
+        (cmd, kw), = calls
+        with open(os.path.join(HERE, "tcp_relay.py"), encoding="utf-8") as f:
+            source = f.read()
+        self.assertEqual(cmd, ["/mnt/c/Python/python.exe", "-I", "-c", source, "--listen", "127.0.0.1:8093",
+                               "--to", "127.0.0.1:8091", "--exit-on-stdin-eof"])
+        # a Windows program started from a Linux directory fails, a pipe it watches ends it with the fake, and its
+        # stdout says when it listens
+        self.assertEqual((kw["cwd"], kw["stdin"], kw["stdout"], kw["text"]), ("/mnt/c", S.subprocess.PIPE, S.subprocess.PIPE, True))
+        self.assertFalse(self.proc.closed)
+        stop()
+        self.assertTrue(self.proc.closed and self.proc.waited)
+        self.check = "/__glassworks_relay/abc"
+        (cmd, _), = self.start()[1]
+        self.assertEqual(cmd[-2:], ["--check-path", "/__glassworks_relay/abc"], "a check path only this fake answers")
+
+    def test_the_relays_port_cant_be_the_fakes_own(self):
+        with self.assertRaises(SystemExit) as e:
+            self.start(listen=8091)
+        self.assertIn("8091 is the fake's own port", str(e.exception))
+        self.assertFalse(hasattr(self, "proc"), "nothing started")
+
+    def test_a_relay_that_exits_before_it_listens_fails_the_start(self):
+        # 9009: Windows' python.exe stub with no Python behind it. 1: the bind failed, the port is Windows' already.
+        for code in (9009, 1):
+            with self.assertRaises(SystemExit) as e:
+                self.start(out="", code=code)
+            self.assertIn(f"it exited with {code}", str(e.exception))
+            self.assertTrue(self.proc.closed and self.proc.waited, "stopped")
+
+    def test_an_exit_not_yet_reaped_still_says_how_it_ended(self):
+        # Its stdout can end before its exit is reaped (poll() still None): the start waits a moment for the code.
+        with self.assertRaises(SystemExit) as e:
+            self.start(out="", code=1, reaped=False)
+        self.assertIn("it exited with 1", str(e.exception))
+
+    def test_a_relay_that_never_says_it_listens_fails_the_start(self):
+        class Silent(io.StringIO):
+            def readline(self, *a):
+                threading.Event().wait(10)
+                return ""
+        with mock.patch.object(io, "StringIO", Silent):
+            with self.assertRaises(SystemExit) as e:
+                self.start(out="")
+        self.assertIn("didn't listen within 2 s", str(e.exception))
+        self.assertTrue(self.proc.closed)
+
+    def test_main_runs_the_relay_with_the_fakes_bound_port_and_stops_it_with_the_fake(self):
+        class Srv:
+            server_address = ("127.0.0.1", 54321)
+        srv = Srv()
+        started, served = [], []
+        stop = object()
+        with mock.patch.object(S, "serve", lambda *a: srv), \
+                mock.patch.object(S, "start_avd_relay", lambda *a, **k: started.append((a, k)) or stop), \
+                mock.patch.object(S, "serve_until_stopped", lambda srv, start: served.append((srv, start()))), \
+                mock.patch.object(sys, "argv", ["showcase_ha.py", "--port", "0", "--avd-relay", "8093"]), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            S.main()
+        ((args, kw),) = started
+        self.assertEqual(args, (8093, 54321))
+        self.assertRegex(kw["check_path"], r"^/__glassworks_relay/[0-9a-f]{32}$")
+        self.assertEqual(srv.relay_check, kw["check_path"], "the fake answers the path the relay checks")
+        self.assertEqual(len(served), 1)
+        self.assertIs(served[0][1], stop)
+        self.assertIn("port 8093", out.getvalue())
+
+    def test_the_fake_answers_only_its_own_relay_check(self):
+        srv = S.serve(0)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            port = srv.server_address[1]
+            srv.relay_check = "/__glassworks_relay/0123abcd"
+            self.assertEqual(http(port, "/__glassworks_relay/0123abcd")[0::2], (200, b"/__glassworks_relay/0123abcd"))
+            self.assertNotEqual(http(port, "/__glassworks_relay/other")[2], b"/__glassworks_relay/other")
+        finally:
+            srv.hub.close_all()
+            srv.shutdown()
+            srv.server_close()
+
+    def test_off_wsl_it_says_so_instead(self):
+        with self.assertRaises(SystemExit):
+            self.start(wsl=False)
+
+    class Srv:
+        """A server that serves until shut down; [on_serve] runs as it starts."""
+
+        def __init__(self, on_serve=lambda: None):
+            self.serving, self.done, self.on_serve = threading.Event(), threading.Event(), on_serve
+
+        def serve_forever(self):
+            self.serving.set()
+            self.on_serve()
+            self.done.wait(5)
+
+        def shutdown(self):
+            self.done.set()
+
+    def test_ctrl_c_and_sigterm_both_stop_the_relay(self):
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            stopped = []
+            before = (signal.getsignal(signal.SIGINT), signal.getsignal(signal.SIGTERM))
+            srv = self.Srv(lambda: os.kill(os.getpid(), sig))
+            S.serve_until_stopped(srv, lambda: (lambda: stopped.append(sig)))
+            self.assertEqual(stopped, [sig])
+            self.assertTrue(srv.done.is_set(), "the fake stopped serving")
+            self.assertEqual((signal.getsignal(signal.SIGINT), signal.getsignal(signal.SIGTERM)), before, "the handlers are put back")
+
+    def test_a_signal_while_the_relay_starts_still_stops_it(self):
+        # Ctrl-C during the relay's handshake: the relay that then starts must not outlive the fake.
+        stopped = []
+
+        def start():
+            os.kill(os.getpid(), signal.SIGINT)
+            time.sleep(0.2)                 # the signal lands while the relay is still starting
+            return lambda: stopped.append("relay")
+        t0 = time.monotonic()
+        S.serve_until_stopped(self.Srv(), start)
+        self.assertEqual(stopped, ["relay"])
+        self.assertLess(time.monotonic() - t0, 2, "the signal ended serving once the relay had started")
+
+    def test_the_relay_starts_once_the_fake_is_serving(self):
+        # The relay checks the fake answers before it listens: started first, it would wait on a fake not yet serving.
+        srv, seen = self.Srv(), []
+
+        def start():
+            seen.append(srv.serving.wait(2))
+            srv.shutdown()
+            return lambda: None
+        S.serve_until_stopped(srv, start)
+        self.assertEqual(seen, [True])
+
+
 class SynthDataTest(unittest.TestCase):
     """Hard rule 2: nothing in the home is real. Names and addresses are made up; no address but loopback."""
 
@@ -882,6 +1171,50 @@ class SynthDataTest(unittest.TestCase):
 
 class HubTest(unittest.TestCase):
     """The hub without a server: a service batch that fails midway, and the template output budget."""
+
+    def test_a_rename_cannot_overtake_the_initial_checklist(self):
+        hub = S.Hub()
+        eid = "todo.panel_tasks"
+        first = hub.todos[eid][0]["summary"]
+        received = []
+        snapshot = threading.Event()
+        attempted = threading.Event()
+        lock = hub.publish_lock
+
+        class ObservePublish:
+            def acquire(self):
+                if not lock.acquire(blocking=False):
+                    attempted.set()  # The rename is waiting to publish behind the snapshot.
+                    lock.acquire()
+
+            def release(self):
+                lock.release()
+
+        def send(message):
+            if message["type"] != "event":
+                return
+            summary = message["event"]["items"][0]["summary"]
+            if not snapshot.is_set():
+                snapshot.set()
+                # Let a second client commit while the initial event waits to go on the wire.
+                self.assertTrue(attempted.wait(5))
+            received.append(summary)
+            self.assertEqual(message["event"]["items"][0]["summary"], summary, "snapshot mutated during send")
+
+        def rename():
+            self.assertTrue(snapshot.wait(5))
+            hub.call_service("todo", "update_item", {"item": first, "rename": "Renamed"}, [eid])
+            attempted.set()  # Without serialization the rename has already been delivered.
+
+        hub.publish_lock = ObservePublish()
+        conn = S.Conn(hub, None)
+        conn.send = send
+        hub.conns.add(conn)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            update = pool.submit(rename)
+            S._todo_subscribe(conn, {"id": 1, "entity_id": eid})
+            update.result()
+        self.assertEqual(received, [first, "Renamed"])
 
     def test_a_target_that_fails_after_dispatch_leaves_no_earlier_change(self):
         hub = S.Hub()

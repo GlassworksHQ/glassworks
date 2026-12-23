@@ -2,8 +2,10 @@
  "case": "r-tablet-home",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "ce7bdafa74599fd6a9817ae4432932b9929e848592b139f1b236258b04fe83b7",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "8cf0d1b625614dcda72fce7281cea83ce95ab55267be3e3379f1f1a88382cb6e",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -101,7 +103,7 @@
    "text": "Home",
    "x": 33.39,
    "y": 11.59,
-   "w": 28.94,
+   "w": 28.92,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -112,9 +114,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Sunny ⸱ 14.2 °C",
-   "x": 113.72,
+   "x": 113.7,
    "y": 11.59,
-   "w": 74.48,
+   "w": 74.11,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -125,9 +127,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Locked",
-   "x": 239.59,
+   "x": 239.2,
    "y": 11.59,
-   "w": 35.19,
+   "w": 35.17,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -138,7 +140,7 @@
    "slot": 0,
    "clipped": false,
    "text": "1234 W",
-   "x": 326.17,
+   "x": 325.77,
    "y": 11.59,
    "w": 36.92,
    "h": 13,
@@ -166,7 +168,7 @@
    "text": "Evening Tide",
    "x": 18,
    "y": 57.94,
-   "w": 94.56,
+   "w": 94.52,
    "h": 20,
    "size": 16.8,
    "weight": 400,
@@ -877,6 +879,7 @@
     "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
     "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
     "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow",
+    "component.cover.entity_component.blind.name": "Blind",
     "component.light.entity_component._.state.off": "Off",
     "component.light.entity_component._.state.on": "On",
     "component.light.entity_component._.state_attributes.brightness.name": "Brightness",
@@ -977,6 +980,7 @@
     "component.media_player.entity_component._.state_attributes.source.name": "Source",
     "component.media_player.entity_component._.state_attributes.source_list.name": "Available sources",
     "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume",
+    "component.media_player.entity_component.speaker.name": "Speaker",
     "component.person.entity_component._.state.home": "Home",
     "component.person.entity_component._.state.not_home": "Away",
     "component.person.entity_component._.state_attributes.device_trackers.name": "Device trackers",
@@ -993,6 +997,8 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
     "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.power.name": "Power",
+    "component.sensor.entity_component.temperature.name": "Temperature",
     "component.weather.entity_component._.state.clear-night": "Clear, night",
     "component.weather.entity_component._.state.cloudy": "Cloudy",
     "component.weather.entity_component._.state.exceptional": "Exceptional",
@@ -1031,6 +1037,23 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "todo/item/subscribe",

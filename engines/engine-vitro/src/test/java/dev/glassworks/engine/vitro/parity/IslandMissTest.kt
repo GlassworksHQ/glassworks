@@ -34,6 +34,30 @@ import org.junit.Test
  * - 5 is one flat fill and has no island page (a placeholder).
  */
 class IslandMissTest {
+    // Shard 7, b496 (#2560): taking 16 whole-screen shots cost 33 of the 54 seconds.
+    @Test fun pollPendingPagesWithoutTakingAScreenshotOnEveryTick() {
+        val passes = IslandPasses(5_000)
+        var now = 0L
+        var polls = 0
+        fun next(pending: Boolean, until: Long, deadline: Long = 54_000) {
+            passes.awaitNext(pending, deadline, 3_000, { now }, { now += it }) {
+                polls++
+                if (now < until) IslandPasses.Poll.PENDING else IslandPasses.Poll.PROGRESS
+            }
+        }
+        next(true, 1_500)
+        assertEquals("resume as soon as the report is ready", 1_500L, now)
+        assertEquals(3, polls)
+        next(true, Long.MAX_VALUE)
+        assertEquals("take a progress shot even if the page stalls", 4_500L, now)
+        val before = polls
+        next(false, Long.MAX_VALUE)
+        assertEquals("settled and pixel-only passes keep their cadence", 5_000L, now)
+        next(true, Long.MAX_VALUE, deadline = 11_000)
+        assertEquals("leave room for two full shots before the deadline", 5_500L, now)
+        assertEquals("no extra requests on either fast path", before, polls)
+    }
+
     private val pages = listOf("p0", "p1", "p2", "p3", "p4", null)
     private val partial = setOf(1)
 

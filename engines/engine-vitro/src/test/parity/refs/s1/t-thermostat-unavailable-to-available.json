@@ -2,8 +2,9 @@
  "case": "t-thermostat-unavailable-to-available",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "67de7df64500c9a6baa4decd19eb6aafb0a9a6d867b13d60b4688b6d390fcf85",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "ad86fdcbcf4cba844a09edc9072ab5fe4243e5aa2d9450d1606820690149fcd2",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -90,7 +91,7 @@
    "text": "°C",
    "x": 272.13,
    "y": 153.52,
-   "w": 18.78,
+   "w": 18.77,
    "h": 22,
    "size": 18.81,
    "weight": 400,
@@ -311,5 +312,24 @@
  "controls": {
   "total": 4,
   "enabled": 4
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

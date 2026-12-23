@@ -47,36 +47,6 @@ import kotlin.math.roundToInt
 class DeviceParityReportTest {
     private val corpus = File(RepoFiles.root, "engines/engine-vitro/src/test/parity")
 
-    /** One side's text run, in screen px. */
-    private fun runs(dump: JSONObject, slot: Int, toPx: (JSONObject) -> IntArray?): List<ParityGates.Run> {
-        val out = ArrayList<ParityGates.Run>()
-        val a = dump.optJSONArray("texts") ?: return out
-        for (i in 0 until a.length()) {
-            val t = a.getJSONObject(i)
-            if (t.optInt("slot", -1) != slot) continue
-            out += ParityGates.Run(
-                visible = t.optString("visible"), text = t.optString("text"), lines = t.optInt("lines", 1),
-                box = t.optJSONObject("box")?.let(toPx), size = t.optDouble("size", 0.0), weight = t.optInt("weight", 400),
-                color = textColor(t.optString("color")), weighBox = t.optJSONObject("weighBox")?.let(toPx),
-            )
-        }
-        return out
-    }
-
-    /**
-     * A dump's text color as ARGB: the web's CSS `rgb(r, g, b)` or `rgba(r, g, b, a)`, or Vitro's `#aarrggbb`. Null when
-     * there's none or it's fully transparent (text drawn some other way): the run is then weighed without it.
-     */
-    private fun textColor(s: String): Int? {
-        val c = s.trim()
-        if (c.startsWith("#") && c.length == 9) return c.substring(1).toLongOrNull(16)?.toInt()?.takeIf { (it ushr 24) != 0 }
-        val m = Regex("""^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,/\s]+([\d.]+%?))?\s*\)$""").find(c) ?: return null
-        val (r, g, b) = m.groupValues.drop(1).take(3).map { it.toDouble().roundToInt().coerceIn(0, 255) }
-        val a = m.groupValues[4].takeIf { it.isNotEmpty() }?.let { if (it.endsWith("%")) it.dropLast(1).toDouble() / 100 else it.toDouble() } ?: 1.0
-        if (a <= 0.0) return null
-        return (0xff shl 24) or (r shl 16) or (g shl 8) or b
-    }
-
     private fun pixels(b: Bitmap): IntArray = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
 
     private fun crop(px: IntArray, w: Int, h: Int, x: Int, y: Int, cw: Int, ch: Int): IntArray {
@@ -88,19 +58,6 @@ class DeviceParityReportTest {
     }
 
     private fun bitmap(px: IntArray, w: Int, h: Int): Bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.setPixels(px, 0, w, 0, 0, w, h) }
-
-    /** One side's named chrome regions, in screen px (#2122). */
-    private fun chromeRegions(dump: JSONObject, toPx: (JSONObject) -> IntArray?): List<ParityGates.ChromeRegion> {
-        val out = ArrayList<ParityGates.ChromeRegion>()
-        val a = dump.optJSONArray("regions") ?: return out
-        for (i in 0 until a.length()) {
-            val r = a.optJSONObject(i) ?: continue
-            val name = r.optString("name").ifBlank { continue }
-            val box = r.optJSONObject("box")?.let(toPx) ?: continue
-            out += ParityGates.ChromeRegion(name, box, r.optBoolean("color"))
-        }
-        return out
-    }
 
     /** A card's gates, in numbers. */
     data class Gates(
@@ -123,6 +80,9 @@ class DeviceParityReportTest {
         val chromeColor: Double? = null,
         val chromeColorName: String? = null,
         val chromeMissing: List<String> = emptyList(),
+        /** How much further one side's ink runs past the card than the other's, past the crop's margin, device px ([CardOverflow]). */
+        val overflow: Double? = null,
+        val overflowSide: String? = null,
     ) {
         fun failures(): List<String> = buildList {
             if (ink > ParityGates.MAX_INK_SHARE) add("ink ${pct(ink)}")
@@ -138,6 +98,7 @@ class DeviceParityReportTest {
             if (chromeMissing.isNotEmpty()) add("chrome missing: ${chromeMissing.joinToString()}")
             if (chromePos != null && chromePos > ParityGates.MAX_CHROME_POS) add("chrome pos Δ${f1(chromePos)} px (${chromePosName ?: "chrome"})")
             if (chromeColor != null && chromeColor > ParityGates.MAX_CHROME_COLOR) add("chrome color Δ${f2(chromeColor)} (${chromeColorName ?: "chrome"})")
+            if (overflow != null && overflow > ParityGates.MAX_OVERFLOW_PX) add("overflow Δ${f1(overflow)} device px (${overflowSide ?: "a side"})")
         }
 
         /**
@@ -156,6 +117,7 @@ class DeviceParityReportTest {
             if (size != null && size > 2.0 * m) add("size")
             if (chromeMissing.isNotEmpty() || (chromePos != null && chromePos > ParityGates.MAX_CHROME_POS * m)) add("chrome-pos")
             if (chromeColor != null && chromeColor > ParityGates.MAX_CHROME_COLOR * m) add("chrome-color")
+            if (overflow != null && overflow > ParityGates.MAX_OVERFLOW_PX * m) add("overflow")
             textProblems.forEach { add(textCheck(it)) }
         }
 
@@ -176,6 +138,7 @@ class DeviceParityReportTest {
             "size" -> this@Gates.size.let { it != null && it <= 2.0 / CLEAR_MARGIN }
             "chrome-pos" -> chromeMissing.isEmpty() && (chromePos == null || chromePos <= ParityGates.MAX_CHROME_POS / CLEAR_MARGIN)
             "chrome-color" -> chromeColor == null || chromeColor <= ParityGates.MAX_CHROME_COLOR / CLEAR_MARGIN
+            "overflow" -> overflow == null || overflow <= ParityGates.MAX_OVERFLOW_PX / CLEAR_MARGIN
             else -> textProblems.none { textCheck(it) == check }
         }
 
@@ -188,6 +151,7 @@ class DeviceParityReportTest {
                 if (chromePos != null) put("chromePos", chromePos).put("chromePosName", chromePosName ?: JSONObject.NULL)
                 if (chromeColor != null) put("chromeColor", chromeColor).put("chromeColorName", chromeColorName ?: JSONObject.NULL)
                 if (chromeMissing.isNotEmpty()) put("chromeMissing", JSONArray(chromeMissing))
+                if (overflow != null) put("overflow", overflow).put("overflowSide", overflowSide ?: JSONObject.NULL)
             }
     }
 
@@ -209,10 +173,12 @@ class DeviceParityReportTest {
         val covered: Double = 0.0,
         /** What its islands' pages reported and what Vitro showed them in at the capture ([IslandFrames], #1721). */
         val islandFrames: String? = null,
-        /** Viewport profile (`narrow`, `compact`, `wide`) for a panel or bottom-sheet screen (#2122), or null on default canvas. */
+        /** Viewport profile (`phone`, `narrow`, `compact`, `wide`) for a panel or bottom-sheet screen (#2122), or null on default canvas. */
         val viewport: String? = null,
+        /** Set when all it fails is a part of it drawn one device px from HA's place ([PixelShift]). */
+        val shift: PixelShift.Accepted? = null,
     ) {
-        /** Where it was drawn, as reports and device-known.json key it: `narrow`/`compact`/`wide`, `w320`, `view`, or `dialog`. */
+        /** Where it was drawn, as reports and device-known.json key it: `phone`/`narrow`/`compact`/`wide`, `w320`, `view`, or `dialog`. */
         val unit: String get() = viewport ?: if (dialog) DIALOG else widthKey(width)
 
         val key: String get() = "$unit/$case"
@@ -260,6 +226,8 @@ class DeviceParityReportTest {
         val adbRedrawn = LinkedHashMap<String, String>()
         dir.listFiles().orEmpty().filter { it.name.startsWith("run-") && it.name.endsWith(".json") }.forEach { f ->
             val o = JSONObject(f.readText())
+            // device.mjs writes its summary before it throws a heap failure (#2014): that run stopped, whatever it drew.
+            o.optString("heapError").takeIf { it.isNotBlank() }?.let { errors += "${f.name}: the run stopped on the emulator's heap: $it" }
             o.optJSONObject("screenMs")?.keys()?.forEach { drawn += it }
             o.optJSONObject("skipped")?.let { s -> s.keys().forEach { skipped[it] = s.getString(it) } }
             o.optJSONObject("adb")?.let { s -> s.keys().forEach { adbRedrawn[it] = adbRedrawNote(s.getJSONObject(it)) ?: "" } }
@@ -278,6 +246,18 @@ class DeviceParityReportTest {
                 }
             }
         }
+        // Judged only with its run's summary (#2945): drawn screens and no `run-*-of-*.json` are a draw that never finished
+        // (device.sh's draw timeout killed it), and nothing in the folder may pass as judged.
+        incompleteRun(
+            manifests = dir.listFiles().orEmpty().count { it.name.startsWith("run-") && it.name.endsWith(".json") },
+            batches = dir.listFiles().orEmpty().count { File(it, "batch.json").isFile },
+            drawn = drawn.size,
+        )?.let { errors += it }
+        // A shard's plan without its summary (#2945): its draw never finished, whatever an earlier run or another shard left.
+        errors += unfinishedShards(dir)
+        // device.mjs lists a screen as drawn only once its batch.json is written: one listed without it is a folder that
+        // lost what the run drew, never a screen to leave unjudged (Codacy on #2947).
+        missingScreens(dir, drawn)?.let { errors += it }
         for (b in dir.listFiles().orEmpty().filter { File(it, "batch.json").isFile && it.name in drawn }.sortedBy { it.name }) {
             val batch = JSONObject(File(b, "batch.json").readText())
             val web = JSONObject(File(b, "web.json").readText())
@@ -286,11 +266,17 @@ class DeviceParityReportTest {
             val islandStates = File(b, "islands.json").takeIf { it.isFile }?.let { JSONObject(it.readText()) }
             val wb = File(b, "web.png").takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.path) }
             val vb = File(b, "vitro.png").takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.path) }
-            val dialog = batch.has("more_info")
+            val dialog = batch.has("more_info") || batch.has("dialog")
+            val isActionDialog = batch.has("dialog") && !batch.has("more_info")
+            val wantTab = batch.optString("more_info_tab").ifBlank { null }
             val panel = batch.has("panel")
             val chromeMode = batch.has("chrome")
+            val toast = batch.has("toast")
+            // A pop-up opened over the view (`popup`, #3362): the screen's one slot, as a toast is.
+            val popup = batch.has("popup")
+            val overlay = if (popup) "pop-up" else "toast"
             val viewport = batch.optString("viewport").ifBlank { null }
-            val sections = if (dialog || panel || chromeMode) null else batch.optJSONArray("sections")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+            val sections = if (dialog || panel || chromeMode || toast || popup) null else batch.optJSONArray("sections")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
             val units: List<Triple<String, Int?, Int?>> = sections?.mapIndexed { si, s -> Triple(s.getString("case"), s.getInt("width"), si) }
                 ?: listOf(Triple(batch.getJSONArray("cases").getString(0), null, null))
             // A viewport screen drawn at the wrong wm size (dropped wm size or resize timeout) must never pass silently (#2122).
@@ -309,11 +295,25 @@ class DeviceParityReportTest {
             val vs = vd.getJSONArray("slots").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
             // Every card's cell on each side, screen px: where another card's content lands ([NeighbourSpill]).
             val webCells = ws.map(::webPx); val vitroCells = vs.map(::vitroPx)
+            // Each slot's reach on each screen ([CardOverflow]), measured once: a card's own, and its neighbours', which
+            // tell what in its crop another card provably owns ([NeighbourSpill.entering]). A slot is measured with its
+            // other screen's slot (the same section's, in order), so both screens agree on whose ink is whose
+            // ([CardOverflow.measurePair]); a slot with no partner alone.
+            val webToVitro = NeighbourSpill.pairSlots(ws, vs)
+            val vitroToWeb = webToVitro.entries.associate { it.value to it.key }
+            val reachPairs = HashMap<Int, Pair<CardOverflow.Reach, CardOverflow.Reach>>()
+            val alone = HashMap<Pair<Boolean, Int>, CardOverflow.Reach>()
+            fun webScreen(j: Int) = CardOverflow.Screen(wpx, wb.width, wb.height, webCells[j], webCells.filterIndexed { k, _ -> k != j })
+            fun vitroScreen(j: Int) = CardOverflow.Screen(vpx, vb.width, vb.height, vitroCells[j], vitroCells.filterIndexed { k, _ -> k != j })
+            fun pairOf(wj: Int, vj: Int) = reachPairs.getOrPut(wj) { CardOverflow.measurePair(webScreen(wj), vitroScreen(vj)) }
+            fun CardOverflow.Screen.alone(web: Boolean, j: Int) = alone.getOrPut(web to j) { CardOverflow.measure(px, w, h, cell, others) }
+            fun webReach(j: Int) = webToVitro[j]?.let { pairOf(j, it).first } ?: webScreen(j).alone(true, j)
+            fun vitroReach(j: Int) = vitroToWeb[j]?.let { pairOf(it, j).second } ?: vitroScreen(j).alone(false, j)
             for ((id, width, si) in units) {
-                // This unit's row: at its width, a More Info case's dialog, or a viewport profile (`narrow`/`compact`/`wide`).
+                // This unit's row: at its width, a More Info case's dialog, or a viewport profile (`phone`/`narrow`/`compact`/`wide`).
                 var islandFrames: String? = null
-                fun card(gates: Gates?, image: String?, notes: List<String>, error: String? = null, finding: String? = null, unsettled: String? = null, covered: Double = 0.0) =
-                    Card(id, width, b.name, gates, image, notes, error, finding, unsettled, dialog, covered, islandFrames, viewport)
+                fun card(gates: Gates?, image: String?, notes: List<String>, error: String? = null, finding: String? = null, unsettled: String? = null, covered: Double = 0.0, shift: PixelShift.Accepted? = null) =
+                    Card(id, width, b.name, gates, image, notes, error, finding, unsettled, dialog, covered, islandFrames, viewport, shift)
                 val notes = ArrayList<String>()
                 if (!web.optBoolean("stable")) notes += "the web render was still moving"
                 if (!vit.optBoolean("stable")) notes += "Vitro's render was still moving"
@@ -332,6 +332,16 @@ class DeviceParityReportTest {
                     skipped[id] = (if (dialog) "HA's frontend draws its More Info on the device: Vitro hands it over" else
                         "HA's frontend draws it on the device: Vitro's compat rule hands its view over") +
                         (if (ParityCaseRoute.declared(corpus, id) == "native") " (the case says `route: native`)" else "")
+                    continue
+                }
+                // A specific More Info dialog/tab failure (dialog never opened or tab switch failed, #2226) is
+                // reported before the generic readiness message so the real cause is never hidden behind a timeout.
+                val dialogErrors = listOfNotNull(
+                    web.optString("dialogError").takeIf { it.isNotEmpty() },
+                    vit.optString("dialogError").takeIf { it.isNotEmpty() },
+                )
+                if (dialogErrors.isNotEmpty()) {
+                    cards += card(null, null, notes, dialogErrors.joinToString("; "))
                     continue
                 }
                 // A side that never became ready (its budget ran out first) shows nothing to score: its cards couldn't
@@ -358,6 +368,11 @@ class DeviceParityReportTest {
                 }
                 val wIdx = ws.indices.filter { si == null || ws[it].optInt("section") == si }
                 val vIdx = vs.indices.filter { si == null || vs[it].optInt("section") == si }
+                // HA's More Info in another mode on each side: what each page's dialog saw as it connected (#2884).
+                if (dialog && wIdx.isNotEmpty() && vIdx.isNotEmpty()) {
+                    dialogModeNote(ws[wIdx[0]], wd, vs[vIdx[0]], vd)?.let { notes += it }
+                    videoStateNote(wd, vd)?.let { notes += it }
+                }
                 islandFrames = IslandFrames.line(vIdx.map { vs[it] }, islandStates, density)
                 // Unequal slot counts: the unpaired slots aren't scored below, so the count itself is the finding.
                 val slotFinding = if (wIdx.size != vIdx.size) "the web shows ${wIdx.size} card slot(s), Vitro ${vIdx.size}" else null
@@ -366,22 +381,58 @@ class DeviceParityReportTest {
                 // score those pairs (CI: ink 99%, SSIM −0.44 for one card a column over). The columns are the finding.
                 val columnFinding = masonryColumns(ws, wIdx, vs, vIdx)
                 if (wIdx.isEmpty() && vIdx.isEmpty()) {
-                    // A More Info dialog neither side opened: nothing compared, which the run can't let pass.
-                    if (dialog) cards += card(null, null, notes, "neither side opened the More Info dialog")
+                    // A More Info dialog, action dialog, toast or pop-up neither side showed: nothing compared, which the run can't let pass.
+                    if (dialog) cards += card(null, null, notes, when {
+                        isActionDialog -> "neither side opened the dialog"
+                        wantTab != null -> "neither side opened the More Info $wantTab tab"
+                        else -> "neither side opened the More Info dialog"
+                    })
+                    else if (toast || popup) cards += card(null, null, notes, "neither side showed the $overlay")
                     else cards += card(null, null, notes + "no card on either side")
                     continue
                 }
                 // A card one side draws and the other doesn't (HA's "Configuration error" card for a config it refuses,
                 // where Vitro draws nothing): a difference to report, not a card the run couldn't compare.
                 if (wIdx.isEmpty() || vIdx.isEmpty()) {
-                    val only = if (dialog) (if (wIdx.isEmpty()) "Vitro opens a More Info sheet where HA's dialog didn't open" else "HA opens its More Info dialog and Vitro's sheet didn't open")
-                        else if (wIdx.isEmpty()) "Vitro draws a card the web doesn't" else "the web draws a card Vitro doesn't"
-                    cards += card(null, null, notes, finding = only)
+                    val only = if (dialog) {
+                        when {
+                            isActionDialog -> if (wIdx.isEmpty()) "Vitro opens a dialog where HA's dialog didn't open" else "HA opens its dialog and Vitro's dialog didn't open"
+                            wantTab != null -> if (wIdx.isEmpty()) "Vitro opens the More Info $wantTab tab where HA's didn't open" else "HA opens the More Info $wantTab tab and Vitro's didn't open"
+                            else -> if (wIdx.isEmpty()) "Vitro opens a More Info sheet where HA's dialog didn't open" else "HA opens its More Info dialog and Vitro's sheet didn't open"
+                        }
+                    } else if (toast || popup) {
+                        if (wIdx.isEmpty()) "Vitro shows a $overlay where HA's $overlay didn't show" else "HA shows a $overlay and Vitro's $overlay didn't show"
+                    } else if (wIdx.isEmpty()) "Vitro draws a card the web doesn't" else "the web draws a card Vitro doesn't"
+                    if (isActionDialog || toast || popup || (dialog && wantTab != null)) cards += card(null, null, notes, error = only)
+                    else cards += card(null, null, notes, finding = only)
                     continue
+                }
+                // A More Info tab case (`more_info_tab`, #2226) must confirm BOTH sides switched to that tab and loaded
+                // a real chart/timeline: two unswitched Controls sheets or "Loading history…" placeholders must never match.
+                if (dialog && wantTab != null) {
+                    val wOk = ws[wIdx[0]].optString("tab") == wantTab
+                    val vOk = vs[vIdx[0]].optString("tab") == wantTab
+                    if (!wOk || !vOk) {
+                        val sides = listOfNotNull("web".takeIf { !wOk }, "Vitro".takeIf { !vOk }).joinToString(" and ")
+                        cards += card(null, null, notes, "More Info $wantTab tab didn't open on $sides")
+                        continue
+                    }
+                    if (wantTab == "history") {
+                        val wChart = (wd.optJSONArray("charts")?.length() ?: 0) > 0 || ws[wIdx[0]].optBoolean("historyEmpty")
+                        val vChart = (vd.optJSONArray("charts")?.length() ?: 0) > 0 || vs[vIdx[0]].optBoolean("historyEmpty")
+                        if (!wChart || !vChart) {
+                            val sides = listOfNotNull("web".takeIf { !wChart }, "Vitro".takeIf { !vChart }).joinToString(" and ")
+                            cards += card(null, null, notes, "More Info history chart didn't load on $sides")
+                            continue
+                        }
+                    }
                 }
                 // One row per case and width: its slots, worst over them. Save the worst slot's comparison strip
                 // (never blindly slot 0 on a multi-slot view) and list any failing slots with their card types.
                 var gates: Gates? = null
+                // The same gates once each slot's one-px moves are undone ([PixelShift]), and those moves.
+                var unshifted: Gates? = null
+                val moves = ArrayList<PixelShift.Move>()
                 var image: String? = null
                 var covered = 0.0
                 var worstSlot: SlotCapture? = null
@@ -415,9 +466,27 @@ class DeviceParityReportTest {
                         .map { r -> intArrayOf(r[0] - (wr[0] - m), r[1] - (wr[1] - m), r[2], r[3]) } +
                         NeighbourSpill.masks(vd, vi, intArrayOf(vr[0] - m, vr[1] - m, cw, ch), vitroCells, ::vitroPx, spillPad, vitroNeighbour)
                             .map { r -> intArrayOf(r[0] - (vr[0] - m), r[1] - (vr[1] - m), r[2], r[3]) }
-                    covered = maxOf(covered, NeighbourSpill.coveredShare(spill, cw, ch))
-                    val masked = maskBoxes + spill
-                    val webRuns = runs(wd, wi, ::webPx); val vitroRuns = runs(vd, vi, ::vitroPx)
+                    // The card answers for its own overflow past the margin, which no crop judges ([CardOverflow]).
+                    val webReach = if (si == null) null else webReach(wi)
+                    val vitroReach = if (si == null) null else vitroReach(vi)
+                    val overflow = if (webReach == null || vitroReach == null) null else CardOverflow.worst(webReach, vitroReach, m)
+                    // On a packed screen, ink that crosses the crop's outer edge too, on either side, where a packed
+                    // neighbour's reach holds it and this card's doesn't: a neighbour's overflow with no text in the crop
+                    // decided a card's shape (#3043). The card's own ink running out, and ink no card holds, stay in.
+                    val webOthers = if (si == null) emptyList() else ws.indices.filter { it != wi && webNeighbour(it) }.map(::webReach)
+                    val vitroOthers = if (si == null) emptyList() else vs.indices.filter { it != vi && vitroNeighbour(it) }.map(::vitroReach)
+                    val own = listOf<(Int, Int) -> Boolean>(
+                        { x, y -> webReach?.owns(wr[0] - m + x, wr[1] - m + y) == true }, { x, y -> vitroReach?.owns(vr[0] - m + x, vr[1] - m + y) == true },
+                    )
+                    val foreign = listOf(NeighbourSpill.foreign(webOthers, wr[0] - m, wr[1] - m), NeighbourSpill.foreign(vitroOthers, vr[0] - m, vr[1] - m))
+                    val entering = NeighbourSpill.entering(cw, ch, packed = si != null, own = own, foreign = foreign)
+                    val outside = NeighbourSpill.leftOut(spill, entering, cw, ch)
+                    covered = maxOf(covered, outside.covered)
+                    val masked = maskBoxes + outside.masks
+                    val webRegs = if (n == 0) DeviceTextRuns.chromeRegions(wd, ::webPx) else emptyList()
+                    val vitroRegs = if (n == 0) DeviceTextRuns.chromeRegions(vd, ::vitroPx) else emptyList()
+                    val webRuns = DeviceTextRuns.read(wd, wi, webRegs, ::webPx)
+                    val vitroRuns = DeviceTextRuns.read(vd, vi, vitroRegs, ::vitroPx)
                     // Each side's text boxes, in the crop: the text gates judge text, so ink share and shape leave
                     // them out (a glyph's subpixel placement differs between the engines by design).
                     val described = vd.optJSONArray("described")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
@@ -427,15 +496,16 @@ class DeviceParityReportTest {
                     // A text cut where the text gate allows it ([ParityGates.cutWithinSlack]): its characters past
                     // the shorter cut differ by design, so the region color leaves both its boxes out, as the ink and the
                     // shape leave every text box out. Device px in the crop.
-                    val slackCuts = pairs.filter { p -> p.problems.isEmpty() && p.vitro != null && p.web.visible.trim() != p.vitro.visible.trim() &&
+                    val slackCuts = pairs.filter { p -> p.problems.isEmpty() && p.vitro != null && !ParityGates.samePairedText(p) &&
                         (p.web.visible.trimEnd().endsWith('…') || p.vitro.visible.trimEnd().endsWith('…')) }
                         .flatMap { p -> listOfNotNull(
                             p.web.box?.let { r -> intArrayOf(r[0] - (wr[0] - m), r[1] - (wr[1] - m), r[2], r[3]) },
                             p.vitro?.box?.let { r -> intArrayOf(r[0] - (vr[0] - m), r[1] - (vr[1] - m), r[2], r[3]) },
                         ) }
-                    val pixel = ParityDiff.compare(ab, cb, sw, sh, (masked + slackCuts).map { b ->
+                    val unread = (masked + slackCuts).map { b ->
                         Rect(floor(b[0] / density).toInt(), floor(b[1] / density).toInt(), ceil((b[0] + b[2]) / density).toInt(), ceil((b[1] + b[3]) / density).toInt())
-                    })
+                    }
+                    val pixel = ParityDiff.compare(ab, cb, sw, sh, unread)
                     if (maskBoxes.isNotEmpty() && n == 0) notes += "masked as the case says: ${caseMaskWhy(id).joinToString("; ")}"
                     // Text Vitro shows and the web doesn't stays in the ink and shape checks: only text both sides show
                     // is left to the text gates. A Vitro run that holds both keeps its matched part masked.
@@ -443,40 +513,53 @@ class DeviceParityReportTest {
                     val textBoxes = (webRuns.mapNotNull { it.box } + textMasks(wd, wi, dpr, vx, vy)).map { r -> intArrayOf(r[0] - (wr[0] - m), r[1] - (wr[1] - m), r[2], r[3]) } +
                         vitroRuns.flatMap { run -> extra[run]?.let { ParityGates.matchedBoxes(run, it) } ?: listOfNotNull(run.box) }
                             .map { r -> intArrayOf(r[0] - (vr[0] - m), r[1] - (vr[1] - m), r[2], r[3]) }
-                    val ink = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs,
-                        ParityGates.boxMask(textBoxes + masked, sw, sh, cw.toDouble() / sw, ch.toDouble() / sh))
+                    val inkMask = TextEdgeMask.forInk(textBoxes + masked, TextEdgeMask.matched(pairs, wr, vr, m), a, c, cw, ch, sw, sh)
+                    val ink = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs, inkMask)
                     val inkAll = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs)
                     val shape = ParityGates.worstSsim(a, c, cw, ch, density, textBoxes + masked)
                     if (island && n == 0) notes += "an island: its web page draws its text inside Vitro, so the text gates don't apply"
-                    // A run of this card that lies on another card's cell, or under a band of another card's spill on either
-                    // side, is weighed over that card's pixels too: not weighed (its text is still checked as text).
+                    // A run of this card that lies on another card's cell, or under another card's text band or incoming ink
+                    // on either side, is weighed over that card's pixels too: not weighed (its text is still checked as text).
                     fun webBox(r: ParityGates.Run) = (r.weighBox ?: r.box)?.let { intArrayOf(it[0] - (wr[0] - m), it[1] - (wr[1] - m), it[2], it[3]) }
                     fun vitroBox(r: ParityGates.Run) = (r.weighBox ?: r.box)?.let { intArrayOf(it[0] - (vr[0] - m), it[1] - (vr[1] - m), it[2], it[3]) }
                     val weighed = pairs.filter { p ->
                         !NeighbourSpill.onAnotherCard(p.web.box, wi, webCells, webNeighbour) && !NeighbourSpill.onAnotherCard(p.vitro?.box, vi, vitroCells, vitroNeighbour) &&
-                            !NeighbourSpill.underBand(webBox(p.web), spill) && !NeighbourSpill.underBand(p.vitro?.let(::vitroBox), spill)
+                            !outside.under(webBox(p.web)) && !outside.under(p.vitro?.let(::vitroBox))
                     }
-                    val prof = profiles(weighed, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density)
+                    val counts = WeightCounts()
+                    val prof = profiles(weighed, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density, webRuns, vitroRuns, counts)
+                    val unjudged = counts.unjudged + counts.rowEnds
+                    if (counts.flat > 0) notes += "Flat background for ${counts.flat} paired runs"
+                    if (unjudged.isNotEmpty()) notes += "Weight and width not judged for ${unjudged.size} runs: ${unjudged.joinToString()}"
                     val leftOut = pairs.filter { it !in weighed }
+                    // A case that gates its texts' rows (`text_rows`): a run drawn off the web's rows is a text problem.
+                    val rows = if (caseTextRows(id)) {
+                        ParityGates.rowProblems(weighed, wpx, wb.width, wb.height, wr[1], vpx, vb.width, vb.height, vr[1], density, notes, webRuns, vitroRuns)
+                    } else emptyList()
                     // Neither a pass nor a fail where it isn't measured ([Gates.unmeasured]).
                     if (leftOut.isNotEmpty()) notes += (if (prof.isEmpty()) "weight and width not measured" else "weight and width not measured for some of its text") +
                         ": on or under a neighbour's spill (${leftOut.joinToString { "\"${it.web.visible.trim()}\"" }})"
                     val wt = worstWeight(prof); val wd2 = worst(prof) { it.second }
                     val size = max(abs(wr[2] - vr[2]), abs(wr[3] - vr[3])) / density.toDouble()
-                    val webRegs = if (n == 0) chromeRegions(wd, ::webPx) else emptyList()
-                    val vitroRegs = if (n == 0) chromeRegions(vd, ::vitroPx) else emptyList()
-                    val chrome = if (webRegs.isNotEmpty() || vitroRegs.isNotEmpty() || (dialog && n == 0)) {
+                    val chrome = if (webRegs.isNotEmpty() || vitroRegs.isNotEmpty() || ((dialog || toast || popup) && n == 0)) {
                         ParityGates.compareChromeRegions(
                             webRegs, vitroRegs, wr, vr, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density,
-                            checkSlotOrigin = dialog && n == 0,
+                            checkSlotOrigin = (dialog || toast || popup) && n == 0,
                         )
                     } else null
                     val g = Gates(pixel.tolerant, ink.share, pixel.region, shape.ssim, wt?.first, wt?.second, wd2?.first, wd2?.second,
-                        pairs.flatMap { it.problems }, size, wt?.third ?: ParityGates.MAX_WEIGHT, unmeasured = leftOut.isNotEmpty(),
+                        pairs.flatMap { it.problems } + rows, size, wt?.third ?: ParityGates.MAX_WEIGHT,
+                        unmeasured = weightUnmeasured(leftOut.size + counts.rowEnds.size, prof.size, unjudged.size),
                         chromePos = chrome?.takeIf { it.posName != null }?.maxPos, chromePosName = chrome?.posName,
                         chromeColor = chrome?.takeIf { it.colorName != null }?.maxColor, chromeColorName = chrome?.colorName,
-                        chromeMissing = chrome?.missing.orEmpty())
+                        chromeMissing = chrome?.missing.orEmpty(), overflow = overflow?.first, overflowSide = overflow?.second)
                     gates = gates?.let { old -> worse(old, g) } ?: g
+                    val accepted = if (!PixelShift.sameSize(ws[wi], dpr, vr) || !PixelShift.textsInPlace(pairs, wr, vr)) null else
+                        PixelShift.judge(g, PixelShift.Crop(a, c, cw, ch, density, unread, textBoxes + masked, inkMask)) {
+                            reweigh(g, weighed, wpx, wb.width, wb.height, wr, vpx, vb.width, vb.height, vr, density, webRuns, vitroRuns)
+                        }
+                    accepted?.let { moves += it.moves }
+                    unshifted = (accepted?.gates ?: g).let { next -> unshifted?.let { old -> worse(old, next) } ?: next }
                     fun JSONObject.nonNullType(): String? = if (isNull("type")) null else optString("type").ifBlank { null }
                     val slotType = ws[wi].nonNullType() ?: vs[vi].nonNullType()
                     if (g.checks().isNotEmpty()) failingSlots += Triple(n, slotType, g)
@@ -529,7 +612,8 @@ class DeviceParityReportTest {
                     cards += card(null, image, notes, finding = columnFinding, unsettled = unsettled, covered = covered)
                     continue
                 }
-                cards += card(gates, image, notes, finding = slotFinding, unsettled = unsettled, covered = covered)
+                val shift = unshifted?.takeIf { slotFinding == null && moves.isNotEmpty() && it.checks().isEmpty() }?.let { PixelShift.Accepted(it, moves) }
+                cards += card(gates, image, notes, finding = slotFinding, unsettled = unsettled, covered = covered, shift = shift)
             }
         }
         cards += unsettled
@@ -561,6 +645,8 @@ class DeviceParityReportTest {
         val counts = verdicts.values.groupingBy { it.status }.eachCount()
         println("Vitro device parity: ${cards.size} cards; " + counts.entries.joinToString { "${it.value} ${it.key}" } +
             "; ${skipped.size} not run on the device; report: ${File(outDir, "index.html")}")
+        val shifted = cards.filter { verdicts.getValue(it).status == "shifted" }
+        if (shifted.isNotEmpty()) println("Vitro device parity: accepted, a part one device px from HA's place (PixelShift.MAX_PX): " + shifted.joinToString("; ") { "${it.key}: ${it.shift}" })
         // Loud, not judged: a Vitro screen that drew no frame after its layout is a capture problem the gate can't see
         // through, and hiding it as "unsettled" alone would let a card go unjudged run after run.
         val unframed = cards.filter { it.unsettled?.contains("never drew the layout") == true }
@@ -618,26 +704,70 @@ class DeviceParityReportTest {
         (0 until a.length()).map { a.getJSONObject(it).optString("why") }.filter { it.isNotBlank() }
     }.orEmpty()
 
+    /**
+     * Whether case [id] gates its texts' rows (its `text_rows`: [ParityGates.rowProblems]), where a text's place in its
+     * own box is what the case is for: More Info's Hebrew title, which the text boxes the ink gates leave out hid (#3072).
+     */
+    private fun caseTextRows(id: String): Boolean = caseJson(id)?.optBoolean("text_rows") == true
+
     private fun caseJson(id: String): JSONObject? = File(corpus, "corpus/$id.json").takeIf { it.isFile }?.let { JSONObject(it.readText()) }
 
     /** Cards HA's masonry views left away from where their settled sizes put them, in the web dump (lib/devicepage.mjs). */
     private fun masonryOff(dump: JSONObject): Int = dump.optJSONArray("masonry")?.let { a -> (0 until a.length()).sumOf { a.optJSONObject(it)?.optInt("differs") ?: 0 } } ?: 0
 
+    private class WeightCounts {
+        var flat = 0
+        val unjudged = mutableListOf<String>()
+
+        /** The texts a row's end cuts or fades, not weighed ([ParityGates.rowEnd]). */
+        val rowEnds = mutableListOf<String>()
+    }
+
     /** Each run's weight and width ratios over [pairs], each side's profile from its own screenshot. */
-    private fun profiles(pairs: List<ParityGates.TextPair>, a: IntArray, aw: Int, ah: Int, b: IntArray, bw: Int, bh: Int, density: Float): List<Pair<String, Pair<Double, Double>>> =
+    private fun profiles(
+        pairs: List<ParityGates.TextPair>, a: IntArray, aw: Int, ah: Int, b: IntArray, bw: Int, bh: Int, density: Float,
+        webRuns: List<ParityGates.Run>, vitroRuns: List<ParityGates.Run>, counts: WeightCounts,
+    ): List<Pair<String, Pair<Double, Double>>> =
         pairs.mapNotNull { p ->
             val v = p.vitro ?: return@mapNotNull null
-            if (p.problems.isNotEmpty() || p.web.visible.trim() != v.visible.trim()) return@mapNotNull null
-            val wb = p.web.weighBox ?: p.web.box ?: return@mapNotNull null
-            val vb = v.weighBox ?: v.box ?: return@mapNotNull null
-            val pw = ParityGates.inkProfile(a, aw, ah, wb, p.web.color) ?: return@mapNotNull null
-            val pv = ParityGates.inkProfile(b, bw, bh, vb, v.color) ?: return@mapNotNull null
+            if (p.problems.isNotEmpty() || !ParityGates.samePairedText(p)) return@mapNotNull null
+            ParityGates.rowEnd(p.web)?.let { counts.rowEnds += "${p.web.visible.trim()} ($it)"; return@mapNotNull null }
+            val (pw, pv) = ParityGates.pairedProfiles(p, a, aw, ah, b, bw, bh, density, webRuns, vitroRuns)
+                ?: return@mapNotNull null
+            if (pw == null || pv == null) return@mapNotNull null
+            if (!pw.local) counts.flat++
+            if (pw.unjudged != null) counts.unjudged += "${p.web.visible} (${pw.unjudged})"
             // Under 6 CSS px of ink (a "°", a dot) a run's weight and width are a few pixels' noise: not judged.
             if (pw.width < 6 * density || pv.width < 6 * density) return@mapNotNull null
             // A width within a glyph's rounding counts as the same ([ParityGates.MIN_WIDTH_SLACK_CSS]).
             val width = if (abs(pv.width - pw.width) <= ParityGates.MIN_WIDTH_SLACK_CSS * density) 0.0 else pv.width.toDouble() / pw.width - 1
             p.web.visible to ((pv.weight / pw.weight - 1) to width)
         }
+
+    /** [g] with its texts weighed again, each line that fails its weight and sits one device px off back in HA's place ([PixelShift]), and those moves. */
+    private fun reweigh(
+        g: Gates, pairs: List<ParityGates.TextPair>, web: IntArray, ww: Int, wh: Int, wr: IntArray, vitro: IntArray, vw: Int, vh: Int, vr: IntArray,
+        density: Float, webRuns: List<ParityGates.Run>, vitroRuns: List<ParityGates.Run>,
+    ): PixelShift.Accepted? {
+        val px = vitro.copyOf()
+        val moves = ArrayList<PixelShift.Move>()
+        val back = pairs.map { p ->
+            val heavy = profiles(listOf(p), web, ww, wh, vitro, vw, vh, density, webRuns, vitroRuns, WeightCounts()).any { abs(it.second.first) > weightTolerance(it.first) }
+            val move = (if (heavy) PixelShift.lineMove(p, wr, vr) else null) ?: return@map p
+            moves += move
+            PixelShift.putBack(p, move, web, ww, wh, wr, vr, px, vw, vh)
+        }
+        if (moves.isEmpty()) return null
+        val runs = vitroRuns.map { r -> back.getOrNull(pairs.indexOfFirst { it.vitro === r })?.vitro ?: r }
+        // A line put back has to be weighed there: one that can't be isn't excused.
+        val counts = WeightCounts()
+        val lines = back.filterIndexed { i, p -> p !== pairs[i] }
+        if (profiles(lines, web, ww, wh, px, vw, vh, density, webRuns, runs, counts).size < lines.size || counts.unjudged.isNotEmpty()) return null
+        val prof = profiles(back, web, ww, wh, px, vw, vh, density, webRuns, runs, WeightCounts())
+        val weight = worstWeight(prof); val width = worst(prof) { it.second }
+        return PixelShift.Accepted(g.copy(weight = weight?.first, weightText = weight?.second, weightTol = weight?.third ?: ParityGates.MAX_WEIGHT,
+            width = width?.first, widthText = width?.second), moves)
+    }
 
     private fun worst(list: List<Pair<String, Pair<Double, Double>>>, pick: (Pair<Double, Double>) -> Double): Pair<Double, String>? =
         list.maxByOrNull { abs(pick(it.second)) }?.let { pick(it.second) to it.first }
@@ -654,7 +784,7 @@ class DeviceParityReportTest {
 
     private fun write(dir: File, cards: List<Card>, verdicts: Map<Card, DeviceKnown.Verdict>, skipped: Map<String, String>,
                       staleFails: Set<Card> = emptySet(), staleFailsRun: Boolean = false, adbRedrawn: Map<String, String> = emptyMap()) {
-        val order = listOf("error", "regression", "open", "borderline", "unsettled", "match")
+        val order = listOf("error", "regression", "open", "borderline", "unsettled", "shifted", "match")
         val sorted = cards.sortedWith(compareBy<Card> { order.indexOf(verdicts.getValue(it).status) }.thenBy { it.case }.thenBy { it.width ?: Int.MAX_VALUE }.thenBy { it.dialog }.thenBy { it.viewport ?: "" })
         // The host harness's shape too (`results`, with a status per card), for tools/vitro-parity/summary.py and
         // report_issues.py: `width` (w320, or view) where the host's has its frame, and each card's failing `checks`.
@@ -667,6 +797,7 @@ class DeviceParityReportTest {
                 .put("islands", c.islandFrames ?: JSONObject.NULL)
                 .apply {
                     // device-known.json's checks this card passes by a clear margin now: summary.py lists them to remove.
+                    c.shift?.let { put("shift", JSONObject().put("px", it.px).put("text", it.toString()).put("ink", it.gates.ink).put("ssim", it.gates.ssim)) }
                     if (v.stale.isNotEmpty()) put("stale", JSONArray(v.stale)).put("staleEntry", v.staleEntry).put("staleFails", c in staleFails)
                 }
         })
@@ -719,7 +850,7 @@ h1{font-size:20px;margin:0 0 4px}p{color:var(--mu);margin:0 0 16px;max-width:900
 .r{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin:0 0 12px}
 .h{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline}.h b{font-size:15px}.m{color:var(--mu)}
 .s{font-weight:600;padding:1px 8px;border-radius:99px;font-size:12px;background:#e4e4e7;color:#18181b}
-.v-error,.v-regression{background:#fee2e2;color:#991b1b}.v-open,.v-borderline,.v-unsettled{background:#fef3c7;color:#92400e}.v-match{background:#dcfce7;color:#166534}
+.v-error,.v-regression{background:#fee2e2;color:#991b1b}.v-open,.v-borderline,.v-unsettled{background:#fef3c7;color:#92400e}.v-shifted{background:#dbeafe;color:#1e40af}.v-match{background:#dcfce7;color:#166534}
 img{max-width:100%;height:auto;margin-top:8px;border-radius:6px}
 ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
 </style></head><body>""")
@@ -737,7 +868,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
                 append("</div>")
                 val lines = listOfNotNull(c.error) + c.fails + c.gates?.textProblems.orEmpty().take(8) +
                     v.issues.entries.map { "known: ${it.key} (${it.value})" } + v.stale.map { "stale: device-known.json lists $it, which passes by a clear margin now" } +
-                    listOfNotNull(c.unsettled?.let { "unsettled, not judged: $it" }) + c.notes
+                    listOfNotNull(c.unsettled?.let { "unsettled, not judged: $it" }, c.shift?.let { "accepted: $it from HA's place, and a match there" }) + c.notes
                 if (lines.isNotEmpty()) append("<ul>").append(lines.joinToString("") { "<li>${esc(it)}</li>" }).append("</ul>")
                 c.image?.let { append("<img loading=\"lazy\" src=\"${esc(it)}\" alt=\"${esc(c.key)}\">") }
                 append("</div>")
@@ -759,8 +890,17 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         fun entry(key: String): Map<String, String> =
             json.optJSONObject(key)?.let { o -> o.keys().asSequence().filter { it != LEVEL }.associateWith { o.optString(it) } }.orEmpty()
 
+        /** The raw `"level"` metadata string when the key is present on [key] (even if blank or invalid), or null when omitted. */
+        fun level(key: String): String? = json.optJSONObject(key)?.takeIf { it.has(LEVEL) }?.optString(LEVEL)
+
         /** Whether [key] is a borderline-ceiling entry (`"level": "borderline"`), excusing only borderline failures of its listed check(s). */
-        fun isBorderline(key: String): Boolean = json.optJSONObject(key)?.optString(LEVEL) == BORDERLINE
+        fun isBorderline(key: String): Boolean = level(key) == BORDERLINE
+
+        /** Whether [key] is a scoped entry (`"level": "scoped"`), excusing clear or borderline failures of its listed check(s) only. */
+        fun isScoped(key: String): Boolean = level(key) == SCOPED
+
+        /** Whether [key] carries a `"level"` value outside [LEVELS] (e.g. a typo like `"scope"`): excuses nothing. */
+        fun hasUnknownLevel(key: String): Boolean = level(key)?.let { it !in LEVELS } == true
 
         /** What's wrong with the list itself: an entry without an issue, an unknown check, case or width, or a bad level. */
         fun problems(cases: Set<String>): List<String> = keys.flatMap { k ->
@@ -773,8 +913,8 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
                 if (case !in cases) add("device-known.json lists $k: no case `$case` in the corpus")
                 if (raw != null && raw.has(LEVEL)) {
                     val lv = raw.optString(LEVEL)
-                    if (lv != BORDERLINE) add("device-known.json $k: `$LEVEL` must be \"$BORDERLINE\", not \"$lv\"")
-                    else if (checks.isEmpty()) add("device-known.json $k: borderline entry must name at least one check")
+                    if (lv !in LEVELS) add("device-known.json $k: `$LEVEL` must be \"$BORDERLINE\" or \"$SCOPED\", not \"$lv\"")
+                    else if (checks.isEmpty()) add("device-known.json $k: $lv entry must name at least one check")
                 }
                 for ((check, issue) in checks) {
                     if (check !in CHECKS) add("device-known.json $k: `$check` isn't a check (${CHECKS.joinToString()})")
@@ -791,11 +931,14 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         data class Verdict(val status: String, val issues: Map<String, String>, val unlisted: List<String>, val stale: List<String>, val staleEntry: Boolean = false)
 
         /**
-         * A clear entry in the list is known whatever it fails today (its issue is its card type's, one for all its
-         * checks, and which checks a differing card trips moves from run to run near the gates): open, or match once it
-         * passes. A borderline entry (`"level": "borderline"`) excuses only borderline failures of its listed check(s):
-         * going past the clear margin ([Card.clearChecks]) or failing another check fails as a regression naming its
-         * issue. An unlisted card fails whenever any gate fails. An unsettled card is reported and not judged.
+         * A legacy clear entry (no `"level"`) is known whatever it fails today (its issue is its card type's, one for
+         * all its checks, and which checks a differing card trips moves from run to run near the gates): open, or match
+         * once it passes. A scoped entry (`"level": "scoped"`) excuses clear or borderline failures of its listed
+         * check(s) only: failing any unlisted check fails as a regression naming its issue (#2340). A borderline entry
+         * (`"level": "borderline"`) excuses only borderline failures of its listed check(s): going past the clear
+         * margin ([Card.clearChecks]) or failing another check fails as a regression naming its issue. An unlisted card
+         * fails whenever any gate fails. An unsettled card is reported and not judged. A card that fails only because a
+         * part of it sits one device px from HA's place is `shifted`, listed or not: reported, and never a failure.
          */
         fun judge(card: Card): Verdict {
             val listed = entry(card.key)
@@ -806,6 +949,10 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             // check; a listed check nearer its gate stays (the next run can land on its other side).
             val stale = listed.keys.filter { card.clearlyPasses(it) }.sorted()
             if (checks.isEmpty()) return Verdict("match", emptyMap(), emptyList(), stale, stale.isNotEmpty() && stale.size == listed.size)
+            // Its entry, if the list has one, stays: it's still the same bug once the rule goes ([PixelShift.MAX_PX]).
+            if (card.shift != null) return Verdict("shifted", checks.mapNotNull { c -> listed[c]?.let { c to it } }.toMap(), emptyList(), emptyList())
+            // An entry with an unknown/typo "level" value must never fall through to legacy blanket-clear handling.
+            if (hasUnknownLevel(card.key)) return Verdict("regression", emptyMap(), checks.sorted(), emptyList())
             val issue = listed.values.firstOrNull { it.isNotBlank() }
             if (issue != null && isBorderline(card.key)) {
                 val excused = listed.filterValues { it.isNotBlank() }.keys
@@ -819,6 +966,17 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
                 return Verdict("open", checks.associateWith { listed.getValue(it) }, emptyList(),
                     stale.takeIf { it.size < listed.size }.orEmpty())
             }
+            if (issue != null && isScoped(card.key)) {
+                val excused = listed.filterValues { it.isNotBlank() }.keys
+                val unlisted = checks.filter { it !in excused }.sorted()
+                if (unlisted.isNotEmpty()) {
+                    val refs = checks.mapNotNull { c -> listed[c]?.takeIf { it.isNotBlank() }?.let { c to it } }
+                        .toMap().ifEmpty { listed.filterValues { it.isNotBlank() } }
+                    return Verdict("regression", refs, unlisted, emptyList())
+                }
+                return Verdict("open", checks.associateWith { listed.getValue(it) }, emptyList(),
+                    stale.takeIf { it.size < listed.size }.orEmpty())
+            }
             // A card that still fails must keep its entry: when every check it lists passes clearly but it fails one the
             // list doesn't name, nothing is stale (dropping them all would turn the card into a regression).
             if (issue != null) return Verdict("open", checks.associateWith { listed[it]?.takeIf { v -> v.isNotBlank() } ?: issue }, emptyList(),
@@ -826,14 +984,18 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             return Verdict("regression", emptyMap(), checks.sorted(), emptyList())
         }
 
-        /** Human-readable failure line for a regression verdict, naming the issue when a borderline ceiling was breached. */
+        /** Human-readable failure line for a regression verdict, naming the issue when a borderline or scoped ceiling was breached. */
         fun regressionMessage(card: Card, verdict: Verdict, listName: String): String {
             val refs = (verdict.issues.values + entry(card.key).values).filter { it.isNotBlank() }.distinct().joinToString()
             val clear = card.clearChecks
             val verb = if (verdict.unlisted.size == 1) "fails" else "fail"
             val why = when {
+                hasUnknownLevel(card.key) ->
+                    "because $listName has invalid level \"${level(card.key)}\""
                 isBorderline(card.key) && refs.isNotEmpty() ->
                     "past the borderline ceiling ($refs)"
+                isScoped(card.key) && refs.isNotEmpty() ->
+                    "outside its scoped entry ($refs)"
                 clear.isEmpty() ->
                     "(borderline; needs an issue in $listName)"
                 verdict.unlisted.all { it in clear } ->
@@ -851,16 +1013,19 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         /**
          * Rewrites the list from [cards]: each card's failing checks, with the issue the list had for that check on that
          * card, else at another width of the same case, else none yet (the gate fails until report_issues.py links it).
-         * Cards that matched lose their entry; cards this run didn't draw, or drew unsettled, keep theirs.
+         * New clear entries are written as `"level": "scoped"`, new borderline-only entries as `"level": "borderline"`,
+         * unknown/typo levels are preserved verbatim so [problems] keeps rejecting them, and legacy clear entries stay
+         * blanket excuses until their `"level"` is set by hand (#2340). Cards that matched lose their entry; cards this
+         * run didn't draw, or drew unsettled, keep theirs.
          */
         fun write(cards: List<Card>) {
-            // An unsettled capture says nothing either way: such a card keeps its entry as it was.
-            val drawn = cards.filter { it.error == null && it.unsettled == null }.associateBy { it.key }
+            // An unsettled capture says nothing either way, and a one-px shift adds nothing: such a card keeps its entry as it was.
+            val drawn = cards.filter { it.error == null && it.unsettled == null && it.shift == null }.associateBy { it.key }
             val out = TreeMap<String, Map<String, String>>()
-            val borderlines = HashSet<String>()
+            val levels = HashMap<String, String>()
             for (k in keys) if (k !in drawn) {
                 out[k] = entry(k)
-                if (isBorderline(k)) borderlines += k
+                level(k)?.let { levels[k] = it }
             }
             for ((k, c) in drawn) {
                 val mine = entry(k)
@@ -869,38 +1034,44 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
                 if (checks.isEmpty()) continue
                 val sibling = keys.filter { it.substringAfter('/') == c.case }.flatMap { entry(it).entries }.associate { it.key to it.value }
                 out[k] = checks.sorted().associateWith { mine[it] ?: sibling[it] ?: "" }
-                if (c.clearChecks.isEmpty() && (mine.isEmpty() || isBorderline(k))) borderlines += k
+                val existingLevel = level(k)
+                when {
+                    existingLevel != null && existingLevel !in LEVELS -> levels[k] = existingLevel
+                    c.clearChecks.isEmpty() && (mine.isEmpty() || existingLevel == BORDERLINE) -> levels[k] = BORDERLINE
+                    mine.isEmpty() || existingLevel == SCOPED || existingLevel == BORDERLINE -> levels[k] = SCOPED
+                }
             }
-            writeEntries(out, borderlines)
+            writeEntries(out, levels)
         }
 
         /**
          * Drops each card's stale checks ([Verdict.stale]) from the list, and an entry once none is left; everything else
-         * stays as it is, issues included (unlike [write], it adds nothing). Returns (checks, entries) dropped.
+         * stays as it is, issues and `"level"` included (unlike [write], it adds nothing). Returns (checks, entries) dropped.
          */
         fun prune(verdicts: Map<Card, Verdict>): Pair<Int, Int> {
             val drop = verdicts.entries.filter { it.value.stale.isNotEmpty() }.associate { it.key.key to it.value.stale.toSet() }
             var checks = 0; var entries = 0
             val out = TreeMap<String, Map<String, String>>()
-            val borderlines = HashSet<String>()
+            val levels = HashMap<String, String>()
             for (k in keys) {
                 val gone = drop[k].orEmpty()
                 val left = entry(k).filterKeys { it !in gone }
                 checks += entry(k).size - left.size
                 if (left.isEmpty()) entries++ else {
                     out[k] = left
-                    if (isBorderline(k)) borderlines += k
+                    level(k)?.let { levels[k] = it }
                 }
             }
-            writeEntries(out, borderlines)
+            writeEntries(out, levels)
             return checks to entries
         }
 
-        private fun writeEntries(out: Map<String, Map<String, String>>, borderlines: Set<String> = emptySet()) {
+        private fun writeEntries(out: Map<String, Map<String, String>>, levels: Map<String, String> = emptyMap()) {
             // One line per card: a short diff when a fix or a new bug changes one.
             val body = out.entries.joinToString(",\n") { (k, v) ->
+                val lv = levels[k]
                 val pairs = v.toSortedMap().entries.map { JSONObject.quote(it.key) + ": " + JSONObject.quote(it.value) } +
-                    (if (k in borderlines) listOf(JSONObject.quote(LEVEL) + ": " + JSONObject.quote(BORDERLINE)) else emptyList())
+                    (if (lv != null) listOf(JSONObject.quote(LEVEL) + ": " + JSONObject.quote(lv)) else emptyList())
                 " " + JSONObject.quote(k) + ": {" + pairs.joinToString(", ") + "}"
             }
             // Android's JSONObject.quote writes "/" as "\/" (a key's "w150/…"), which every key would then differ by.
@@ -912,9 +1083,11 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         val pending: Int get() = keys.sumOf { k -> entry(k).values.count { it == PENDING } }
 
         companion object {
-            /** Entry metadata key marking a borderline ceiling (`"level": "borderline"`): never a check name. */
+            /** Entry metadata key marking a check ceiling (`"level": "borderline"` or `"level": "scoped"`): never a check name. */
             const val LEVEL = "level"
             const val BORDERLINE = "borderline"
+            const val SCOPED = "scoped"
+            val LEVELS = setOf(BORDERLINE, SCOPED)
             /**
              * A check whose issue CI's reporter files after this list lands (`vitro-parity-issues`, which files only from
              * `main` and `exp/vitro`): known meanwhile, and replaced by the issue's number with `--write-device-known`.
@@ -953,8 +1126,48 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
     }
 
     companion object {
+        // A neighbouring spill masks a check, and so does a row's end: a known difference may be in what's left out, so
+        // the rest can't retire it. A low-contrast run leaves its measured siblings usable.
+        internal fun weightUnmeasured(leftOut: Int, measured: Int, unjudged: Int): Boolean =
+            leftOut > 0 || (measured == 0 && unjudged > 0)
+
+        private val PLAN_FILE = Regex("""plan-(\d+)-of-(\d+)\.json""")
+
         /**
-         * Verifies that a batch with an expected `canvas` (especially viewport profiles: `narrow`, `compact`, `wide`)
+         * Each shard that left its plan (`plan-I-of-N.json`, which device.mjs writes as the shard starts) and no summary
+         * in [dir], named with its planned screens (#2945). A plan with its summary, of no screens too, is a finished run.
+         */
+        internal fun unfinishedShards(dir: File): List<String> = dir.listFiles().orEmpty().sortedBy { it.name }.mapNotNull { f ->
+            val (si, sn) = PLAN_FILE.matchEntire(f.name)?.destructured ?: return@mapNotNull null
+            if (File(dir, "run-$si-of-$sn.json").isFile) return@mapNotNull null
+            val screens = JSONObject(f.readText()).optJSONArray("screens")?.let { a -> (0 until a.length()).map(a::getString) }.orEmpty()
+            val named = if (screens.isEmpty()) "" else " (${screens.take(8).joinToString(", ")}${if (screens.size > 8) ", …" else ""})"
+            "shard $si/$sn planned ${screens.size} screen(s)$named and left no run summary (run-$si-of-$sn.json): its draw didn't finish, so none of them is judged"
+        }
+
+        /** The screens a run's summaries list as drawn ([drawn]) with no `batch.json` in [dir], as one error, or null. */
+        internal fun missingScreens(dir: File, drawn: Set<String>): String? {
+            val missing = drawn.filter { !File(File(dir, it), "batch.json").isFile }.sorted()
+            if (missing.isEmpty()) return null
+            val named = missing.take(8).joinToString(", ") + if (missing.size > 8) ", …" else ""
+            return "the run's summary lists ${missing.size} drawn screen(s) with no folder here ($named): none of them is judged"
+        }
+
+        /**
+         * Why a run's folder can't be judged (#2945), or null: screens drawn and no run summary (`run-*-of-*.json`, which
+         * device.mjs writes last, so a draw killed by device.sh's timeout leaves none), no summary and nothing at all, or a
+         * summary that drew none of the screens here. Without it the report would be green over nothing.
+         */
+        internal fun incompleteRun(manifests: Int, batches: Int, drawn: Int): String? = when {
+            manifests == 0 && batches > 0 ->
+                "the run left $batches drawn screen(s) and no run summary (run-*-of-*.json): its draw didn't finish (device.sh's draw timeout?), so none of it is judged"
+            manifests == 0 -> "no run here: no run summary (run-*-of-*.json) and no drawn screen"
+            drawn == 0 && batches > 0 -> "the run's summary lists none of the $batches screen(s) here: none of them is judged"
+            else -> null
+        }
+
+        /**
+         * Verifies that a batch with an expected `canvas` (especially viewport profiles: `phone`, `narrow`, `compact`, `wide`)
          * was actually captured at `canvas × density` and that GeckoView's page size (`innerWidth`/`innerHeight`)
          * matched `canvas`, so a dropped `wm size` can never report `match` at the wrong layout (#2122).
          */
@@ -1072,12 +1285,14 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             val w = if (aw >= bw) a else b
             val cp = if ((a.chromePos ?: -1.0) >= (b.chromePos ?: -1.0)) a else b
             val cc = if ((a.chromeColor ?: -1.0) >= (b.chromeColor ?: -1.0)) a else b
+            val ov = if ((a.overflow ?: -1.0) >= (b.overflow ?: -1.0)) a else b
             return Gates(
                 max(a.pixel, b.pixel), max(a.ink, b.ink), max(a.region, b.region), minOf(a.ssim, b.ssim),
                 w.weight, w.weightText,
                 listOfNotNull(a.width, b.width).maxByOrNull(::abs), if ((a.width?.let(::abs) ?: -1.0) >= (b.width?.let(::abs) ?: -1.0)) a.widthText else b.widthText,
                 a.textProblems + b.textProblems, listOfNotNull(a.size, b.size).maxOrNull(), w.weightTol, a.unmeasured || b.unmeasured,
                 cp.chromePos, cp.chromePosName, cc.chromeColor, cc.chromeColorName, a.chromeMissing + b.chromeMissing,
+                ov.overflow, ov.overflowSide,
             )
         }
 
@@ -1249,12 +1464,55 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         val WIDTHS = listOf(150, 324, 498, 672)
 
         /** Every check a card can fail, as device-known.json and report_issues.py name them. */
-        val CHECKS = listOf("cards", "ink", "shape", "region", "weight", "width", "size", "chrome-pos", "chrome-color", "text-missing", "text-extra", "text-cut", "text-chars", "text")
+        val CHECKS = listOf("cards", "ink", "shape", "region", "weight", "width", "size", "chrome-pos", "chrome-color", "overflow", "text-missing", "text-extra", "text-cut", "text-chars", "text")
 
         /** Panel and bottom-sheet viewport unit keys (lib/batches.mjs's VIEWPORTS, #2122). */
-        val VIEWPORT_UNITS = listOf("narrow", "compact", "wide")
+        val VIEWPORT_UNITS = listOf("phone", "narrow", "compact", "wide")
 
         fun widthKey(width: Int?) = if (width == null) "view" else "w$width"
+
+        /**
+         * When the two sides' More Info dialogs took different modes (HA's dialog against a bottom-sheet), what each
+         * page's `ha-more-info-dialog` saw each time it connected: the parity extension's `dialogMounts` (content.js
+         * recordDialogMounts), where HA's `ha-adaptive-dialog` picks its mode (#2884). Null when the modes agree or a
+         * side has none. A note for the next catch, never a verdict: [judge] reads no notes.
+         */
+        internal fun dialogModeNote(webSlot: JSONObject, webDump: JSONObject, vitroSlot: JSONObject, vitroDump: JSONObject): String? {
+            val web = webSlot.optString("mode"); val vitro = vitroSlot.optString("mode")
+            if (web.isEmpty() || vitro.isEmpty() || web == vitro) return null
+            fun connects(dump: JSONObject): String {
+                val a = dump.optJSONArray("dialogMounts")
+                val mounts = if (a == null) emptyList() else (0 until a.length()).mapNotNull(a::optJSONObject)
+                if (mounts.isEmpty()) return "none noted"
+                return mounts.joinToString(", ") { m ->
+                    "${m.optLong("at")} ms ${m.optInt("w")}x${m.optInt("h")} query ${if (m.optBoolean("sheetQuery")) "yes" else "no"} ${m.optString("mode")}"
+                }
+            }
+            return "More Info's mode differs (diagnostic only): the web's $web, Vitro's $vitro. ha-more-info-dialog connects " +
+                "(ms after navigation, CSS window, HA's bottom-sheet query, mode): web ${connects(webDump)}; Vitro ${connects(vitroDump)}"
+        }
+
+        /**
+         * When HA's page on both sides (a hand-off: Vitro's own sheet has no video list) leaves its camera videos in states
+         * that draw differently, paused or playing, with or without controls (GeckoView draws a play button on a paused
+         * video with controls, whoever paused it), each side's videos as the probe left them (devicepage.mjs `videos`,
+         * #2884). Null when they draw the same. A note, never a verdict: [judge] reads no notes.
+         */
+        internal fun videoStateNote(webDump: JSONObject, vitroDump: JSONObject): String? {
+            val webList = webDump.optJSONArray("videos") ?: return null
+            val vitroList = vitroDump.optJSONArray("videos") ?: return null
+            fun list(a: JSONArray) = (0 until a.length()).mapNotNull(a::optJSONObject)
+            val web = list(webList); val vitro = list(vitroList)
+            fun look(v: JSONObject) = v.optBoolean("paused") to v.optBoolean("controls")
+            if (web.map(::look) == vitro.map(::look)) return null
+            fun line(videos: List<JSONObject>) = if (videos.isEmpty()) "none" else videos.joinToString(", ") { v ->
+                "${v.optString("player")} ${if (v.optBoolean("paused")) "paused" else "playing"} ${v.optInt("readyState")} " +
+                    "${if (v.optBoolean("controls")) "controls" else "no controls"} ${if (v.optBoolean("held")) "held" else "not held"} " +
+                    if (v.optBoolean("refused")) "refused" else "not refused"
+            }
+            return "A camera video differs at capture (diagnostic only; player, paused, readyState, controls, held by the probe, " +
+                "play refused): web ${line(web)}; Vitro ${line(vitro)}"
+        }
 
         /** A More Info case's one comparison, its dialog, in keys and reports (lib/batches.mjs's DIALOG_KEY). */
         const val DIALOG = "dialog"

@@ -2,8 +2,10 @@
  "case": "m-button-person-home",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "19a8911c415700463692718e21448f3ef3eaf3239c27feaeea6f28c8677a5e43",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "4921aaa5e7b5036f0ed22e08d06772d5cbf1dbb3ac158cbc197d4c709f5b9adc",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -99,5 +101,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

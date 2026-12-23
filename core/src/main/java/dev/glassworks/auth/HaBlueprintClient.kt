@@ -1,10 +1,13 @@
 package dev.glassworks.auth
 
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.pane.BlueprintAccess
 import dev.glassworks.pane.HaBlueprint
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
+
+private val T = Catalog("auth")
 
 /**
  * What the panel's own Home Assistant sign-in may do with blueprints, over HA's websocket API. It only
@@ -43,7 +46,7 @@ class HaBlueprintClient(private val connect: (url: String) -> HaSocket) {
         }
         ws.send(JSONObject().put("id", 1).put("type", "auth/current_user").toString())
         val user = result(ws, 1) ?: return BlueprintAccess.Off(UNEXPECTED)
-        val name = user.optString("name").ifEmpty { "this panel's user" }
+        val name = user.optString("name").ifEmpty { T("auth.user.this_panel") }
         if (!user.optBoolean("is_admin", false)) return BlueprintAccess.NotAdmin(name)
 
         ws.send(JSONObject().put("id", 2).put("type", "blueprint/list").put("domain", "automation").toString())
@@ -68,9 +71,9 @@ class HaBlueprintClient(private val connect: (url: String) -> HaSocket) {
     private fun next(ws: HaSocket): JSONObject? = ws.receive()?.let(::JSONObject)
 
     companion object {
-        const val UNREACHABLE = "Can't reach Home Assistant now."
-        const val REFUSED = "Home Assistant refused the panel's sign-in. Sign the panel in again."
-        const val UNEXPECTED = "Home Assistant answered something the panel didn't expect."
-        const val NOT_HTTP = "The panel's Home Assistant address isn't an http(s) address."
+        val UNREACHABLE: String get() = T("auth.blueprints.unreachable")
+        val REFUSED: String get() = T("auth.blueprints.refused")
+        val UNEXPECTED: String get() = T("auth.blueprints.unexpected")
+        val NOT_HTTP: String get() = T("auth.blueprints.not_http")
     }
 }

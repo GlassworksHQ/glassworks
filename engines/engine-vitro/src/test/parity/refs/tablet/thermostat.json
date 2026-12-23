@@ -2,8 +2,9 @@
  "case": "thermostat",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "68eda9fbe43429b75583788ad90b3540ccb6e11767a38b2c92113ec50b437e03",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "f873e0fb64f846cda1646aa55db5d145da59ecac500b85b5c35e64214dbcea78",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -262,5 +263,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

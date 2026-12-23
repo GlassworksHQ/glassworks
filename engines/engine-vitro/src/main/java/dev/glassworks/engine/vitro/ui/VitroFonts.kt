@@ -8,7 +8,18 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.text.Editable
+import android.text.InputFilter
+import android.text.Spannable
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.TextPaint
+import android.text.TextWatcher
+import android.text.style.LineHeightSpan
+import android.text.style.MetricAffectingSpan
+import android.widget.EditText
 import android.widget.TextView
+import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.fonts.CssFontFaces
 import dev.glassworks.engine.vitro.fonts.WebFonts
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
@@ -105,13 +116,20 @@ object VitroFonts {
             val face = faceOfList[list] ?: builtInFace(families).also { remember(faceOfList, list, it) }
             return builtIn(context, face, weight, sizeSp, italic)
         }
+        val fallback = families.firstOrNull { it.generic }
+        val generic = when (fallback?.let { it.known ?: genericFace(it.name) }) {
+            Face.SERIF -> "serif"
+            Face.MONOSPACE -> "monospace"
+            Face.CURSIVE -> "cursive"
+            else -> "sans-serif"
+        }
         for (f in families) {
             // A bare generic keyword (serif) is the platform's face, never a web font of that name; a quoted one
             // ("serif") is a family like any other, and a stylesheet may declare it.
             // A browser always has a font for a generic, so the list ends there: cursive is Android's own cursive
             // family, and the generics Android has nothing for (fantasy, emoji, math, ...) its sans-serif.
             if (f.generic) return builtIn(context, f.known ?: genericFace(f.name), weight, sizeSp, italic)
-            when (val web = WebFonts.lookup(f.name, weight, italic)) {
+            when (val web = WebFonts.lookup(f.name, weight, italic, generic, sizeSp)) {
                 is WebFonts.Lookup.Ready -> return web.typeface
                 // A family Vitro has draws its own face while the sheets are read, in case one declares it too.
                 WebFonts.Lookup.Loading -> if (f.own != null) return builtIn(context, f.own, weight, sizeSp, italic)
@@ -278,17 +296,117 @@ class VitroFontContext(base: Context, val fontFamily: String) : ContextWrapper(b
  */
 const val CSS_TEXT_FLAGS = Paint.LINEAR_TEXT_FLAG or Paint.SUBPIXEL_TEXT_FLAG
 
-/** Text on [this] drawn as a browser draws it ([CSS_TEXT_FLAGS], no hinting). Idempotent. */
-fun TextView.setCssText() {
-    // The hinting first: setPaintFlags lays the text out again only when the flags change.
-    if (paint.hinting != Paint.HINTING_OFF) paint.hinting = Paint.HINTING_OFF
-    if (paintFlags and CSS_TEXT_FLAGS != CSS_TEXT_FLAGS) paintFlags = paintFlags or CSS_TEXT_FLAGS
+/** Both halves of the run must use the same face, including its fractional advances. */
+internal class ElegantRun : MetricAffectingSpan() {
+    override fun updateMeasureState(p: TextPaint) { p.isElegantTextHeight = true }
+    override fun updateDrawState(p: TextPaint) { p.isElegantTextHeight = true }
 }
 
-/** [TextView.setCssText] for text drawn or measured straight on a canvas. */
+// Arabic, Indic scripts, Thai, Lao, Myanmar and Khmer have UI variants in Android's fallback list.
+private fun Char.needsElegantFace(): Boolean = when (code) {
+    in 0x0600..0x06ff, in 0x0750..0x077f, in 0x0870..0x0eff, in 0x1000..0x109f,
+    in 0x1780..0x17ff, in 0xa9e0..0xa9ff, in 0xaa60..0xaa7f, in 0xfb50..0xfdff, in 0xfe70..0xfefc -> true
+    else -> false
+}
+
+internal fun CharSequence.needsElegantFace(start: Int = 0, end: Int = length): Boolean {
+    for (i in start until end) if (this[i].needsElegantFace()) return true
+    return false
+}
+
+/**
+ * Android substitutes fixed metrics for an elegant run, even inside an Inter or web-font label. Use the
+ * layout's original paint for the line box. A smaller unit fits in that box (#3188).
+ * A taller inline run or an explicit CSS line height still sizes the line.
+ */
+private object PrimaryLineMetrics : LineHeightSpan.WithDensity {
+    override fun chooseHeight(text: CharSequence, start: Int, end: Int, spanstartv: Int, v: Int, fm: Paint.FontMetricsInt) = Unit
+
+    override fun chooseHeight(
+        text: CharSequence, start: Int, end: Int, spanstartv: Int, v: Int, fm: Paint.FontMetricsInt, paint: TextPaint,
+    ) {
+        if (text !is Spanned || text.getSpans(start, end, ElegantRun::class.java).isEmpty()) return
+        if (text.getSpans(start, end, MetricAffectingSpan::class.java).any { it.sizesLine() } &&
+            text.hasTallerRun(start, end, paint, paint.fontMetricsInt)
+        ) return
+        paint.getFontMetricsInt(fm)
+    }
+}
+
+/** A visual bidi cut rebuilds the visible prefix. Shape its script runs again at their new positions. */
+internal fun Spannable.applyElegantRuns() {
+    getSpans(0, length, ElegantRun::class.java).forEach { removeSpan(it) }
+    if (!needsElegantFace()) return
+    var i = 0
+    while (i < length) {
+        if (!this[i].needsElegantFace()) {
+            i++
+            continue
+        }
+        val start = i++
+        while (i < length && (this[i].needsElegantFace() || this[i] == '\u200c' || this[i] == '\u200d')) i++
+        setSpan(ElegantRun(), start, i, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+    // Android orders higher priorities first. Any explicit CSS line box applied later wins.
+    if (getSpans(0, length, LineHeightSpan::class.java).isEmpty()) {
+        setSpan(PrimaryLineMetrics, 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE or Spanned.SPAN_PRIORITY)
+    }
+}
+
+/** Style the editor's live buffer after each edit. Returning a replacement from a filter loses IME spans. */
+private object EditorFallback : TextWatcher {
+    override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) = Unit
+    override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) = Unit
+
+    override fun afterTextChanged(s: Editable) {
+        // A replacement may split or extend a run, or leave just Latin text. Keep all spans owned by the editor.
+        s.removeSpan(PrimaryLineMetrics)
+        s.applyElegantRuns()
+    }
+}
+
+private val elegantFallback = InputFilter { source, start, end, _, _, _ ->
+    if (!source.needsElegantFace(start, end)) return@InputFilter null
+    SpannableString(source.subSequence(start, end)).apply { applyElegantRuns() }
+}
+
+/** Text drawn as a browser draws it ([CSS_TEXT_FLAGS], no hinting). Idempotent. */
+fun TextView.setCssText() {
+    if (paint.hinting != Paint.HINTING_OFF) paint.hinting = Paint.HINTING_OFF
+    if (paintFlags and CSS_TEXT_FLAGS != CSS_TEXT_FLAGS) paintFlags = paintFlags or CSS_TEXT_FLAGS
+    if (this is EditText || onCheckIsTextEditor()) {
+        if (getTag(R.id.vitro_editor_fallback) === EditorFallback) return
+        setTag(R.id.vitro_editor_fallback, EditorFallback)
+        addTextChangedListener(EditorFallback)
+        val current = text
+        if (current is Editable) EditorFallback.afterTextChanged(current)
+        else if (current.needsElegantFace()) text = current
+    } else if (elegantFallback !in filters) {
+        filters += elegantFallback
+        val current = text
+        if (current.needsElegantFace()) text = current
+    }
+}
+
+/** Canvas text shapes and draws with the same fallback. Read line metrics with [primaryMetrics]. */
 fun Paint.setCssText() {
+    setCssFlags()
+    isElegantTextHeight = true
+}
+
+private fun Paint.setCssFlags() {
     hinting = Paint.HINTING_OFF
     flags = flags or CSS_TEXT_FLAGS
+}
+
+/** The primary face's metrics before Android substitutes its fixed elegant metrics. */
+internal fun Paint.primaryMetrics(out: Paint.FontMetrics = Paint.FontMetrics(), scratch: Paint? = null): Paint.FontMetrics {
+    val primary = if (isElegantTextHeight) (scratch ?: Paint()).apply {
+        set(this@primaryMetrics)
+        isElegantTextHeight = false
+    } else this
+    primary.getFontMetrics(out)
+    return out
 }
 
 /**
@@ -408,7 +526,7 @@ private fun cssOwnFeatures(settings: String?): String? =
 
 /** [TextView.setCssLetterSpacing] for text drawn straight on a canvas. */
 fun Paint.setCssLetterSpacing(em: Float) {
-    setCssText()
+    setCssFlags()
     letterSpacing = em
     val features = cssFontFeatures(fontFeatureSettings, em)
     if (features != fontFeatureSettings) fontFeatureSettings = features

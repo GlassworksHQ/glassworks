@@ -2,8 +2,9 @@
  "case": "t-mushroom-light-added-to-removed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "bdfdae2c0d1ffc8b4d0e21e9032a75ad74a8261f99f3ccdf107cd859436c8e25",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "55089202ee53d2fc1af43d7052460adaa7a951b42e69bf587bcb23880fd2a464",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -160,5 +161,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -13,6 +13,10 @@ export const KILN: Record<string, () => Promise<KilnEntry>> = {
     .then(([k, s]) => ({ kind: 'usb', frame: k.kilnFrame, sim: s.kilnSim })),
   'sonoff-nspanel-pro-120': () => Promise.all([import('@glassworks/sonoff-nspanel-pro-120-installer/kiln'), import('@glassworks/sonoff-nspanel-pro-120-installer/sim')])
     .then(([k, s]) => ({ kind: 'wizard', frame: k.kilnFrame, sim: s.kilnSim })),
+  'sonoff-nspanel-pro-gen2': () => Promise.all([import('@glassworks/sonoff-nspanel-pro-gen2-installer/kiln'), import('@glassworks/sonoff-nspanel-pro-gen2-installer/sim')])
+    .then(([k, s]) => ({ kind: 'wizard', frame: k.kilnFrame, sim: s.kilnSim })),
   'shelly-wall-display-xl': () => Promise.all([import('@glassworks/shelly-wall-display-xl-installer/kiln'), import('@glassworks/shelly-wall-display-xl-installer/sim')])
+    .then(([k, s]) => ({ kind: 'wizard', frame: k.kilnFrame, sim: s.kilnSim })),
+  'shelly-wall-display-x1i': () => Promise.all([import('@glassworks/shelly-wall-display-x1i-installer/kiln'), import('@glassworks/shelly-wall-display-x1i-installer/sim')])
     .then(([k, s]) => ({ kind: 'wizard', frame: k.kilnFrame, sim: s.kilnSim })),
 };

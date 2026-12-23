@@ -14,6 +14,7 @@ import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.GuardedHandler
 import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.VitroFailures
+import dev.glassworks.engine.vitro.navigationPath
 import dev.glassworks.engine.vitro.camera.CameraPlayers
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
@@ -62,6 +63,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         navigate: (path: String) -> Unit,
         openMoreInfo: (entityId: String) -> Unit,
         fetchHistory: (entityIds: List<String>, hours: Int, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit,
+        fetchHistoryUntil: (entityIds: List<String>, hours: Int, endMs: Long, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit =
+            { ids, hours, _, done -> fetchHistory(ids, hours, done) },
         subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit,
         islandServer: VitroIslandServer? = null,
         openIslandPage: ((url: String) -> Page?)? = null,
@@ -118,6 +121,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             navigate = navigate,
             openMoreInfo = openMoreInfo,
             fetchHistory = fetchHistory,
+            fetchHistoryUntil = fetchHistoryUntil,
             subscribeTemplate = subscribeTemplate,
             islandServer = islandServer,
             openIslandPage = openIslandPage,
@@ -183,6 +187,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     val navigate: (path: String) -> Unit get() = session.navigate
     val openMoreInfo: (entityId: String) -> Unit get() = session.openMoreInfo
     val fetchHistory: (entityIds: List<String>, hours: Int, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit get() = session.fetchHistory
+    val fetchHistoryUntil: (entityIds: List<String>, hours: Int, endMs: Long, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit get() = session.fetchHistoryUntil
     val subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit get() = session.subscribeTemplate
     val islandServer: VitroIslandServer? get() = session.islandServer
     val openIslandPage: ((url: String) -> Page?)? get() = session.openIslandPage
@@ -284,7 +289,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             "assist" -> session.openAssist(action.startListening, action.pipelineId)
             // HA's handleAction: the action's own `entity`, else the card's.
             "more-info" -> (action.entity ?: defaultEntityId)?.let(openMoreInfo) ?: missing("ui.panel.lovelace.cards.actions.no_entity_more_info")
-            "navigate" -> action.navigationPath?.takeIf { it.isNotEmpty() }?.let(if (action.replace) navigateReplace else navigate)
+            "navigate" -> action.navigationPath?.let { navigationPath(it, pageUrl()) }
+                ?.let(if (action.replace) navigateReplace else navigate)
                 ?: missing("ui.panel.lovelace.cards.actions.no_navigation_path")
             "call-service", "perform-action" -> {
                 val svc = action.service?.takeIf { it.isNotEmpty() } ?: return missing("ui.panel.lovelace.cards.actions.no_action")
@@ -311,11 +317,14 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
      *   value) sends no event that would correct it.
      * Overlapping writes to one entity share that delivered state, so neither a refused write nor an accepted one HA
      * never confirmed is ever what another write goes back to. Only the newest write settles; a newer write supersedes
-     * an older one's wait. With no [next] (nothing to show) it only calls. Main thread only.
+     * an older one's wait. With no [next] (nothing to show) it only calls. [answered] hears whether HA took the call,
+     * after a refused write went back. Main thread only.
      */
-    fun callOptimistic(next: EntityState?, domain: String, service: String, data: JSONObject?, target: JSONObject? = null) {
+    fun callOptimistic(
+        next: EntityState?, domain: String, service: String, data: JSONObject?, target: JSONObject? = null, answered: (Boolean) -> Unit = {},
+    ) {
         if (next == null) {
-            callServiceThen(domain, service, data, target) {}
+            callServiceThen(domain, service, data, target) { ok -> main.post { answered(ok) } }
             return
         }
         val id = next.entityId
@@ -334,7 +343,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         store.putLocal(next)
         callServiceThen(domain, service, data, target) { ok ->
             main.post {
-                val p = pending ?: return@post
+                val p = pending ?: return@post answered(ok)
                 p.noteDelivered(store[id])
                 if (p.latest === next && store[id] === next) {
                     if (!ok) {
@@ -352,6 +361,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                     }
                 }
                 if (--p.outstanding == 0 && p.settle == null && writes[id] === p) writes.remove(id)
+                answered(ok)
             }
         }
     }
@@ -367,18 +377,24 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     fun toggleEntity(entityId: String) {
         val domain = entityId.substringBefore('.')
         val cur = store[entityId]
+        // HA reads the entity's state before anything else: one that isn't there is left alone, not closed.
+        if (cur == null && domain in OPENING_DOMAINS) return
         val (targetDomain, service) = when (domain) {
+            // `cover.toggle` decides by which way the cover last moved. HA's frontend goes by its state (toggle-entity.ts).
+            in OPENING_DOMAINS -> domain to if (cur?.state in STATES_OFF) "open_$domain" else "close_$domain"
             "lock" -> "lock" to if (cur?.state == "locked") "unlock" else "lock"
             // HA's toggleEntity: a script that is off starts; one that's running (or in any other state) stops.
             "script" -> "script" to if (cur == null || cur.state == "off") "turn_on" else "turn_off"
             // HA's toggle on things that can only fire: press the button, activate the scene.
             "button", "input_button" -> domain to "press"
             "scene" -> "scene" to "turn_on"
+            // HA opens or closes a valve by its state; `valve.toggle` takes one that does both.
+            "valve" -> "valve" to if (cur?.state == "closed") "open_valve" else "close_valve"
             in TOGGLE_DOMAINS -> domain to "toggle"
             // Any other domain: HA's turnOnOffEntity, the entity's own domain (a group's `homeassistant`) and `turn_on`
             // from a state in STATES_OFF, else `turn_off` (frontend 20261125.1, turn-on-off-entity.ts).
             else -> (if (domain == "group") "homeassistant" else domain) to
-                if (cur?.state in setOf("closed", "locked", "off")) "turn_on" else "turn_off"
+                if (cur?.state in STATES_OFF) "turn_on" else "turn_off"
         }
         // Optimistic local state flip for instant native responsiveness (undone if HA turns the call down).
         val flipped = if (cur != null && domain != "script" && cur.state in setOf("on", "off")) {
@@ -439,9 +455,16 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         view.addOnAttachStateChangeListener(detach)
     }
 
-    private fun fetchImage(rawUrl: String, public: Boolean, fullColor: Boolean, done: (Bitmap?) -> Unit) {
+    /** A camera still owns its request and decoded bitmap, even when another card asks for the same URL. */
+    internal fun loadSnapshot(rawUrl: String, request: SnapshotFetch, done: (Bitmap?) -> Unit) =
+        fetchImage(rawUrl, public = false, fullColor = false, done = done, snapshot = request)
+
+    private fun fetchImage(
+        rawUrl: String, public: Boolean, fullColor: Boolean, done: (Bitmap?) -> Unit, snapshot: SnapshotFetch? = null,
+    ) {
         // A `data:` picture with whitespace around it is one too: the browser trims `src` first (#1826).
         val trimmed = rawUrl.trim { it <= ' ' }
+        if (MediaSourceResolver.isMediaSource(trimmed)) return MediaSourceResolver.loadCached(this, trimmed, fullColor = fullColor, snapshot = snapshot, done = done)
         if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(trimmed)) return fetchDataImage(trimmed, fullColor, done)
         // What the browser loads no picture from (another scheme, an empty src) is none, never a path on HA.
         val fullUrl = absoluteUrl(rawUrl) ?: run { main.post { done(null) }; return }
@@ -451,10 +474,10 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             main.post { done(null) }
             return
         }
-        val cacheable = !LIVE_PARAM.containsMatchIn(fullUrl)
+        val cacheable = snapshot == null && !LIVE_PARAM.containsMatchIn(fullUrl)
         // The same picture at the two depths is two cache entries.
         val cacheKey = if (fullColor) "$fullUrl#argb8888" else fullUrl
-        pendingImageLoads.incrementAndGet()
+        val load = ImageLoads.start("image", fullUrl)
         // The cache generation this load started under: a clear while it was in flight (another sign-in) keeps its
         // image out of the cache and off the card; a critical memory trim keeps it out of the cache while delivering.
         val generation = VitroImageCache.generation
@@ -462,9 +485,12 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         val deliver: (Bitmap?) -> Unit = { bmp ->
             main.post {
                 try {
-                    done(bmp?.takeIf { generation == VitroImageCache.generation })
+                    if (generation == VitroImageCache.generation) done(bmp) else {
+                        if (snapshot != null) bmp?.recycle()
+                        done(null)
+                    }
                 } finally {
-                    pendingImageLoads.decrementAndGet()
+                    ImageLoads.end(load)
                 }
             }
         }
@@ -502,13 +528,13 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             var svg: (() -> Bitmap?)? = null
             var requeued = false
             try {
-                bmp = fetchBitmap(fullUrl, public, fullColor) { svg = it }
+                bmp = fetchBitmap(fullUrl, public, fullColor, snapshot) { svg = it }
             } catch (_: ImageBody.SpoolBusy) {
                 // Another picture past the cap is spooling: this one gives its thread back and asks again in its turn,
                 // its waiters waiting on for that load, or gives up at its deadline (#1826).
                 requeued = true
                 val until = deadline ?: (System.nanoTime() + ImageBody.SPOOL_WAIT_MS * 1_000_000L)
-                ImageBody.whenSpoolFree(until, giveUp = { finish(null) }) { fetch(until) }
+                ImageBody.whenSpoolFree(until, giveUp = { finish(null) }, snapshot = snapshot) { fetch(until) }
             } finally {
                 // A waiter's turn ends with its retry, whatever came of it: the next one's starts.
                 if (deadline != null) ImageBody.endTurn()
@@ -521,43 +547,18 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 }
             }
         }
-        IMAGE_POOL.execute { fetch(null) }
+        if (snapshot == null) IMAGE_POOL.execute { fetch(null) }
+        else snapshot.enqueue(onDrop = { finish(null) }) { fetch(null) }
     }
 
     /** A `data:` picture ([DataImageLoader]), counted and dropped across a sign-in change as a fetched one is. */
     private fun fetchDataImage(uri: String, fullColor: Boolean, done: (Bitmap?) -> Unit) {
-        pendingImageLoads.incrementAndGet()
+        val load = ImageLoads.start("data image", uri)
         val generation = VitroImageCache.generation
         DataImageLoader.load(uri, fullColor, IMAGE_POOL, main, context) { bmp ->
-            try { done(bmp?.takeIf { generation == VitroImageCache.generation }) } finally { pendingImageLoads.decrementAndGet() }
+            try { done(bmp?.takeIf { generation == VitroImageCache.generation }) } finally { ImageLoads.end(load) }
         }
     }
-
-    /** [fetchImage]'s request and decode, on the pool: the bitmap, or null on any failure but [ImageBody.SpoolBusy]. */
-    private fun fetchBitmap(fullUrl: String, public: Boolean, fullColor: Boolean, drawSvg: ((() -> Bitmap?)) -> Unit): Bitmap? =
-        runCatching {
-            val conn = session.http.open(fullUrl, withToken = !public) ?: return@runCatching null
-            try {
-                // Bounded before decoding: a picture past [ImageBody.MAX_IMAGE_BYTES] is spooled to a file and decoded
-                // from it, never held whole on the heap. `contentLength` (an Int, -1 past Int.MAX_VALUE, which the
-                // spool's cap bounds): `contentLengthLong` is API 24, and the Mirror runs Android 6.
-                if (conn.responseCode in 200..299) {
-                    val declared = SvgPicture.declaredSvg(fullUrl, conn.contentType)
-                    conn.inputStream.use {
-                        ImageBody.decode(it, conn.contentLength.toLong(), context.cacheDir, fullColor = fullColor) { bytes, length, total ->
-                            // Looked at here; drawn, if it's an SVG Vitro draws, on the SVG thread ([drawSvg]).
-                            SvgPicture.prepare(fullUrl, bytes, length, total, MAX_IMAGE_DIM, declared) { url, why -> main.post { session.svgNeedsFrontend(url, why) } }
-                                ?.let(drawSvg)
-                            null
-                        }
-                    }
-                } else {
-                    null
-                }
-            } finally {
-                conn.disconnect()
-            }
-        }.getOrElse { if (it is ImageBody.SpoolBusy) throw it else null }
 
     /**
      * Loads an SVG image (weather-card's icons, from its `icons:` folder or its CDN, as the browser would) and parses it
@@ -570,14 +571,16 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         // A clear while it's in flight (another sign-in) keeps its image out of the cache and off the card.
         val generation = VitroImageCache.generation
         val trimEpoch = VitroImageCache.trimEpoch
+        // Counted in only on a cache miss, below: only then does [deliver] run.
+        var load: ImageLoads.Load? = null
         val deliver: (dev.glassworks.engine.vitro.cards.MdSvg?) -> Unit = { svg ->
-            main.post { try { done(svg?.takeIf { generation == VitroImageCache.generation }) } finally { pendingImageLoads.decrementAndGet() } }
+            main.post { try { done(svg?.takeIf { generation == VitroImageCache.generation }) } finally { load?.let(ImageLoads::end) } }
         }
         // The same icon on its way for another forecast day waits for that request, as [fetchImage]'s pictures do.
         val key = InFlight.Key(generation, fullUrl)
         val hit = synchronized(SVG_IN_FLIGHT) {
             VitroImageCache.getSvg(fullUrl) ?: run {
-                pendingImageLoads.incrementAndGet()
+                load = ImageLoads.start("svg", fullUrl)
                 if (!SVG_IN_FLIGHT.join(key, deliver)) return
                 null
             }
@@ -625,10 +628,10 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
      * [MAX_EMBEDDED_PIXELS], alpha kept (a small icon may carry a large source).
      */
     fun decodeEmbedded(dataUri: String, done: (Embedded?) -> Unit) {
-        pendingImageLoads.incrementAndGet()
+        val load = ImageLoads.start("embedded", dataUri)
         IMAGE_POOL.execute {
             val out = runCatching { decodeEmbeddedRaster(dataUri) }.getOrNull()
-            main.post { try { done(out) } finally { pendingImageLoads.decrementAndGet() } }
+            main.post { try { done(out) } finally { ImageLoads.end(load) } }
         }
     }
 
@@ -664,9 +667,16 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     companion object {
         /**
          * [loadImage] calls whose bitmap hasn't reached its card yet. A testability hook: the parity harness waits
-         * for zero before it draws (#793), so a late image can't leave a card half drawn.
+         * for zero before it draws (#793), so a late image can't leave a card half drawn. Counted in and out by
+         * [ImageLoads], which names each load counted.
          */
         internal val pendingImageLoads = java.util.concurrent.atomic.AtomicInteger()
+
+        /** The domains whose toggle opens and closes. */
+        private val OPENING_DOMAINS = setOf("cover", "valve")
+
+        /** HA's `STATES_OFF` (`common/const.ts`): its toggle turns these on, and every other state off. */
+        private val STATES_OFF = setOf("closed", "locked", "off")
 
         /**
          * The domains [toggleEntity] switches with their own `toggle` service once a `toggle` action runs. Only which
@@ -708,26 +718,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
          */
         const val OPTIMISTIC_SETTLE_MS = 5_000L
 
-        /**
-         * The optimistic writes to one entity still waiting for HA, per store ([callOptimistic]); main thread only.
-         * Going back takes [EntityStore.delivered], what HA last delivered. [confirmed] is only the fallback for an entity
-         * HA never delivered (one only ever put locally): the state seen before the writes, or one seen since that
-         * wasn't ours. Never one of our proposals.
-         */
-        private class PendingWrites(var confirmed: EntityState) {
-            /** The newest proposal shown. */
-            var latest: EntityState? = null
-            var outstanding = 0
-
-            /** The newest write's settle check, while it waits ([OPTIMISTIC_SETTLE_MS]). */
-            var settle: Runnable? = null
-
-            /** [now] is what the store holds: anything but our newest proposal came from HA. */
-            fun noteDelivered(now: EntityState?) {
-                if (now != null && latest != null && now !== latest) confirmed = now
-            }
-        }
-
+        /** Each store's entities with writes on their way ([PendingWrites]), by entity id; main thread only. */
         private val optimisticWrites = java.util.WeakHashMap<EntityStore, HashMap<String, PendingWrites>>()
 
         /**

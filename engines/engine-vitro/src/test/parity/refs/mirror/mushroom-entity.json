@@ -2,8 +2,10 @@
  "case": "mushroom-entity",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "47c147d8f4fbbe835060a9faad85ed2fe5ce05d414520059ba62f00549f401ff",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "56472c94b714a628041de8c41d3aa7e7989b31392e47145aada42e18e3536188",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -180,5 +182,24 @@
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

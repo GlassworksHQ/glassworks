@@ -1,0 +1,56 @@
+{
+ "title": "Glance uses a theme variable unless the entity overrides it",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "light.desk": "on",
+  "switch.fan": "on",
+  "switch.pump": "on"
+ },
+ "card": {
+  "type": "glance",
+  "color": "var(--primary-color)",
+  "entities": [
+   {
+    "entity": "light.desk",
+    "name": "Desk"
+   },
+   {
+    "entity": "switch.fan",
+    "name": "Fan",
+    "color": "var(--red-color)"
+   },
+   {
+    "entity": "switch.pump",
+    "name": "Pump",
+    "color": ""
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "friendly_name": "Desk"
+    }
+   },
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "switch.pump": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "friendly_name": "Pump"
+    }
+   }
+  }
+ }
+}

@@ -2,8 +2,9 @@
  "case": "layout-card-masonry",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "fa84434af3c445aca708c73a34b6476d4c9bd28cfb8ba72f640b2e5ebda0593e",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "8af8b585473219fffdc35e36838d0d75992242522db23968b0015842fac7a327",
+ "captureEnv": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -37,7 +38,7 @@
    "text": "Lights",
    "x": 25,
    "y": 29,
-   "w": 63.92,
+   "w": 63.28,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -50,7 +51,7 @@
    "text": "Bedroom Strip Accent",
    "x": 81,
    "y": 85.59,
-   "w": 136.17,
+   "w": 135,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -63,7 +64,7 @@
    "text": "Reading Lamp Reading",
    "x": 81,
    "y": 133.59,
-   "w": 143.27,
+   "w": 144,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -76,7 +77,7 @@
    "text": "Porch Ceiling Light",
    "x": 81,
    "y": 181.59,
-   "w": 116.69,
+   "w": 116,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -89,7 +90,7 @@
    "text": "Covers",
    "x": 271,
    "y": 29,
-   "w": 72.09,
+   "w": 73.28,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -102,7 +103,7 @@
    "text": "Office Blind",
    "x": 327,
    "y": 89.59,
-   "w": 70.92,
+   "w": 70,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -115,7 +116,7 @@
    "text": "Air",
    "x": 271,
    "y": 167.8,
-   "w": 28.75,
+   "w": 29.14,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -128,7 +129,7 @@
    "text": "Ceiling Fan",
    "x": 327,
    "y": 224.39,
-   "w": 68.63,
+   "w": 68,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -141,7 +142,7 @@
    "text": "Bedroom Strip Accent",
    "x": 327,
    "y": 272.39,
-   "w": 136.17,
+   "w": 135,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -445,5 +446,24 @@
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

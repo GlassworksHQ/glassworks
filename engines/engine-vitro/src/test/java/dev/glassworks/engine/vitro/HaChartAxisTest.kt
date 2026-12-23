@@ -5,8 +5,12 @@
 package dev.glassworks.engine.vitro
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import dev.glassworks.engine.vitro.cards.ChartLine
+import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.ECharts
 import dev.glassworks.engine.vitro.cards.HaLineChart
 import dev.glassworks.engine.vitro.cards.LineChartSpec
@@ -92,6 +96,46 @@ class HaChartAxisTest {
         assertFalse(texts.toString(), "Nov 1" in texts)
     }
 
+    @Test
+    @Config(sdk = [29], qualifiers = "hdpi")
+    fun statisticsTicksKeepTheirMarginAcrossWarmDraws() {
+        // #1333, b551: the six values were on the grid line on just one of six wide charts.
+        val ctx = chartTestContext(end)
+        val xs = DoubleArray(8641) { start + it * 300_000.0 }
+        val ys = DoubleArray(xs.size) { 21.5 + 1.8 * kotlin.math.sin(it / 46.0) }
+        val spec = LineChartSpec(listOf(ChartLine(xs, ys, Color.BLUE)), start, end, "°C", 319f, true)
+        val density = 1.5f
+        fun draw(width: Int, height: Float): List<Int> {
+            val view = ChartView(ctx.context, density).apply {
+                heightCss = height
+                setSizedScene { w, h -> HaLineChart.scene(spec, w, ctx, h) }
+                layout(0, 0, width, Math.round(height * density))
+            }
+            val bitmap = Bitmap.createBitmap(width, view.height, Bitmap.Config.ARGB_8888)
+            try {
+                view.draw(Canvas(bitmap))
+                val scene = requireNotNull(view.builtScene)
+                val left = scene.strokes.first().path.approximate(0.1f)[1]
+                val ticks = scene.texts.filter { it.align == Paint.Align.RIGHT }
+                assertEquals(listOf("19", "20", "21", "22", "23", "24"), ticks.map { it.text })
+                assertEquals(scene.texts, scene.order.takeLast(scene.texts.size))
+                return ticks.map { tick ->
+                    assertEquals("tick ${tick.text} at width $width", 8f, left - tick.x, 0.001f)
+                    val cy = Math.round(tick.cy * density)
+                    (0 until Math.round(left * density)).first { x ->
+                        (cy - 9..cy + 9).any { y -> Color.alpha(bitmap.getPixel(x, y)) > 150 }
+                    }
+                }
+            } finally {
+                bitmap.recycle()
+            }
+        }
+        repeat(4) { draw(958, 319f) }
+        for ((width, height) in listOf(697 to 232f, 958 to 319f)) {
+            assertEquals(draw(width, height), draw(width, height))
+        }
+    }
+
     /** The x of each vertical 5 px tick under the lowest grid line in the divider strokes of [scene], and that line's y. */
     private fun timeTickXs(scene: dev.glassworks.engine.vitro.cards.ChartScene, divider: Int): List<Float> {
         val pts = scene.strokes.filter { it.color == divider }.flatMap { st ->
@@ -143,7 +187,11 @@ class HaChartAxisTest {
             doubleArrayOf(1013.0, 1014.0, 1013.0, 1013.0), Color.BLUE, 1.5f, step = true,
         )
         val spec = LineChartSpec(listOf(line), t0, tEnd, "hPa", 233f, false, 1012.0, 1020.0, paddingYAxis = 50f)
-        val path = HaLineChart.scene(spec, 466f, ctx).strokes.single { it.color == Color.BLUE }.path
+        val scene = HaLineChart.scene(spec, 466f, ctx)
+        // History uses 5 px from the shared grid edge, even when padding exceeds the widest label.
+        val labelXs = scene.texts.filter { it.align == Paint.Align.RIGHT }.map { it.x }.distinct()
+        assertEquals(listOf(45f), labelXs)
+        val path = scene.strokes.single { it.color == Color.BLUE }.path
         val raw = path.approximate(0.1f)
         val pts = ArrayList<Pair<Float, Float>>()
         for (i in raw.indices step 3) {

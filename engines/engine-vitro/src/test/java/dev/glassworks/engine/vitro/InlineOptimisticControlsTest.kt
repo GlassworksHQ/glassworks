@@ -43,7 +43,6 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowPopupMenu
 import java.time.Duration
 import kotlin.math.abs
 
@@ -113,9 +112,7 @@ class InlineOptimisticControlsTest {
     private fun slider(root: View) = all(root).filterIsInstance<HaHorizontalSliderView>().single()
 
     private fun pickFromMenu(option: String) {
-        val menu = ShadowPopupMenu.getLatestPopupMenu()
-        val item = (0 until menu.menu.size()).map { menu.menu.getItem(it) }.single { it.title.toString() == option }
-        shadowOf(menu).onMenuItemClickListener.onMenuItemClick(item)
+        activity.shownDropdown().dropdownRows().single { it.contentDescription == option }.performClick()
     }
 
     /**
@@ -272,23 +269,23 @@ class InlineOptimisticControlsTest {
         // ha-control-number-buttons keeps the value a press set; each press steps from what it shows.
         put("number.target", "5", "min" to 0, "max" to 10, "step" to 1)
         val t = tile("number.target", """{"type": "numeric-input", "style": "buttons"}""")
-        fun button(label: String) = all(t).single { it.contentDescription?.toString() == label }
-        val stepper = button("Increase").parent as ViewGroup
+        fun button(name: String) = all(t).single { it.contentDescription?.toString() == dev.glassworks.engine.vitro.data.HaText.ui("ui.components.number-buttons.$name") }
+        val stepper = button("increment").parent as ViewGroup
         fun value() = all(stepper).filterIsInstance<TextView>().single().text.toString()
         fun answer(ok: Boolean) { calls.removeAt(0).done(ok); idle() }
-        button("Increase").performClick(); idle()
+        button("increment").performClick(); idle()
         assertEquals("6", value())
         assertEquals(6, calls.single().data.getInt("value"))
         answer(true)
         assertEquals("6", value())
         store.putLocal(ha("number.target", "7")); idle()
         assertEquals("7", value())
-        button("Decrease").performClick(); idle()
+        button("decrement").performClick(); idle()
         assertEquals("6", value())
         answer(false)
         assertEquals("7", value())
         // Two presses before HA answers: the second steps from the first, and stays when the first is turned down.
-        button("Increase").performClick(); button("Increase").performClick(); idle()
+        button("increment").performClick(); button("increment").performClick(); idle()
         assertEquals("9", value())
         assertEquals(listOf(8, 9), calls.map { it.data.getInt("value") })
         answer(false)
@@ -315,6 +312,7 @@ class InlineOptimisticControlsTest {
     @Test fun tileSelectOptions() {
         put("select.mode", "Day", "options" to listOf("Day", "Evening", "Night", "Away"))
         val t = tile("select.mode", """{"type": "select-options"}""")
+        activity.setContentView(t)
         val box = all(t).single { it.contentDescription?.toString() == "Option" } as ViewGroup
         contract("tile select", "select.select_option", "Evening", "Night", "Away",
             { box.performClick(); pickFromMenu(it) }, { (box.getChildAt(0) as TextView).text.toString() }, { ha("select.mode", it) })
@@ -330,6 +328,7 @@ class InlineOptimisticControlsTest {
         // hui-select-entity-row.ts shows the pick at once (`_selectedEntityRow`).
         put("select.mode", "Day", "options" to listOf("Day", "Evening", "Night", "Away"), "friendly_name" to "House mode")
         val c = EntitiesCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "entities", "entities": ["select.mode"]}""")))
+        activity.setContentView(c)
         val options = setOf("Day", "Evening", "Night", "Away")
         fun field() = all(c).filterIsInstance<TextView>().single { it.text.toString() in options }
         contract("entities row select", "select.select_option", "Evening", "Night", "Away",
@@ -341,6 +340,7 @@ class InlineOptimisticControlsTest {
         // `ha-control-select-menu` to it; neither keeps a pick of its own in HA 2026.12.
         put("input_select.mode", "Day", "options" to listOf("Day", "Evening"), "friendly_name" to "House mode")
         val c = EntitiesCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "entities", "entities": ["input_select.mode"]}""")))
+        activity.setContentView(c)
         val field = all(c).filterIsInstance<TextView>().single { it.text.toString() == "Day" }
         (field.parent as View).performClick()
         pickFromMenu("Evening"); idle()
@@ -468,7 +468,7 @@ class InlineOptimisticControlsTest {
         all(t).single { it.contentDescription?.toString() == heat }.performClick(); idle()
         put("number.target", "unavailable", "min" to 0, "max" to 10, "step" to 1)
         val n = tile("number.target", """{"type": "numeric-input", "style": "buttons"}""")
-        all(n).single { it.contentDescription?.toString() == "Increase" }.performClick(); idle()
+        all(n).single { it.contentDescription?.toString() == dev.glassworks.engine.vitro.data.HaText.ui("ui.components.number-buttons.increment") }.performClick(); idle()
         put("select.mode", "unavailable", "options" to listOf("Day", "Night"))
         val sel = tile("select.mode", """{"type": "select-options"}""")
         all(sel).single { it.contentDescription?.toString() == "Option" }.performClick(); idle()

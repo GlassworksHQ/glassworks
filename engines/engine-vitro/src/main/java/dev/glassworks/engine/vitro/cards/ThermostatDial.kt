@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.primaryMetrics
 import android.animation.ValueAnimator
 import android.graphics.Canvas
 import android.graphics.Color
@@ -33,6 +34,7 @@ import dev.glassworks.engine.vitro.ui.KeyedText
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.NumberText
 import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.platform.Platform
@@ -127,38 +129,6 @@ internal object GeckoDialBox {
 
     /** Where GeckoView draws a box edge at [v]: the nearest device px, a half up. */
     fun snap(v: Float): Float = kotlin.math.floor(v + 0.5f)
-}
-
-/**
- * The dial's `.info` column as flexbox shrinks it: the label and the current-temperature line (`.label`, `overflow:
- * hidden; min-height: 1.5em`) are the only items that can give, the target and the state hold their content's height.
- */
-internal object GeckoInfoColumn {
-    /**
-     * The label's and the current line's heights once the column fits [room] (what the info leaves them after the
-     * primary line and the gaps): each gives a share of the overflow in proportion to its height (`flex-shrink: 1`
-     * scaled by the base size), none below [minH]. A [labelH] of 0 is no label (the extra-small dial hides it).
-     */
-    fun shrink(labelH: Float, curH: Float, minH: Float, room: Float): Pair<Float, Float> {
-        val base = floatArrayOf(labelH, curH)
-        val out = base.copyOf()
-        val frozen = BooleanArray(2) { base[it] <= minH }
-        var over = out.sum() - room
-        while (over > 0f) {
-            val weight = (0..1).filter { !frozen[it] }.sumOf { base[it].toDouble() }.toFloat()
-            if (weight <= 0f) break
-            var given = 0f
-            for (i in 0..1) if (!frozen[i]) {
-                val next = maxOf(minH, out[i] - over * base[i] / weight)
-                if (next == minH) frozen[i] = true
-                given += out[i] - next
-                out[i] = next
-            }
-            over -= given
-            if (given <= 0f) break
-        }
-        return out[0] to out[1]
-    }
 }
 
 /** `ha-control-circular-slider`'s modes: from the start, to the end, or the whole ring. */
@@ -332,6 +302,7 @@ internal class ThermostatDialView(
     private val highWhole = NumberText()
     private val highDec = NumberText()
     private val fmBuf = Paint.FontMetrics()
+    private val metricsPaint = Paint()
     private val thermometer: Path by lazy { MdiIcons.pathFor(if (humidifier) "mdi:water-percent" else "mdi:thermometer") }
     private val pt = FloatArray(2)
 
@@ -482,6 +453,14 @@ internal class ThermostatDialView(
     /** The dial's size and its box's top in the view, unsnapped: where HA's `.info` sits. */
     private var boxSize = 0f
     private var boxTop = 0f
+
+    /** More Info's exact dial top minus its laid-out top, in px. Cards already supply the fraction in [setGeckoBox]. */
+    var numberTopOffset = 0f
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
 
     /** The middle of the box across, unsnapped: what the info's texts center on. */
     private var infoCx = 0f
@@ -808,15 +787,13 @@ internal class ThermostatDialView(
 
     /** `--disabled-color` at the slider background's 0.3 opacity: HA's track. */
     private fun trackColor(): Int = CardSurface.withAlpha(
-        dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(ctx.theme.vars["disabled-color"])
-            ?: if (ctx.theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt(),
+        ctx.theme.color("disabled-color"),
         0.3f,
     )
 
     /** `--clear-background-color`, under each half-strength arc. */
     private fun clearColor(): Int =
-        dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(ctx.theme.vars["clear-background-color"])
-            ?: if (ctx.theme.dark) 0xFF111111.toInt() else Color.WHITE
+        ctx.theme.color("clear-background-color")
 
     /** The slider's mode (`SLIDER_MODES`): heat fills from the start, cool to the end, the rest the whole ring. */
     private fun sliderMode(): SliderMode {
@@ -877,7 +854,7 @@ internal class ThermostatDialView(
                 }
                 if (cur != null && cur in min..max && (showActive || sm == SliderMode.FULL)) onArcMarker(canvas, cur)
             }
-            drawThumb(canvas, tgt, color ?: ctx.theme.secondaryTextColor, isFocused)
+            drawThumb(canvas, tgt, color ?: ctx.theme.stateInactiveColor, isFocused)
         }
         drawGlow(canvas, actionTint)
 
@@ -948,7 +925,7 @@ internal class ThermostatDialView(
 
     /** The baseline of [p]'s text in a CSS line box of [lineH] px at [top]: Blink's half-leading. */
     private fun lineBaseline(top: Float, lineH: Float, p: Paint): Float {
-        p.getFontMetrics(fmBuf)
+        p.primaryMetrics(fmBuf, metricsPaint)
         val a = -fmBuf.ascent
         val d = fmBuf.descent
         return top + (lineH - (a + d)) / 2f + a
@@ -958,12 +935,22 @@ internal class ThermostatDialView(
      * [lineBaseline] as GeckoView puts it in a line of [lineH] px at [top]: the face's ascent and descent rounded up and
      * the leading split over them ([CssLineBoxSpan.geckoAbove]), so 16 px Roboto on its 38.4 px line is 27.7 px down,
      * where Blink's split gives 27.4 and the glyphs land a device px higher in a text drawn at whole px (the label and
-     * the current temperature, #1314). The big number and the state keep [lineBaseline]: they matched.
+     * the current temperature, #1314), and the big number's whole part and decimals: a device px high on the device run
+     * with Blink's split (#2235), and its unit (a device px high in More Info's dial, #2235). The state and the humidifier's
+     * bottom unit keep [lineBaseline].
      */
     private fun geckoLineBaseline(top: Float, lineH: Float, p: Paint): Float {
-        p.getFontMetrics(fmBuf)
+        p.primaryMetrics(fmBuf, metricsPaint)
         return top + CssLineBoxSpan.geckoAbove(-fmBuf.ascent, fmBuf.descent, p.textSize, lineH)
     }
+
+    /**
+     * [geckoLineBaseline] on the device px GeckoView draws it on: the baseline in app units (60 a CSS px, so float
+     * noise can't cross a half px), snapped to the nearest device px with a half going down the page. The big number's
+     * whole part and decimals land on a half px at the large dial: ".0" at 300.5 device px, which Blink's split put at
+     * 300.3 and a float sum at 300.49985, both a px above HA's (#2235).
+     */
+    private fun geckoSnappedBaseline(top: Float, lineH: Float, p: Paint): Float = geckoSnapBaseline(geckoLineBaseline(top, lineH, p), dp)
 
     /**
      * HA's `.info`: the label, the target (or the two ends of a range) and the current temperature, each a block, the
@@ -982,7 +969,7 @@ internal class ThermostatDialView(
         val size = boxSize
         val infoLine = 1.6f * labelPaint.textSize
         val emptyLine = 1.5f * labelPaint.textSize
-        val bigLine = 1.12f * bigPaint.textSize
+        val numberH = numberHeight()
         val stateLine = 1.6f * offPaint.textSize
         val gap = dp * when (sc) { DialSize.LG -> 8f; DialSize.MD -> 6f; DialSize.SM -> 2f; DialSize.XS -> 8f }
         val regionTop = boxTop + if (sc == DialSize.LG) 0f else 12f * dp
@@ -990,7 +977,7 @@ internal class ThermostatDialView(
         val showLabel = sc != DialSize.XS
         // A humidity of 0 % is a reading HA shows; a temperature of exactly 0 isn't (`currentTemperature &&`).
         val curShown = cur != null && (cur != 0.0 || humidifier) && showCurrentInDial
-        val primaryH = when (primary) { Primary.STATE -> stateLine; null -> 0f; else -> bigLine }
+        val primaryH = when (primary) { Primary.STATE -> stateLine; null -> 0f; else -> numberH }
         val curBase = if (curShown) infoLine else emptyLine
         val labelBase = if (label.isEmpty()) emptyLine else infoLine
         val gaps = (if (primary != null) gap else 0f) + (if (showLabel) gap else 0f)
@@ -1023,7 +1010,7 @@ internal class ThermostatDialView(
                     val w = numberWidth(splitWhole, splitDec)
                     drawNumber(canvas, splitWhole, splitDec, infoCx - w / 2f, y, 1f, lowRect)
                 }
-                y += bigLine + gap
+                y += numberH + gap
             }
             Primary.RANGE -> {
                 val lo = low
@@ -1040,7 +1027,7 @@ internal class ThermostatDialView(
                     drawNumber(canvas, lw, ld, x0, y, if (selected == ClimateHandle.LOW) 1f else UNSELECTED_ALPHA, lowRect)
                     drawNumber(canvas, hw, hd, x0 + lowW + between, y, if (selected == ClimateHandle.HIGH) 1f else UNSELECTED_ALPHA, highRect)
                 }
-                y += bigLine + gap
+                y += numberH + gap
             }
             Primary.STATE -> {
                 offPaint.color = ctx.theme.primaryTextColor
@@ -1075,7 +1062,8 @@ internal class ThermostatDialView(
     /**
      * The current temperature's line (`.label.secondary`): the thermometer at the info's icon size (16 px, 14 px when
      * small), the space the markup leaves, then the temperature, centered, in [color]. The widths are GeckoView's
-     * ([measureCurRow]) and the icon sits where GeckoView draws it ([GeckoMiddleIcon]).
+     * ([measureCurRow]) and the icon sits where GeckoView draws it ([GeckoMiddleIcon]). The climate's line is left to
+     * right in any page (`.secondary { direction: ltr }`); the humidifier's follows the page, its icon on the right.
      */
     private fun drawCurrentRow(canvas: Canvas, cur: Double, color: Int, top: Float, lineH: Float) {
         val curText = curText(cur)
@@ -1086,17 +1074,18 @@ internal class ThermostatDialView(
         val space = if (waterHeater) 0f else curSpaceW
         val textW = curTextW
         val baseline = geckoLineBaseline(top, lineH, curPaint)
+        val iconLast = humidifier && pageRtl(this)
         inLabelBox(canvas, iconSize + space + textW, top, lineH) { left ->
             if (iconSize > 0f) {
                 val iconTop = GeckoMiddleIcon.snap(GeckoMiddleIcon.top(baseline, curPaint.textSize, iconSize, lineH))
                 iconPath.set(thermometer)
                 iconMatrix.setScale(iconSize / 24f, iconSize / 24f)
-                iconMatrix.postTranslate(GeckoMiddleIcon.snap(left), iconTop)
+                iconMatrix.postTranslate(GeckoMiddleIcon.snap(if (iconLast) left + textW + space else left), iconTop)
                 iconPath.transform(iconMatrix)
                 fill.color = color
                 canvas.drawPath(iconPath, fill)
             }
-            canvas.drawText(curText, left + iconSize + space, baseline, curPaint)
+            canvas.drawText(curText, if (iconLast) left else left + iconSize + space, baseline, curPaint)
         }
     }
 
@@ -1172,12 +1161,18 @@ internal class ThermostatDialView(
                 if (cur != null && cur in min..max) onArcMarker(canvas, cur)
             }
         }
-        drawThumb(canvas, lo, handleColor(ClimateHandle.LOW), isFocused && selected == ClimateHandle.LOW)
-        drawThumb(canvas, hi, handleColor(ClimateHandle.HIGH), isFocused && selected == ClimateHandle.HIGH)
+        // `--low-color` and `--high-color`: both the off state's color while the thermostat is off.
+        val off = ctx.theme.stateInactiveColor
+        drawThumb(canvas, lo, if (isActive) handleColor(ClimateHandle.LOW) else off, isFocused && selected == ClimateHandle.LOW)
+        drawThumb(canvas, hi, if (isActive) handleColor(ClimateHandle.HIGH) else off, isFocused && selected == ClimateHandle.HIGH)
         drawGlow(canvas, actionTint)
         val tint = actionTint ?: ctx.theme.primaryTextColor
         drawInfo(canvas, labelText(), tint, Primary.RANGE, cur, tint)
     }
+
+    /** One ha-big-number's height at the dial's size ([GeckoBigNumber]). */
+    private fun numberHeight(): Float =
+        GeckoBigNumber.height(bigPaint.textSize, decPaint.textSize, unitPaint.textSize, humidifier, dp)
 
     /** One ha-big-number's width: the whole part, then the wider of the unit and the decimals, side by side. */
     private fun numberWidth(whole: String, dec: String): Float {
@@ -1190,9 +1185,11 @@ internal class ThermostatDialView(
     /**
      * Draws one ha-big-number with its box's top at [top] and its left at [x], and records the box a press on it
      * selects into [hit]: the whole part on a 1.12 line, and beside it, bottom-aligned with 4 px of padding, the
-     * decimals (0.42 em on a 1.33 line) under the unit (0.33 em on a 1.2 line).
+     * decimals (0.42 em on a 1.33 line) under the unit (0.33 em on a 1.2 line), both at the bottom of a box
+     * [numberHeight] tall.
      */
-    private fun drawNumber(canvas: Canvas, whole: String, dec: String, x: Float, top: Float, alpha: Float, hit: RectF) {
+    private fun drawNumber(canvas: Canvas, whole: String, dec: String, x: Float, rowTop: Float, alpha: Float, hit: RectF) {
+        val top = rowTop + numberTopOffset
         val color = CardSurface.withAlpha(ctx.theme.primaryTextColor, alpha)
         bigPaint.color = color
         unitPaint.color = color
@@ -1200,24 +1197,28 @@ internal class ThermostatDialView(
         bigPaint.textAlign = Paint.Align.LEFT
         unitPaint.textAlign = Paint.Align.LEFT
         decPaint.textAlign = Paint.Align.LEFT
+        val boxH = numberHeight()
         val bigLine = 1.12f * bigPaint.textSize
-        canvas.drawText(whole, x, lineBaseline(top, bigLine, bigPaint), bigPaint)
+        val wholeTop = top + boxH - bigLine
+        canvas.drawText(whole, x, geckoSnappedBaseline(wholeTop, bigLine, bigPaint), bigPaint)
         val sideX = x + bigPaint.measureText(whole)
         val decLine = 1.33f * decPaint.textSize
-        val decTop = top + bigLine - 4f * dp - decLine
-        if (dec.isNotEmpty()) canvas.drawText(dec, sideX, lineBaseline(decTop, decLine, decPaint), decPaint)
+        val decTop = top + boxH - 4f * dp - decLine
+        if (dec.isNotEmpty()) canvas.drawText(dec, sideX, geckoSnappedBaseline(decTop, decLine, decPaint), decPaint)
         val unitLine = 1.2f * unitPaint.textSize
         if (humidifier) {
             // `.addon.bottom`: a baseline-aligned row; the empty decimals' box has its baseline at its bottom, and
             // the unit has 4 px under it, so the shared baseline sits the unit's descent and 4 px above the row's end.
             val unitAbove = lineBaseline(0f, unitLine, unitPaint)
-            val baseline = top + bigLine - 4f * dp - (unitLine - unitAbove + 4f * dp)
+            val baseline = top + boxH - 4f * dp - (unitLine - unitAbove + 4f * dp)
             val unitX = sideX + (if (dec.isEmpty()) 0f else decPaint.measureText(dec)) + 2f * dp
             canvas.drawText(unit, unitX, baseline, unitPaint)
         } else {
-            canvas.drawText(unit, sideX, lineBaseline(decTop - unitLine, unitLine, unitPaint), unitPaint)
+            // The unit's line ends where the decimals' starts; GeckoView puts its baseline as it does theirs. Blink's
+            // split and an unsnapped float drew it a device px high in More Info's dial (#2235).
+            canvas.drawText(unit, sideX, geckoSnappedBaseline(decTop - unitLine, unitLine, unitPaint), unitPaint)
         }
-        hit.set(x - 4f * dp, top, x + numberWidth(whole, dec) + 4f * dp, top + bigLine)
+        hit.set(x - 4f * dp, top, x + numberWidth(whole, dec) + 4f * dp, top + boxH)
     }
 
     /** The point on the ring at [angleDeg], into [pt]. */
@@ -1743,4 +1744,14 @@ internal class ThermostatDialView(
             return if (at < 0) text to "" else text.substring(0, at) to text.substring(at)
         }
     }
+}
+
+/**
+ * A baseline at [px] device px on the device px GeckoView draws it on, at [density]: in whole app units, as many a
+ * device px as Gecko's grid has ([GeckoTextCut.appUnitsPerDevPx]: 60 a CSS px over the density, rounded), then the
+ * nearest device px, a half going down the page ([ThermostatDialView]'s big number, #2235).
+ */
+internal fun geckoSnapBaseline(px: Float, density: Float): Float {
+    val au = dev.glassworks.engine.vitro.ui.GeckoTextCut.appUnitsPerDevPx(density)
+    return kotlin.math.floor(dev.glassworks.engine.vitro.ui.GeckoTextCut.toAppUnits(px, au).toDouble() / au + 0.5).toFloat()
 }

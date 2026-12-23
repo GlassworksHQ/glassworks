@@ -2,8 +2,10 @@
  "case": "weather-forecast-freezing",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "9d7e6978d46d7acd576f663121926980cdbed55f3c6d853484bc27e4e2dcb367",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "25af60559a04167b9c7de6337b49f7f3a8a5743e7ddee55309205e888eda464f",
+ "captureEnv": 4,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -561,6 +563,23 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "weather/subscribe_forecast",

@@ -2,8 +2,9 @@
  "case": "s-mushroom-title-title-good-evening",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "9bfa84340a223ba1e238ad9ba8ae92954a56ba8def6d34db5f48897478425084",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "3e08937cc386b17d0cd8906bb52b32cb351ebdccfe3adf7e425302f2c56c21f3",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -63,5 +64,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

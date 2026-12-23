@@ -26,7 +26,9 @@ export const LAYOUT = {
     keypart:  { startLba: 5882880, sectors:     512 },
     STSN:     { startLba: 5883392, sectors:     512 },
     stback:   { startLba: 5883904, sectors: 2097152 },
-    userdata: { startLba: 7981056, sectors: 7288768 },
+    // Tail partition: expands to fill the fitted 8 GB eMMC die (7,288,768 sectors on 7456 MB vs 6,961,119 on 7296 MB, #2410).
+    // Kiln never reads or writes userdata; require its exact start LBA and a sane lower bound (~2 GiB).
+    userdata: { startLba: 7981056, sectors: 4_000_000, minSectors: true },
   },
   loader: { part: 'uboot', copyBytes: 2 * 1024 * 1024 },
   readWall: { lba: 65536, sectors: 16, fill: 0xcc },

@@ -11,6 +11,7 @@ import android.content.ContextWrapper
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.text.Editable
@@ -27,16 +28,15 @@ import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Inter
 import java.lang.ref.WeakReference
 import kotlin.math.max
@@ -130,6 +130,8 @@ internal object HaCodeDialog {
             dialog.setOnDismissListener { content.forgetCode() }
             dialog.setOnCancelListener { settle(null) }
             dialog.window?.let { w ->
+                val drawsBehindKeyboard = w.keepPanelFullscreen(ctx.context)
+                if (drawsBehindKeyboard && !content.numeric) content.avoidKeyboard()
                 w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
                 w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
@@ -165,6 +167,7 @@ internal class EnterCodeView(
 
     /** `ha-adaptive-dialog`'s dialog mode: not `(max-width: 870px), (max-height: 500px)`. */
     val wide = config.screenWidthDp > SHEET_MAX_WIDTH && config.screenHeightDp > SHEET_MAX_HEIGHT
+    private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, 24f * ctx.dp, dialogSurface(theme)) else null
 
     /** `dialog-enter-code`'s `_narrow`: `(max-width: 450px), (max-height: 500px)`, where the field isn't focused. */
     val autofocus = !(config.screenWidthDp <= 450 || config.screenHeightDp <= 500)
@@ -174,7 +177,9 @@ internal class EnterCodeView(
 
     /** The masked field, as typed or keyed. */
     val codeInput: EditText = EditText(ctx.context)
+    private val codeLabel = HaText.ui("ui.dialogs.enter_code.input_label").ifEmpty { "Code" }
     private val label = cssText(14f, labelColor())
+    private var raisedLabel: Boolean? = null
     private val eye = MdiIconView(ctx.context)
     private var showing = false
 
@@ -190,11 +195,21 @@ internal class EnterCodeView(
     /** The header's Close. */
     val closeButton: View
 
+    /** The dialog's header bar (`ha-dialog-header`), for device-parity chrome checks (#2212). */
+    internal val headerChromeView: View
+
+    /** The dialog's footer bar (text code only), for device-parity chrome checks (#2212). */
+    internal var footerChromeView: View? = null
+        private set
+
     /** The dialog (or sheet) itself, without the scrim. */
     val panel = CappedColumn()
 
+    /** The bottom-sheet drag handle bounds in [panel]'s coordinates, or null in centered dialog mode (#2212). */
+    internal fun handleBounds(): Rect? = panel.handleBounds()
+
     init {
-        background = ColorDrawable(ThemeResolver.parseColor(theme.vars["mdc-dialog-scrim-color"]) ?: SCRIM)
+        background = MoreInfoScrim(theme.vars, wide)
         isClickable = true
         setOnClickListener { onCancel() }
         VitroAccess.notAControl(this)
@@ -217,13 +232,13 @@ internal class EnterCodeView(
             }
         }
 
-        // ha-dialog-header: a 48 px row (`min-height: --ha-space-12`), 4 px at the sides (8 px on a window at least
-        // 450 × 500), the close button, then the title (20 px / 500, 10 px × 4 px around it).
+        // ha-dialog-header's 48 px minimum applies to the content, before 10 px of padding on each side.
         val header = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             val side = ctx.px(if (config.screenWidthDp >= 450 && config.screenHeightDp >= 500) 8f else 4f)
-            setPadding(side, 0, side, 0)
+            setPadding(side, ctx.px(10f), side, ctx.px(10f))
+            minimumHeight = ctx.px(48f) + paddingTop + paddingBottom
         }
         closeButton = FrameLayout(ctx.context).apply {
             addView(MdiIconView(ctx.context).apply { setIcon("mdi:close", theme.primaryTextColor) }, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
@@ -236,10 +251,12 @@ internal class EnterCodeView(
             text = title
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(ctx.px(4f), ctx.px(10f), ctx.px(4f), ctx.px(10f))
+            setPadding(ctx.px(4f), 0, ctx.px(4f), 0)
         }
+        lineBox(ctx, titleView, 20f, 1.2f, gecko = true)
         header.addView(titleView, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        panel.addView(header, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, ctx.px(48f)))
+        headerChromeView = header
+        panel.addView(header, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         // The dialog's body: `0 --ha-space-6 --ha-space-6`.
         val body = LinearLayout(ctx.context).apply {
@@ -247,18 +264,24 @@ internal class EnterCodeView(
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(ctx.px(24f), 0, ctx.px(24f), ctx.px(24f))
         }
-        body.addView(codeField(), LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, ctx.px(56f)))
+        body.addView(codeField(), LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, ctx.px(56f)).apply {
+            bottomMargin = ctx.px(8f) // ha-input's bottom padding sits outside the material base.
+        })
         if (numeric) {
             body.addView(keypad(submitText), LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
                 topMargin = ctx.px(12f)
             })
         }
-        val scroll = ScrollView(ctx.context).apply {
+        val scroll = CodeScrollView(ctx).apply {
             isVerticalScrollBarEnabled = false
             addView(body, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }
         panel.addView(scroll, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 1f))
-        if (!numeric) panel.addView(footer(submitText), LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        if (!numeric) {
+            val f = footer(submitText)
+            footerChromeView = f
+            panel.addView(f, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        }
 
         if (wide) {
             // `min(var(--ha-dialog-width-sm, 320px), 95vw)`, centred; at most the window less 80 px tall.
@@ -273,6 +296,11 @@ internal class EnterCodeView(
         }
         if (autofocus) codeInput.requestFocus() else closeButton.requestFocus()
         updateClear()
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        shadow?.draw(canvas, panel)
+        super.dispatchDraw(canvas)
     }
 
     /** Back and Escape close it, as Escape closes HA's dialog. */
@@ -306,7 +334,7 @@ internal class EnterCodeView(
     /**
      * `ha-input` (material): 56 px in `--ha-color-form-background` with 4 px top corners and a 1 px bottom line in
      * `--ha-color-border-neutral-loud` (2 px in the primary color while focused). Its label sits 20 px down at 14 px,
-     * and rises to 12 px, 12 px down, once there's a value or focus; the value is masked. [numeric] adds the show/hide
+     * and rises to 10 px, 12 px down, once there's a value or focus; the value is masked. [numeric] adds the show/hide
      * button at the end.
      */
     private fun codeField(): View {
@@ -328,7 +356,6 @@ internal class EnterCodeView(
             cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
             setColor(formBackground())
         }
-        label.text = HaText.ui("ui.dialogs.enter_code.input_label").ifEmpty { "Code" }
         label.maxLines = 1
         box.addView(label, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = ctx.px(16f) })
         codeInput.apply {
@@ -338,10 +365,10 @@ internal class EnterCodeView(
             setTextSize(TypedValue.COMPLEX_UNIT_SP, ctx.scaledSp(16f))
             cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(16f))
             includeFontPadding = false
-            setPadding(ctx.px(16f), ctx.px(24f), ctx.px(if (numeric) 48f else 16f), ctx.px(6f))
+            setPaddingRelative(ctx.px(16f), ctx.px(24f), ctx.px(if (numeric) 64f else 16f), ctx.px(6f))
             inputType = codeInputType()
             imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            contentDescription = label.text
+            contentDescription = codeLabel
             setOnEditorActionListener { _, action, event ->
                 val enter = action == EditorInfo.IME_ACTION_DONE || (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
                 if (enter) onSubmit(code)
@@ -372,7 +399,9 @@ internal class EnterCodeView(
                 }
             }
             paintEye(toggle)
-            box.addView(toggle, LayoutParams(ctx.px(40f), ctx.px(40f), Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = ctx.px(8f) })
+            box.addView(toggle, LayoutParams(ctx.px(48f), ctx.px(48f), Gravity.END or Gravity.CENTER_VERTICAL).apply {
+                marginEnd = ctx.px(16f)
+            })
         }
         placeLabel()
         return box
@@ -386,16 +415,23 @@ internal class EnterCodeView(
 
     /** ha-input's toggle: `mdi:eye` to show the code, `mdi:eye-off` to hide it, named for what it does. */
     private fun paintEye(button: View) {
-        eye.setIcon(if (showing) "mdi:eye-off" else "mdi:eye", theme.secondaryTextColor)
+        val color = theme.color("ha-color-text-secondary")
+        eye.setIcon(if (showing) "mdi:eye-off" else "mdi:eye", color)
         button.contentDescription = if (showing) HaText.ui("ui.components.input.hide_password").ifEmpty { "Hide password" }
         else HaText.ui("ui.components.input.show_password").ifEmpty { "Show password" }
     }
 
     private fun placeLabel() {
         val raised = codeInput.isFocused || !codeInput.text.isNullOrEmpty()
-        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, ctx.scaledSp(if (raised) 12f else 14f))
         label.setTextColor(if (raised && codeInput.isFocused) theme.primaryColor else labelColor())
-        (label.layoutParams as LayoutParams).topMargin = ctx.px(if (raised) 8f else 19f)
+        if (raisedLabel == raised) return
+        raisedLabel = raised
+        val size = if (raised) 10f else 14f
+        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, ctx.scaledSp(size))
+        label.text = codeLabel
+        // wa-input-mixin sets --ha-line-height-condensed on both label states.
+        lineBox(ctx, label, size, 1.2f, gecko = true)
+        (label.layoutParams as LayoutParams).topMargin = ctx.px(if (raised) 12f else 20f)
         label.requestLayout()
     }
 
@@ -425,14 +461,25 @@ internal class EnterCodeView(
      * [tint] (or the primary text color); a digit at 24 px / 500, an icon at 24 px. Named [name] for TalkBack.
      */
     private fun controlButton(digit: String? = null, icon: String? = null, tint: Int? = null, name: String): View {
-        val b = FrameLayout(ctx.context)
+        // Gecko snaps a centered glyph to the nearest pixel. FrameLayout truncates a half-pixel gap.
+        val b = object : FrameLayout(ctx.context) {
+            override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+                val child = getChildAt(0)
+                val x = (width - child.measuredWidth + 1) / 2
+                val y = (height - child.measuredHeight + 1) / 2
+                child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight)
+            }
+        }
         val fill = GradientDrawable().apply { cornerRadius = 28f * ctx.dp }
         b.background = fill
         if (digit != null) {
             b.addView(cssText(24f, theme.primaryTextColor, Inter.MEDIUM).apply {
                 text = digit
                 gravity = Gravity.CENTER
-                alpha = 0.95f
+                // Center the glyph box using Gecko's outward-rounded font metrics.
+                val fm = paint.fontMetrics
+                val (up, down) = CssLineBoxSpan.geckoAscentDescent(-fm.ascent, fm.descent, textSize)
+                lineBox(ctx, this, 24f, (up + down) / textSize, gecko = true)
             }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         }
         if (icon != null) {
@@ -452,11 +499,13 @@ internal class EnterCodeView(
         val look = b.tag as ControlLook
         b.isEnabled = enabled
         val tint = look.tint
-        look.fill.setColor(CardSurface.withAlpha(if (enabled && tint != null) tint else disabledColor(), 0.2f))
+        val background = if (enabled && tint != null) tint else disabledColor()
+        look.fill.setColor(CardSurface.withAlpha(background, 0.2f))
         val fg = if (!enabled) theme.disabledTextColor else tint ?: theme.primaryTextColor
         val child = (b as ViewGroup).getChildAt(0)
         if (child is MdiIconView && look.icon != null) child.setIcon(look.icon, fg)
-        if (child is TextView) child.setTextColor(fg)
+        // The positioned ::before paints over bare text. Only slotted icons get the 0.95 opacity.
+        if (child is TextView) child.setTextColor(ButtonCardColors.mixColors(fg, background, 20f))
     }
 
     /** `_showClearButton`: Clear is enabled only while the field holds something. */
@@ -468,18 +517,23 @@ internal class EnterCodeView(
 
     /** `ha-dialog-footer`: `12px 16px 16px`, the buttons at the end 12 px apart: Cancel (plain), then Submit. */
     private fun footer(submitText: String?): View {
-        val row = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            setPadding(ctx.px(16f), ctx.px(12f), ctx.px(16f), ctx.px(16f))
-        }
         val cancel = HaButton(ctx, accent = false).apply {
-            setLabel(HaText.ui("ui.common.cancel").ifEmpty { "Cancel" })
+            setFooterLabel(HaText.ui("ui.common.cancel").ifEmpty { "Cancel" })
             setOnClickListener { onCancel() }
         }
         val submit = HaButton(ctx, accent = true).apply {
-            setLabel(submitText?.ifEmpty { null } ?: HaText.ui("ui.common.submit").ifEmpty { "Submit" })
+            setFooterLabel(submitText?.ifEmpty { null } ?: HaText.ui("ui.common.submit").ifEmpty { "Submit" })
             setOnClickListener { onSubmit(code) }
+        }
+        val row = object : LinearLayout(ctx.context) {
+            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+                super.onLayout(changed, l, t, r, b)
+                cancel.alignFooterLabel(submit.alignFooterLabel(0f))
+            }
+        }.apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setPadding(ctx.px(16f), ctx.px(12f), ctx.px(16f), ctx.px(16f))
         }
         row.addView(cancel, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(40f)))
         row.addView(submit, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(40f)).apply { marginStart = ctx.px(12f) })
@@ -490,15 +544,12 @@ internal class EnterCodeView(
 
     // ---- colors ----
 
-    private fun themeColor(name: String): Int? =
-        theme.vars[name]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, theme.vars, 0)) }
-
-    private fun disabledColor(): Int = themeColor("disabled-color") ?: if (theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt()
-    private fun red(): Int = themeColor("red-color") ?: 0xFFF44336.toInt()
-    private fun green(): Int = themeColor("green-color") ?: 0xFF4CAF50.toInt()
-    private fun formBackground(): Int = themeColor("ha-color-form-background") ?: if (theme.dark) 0xFF363636.toInt() else 0xFFF3F3F3.toInt()
-    private fun fieldLine(): Int = themeColor("ha-color-border-neutral-loud") ?: if (theme.dark) 0xFFB1B1B1.toInt() else 0xFF5E5E5E.toInt()
-    private fun labelColor(): Int = if (theme.dark) 0x99FFFFFF.toInt() else 0x99000000.toInt()
+    private fun disabledColor(): Int = theme.color("disabled-color")
+    private fun red(): Int = theme.color("red-color")
+    private fun green(): Int = theme.color("green-color")
+    private fun formBackground(): Int = theme.color("ha-color-form-background")
+    private fun fieldLine(): Int = theme.color("ha-color-border-neutral-loud")
+    private fun labelColor(): Int = theme.secondaryTextColor
 
     private fun cssText(sizeSp: Float, color: Int, weight: Int = Inter.REGULAR): TextView = TextView(ctx.context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, ctx.scaledSp(sizeSp))
@@ -515,6 +566,16 @@ internal class EnterCodeView(
         var capFraction = 1f
         var capBelow = 0
         var handle: android.graphics.drawable.Drawable? = null
+        private val handleRect = Rect()
+
+        internal fun handleBounds(): Rect? {
+            if (handle == null || width <= 0 || height <= 0) return null
+            val w = ctx.px(40f)
+            val left = (width - w) / 2
+            val top = ctx.px(6f)
+            handleRect.set(left, top, left + w, top + ctx.px(4f))
+            return handleRect
+        }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val offered = MeasureSpec.getSize(heightMeasureSpec)
@@ -530,11 +591,10 @@ internal class EnterCodeView(
             super.dispatchDraw(canvas)
             // ha-bottom-sheet's handle: 40 × 4 px in the divider color, centred on the sheet's top 16 px.
             handle?.let { h ->
-                val w = ctx.px(40f)
-                val left = (width - w) / 2
-                val top = ctx.px(6f)
-                h.setBounds(left, top, left + w, top + ctx.px(4f))
-                h.draw(canvas)
+                handleBounds()?.let { r ->
+                    h.setBounds(r)
+                    h.draw(canvas)
+                }
             }
         }
     }
@@ -542,7 +602,6 @@ internal class EnterCodeView(
     private companion object {
         const val SHEET_MAX_WIDTH = 870
         const val SHEET_MAX_HEIGHT = 500
-        const val SCRIM = 0x40000000
     }
 }
 

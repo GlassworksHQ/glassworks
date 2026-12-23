@@ -18,6 +18,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowChoreographer
 import java.time.Duration
 
@@ -69,6 +70,17 @@ class TimerDoneLayoutTest {
         TimerDoneView::class.java.getDeclaredField(name).apply { isAccessible = true }.get(v) as View
 
     private fun screenX(v: View): IntArray = IntArray(2).also { v.getLocationInWindow(it) }
+
+    @Test @Config(qualifiers = Mockup.PORTRAIT) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun portraitFit() = timersFit(750, 1334)
+
+    @Test @Config(qualifiers = Mockup.LANDSCAPE) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun landscapeFit() = timersFit(Mockup.W, Mockup.H)
+
+    private fun timersFit(w: Int, h: Int) {
+        Mockup.interFromSources()
+        Mockup.assertFits("timer-done", done(w, h))
+    }
 
     @Config(qualifiers = "w540dp-h960dp-port-xhdpi")
     @Test fun onAPortraitScreenTheTextsFitWithTheVoiceOverlaysGutter() {

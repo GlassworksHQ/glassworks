@@ -2,8 +2,9 @@
  "case": "tile-feature-fan-speed-buttons-numbered",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "bc073094deaee9107ebeae1392ffd5b925f8140beddb8c9f794f4c2eba9a58ff",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "6181e292152f534b04c3f3af64c0417114b13446e3d20447fd1dca8a82554fa6",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Tower Fan",
    "x": 56,
    "y": 17.61,
-   "w": 66.91,
+   "w": 65.09,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "43%",
    "x": 56,
    "y": 37,
-   "w": 24.2,
+   "w": 23.47,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "1",
-   "x": 49.63,
+   "x": 49.64,
    "y": 78.59,
-   "w": 8,
+   "w": 7.97,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "2",
-   "x": 77.38,
+   "x": 77.39,
    "y": 78.59,
-   "w": 8,
+   "w": 7.97,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -88,9 +89,9 @@
    "slot": 0,
    "clipped": false,
    "text": "3",
-   "x": 105.13,
+   "x": 105.14,
    "y": 78.59,
-   "w": 8,
+   "w": 7.97,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -101,9 +102,9 @@
    "slot": 0,
    "clipped": false,
    "text": "4",
-   "x": 132.88,
+   "x": 132.89,
    "y": 78.59,
-   "w": 8,
+   "w": 7.97,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -114,9 +115,9 @@
    "slot": 0,
    "clipped": false,
    "text": "5",
-   "x": 160.63,
+   "x": 160.64,
    "y": 78.59,
-   "w": 8,
+   "w": 7.97,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -127,9 +128,9 @@
    "slot": 0,
    "clipped": false,
    "text": "6",
-   "x": 188.38,
+   "x": 188.39,
    "y": 78.59,
-   "w": 8,
+   "w": 7.97,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -140,9 +141,9 @@
    "slot": 0,
    "clipped": false,
    "text": "7",
-   "x": 216.13,
+   "x": 216.14,
    "y": 78.59,
-   "w": 8,
+   "w": 7.97,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -227,5 +228,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

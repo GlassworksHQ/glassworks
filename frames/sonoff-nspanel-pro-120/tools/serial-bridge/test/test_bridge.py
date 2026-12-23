@@ -271,6 +271,8 @@ def takeover_tests():
         c2 = b.connect()
         check("--takeover: the old client is closed", closed_by_peer(c1))
         check("--takeover: said so", b.wait_log("a new client replaces the old one"))
+        # The replacement notice precedes the tty flush, which would discard an early write.
+        check("--takeover: the new client is ready", b.wait_log("client connected", count=2))
         os.write(b.master, b"to the new one")
         check("--takeover: the new client gets the radio", recv_exact(c2, 14) == b"to the new one")
         c2.close()

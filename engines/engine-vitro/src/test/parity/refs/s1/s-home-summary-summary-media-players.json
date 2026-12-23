@@ -2,8 +2,10 @@
  "case": "s-home-summary-summary-media-players",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "1757d943f015226f26bfb79b8f9411954b55afb13e3532f9eb5860980dc2ec34",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "970e0e88ad9a76d8e190d9aceb4baee0c90294f7071b822c2ee7356d59fec124",
+ "captureEnv": 4,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +40,7 @@
    "text": "Media players",
    "x": 56,
    "y": 12.61,
-   "w": 91.31,
+   "w": 88.94,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +53,7 @@
    "text": "No media playing",
    "x": 56,
    "y": 32,
-   "w": 102.41,
+   "w": 98.86,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -205,5 +207,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

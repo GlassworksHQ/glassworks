@@ -2,8 +2,10 @@
  "case": "m-button-state-sensor-temperature",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "b42fb54e905b6efa55200697ce9123cd610550b690b8f11a926cea77b7903a24",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "8ed2885d4148c2cbd3094a85695847029cf58c0c7bb66b4743bf2d93d6cfeaf9",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -49,9 +51,9 @@
    "slot": 0,
    "clipped": false,
    "text": "21.4 °C",
-   "x": 102.7,
+   "x": 102.72,
    "y": 105.38,
-   "w": 40.58,
+   "w": 40.56,
    "h": 15,
    "size": 12.6,
    "weight": 400,
@@ -119,9 +121,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

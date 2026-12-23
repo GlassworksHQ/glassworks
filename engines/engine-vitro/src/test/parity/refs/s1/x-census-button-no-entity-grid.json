@@ -2,8 +2,10 @@
  "case": "x-census-button-no-entity-grid",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "7209b77dc85afd93a9f9ba96cc82031b3a242c74c3e220f4bd243cf6637eb02d",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "8cb4488d5da95987542a58f51a3af681da475893df8ae04b426025f1da7f7b64",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -63,5 +65,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

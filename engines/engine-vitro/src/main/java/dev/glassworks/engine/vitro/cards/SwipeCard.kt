@@ -25,6 +25,7 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.primaryMetrics
 import dev.glassworks.engine.vitro.compat.VitroSupport
 import dev.glassworks.engine.vitro.ui.guardedRunnable
 import dev.glassworks.engine.vitro.ui.runGuarded
@@ -55,7 +56,12 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
         true -> 3000L
         else -> null
     }
-    private val resetAfterMs: Long? = (config.raw.opt("reset_after") as? Number)?.toDouble()?.let { (it * 1000).toLong() }
+    // A zero delay disables reset, including a number entered as text.
+    private val resetAfterMs = when (val seconds = config.raw.opt("reset_after")) {
+        is Number -> seconds.toDouble()
+        is String -> seconds.trim().toDoubleOrNull()
+        else -> null
+    }?.takeUnless { it == 0.0 }?.let { (it * 1000).toLong().coerceAtLeast(0) }
 
     private var index = 0
     /** Drag offset in px while a finger moves the pager. */
@@ -74,6 +80,7 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
         cssTypeface = VitroFonts.typeface(ctx.context, 400, ctx.scaledSp(14f))
         textAlign = Paint.Align.CENTER
     }
+    private val counterCenter = textPaint.primaryMetrics().let { (it.ascent + it.descent) / 2f }
     private val autoplay = guardedRunnable("tick") { goTo(if (loop || index < pages() - 1) index + 1 else 0, true); scheduleAutoplay() }
     private val reset = guardedRunnable("tick") { goTo(clampIndex(initial), true) }
 
@@ -128,6 +135,19 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
         }
     }
 
+    // Swiper starts the delay on touchEnd, even when a slide handled the touch.
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val handled = super.dispatchTouchEvent(ev)
+        if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) scheduleReset()
+        return handled
+    }
+
+    private fun scheduleReset() {
+        val delay = resetAfterMs ?: return
+        removeCallbacks(reset)
+        if (isAttachedToWindow && index != clampIndex(initial)) postDelayed(reset, delay)
+    }
+
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> { downX = ev.x; downY = ev.y; dragging = false; interacted() }
@@ -177,7 +197,10 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
         val next = clampIndex(target)
         anim?.cancel()
         val from = animated + (index - next) * step().let { if (loop && abs(index - next) > slides.size / 2) 0f else it }
-        index = next
+        if (index != next) {
+            index = next
+            scheduleReset()
+        }
         if (!animate || !isAttachedToWindow) {
             animated = 0f
             place()
@@ -194,7 +217,6 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
 
     private fun interacted() {
         removeCallbacks(reset)
-        resetAfterMs?.let { postDelayed(reset, it) }
         // Swiper's autoplay stops on interaction by default (`disableOnInteraction: true`).
         removeCallbacks(autoplay)
         autoplayPosted = false
@@ -277,7 +299,7 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
             }
             "fraction" -> {
                 // `1 / 3`, 14 px, on a 16 px line 10 px from the bottom.
-                val baseline = height - 10f * ctx.dp - 16f * ctx.dp / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
+                val baseline = height - 10f * ctx.dp - 16f * ctx.dp / 2f - counterCenter
                 canvas.drawText("${index + 1} / $count", width / 2f, baseline, textPaint)
             }
         }

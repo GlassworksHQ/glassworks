@@ -9,6 +9,9 @@ import android.view.View
 import dev.glassworks.esphome.ApiEntity
 import dev.glassworks.esphome.ButtonEntity
 import dev.glassworks.esphome.EventEntity
+import dev.glassworks.i18n.Catalog
+
+private val T = Catalog("pane")
 
 /**
  * One section of the panel's settings. The panel's settings menu draws it, and the Manage page (#33)
@@ -70,7 +73,7 @@ fun paneSections(
     val master = choice?.let { c ->
         // The card's apply can wait on the device (the radio): off the main thread.
         SettingsItem.Switch(c.title, c.detail, c.on) { on, done ->
-            Thread({ done(runCatching { c.apply(on) }.getOrElse { it.message ?: "It didn't work." }) }, "gw-pane-switch").apply { isDaemon = true; start() }
+            Thread({ done(runCatching { c.apply(on) }.getOrElse { it.message ?: T("pane.switch.failed") }) }, "gw-pane-switch").apply { isDaemon = true; start() }
         }
     }
     val pane = running(d.id)
@@ -126,7 +129,7 @@ fun inHomeAssistant(pane: Pane?, on: Boolean = true, only: (ApiEntity) -> Boolea
     })
 }
 
-const val IN_HOME_ASSISTANT = "In Home Assistant"
+val IN_HOME_ASSISTANT: String get() = T("pane.ha.title")
 
 /**
  * Whether Home Assistant has the panel (#261). Every "In Home Assistant" list says so, where it would
@@ -153,8 +156,8 @@ enum class HaLink {
     }
 }
 
-const val HA_NOT_ADDED = "Not in Home Assistant yet. Add it from Settings → Devices & services."
-const val HA_NOT_CONNECTED = "Home Assistant isn't connected. These are the last known states."
+val HA_NOT_ADDED: String get() = T("pane.ha.not_added")
+val HA_NOT_CONNECTED: String get() = T("pane.ha.not_connected")
 
 /** What a [SettingsItem.States] list shows now: a line above its rows ([note]), and whether the rows are [dimmed]. */
 class StatesShown(val note: String?, val rows: List<SettingsItem.StateRow>, val dimmed: Boolean)
@@ -183,18 +186,18 @@ private fun linked(items: List<SettingsItem>, link: () -> HaLink): List<Settings
 private fun hasHa(items: List<SettingsItem>): Boolean =
     items.any { (it is SettingsItem.States && it.title == IN_HOME_ASSISTANT) || (it is SettingsItem.Group && hasHa(it.items)) }
 /** A pane's page while the panel's Home Assistant device isn't running, so its entities can't be read. */
-const val NOT_RUNNING = "The panel's Home Assistant device isn't running yet. Its state shows here once it is."
+val NOT_RUNNING: String get() = T("pane.ha.not_running")
 /** Home Assistant's words for an entity with no state now, and for one whose device can't give it. */
-const val UNKNOWN = "Unknown"
-const val UNAVAILABLE = "Unavailable"
+val UNKNOWN: String get() = T("pane.ha.unknown")
+val UNAVAILABLE: String get() = T("pane.ha.unavailable")
 
 /** Where a settings section sits. The core's own come first and last; panes go in between. */
-enum class SettingsPlace { DASHBOARD, SCREEN, SOUND, APPEARANCE, DEVICE, NETWORK, PANES, LOG, SECURITY, LABS, ABOUT }
+enum class SettingsPlace { DASHBOARD, SCREEN, SOUND, APPEARANCE, DEVICE, NETWORK, PANES, LOG, SECURITY, SHARDS, LABS, ABOUT }
 
 /**
  * The sections in the order every settings surface uses: the core's Dashboard, Screen, Sound and Appearance, the frame's
  * Device page ([dev.glassworks.frame.Frame.deviceSection]) and Network,
- * then [panes] in definition order, then Log, Security, Labs and About. Sections without items are left out.
+ * then [panes] in definition order, then Log, Security, Shards, Labs and About. Sections without items are left out.
  */
 fun settingsOrder(core: Map<SettingsPlace, SettingsSection>, panes: List<SettingsSection>): List<SettingsSection> {
     val sections = SettingsPlace.entries.flatMap { p -> if (p == SettingsPlace.PANES) panes else listOfNotNull(core[p]) }
@@ -270,6 +273,8 @@ sealed interface SettingsItem {
          * camera." points at the camera's use. The Manage page links the line, and a refusal, to that item.
          */
         val see: String? = null,
+        /** This panel's own, as [Text.perPanel]: what is wired to it (a relay), so copying settings never switches it. */
+        val perPanel: Boolean = false,
         val save: (Boolean, done: (String?) -> Unit) -> Unit,
     ) : SettingsItem
 
@@ -316,13 +321,15 @@ sealed interface SettingsItem {
      * write-only: no surface ever shows it again, so the row says [shown] of [isSet] and the person types a
      * new one to change it. Never in a log, an entity, the diagnostics or a response. `save` gets the user
      * name and the new password, or null for the password to keep the stored one; or null for Clear.
-     * [SettingsChange.signIn] checks it first.
+     * [SettingsChange.signIn] checks it first. [askUser] false: a secret alone (an API key), with no user name
+     * field; `save` then gets "" for the user name.
      */
     class SignIn(
         val title: String,
         val isSet: () -> Boolean,
         val user: () -> String? = { null },
-        val shown: (Boolean) -> String = { if (it) "Set" else "Not set" },
+        val shown: (Boolean) -> String = { if (it) T("pane.sign_in.set") else T("pane.sign_in.not_set") },
+        val askUser: Boolean = true,
         val save: (Pair<String, String?>?, done: (String?) -> Unit) -> Unit,
     ) : SettingsItem
 
@@ -408,7 +415,9 @@ sealed interface SettingsItem {
      * button's [label] ("Use it"). [confirm]: asked first, as a [Switch] does, for anything that costs
      * something (a reset, the radio's roles). [needsCode]: a surface away from the panel (the Manage page)
      * runs it only after someone types the code the panel shows then, which proves they stand at it; the
-     * panel's own menu doesn't ask. `run` does it and calls `done` with null, or what went wrong.
+     * panel's own menu doesn't ask. [needsHomeAssistant]: the Manage page runs it only for a browser signed in with
+     * Home Assistant, which lets in administrators only, never one signed in with the panel's code alone; the panel's
+     * own menu doesn't ask. `run` does it and calls `done` with null, or what went wrong.
      * A surface sends the word [RUN] for it.
      */
     class Action(
@@ -417,6 +426,7 @@ sealed interface SettingsItem {
         val label: String,
         val confirm: Confirm? = null,
         val needsCode: Boolean = false,
+        val needsHomeAssistant: Boolean = false,
         val run: (done: (String?) -> Unit) -> Unit,
     ) : SettingsItem {
         companion object {
@@ -449,8 +459,12 @@ sealed interface SettingsItem {
      */
     class Blueprints(val list: List<Blueprint>, val card: (BlueprintSurface) -> BlueprintCard, val open: (String) -> Unit) : SettingsItem
 
-    /** Readings as tiles, [columns] to a row (the diagnostics' six, the wall base's strip). Read again while the page is open. */
-    class Tiles(val columns: Int, val tiles: () -> List<Tile>) : SettingsItem
+    /**
+     * Readings as tiles, [columns] to a row (the diagnostics' six, the wall base's strip). Read again while the page is open.
+     * [live]: the tiles are a download or another job in progress, so the Manage page, which has no scripts, reloads itself
+     * while it shows them (the page is built again, so a job that ends takes its tiles with it).
+     */
+    class Tiles(val columns: Int, val live: Boolean = false, val tiles: () -> List<Tile>) : SettingsItem
 
     /**
      * One reading: its [name], the [value] large with its [unit], a [detail] line, and under it either its

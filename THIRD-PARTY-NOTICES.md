@@ -2,8 +2,9 @@
 
 Glassworks' own code is MIT ([LICENSE](LICENSE)), except the Glassworks core, which is MPL-2.0
 ([its README](pane-api/src/main/java/dev/glassworks/README.md#licence)). This file lists the third-party code that the
-project distributes: in the S1 app's APK (with the signed radio bundle that release APKs carry), and in
-the files Kiln, the web installer at https://kiln.glassworks.dev, serves. For each part it gives the version, the licence
+project distributes: in the S1 app's APK (with the signed radio bundle that release APKs carry), in
+the official shards (`.gwp` add-ons, [section 5](#5-official-shards)), and in the files Kiln, the web installer at
+https://kiln.glassworks.dev, serves. For each part it gives the version, the licence
 (as an SPDX identifier), where it comes from and where its source is. The libraries published to Maven
 Central (`dev.glassworks:*`, [docs/releasing.md](docs/releasing.md#libraries)) contain only this
 project's MIT code and the ported files named under [Code ported into the app](#code-ported-into-the-app); their
@@ -32,8 +33,10 @@ missing from section 1.
 4. [The web installer page itself](#4-the-web-installer-page-itself)
    - [Kiln, the Next.js installer](#kiln-the-nextjs-installer)
    - [glassworks.dev, the project site](#glassworksdev-the-project-site)
-5. [Not distributed by this project](#5-not-distributed-by-this-project)
-6. [Corresponding source for GPL, LGPL and MPL parts](#6-corresponding-source-for-gpl-lgpl-and-mpl-parts)
+5. [Official shards](#5-official-shards)
+   - [Intercom](#intercom)
+6. [Not distributed by this project](#6-not-distributed-by-this-project)
+7. [Corresponding source for GPL, LGPL and MPL parts](#7-corresponding-source-for-gpl-lgpl-and-mpl-parts)
 
 ---
 
@@ -248,6 +251,32 @@ carry it.
   Apache-2.0 and says what it leaves out (extended and token search, string lists, match indices). Fuse.js ships no
   NOTICE file. `tools/vitro-parity/fuse-oracle.mjs` runs the original on the real Fuse.js to check the port; Fuse.js is
   a development dependency of that tool, not in the APK.
+- **Apache ECharts** (how the charts of Vitro's native history, statistics and energy cards are laid out: their axes and
+  ticks, the labels that make way for others, step and smooth lines, clipping and sampling). Apache-2.0
+  (`LICENSES/Apache-2.0.txt`). Ported from https://github.com/apache/echarts tag `6.1.0`, the version Home Assistant's
+  frontend 20261125.5 pins, to Kotlin in `HaChart.kt`, `HistoryCharts.kt` and `StatisticsChartData.kt` of
+  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/`, whose ported parts stay under Apache-2.0; each
+  file says which sources it follows. ECharts itself isn't in the app. Its time axis' levels (`src/scale/Time.ts`) were
+  copied from **d3.js**: BSD-3-Clause, Copyright 2010-2016 Mike Bostock (`LICENSES/BSD-3-Clause.txt`),
+  https://github.com/d3/d3. ECharts' NOTICE file:
+
+  > Apache ECharts
+  > Copyright 2017-2026 The Apache Software Foundation
+  >
+  > This product includes software developed at
+  > The Apache Software Foundation (https://www.apache.org/).
+- **zrender** (the canvas library ECharts draws with: where thin lines meet whole pixels, and how large its canvas is, for
+  the same charts). BSD-3-Clause, Copyright (c) 2017, Baidu Inc. (`LICENSES/BSD-3-Clause.txt`). Ported from
+  https://github.com/ecomfe/zrender tag `6.1.0`, the version Home Assistant's frontend 20261125.5 pins, to Kotlin in
+  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/HaChart.kt`, whose ported parts stay under
+  BSD-3-Clause. zrender itself isn't in the app.
+- **rrule.js** (its `RRule.toText`, a recurrence rule in words, for the event details of Vitro's calendar card).
+  BSD-3-Clause, Copyright 2010, Jakub Roztocil <jakub@roztocil.name> and Lars Schöning
+  (`LICENSES/BSD-3-Clause.txt`). Ported from rrule.js 2.8.1 (https://github.com/jkbrzt/rrule, the version
+  Home Assistant's frontend bundles; `src/nlp/totext.ts`), with the words Home Assistant gives it
+  (`src/panels/calendar/recurrence.ts`), to Kotlin in
+  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/CalendarRecurrence.kt`, which stays under
+  BSD-3-Clause and says so. rrule.js itself isn't in the app.
 - **Apple's ALAC decoder** (`codec/ALACDecoder.cpp`, `ag_dec.c`, `dp_dec.c`, `matrix_dec.c`,
   `ALACBitUtilities.c`). Apache-2.0, Copyright (c) 2011 Apple Inc. Ported to Kotlin for 16-bit output in
   `libs/raop/src/main/java/dev/glassworks/raop/Alac.kt`, which stays under Apache-2.0 and says what changed.
@@ -356,27 +385,35 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
   `@meteocons/svg-static` 3.0.0-next.10 (the version clock-weather-card 3.1.0 bundles), the 22 weather icons
   clock-weather-card shows in each of its four styles (`fill`, `flat`, `line`, `monochrome`), 88 SVG files in one file
   (each after a `#meteocon <style>/<name>` line). Modified: the ids nothing references are dropped and the
-  coordinates rounded to 2 decimals (a 128-unit canvas), to keep the APK small.
+  coordinates rounded to 2 decimals (a 128-unit canvas), to keep the APK small. The animations of the same icons in
+  `@meteocons/svg` 3.0.0-next.10 (`animate` and `animateTransform` elements) are added to them, without the attributes
+  every one shares.
   - Licence: MIT (`LICENSES/MIT.txt`)
   - Copyright: (c) 2020-present Bas Milius
-  - Upstream: https://github.com/basmilius/meteocons (npm `@meteocons/svg-static`)
+  - Upstream: https://github.com/basmilius/meteocons (npm `@meteocons/svg-static`, `@meteocons/svg`)
   - Used by Vitro to draw clock-weather-card's icons as the card does.
 - `dev/glassworks/engine/vitro/locale/*.json` (Java resources, in APKs that carry the Vitro engine): Vitro's
   **locale tables**, the number marks, plural rules, relative-time patterns, narrow unit amounts and lists, month,
   weekday and day-period names and week data it formats numbers, dates, times and durations with. They are **Unicode CLDR** data, captured by
   `tools/vitro-parity/locale-data.mjs` from the `Intl` of Chromium 141.0.7390.37, as `languages.json` records (ICU 74
-  data with CLDR 44.1, read from that build's `icudtl.dat`), and, for the 16 languages whose tables say
-  `"source":"node"`, from Node.js's ICU, whose version `languages.json` records from the next regeneration on (their
-  narrow unit amounts and list from the Node.js ICU it records as `durationNode`, `locale-data.mjs --duration-only`).
+  data with CLDR 44.1, read from that build's `icudtl.dat`), with `dateShortRange.*` (and any month names those ranges
+  need) captured from Firefox 159.0 (`--ranges-firefox`, matching our GeckoView 159 pin and recorded as `rangesFirefox`),
+  and, for the 16 languages whose tables say
+  `"source":"node"`, from Node.js's ICU, whose version `languages.json` records (ICU 78.3 with CLDR 48.0 since the
+  2026-12-18 capture; a `locale-data.mjs --duration-only` run records the Node.js ICU of their narrow unit amounts
+  and list as `durationNode`).
   - Licence: Unicode-3.0 (`LICENSES/Unicode-3.0.txt`)
   - Copyright: © 1991-2025 Unicode, Inc.
   - Upstream: https://cldr.unicode.org
   - Source: https://github.com/unicode-org/cldr (through ICU, https://github.com/unicode-org/icu)
 - `dev/glassworks/engine/vitro/calendar/fullcalendar-locales.json` (a Java resource, in APKs that carry the Vitro
-  engine): **FullCalendar**'s locale strings for "All-day" (`allDayText`) and "No events to display"
-  (`noEventsText`), unmodified, from FullCalendar 7.1.5's `locales-all` as Home Assistant frontend 20261125.1 bundles
-  it, recorded by `tools/vitro-parity/fullcalendar-locales.mjs`. Vitro's calendar card shows them in the profile's
-  language, as Home Assistant's does.
+  engine) and `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/CalendarWeekPacking.kt`:
+  **FullCalendar**'s locale strings for "All-day" (`allDayText`), "No events to display"
+  (`noEventsText`), and overflow links (`moreLinkText`, including function-valued `pre + count + post` formatters
+  recorded as `{n}` templates), plus its day-grid pixel-limited week-row event packing and slicing algorithm, from
+  FullCalendar 7.1.5 as Home Assistant frontend 20261125.5 bundles it (locales recorded by
+  `tools/vitro-parity/fullcalendar-locales.mjs`). Vitro's calendar card shows those words in the profile's
+  language and packs wide month rows as Home Assistant's does.
   - Licence: MIT (`LICENSES/MIT.txt`)
   - Copyright: Copyright (c) 2026 Adam Shaw
   - Upstream: https://fullcalendar.io
@@ -410,6 +447,11 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
 
 ### Not in the APK
 
+- Vitro’s reference capture downloads **Noto Sans Thai** 1.04 Regular and Bold from
+  [Android 10](https://android.googlesource.com/platform/external/noto-fonts/+/refs/tags/android-10.0.0_r47/other/).
+  Copyright 2011 Google Inc. All Rights Reserved. SIL Open Font License 1.1 (`LICENSES/OFL-1.1.txt`).
+  The capture uses both files unmodified.
+
 - JUnit 4.13.2 (EPL-1.0) and org.json 20250517 (Public Domain) are used only by the unit tests.
 - Bouncy Castle `bcpkix-jdk18on` 1.80 (Bouncy Castle Licence, MIT-style) makes made-up certificates in
   `HttpsTrustTest`, a unit test only. `pane-api/src/test/resources/dev/glassworks/platform/githubusercontent-chain-2026-11-16.pem`
@@ -434,6 +476,13 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
   - **Comic Neue** (`ofl/comicneue/ComicNeue-Regular.ttf` and `-Bold.ttf`, SHA-256
     `a0ee5a37c8b27c4db0700137d928598b1e23b0089e1546a8961909176b779360` and
     `3e7e5fccfd7e0788f317b43312151c1bd5cf058c9697a8d83eac3939050bd61e`): Copyright 2014 The Comic Neue Project Authors.
+- **D8** (`com.android.tools:r8` 9.3.28, BSD-3-Clause, Copyright (c) 2016, the R8 project authors;
+  https://r8.googlesource.com/r8): the shard Gradle plugin (`libs/shard-gradle-plugin`, #940) runs it at build time to
+  make a shard's `classes.dex`, from Google's Maven repository in the shard author's own build. Neither the plugin nor a
+  shard contains it.
+- `libs/shard-format/src/test/resources/dev/glassworks/shard/format/slh-dsa-sha2-128s-acvp.json` (a unit test
+  fixture): one FIPS 205 SLH-DSA test case from NIST's ACVP-Server repository
+  (https://github.com/usnistgov/ACVP-Server), a U.S. government work not subject to copyright.
 
 ---
 
@@ -562,6 +611,21 @@ and shipped in its signed frame bundle (`bin/glassworks_serial_bridge`).
 - `frames/sonoff-nspanel-pro-120/tools/serial-bridge/glassworks_serial_bridge.c`: this project, MIT.
 - **musl libc** (static), Alpine 3.20: MIT. Copyright © 2005-2020 Rich Felker, et al.
   https://musl.libc.org
+
+### NSPanel Pro 120 radio hosts and application images
+
+The [radio build](frames/sonoff-nspanel-pro-120/tools/radio/build.sh) produces the following for the signed frame bundle and Kiln’s boot image.
+
+- `radio-tool` is this project's MIT code. Like `otbr-agent` and `ot-ctl`, it uses static musl (MIT, Rich Felker and contributors). The arm64 hosts use LLVM 20.1.8 compiler-rt, and the C++ hosts use libc++, libc++abi and libunwind (LLVM contributors, [Apache-2.0](LICENSES/Apache-2.0.txt) with the [LLVM exception](LICENSES/LLVM-exception.txt)).
+- The [OpenThread build](frames/sonoff-nspanel-pro-120/tools/radio/build-otbr.sh) uses the same ot-br-posix, OpenThread, Mbed TLS, cJSON and cpp-httplib revisions and notices as the S1 table above ([BSD-3-Clause](LICENSES/BSD-3-Clause.txt), Apache-2.0 and [MIT](LICENSES/MIT.txt)). No CPC components are linked.
+- `rcp.gbl` and `router.gbl` are application builds for Silicon Labs EFR32MG21. [Nabu Casa silabs-firmware-builder](https://github.com/NabuCasa/silabs-firmware-builder/tree/dc4bdba54a8ed1bdcb255e0e19dd7577a12317c7) is Apache-2.0. The projects use Silicon Labs Simplicity SDK 2026.6.1, including OpenThread (BSD-3-Clause), Silicon Labs platform code ([Zlib](LICENSES/Zlib.txt)), RAIL and EmberZNet ([Silicon Labs MSLA notice](LICENSES/LicenseRef-Silabs-MSLA.txt)). See the [firmware notices](LICENSES/NSPanel-radio.txt). No SONOFF application or bootloader is included.
+
+### NSPanel Pro (Gen 2) radio application images
+
+The [Gen 2 radio build](frames/sonoff-nspanel-pro-gen2/tools/radio/build.sh) produces `ncp.gbl`, `rcp.gbl`, and `router.gbl` for the on-board Silicon Labs EFR32MG24A420F1536IM48 radio (reusing the arm64 `radio-tool`, `otbr-agent`, and `ot-ctl` host binaries above).
+
+- `rcp.gbl` and `router.gbl` are built with [Nabu Casa silabs-firmware-builder](https://github.com/NabuCasa/silabs-firmware-builder/tree/dc4bdba54a8ed1bdcb255e0e19dd7577a12317c7) (Apache-2.0) and Silicon Labs Simplicity SDK 2026.6.1, including OpenThread (BSD-3-Clause), Silicon Labs platform code ([Zlib](LICENSES/Zlib.txt)), RAIL, and EmberZNet ([Silicon Labs MSLA notice](LICENSES/LicenseRef-Silabs-MSLA.txt)).
+- `ncp.gbl` (EmberZNet 8.0.2.0 / EZSP v14 Zigbee NCP rollback and coordinator image) is built with Silicon Labs Simplicity SDK 2024.6.2 (Zlib platform code, RAIL, and EmberZNet under [Silicon Labs MSLA notice](LICENSES/LicenseRef-Silabs-MSLA.txt)). See the [firmware notices](LICENSES/NSPanel-radio.txt). No SONOFF application or bootloader is included.
 
 ### Magisk v31.1
 
@@ -745,6 +809,9 @@ renders above:
   **@fontsource/jetbrains-mono** 5.3.0 (OFL-1.1) with **opentype.js** 2.0.0 (MIT, "Copyright (c) 2020
   Frederik De Bleser", https://github.com/opentypejs/opentype.js). opentype.js only runs at build
   time and isn't shipped.
+- **sharp** 0.35.5 (Apache-2.0, Copyright Lovell Fuller and contributors, https://sharp.pixelplumbing.com/)
+  converts blog covers to PNG at build time. The site serves only the resulting images.
+  [`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt).
 - **Pagefind** 1.6.0 (MIT, "Copyright (c) Pagefind", https://github.com/Pagefind/pagefind): the docs'
   search. It builds the index after `next build`, and its browser script, WebAssembly and index are
   served under `/_next/static/pagefind/`.
@@ -762,7 +829,43 @@ renders above:
 
 ---
 
-## 5. Not distributed by this project
+## 5. Official shards
+
+Shards are add-ons a panel owner installs, each a signed `.gwp` file ([docs/design/shards](docs/design/shards/README.md)).
+Their own code is this project's MIT code. What else an official shard carries is listed here. The Google Play build
+(`dev.glassworks.play`) carries the official Photos and Intercom shards compiled into the app instead (#2483), with
+the same libraries: what's listed here ships in that app too, and its Open source licences screen shows this file.
+
+### Intercom
+
+The SIP intercom shard (`shards/intercom`, #940) carries three native libraries per ABI (armeabi-v7a, arm64-v8a),
+built from pinned, hash-checked sources by `shards/intercom/native/build.sh` with the Android NDK r27c
+([docs/research/sip-intercom-baresip.md](docs/research/sip-intercom-baresip.md)). Nothing GPL or LGPL is compiled in.
+
+- **baresip** 4.14.0 (tag commit `96a5de241db5f6a57fab30e8b73f9f54bdf9be53`), in `libbaresip.so`, with these of its
+  modules only: account, contact, menu, cons, stdio, debug_cmd, g711, opus, aaudio, opensles, ausine, aufile, auconv,
+  auresamp, ice, stun, turn, srtp, dtls_srtp, in_band_dtmf, rtcpsummary, vumeter. Licence: BSD-3-Clause, Copyright (C)
+  2020 - 2026, Baresip Foundation; Copyright (c) 2010 - 2024, Alfred E. Heggestad; Copyright (c) 2010 - 2021, Richard
+  Aas; Copyright (c) 2010 - 2021, Creytiv.com. https://github.com/baresip/baresip
+  **Modified:** Glassworks carries two patches to it, `shards/intercom/native/patches/` (custom headers on a call's
+  2xx answer both ways, and a `call_sdp()` getter), each with its upstream function and reason in its header.
+- **re (libre)** 4.14.0 (tag commit `7e18b65d09696a1b0418888d82be2e44e2917af6`), `libre.so`: BSD-3-Clause, Copyright
+  (C) 2020 - 2026, Baresip Foundation; Copyright (c) 2010 - 2024, Alfred E. Heggestad; Copyright (c) 2010 - 2020,
+  Richard Aas; Copyright (c) 2010 - 2020, Creytiv.com. https://github.com/baresip/re
+- **OpenSSL** 3.5.10, linked statically into `libre.so`: Apache-2.0, Copyright 1995-2026 The OpenSSL Project
+  Authors. https://www.openssl.org
+- **Opus** 1.5.2, linked into `libbaresip.so`: BSD-3-Clause, Copyright 2001-2023 Xiph.Org, Skype Limited, Octasic,
+  Jean-Marc Valin, Timothy B. Terriberry, CSIRO, Gregory Maxwell, Mark Borgerding, Erik de Castro Lopo, Mozilla,
+  Amazon. Opus is subject to the royalty-free patent licences in its `COPYING` (IETF IPR disclosures 1524, 1914 and
+  1526). https://opus-codec.org
+- **LLVM's compiler runtime and libunwind**, which the NDK links into every native library: Apache-2.0 WITH
+  LLVM-exception (`LICENSES/LLVM-exception.txt`), the LLVM Project contributors. https://github.com/llvm/llvm-project
+- `libintercom.so`, the shard's bridge to baresip (`shards/intercom/native/jni/intercom.c`), is this project's MIT
+  code.
+
+Android's own `libz`, `libaaudio`, `libOpenSLES`, `liblog` and `libc` are linked from the system, not shipped.
+
+## 6. Not distributed by this project
 
 - **Silicon Labs `zigbeed`** (EmberZNet 8.2.2). This is Silicon Labs object code under the Silicon Labs
   MSLA. The project neither ships nor hosts it. The panel downloads it from Silicon Labs' own release
@@ -801,16 +904,18 @@ renders above:
   they draw made-up fixtures: the album art and person picture they show
   (`engines/engine-vitro/src/test/parity/fixtures/images/`) are drawn by `tools/vitro-parity/fixture_images.py`
   (this project's, MIT).
-- **Home Assistant core's English entity texts and icons** (`tools/vitro-parity/hacore-2026.12.0b2.json`, and for the cases that keep HA 2026.11's references `hacore-2026.11.0.json` from the 2026.11.0 wheel (SHA-256 `7ca5fbde…391b00f7`), test
-  data in the repo): the `entity_component`, `entity` and `title` parts of each integration's
-  `translations/en.json` and the `entity_component`/`entity` parts of its `icons.json`, unmodified, cut from the
-  `homeassistant` 2026.12.0b2 wheel on PyPI (SHA-256 `bfad648f…f431890ae6`) by `tools/vitro-parity/hacore.py`.
+- **Home Assistant core's entity texts and icons** (`tools/vitro-parity/hacore-2026.12.2.json`, and for the cases
+  that keep HA 2026.11's references `hacore-2026.11.3.json`, test data in the repo): the `entity_component`, `entity`
+  and `title` parts of each integration's `translations/en.json`, and of its German, French, Hebrew, Persian and Russian
+  translations, and the `entity_component`/`entity` parts of its `icons.json`, unmodified, cut by
+  `tools/vitro-parity/hacore.py` from the `homeassistant` 2026.12.2 wheel on PyPI (SHA-256 `ba1da4da…870ef6e6`) and
+  the 2026.11.3 wheel (SHA-256 `1812e29d…fd97348d`).
   Apache-2.0 ([`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt)), Copyright Home Assistant contributors,
-  https://github.com/home-assistant/core (tag `2026.12.0b2`). **Distributed in the source tree** under Apache-2.0
-  with this notice; not in an APK, the bundle or a web page. The parity harness's fake HA answers the frontend's
-  `frontend/get_translations` and `frontend/get_icons` with it.
-- **Home Assistant frontend's English, German and French UI strings**
-  (`engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/locale/strings-{en,de,fr}.json`, test data
+  https://github.com/home-assistant/core (tags `2026.12.2` and `2026.11.3`). **Distributed in the source tree** under
+  Apache-2.0 with this notice; not in an APK, the bundle or a web page. The parity harness's fake HA answers the
+  frontend's `frontend/get_translations` and `frontend/get_icons` with it.
+- **Home Assistant frontend's English, German, French and Russian UI strings**
+  (`engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/locale/strings-{en,de,fr,ru}.json`, test data
   in the repo): the values, unmodified, of the frontend keys Vitro's code names, copied from the pinned frontend
   20261125.1's `static/translations` by `tools/vitro-parity/locale-data.mjs`. Apache-2.0
   ([`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt)), Copyright Home Assistant contributors,
@@ -871,7 +976,7 @@ renders above:
 
 ---
 
-## 6. Corresponding source for GPL, LGPL and MPL parts
+## 7. Corresponding source for GPL, LGPL and MPL parts
 
 | Component | Licence | Where it ships | Corresponding source |
 |---|---|---|---|

@@ -2,8 +2,9 @@
  "case": "s-row-attribute-time_format-empty",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "0a9aa0657aaea4363672226620184c8c5cd6ebdd3f78c473ca89bbf7b7b206e4",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "c830e0c420e898ee18481f8e4a198761e0cd512ee70650704476be6c43033773",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Den Speaker",
    "x": 73,
    "y": 28.8,
-   "w": 77,
+   "w": 78.09,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "November 12, 2026 at 10:07:00 AM",
-   "x": 265,
+   "x": 264,
    "y": 28.8,
-   "w": 218,
+   "w": 219,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -260,9 +261,29 @@
     "component.media_player.entity_component._.state_attributes.sound_mode_list.name": "Available sound modes",
     "component.media_player.entity_component._.state_attributes.source.name": "Source",
     "component.media_player.entity_component._.state_attributes.source_list.name": "Available sources",
-    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume"
+    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume",
+    "component.media_player.entity_component.speaker.name": "Speaker"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

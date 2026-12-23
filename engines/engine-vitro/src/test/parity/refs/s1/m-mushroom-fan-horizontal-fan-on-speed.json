@@ -2,8 +2,10 @@
  "case": "m-mushroom-fan-horizontal-fan-on-speed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "e19c3aa7cf66b81c59a2d551ec6940e34432b3987d2daafcdacdebdc21bbbbfc",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "0f628154cddd739210d6cf897e9a8a3fb0b7d66d006d4aea7bc2721e36f6c2a5",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -137,5 +139,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

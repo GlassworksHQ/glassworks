@@ -27,24 +27,33 @@
 // --cases-file: the case ids to draw, one a line (pr.yml's selection on a pull request, affected.py). A run that
 // draws less than the whole corpus says so in its manifest (`partial`), and report_issues.py never closes an issue
 // from it.
-import { createServer } from 'node:http';
-import { execFile, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { execFile, execFileSync, spawn } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { startFakeServer } from './lib/fake.mjs';
-import { aliasTransitions, batchManifest, batchManifestPath, buttonCardTemplates, planBatches, skipReason, halves, shard as shardOf, sortByViewport, batchView, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
+import { byRelease, frontendAppOf, ReleaseFakes } from './lib/fakerelease.mjs';
+import { HARNESS, warmup } from './lib/harness.mjs';
+import { ProbeLog, statisticsLogs } from './lib/capturelog.mjs';
+import { ScreenGuard } from './lib/screenguard.mjs';
+import { fixtureFrames } from './lib/fixtures.mjs';
+import { oracleStamp } from './lib/args.mjs';
+import { batchManifest, batchManifestPath, fixtureForEngine, buttonCardTemplates, shard as shardOf, sortByViewport, batchSections, withCaseThemes, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
-import { probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
-import { mountChanges, mountChangesNote, redrawNote, vitroStep, widthLoopFailures } from './lib/redraw.mjs';
+import { probeActions, probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
+import { FRAME_RESTARTS, frameStall, freshDraw, mountChanges, mountChangesNote, redrawNote, splitBatch, vitroStep, widthLoopFailures, withoutScreens } from './lib/redraw.mjs';
 import { brokenHoldFailure, configHoldNote } from './lib/confighold.mjs';
 import { LOAD_CMD, loadNote, startSampler } from './lib/load.mjs';
-import { heightOf as planHeightOf, loadCases as loadCorpusCases, refOf as corpusRefOf } from './lib/corpus.mjs';
+import { devicePlan, loadCases as loadCorpusCases, refOf as corpusRefOf } from './lib/corpus.mjs';
 import { prepareEmulator, ShardHeap, switchViewportSize } from './lib/emulator.mjs';
 import { topLevelViewCards } from './lib/slots.mjs';
 import { interBytes } from './lib/inter.mjs';
 import { AdbWatch, adbRecord, adbRunner, drawToken, reconnect, sameDraw, settleDrops } from './lib/adbdrop.mjs';
+import { cameraRecord } from './lib/camerarecord.mjs';
+import { controlServer } from './lib/control.mjs';
+import { finishRunFiles, startRunFiles } from './lib/runfiles.mjs';
+import { isCacheableWebResult, isWebCacheEligible, readWebCache, webCacheGlobalHash, webCalendarScrollsFromDump, webScreenKey, webWholeTopsFromDump, writeWebCache } from './lib/webcache.mjs';
 
 const run = promisify(execFile);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -66,11 +75,14 @@ function parse(argv) {
     if (!k.startsWith('--')) fail(`unexpected argument ${k}`);
     const name = k.slice(2);
     if (name === 'frames') fail('--frames is gone: the device run draws every card at a spread of widths on one canvas, no panel\'s');
-    if (!['apk', 'cases', 'cases-file', 'shard', 'out', 'max-cards', 'max-islands', 'max-island-area', 'timeout', 'no-install'].includes(name)) fail(`unknown option ${k}`);
+    if (!['apk', 'cases', 'cases-file', 'shard', 'out', 'max-cards', 'max-islands', 'max-island-area', 'timeout', 'no-install', 'web-cache', 'web-cache-mode'].includes(name)) fail(`unknown option ${k}`);
     if (name === 'no-install') { o[name] = true; continue; }
     const v = argv[++i];
     if (v === undefined || v.startsWith('--') || v === '') fail(`${k} needs a value`);
     o[name] = v;
+  }
+  if (o['web-cache-mode'] && !['read', 'write', 'read-write'].includes(o['web-cache-mode'])) {
+    fail(`--web-cache-mode ${o['web-cache-mode']}: read, write, or read-write`);
   }
   // A number that isn't one would plan with NaN, and every limit compared with NaN lets the screen through.
   for (const k of ['max-cards', 'max-islands', 'max-island-area', 'timeout']) {
@@ -150,15 +162,17 @@ const withTimeout = (p, ms) => {
 
 /**
  * The last way back from an emulator whose GPU emulation wedged (its screen grabber stuck, `adb reboot` unanswered):
- * stop its process and start the same AVD again with EMULATOR_CMD (CI passes the emulator runner's own command). The
+ * stop its process and start the same AVD again with EMULATOR_CMD (draw-ci.sh passes its launch command). The
  * AVD keeps its data, so the app stays installed.
  */
 async function restartEmulator() {
-  await withTimeout(adb('emu', 'kill'), 20000).catch(() => {});
-  // Only this run's AVD (EMULATOR_CMD names it): another emulator on the machine is someone else's.
-  const avd = (process.env.EMULATOR_CMD.match(/-avd\s+(\S+)/) || [])[1];
-  if (avd) await run('pkill', ['-9', '-f', `qemu-system.*-avd ${avd}( |$)`]).catch(() => {});
-  await new Promise((r) => setTimeout(r, 5000));
+  if (process.env.GITHUB_ACTIONS === 'true') {
+    // Use the EXIT trap's SDK, AVD and port checks. A failed stop must abort the restart.
+    await run('python3', ['tools/vitro-parity/stop_ci_emulator.py'], { cwd: ROOT, timeout: 45000, killSignal: 'SIGKILL' });
+  } else {
+    await withTimeout(adb('emu', 'kill'), 20000).catch(() => {});
+    await new Promise((r) => setTimeout(r, 5000));
+  }
   const child = spawn('sh', ['-c', process.env.EMULATOR_CMD], { stdio: 'ignore', detached: true });
   child.unref();
   await withTimeout(adb('wait-for-device'), 300000);
@@ -190,6 +204,9 @@ function slotsBefore(id) {
 }
 
 async function main() {
+  // The fake serves a pinned frontend only, as the capture's does: GW_PERF_FRONTEND's stub would be served under the
+  // release its home reply names (#2882), and each screen compared against a frontend no reference was drawn with.
+  if (process.env.GW_PERF_FRONTEND) fail('GW_PERF_FRONTEND is set: the device run serves the pinned frontend only (unset it)');
   const [si, sn] = args.shard.split('/').map((x) => parseInt(x, 10));
   if (!(sn >= 1 && si >= 0 && si < sn)) fail(`--shard ${args.shard}: i/n with 0 <= i < n`);
   if (!args.apk || !existsSync(args.apk)) fail(`no androidTest APK at ${args.apk}: ./gradlew :engine-vitro:assembleDebugAndroidTest`);
@@ -211,7 +228,10 @@ async function main() {
     cases = cases.filter((c) => res.some((r) => r.test(c.id)));
   }
   // Each transition's changed entities its own, so transitions of one entity can share a screen (lib/batches.mjs).
-  cases = aliasTransitions(cases);
+  const { cases: aliased, skipped, screens: all } = devicePlan(CORPUS, cases, {
+    maxCards: +args['max-cards'], maxIslands: +args['max-islands'], maxIslandArea: +args['max-island-area'],
+  });
+  cases = aliased;
   // The cases' button-card templates, at the top of the dashboard where button-card reads them, as on the one HA's
   // references were captured from (capture.mjs): without them each templated button-card was its error card, in HA and
   // in Vitro alike (#1599). Every case's, so a screen split in halves later still has its own;
@@ -219,21 +239,37 @@ async function main() {
   let templates;
   try { templates = buttonCardTemplates(cases); } catch (e) { fail(e.message); }
   const dashboardTemplates = Object.keys(templates).length ? { button_card_templates: templates } : {};
-  const skipped = {};
-  for (const c of cases) { const why = skipReason(c); if (why) skipped[c.id] = why; }
-  const runnable = cases.filter((c) => !skipped[c.id]);
-  // A case's height on the screen, estimated from its host reference (lib/corpus.mjs). A screen whose cards still run
-  // past its bottom is drawn again in halves (below), so a short estimate only costs time.
-  const heightOf = (c) => planHeightOf(c, refOf(c.id));
-  const all = planBatches(runnable, { heightOf, budget: CANVAS.height, maxCards: +args['max-cards'], maxIslands: +args['max-islands'], maxIslandArea: +args['max-island-area'], prefix: 'b' });
-  const mine = sortByViewport(shardOf(all, si, sn));
   const byId = new Map(cases.map((c) => [c.id, c]));
+  // Each screen's HA release (#2882): its cases' (`"ha"`, which batchKey keeps to one per screen), else the corpus's
+  // default. The fake serves one at a time, so the default release's screens come first, then each other's
+  // (lib/fakerelease.mjs), and the fake starts again once per release, as the host compare's references were captured.
+  const pinPy = join(ROOT, 'tools', 'vitro-parity', 'frontend_pin.py');
+  const pinnedRelease = (release) => execFileSync(process.env.PYTHON || 'python3', [pinPy, ...(release ? ['--version'] : ['--default'])], {
+    encoding: 'utf8', env: release ? { ...process.env, GW_VITRO_PARITY_HA: release } : process.env,
+  }).trim();
+  const DEFAULT_RELEASE = pinnedRelease(null);
+  const releaseOf = (b) => byId.get(b.cases[0]).ha || DEFAULT_RELEASE;
+  const mine = byRelease(sortByViewport(shardOf(all, si, sn)), releaseOf, DEFAULT_RELEASE);
   const out = resolve(args.out);
-  mkdirSync(out, { recursive: true });
-  // A manifest of another shard count is an earlier run's: the report reads only the screens the manifests list.
-  for (const f of readdirSync(out)) if (/^run-\d+-of-\d+\.json$/.test(f) && !f.endsWith(`-of-${sn}.json`)) rmSync(join(out, f));
-  console.log(`device parity: ${CANVAS.width}x${CANVAS.height} CSS px at ${CANVAS.density}, widths ${WIDTHS.map((w) => w.css).join('/')} (islands ${ISLAND_WIDTHS.map((w) => w.css).join('/')}), ${cases.length} cases (${Object.keys(skipped).length} not run on the device), ${all.length} screens, shard ${si}/${sn}: ${mine.length} screens, ${mine.reduce((s, b) => s + b.cases.length, 0)} cases (${batchSections(mine.flatMap((b) => b.cases.map((id) => byId.get(id))).filter((c) => !c.view_config && !c.panel && !c.more_info)).length} cards, ${mine.filter((b) => byId.get(b.cases[0])?.view_config).length} views, ${mine.filter((b) => b.panel).length} panels)`);
+  // An earlier run's summaries and plans of another shard count are gone, and this shard's own: the report reads only
+  // the screens the summaries list, and fails a plan left without its summary (#2945). Then this shard's plan.
+  startRunFiles(out, si, sn, mine.map((b) => b.id));
+  const cardCount = mine.reduce((count, b) => {
+    const c = byId.get(b.cases[0]);
+    return count + (c.view_config || c.panel || c.more_info || c.dialog || c.toast || c.popup ? 0 : b.view.sections.length);
+  }, 0);
+  console.log(`device parity: ${CANVAS.width}x${CANVAS.height} CSS px at ${CANVAS.density}, widths ${WIDTHS.map((w) => w.css).join('/')} (islands ${ISLAND_WIDTHS.map((w) => w.css).join('/')}), ${cases.length} cases (${Object.keys(skipped).length} not run on the device), ${all.length} screens, shard ${si}/${sn}: ${mine.length} screens, ${mine.reduce((s, b) => s + b.cases.length, 0)} cases (${cardCount} cards, ${mine.filter((b) => byId.get(b.cases[0])?.view_config).length} views, ${mine.filter((b) => b.panel).length} panels)`);
 
+  // Every release the shard draws is one frontend_pin.py pins: an unknown one fails here, not mid-run.
+  for (const release of new Set(mine.map(releaseOf))) {
+    try { pinnedRelease(release); } catch { fail(`HA ${release} (${mine.filter((b) => releaseOf(b) === release).flatMap((b) => b.cases).join(', ')}): not a release frontend_pin.py pins`); }
+    // Its frontend fetched and checked now (frontend_pin.py, no flag): a switch to it is then only the fake's start.
+    if (release !== DEFAULT_RELEASE) {
+      try {
+        execFileSync(process.env.PYTHON || 'python3', [pinPy], { encoding: 'utf8', env: { ...process.env, GW_VITRO_PARITY_HA: release } });
+      } catch (e) { fail(`HA ${release}'s frontend couldn't be fetched: ${e.message}`); }
+    }
+  }
   // The emulator, checked before anything touches it.
   const qemu = await shell('getprop ro.kernel.qemu; getprop ro.boot.qemu');
   if (!/1/.test(qemu)) fail(`${SERIAL || 'the attached device'} isn't an emulator: refusing`);
@@ -259,20 +295,57 @@ async function main() {
   if (!args['no-install']) await adb('install', '-r', '-t', '-g', args.apk);
 
   // The fake HA with every screen of this shard as one view of the harness dashboard.
-  const fake = await startFakeServer(ROOT);
+  let fake = await startFakeServer(ROOT, { release: mine.length ? releaseOf(mine[0]) : DEFAULT_RELEASE });
+  /** The run's fake across HA releases (#2882), set once the first fake has its home (ReleaseFakes). */
+  let fakes = null;
   const views = new Map(mine.map((b) => [b.id, b]));
-  // HA's themes with the grid theme over each (lib/batches.mjs): every card screen's view picks one.
-  const themes = { ...(home.themes || {}), themes: withGridThemes(home.themes?.themes || {}) };
-  const postHome = () => fake.post('/vitro-parity/home', {
-    ...home, themes, fixtures_dir: join(CORPUS, 'fixtures'), dashboard: { title: 'Vitro device parity', ...dashboardTemplates, views: [...views.values()].map((b) => b.view) },
-  });
+  // HA's themes and every case's own (#3438), with the grid theme over each (lib/batches.mjs): every card screen's view
+  // picks one.
+  const themes = { ...(home.themes || {}), themes: withGridThemes(withCaseThemes(cases, home.themes?.themes || {})) };
+  const fakePort = new URL(fake.origin).port;
+  const startView = (b) => warmup(b.id, byId.get(b.cases[0]).warmup_card);
+  // With no fake given (a redraw's recovery), the one that serves once any switch under way is done (ReleaseFakes):
+  // never the one a switch just stopped.
+  const postHome = async (f) => {
+    if (!f) {
+      await fakes?.idle();
+      f = fakes ? fakes.fake : fake;
+    }
+    const screens = [...views.values()];
+    const dashboardViews = screens.map((b) => b.view);
+    for (const b of screens) {
+      const start = startView(b);
+      if (start) dashboardViews.push(start.view);
+    }
+    return f.post('/vitro-parity/home', {
+      ...home, themes, fixtures_dir: join(CORPUS, 'fixtures'),
+      dashboard: { title: 'Vitro device parity', ...dashboardTemplates, views: dashboardViews.map((view) => fixtureFrames(view, fakePort)) },
+    });
+  };
   const res = await postHome();
+  if (res.release !== fake.release) fail(`the fake HA serves HA ${res.release}, not ${fake.release}`);
+  // The frontend build the fake's HA serves (its index's app bundle): every screen waits until Vitro's strings are this
+  // build's (#2882), not the ones Vitro cached from another release's build on this origin (the run's last switch, or
+  // an earlier run on a reused emulator: adb install -r keeps the app's data).
+  const appOf = async (f) => {
+    const app = frontendAppOf(await (await fetch(f.origin + '/')).text());
+    if (!app) throw new Error(`the fake HA's index (HA ${f.release}) names no frontend build`);
+    return app;
+  };
+  // Read with the first screen (ReleaseFakes.ready), as after a switch: an index that can't be read is that screen's
+  // unreadable build (it waits, then is not ready) and is read again for the next, never the run's end (#2927 review).
+  let fakeApp = null;
+  fakes = new ReleaseFakes(fake, {
+    start: (release) => startFakeServer(ROOT, { port: fakePort, release }),
+    setup: (f) => postHome(f),
+    appOf, app: null, log: (m) => console.log(`  ${m}`),
+  });
+  // The screen /next took while the fake starts again for its release, handed out once it serves it.
+  let waiting = null;
   const nowEpoch = Math.round(res.now);
   // The instant (epoch ms) a screen's clocks stand at: the fake's, for every screen but one of cases that keep the
   // emulator's running clock (`live_clock`, lib/batches.mjs holdsClock).
   const heldNow = (b) => (b && !b.live_clock ? nowEpoch * 1000 : null);
-  const fakePort = new URL(fake.origin).port;
-
   // toybox's date (Android 10) sets MMDDhhmmCCYY.ss; -u reads it as UTC. Checked, because a date it can't parse
   // leaves the clock as it was without failing, and every relative time would then read the runner's clock.
   const setClock = async (epoch) => {
@@ -307,6 +380,10 @@ async function main() {
    * drawn again: its cards stay unsettled (not judged), and the log says so.
    */
   let unframedSplits = 0;
+  // Vitro screens with no frame after their layout, in a row in this app start, and the restarts spent on them (#2946):
+  // after two, the next /next ends the app start ([restartPending]) and a fresh one draws them (lib/redraw.mjs frameStall).
+  const frameState = frameStall.start();
+  let restartPending = false;
   /**
    * The halvings each original screen may spend finding the card that hands it to HA's frontend when Vitro's log names
    * none (lib/culprits.mjs). Past it, the part's cards are reported unsettled (not judged), and the shard goes on.
@@ -325,21 +402,7 @@ async function main() {
    * after a crash or a hang (each one costs minutes, and can take the emulator with it: one more finds the culprit).
    */
   const splitAgain = async (b, why, named = []) => {
-    const halved = why === 'frontend' || why === 'overflow' || why === 'unframed';
-    // A card Vitro's log names as the one it hands to HA's frontend goes to a screen of its own at once, the rest stay
-    // together; without a name, halves until the card is alone.
-    const groups = named.length ? [b.cases.filter((id) => !named.includes(id)), ...named.map((id) => [id])]
-      : halved ? halves(b.cases) : b.cases.map((id) => [id]);
-    const parts = groups.map((ids, k) => {
-      const cs = ids.map((id) => byId.get(id));
-      const id = halved && groups.length <= 2 ? `${b.id}${'ab'[k]}` : `${b.id}-${k}`;
-      // A transition screen's parts push the changes of their own cases only.
-      const transition = b.transition ? Object.fromEntries(cs.flatMap((c) => Object.entries(c.transition?.states || {}))) : null;
-      // [root]: the original screen, whose split budget (frontendBisects) every part shares.
-      return { id, root: b.root || b.id, key: b.key, cases: ids, fixture: b.fixture, view: batchView(id, cs), ...(transition ? { transition } : {}), ...(b.live_clock ? { live_clock: true } : {}),
-        // The key holds the stylesheets, so every part keeps the screen's (a More Info screen has one case, never split).
-        ...(b.resources ? { resources: b.resources } : {}) };
-    });
+    const parts = splitBatch(b, byId, why, named);
     for (const p of parts) views.set(p.id, p);
     await postHome();
     queue.unshift(...parts);
@@ -359,11 +422,20 @@ async function main() {
   let drawStart = 0;
   /** The screens drawn again after an adb drop, and what dropped (the manifest's `adb`). */
   const adbScreens = {};
-  const done = {};
+  let done = {};
   const failures = {};
+  // Screens whose canvas size never took, and planned screens a side drew empty (#2747): they fail the run.
+  const guard = new ScreenGuard();
   const timeoutMs = +args.timeout * 1000;
   const probe = probeSource(topLevelViewCards);
   const inter = interBytes();
+  const webCacheDir = args['web-cache'] ? resolve(args['web-cache']) : null;
+  const webCacheMode = webCacheDir ? (args['web-cache-mode'] || 'read-write') : 'off';
+  const webCacheRead = webCacheMode === 'read' || webCacheMode === 'read-write';
+  const webCacheWrite = webCacheMode === 'write' || webCacheMode === 'read-write';
+  const webGlobalHash = webCacheDir ? webCacheGlobalHash(ROOT) : null;
+  const webCacheStats = { hits: 0, misses: 0, savedMs: 0, written: 0 };
+  if (webCacheDir) console.log(`device parity: web render cache (${webCacheMode}) at ${webCacheDir} (global ${webGlobalHash.slice(0, 12)})`);
 
   const body = (req) => new Promise((ok, no) => { const ch = []; req.on('data', (d) => ch.push(d)); req.on('end', () => ok(Buffer.concat(ch))); req.on('error', no); });
   // HA's page (the fake's origin) asks too, cross-origin: every answer allows it.
@@ -374,6 +446,7 @@ async function main() {
   /** The engine drawing the current screen (POST /begin): web probes are the web stage's only. */
   let stage = null;
   const probeAnswers = new Map();
+  const probeLog = new ProbeLog();
   let pagePolling = null;
   // What each of Vitro's island pages on the current screen reports (the parity extension's content.js, by the island's
   // slot id: POST /island/state), for the test to wait on (GET /island/states, DeviceParityRun.waitForIslands). Each
@@ -387,7 +460,8 @@ async function main() {
     sampler = null;
     return s ? s.stop().catch(() => null) : null;
   };
-  const server = createServer(async (req, res) => {
+  // Each answer closes its connection: the test app never posts on one the server dropped while it drew (#2994).
+  const server = controlServer(async (req, res) => {
     try {
       const u = new URL(req.url, 'http://x');
       if (req.method === 'GET' && u.pathname === '/plan') {
@@ -406,19 +480,28 @@ async function main() {
         // Info screen, once its cards have drawn, the test asks for the entity's dialog (`moreInfo`): the probe opens HA's
         // More Info for it and reads the dialog as the screen's one slot.
         const moreInfo = typeof b.moreInfo === 'string' && current?.more_info === b.moreInfo ? b.moreInfo : null;
+        const dialogKind = typeof b.dialogKind === 'string' && current?.dialog === b.dialogKind ? b.dialogKind : null;
         // A vacuum's clean-areas view (#1907): the probe opens it in HA's dialog and picks the areas, in order.
-        const dialogOpts = moreInfo ? {
+        const dialogOpts = stage === 'vitro' && current?.more_info_handoff ? { passive: true } : moreInfo ? {
+          ...(current.more_info_tab ? { moreInfoTab: current.more_info_tab } : {}),
           ...(Array.isArray(current.more_info_clean_areas) ? { moreInfoCleanAreas: current.more_info_clean_areas } : {}),
           ...(current.more_info_light_color ? { moreInfoLightColor: true } : {}),
-        } : {};
+          // A two-way camera's Talk state (#2880): the probe sends HA's dialog its player's events.
+          ...(current.more_info_camera_talk ? { moreInfoCameraTalk: current.more_info_camera_talk } : {}),
+        } : (dialogKind ? { dialogKind } : {});
         const panelOpts = current?.panel ? {
           panel: current.panel,
           ...(current.panel_action ? { panelAction: current.panel_action } : {}),
           ...(current.panel_search ? { panelSearch: current.panel_search } : {}),
         } : {};
         const chromeOpts = current?.chrome ? { chrome: current.chrome } : {};
+        const toastOpts = b.toast && current?.toast ? { toast: current.toast } : {};
+        const popUpOpts = b.popup && current?.popup ? { popup: current.popup } : {};
         const regionsOpt = Array.isArray(current?.regions) && current.regions.length ? { regions: current.regions } : {};
-        probeWanted = { id, src: `(${probe})(${JSON.stringify({ freeze: !!b.freeze, align: !!b.freeze && !current?.panel && !current?.chrome, ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...chromeOpts, ...regionsOpt })})` };
+        const navigation = current && stage === 'web' ? startView(current)?.navigation : undefined;
+        const referenceBatch = stage === 'web' ? current?.id : undefined;
+        probeLog.request(id, current);
+        probeWanted = { id, src: `(${probe})(${JSON.stringify({ referenceBatch, navigation, ...probeActions(b.freeze, current, b.toast || b.popup), ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...chromeOpts, ...toastOpts, ...popUpOpts, ...regionsOpt, ...(b.frameMark ? { frameMark: true } : {}) })})` };
         return send(res, 200, { id });
       }
       if (req.method === 'GET' && u.pathname === '/probe/next') {
@@ -428,9 +511,8 @@ async function main() {
           pagePolling = `${current.id} ${page}`;
           console.log(`  ${current.id} web: the page asks for probes (${page.replace(fake.origin, '')})`);
         }
-        // Only the current screen's page, in its web stage: any other page still polling (a fallback page of Vitro's,
-        // or an earlier /history panel tab not closed yet) must not answer for it.
-        const ours = probeMatchesBatch({ current, stage, pageUrl: page, probeBatch });
+        // The reference and a Vitro hand-off have different batch tags, even on the same dashboard and entity.
+        const ours = probeMatchesBatch({ current, stage, pageUrl: page, probeBatch, origin: fake.origin });
         if (!ours) return send(res, 200, {});
         const w = probeWanted;
         probeWanted = null;
@@ -439,6 +521,8 @@ async function main() {
       if (req.method === 'POST' && u.pathname === '/probe/result') {
         const r = JSON.parse(await body(req));
         if (r.error) console.warn(`  probe error: ${String(r.error).slice(0, 500)}`);
+        const line = probeLog.answer(r);
+        if (line) console.log(line);
         probeAnswers.set(r.id, r);
         if (probeAnswers.size > 50) probeAnswers.delete(probeAnswers.keys().next().value);
         return send(res, 200, {});
@@ -463,19 +547,105 @@ async function main() {
         return send(res, 200, Object.fromEntries([...islandStates].map(([k, v]) => [k, { ...v, age: now - v.at }])));
       }
       if (req.method === 'GET' && u.pathname === '/next') {
-        current = queue.shift() || null;
-        if (!current) return send(res, 200, { done: true });
+        // Vitro's window stopped handing frames for this app start (frameStall): this start draws nothing more, and the
+        // driver's loop starts a fresh one for the screens still queued (a screen waiting for its release's fake waits on).
+        if (restartPending) {
+          restartPending = false;
+          current = null;
+          return send(res, 200, { done: true });
+        }
+        const screen = waiting || queue.shift() || null;
+        waiting = null;
+        current = screen;
+        if (!screen) return send(res, 200, { done: true });
+        // A screen of another HA release (#2882): the fake starts again on its port, serving that one. The test asks
+        // again until it does, never waiting on one request (ReleaseFakes).
+        let ready;
+        try {
+          ready = await fakes.ready(releaseOf(screen));
+        } catch (e) {
+          // No fake for that release: its screens can't be drawn. They fail now, said as such, and the run goes on.
+          const release = releaseOf(screen);
+          const lost = [screen, ...queue.filter((b) => releaseOf(b) === release)];
+          for (let k = queue.length - 1; k >= 0; k--) if (releaseOf(queue[k]) === release) queue.splice(k, 1);
+          for (const b of lost) for (const id of b.cases) failures[id] = { why: `the fake HA didn't start serving HA ${release} (${e.message})`, batch: b.id, log: '' };
+          console.warn(`  the fake HA didn't start serving HA ${release} (${e.message}): ${lost.length} screen(s) failed`);
+          current = null;
+          return send(res, 200, { wait: true, retryMs: 0 });
+        }
+        if (!ready) {
+          waiting = screen;
+          current = null;
+          return send(res, 200, { wait: true, retryMs: 1000 });
+        }
+        fake = ready.fake;
+        fakeApp = ready.app;
         currentStart = Date.now();
         drawStart = currentStart;
-        const expect = current.cases.filter((id) => (refOf(id)?.slots?.length ?? 1) > 0).length * WIDTHS.length;
+        const widthCount = current.onlyWidth ? 1 : WIDTHS.length;
+        const expect = current.cases.filter((id) => (refOf(id)?.slots?.length ?? 1) > 0).length * widthCount;
         const c0 = byId.get(current.cases[0]);
+        // The slots the screen plans, as DeviceParityRun is told them: what ScreenGuard holds each side's capture to.
+        current.expectSlots = c0.panel || c0.chrome || c0.toast || c0.popup ? 1 : (c0.view_config ? -1 : expect);
+        current.expectBefore = current.transition ? (c0.view_config ? -1 : current.cases.filter((id) => slotsBefore(id) > 0).length * widthCount) : null;
+        // Content-addressed web render cache: skip GeckoView when an identical screen was already rendered.
+        let skipWeb = false;
+        let cachedWebSlots = 0;
+        let webCalendarScrolls = null;
+        let webWholeTops = [];
+        if (webCacheDir && isWebCacheEligible(current)) {
+          const cacheKey = webScreenKey({
+            batch: current, casesById: byId, release: releaseOf(current), fakeApp,
+            dashboardTemplates, home, globalHash: webGlobalHash,
+          });
+          current.webCacheKey = cacheKey;
+          if (webCacheRead) {
+            const hit = readWebCache(webCacheDir, cacheKey, current);
+            if (hit) {
+              const dir = join(out, current.id);
+              mkdirSync(dir, { recursive: true });
+              copyFileSync(hit.pngPath, join(dir, 'web.png'));
+              const restored = { ...hit.json, batch: current.id, cachedWeb: true };
+              writeFileSync(join(dir, 'web.json'), JSON.stringify(restored, null, 1));
+              if (restored.oraclePatchSha256) current.oraclePatchSha256 = restored.oraclePatchSha256;
+              guard.sized(current.id, 'web');
+              guard.drew(current.id, 'web', restored.dump?.slots?.length ?? 0, current.expectSlots);
+              const hold = configHoldNote(current.id, restored.dump?.configHold);
+              if (hold) {
+                console.warn(hold.line);
+                configHolds[current.id] = { ...restored.dump.configHold, cases: current.cases || [] };
+              }
+              const dpr = restored.dump?.dpr ?? CANVAS.density;
+              const bottom = Math.max(0, ...(restored.dump?.slots || []).map((x) => (x.y + x.h) * dpr + (restored.dump?.viewY || 0)));
+              if (restored.screen?.h && bottom > restored.screen.h && current.cases.length > 1) {
+                current.overflow = true;
+                console.warn(`  ${current.id}: its cards run ${Math.round((bottom - restored.screen.h) / dpr)} px past the screen`);
+              }
+              skipWeb = true;
+              cachedWebSlots = restored.dump.slots.length;
+              webWholeTops = webWholeTopsFromDump(restored.dump);
+              webCalendarScrolls = (!current.more_info && !current.toast && !current.popup && !current.dialog) ? webCalendarScrollsFromDump(restored.dump) : {};
+              webCacheStats.hits++;
+              webCacheStats.savedMs += Number(restored.ms) || 0;
+              console.log(`  ${current.id} web: ${cachedWebSlots} slots, ${restored.dump?.texts?.length ?? 0} texts, cached (saved ${restored.ms} ms)`);
+            } else {
+              webCacheStats.misses++;
+            }
+          }
+        }
+        const navigation = startView(current)?.navigation;
+        const target = `/${HARNESS}/${current.id}`;
         const canvas = current.canvas || CANVAS;
         return send(res, 200, {
           id: current.id,
-          url: current.panel ? `${fake.origin}${current.panel}` : `${fake.origin}/vitro-harness/${current.id}`,
-          harnessUrl: `${fake.origin}/vitro-harness/${current.id}`,
+          url: fake.origin + (current.panel || navigation?.from || target),
+          harnessUrl: fake.origin + target,
+          ...(skipWeb ? { skipWeb: true, cachedWebSlots, webCalendarScrolls, webWholeTops } : {}),
+          // Vitro's strings must be this build's before its screen counts (DeviceParityRun, #2882): after a switch, and
+          // on a reused emulator, whose app kept the strings it cached from another release's build on this origin.
+          frontendApp: fakeApp,
           dark: c0.dark !== false,
-          expect: c0.panel || c0.chrome ? 1 : (c0.view_config ? -1 : expect), timeoutMs,
+          expect: current.expectSlots, timeoutMs,
           canvasW: Math.round(canvas.width * canvas.density),
           canvasH: Math.round(canvas.height * canvas.density),
           ...(current.viewport ? { viewport: current.viewport } : {}),
@@ -487,9 +657,16 @@ async function main() {
           // A More Info screen: the entity whose More Info the test opens on each side once the cards have drawn, and
           // whose dialog is then the screen's one slot (lib/batches.mjs).
           ...(current.more_info ? { moreInfo: current.more_info } : {}),
+          ...(current.more_info_handoff ? { moreInfoHandoff: true } : {}),
+          ...(current.more_info && current.more_info_tab ? { moreInfoTab: current.more_info_tab } : {}),
+          ...(current.dialog ? { dialog: current.dialog } : {}),
           ...(current.more_info && current.more_info_light_color ? { moreInfoLightColor: true } : {}),
           // And the vacuum's clean-areas view with its picks, which DeviceParityRun opens in Vitro's sheet (#1907).
           ...(current.more_info && Array.isArray(current.more_info_clean_areas) ? { moreInfoCleanAreas: current.more_info_clean_areas } : {}),
+          // And the camera's Talk state, which DeviceParityRun tells Vitro's sheet (#2880, CameraTalkStep).
+          ...(current.more_info && current.more_info_camera_talk ? { moreInfoCameraTalk: current.more_info_camera_talk } : {}),
+          // A two-way camera, Talk step or not: Vitro's page gets a WebRTC player that can talk (CameraTalkProbe).
+          ...(current.camera_can_talk ? { cameraCanTalk: true } : {}),
           // A native panel screen (#2122): History or Logbook, optional recorder prefs and Add target picker step.
           ...(current.panel ? { panel: current.panel } : {}),
           ...(current.panel_action ? { panelAction: current.panel_action } : {}),
@@ -497,20 +674,26 @@ async function main() {
           ...(current.recorder ? { recorder: current.recorder } : {}),
           // Dashboard header, overflow menu, and docked/overlay sidebar chrome screens (#2211).
           ...(current.chrome ? { chrome: current.chrome } : {}),
+          // Toast notification screens (#2213).
+          ...(current.toast ? { toast: current.toast } : {}),
+          // The `#hash` of a pop-up to open over the view (#3362).
+          ...(current.popup ? { popup: current.popup } : {}),
           ...(Array.isArray(current.regions) && current.regions.length ? { regions: current.regions } : {}),
           // A transition screen: the slots its states before draw (expectBefore), then POST /transition, then [expect].
-          ...(current.transition ? { transition: true, expectBefore: c0.view_config ? -1 : current.cases.filter((id) => slotsBefore(id) > 0).length * WIDTHS.length } : {}),
+          ...(current.transition ? { transition: true, expectBefore: current.expectBefore } : {}),
         });
       }
       if (req.method === 'POST' && u.pathname === '/begin') {
         const b = JSON.parse(await body(req));
         stage = b.engine;
+        probeWanted = null;
+        probeAnswers.clear();
         islandStates = new Map();
         await stopSampler();
         if (b.engine === 'vitro') sampler = startSampler(() => withTimeout(shell(LOAD_CMD), 10000));
         const batch = views.get(b.batch);
         // Switch the emulator display size when this screen uses another viewport profile (#2122). Shards are sorted
-        // by viewport so this runs at most three times per shard. Only advance currentSizePx once `wm size` confirms
+        // by viewport so this runs at most four times per shard. Only advance currentSizePx once `wm size` confirms
         // the change, so a dropped command is retried on the next batch rather than silently drawing at the wrong size.
         const wantSizePx = sizePxOf(batch.canvas || CANVAS);
         const sw = await switchViewportSize({
@@ -520,15 +703,21 @@ async function main() {
           log: (m) => console.log(`${m} (${batch.viewport || 'default'})`),
         });
         currentSizePx = sw.sizePx;
-        if (!sw.ok) {
+        // This side's attempt at the screen: a redraw sets the size again, and its own outcome is what counts.
+        if (sw.ok) {
+          guard.sized(b.batch, b.engine);
+        } else {
+          // Drawn anyway, for what the captures show, but the screen fails: the cards aren't at the canvas's size.
+          guard.refused(b.batch, b.engine, wantSizePx, sw.actual);
           console.warn(`  viewport: wm size ${wantSizePx} did not take effect (actual ${sw.actual || 'unknown'})`);
         }
         // With the screen's stylesheets (a case's `resources`), which the fake lists as Lovelace resources until the next
         // screen: HA's page adds each as its loadLovelaceResources does, and Vitro loads the fonts they declare.
-        await fake.post('/vitro-parity/case', {
-          id: b.batch, fixture: batch.fixture, resources: batch.resources || [],
+        const selected = await fake.post('/vitro-parity/case', {
+          id: b.batch, fixture: fixtureForEngine(batch, b.engine), resources: batch.resources || [],
           ...(batch.chrome_dashboard ? { dashboard: batch.chrome_dashboard } : {}),
         });
+        if (b.engine === 'web') batch.oraclePatchSha256 = selected.oraclePatchSha256;
         // The screen's held clock (heldNow), or none: the parity extension holds HA's page's Date there before its first
         // script, asking the fake (GET /api/vitro-parity/held), and DeviceParityRun holds Vitro's own clock (VitroClock)
         // at the same instant, which Vitro writes into each of its island pages too (WebIslandCardView.heldClockScript).
@@ -579,14 +768,24 @@ async function main() {
         mkdirSync(dir, { recursive: true });
         if (r.png) writeFileSync(join(dir, `${r.engine}.png`), Buffer.from(r.png, 'base64'));
         delete r.png;
+        if (r.engine === 'web') {
+          const batch = views.get(r.batch);
+          Object.assign(r, oracleStamp(batch.fixture?.oracle_patch, batch.oraclePatchSha256));
+        }
+        // What the fake's camera transports served by then (lib/camerarecord.mjs), on a screen that streamed one.
+        const cameras = cameraRecord(await fetch(`${fake.origin}/clarity/cameras`).then((x) => x.json()).catch(() => null));
+        if (cameras) r.fakeCameras = cameras;
         writeFileSync(join(dir, `${r.engine}.json`), JSON.stringify(r, null, 1));
-        console.log(`  ${r.batch} ${r.engine}: ${r.dump?.slots?.length ?? 0} slots, ${r.dump?.texts?.length ?? 0} texts, ${r.ms} ms${r.stable ? '' : ' (not stable)'}${r.framed === false ? ' (NO FRAME after its layout)' : ''}${r.ready ? '' : ' (NOT READY)'}`);
+        console.log(`  ${r.batch} ${r.engine}: ${r.dump?.slots?.length ?? 0} slots, ${r.dump?.texts?.length ?? 0} texts, ${r.ms} ms${r.stable ? '' : ' (not stable)'}${r.framed === false ? ' (NO FRAME after its layout)' : ''}${r.ready ? '' : ' (NOT READY)'}${r.dump?.popUpCover ? ` (its pop-up is under a ${r.dump.popUpCover})` : ''}`);
+        guard.drew(r.batch, r.engine, r.dump?.slots?.length ?? 0, views.get(r.batch)?.expectSlots);
         if (r.blank) {
           // A capture of one flat fill while the page held cards (DeviceParityRun): the screen is drawn once more.
           views.get(r.batch).blank = true;
           console.warn(`  ${r.batch} ${r.engine}: the capture stayed blank`);
         }
         if (r.engine === 'web' && r.dump) {
+          // The dump paired with the retained screenshot, even when a later capture was discarded (#1309).
+          if (r.dump.lockPulse) console.log(`  ${r.batch} web: retained lock probe ${JSON.stringify(r.dump.lockPulse)}`);
           // The parity extension's strategy config hold, out of time or broken: said where CI shows it (#1874).
           const hold = configHoldNote(r.batch, r.dump.configHold);
           if (hold) {
@@ -601,6 +800,13 @@ async function main() {
           if (bottom > r.screen.h && batch.cases.length > 1) {
             batch.overflow = true;
             console.warn(`  ${r.batch}: its cards run ${Math.round((bottom - r.screen.h) / dpr)} px past the screen`);
+          }
+          if (webCacheWrite && batch.webCacheKey && isCacheableWebResult(batch, r) && existsSync(join(dir, 'web.png'))) {
+            try {
+              if (writeWebCache(webCacheDir, batch.webCacheKey, join(dir, 'web.png'), r)) webCacheStats.written++;
+            } catch (e) {
+              console.warn(`  ${r.batch} web: couldn't write cache (${e.message})`);
+            }
           }
         }
         if (r.engine === 'vitro') {
@@ -632,6 +838,22 @@ async function main() {
           // What to do with the result, in lib/redraw.mjs's order: drawn once more (at most once a screen) for a capture
           // that stayed blank, at once; split for an overflow, no frame or HA's frontend; drawn once more for an island
           // not drawn, or islands that hadn't gone still (#1721), once the screen isn't split for another reason; else kept.
+          // Two Vitro screens in a row with no frame after their layout, a screen's own redraw included: its window stopped
+          // handing frames for this app start (#2946: CI's shard 18 drew 7 cards blank, each redraw in the same start blank
+          // too). This screen goes back on the queue, never kept, and the app starts again before it. An earlier screen of
+          // the run that was kept is drawn again too; one split or drawn again already has its parts on the queue.
+          const stall = frameStall(frameState, batch.id, r);
+          if (stall.restart) {
+            const again = stall.screens.filter((id) => id !== batch.id && done[id] !== undefined);
+            done = withoutScreens(done, again);
+            // Each drawn afresh: the stalled start's retries (a blank capture drawn once more) don't carry over.
+            queue.unshift(...[batch, ...again.map((id) => views.get(id))].map(freshDraw));
+            restartPending = true;
+            console.warn(`::warning title=Vitro device parity::${batch.id}: Vitro drew no frame after its layout on ${stall.screens.length > 1 ? `${stall.screens.length} screens` : 'two draws'} in a row (${stall.screens.join(', ')}): its window stopped handing frames for this app start (#2946). Starting the app again, then drawing ${[batch.id, ...again].join(', ')} again`);
+            current = null;
+            return send(res, 200, {});
+          }
+          if (stall.spent) console.warn(`  ${batch.id}: no frame after its layout again, and this shard's ${FRAME_RESTARTS} app restarts for that are spent`);
           const unframedSpent = unframedSplits >= UNFRAMED_SPLITS;
           const step = vitroStep(batch, r, { unframedSpent });
           // How many times each island's mount changed width on this draw (the parity extension's count, #1840). A screen
@@ -640,7 +862,9 @@ async function main() {
           // a loop on the first draw alone would otherwise pass.
           const counts = mountChanges(islandStates);
           if (batch.redrawn) console.log(`  ${batch.id}: drawn once more, ${mountChangesNote(counts)}`);
-          for (const [id, why] of Object.entries(widthLoopFailures({ batch, step, r, counts, sections: batchSections(batch.cases.map((c) => byId.get(c))) }))) {
+          const sections = batchSections(batch.cases.map((c) => byId.get(c)), batch.onlyWidth);
+          for (const line of statisticsLogs(batch.id, sections, r.dump?.charts)) console.log(line);
+          for (const [id, why] of Object.entries(widthLoopFailures({ batch, step, r, counts, sections }))) {
             if (failures[id]) continue;
             failures[id] = { why, batch: batch.id, log: '' };
             console.warn(`::error title=Vitro device parity::${id}: ${why}`);
@@ -719,6 +943,7 @@ async function main() {
           }
           done[r.batch] = Date.now() - currentStart;
           if (r.dump && r.dump.native === false) frontend[batch.cases[0]] = batch.id;
+          guard.kept(batch.id, { frontend: r.dump?.native === false });
           current = null;
         }
         return send(res, 200, {});
@@ -748,7 +973,11 @@ async function main() {
   // included, can't scroll out of a ring buffer filled by later screens. HWUI's warnings (OpenGLRenderer) and Vitro's
   // own say when a window lost its surface and when Vitro asked for a new one (#1318).
   const LAUNCH_LOG = 'logcat -d -b main,system,crash -v time VitroDeviceParity:V VitroDeviceParity.Vitro:V GeckoConsole:V Gecko:W ' +
-    'Glassworks.Vitro:W OpenGLRenderer:W AndroidRuntime:V TestRunner:V libc:V DEBUG:V ActivityManager:I lowmemorykiller:V lmkd:V *:S';
+    'Glassworks.Vitro:W OpenGLRenderer:W AndroidRuntime:V TestRunner:V libc:V DEBUG:V ActivityManager:I lowmemorykiller:V lmkd:V ' +
+    // Vitro's camera players (#2880): its feed's fallbacks, and what Media3 and Android's codecs say when a stream
+    // loads, fails or never draws. Warnings only from the codecs, which are chatty at info.
+    'VitroCamera:V ExoPlayerImpl:V ExoPlayerImplInternal:V MediaCodecRenderer:V MediaCodecVideoRenderer:V ' +
+    'MediaCodecUtil:W HlsPlaylistTracker:V DefaultHttpDataSource:V MediaCodec:W CCodec:W *:S';
   /** The lines of a launch's log that say why a screen died: the crash, a native fault, a kill, the app's own errors. */
   const CRASH_LINE = /FATAL|AndroidRuntime|\b(libc|DEBUG|lowmemorykiller|lmkd)\b|ActivityManager.*(died|[Kk]ill|crash|ANR|not responding)|Exception|VitroDeviceParity/;
   const launchLogs = [];
@@ -758,6 +987,8 @@ async function main() {
   const launch = async () => {
     if (launches > mine.length * 3 + 10) throw new Error('too many restarts: the app keeps dying outside any screen');
     launches++;
+    // A fresh app start: a fresh window, so a run of screens with no frame starts over.
+    frameStall.newStart(frameState);
     const launchStart = Date.now();
     await shell(`am force-stop ${PKG}`).catch(() => {});
     const child = spawn(ADB, adbArgs(['shell', 'am', 'instrument', '-w', '-r', '-e', 'control', `http://127.0.0.1:${controlPort}`, '-e', 'class', TEST, RUNNER]), { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -815,7 +1046,7 @@ async function main() {
   };
   let heapFailure;
   try {
-    while (queue.length || current) {
+    while (queue.length || current || waiting) {
       const { code, log, stopped, screenDrops, crashed, launchLog } = await heap.run(launch, restart);
       // A screen can take Android's whole system down (out of memory): wait for it, set the emulator up again (a
       // restarted adbd forgets its reverse ports), and only then draw the next screen.
@@ -887,8 +1118,9 @@ async function main() {
     } else {
       // The emulator is gone for good: every card not drawn yet is one the run couldn't draw, said as such.
       console.error(`device parity: ${e.message}`);
-      for (const b of [current, ...queue].filter(Boolean)) for (const id of b.cases) failures[id] = { why: `the emulator was lost (${e.message})`, batch: b.id, log: '' };
+      for (const b of [current, waiting, ...queue].filter(Boolean)) for (const id of b.cases) failures[id] = { why: `the emulator was lost (${e.message})`, batch: b.id, log: '' };
       current = null;
+      waiting = null;
       queue.length = 0;
     }
   } finally {
@@ -899,6 +1131,9 @@ async function main() {
       await withTimeout(cleanup(), 15000).catch(() => {});
     }
     server.close();
+    // Whatever fake ReleaseFakes owns now, one a switch under way just started included (#2927 review); the kill stays as
+    // the last resort.
+    await withTimeout(fakes ? fakes.stop() : fake.stop(), 30000).catch(() => {});
     try { fake.child.kill(); } catch {}
   }
   // What the app, Gecko and the page logged, app start by app start, with what Android said about a crash (the
@@ -906,6 +1141,9 @@ async function main() {
   try {
     writeFileSync(join(out, `logcat-${si}-of-${sn}.txt`), launchLogs.join('\n').split('\n').slice(-20000).join('\n'));
   } catch (e) { console.warn(`  logcat: ${e.message}`); }
+  // Before the summary: a refused canvas or an empty planned screen fails its cards by name, as any card failure does.
+  const casesOf = Object.fromEntries([...views].map(([id, b]) => [id, b.cases || []]));
+  Object.assign(failures, guard.failures(casesOf, failures));
   const summary = {
     canvas: CANVAS, widths: WIDTHS.map((w) => w.css), shard: args.shard, screens: Object.keys(done).length, launches, ms: Date.now() - t0,
     skipped, failures, frontend, unsettled, screenMs: done,
@@ -913,11 +1151,12 @@ async function main() {
     ...(Object.keys(configHolds).length ? { configHolds } : {}),
     // The screens drawn again because adb's connection dropped while they drew (#1691), and any that never drew without.
     ...(Object.keys(adbScreens).length ? { adb: adbScreens } : {}),
+    ...(webCacheDir ? { webCache: { mode: webCacheMode, ...webCacheStats } } : {}),
     // A run of selected cases (--cases, --cases-file): how many of the corpus's it drew. Never a run that shows an
     // issue fixed (report_issues.py).
     ...(want ? { partial: { cases: cases.length, corpus: corpusSize } } : {}),
   };
-  writeFileSync(join(out, `run-${si}-of-${sn}.json`), JSON.stringify(summary, null, 1));
+  finishRunFiles(out, si, sn, summary);
   if (heapFailure) throw heapFailure;
   const adbRedrawn = Object.keys(adbScreens).length;
   console.log(`device parity: ${summary.screens} screens in ${Math.round(summary.ms / 1000)} s, ${launches} app start(s), ${Object.keys(failures).length} card(s) failed on their own${adbRedrawn ? `, ${adbRedrawn} screen(s) drawn again after an adb drop` : ''}; ${out}`);
@@ -925,6 +1164,11 @@ async function main() {
   const broken = brokenHoldFailure(configHolds);
   if (broken) {
     console.error(`::error title=Vitro device parity::${broken}`);
+    process.exit(1);
+  }
+  // A screen drawn at a size the emulator refused, or a planned screen captured empty (#2747): named, and the run fails.
+  if (guard.failed) {
+    for (const line of guard.errors()) console.error(line);
     process.exit(1);
   }
 }

@@ -12,6 +12,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.endOnDrop
@@ -30,6 +31,7 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
  * and wrap (`white-space: pre-wrap`).
  */
 class MushroomTitleCardView(private val ctx: VitroCardContext, private val config: CardConfig) : LinearLayout(ctx.context) {
+    private val spacing: Int
     private val unsubs = ArrayList<() -> Unit>()
     private val binders = ArrayList<() -> (() -> Unit)>()
 
@@ -43,16 +45,17 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
         val vars = ctx.theme.vars
         fun dp(name: String, default: Float) =
             vars[name]?.let { dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(it, -1f) }?.takeIf { it >= 0f } ?: default
-        val pad = paddingDp(vars["mush-title-padding"]) ?: floatArrayOf(24f, 12f, 8f, 12f)
+        val pad = paddingDp(vars["mush-title-padding"], dev.glassworks.engine.vitro.theme.CssLength.HA_ROOT_FONT_PX * ctx.theme.fontScale)
+            ?: floatArrayOf(24f, 12f, 8f, 12f)
         setPadding(ctx.px(pad[3]), ctx.px(pad[0]), ctx.px(pad[1]), ctx.px(pad[2]))
-        val spacing = dp("mush-title-spacing", 8f)
+        spacing = ctx.px(dp("mush-title-spacing", 8f))
         val gravityX = when (config.raw.optString("alignment", "")) {
             "center" -> Gravity.CENTER_HORIZONTAL
             "end" -> Gravity.END
             else -> Gravity.START
         }
-        val title = config.raw.optString("title", "")
-        val subtitle = config.raw.optString("subtitle", "")
+        val title = config.raw.truthyText("title").orEmpty()
+        val subtitle = config.raw.truthyText("subtitle").orEmpty()
         val lines = listOf(
             Line(title, "title_tap_action", dp("mush-title-font-size", 24f), weightOf(vars["mush-title-font-weight"]),
                 dp("mush-title-line-height", 32f), colorOf(vars["mush-title-color"]) ?: ctx.theme.primaryTextColor,
@@ -61,13 +64,17 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
                 dp("mush-subtitle-line-height", 24f), colorOf(vars["mush-subtitle-color"]) ?: ctx.theme.secondaryTextColor,
                 dp("mush-subtitle-letter-spacing", 0f, allowNegative = true)),
         ).filter { it.text.isNotEmpty() }
-        for ((i, line) in lines.withIndex()) {
-            val view = lineView(line, gravityX)
-            addView(view, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                // `.header div:not(:last-of-type) { margin-bottom: var(--title-spacing) }`.
-                if (i < lines.size - 1) bottomMargin = ctx.px(spacing)
-            })
+        for (line in lines) addView(lineView(line, gravityX), LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        // Mushroom inserts spacing only between rendered lines. Either template can change independently.
+        if (childCount == 2) {
+            val first = getChildAt(0)
+            val both = first.visibility == VISIBLE && getChildAt(1).visibility == VISIBLE
+            (first.layoutParams as LayoutParams).bottomMargin = if (both) spacing else 0
         }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     private fun dp(name: String, default: Float, allowNegative: Boolean): Float =
@@ -89,6 +96,12 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
         val action = config.raw.optJSONObject(line.actionKey)?.let { ActionConfig.parse(it, "none") }
         val actionable = action != null && action.action != "none"
         fun show(value: String) {
+            if (value.isEmpty()) {
+                tv.visibility = GONE
+                tv.text = ""
+                return
+            }
+            tv.visibility = VISIBLE
             // CSS line boxes: each line `line-height` tall, the leading split above and below the glyphs.
             val fm = tv.paint.fontMetrics
             val lh = line.lineDp * ctx.dp
@@ -109,7 +122,7 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
         }
         if (isTemplate(line.text)) {
             show("")
-            bind { ctx.subscribeTemplate(line.text) { rendered -> ctx.main.post { show(rendered) } } }
+            bind { ctx.subscribeMushroomField(line.text, config.raw, ::show) }
         } else {
             show(line.text)
         }
@@ -156,18 +169,10 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
         raw?.takeIf { it.isNotBlank() }?.let { dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(it) }
 
     companion object {
-        /** A CSS padding shorthand in px, as (top, right, bottom, left), or null when Vitro can't read it all. */
-        internal fun paddingDp(raw: String?): FloatArray? {
-            val parts = raw?.trim()?.split(Regex("\\s+"))?.filter { it.isNotEmpty() } ?: return null
-            val v = parts.map { dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(it, -1f).takeIf { d -> d >= 0f } ?: return null }
-            return when (v.size) {
-                1 -> floatArrayOf(v[0], v[0], v[0], v[0])
-                2 -> floatArrayOf(v[0], v[1], v[0], v[1])
-                3 -> floatArrayOf(v[0], v[1], v[2], v[1])
-                4 -> floatArrayOf(v[0], v[1], v[2], v[3])
-                else -> null
-            }
-        }
+        /** A CSS padding shorthand in CSS px, as (top, right, bottom, left), or null when Vitro can't read it all. */
+        internal fun paddingDp(raw: String?, emFontDp: Float = dev.glassworks.engine.vitro.theme.CssLength.HA_ROOT_FONT_PX): FloatArray? =
+            dev.glassworks.engine.vitro.theme.CssLength.parseBox(raw, allowNegative = false, allowPercent = false)
+                ?.toDp(emFontDp = emFontDp)
     }
 }
 

@@ -2,8 +2,9 @@
  "case": "s-logbook-title-living-room",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "5788e2a6b9b8d60a26bdd63ac089377eb271107988d2f19042a396ace719f5f8",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "eeeeac977c18b0b4c31afa79e939f615baf2a0a3265df08f8335879baf6645f1",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -313,6 +314,23 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "config/auth/list"

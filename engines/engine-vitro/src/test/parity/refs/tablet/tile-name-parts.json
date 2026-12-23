@@ -2,8 +2,9 @@
  "case": "tile-name-parts",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "d516cae97f5640c039c7ed4dc3585e7ba39f5956ae660146bbc530a76db55ac5",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "346c65032bbf1feca2004b12a8a222aa74e7ce17c38c6b9c00741743c7adf39a",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -183,5 +184,24 @@
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

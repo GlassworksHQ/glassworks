@@ -9,17 +9,195 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-22
+
+**Install the Photos and Intercom shards (beta), use the panel in eight more languages (drafts), pick Vitro (beta) during setup, add your own wake word, and open Vitro dashboards faster.**
+
+Everything since 1.1.8 in one release, the 1.2.0 beta included. The [Aqara S1 Plus
+changelog](https://github.com/GlassworksHQ/glassworks/blob/main/CHANGELOG.md) lists the small Vitro fixes one by one,
+under 1.2.0-beta.1.
+
+### Added
+
+- **Shards (beta): add-ons for the panel, starting with Photos and Intercom.** Install them from the **Shards** page,
+  on the panel or in Manage. Installing one turns it on and restarts the app.
+  - **Photos** shows a clock over your pictures while the screen is idle, from Home Assistant's media or an Immich
+    album.
+  - **Intercom** lets panels call each other, encrypted, with no server to set up. It also rings, answers and places
+    calls with a SIP door station or phone system, and shows the door's H.264 video. The panel sends audio only. Home
+    Assistant sees who rang, and can call, answer and hang up.
+  - A Home Assistant administrator can also install a shard from someone they trust, in Manage, with a file or a link.
+    That one starts turned off. Manage shows who published it and what it uses first. Developers can [write their
+    own](https://github.com/GlassworksHQ/glassworks/blob/main/docs/shards-authoring.md) (developer preview).
+- **Eight more languages, as draft translations.** Setup, Settings, the Manage page and the panel's own screens, the
+  relay page included, can show German, French, Spanish, Italian, Brazilian Portuguese, Dutch, Polish or Swedish. They
+  follow your Home Assistant profile's language, or Android's. What Home Assistant sees stays English, so automations
+  keep working. Corrections are welcome.
+- **Choose Vitro (beta) during setup.** Vitro draws your dashboard with Android views instead of a browser. Setup asks
+  for the engine and the dashboard to open, and says how much of its first view Vitro can draw. Vitro moved out of
+  Labs, to **Settings → Home Assistant & dashboard**. Browser stays the default.
+- **Add your own wake word.** On Manage, paste the address of an ESPHome `micro_wake_word` manifest. The word then
+  shows up in Home Assistant next to the four built-in ones. (#3217)
+- **Kiln helps more when you install.** It says what to do when a USB port is too weak to power the panel, and names
+  other apps that may open over Glassworks. (#3561)
+- **The Screen, Camera and Notifications pages offer their Home Assistant blueprints,** as on the Aqara S1 Plus.
+  (#2832)
+- **Switch the panel's relay on screen while Home Assistant is unreachable.** A tab appears on the right edge when Home
+  Assistant stops answering. Pull it out, or tap it, for a switch per relay. It goes away when Home Assistant is back.
+  The relay settings now have working switches too. (#3532)
+- **The top button switches the relay while Home Assistant is unreachable.** Its LED shows whether the relay is on. When
+  Home Assistant is back, the button and its LED go back to their own job. It stays out of the way if another button is
+  in Relay mode, or if the wall switch isn't linked to the relay. (#3554)
+- **Links to Bubble Card pop-ups, Assist, More Info and Home Assistant's editor work from Vitro's cards.** The pop-up
+  and the editor open in Home Assistant's frontend. When you're done editing, you're back in Vitro. (#3546)
+- **Vitro draws more of your dashboard itself,** so fewer views open in Home Assistant's frontend.
+  - **Glance, tiles and entities rows:** last-changed times and hidden states on glance cards, valves, device trackers and
+    events as tiles, and rows for thermostats, water heaters, humidifiers, valves, media players, text, dates and times,
+    with Home Assistant's own controls. (#3541)
+  - **Floorplans** made with picture-elements cards: images, state badges, service buttons and conditional elements,
+    with their sizes, colors and transforms. (#3401, #3414, #3492)
+  - **View backgrounds:** pictures from your media library, `/local/`, the web or an `image` entity, with Home Assistant's
+    size, alignment and scrolling options. They also load once the connection is back. (#3548)
+  - **Tiles and areas:** climate fan, preset and swing modes on tiles, and light, fan, cover and switch controls on
+    area cards. (#3400, #3382)
+  - **Stacks:** `stack-in-card` and `vertical-stack-in-card` with dividers, conditional or filtered cards, fixed rows,
+    and more `keep` combinations. (#3494, #3538)
+  - **Other cards:** empty-state buttons, grids and glance cards with more than six columns, and more cards with less
+    common settings. (#3498, #3453, #3302, #3405, #3407, #3412, #3413, #3415, #3419)
+  - **Sidebar:** hold the Home Assistant title or the menu button to open Home Assistant's sidebar editor. (#2833)
+
+### Changed
+
+- **Vitro dashboards open faster on slower panels.** The app compiles Vitro's code ahead of time, and Vitro does less
+  layout work. On an NSPanel Pro 120, a heavy test dashboard went from 12.5 to 7.3 seconds. (#3057, #3077, #3081,
+  #3202, #3204)
+- **Moving between Vitro and Home Assistant's own pages is one smooth step.** A screen in your theme's colors says
+  what's opening, and you can cancel. The dashboard comes back to Vitro by itself once Vitro can draw it, never while
+  you're editing, and it opens with the cards you just changed. The keyboard closes when you leave the page. (#3466,
+  #3491, #3536)
+- **Vitro's calendar matches Home Assistant's.** The day and list views look the same, tapping an event shows its
+  details, and each calendar has its own color. In the month view, tap a day to open it, or "+N more" to see all of
+  that day's events. Events that last several days share rows as in Home Assistant. The card moves to the new day at
+  midnight and says when a calendar can't be read. Month views use each language's own formats. (#3495, #3197, #3238,
+  #3562)
+- **The panel returns to its saved dashboard when the screen times out.** To keep another page on screen, turn off
+  **Return to dashboard when idle** in Screen settings. (#3145)
+
 ### Fixed
-- **Kiln no longer stops after the loader stage (or loses Device Owner on reboot) on newer Wall Display XL units
-  running Shelly 2.8.6 (`vBlake.7d50f31`).** Newer Blake firmware copies Stargate's device-owner templates from
-  `/system/etc/stargate/` into `/data/system/` on every boot after Glassworks' `post-fs-data` hook, and leaves
-  `user_setup_complete=0` so Stargate can also re-claim ownership via `dpm`. The Glassworks boot image (frame 0.2.1)
-  now masks Stargate's templates in `/system/etc/stargate` for the boot (preserving Glassworks' Device Owner across
-  reboots too), clears every owner and policy file Android reads, pins empty placeholders read-only on pre-install
-  boots, sweeps again before `zygote` starts, and refuses `dpm` calls naming Stargate. On first installs (no active
-  frame bundle) and with an updated frame bundle, first-boot provisioning also stops and restarts Android's
-  framework once if Stargate is still protected, logging diagnostics to `dmesg`. Run Kiln again to get the new
-  boot image.
+
+- **The first Home Assistant page after an app update no longer says "Unable to connect".** The app loads that page again
+  once its updated helper is ready. (#3572)
+- **The dashboard starts faster on a newly installed panel.** The panel now prepares the app for speed in the background,
+  a minute or two after Kiln installs it. Before, that only happened with the first update. (#3560)
+- **Cards line up with Home Assistant in many more places.** Titles, icons, labels, switches and buttons were often a
+  pixel or two off, and so were cards further down a dashboard. This covers tiles, stacks, Mushroom, Bubble Card,
+  button-card, Markdown, graphs, media players, weather and the alarm panel. (#2751, #2765, #2841, #3066, #3178,
+  #3235, #3298, #3309, #3321, #3326, #3408, #3437, #3501, #3535)
+- **Cards under a row or a grid card line up, and older Bubble Card pop-ups no longer spill onto the dashboard.** A view with
+  such a pop-up opens in Home Assistant's frontend. (#3542)
+- **The panel no longer shows up in Home Assistant as `localhost`.** If Shelly never gave it a name, it now uses its
+  Glassworks name. You may have to restart the panel to see it. (#3561)
+- **Hebrew and Arabic dashboards mirror as in Home Assistant.** Cards, More Info, menus, History and Activity run from
+  the right, and names, numbers and punctuation stay on the correct side. (#3035, #3056, #3085, #3095, #3110, #3152,
+  #3270, #3293, #3294, #3382)
+- **More Info, dialogs, History and Activity look and work more like Home Assistant's.** That includes lock and alarm
+  code prompts, light, cover and camera controls, target filters, and history that starts at the first recorded state.
+  (#2728, #2755, #3015, #3022, #3067, #3069, #3270)
+- **Taps do what they do in Home Assistant.** Mushroom cards and chips toggle or open More Info, a partly open cover
+  or valve closes, and dragging a list in a calendar or logbook card scrolls the list. (#3505, #3495)
+- **Vitro's alert card shows short times in every language,** and valves that can only open or only close react to a tap.
+  (#3541)
+- **Themes, fonts and card-mod styles look right in more places.** Colors, web fonts, Markdown code and lists, card
+  shadows and borders follow Home Assistant, cards in stacks aren't cut off at the edge, and tiles resize with their
+  card-mod template. (#2639, #2725, #2732, #3192, #3209, #3307, #3382, #3498, #3538)
+- **Cards with blank options or conditions behave.** Blank YAML options keep Home Assistant's defaults, auto-entities
+  keeps the rows you set, and conditional cards follow the window's width. Mushroom templates can use `user` and
+  `config`. (#2690, #2691, #2703, #3429, #3433, #3453)
+- **Area cameras play live, and stalled snapshots recover.** Area cards refresh their picture every 10 seconds, play
+  live video if you choose it, and pause off screen. (#3330, #3428)
+- **The sidebar, tabs and links work as in Home Assistant.** The sidebar slides open, and it stays shown after a
+  restart when Full screen is off. Tabs scroll into view on narrow screens, and relative links open in Vitro. (#2754,
+  #2784, #2893, #3398, #3453)
+- **Swipe cards stay on the page you picked with `reset_after: 0`,** headings show template braces as you typed them,
+  and opening a menu no longer highlights its first action. (#3406, #3416, #3312)
+- **A dashboard that stops redrawing after a resize recovers within a few seconds,** on Android 10 and later. (#2954)
+- **Home Assistant's volume up and down move the panel's volume by a noticeable step,** about 7%, instead of 1%.
+  (#2462)
+- **The settings menu closes when a timer rings or Assist appears.** If you open it again, it stays open.
+- **The setup steps no longer snap back while you swipe.** (#3329)
+
+## [1.2.0-beta.1] - 2026-12-21
+
+**Beta of Glassworks 1.2: official Photos and Intercom shards, draft translations, faster Vitro with RTL support, and custom wake words.**
+
+### Added
+- **Shards (beta) with official Photos and Intercom.** Install add-ons from the panel's Shards page or Manage, including the official Photos screensaver (`1.1.0`) and Intercom (`1.0.0`, beta).
+- **Draft translations and custom microWakeWord manifest URLs on Manage.**
+- **Faster Vitro with RTL layout support.** Ahead-of-time compilation, fewer layout passes, and right-to-left mirroring across dashboards and More Info. See the [repo changelog](../../CHANGELOG.md) for the full shared 1.2 beta notes.
+
+### Changed
+- **The relay page follows the panel's language (draft German so far).** Home Assistant's entity names and the
+  *Button N mode* options stay English, so automations keep working.
+
+### Fixed
+- **The settings menu closes when a timer rings or Assist appears.** If you reopen the menu, it stays open as the timer or Assist updates.
+- **Home Assistant's volume up and down move the panel's volume by a noticeable step,** about 7%, instead of 1% per press (#2462).
+
+## [1.1.8] - 2026-12-15
+
+**Vitro can talk through two-way cameras, cancel running scripts and filter Activity by what triggered it.**
+
+### Added
+- **Vitro can talk through a two-way camera from More Info,** on cameras that stream over WebRTC. *Start talking*
+  shows under the picture and needs microphone access. A level meter moves while you speak, and talking stops when the
+  panel is muted or you close the sheet. On short screens the picture fits above the button.
+- **Camera More Info opens Home Assistant's player for one-way cameras and stills,** with zoom, fullscreen and sound
+  controls where the camera has them. A badge shows the stream that is playing: tap it for the connection details,
+  and swipe down to close them.
+- **Scripts can be run and cancelled from Vitro's More Info,** which shows how many runs are active or queued.
+- **On wide screens, History and Activity in Vitro filter by integration,** and Activity also by the person,
+  automation or script that triggered an event.
+
+### Changed
+- **Vitro pauses browser cards scrolled out of view** and resumes them as they come back, with the latest Home
+  Assistant state.
+- **On Home Assistant before 2026.12, Vitro shows saved cover positions** and opens Home Assistant's own controls for
+  blinds that tilt.
+- **Kiln's Undo is one restore flow on the Shelly Wall Display XL.** If the panel won't start, *Restore boot only* is
+  on the *Remove Glassworks* step.
+- **Kiln offers the backup download as soon as it saves the partitions,** checks for a different panel before Setup
+  changes anything, and asks "How can we reach you?" on reports instead of for a GitHub username.
+
+### Fixed
+- **Kiln installs no longer stop after the loader, or lose the device owner on reboot, on newer panels with Shelly
+  2.8.6.** Kiln's new boot image keeps Shelly's Stargate app from taking the device owner back at boot, so run Kiln
+  again to get it. Frame update 1.1.8, released alongside, only helps the agent take the device owner back
+  after Stargate has taken it.
+- **Kiln's Undo with *Keep your settings* no longer leaves Shelly's apps off or the panel in a reboot loop** on Shelly
+  2.8.5 and 2.8.6. Kiln gives the device owner back to Stargate before it restores the stock boot image.
+- **Fresh Kiln installs on the Shelly Wall Display XL no longer offer frame 1.1.5 as an update.** The boot image
+  Kiln writes already carries newer files than that bundle, so it reports the newest frame. Installing the offer
+  would have swapped in the older bundle.
+- **Switching Screen mode to Always in Home Assistant wakes the panel and keeps it awake.** You can still turn the
+  screen off yourself.
+- **More Info in Vitro no longer drops back to the dashboard** while Home Assistant is still opening the dialog.
+- **Vitro keeps More Info and its controls on screen** when you rotate the device or resize the window.
+- **Vitro keeps the light’s brightness slider, power button and timestamp aligned with Home Assistant when the window changes size.**
+- **Vitro dims the dashboard like Home Assistant when you open More Info.** The backdrop follows your theme and fades smoothly when you close the sheet or dialog.
+- **Vitro aligns the vacuum’s Clean areas dialog with Home Assistant.** The area cards and Start cleaning button now fit the same height at 1.5× density.
+- **Vitro shows the camera menu in More Info.** Choosing Download snapshot explains that Glassworks can't save
+  snapshots.
+- **Vitro keeps the camera menu clear of the screen edge.** The menu button and focused action are highlighted while the menu is open.
+- **Changing the color of a very dim RGB light keeps it on** at the same brightness.
+- **Mushroom title and chip cards skip blank fields:** no empty title lines, no placeholder chips before their state
+  arrives, and an empty label leaves the icon on its own.
+- **Screen readers hear Turn on and Turn off in More Info as buttons,** and no longer call the active one selected.
+- **In right-to-left languages, climate menus keep the right end of a cut-off label,** with the ellipsis on the left.
+- **The History tab in Vitro's More Info has a back arrow,** as in Home Assistant, and Back returns to the controls.
+- **Vitro matches Home Assistant in smaller details:** heating and cooling shading in climate history and statistics
+  graphs, shopping and to-do list checkmarks, the dashboard toolbar buttons and menu icon spacing, the light group hue
+  track and color wheel, the headers, date range and Sources search in History and Activity, the camera stream badge
+  (its border, and keyboard focus without a gray box) and connection details, and the vacuum's buttons on tall sheets.
 
 ## [1.1.5] - 2026-12-13
 

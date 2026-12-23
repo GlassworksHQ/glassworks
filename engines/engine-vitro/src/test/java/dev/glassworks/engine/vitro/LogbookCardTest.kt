@@ -10,6 +10,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.LogbookCardView
 import dev.glassworks.engine.vitro.cards.LogbookDate
 import dev.glassworks.engine.vitro.cards.LogbookInlineLine
@@ -22,6 +23,7 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -33,6 +35,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -54,12 +57,12 @@ class LogbookCardTest {
 
     private fun card(
         rows: JSONArray, admin: Boolean = true, title: String? = null, store: EntityStore = EntityStore(),
-        stream: ((JSONObject) -> Unit) -> Unit = {},
+        fontScale: Float = 1f, stream: ((JSONObject) -> Unit) -> Unit = {},
     ): LogbookCardView {
         store.putLocal(EntityState("light.accent", "on", mapOf("friendly_name" to "Accent")))
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
-            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            theme = ThemeResolver.resolve(ThemeCatalog(), true).copy(fontScale = fontScale), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
             haUser = { JSONObject().put("is_admin", admin) },
@@ -72,6 +75,56 @@ class LogbookCardTest {
         )
         val titled = title?.let { """, "title": "$it"""" } ?: ""
         return LogbookCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "logbook", "entities": ["light.accent"]$titled}""")))
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun inlineRowScalesWith24HourTime() = checkInlineRow("24", 4.5f)
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun inlineRowScalesWith12HourTime() = checkInlineRow("12", 6f)
+
+    private fun checkInlineRow(format: String, em: Float) {
+        val previous = HaLocale.current
+        try {
+            HaLocale.set(previous.copy(timeFormat = format), notify = false)
+            val c = card(JSONArray().put(row("on", 60.0)), fontScale = 1.25f)
+            showAt(c, 324)
+            val line = all(c).filterIsInstance<LogbookInlineLine>().single()
+            val labels = all(line).filterIsInstance<TextView>()
+            val time = LogbookCardView.timeText(now - 60_000)
+            val chip = labels.single { it.text.toString() == time }
+            val value = labels.single { it !== chip && it.text.isNotEmpty() }
+            assertEquals("inline value", 14f * 1.5f * 1.25f, value.textSize, 0.001f)
+            assertEquals("time", 12f * 1.5f * 1.25f, chip.textSize, 0.001f)
+            assertEquals("minimum time width", Math.round(em * chip.textSize), chip.minWidth)
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun emptyMessageTracksTheThemeScale() = checkEmptySize(1.25f)
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun emptyMessageIgnoresAndroidFontScale() {
+        val previous = RuntimeEnvironment.getFontScale()
+        try {
+            RuntimeEnvironment.setFontScale(1.3f)
+            checkEmptySize(1f)
+        } finally {
+            RuntimeEnvironment.setFontScale(previous)
+        }
+    }
+
+    private fun checkEmptySize(scale: Float) {
+        val c = card(JSONArray(), fontScale = scale)
+        showAt(c, 324)
+        val message = all(c).filterIsInstance<TextView>().single { it.isShown && it.text.isNotEmpty() }
+        assertEquals(14f * 1.5f * scale, message.textSize, 0.001f)
     }
 
     private fun row(state: String, agoSec: Double, vararg extra: Pair<String, Any?>) =
@@ -108,6 +161,39 @@ class LogbookCardTest {
             c.layout(0, 0, c.measuredWidth, c.measuredHeight)
             shadowOf(Looper.getMainLooper()).idle()
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w1400dp-h900dp-hdpi")
+    fun aDragInItsListScrollsTheListNotTheDashboard() {
+        val c = card(JSONArray().apply { for (i in 1..30) put(row(if (i % 2 == 0) "on" else "off", 60.0 * i)) })
+        val outer = android.widget.ScrollView(activity).apply {
+            addView(android.widget.LinearLayout(activity).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                addView(c, android.widget.LinearLayout.LayoutParams(486, 564))
+                addView(View(activity), android.widget.LinearLayout.LayoutParams(486, 3000))
+            })
+        }
+        activity.setContentView(outer)
+        fun idle() = repeat(8) { shadowOf(Looper.getMainLooper()).idle() }
+        idle()
+        val list = all(c).filterIsInstance<android.widget.ScrollView>().single()
+        assertTrue("there's something to scroll", list.getChildAt(0).height > list.height)
+        fun drag(by: Float) {
+            val t = android.os.SystemClock.uptimeMillis()
+            fun send(action: Int, y: Float, dt: Long) = android.view.MotionEvent.obtain(t, t + dt, action, 200f, y, 0).let { outer.dispatchTouchEvent(it); it.recycle() }
+            send(android.view.MotionEvent.ACTION_DOWN, 500f, 0)
+            for (i in 1..20) send(android.view.MotionEvent.ACTION_MOVE, 500f - by * i / 20, 10L * i)
+            send(android.view.MotionEvent.ACTION_UP, 500f - by, 400)
+            idle()
+        }
+        drag(150f)
+        assertTrue("the list scrolled: ${list.scrollY}", list.scrollY > 50)
+        assertEquals("the dashboard stayed", 0, outer.scrollY)
+        // At its end the dashboard takes over.
+        list.scrollTo(0, 100_000)
+        drag(300f)
+        assertTrue("then the dashboard: ${outer.scrollY}", outer.scrollY > 50)
     }
 
     @Test
@@ -347,6 +433,28 @@ class LogbookCardTest {
     }
 
     @Test @Config(qualifiers = "hdpi")
+    fun theHeaderLinkCentersItsLineAndAlignsItsGlyphToTheText() {
+        val previous = HaLocale.current
+        try {
+            fun linkTop(language: String, title: String, width: Int): Int {
+                HaLocale.set(previous.copy(language = language), notify = false)
+                val c = card(JSONArray(), title = title)
+                showAt(c, width)
+                val header = all(c).filterIsInstance<dev.glassworks.engine.vitro.cards.CardHeaderRow>().single()
+                val link = header.getChildAt(1)
+                return link.top - header.paddingTop
+            }
+            // rtl-he-logbook and s-logbook-title-living-room: the 36 px icon starts 7 px into a
+            // 43.2 px line. With two lines, the link's own line starts 21.6 px further down.
+            assertEquals(7, linkTop("he", "יומן", 150))
+            assertEquals(7, linkTop("en", "Living Room", 324))
+            assertEquals(28, linkTop("en", "Living Room", 150))
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
+    }
+
+    @Test @Config(qualifiers = "hdpi")
     fun aTwoLineTitlesUnroundedLinesPushTheListsRowsDownTheTenthsTheyLeftOut() {
         // `s-logbook-title-living-room` at 150: the title's two lines are 43.2 px each in Gecko and 43 here, so the list
         // starts 0.4 px lower than the px it sits on, and every row rounds from there: all of them lay a px high without it.
@@ -463,7 +571,7 @@ class LogbookCardTest {
      */
     private fun listCard(
         entities: List<Pair<String, String>>, registry: String, devices: String, areas: String, rows: JSONArray,
-        store: EntityStore = EntityStore(),
+        store: EntityStore = EntityStore(), title: String? = null,
     ): LogbookCardView {
         HaDisplay.applyAreas(JSONArray(areas))
         HaDisplay.applyDevices(JSONArray(devices))
@@ -480,7 +588,8 @@ class LogbookCardTest {
             now = { now },
         )
         val ids = JSONArray().apply { entities.forEach { put(it.first) } }
-        return LogbookCardView(ctx, LovelaceParser.parseCard(JSONObject().put("type", "logbook").put("target", JSONObject().put("entity_id", ids))))
+        val config = JSONObject().put("type", "logbook").put("title", title).put("target", JSONObject().put("entity_id", ids))
+        return LogbookCardView(ctx, LovelaceParser.parseCard(config))
     }
 
     private fun change(id: String, state: String, agoSec: Double) = JSONObject().put("entity_id", id).put("state", state).put("when", nowSec - agoSec)
@@ -647,6 +756,67 @@ class LogbookCardTest {
         val t = texts(c)
         assertTrue(t.toString(), "Front door" in t && "Hall" in t)
         assertFalse(t.toString(), "Hall ▸ Front door" in t)
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    fun anEnglishListCarriesTheFractionThroughItsDividers() {
+        val c = listCard(listOf("lock.front" to "Front door", "binary_sensor.bed_window" to "Bedroom window"),
+            """[{"ei":"lock.front","en":"Front door","ai":"hall"},{"ei":"binary_sensor.bed_window","en":"Bedroom window","ai":"bedroom"}]""",
+            "[]", """[{"area_id":"hall","name":"Hall"},{"area_id":"bedroom","name":"Bedroom"}]""",
+            JSONArray().put(change("lock.front", "unlocked", 600.0)).put(change("binary_sensor.bed_window", "on", 2400.0))
+                .put(change("lock.front", "locked", 7200.0)))
+        showAt(c, 324)
+        val list = all(c).filterIsInstance<LogbookList>().single()
+        val rows = all(list).filterIsInstance<LogbookRow>()
+        // logbook-list-areas: the date takes 57.6 px, then each single-line row adds 92.4 px plus a 1 px divider.
+        assertEquals(listOf(58, 151, 244), rows.map { it.top })
+        assertEquals(listOf(86, 179, 273), rows.map { GeckoSnap.topIn(all(it).filterIsInstance<MdiIconView>().single(), list) })
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    fun aWrappedListValueSnapsEachBaselineFromTheRowTop() {
+        val c = listCard(listOf("lock.front" to "Front door", "lock.back" to "Back door"),
+            """[{"ei":"lock.front","en":"Lock","di":"d1","np":"device"},{"ei":"lock.back","en":"Lock","di":"d2","np":"device"}]""",
+            """[{"id":"d1","name":"Front door","area_id":"hall"},{"id":"d2","name":"Back door","area_id":"hall"}]""",
+            """[{"area_id":"hall","name":"Hall"}]""",
+            JSONArray().put(change("lock.front", "unlocked", 600.0)).put(change("lock.back", "locked", 3600.0)))
+        showAt(c, 150)
+        val list = all(c).filterIsInstance<LogbookList>().single()
+        val value = all(list).filterIsInstance<TextView>().single { it.text.toString() == "Locked" }
+        // w150 logbook-list-devices. GeckoView puts the two baselines 33 px apart, even though
+        // both lines use 33.6 px line boxes. The first baseline already rounded up.
+        val layout = value.layout
+        assertEquals(2, layout.lineCount)
+        assertEquals(33, layout.getLineBaseline(1) - layout.getLineBaseline(0))
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    fun aMirroredListStacksItsChevronsAndTimesFromTheExactRowTops() {
+        val previous = HaLocale.current
+        try {
+            HaLocale.set(previous.copy(language = "he", timeFormat = "24"), notify = false)
+            HaDisplay.applyTranslations(JSONObject().put("resources", JSONObject()
+                .put("component.lock.entity_component._.state.unlocked", "פתוח")
+                .put("component.lock.entity_component._.state.locked", "נעול")), true, listOf("lock"))
+            val c = listCard(listOf("lock.front" to "גן", "lock.back" to "גג"),
+                """[{"ei":"lock.front","en":"גן","ai":"hall"},{"ei":"lock.back","en":"גג","ai":"yard"}]""",
+                "[]", """[{"area_id":"hall","name":"Hall"},{"area_id":"yard","name":"Yard"}]""",
+                JSONArray().put(change("lock.front", "unlocked", 600.0)).put(change("lock.back", "unlocked", 2400.0))
+                    .put(change("lock.front", "locked", 7200.0)), title = "יומן")
+            showAt(c, 150)
+            val list = all(c).filterIsInstance<LogbookList>().single()
+            val rows = all(list).filterIsInstance<LogbookRow>()
+            val links = rows.map { all(it).filterIsInstance<MdiIconView>().single() }
+            val times = rows.map { all(it).filterIsInstance<TextView>().single { v -> ':' in v.text } }
+            // rtl-he-logbook: after the title's 0.2 px and two date lines, the rows start at
+            // 91.4, 218.4, 345.4 px. The first two values wrap. Each adds 126 px and a 1 px border.
+            // The last row is 92.4 px tall, so its 36 px chevron starts at 345.4 + 28.2 = 373.6.
+            assertEquals(listOf(136, 263, 374), links.map { GeckoSnap.topIn(it, list) })
+            assertEquals(listOf(197, 324, 417), times.map { GeckoSnap.topIn(it, list) + it.baseline })
+        } finally {
+            HaDisplay.reset()
+            HaLocale.set(previous, notify = false)
+        }
     }
 
     private fun narrowListRow(): LogbookRow {

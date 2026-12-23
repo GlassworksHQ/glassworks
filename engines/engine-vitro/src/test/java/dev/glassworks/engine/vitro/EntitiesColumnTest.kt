@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.view.View
@@ -13,8 +15,10 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.EntityRowLayout
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.FractionalColumn
+import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.SpecialRows
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -22,6 +26,9 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
@@ -32,6 +39,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -80,6 +88,53 @@ class EntitiesColumnTest {
         return y
     }
 
+    @Config(sdk = [29, 34])
+    @Test fun onlyTheFallbackNameUsesTheSpareRowHeight() {
+        put("script.goodnight", "off", "friendly_name" to "Daily")
+        val c = card("""{"type":"entities","entities":["script.goodnight"]}""")
+        val row = all(c).filterIsInstance<EntityRowLayout>().single()
+        val name = requireNotNull(row.name)
+        layout(c, 324)
+        val natural = name.height
+        assertTrue(natural < row.height)
+        row.bindName(name, "يومي")
+        layout(c, 324)
+        assertEquals(row.height, name.height)
+        row.bindName(name, "Daily")
+        layout(c, 324)
+        assertEquals(natural, name.height)
+    }
+
+    @Config(sdk = [29, 34])
+    @Test fun anArabicScriptNameKeepsTheDotsBelowItsBaseline() {
+        fun script(label: String, width: Int): View {
+            put("script.goodnight", "off", "friendly_name" to label, "mode" to "single", "current" to 0)
+            return card("""{"type":"entities","entities":["script.goodnight"]}""").also { layout(it, width) }
+        }
+        fun name(c: View) = all(c).filterIsInstance<EntityRowLayout>().single().name!!
+        val missing = listOf(150, 324, 498, 672).associateWith { width ->
+            val latin = script("Daily", width)
+            val arabic = script("يومي", width)
+            val text = name(arabic)
+            assertEquals(stack(latin), stack(arabic))
+            assertEquals(baselineIn(column(latin), name(latin)), baselineIn(column(arabic), text))
+
+            fun descent(height: Int, baseline: Int, draw: (Canvas) -> Unit): Int {
+                val bitmap = Bitmap.createBitmap(text.width, height, Bitmap.Config.ARGB_8888)
+                draw(Canvas(bitmap))
+                val last = (height - 1 downTo 0).first { y ->
+                    (0 until text.width).any { x -> bitmap.getPixel(x, y) ushr 24 > 32 }
+                }
+                return last - baseline
+            }
+            // Draw the same shaped line with room below the primary font box, then through the real view.
+            val full = descent(arabic.height, text.layout.getLineBaseline(0)) { text.layout.draw(it) }
+            val shown = descent(text.height, text.baseline) { text.draw(it) }
+            full - shown
+        }
+        assertTrue("clipped descender pixels by width: $missing", missing.values.all { it == 0 })
+    }
+
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
     private fun layout(v: View, widthCss: Int) {
@@ -96,6 +151,47 @@ class EntitiesColumnTest {
     private fun stack(c: View): List<Pair<Int, Int>> {
         val col = column(c)
         return (0 until col.childCount).map { col.getChildAt(it) }.filter { it.visibility != View.GONE }.map { it.top to it.height }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-hdpi")
+    fun conditionalRowsTrackWindowWidthWithoutAnEntityChange() {
+        put("light.kitchen", "on")
+        put("light.desk", "off")
+        val c = card("""{"type":"entities","entities":[
+            {"type":"conditional","conditions":[{"condition":"screen","media_query":"(min-width: 1024px)"}],
+             "row":{"entity":"light.kitchen"}},
+            "light.desk"]}""")
+        fun resize(qualifiers: String) {
+            RuntimeEnvironment.setQualifiers(qualifiers)
+            c.dispatchConfigurationChanged(activity.resources.configuration)
+            layout(c, 324)
+        }
+        layout(c, 324)
+        val landscape = stack(c)
+        assertEquals(2, landscape.size)
+        resize("w800dp-h1280dp-port-hdpi")
+        assertEquals("the remaining row also loses its leading gap", listOf(landscape.first()), stack(c))
+        resize("w1280dp-h800dp-land-hdpi")
+        assertEquals("a hidden conditional must still receive the resize", landscape, stack(c))
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port-hdpi")
+    fun aDetachedRowRechecksANestedScreenConditionWhenItReturns() {
+        put("light.kitchen", "on")
+        val c = card("""{"type":"entities","entities":[
+            {"type":"conditional","conditions":[{"condition":"not","conditions":[
+                {"condition":"screen","media_query":"(max-width: 1023px)"}]}],
+             "row":{"entity":"light.kitchen"}}]}""")
+        activity.setContentView(c)
+        layout(c, 324)
+        assertTrue(stack(c).isEmpty())
+        activity.setContentView(View(activity))
+        RuntimeEnvironment.setQualifiers("w1280dp-h800dp-land-hdpi")
+        activity.setContentView(c)
+        layout(c, 324)
+        assertEquals(1, stack(c).size)
     }
 
     @Test fun aDividersOneAndAHalfPxPutTheRowsUnderItHalfAPxLowerAsGeckoSnapsThem() {
@@ -116,6 +212,59 @@ class EntitiesColumnTest {
         // The card ends where Gecko's 484.7 px does, snapped: the column's rows end at 458.7 (459) and its 16 px of padding
         // follow, 483 px between the card's two 1 px borders.
         assertEquals(483, column(c).height)
+    }
+
+    /** The card of [aDividersOneAndAHalfPxPutTheRowsUnderItHalfAPxLowerAsGeckoSnapsThem], with [extra] JSON fields. */
+    private fun kitchen(extra: String = ""): View {
+        put("sensor.fridge_temperature", "3.4", "unit_of_measurement" to "°C", "friendly_name" to "Fridge Temperature")
+        put("sensor.fridge_power", "49", "unit_of_measurement" to "W", "friendly_name" to "Fridge Power")
+        put("binary_sensor.fridge_door", "off", "device_class" to "door", "friendly_name" to "Fridge Door")
+        put("input_boolean.vacation_mode", "off", "friendly_name" to "Vacation mode")
+        put("light.bedroom_accent", "off", "friendly_name" to "Bedroom Accent")
+        return card("""{"type": "entities", "title": "Kitchen", "entities": ["sensor.fridge_temperature", "sensor.fridge_power",
+            "binary_sensor.fridge_door", {"type": "divider"}, "input_boolean.vacation_mode", {"entity": "light.bedroom_accent", "name": "Accent"}]$extra}""")
+    }
+
+    @Test fun theCardReportsItsExactHeightSoWhatsUnderItKeepsTheFraction() {
+        // #3305: that card is 484.7 px in GeckoView, its column's 482.7 between two 1 px borders. Reporting none, it gave
+        // the grid its whole 485, and every card under it lost the fraction (#3298's device run, a tile's glyph a px off).
+        val c = kitchen()
+        layout(c, 324)
+        assertEquals(484.7f, (c as? ExactHeight)?.exactHeightPx ?: Float.NaN, 1e-3f)
+        // In a grid, the block under it starts at 484.7: drawn at 485, with the -0.3 it rounds from.
+        val under = View(activity)
+        val grid = HaGridLayout(activity, 1, 0, 0, false).apply {
+            addView(kitchen())
+            addView(under)
+        }
+        layout(grid, 324)
+        assertEquals(485, under.top)
+        assertEquals(-0.3f, ExactOrigin.ofY(under), 1e-3f)
+    }
+
+    @Test fun aCardStretchedToItsRowReportsItsOwnExactHeight() {
+        // Beside a taller card in a grid's row, the card is stretched to the row; it still reports its own 484.7, the
+        // height the grid stretches it from. Reporting the row's put the next pass's rows on it, and the grid measured
+        // the card again to stretch it back (the sections view's measure guardrail).
+        val c = kitchen()
+        val tall = object : View(activity) {
+            override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(View.MeasureSpec.getSize(w),
+                if (View.MeasureSpec.getMode(h) == View.MeasureSpec.EXACTLY) View.MeasureSpec.getSize(h) else 700)
+        }
+        val grid = HaGridLayout(activity, 2, 0, 0, true).apply {
+            addView(c, HaGridLayout.LayoutParams(1))
+            addView(tall, HaGridLayout.LayoutParams(1))
+        }
+        layout(grid, 648)
+        assertEquals(700, c.height)
+        assertEquals(484.7f, (c as ExactHeight).exactHeightPx, 1e-3f)
+    }
+
+    @Test fun aCardWithAHeaderOrFooterReportsNoExactHeight() {
+        // A graph or a buttons row around the column: their heights aren't modelled, so the card reports none, as before.
+        val c = kitchen(""", "footer": {"type": "buttons", "entities": ["light.bedroom_accent"]}""")
+        layout(c, 324)
+        assertTrue((c as? ExactHeight)?.exactHeightPx?.isNaN() ?: true)
     }
 
     @Test fun twoLineRowsAre44Point8CssPxSoTheSeventhStartsWhereGeckoPutsIt() {
@@ -226,6 +375,21 @@ class EntitiesColumnTest {
         assertEquals(36.25f, SpecialRows.haIconLinePx(roboto, dp), 0.001f)
         val inter = Paint().apply { typeface = Inter.typeface(activity, Inter.REGULAR, 14f); textSize = 14f * dp }
         assertEquals(36.575f, SpecialRows.haIconLinePx(inter, dp), 0.001f)
+    }
+
+    @Test fun badgeInsetCentersTheLineAndIncludesTheSvgOffset() {
+        val paint = Paint().apply { typeface = Typeface.create("sans-serif", Typeface.NORMAL) }
+        fun check(dp: Float, scale: Float, line: Float, offset: Float) {
+            paint.textSize = 14f * dp * scale
+            val lineAu = GeckoSnap.au(line, dp)
+            assertEquals(lineAu, SpecialRows.haIconLineAu(paint, dp))
+            val expected = (GeckoSnap.au(40f * dp, dp) - lineAu) / 2 + GeckoSnap.au(offset, dp)
+            assertEquals(expected, SpecialRows.badgeIconInsetAu(paint, dp))
+        }
+        // GeckoView at panel density puts the SVG 0.25 px below the line top. With a smaller
+        // strut the SVG determines both line edges.
+        check(dp = 1.5f, scale = 1f, line = 36.25f, offset = .25f)
+        check(dp = 1f, scale = .75f, line = 24f, offset = 0f)
     }
 
     @Test fun aNumbersFieldKeepsItsWidthAndRunsOutOfItsBoxsStartOverTheName() {
@@ -339,9 +503,8 @@ class EntitiesColumnTest {
         assertEquals("the script's Run", 144, baselineIn(col, run))
         val state = all(c).filterIsInstance<TextView>().first { it.text.toString().startsWith("12.4") && it.parent !in labels }
         assertEquals("the sensor's state", 461, baselineIn(col, state))
-        // The state badge's 24 px icon and the 20 px toggle, centered in the 67.2 px row at the px nearest their
-        // unrounded tops (15.6 and 18.6 px in): centering in the whole-px row put the icon a px high in the first,
-        // second, sixth and seventh rows and the first toggle a px high.
+        // The inline SVG starts 15.725 px into a 67.2 px row (its 36.25 px line centered, then 0.25 px down).
+        // In the fifth row that puts it at 356.525, which snaps to 357. The toggle still starts 18.6 px in.
         fun topIn(v: View): Int {
             var y = v.top
             var p = v.parent as View
@@ -349,7 +512,7 @@ class EntitiesColumnTest {
             return y
         }
         val icons = all(c).filter { it.javaClass.simpleName == "EntityRowLayout" }.map { r -> (r as ViewGroup).getChildAt(0) }
-        assertEquals(listOf(40, 119, 198, 277, 356, 436, 515), icons.map(::topIn))
+        assertEquals(listOf(40, 119, 198, 277, 357, 436, 515), icons.map(::topIn))
         assertEquals(listOf(43, 201, 280, 359, 518), all(c).filterIsInstance<dev.glassworks.engine.vitro.cards.HaSwitchView>().map(::topIn))
     }
 

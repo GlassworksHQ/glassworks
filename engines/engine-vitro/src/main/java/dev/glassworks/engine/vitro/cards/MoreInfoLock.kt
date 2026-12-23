@@ -18,7 +18,6 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.ServiceCallOutcome
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -51,7 +50,8 @@ internal object MoreInfoLockPresenter : MoreInfoPresenter {
  */
 internal class MoreInfoLockView(private val host: MoreInfoHost, private val entityId: String) : LinearLayout(host.ctx.context) {
     private val ctx: VitroCardContext = host.ctx
-    private val header = MoreInfoStateHeader(ctx)
+    // Each run centred where GeckoView centres it (#2201: the state sat up to 0.68 px right at 1.5×), as the script's.
+    private val header = MoreInfoStateHeader(ctx, centerRuns = true)
     private val controls = LinearLayout(ctx.context).apply {
         orientation = VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
@@ -117,6 +117,9 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
         // `.controls` (flex: 1): centred between the header and the div under it ([MoreInfoFlex]).
         MoreInfoFlex.addGap(this)
         addView(controls, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        host.onResize {
+            controls.getChildAt(0)?.let { it.layoutParams = it.layoutParams.apply { height = host.controlHeightPx } }
+        }
         MoreInfoFlex.addGap(this)
         // `.controls:not(:last-child)`: the div after it is always there, so 24 px under the controls.
         addView(View(ctx.context), LayoutParams(MATCH_PARENT, ctx.px(24f)))
@@ -235,9 +238,6 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
         removeCallbacks(buttonReset)
     }
 
-    /** `45vh` uses the fullscreen viewport. Android can exclude the status bar from screenHeightDp. */
-    private fun controlHeightDp(): Float = (resources.displayMetrics.heightPixels / ctx.dp * 0.45f).coerceIn(200f, 320f)
-
     private fun build(s: EntityState) {
         val jammed = s.state == "jammed"
         val unknown = s.state == "unknown"
@@ -246,7 +246,7 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
         if (key == built) return
         built = key
         controls.removeAllViews()
-        val h = ctx.px(controlHeightDp())
+        val h = host.controlHeightPx
         // `.controls > *:not(:last-child)`: 24 px between its children.
         fun add(v: View, lp: LayoutParams) {
             if (controls.childCount > 0) lp.topMargin = ctx.px(24f)
@@ -337,8 +337,8 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
     /** `ha-state-icon` with a `stateValue`: the icon the lock would have in [state]. */
     private fun stateIcon(s: EntityState, state: String): String = MdiIcons.resolveIconName(null, s.copy(state = state))
 
-    private fun warningColor(): Int = ThemeResolver.parseColor(ctx.theme.vars["warning-color"]) ?: 0xFFFFA600.toInt()
-    private fun successColor(): Int = ThemeResolver.parseColor(ctx.theme.vars["success-color"]) ?: 0xFF43A047.toInt()
+    private fun warningColor(): Int = ctx.theme.color("warning-color")
+    private fun successColor(): Int = ctx.theme.color("success-color")
 
     private enum class ButtonState { NORMAL, CONFIRM, DONE }
 
