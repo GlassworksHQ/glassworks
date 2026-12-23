@@ -111,6 +111,9 @@ class ChartWordsTest {
     fun aWideCardsTimelineNamesGetMoreRoom() {
         val row = TimelineRow("binary_sensor.a", "A very long name for a sensor in the hall upstairs", listOf(TimelineState("on", "On", 0.0)))
         assertEquals(105f, HaTimelineChart.labelWidth(listOf(row), emptyMap()))
+        // ECharts cuts it with three dots, and the bars start 8 px after what's left of it (#3788, GeckoView).
+        assertEquals("Occupancy in the large office up...", HaTimelineChart.truncated("Occupancy in the large office upstairs", 185f))
+        assertEquals("Short", HaTimelineChart.truncated("Short", 185f))
         assertEquals(185f, HaTimelineChart.labelWidth(listOf(row), emptyMap(), narrow = false))
         fun room(narrow: Boolean) = HaTimelineChart.scene(listOf(row), emptyMap(), 0L, 1_000_000L, 0f, 600f, ctx, narrow = narrow).texts.first { it.text == row.name }.maxWidth
         assertEquals(listOf(105f, 185f), listOf(room(true), room(false)))

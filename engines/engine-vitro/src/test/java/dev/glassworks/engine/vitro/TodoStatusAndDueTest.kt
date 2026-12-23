@@ -144,24 +144,6 @@ class TodoStatusAndDueTest {
     }
 
     @Test
-    fun anEmptyListsMessageSitsWhereThePageHasIt() {
-        // Measured in GeckoView at 324 px (#3918): the message's place in the card, and the next header's under it.
-        for ((version, want) in listOf("2026.12.0" to listOf(33f, 32f, 85f), "2026.11.0" to listOf(40.5f, 32f, 83.6f))) {
-            val card = card(4, JSONArray().put(item("a", "completed")), version)
-            val at = IntArray(2)
-            val origin = IntArray(2).also { card.getLocationInWindow(it) }
-            fun place(text: String) = all(card).filterIsInstance<TextView>().single { it.isShown && it.text.toString() == text }
-                .let { v -> v.getLocationInWindow(at); at[0] - origin[0] + v.paddingLeft to at[1] - origin[1] + v.baseline }
-            val dp = activity.resources.displayMetrics.density
-            val message = place(word("no_unchecked_items"))
-            // The text's top, by Roboto's 13 px from it to the baseline.
-            assertEquals("$version: down", want[0], message.second / dp - 13f, 1.5f)
-            assertEquals("$version: in", want[1], message.first / dp, 1f)
-            assertEquals("$version: the next header", want[2], (place(word("checked_items")).second - message.second) / dp, 1.5f)
-        }
-    }
-
-    @Test
     fun noUncheckedItemsShowsOnlyWhenBothSectionsAreEmpty() {
         assertTrue(word("no_unchecked_items") !in texts(card(4, JSONArray().put(item("b", null)))))
         assertTrue(word("no_unchecked_items") in texts(card(4, JSONArray().put(item("a", "completed")))))

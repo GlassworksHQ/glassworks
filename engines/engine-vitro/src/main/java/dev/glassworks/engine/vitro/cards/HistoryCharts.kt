@@ -483,6 +483,35 @@ object HaTimelineChart {
     ): Float = if (!showNames || insideLabels) 0f else
         rows.maxOfOrNull { r -> min(ChartView.measure(names[r.entityId] ?: r.name) + 5f, if (narrow) 105f else 185f) } ?: 0f
 
+    /**
+     * [name] in [room] px, as ECharts' `overflow: "truncate"` cuts it (zrender's `truncateSingleLine`): "..." of three dots
+     * after what two guesses at the length leave, so it can stop a letter early.
+     */
+    internal fun truncated(name: String, room: Float): String {
+        val container = max(0f, room - 1f)
+        if (ChartView.width(name) <= container) return name
+        val dots = "...".takeIf { ChartView.width(it) <= container }.orEmpty()
+        val content = container - ChartView.width(dots)
+        var line = name
+        for (guess in 0..1) {
+            val width = ChartView.width(line)
+            if (width <= content) break
+            val keep = if (guess == 0) {
+                var sum = 0f
+                var n = 0
+                // A letter that isn't ASCII counts as wide as a Chinese one.
+                while (n < line.length && sum < content) sum += line[n++].let { if (it.code < 128) ChartView.width(it.toString()) else WIDE_LETTER }
+                n
+            } else {
+                floor(line.length * content / width).toInt()
+            }
+            line = line.take(keep)
+        }
+        return line + dots
+    }
+
+    private const val WIDE_LETTER = 12f
+
     /** The chart's height: its rows (64 px each when their names show inside, else 30) and the time axis under them. */
     fun height(rows: Int, insideLabels: Boolean = false, showNames: Boolean = true) =
         rows * (if (insideLabels && showNames) INSIDE_ROW_HEIGHT else ROW_HEIGHT) + GRID_BOTTOM
@@ -499,8 +528,8 @@ object HaTimelineChart {
         val sideNames = showNames && !insideLabels
         val labelW = if (sideNames) max(paddingYAxis, labelWidth(rows, names, narrow = narrow)) else paddingYAxis
         val h = height(rows.size, insideLabels, showNames)
-        // ECharts' outer bounds: the widest name's box (5 px from the grid, cut at labelW) stays inside the chart.
-        val widest = if (sideNames) rows.maxOfOrNull { r -> min(ChartView.width(names[r.entityId] ?: r.name), labelW) } ?: 0f else 0f
+        // ECharts' outer bounds: the widest name's box (5 px from the grid, as cut for labelW) stays inside the chart.
+        val widest = if (sideNames) rows.maxOfOrNull { r -> ChartView.width(truncated(names[r.entityId] ?: r.name, labelW)) } ?: 0f else 0f
         val span = (end - start).toDouble().coerceAtLeast(1.0)
         val ticks = ECharts.timeTicks(start, end)
         val minutes = floor(span / 60000.0)
@@ -558,7 +587,7 @@ object HaTimelineChart {
             if (sideNames) {
                 val x = if (rtl) grid.right + 5f else grid.left - 5f
                 val align = if (rtl) Paint.Align.LEFT else Paint.Align.RIGHT
-                s.text(ChartScene.Text(name, x, cy, align, t.primaryTextColor, false, maxWidth = labelW))
+                s.text(ChartScene.Text(truncated(name, labelW), x, cy, align, t.primaryTextColor, false))
             } else if (showNames) {
                 val x = if (rtl) grid.right else grid.left + INSIDE_PAD_LEFT
                 val align = if (rtl) Paint.Align.RIGHT else Paint.Align.LEFT

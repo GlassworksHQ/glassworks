@@ -118,6 +118,40 @@ class TodoDescriptionTest {
         assertEquals(listOf(0f, 0f), spacing("2026.12.0"))
     }
 
+    @Test
+    fun anEmptyListsMessageSitsWhereThePageHasIt() {
+        // Measured in GeckoView at 324 px (#3918): the message's text in the card, and the next header's under it.
+        for ((version, want) in listOf("2026.12.0" to listOf(33.2f, 32f, 85f), "2026.11.0" to listOf(40.5f, 32f, 83.6f))) {
+            val card = card(null, version)
+            card.layoutParams = card.layoutParams.apply { width = 486 }
+            card.setItemsForTest(listOf(TodoItem("a", "Done", true)))
+            idleMainLooper(100, TimeUnit.MILLISECONDS)
+            val at = IntArray(2)
+            val origin = IntArray(2).also { card.getLocationInWindow(it) }
+            fun place(key: String) = all(card).filterIsInstance<TextView>()
+                .single { it.isShown && it.text.toString() == HaText.ui("ui.panel.lovelace.cards.todo-list.$key") }
+                .let { v -> v.getLocationInWindow(at); (at[0] - origin[0] + v.paddingLeft) / 1.5f to (at[1] - origin[1] + v.baseline) / 1.5f }
+            val message = place("no_unchecked_items")
+            // From Roboto's baseline up to its text's top: 20 device px at 21.
+            assertEquals("$version: down", want[0], message.second - 20 / 1.5f, 1.4f)
+            assertEquals("$version: in", want[1], message.first, 1f)
+            assertEquals("$version: the next header", want[2], place("checked_items").second - message.second, 1.4f)
+        }
+    }
+
+    /** A "Completed" too wide by a hair broke before its last letter. */
+    @Test
+    fun aHeaderKeepsItsWordsWhole() {
+        for (version in listOf("2026.12.0", "2026.11.0")) for (css in listOf(150, 120)) {
+            val card = card(null, version, features = 2)
+            card.layoutParams = card.layoutParams.apply { width = (css * 1.5f).toInt() }
+            card.setItemsForTest(listOf(TodoItem("a", "Done", true)))
+            idleMainLooper(100, TimeUnit.MILLISECONDS)
+            val title = all(card).filterIsInstance<TextView>().single { it.text.toString() == HaText.ui("ui.panel.lovelace.cards.todo-list.checked_items") }
+            if (version == "2026.11.0" || css == 150) assertEquals("$version at $css", 1, title.lineCount)
+        }
+    }
+
     /** Android 10 lays a text with spans out another way. */
     @Test
     @Config(sdk = [29, 34])
