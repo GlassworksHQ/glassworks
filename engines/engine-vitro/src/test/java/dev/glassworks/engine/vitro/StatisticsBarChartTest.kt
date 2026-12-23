@@ -220,7 +220,9 @@ class StatisticsBarChartTest {
         // Bars a pixel wide are lines, in one call for each series: as paths they took an S1 0.3 s.
         val thin = s.order.filterIsInstance<ChartScene.Lines>()
         assertEquals(12, thin.size)
-        assertEquals(b.series.sumOf { it.xs.size }, thin.sumOf { it.points.size / 4 })
+        // Twelve columns of a pixel are wider than an hour's place: at both ends some stand past the grid, which cuts them.
+        val all = b.series.sumOf { it.xs.size }
+        assertTrue("${thin.sumOf { it.points.size / 4 }} of $all", thin.sumOf { it.points.size / 4 } in all - 100..all)
         assertEquals(0, s.fills.size)
     }
 }
