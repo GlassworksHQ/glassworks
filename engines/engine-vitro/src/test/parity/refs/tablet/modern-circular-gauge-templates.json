@@ -87,7 +87,17 @@
    "lu": 1794499140
   }
  },
- "templates": {},
+ "templates": {
+  "{{ 'Humidity ' ~ (40 + 2) }}": {
+   "result": "Humidity 42"
+  },
+  "{{ 20 }}": {
+   "result": "20"
+  },
+  "{{ 30 * 2 }}": {
+   "result": "60"
+  }
+ },
  "display": {
   "entities": [
    {
