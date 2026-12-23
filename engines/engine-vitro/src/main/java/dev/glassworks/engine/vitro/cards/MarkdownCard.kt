@@ -39,6 +39,7 @@ import kotlin.math.roundToInt
 class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx), ExactHeight, MeasuresFromOriginY {
     private val column: LinearLayout
     private val header: TextView?
+    private val titleText = config.title
     private var hostInsetsPx = 0f
 
     /**
@@ -231,7 +232,7 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         val face = VitroFonts.typeface(scoped.headerText().context, Inter.REGULAR, 24f)
         if (title.typeface === face) return
         title.cssTypeface = face
-        title.text = config.title
+        title.text = titleText
         lineBox(ctx, title, 24f, 1.2f, gecko = true)
     }
 
