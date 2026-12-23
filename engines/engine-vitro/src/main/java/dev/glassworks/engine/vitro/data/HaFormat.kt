@@ -77,8 +77,22 @@ object HaFormat {
         format.roundingMode = java.math.RoundingMode.HALF_UP
         format.minimumFractionDigits = currency.defaultFractionDigits.coerceIn(0, 2)
         format.maximumFractionDigits = 2
-        format.format(BigDecimal(value.toString()))
+        // `Intl` keeps the sign of -0, which a decimal has none of.
+        val text = if (value == 0.0) format.format(value) else format.format(BigDecimal(value.toString()))
+        if (format is java.text.DecimalFormat && locale.language == "he") hebrewMoney(text) else text
     }.getOrNull()
+
+    /**
+     * An amount as browsers write it in Hebrew, with a mark before the sign and one before the currency: Android's own data
+     * leaves the second out before CLDR 42's, and the space then falls on the other side of the number.
+     */
+    private fun hebrewMoney(text: String): String {
+        val m = HEBREW_MONEY.matchEntire(text) ?: return text
+        val (minus, number, currency) = m.destructured
+        return "\u200F" + (if (minus.isEmpty()) "" else "\u200E-") + number + "\u00A0\u200F" + currency
+    }
+
+    private val HEBREW_MONEY = Regex("[\u200E\u200F]*(-?)[\u200E\u200F]*([0-9.,]+)[\\s\u00A0\u200E\u200F]*(.+)")
 
     /** HA's `getDefaultFormatOptions` and `Intl.NumberFormat`'s format. */
     private fun format(data: HaIntl.Data, num: Any?, value: Double, options: NumberOptions?): String {

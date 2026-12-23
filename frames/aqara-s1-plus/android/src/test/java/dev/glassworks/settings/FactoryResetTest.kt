@@ -84,6 +84,8 @@ class FactoryResetTest {
         assertTrue(storage.put("$ha/lovelace/0", """{"thc_snooze":"{\"h_1\":99}"}"""))
         val island = app.getSharedPreferences("vitro_island", android.content.Context.MODE_PRIVATE)
         assertTrue(island.edit().putInt("port", 40123).commit())
+        val energy = app.getSharedPreferences("vitro_energy", android.content.Context.MODE_PRIVATE)
+        assertTrue(energy.edit().putString("$ha/shape", "\"pie\"").commit())
         val frontend = java.io.File(app.cacheDir, "vitro-frontend/2026.11.0").apply { mkdirs() }
         java.io.File(frontend, "en.json").writeText("{}")
         val fonts = java.io.File(app.cacheDir, "vitro-fonts").apply { mkdirs() }
@@ -96,6 +98,7 @@ class FactoryResetTest {
         assertNull("the copy of HA's localStorage goes", storage.items(ha))
         assertTrue(app.getSharedPreferences("ha_page_storage", android.content.Context.MODE_PRIVATE).all.isEmpty())
         assertTrue("the islands get a new origin, with empty storage", island.all.isEmpty())
+        assertTrue("what was chosen on the energy cards goes", energy.all.isEmpty())
         assertFalse("HA's cached frontend strings go", java.io.File(app.cacheDir, "vitro-frontend").exists())
         assertFalse("the fonts fetched from that Home Assistant go", fonts.exists())
         assertFalse("the sizes its island cards gave go", sizes.exists())

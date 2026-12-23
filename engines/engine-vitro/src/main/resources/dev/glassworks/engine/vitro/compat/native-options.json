@@ -2434,6 +2434,10 @@
     "energy-devices-detail-graph": {"keys": {"expand_legend": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "title": "text", "collection_key": "@energyKey"}},
     "energy-devices-graph": {"keys": {"modes": {"list": {"values": ["bar", "pie"]}}, "hide_compound_stats": {"values": [true, false]}, "expand_legend": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "title": "text", "collection_key": "@energyKey"}},
     "power-sources-graph": {"keys": {"show_legend": {"values": [true, false]}, "expand_legend": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
+    "energy-sources-table": {"keys": {"types": {"list": {"values": ["grid", "solar", "battery", "home", "gas", "water"]}}, "show_only_totals": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
+    "energy-grid-balance": {"keys": {"title": "text", "collection_key": "@energyKey"}},
+    "energy-sankey": {"keys": {"layout": {"values": ["auto", "vertical", "horizontal"]}, "group_by_floor": {"values": [true, false]}, "group_by_area": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "show_values": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
+    "power-sankey": {"keys": {"layout": {"values": ["auto", "vertical", "horizontal"]}, "group_by_floor": {"values": [true, false]}, "group_by_area": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "show_values": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
     "home-summary": {
       "keys": {
         "summary": {"values": ["alerts", "light", "climate", "security", "media_players", "maintenance", "energy", "persons"]},
