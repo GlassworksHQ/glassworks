@@ -93,7 +93,7 @@ internal fun FeatureHost.buildModeSelectFeature(f: ModeSelectFeature, cfg: JSONO
     }
 
     if (style == "icons") {
-        val select = HaControlSelect(ctx)
+        val select = HaControlSelect(ctx, guardTap = true)
         var shownOptions: List<Triple<String, String?, String>>? = null
         featureBinders += { s ->
             select.visibility = if (shown(s)) VISIBLE else GONE

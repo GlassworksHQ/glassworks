@@ -12,6 +12,9 @@ import org.json.JSONObject
  */
 fun JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key, "").ifEmpty { null }
 
+/** The pictures of a `state_image` map, as configured (a URL, or a media picker's object). */
+internal fun JSONObject.stateImages(): List<Any?> = optJSONObject("state_image")?.let { m -> m.keys().asSequence().map { m.opt(it) }.toList() }.orEmpty()
+
 /**
  * `config.key ? … : …`: a missing key, a JSON null, "", the number 0 and `false` are all none (JavaScript's falsy
  * values); any other value is its text ("0" and "false" as strings are truthy, and shown).

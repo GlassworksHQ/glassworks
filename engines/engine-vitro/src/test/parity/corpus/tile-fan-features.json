@@ -1,0 +1,58 @@
+{
+ "title": "Tile: fan direction, oscillate and preset modes features",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "fan.bedroom_tower",
+    "features": [
+     {
+      "type": "fan-direction"
+     },
+     {
+      "type": "fan-oscillate"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "fan.bedroom_tower",
+    "features": [
+     {
+      "type": "fan-preset-modes",
+      "style": "dropdown"
+     },
+     {
+      "type": "fan-preset-modes",
+      "style": "icons"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "fan.bedroom_tower": {
+    "state": "on",
+    "last_changed": "-10m",
+    "attributes": {
+     "percentage": 50,
+     "direction": "forward",
+     "oscillating": true,
+     "preset_mode": "auto",
+     "preset_modes": [
+      "auto",
+      "sleep",
+      "nature"
+     ],
+     "friendly_name": "Bedroom Tower",
+     "supported_features": 15
+    }
+   }
+  }
+ }
+}
