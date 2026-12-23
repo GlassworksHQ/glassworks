@@ -1,0 +1,82 @@
+{
+ "title": "A sensor whose integration no longer provides it (#3698): the warning over its row",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "markdown",
+  "content": "Hallway"
+ },
+ "more_info": "sensor.hallway_humidity",
+ "text_rows": true,
+ "expect": {
+  "sensor.hallway_humidity": "unavailable"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "sensor.hallway_humidity": {
+    "state": "unavailable",
+    "last_changed": -7200,
+    "attributes": {
+     "friendly_name": "Hallway humidity",
+     "device_class": "humidity",
+     "unit_of_measurement": "%",
+     "restored": true
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.hallway_humidity",
+    "pl": "zwave_js",
+    "en": "Hallway humidity"
+   }
+  ],
+  "history": {
+   "sensor.hallway_humidity": {
+    "steps": [
+     [
+      "-26h",
+      "48"
+     ],
+     [
+      "-22h",
+      "51"
+     ],
+     [
+      "-18h",
+      "55"
+     ],
+     [
+      "-14h",
+      "53"
+     ],
+     [
+      "-10h",
+      "49"
+     ],
+     [
+      "-7h",
+      "46"
+     ],
+     [
+      "-4h",
+      "50"
+     ],
+     [
+      "-2h",
+      "unavailable"
+     ]
+    ]
+   }
+  }
+ },
+ "device_viewports": [
+  "narrow",
+  "compact",
+  "wide"
+ ]
+}

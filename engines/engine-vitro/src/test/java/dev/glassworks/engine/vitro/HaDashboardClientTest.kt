@@ -1817,6 +1817,187 @@ class HaDashboardClientTest {
         awaitCondition("its state") { store["binary_sensor.front_door"] != null }
     }
 
+    // ---- Entities followed for a while, beside the page's (#3701, #3702) ----
+
+    /** A client whose page follows [page], and its first snapshot in. */
+    private fun paged(vararg page: String): HaDashboardClient {
+        val c = newClient()
+        c.followEntities(page.toSet(), additive = true)
+        c.start(null)
+        awaitCondition("the page's states") { page.all { store[it] != null } && store.anyAnswered }
+        return c
+    }
+
+    private fun subs() = server.commands("subscribe_entities")
+    private fun ended() = server.commands("unsubscribe_events").map { it.getInt("subscription") }
+
+    @Test
+    fun aDialogFollowsOnlyWhatThePageDoesntInOneSubscriptionThatEndsWithIt() {
+        val c = paged("light.lounge_lamp")
+        val end = c.followWhile(setOf("light.lounge_lamp", "sensor.kitchen_temp", "binary_sensor.front_door", "sensor.not_in_ha"))
+        awaitCondition("their states") { store["sensor.kitchen_temp"] != null && store["binary_sensor.front_door"] != null && store.isMissing("sensor.not_in_ha") }
+        assertEquals(2, subs().size)
+        assertEquals(setOf("sensor.kitchen_temp", "binary_sensor.front_door", "sensor.not_in_ha"), ids(subs()[1]))
+        val id = subs()[1].getInt("id")
+        server.pushEvent(id, JSONObject("""{"c": {"sensor.kitchen_temp": {"+": {"s": "23"}}}}"""))
+        awaitCondition("they stay current") { store["sensor.kitchen_temp"]?.state == "23" }
+        end()
+        end()
+        awaitCondition("it ends") { ended() == listOf(id) }
+        assertNull("nothing keeps it current", store["sensor.kitchen_temp"])
+        assertFalse("nor says it's gone", store.isMissing("sensor.kitchen_temp") || store.isMissing("sensor.not_in_ha"))
+        assertEquals("the page's own stays", "on", store["light.lounge_lamp"]?.state)
+        // A late event of the ended one changes nothing.
+        server.pushEvent(id, JSONObject("""{"c": {"sensor.kitchen_temp": {"+": {"s": "24"}}}}"""))
+        readerBarrier(c)
+        assertNull(store["sensor.kitchen_temp"])
+        assertEquals(2, subs().size)
+    }
+
+    @Test
+    fun nothingIsAskedForWhatThePageOrEveryEntityFollows() {
+        val c = paged("light.lounge_lamp")
+        c.followWhile(setOf("light.lounge_lamp", "not an id"))()
+        readerBarrier(c)
+        assertEquals(1, subs().size)
+        c.followEntities(emptySet())
+        awaitCondition("every entity") { subs().size == 2 && store["sensor.unreferenced_power"] != null }
+        c.followWhile(setOf("sensor.unreferenced_power"))()
+        readerBarrier(c)
+        assertEquals(2, subs().size)
+        assertNotNull(store["sensor.unreferenced_power"])
+    }
+
+    @Test
+    fun whatThePageStartsToFollowMeanwhileStaysAndWhatItStopsIsAskedFor() {
+        val c = paged("light.lounge_lamp", "binary_sensor.front_door")
+        val end = c.followWhile(setOf("sensor.kitchen_temp", "binary_sensor.front_door"))
+        awaitCondition("the dialog's") { store["sensor.kitchen_temp"] != null }
+        // A card built meanwhile reads the sensor; and the page no longer needs the door.
+        c.followEntities(setOf("light.lounge_lamp", "sensor.kitchen_temp"))
+        awaitCondition("both changes") { subs().size == 4 }
+        assertEquals(setOf("light.lounge_lamp", "sensor.kitchen_temp"), ids(subs()[2]))
+        assertEquals(setOf("binary_sensor.front_door"), ids(subs()[3]))
+        readerBarrier(c)
+        assertNotNull(store["binary_sensor.front_door"])
+        end()
+        readerBarrier(c)
+        assertEquals("21.5", store["sensor.kitchen_temp"]?.state)
+        assertNull(store["binary_sensor.front_door"])
+    }
+
+    @Test
+    fun twoDialogsShareAnEntityAndTheSecondKeepsItWhenTheFirstEnds() {
+        val c = paged("light.lounge_lamp")
+        val one = c.followWhile(setOf("sensor.kitchen_temp"))
+        val two = c.followWhile(setOf("sensor.kitchen_temp"))
+        awaitCondition("its state") { store["sensor.kitchen_temp"] != null }
+        readerBarrier(c)
+        assertEquals("asked for once", 2, subs().size)
+        one()
+        awaitCondition("the second's own") { subs().size == 3 }
+        assertEquals(setOf("sensor.kitchen_temp"), ids(subs()[2]))
+        assertNotNull(store["sensor.kitchen_temp"])
+        two()
+        readerBarrier(c)
+        assertNull(store["sensor.kitchen_temp"])
+        assertEquals(2, ended().size)
+    }
+
+    @Test
+    fun anEntityThePagesSubscriptionStillBringsKeepsItsStateWhenADialogEnds() {
+        val c = paged("light.lounge_lamp", "binary_sensor.front_door", "sensor.kitchen_temp")
+        // The page no longer wants the sensor (its card was removed), but its subscription stays as it is.
+        c.followEntities(setOf("light.lounge_lamp", "binary_sensor.front_door"), additive = true)
+        val before = store["sensor.kitchen_temp"]!!
+        c.followWhile(setOf("sensor.kitchen_temp"))()
+        readerBarrier(c)
+        assertEquals("nothing asked for, nothing ended", listOf(1, 0), listOf(subs().size, ended().size))
+        assertEquals(before, store["sensor.kitchen_temp"])
+        server.pushEvent(subs()[0].getInt("id"), JSONObject("""{"c": {"sensor.kitchen_temp": {"+": {"s": "23"}}}}"""))
+        awaitCondition("a change has its base") { store["sensor.kitchen_temp"]?.state == "23" }
+        assertEquals("name, unit and all", before.attributes, store["sensor.kitchen_temp"]?.attributes)
+        // A card wants it again: it's there already.
+        c.followEntities(setOf("light.lounge_lamp", "binary_sensor.front_door", "sensor.kitchen_temp"), additive = true)
+        readerBarrier(c)
+        assertEquals(1, subs().size)
+        assertEquals("23", store["sensor.kitchen_temp"]?.state)
+    }
+
+    @Test
+    fun aDialogClosedWhileTheConnectionIsDownTakesAStateThePageBrought() {
+        val c = paged("light.lounge_lamp", "binary_sensor.front_door", "sensor.kitchen_temp")
+        // The page no longer wants the sensor, but still brings it: the dialog asks for nothing itself.
+        c.followEntities(setOf("light.lounge_lamp", "binary_sensor.front_door"), additive = true)
+        val end = c.followWhile(setOf("sensor.kitchen_temp"))
+        readerBarrier(c)
+        assertEquals(1, subs().size)
+        server.refuseConnections = true
+        server.dropConnection()
+        awaitCondition("down, and tried again") { server.timeline.any { "connect refused" in it } }
+        assertNotNull(store["sensor.kitchen_temp"])
+        end()
+        assertNull("nobody will ask for it again", store["sensor.kitchen_temp"])
+        assertNotNull("the page's stays", store["light.lounge_lamp"])
+    }
+
+    @Test
+    fun aDialogClosedBeforeANewClientConnectsTakesTheLastOnesStateAlong() {
+        val c = paged("light.lounge_lamp")
+        c.followWhile(setOf("sensor.kitchen_temp"))
+        awaitCondition("its state") { store["sensor.kitchen_temp"] != null }
+        c.close()
+        // As a page that restarts: the same store, and the open dialog follows on the new client.
+        val next = newClient()
+        next.followWhile(setOf("sensor.kitchen_temp", "light.lounge_lamp"))()
+        next.followEntities(setOf("light.lounge_lamp"), additive = true)
+        assertNull("nobody's", store["sensor.kitchen_temp"])
+        assertNotNull("the page's", store["light.lounge_lamp"])
+    }
+
+    @Test
+    fun aDialogClosedBeforeThePageSaysWhatItFollowsTakesOnlyWhatThePageDoesnt() {
+        // A new client under an open dialog, as after a restart: the page's old view still shows the lamp.
+        val c = newClient()
+        val end = c.followWhile(setOf("light.lounge_lamp", "sensor.kitchen_temp"))
+        c.start(null)
+        awaitCondition("the dialog's states") { store["light.lounge_lamp"] != null && store["sensor.kitchen_temp"] != null }
+        readerBarrier(c)
+        end()
+        assertNotNull("not known to be the dialog's alone yet", store["light.lounge_lamp"])
+        c.followEntities(setOf("light.lounge_lamp"), additive = true)
+        assertNotNull("the page's", store["light.lounge_lamp"])
+        assertNull("nobody's", store["sensor.kitchen_temp"])
+    }
+
+    @Test
+    fun aDialogsEntityIsAskedForOnceThePagesSubscriptionNoLongerBringsIt() {
+        val c = paged("light.lounge_lamp", "binary_sensor.front_door", "sensor.kitchen_temp")
+        c.followEntities(setOf("light.lounge_lamp", "binary_sensor.front_door"), additive = true)
+        val end = c.followWhile(setOf("sensor.kitchen_temp"))
+        c.followEntities(setOf("light.lounge_lamp"))
+        awaitCondition("the page's new one and the dialog's") { subs().size == 3 }
+        assertEquals(setOf("sensor.kitchen_temp"), ids(subs()[2]))
+        readerBarrier(c)
+        end()
+        readerBarrier(c)
+        assertNull(store["sensor.kitchen_temp"])
+    }
+
+    @Test
+    fun aDialogsEntitiesAreAskedForAgainAfterAReconnect() {
+        val c = paged("light.lounge_lamp")
+        val end = c.followWhile(setOf("sensor.kitchen_temp", "sensor.not_in_ha"))
+        awaitCondition("its state") { store["sensor.kitchen_temp"] != null }
+        server.dropConnection()
+        awaitConnection(2, "both asked for again") { subs().size == 4 }
+        assertEquals(setOf("light.lounge_lamp"), ids(subs()[2]))
+        assertEquals(setOf("sensor.kitchen_temp", "sensor.not_in_ha"), ids(subs()[3]))
+        awaitCondition("still known to be gone") { store.isMissing("sensor.not_in_ha") }
+        end()
+        awaitCondition("the new one ends") { ended() == listOf(subs()[3].getInt("id")) }
+    }
+
     @Test
     fun anotherDashboardOrEveryEntityReplacesTheSubscription() {
         val c = newClient()
