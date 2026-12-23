@@ -95,6 +95,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             when {
                 child != null -> closeChild()
                 showingHistory -> closeHistory()
+                parents.isNotEmpty() -> onParent?.invoke()
                 else -> dismiss()
             }
         },
@@ -138,6 +139,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private var stateGeneration = 0L
     /** Stops following the signed-in user ([VitroCardContext.watchToken]), which the breadcrumb's weight reads. */
     private var unwatchUser: (() -> Unit)? = null
+    private val follows = MoreInfoFollows(ctx)
     private var updater: ((EntityState?) -> Unit)? = null
     private val releasers = ArrayList<() -> Unit>()
     private var showingHistory = false
@@ -293,11 +295,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 }
             }
         }
-        // HA's frontend holds every state and every domain's state words; Vitro follows the dashboard's entities. One
-        // outside them (a markdown's tap, a logbook entry, a view of a big dashboard) is followed from now on, which
-        // also loads its domain's words and icons: an update's "Update available", not "On"; a tracker's "Away", not
-        // "Not home" (device parity run, `more-info-update-*`, `more-info-activity-device-tracker`).
-        ctx.watchEntity(entityId)
+        follows.open(entityId, parents)
         clockTick.schedule(TIME_REFRESH_MS)
 
         playEnter()
@@ -550,6 +548,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         unsub = null
         unwatchUser?.invoke()
         unwatchUser = null
+        follows.close()
         releaseBody()
     }
 
@@ -597,7 +596,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             MoreInfoBinding(buildSensor(id, stateRow = false))
         } else {
             controlShape = MoreInfoControlShape.of(id.substringBefore('.'), s)
-            withMembersSection(ctx, body, id, presenter.mount(host, id, s)) { members = it }
+            withWarnings(ctx, body, id, withMembersSection(ctx, body, id, follows, presenter.mount(host, id, s)) { members = it })
         }
         binding = bound
         releasers += {
@@ -663,6 +662,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         val sheet: MoreInfoSheet get() = this@MoreInfoSheet
         override val ctx: VitroCardContext get() = this@MoreInfoSheet.ctx
+        override val follows get() = this@MoreInfoSheet.follows
         override val controlHeightPx get() = Math.round((controlHeightDp * 0.45f).coerceIn(200f, 320f) * ctx.dp)
         override val contentWidthPx: Int get() {
             val width = if (wide && !fillWindow) panel.layoutParams.width else ctx.px(viewportDp.first)
@@ -750,7 +750,14 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private fun showBackHeader() = header.showBack(pageRtl(this))
 
     /** Header bar for the main dialog view: Close (`×`). */
-    private fun showCloseHeader() = header.showClose()
+    private fun showCloseHeader() = header.showClose(toParent = parents.isNotEmpty())
+
+    /** `_parentEntityIds`: the dialogs this one was opened from, a group's before its member's; set before [show]. */
+    var parents: List<String> = emptyList()
+        set(value) { field = value; showCloseHeader() }
+
+    /** The header's arrow, with [parents]: back to the last of them. Back and a swipe close the dialog, as in HA. */
+    var onParent: (() -> Unit)? = null
 
     /** Switch to the History/Activity tab: HA's back arrow, History button hidden (#2338). */
     private fun openHistory() {
@@ -1148,7 +1155,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         return { s ->
             val st = s?.state.orEmpty()
             header.bind(s, MoreInfoStateHeader.stateOf(s, ctx.now()))
-            val color = alarmColor(st)
+            // `stateColorCss(stateObj)`: the theme's color for the alarm's state, else `--control-select-color`'s default.
+            val color = s?.let { HaStateColor.of(ctx, it) } ?: theme.primaryColor
             val changing = st in AlarmModes.CHANGING
             select.visibility = if (changing) GONE else VISIBLE
             status.visibility = if (changing) VISIBLE else GONE
@@ -1210,9 +1218,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val logbook = HaLogbook.shows(id, ctx.store[id], ctx.haConfig())
         if (stateRow) {
             // state-info: a 40 px badge with its 24 px icon and the name over the time.
-            val badge = FrameLayout(ctx.context)
-            val icon = MdiIconView(ctx.context)
-            badge.addView(icon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
+            val badge = MoreInfoBadge(ctx, id)
             fun label(color: Int) = cssText(ctx, 14f, color).apply {
                 if (this is GeckoCutText) pageParagraph = true
                 maxLines = 1
@@ -1221,6 +1227,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             }
             val name = label(theme.primaryTextColor)
             val time = label(theme.secondaryTextColor)
+            val times = StateTimesTip(ctx, time)
             val number = id.substringBefore('.') in NUMBER_DOMAINS
             var control: EntityRowControls.Control? = null
             var stateCard: MoreInfoStateCard? = null
@@ -1252,16 +1259,14 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             update = update@{ s ->
                 stateCard?.let { it.bind(s); return@update }
                 control?.update?.invoke(s)
-                // state-info's state-badge (`stateColor`): an active entity in its state's color (a tracker at home
-                // green), anything else in the icon color.
-                val tint = s?.takeIf { it.isActive }?.let { HaStateColor.of(ctx, it) } ?: theme.stateIconColor
-                icon.setIcon(MdiIcons.resolveIconName(null, s), tint)
+                badge.bind(s)
                 // formatEntityName(stateObj, { type: "entity" }): the entity's own name, else its device's.
                 val parts = HaDisplay.nameParts(id, s?.friendlyName ?: id)
                 name.text = parts.entity ?: parts.device ?: s?.friendlyName ?: id
                 // No age without a last change (0: HA never sent one), as ha-relative-time shows nothing then. state-info's
                 // is `capitalize`d (state-info.ts): "Yesterday", where a tile's reads "yesterday".
                 time.text = s?.takeIf { it.lastChanged > 0.0 }?.let { HaFormat.capitalize(HaFormat.relativeTime((it.lastChanged * 1000).toLong(), ctx.now())) }.orEmpty()
+                times.bind(s)
             }
         }
         // computeShowHistoryComponent: no history section when HA runs without its `history` integration.
@@ -1456,13 +1461,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         fun alarmIcon(state: String): String =
             MdiIcons.resolveIconName(null, EntityState("alarm_control_panel.", state, emptyMap()))
-
-        fun alarmColor(state: String): Int = when {
-            state == "triggered" -> 0xFFF44336.toInt()
-            state == "arming" || state == "pending" -> 0xFFFF9800.toInt()
-            state.startsWith("armed") -> 0xFF4CAF50.toInt()
-            else -> 0xFF9E9E9E.toInt()
-        }
 
 
 

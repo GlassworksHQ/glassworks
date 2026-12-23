@@ -1,0 +1,56 @@
+{
+  "title": "A picture and an aspect_ratio beside a taller picture card in a grid's rows: each keeps its shape from the top (#3724)",
+  "frames": [
+    "s1"
+  ],
+  "card": {
+    "type": "grid",
+    "columns": 2,
+    "square": false,
+    "cards": [
+      {
+        "type": "picture",
+        "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAAAQCAIAAACnc2VHAAAAO0lEQVR42u3SAQ0AAAjDsGvBEx6RiQ9oUgXLMl1wRiTA0GBoMDQYGkODocHQYGgwNIYGQ4OhwdBgaD5ZRD3R8XuZIVYAAAAASUVORK5CYII="
+      },
+      {
+        "type": "picture-glance",
+        "title": "Porch",
+        "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAABaCAIAAACwpMoFAAAAoklEQVR42u3RAQ0AAAjDsHtCC1qwjw9oMgVrqkeHiwWABViABViABViAAQuwAAuwAAuwAAMWYAEWYAEWYAEWYMACLMACLMACLMCABViABViABViAAQuwAAuwAAuwAAswYAEWYAEWYAEWYMACLMACLMACLMCAXQAswAIswAIswAIMWIAFWIAFWIAFGLAAC7AAC7AAC7AAAxZgARZgARZgAf7VAqFMCwmTrUdNAAAAAElFTkSuQmCC",
+        "entities": [
+          "light.porch"
+        ]
+      },
+      {
+        "type": "picture-glance",
+        "title": "Porch",
+        "image": "/local/vitro-harness-fixtures/images/album.png",
+        "entities": [
+          "light.porch"
+        ],
+        "aspect_ratio": "4:1"
+      },
+      {
+        "type": "picture-entity",
+        "entity": "light.porch",
+        "image": "/local/vitro-harness-fixtures/images/album.png",
+        "aspect_ratio": "2:1"
+      }
+    ]
+  },
+  "fixture": {
+    "states": {
+      "light.porch": {
+        "state": "on",
+        "last_changed": "-20m",
+        "attributes": {
+          "supported_color_modes": [
+            "onoff"
+          ],
+          "color_mode": "onoff",
+          "friendly_name": "Porch",
+          "supported_features": 0
+        }
+      }
+    }
+  }
+}

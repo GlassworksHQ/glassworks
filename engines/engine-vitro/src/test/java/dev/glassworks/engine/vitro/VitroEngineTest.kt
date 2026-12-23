@@ -370,7 +370,7 @@ class VitroEngineTest {
 
     /**
      * #1744: More Info of an entity outside the dashboard asks for its domain's words as it opens, through the page's
-     * session (VitroSession.loadDisplay), not once the entity is followed (a resubscribe and its snapshot later).
+     * session (VitroSession.loadDisplay), not once the entity's snapshot is in; and the entity is asked for then, too.
      */
     @Test
     fun moreInfoOfAnEntityOutsideTheDashboardAsksForItsWordsAsItOpens() {
@@ -378,11 +378,12 @@ class VitroEngineTest {
         awaitMain("entity subscription") { server.commands("subscribe_entities").any { it.has("entity_ids") } }
         val follows = server.commands("subscribe_entities").size
         vitroView(page).openMoreInfo("update.hallway_display_firmware")
-        // No main-thread idling: the runtime follow (150 ms later, on the main thread) hasn't run.
+        // No main-thread idling: neither waits for a later turn of it.
         awaitCondition("the update domain's words asked for") {
             server.commands("frontend/get_translations").any { it.optString("category") == "entity_component" && it.optJSONArray("integration")?.toString()?.contains("\"update\"") == true }
         }
-        assertEquals("before the entity is followed", follows, server.commands("subscribe_entities").size)
+        awaitCondition("the entity asked for, by itself") { server.commands("subscribe_entities").size == follows + 1 }
+        assertEquals("""["update.hallway_display_firmware"]""", server.commands("subscribe_entities").last().getJSONArray("entity_ids").toString())
     }
 
     @Test
@@ -1571,6 +1572,61 @@ class VitroEngineTest {
         page.restart()
         awaitMain("second connection") { server.commands("auth").size == 2 }
         assertEquals(2, server.connectUrls.size)
+    }
+
+    @Test
+    fun aDialogOpenThroughARestartIsFollowedOnTheNewConnection() {
+        val page = readyPage()
+        val power = "sensor.unreferenced_power"
+        fun asked() = server.commands("subscribe_entities").count { m -> m.optJSONArray("entity_ids")?.let { a -> (0 until a.length()).any { a.getString(it) == power } } == true }
+        vitroView(page).openMoreInfo(power)
+        awaitMain("followed") { asked() == 1 }
+        page.restart()
+        awaitMain("second connection") { server.commands("auth").size == 2 }
+        assertNotNull("the dialog stays", vitroView(page).openSheet)
+        awaitMain("followed on it") { asked() == 2 }
+    }
+
+    /** A dialog of [id], open while the page restarts, and closed (off the screen, and its follow over) once [then]. */
+    private fun closedAfterARestart(id: String, before: () -> Unit, then: (VitroView) -> Unit): VitroView {
+        val page = readyPage(vitro().also { it.configRetryMs = longArrayOf(2_000, 2_000, 2_000) })
+        val view = vitroView(page)
+        view.openMoreInfo(id)
+        awaitMain("its state") { view.store[id] != null }
+        before()
+        page.restart()
+        then(view)
+        assertNotNull(view.openSheet)
+        view.closeMoreInfo()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        assertNull(view.openSheet)
+        return view
+    }
+
+    private fun asksFor(id: String) = server.commands("subscribe_entities").count { m -> m.optJSONArray("entity_ids")?.let { a -> (0 until a.length()).any { a.getString(it) == id } } == true }
+
+    @Test
+    fun aDialogClosedBeforeTheRestartedConnectionIsUpLeavesNothingFollowed() {
+        val power = "sensor.unreferenced_power"
+        val view = closedAfterARestart(power, before = { server.refuseConnections = true }) { idle() }
+        server.refuseConnections = false
+        awaitMain("the dashboard again") { view.store["light.lounge_lamp"] != null && server.commands("auth").size == 2 }
+        idle()
+        assertEquals("only before the restart", 1, asksFor(power))
+        assertNull(view.store[power])
+    }
+
+    @Test
+    fun aDialogClosedBeforeTheRestartedDashboardIsThereLeavesItsLightAlone() {
+        val lamp = "light.lounge_lamp"
+        val view = closedAfterARestart(lamp, before = { server.configError = "home_assistant_error" }) { shown ->
+            awaitMain("the dialog's own answer") { server.commands("auth").size == 2 && asksFor(lamp) == 2 && shown.store[lamp] != null }
+        }
+        assertNotNull("its card still shows it", view.store[lamp])
+        server.configError = null
+        awaitMain("the dashboard's own") { asksFor(lamp) >= 3 }
+        idle()
+        assertNotNull(view.store[lamp])
     }
 
     @Test

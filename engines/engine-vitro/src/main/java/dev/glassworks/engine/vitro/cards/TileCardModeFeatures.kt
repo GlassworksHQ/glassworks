@@ -265,7 +265,7 @@ internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: Str
  * `code_format` is set and no `default_code` exists in the entity registry (`callProtectedLockService`).
  */
 internal fun TileCardView.buildLockCommandsFeature(entityId: String): View {
-    val group = ButtonGroup(ctx)
+    val group = ButtonGroup(ctx, guardTap = true, absorbDisabled = true)
     var detached = false
     var requestGen = 0
     renewingSubscription {

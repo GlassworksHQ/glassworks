@@ -578,6 +578,34 @@ class EnergyCollectionTest {
         assertTrue(calls.isEmpty() && later.size == 1)
     }
 
+    /** A badge of the power right now shows only what the settings say (#3829). */
+    @Test fun oneThatShowsTheSettingsAloneReadsNoStatisticsButGetsTheOthersData() {
+        val c = collection()
+        val badge = ArrayList<EnergyData>()
+        c.subscribe(energy = false) { badge += it }
+        runDue()
+        assertEquals(listOf("energy/get_prefs"), types())
+        assertEquals(1, badge.single().prefs.sources.size)
+        val card = ArrayList<EnergyData>()
+        val off = c.subscribe { card += it }
+        runDue()
+        assertEquals("the settings aren't read again", listOf("energy/get_prefs", "energy/info", "recorder/get_statistics_metadata", "recorder/statistics_during_period"), types())
+        assertEquals(1.75, card.single().usedTotal(), 1e-9)
+        assertEquals(2, badge.size)
+        // One more badge takes the data there is, and once the card goes, the next hour asks for nothing.
+        calls.clear()
+        val late = ArrayList<EnergyData>()
+        c.subscribe(energy = false) { late += it }
+        runDue()
+        assertEquals(1, late.size)
+        off()
+        advanceTo(clock + 3_600_000)
+        assertEquals(emptyList<String>(), types())
+        c.subscribe { card += it }
+        runDue()
+        assertEquals("a card that comes back has its energy", 1.75, card.last().usedTotal(), 1e-9)
+    }
+
     @Test fun aHomeWithoutACo2SignalAsksForNoFossilFuel() {
         val c = fullHome(co2 = emptyList())
         val got = ArrayList<EnergyData>()

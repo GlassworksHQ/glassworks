@@ -1,0 +1,897 @@
+{
+ "about": "What HA's energy badges say of these homes (energy-oracle.mjs).",
+ "locale": {
+  "language": "en",
+  "number_format": "language",
+  "time_format": "language",
+  "date_format": "language",
+  "first_weekday": "language",
+  "time_zone": "local"
+ },
+ "homes": [
+  {
+   "what": "no sensors at all",
+   "prefs": {
+    "energy_sources": [
+     {
+      "type": "grid"
+     },
+     {
+      "type": "gas"
+     },
+     {
+      "type": "water",
+      "stat_rate": ""
+     }
+    ],
+    "device_consumption": [],
+    "device_consumption_water": [],
+    "device_consumption_gas": []
+   },
+   "states": {}
+  },
+  {
+   "what": "watts and kilowatts, a battery that charges, gas and water in two units each",
+   "prefs": {
+    "energy_sources": [
+     {
+      "type": "solar",
+      "stat_rate": "s.sun"
+     },
+     {
+      "type": "grid",
+      "stat_rate": "s.grid"
+     },
+     {
+      "type": "battery",
+      "stat_rate": "s.bat"
+     },
+     {
+      "type": "gas",
+      "stat_rate": "s.g1"
+     },
+     {
+      "type": "gas",
+      "stat_rate": "s.g2"
+     },
+     {
+      "type": "water",
+      "stat_rate": "s.w1"
+     },
+     {
+      "type": "water",
+      "stat_rate": "s.w2"
+     }
+    ],
+    "device_consumption": [],
+    "device_consumption_water": [],
+    "device_consumption_gas": []
+   },
+   "states": {
+    "s.sun": {
+     "state": "1.25",
+     "attributes": {
+      "unit_of_measurement": "kW"
+     }
+    },
+    "s.grid": {
+     "state": "430.4",
+     "attributes": {
+      "unit_of_measurement": "W"
+     }
+    },
+    "s.bat": {
+     "state": "-600",
+     "attributes": {
+      "unit_of_measurement": "W"
+     }
+    },
+    "s.g1": {
+     "state": "1.2",
+     "attributes": {
+      "unit_of_measurement": "m³/h"
+     }
+    },
+    "s.g2": {
+     "state": "0.5",
+     "attributes": {
+      "unit_of_measurement": "ft³/min"
+     }
+    },
+    "s.w1": {
+     "state": "26.5",
+     "attributes": {
+      "unit_of_measurement": "L/min"
+     }
+    },
+    "s.w2": {
+     "state": "0.234",
+     "attributes": {
+      "unit_of_measurement": "m³/h"
+     }
+    }
+   }
+  },
+  {
+   "what": "the sun below nothing at night, and more exported than made",
+   "prefs": {
+    "energy_sources": [
+     {
+      "type": "solar",
+      "stat_rate": "s.sun"
+     },
+     {
+      "type": "grid",
+      "stat_rate": "s.grid"
+     },
+     {
+      "type": "battery",
+      "stat_rate": "s.bat"
+     }
+    ],
+    "device_consumption": [],
+    "device_consumption_water": [],
+    "device_consumption_gas": []
+   },
+   "states": {
+    "s.sun": {
+     "state": "-4",
+     "attributes": {
+      "unit_of_measurement": "W"
+     }
+    },
+    "s.grid": {
+     "state": "-2.5",
+     "attributes": {
+      "unit_of_measurement": "kW"
+     }
+    },
+    "s.bat": {
+     "state": "0",
+     "attributes": {
+      "unit_of_measurement": "W"
+     }
+    }
+   }
+  },
+  {
+   "what": "the home's own sensor",
+   "prefs": {
+    "energy_sources": [
+     {
+      "type": "home",
+      "stat_rate": "s.home"
+     },
+     {
+      "type": "solar",
+      "stat_rate": "s.sun"
+     },
+     {
+      "type": "grid",
+      "stat_rate": "s.grid"
+     },
+     {
+      "type": "battery",
+      "stat_rate": "s.bat"
+     }
+    ],
+    "device_consumption": [],
+    "device_consumption_water": [],
+    "device_consumption_gas": []
+   },
+   "states": {
+    "s.home": {
+     "state": "812.6",
+     "attributes": {
+      "unit_of_measurement": "W"
+     }
+    },
+    "s.sun": {
+     "state": "3000",
+     "attributes": {
+      "unit_of_measurement": "W"
+     }
+    },
+    "s.grid": {
+     "state": "100",
+     "attributes": {
+      "unit_of_measurement": "W"
+     }
+    },
+    "s.bat": {
+     "state": "0",
+     "attributes": {
+      "unit_of_measurement": "W"
+     }
+    }
+   }
+  },
+  {
+   "what": "the home's own sensor below nothing",
+   "prefs": {
+    "energy_sources": [
+     {
+      "type": "home",
+      "stat_rate": "s.home"
+     },
+     {
+      "type": "solar",
+      "stat_rate": "s.sun"
+     },
+     {
+      "type": "grid",
+      "stat_rate": "s.grid"
+     },
+     {
+      "type": "battery",
+      "stat_rate": "s.bat"
+     }
+    ],
+    "device_consumption": [],
+    "device_consumption_water": [],
+    "device_consumption_gas": []
+   },
+   "states": {
+    "s.home": {
+     "state": "-12",
+     "attributes": {
+      "unit_of_measurement": "W"
+     }
+    },
+    "s.sun": {
+     "state": "3000",
+     "attributes": {
+      "unit_of_measurement": "W"
+     }
+    }
+   }
+  },
+  {
+   "what": "the home's own sensor is unavailable: the rest",
+   "prefs": {
+    "energy_sources": [
+     {
+      "type": "solar",
+      "stat_rate": "s.sun"
+     },
+     {
+      "type": "grid",
+      "stat_rate": "s.grid"
+     },
+     {
+      "type": "battery",
+      "stat_rate": "s.bat"
+     },
+     {
+      "type": "home",
+      "stat_rate": "s.home"
+     }
+    ],
+    "device_consumption": [],
+    "device_consumption_water": [],
+    "device_consumption_gas": []
+   },
+   "states": {
+    "s.home": {
+     "state": "unavailable",
+     "attributes": {
+      "unit_of_measurement": "W"
+     }
+    },
+    "s.sun": {
+     "state": "640",
+     "attributes": {
+      "unit_of_measurement": "W"
+     }
+    },
+    "s.grid": {
+     "state": "unknown",
+     "attributes": {
+      "unit_of_measurement": "W"
+     }
+    }
+   }
+  },
+  {
+   "what": "only the first home sensor counts",
+   "prefs": {
+    "energy_sources": [
+     {
+      "type": "home"
+     },
+     {
+      "type": "home",
+      "stat_rate": "s.h1"
+     },
+     {
+      "type": "home",
+      "stat_rate": "s.h2"
+     }
+    ],
+    "device_consumption": [],
+    "device_consumption_water": [],
+    "device_consumption_gas": []
+   },
+   "states": {
+    "s.h1": {
+     "state": "unknown",
+     "attributes": {
+      "unit_of_measurement": "kW"
+     }
+    },
+    "s.h2": {
+     "state": "5",
+     "attributes": {
+      "unit_of_measurement": "kW"
+     }
+    }
+   }
+  },
+  {
+   "what": "sensors that say nothing, or are gone",
+   "prefs": {
+    "energy_sources": [
+     {
+      "type": "solar",
+      "stat_rate": "s.sun"
+     },
+     {
+      "type": "grid",
+      "stat_rate": "s.grid"
+     },
+     {
+      "type": "battery",
+      "stat_rate": "s.bat"
+     },
+     {
+      "type": "gas",
+      "stat_rate": "s.g1"
+     },
+     {
+      "type": "gas",
+      "stat_rate": "s.gone"
+     },
+     {
+      "type": "water",
+      "stat_rate": "s.w1"
+     },
+     {
+      "type": "water",
+      "stat_rate": "s.w2"
+     }
+    ],
+    "device_consumption": [],
+    "device_consumption_water": [],
+    "device_consumption_gas": []
+   },
+   "states": {
+    "s.sun": {
+     "state": "unavailable",
+     "attributes": {
+      "unit_of_measurement": "kW"
+     }
+    },
+    "s.grid": {
+     "state": "unknown",
+     "attributes": {
+      "unit_of_measurement": "W"
+     }
+    },
+    "s.g1": {
+     "state": "unavailable",
+     "attributes": {
+      "unit_of_measurement": "m³/h"
+     }
+    },
+    "s.w1": {
+     "state": "unknown",
+     "attributes": {
+      "unit_of_measurement": "L/min"
+     }
+    },
+    "s.w2": {
+     "state": "3.26",
+     "attributes": {
+      "unit_of_measurement": "gal/min"
+     }
+    }
+   }
+  },
+  {
+   "what": "the first unit is that of the first that says a number",
+   "prefs": {
+    "energy_sources": [
+     {
+      "type": "gas",
+      "stat_rate": "s.g1"
+     },
+     {
+      "type": "gas",
+      "stat_rate": "s.g2"
+     },
+     {
+      "type": "gas",
+      "stat_rate": "s.g3"
+     },
+     {
+      "type": "water",
+      "stat_rate": "s.w1"
+     },
+     {
+      "type": "water",
+      "stat_rate": "s.w2"
+     }
+    ],
+    "device_consumption": [],
+    "device_consumption_water": [],
+    "device_consumption_gas": []
+   },
+   "states": {
+    "s.g1": {
+     "state": "unavailable",
+     "attributes": {
+      "unit_of_measurement": "m³/h"
+     }
+    },
+    "s.g2": {
+     "state": "2",
+     "attributes": {
+      "unit_of_measurement": "ft³/min"
+     }
+    },
+    "s.g3": {
+     "state": "1",
+     "attributes": {
+      "unit_of_measurement": "m³/h"
+     }
+    },
+    "s.w1": {
+     "state": "-3",
+     "attributes": {
+      "unit_of_measurement": "L/min"
+     }
+    },
+    "s.w2": {
+     "state": "1",
+     "attributes": {
+      "unit_of_measurement": "m³/h"
+     }
+    }
+   }
+  },
+  {
+   "what": "no unit, an empty one, and units Home Assistant does not know",
+   "prefs": {
+    "energy_sources": [
+     {
+      "type": "gas",
+      "stat_rate": "s.g1"
+     },
+     {
+      "type": "gas",
+      "stat_rate": "s.g2"
+     },
+     {
+      "type": "gas",
+      "stat_rate": "s.g3"
+     },
+     {
+      "type": "water",
+      "stat_rate": "s.w1"
+     },
+     {
+      "type": "water",
+      "stat_rate": "s.w2"
+     },
+     {
+      "type": "solar",
+      "stat_rate": "s.sun"
+     },
+     {
+      "type": "grid",
+      "stat_rate": "s.grid"
+     }
+    ],
+    "device_consumption": [],
+    "device_consumption_water": [],
+    "device_consumption_gas": []
+   },
+   "states": {
+    "s.g1": {
+     "state": "7",
+     "attributes": {}
+    },
+    "s.g2": {
+     "state": "2",
+     "attributes": {
+      "unit_of_measurement": "CCF/h"
+     }
+    },
+    "s.g3": {
+     "state": "1",
+     "attributes": {
+      "unit_of_measurement": "m³/h"
+     }
+    },
+    "s.w1": {
+     "state": "4",
+     "attributes": {
+      "unit_of_measurement": ""
+     }
+    },
+    "s.w2": {
+     "state": "1.05",
+     "attributes": {
+      "unit_of_measurement": "L/s"
+     }
+    },
+    "s.sun": {
+     "state": "120",
+     "attributes": {}
+    },
+    "s.grid": {
+     "state": "3",
+     "attributes": {
+      "unit_of_measurement": "hp"
+     }
+    }
+   }
+  },
+  {
+   "what": "numbers with words after them, megawatts and milliwatts",
+   "prefs": {
+    "energy_sources": [
+     {
+      "type": "solar",
+      "stat_rate": "s.sun"
+     },
+     {
+      "type": "grid",
+      "stat_rate": "s.grid"
+     },
+     {
+      "type": "battery",
+      "stat_rate": "s.bat"
+     },
+     {
+      "type": "water",
+      "stat_rate": "s.w1"
+     }
+    ],
+    "device_consumption": [],
+    "device_consumption_water": [],
+    "device_consumption_gas": []
+   },
+   "states": {
+    "s.sun": {
+     "state": "1.5 or so",
+     "attributes": {
+      "unit_of_measurement": "MW"
+     }
+    },
+    "s.grid": {
+     "state": "250000",
+     "attributes": {
+      "unit_of_measurement": "mW"
+     }
+    },
+    "s.bat": {
+     "state": ".5e3",
+     "attributes": {
+      "unit_of_measurement": "W"
+     }
+    },
+    "s.w1": {
+     "state": "12abc",
+     "attributes": {
+      "unit_of_measurement": "L/h"
+     }
+    }
+   }
+  },
+  {
+   "what": "just under a kilowatt rounds to 1,000 W",
+   "prefs": {
+    "energy_sources": [
+     {
+      "type": "grid",
+      "stat_rate": "s.grid"
+     }
+    ],
+    "device_consumption": [],
+    "device_consumption_water": [],
+    "device_consumption_gas": []
+   },
+   "states": {
+    "s.grid": {
+     "state": "999.6",
+     "attributes": {
+      "unit_of_measurement": "W"
+     }
+    }
+   }
+  },
+  {
+   "what": "a kilowatt, in German with a title",
+   "prefs": {
+    "energy_sources": [
+     {
+      "type": "grid",
+      "stat_rate": "s.grid"
+     },
+     {
+      "type": "gas",
+      "stat_rate": "s.g1"
+     }
+    ],
+    "device_consumption": [],
+    "device_consumption_water": [],
+    "device_consumption_gas": []
+   },
+   "states": {
+    "s.grid": {
+     "state": "1000",
+     "attributes": {
+      "unit_of_measurement": "W"
+     }
+    },
+    "s.g1": {
+     "state": "1234.56",
+     "attributes": {
+      "unit_of_measurement": "L/h"
+     }
+    }
+   },
+   "locale": {
+    "language": "de",
+    "number_format": "language",
+    "time_format": "24",
+    "date_format": "language",
+    "first_weekday": "language",
+    "time_zone": "local"
+   },
+   "config": {
+    "title": "Verbrauch"
+   }
+  },
+  {
+   "what": "thousands of kilowatts, in French",
+   "prefs": {
+    "energy_sources": [
+     {
+      "type": "grid",
+      "stat_rate": "s.grid"
+     },
+     {
+      "type": "water",
+      "stat_rate": "s.w1"
+     }
+    ],
+    "device_consumption": [],
+    "device_consumption_water": [],
+    "device_consumption_gas": []
+   },
+   "states": {
+    "s.grid": {
+     "state": "12345678",
+     "attributes": {
+      "unit_of_measurement": "W"
+     }
+    },
+    "s.w1": {
+     "state": "12345.67",
+     "attributes": {
+      "unit_of_measurement": "L/h"
+     }
+    }
+   },
+   "locale": {
+    "language": "fr",
+    "number_format": "language",
+    "time_format": "24",
+    "date_format": "language",
+    "first_weekday": "language",
+    "time_zone": "local"
+   }
+  }
+ ],
+ "expected": [
+  {
+   "power": [
+    "power_total_title",
+    "0 W"
+   ],
+   "gas": [
+    "gas_total_title",
+    "0"
+   ],
+   "water": [
+    "water_total_title",
+    "0"
+   ]
+  },
+  {
+   "power": [
+    "power_total_title",
+    "1.08 kW"
+   ],
+   "gas": [
+    "gas_total_title",
+    "2 m³/h"
+   ],
+   "water": [
+    "water_total_title",
+    "30.4 L/min"
+   ]
+  },
+  {
+   "power": [
+    "power_total_title",
+    "0 W"
+   ],
+   "gas": [
+    "gas_total_title",
+    "0"
+   ],
+   "water": [
+    "water_total_title",
+    "0"
+   ]
+  },
+  {
+   "power": [
+    "power_total_title",
+    "813 W"
+   ],
+   "gas": [
+    "gas_total_title",
+    "0"
+   ],
+   "water": [
+    "water_total_title",
+    "0"
+   ]
+  },
+  {
+   "power": [
+    "power_total_title",
+    "0 W"
+   ],
+   "gas": [
+    "gas_total_title",
+    "0"
+   ],
+   "water": [
+    "water_total_title",
+    "0"
+   ]
+  },
+  {
+   "power": [
+    "power_total_title",
+    "640 W"
+   ],
+   "gas": [
+    "gas_total_title",
+    "0"
+   ],
+   "water": [
+    "water_total_title",
+    "0"
+   ]
+  },
+  {
+   "power": [
+    "power_total_title",
+    "0 W"
+   ],
+   "gas": [
+    "gas_total_title",
+    "0"
+   ],
+   "water": [
+    "water_total_title",
+    "0"
+   ]
+  },
+  {
+   "power": [
+    "power_total_title",
+    "0 W"
+   ],
+   "gas": [
+    "gas_total_title",
+    "0"
+   ],
+   "water": [
+    "water_total_title",
+    "3.3 gal/min"
+   ]
+  },
+  {
+   "power": [
+    "power_total_title",
+    "0 W"
+   ],
+   "gas": [
+    "gas_total_title",
+    "2.6 ft³/min"
+   ],
+   "water": [
+    "water_total_title",
+    "16.7 L/min"
+   ]
+  },
+  {
+   "power": [
+    "power_total_title",
+    "123 W"
+   ],
+   "gas": [
+    "gas_total_title",
+    "3 CCF/h"
+   ],
+   "water": [
+    "water_total_title",
+    "1.1 L/s"
+   ]
+  },
+  {
+   "power": [
+    "power_total_title",
+    "1,500.75 kW"
+   ],
+   "gas": [
+    "gas_total_title",
+    "0"
+   ],
+   "water": [
+    "water_total_title",
+    "12 L/h"
+   ]
+  },
+  {
+   "power": [
+    "power_total_title",
+    "1,000 W"
+   ],
+   "gas": [
+    "gas_total_title",
+    "0"
+   ],
+   "water": [
+    "water_total_title",
+    "0"
+   ]
+  },
+  {
+   "power": [
+    "Verbrauch",
+    "1 kW"
+   ],
+   "gas": [
+    "Verbrauch",
+    "1.234,6 L/h"
+   ],
+   "water": [
+    "Verbrauch",
+    "0"
+   ]
+  },
+  {
+   "power": [
+    "power_total_title",
+    "12 345,68 kW"
+   ],
+   "gas": [
+    "gas_total_title",
+    "0"
+   ],
+   "water": [
+    "water_total_title",
+    "12 345,7 L/h"
+   ]
+  }
+ ],
+ "frontend": "20261125.5"
+}

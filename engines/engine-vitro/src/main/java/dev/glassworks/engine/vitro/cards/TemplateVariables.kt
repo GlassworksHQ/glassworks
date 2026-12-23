@@ -21,7 +21,11 @@ internal fun withEntityVariable(template: String, entityId: String?): String =
 
 private val USER_VARIABLE = Regex("""\buser\b""")
 private val AREA_VARIABLE = Regex("""\barea\b""")
-private val CONFIG_VARIABLE = Regex("""\bconfig\b""")
+/**
+ * Named here, or maybe by a template this one includes or extends, or a macro it imports with its context. The
+ * directive itself counts, not a word in a file's name (`{% import 'include.jinja' as a %}` hands nothing on).
+ */
+private val CONFIG_VARIABLE = Regex("""\bconfig\b|\{%[-+]?\s*(include|extends)\b|\{%[-+]?\s*(import|from)\b((?!%\})[\s\S])*\bwith\s+context\s*[-+]?%\}""")
 
 /** [s] as a double-quoted Jinja (Python) string literal. */
 private fun jinjaString(s: String): String = buildString {
