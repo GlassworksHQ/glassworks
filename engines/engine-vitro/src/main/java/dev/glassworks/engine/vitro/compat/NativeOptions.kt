@@ -6,8 +6,11 @@ package dev.glassworks.engine.vitro.compat
 
 import dev.glassworks.engine.vitro.theme.CssPaint
 import dev.glassworks.engine.vitro.theme.CssSheet
+import dev.glassworks.i18n.Catalog
 import org.json.JSONArray
 import org.json.JSONObject
+
+private val T = Catalog("vitro")
 
 /**
  * The strict compat rule: a card Vitro draws natively claims a config only when it draws every option and value in it
@@ -257,22 +260,23 @@ object NativeOptions {
 
         /** The first thing in [value] that [lists] doesn't hold, in the text's order. */
         private fun sheetProblem(value: Any, lists: JSONObject): String? {
-            if (value !is String) return "not text"
+            if (value !is String) return T("vitro.styles.not_text")
             val read = CssSheet.parse(value)
             for (rule in read.sheet?.rules ?: return read.problem) {
                 for (selector in rule.selectors) {
-                    val properties = (resolve(lists.opt(selector) ?: return named("selector", selector)) as JSONObject).getJSONObject("keys")
+                    val properties = (resolve(lists.opt(selector) ?: return otherSelector(selector)) as JSONObject).getJSONObject("keys")
                     for (d in rule.declarations) {
-                        val spec = properties.opt(d.property) ?: return named("property", d.property)
-                        if (Walk(subject).also { it.check(d.value, spec, "", null) }.reasons.isNotEmpty()) return "a value of ${named("property", d.property)}"
+                        val spec = properties.opt(d.property) ?: return otherProperty(d.property)
+                        if (Walk(subject).also { it.check(d.value, spec, "", null) }.reasons.isNotEmpty()) return T("vitro.styles.value", "name" to d.property)
                     }
                 }
             }
             return null
         }
 
-        /** [text] only where it can be a name of Bubble's or of CSS's, not anything a dashboard may say. */
-        private fun named(what: String, text: String): String = if (CSS_NAME.matches(text)) "the $what `$text`" else "a $what Vitro doesn't list"
+        /** [name] only where it can be a name of Bubble's or of CSS's, not anything a dashboard may say. */
+        private fun otherSelector(name: String): String = if (CSS_NAME.matches(name)) T("vitro.styles.selector", "name" to name) else T("vitro.styles.other_selector")
+        private fun otherProperty(name: String): String = if (CSS_NAME.matches(name)) T("vitro.styles.property", "name" to name) else T("vitro.styles.other_property")
 
         /** Whether [spec] is meant for a value shaped like [value] (an object, a list, or a scalar). */
         private fun fits(value: Any, spec: Any?): Boolean = when (val s = resolve(spec)) {

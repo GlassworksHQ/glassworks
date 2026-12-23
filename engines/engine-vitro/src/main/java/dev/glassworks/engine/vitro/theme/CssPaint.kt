@@ -36,7 +36,7 @@ internal sealed class CssPaint {
         }
         is RgbVar -> when (val given = vars(name).given()) {
             null -> Outcome.Unset
-            else -> (CssColors.parse("rgb($given)"))?.let { Outcome.Color((it and 0xFFFFFF) or (Math.round(alpha * 255) shl 24)) } ?: Outcome.Unreadable
+            else -> (CssColors.parse("rgb(" + given + ")"))?.let { Outcome.Color((it and 0xFFFFFF) or (Math.round(alpha * 255) shl 24)) } ?: Outcome.Unreadable
         }
     }
 

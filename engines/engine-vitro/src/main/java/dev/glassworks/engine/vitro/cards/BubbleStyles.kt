@@ -35,6 +35,19 @@ internal class BubbleStyles private constructor(private val won: Map<String, Map
     /** Every declaration that counts, with its property. */
     val declarations: List<Pair<String, CssSheet.Declaration>> get() = won.values.flatMap { it.entries.map { e -> e.key to e.value } }
 
+    /** Each color read once, however many cards and themes ask: null for one that isn't read. A border's is its color. */
+    private val paints = java.util.concurrent.ConcurrentHashMap<CssSheet.Declaration, Paint>()
+
+    class Paint(val none: Boolean, val paint: CssPaint?, val width: Float = 0f)
+
+    fun paint(property: String, d: CssSheet.Declaration): Paint = paints.getOrPut(d) {
+        if (property == "border") {
+            CssPaint.border(d.value).let { Paint(it != null && it.paint == null, it?.paint, it?.width ?: 0f) }
+        } else {
+            Paint(d.value.trim().equals("none", ignoreCase = true), CssPaint.parse(d.value))
+        }
+    }
+
     companion object {
         const val ICON = ".bubble-icon"
         const val NAME = ".bubble-name"
@@ -49,8 +62,16 @@ internal class BubbleStyles private constructor(private val won: Map<String, Map
         /** The card's `styles`, or null without any. A pop-up's aren't drawn here. */
         fun of(card: CardConfig): BubbleStyles? {
             if (card.raw.opt("card_type") == "pop-up") return null
-            return card.raw.text("styles")?.let { parse(it) }
+            val text = card.raw.text("styles") ?: return null
+            synchronized(read) { read[text] }?.let { return it }
+            return parse(text)?.also { synchronized(read) { read[text] = it } }
         }
+
+        /** The last few texts read: a dashboard often gives all its cards the same one, and each is asked for again as the theme changes. */
+        private val read = object : LinkedHashMap<String, BubbleStyles>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, BubbleStyles>?): Boolean = size > KEPT
+        }
+        private const val KEPT = 32
 
         fun parse(text: String): BubbleStyles? {
             val sheet = CssSheet.parse(text).sheet ?: return null
@@ -83,16 +104,18 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
     /** The `--bubble-*` set on the card, by name without the `--`; "" for one whose own `var()` has nothing behind it. */
     val vars: Map<String, String>
 
-    private val lookup: (String) -> String?
+    /** Each color as this theme has it, worked out as the card is built: a state change only looks it up. */
+    private val outcomes = HashMap<CssSheet.Declaration, CssPaint.Outcome>()
 
     init {
         // Two elements: `:host` is around `ha-card`, which inherits from it and says its own over that, `!important` or not.
         val host = computed(BubbleStyles.HOST, page)
         val fromHost = { name: String -> host[name] ?: page(name) }
         vars = host + computed(BubbleStyles.CARD, fromHost)
-        lookup = { name -> vars[name] ?: page(name) }
-        // Read now, so a color it can't read is known before the card is built.
-        styles?.declarations?.forEach { (property, d) -> if (property in PAINTS) paint(property, d) }
+        val lookup = { name: String -> vars[name] ?: page(name) }
+        styles?.declarations?.forEach { (property, d) ->
+            if (property in PAINTS) outcomes[d] = styles.paint(property, d).let { if (it.none) CssPaint.Outcome.Unset else outcome(it.paint, lookup) }
+        }
         // Bubble's own colors come from the theme too, and a gradient there isn't one Vitro draws.
         for (name in THEME_COLORS) {
             val value = page(name)?.trim().orEmpty()
@@ -107,7 +130,7 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
         // One may name another of the same element's. Two that name each other end past CssPaint's depth: unreadable.
         val inside = { name: String -> own[name]?.value ?: outside(name) }
         return own.mapValues { (name, d) ->
-            if (name.endsWith("radius")) d.value.trim() else when (val o = outcome(CssPaint.parse(d.value), inside)) {
+            if (name.endsWith("radius")) d.value.trim() else when (val o = outcome(styles?.paint(name, d)?.paint, inside)) {
                 is CssPaint.Outcome.Color -> hex(o.argb)
                 else -> ""
             }
@@ -116,15 +139,6 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
 
     private fun outcome(paint: CssPaint?, from: (String) -> String?): CssPaint.Outcome =
         (paint?.resolve(from) ?: CssPaint.Outcome.Unreadable).also { if (it === CssPaint.Outcome.Unreadable) unreadable = true }
-
-    private fun paint(property: String, d: CssSheet.Declaration): CssPaint.Outcome {
-        val paint = when {
-            property == "border" -> CssPaint.border(d.value)?.let { it.paint ?: return CssPaint.Outcome.Unset }
-            d.value.trim().equals("none", ignoreCase = true) -> return CssPaint.Outcome.Unset
-            else -> CssPaint.parse(d.value)
-        }
-        return outcome(paint, lookup)
-    }
 
     /**
      * The declaration of [property] that's in force, or null. [inline]: Bubble sets it on the element itself, or with a
@@ -136,7 +150,7 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
     /** A color, or null when the card gives none. [unset]: what it is when the `var()` it names has nothing behind it. */
     fun color(selector: String, property: String, unset: Int, inline: Boolean = false): Int? {
         val d = given(selector, property, inline) ?: return null
-        return (paint(property, d) as? CssPaint.Outcome.Color)?.argb ?: unset
+        return (outcomes[d] as? CssPaint.Outcome.Color)?.argb ?: unset
     }
 
     /** A background's color: none and an unset `var()` are transparent. */
@@ -153,8 +167,8 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
     /** The container's border, or null with none: one whose color is unset isn't there at all. */
     fun border(): Border? {
         val d = given(BubbleStyles.CONTAINER, "border", inline = false) ?: return null
-        val width = CssPaint.border(d.value)?.width?.takeIf { it > 0f } ?: return null
-        return (paint("border", d) as? CssPaint.Outcome.Color)?.let { Border(width, it.argb) }
+        val width = styles?.paint("border", d)?.width?.takeIf { it > 0f } ?: return null
+        return (outcomes[d] as? CssPaint.Outcome.Color)?.let { Border(width, it.argb) }
     }
 
     class Border(val width: Float, val color: Int)
@@ -235,7 +249,7 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
                     // Bubble writes this one on the page (`createBubbleDefaultColor`).
                     "bubble-default-color" -> hex(BubbleColors.defaultColor(theme))
                     // And this one on the card, from the entity's state: not a color to know here.
-                    "bubble-button-background-color" -> "by state"
+                    "bubble-button-background-color" -> "?"
                     else -> outer[name] ?: theme.themeDeclared[name] ?: root[name]
                 }
             }

@@ -4,6 +4,11 @@
 
 package dev.glassworks.engine.vitro.theme
 
+import dev.glassworks.i18n.Catalog
+
+private val T = Catalog("vitro")
+
+
 /**
  * A card's own CSS (Bubble Card's `styles`) as flat rules: selectors and declarations, nothing nested. [parse] reads it in
  * one pass and refuses, with why, whatever it can't split for certain: an `@` rule, a nested block, a template, a quote,
@@ -28,20 +33,20 @@ internal class CssSheet private constructor(val rules: List<Rule>) {
         const val MAX_VALUE = 200
 
         fun parse(text: String): Result {
-            if (text.length > MAX_LENGTH) return Result(null, "too long")
-            if (TEMPLATES.any { it in text }) return Result(null, "a template")
+            if (text.length > MAX_LENGTH) return Result(null, T("vitro.styles.too_long"))
+            if (TEMPLATES.any { it in text }) return Result(null, T("vitro.styles.template"))
             val css = StringBuilder(text.length)
             var i = 0
             while (i < text.length) {
                 if (text.startsWith("/*", i)) {
                     val end = text.indexOf("*/", i + 2)
-                    if (end < 0) return Result(null, "a comment that doesn't end")
+                    if (end < 0) return Result(null, T("vitro.styles.open_comment"))
                     // A comment stands between two words as nothing does: `a/**/b` is two tokens.
                     css.append(' ')
                     i = end + 2
                 } else {
                     val c = text[i]
-                    if (c in REFUSED) return Result(null, if (c == '@') "an `@` rule" else "a character it doesn't read")
+                    if (c in REFUSED) return Result(null, if (c == '@') T("vitro.styles.at_rule") else T("vitro.styles.character"))
                     css.append(c)
                     i++
                 }
@@ -51,19 +56,19 @@ internal class CssSheet private constructor(val rules: List<Rule>) {
             var at = 0
             while (true) {
                 val open = css.indexOf("{", at)
-                if (open < 0) return if (css.substring(at).isCssBlank()) Result(CssSheet(rules), null) else Result(null, "text outside a rule")
+                if (open < 0) return if (css.substring(at).isCssBlank()) Result(CssSheet(rules), null) else Result(null, T("vitro.styles.outside"))
                 val close = css.indexOf("}", open)
-                if (close < 0) return Result(null, "a rule that doesn't end")
+                if (close < 0) return Result(null, T("vitro.styles.open_rule"))
                 val nested = css.indexOf("{", open + 1)
-                if (nested in 0 until close) return Result(null, "a rule in a rule")
+                if (nested in 0 until close) return Result(null, T("vitro.styles.nested"))
                 val selectors = css.substring(at, open).split(',').map { it.trim(::isCssSpace) }
-                if (selectors.any { it.isEmpty() || '}' in it || ';' in it }) return Result(null, "a selector it doesn't read")
+                if (selectors.any { it.isEmpty() || '}' in it || ';' in it }) return Result(null, T("vitro.styles.selector_text"))
                 val declarations = ArrayList<Declaration>()
                 for (part in css.substring(open + 1, close).split(';')) {
                     if (part.isCssBlank()) continue
                     count += selectors.size
-                    if (count > MAX_DECLARATIONS) return Result(null, "too many declarations")
-                    declarations += declaration(part) ?: return Result(null, "a declaration it doesn't read")
+                    if (count > MAX_DECLARATIONS) return Result(null, T("vitro.styles.too_many"))
+                    declarations += declaration(part) ?: return Result(null, T("vitro.styles.declaration"))
                 }
                 rules += Rule(selectors, declarations)
                 at = close + 1

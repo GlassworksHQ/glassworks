@@ -49,10 +49,12 @@ class BubbleStylesTest {
     private val fan = EntityState("switch.fan", "on", mapOf("friendly_name" to "Fan"))
     private val store = EntityStore().apply { putLocal(lamp); putLocal(fan) }
 
-    private fun themes(vararg vars: Pair<String, String>, dark: Map<String, String> = emptyMap()) =
-        ThemeCatalog("mine", themes = mapOf("mine" to ThemeCatalog.ThemeDefinition(mapOf(*vars), dark = dark, hasLight = true, hasDark = true)))
+    private fun themes(vararg vars: Pair<String, String>, dark: Map<String, String> = emptyMap()) = themes(vars.toMap(), dark)
 
-    private fun theme(vararg vars: Pair<String, String>, dark: Boolean = true): ResolvedTheme = ThemeResolver.resolve(themes(*vars), dark, "mine")
+    private fun themes(vars: Map<String, String>, dark: Map<String, String> = emptyMap()) =
+        ThemeCatalog("mine", themes = mapOf("mine" to ThemeCatalog.ThemeDefinition(vars, dark = dark, hasLight = true, hasDark = true)))
+
+    private fun theme(vararg vars: Pair<String, String>, dark: Boolean = true): ResolvedTheme = ThemeResolver.resolve(themes(vars.toMap()), dark, "mine")
 
     private fun look(css: String, theme: ResolvedTheme = theme()) = BubbleLook.of(BubbleStyles.parse(css), theme)
 

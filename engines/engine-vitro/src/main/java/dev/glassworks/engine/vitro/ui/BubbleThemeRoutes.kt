@@ -7,17 +7,20 @@ package dev.glassworks.engine.vitro.ui
 import dev.glassworks.engine.CardInBrowser
 import dev.glassworks.engine.vitro.cards.BubbleLook
 import dev.glassworks.engine.vitro.cards.BubbleStyles
-import dev.glassworks.engine.vitro.model.CardRouter
-import dev.glassworks.engine.vitro.model.CardTier
 import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.compat.IslandBudget
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.CardRouter
+import dev.glassworks.engine.vitro.model.CardTier
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.i18n.Catalog
+
+private val T = Catalog("vitro")
 
 private const val BUBBLE = "custom:bubble-card"
 
@@ -45,12 +48,10 @@ internal class ThemedBubbles private constructor(private val cards: List<Themed>
             // Without styles, only the theme's own Bubble colors count: one answer for all of them.
             val plain = lazy(LazyThreadSafetyMode.NONE) { BubbleLook.of(null, theme).unreadable }
             named.filter { if (it.styles == null) plain.value else BubbleLook.of(it.styles, theme).unreadable }
-        }.map { CardInBrowser(it.where, REASON) }.also { known = at to it }
+        }.map { CardInBrowser(it.where, T("vitro.styles.theme")) }.also { known = at to it }
     }
 
     companion object {
-        const val REASON = "a Bubble card takes a color from the theme, which has a gradient or another value there that Vitro doesn't read as a color"
-
         fun of(view: ViewConfig, scripts: IslandScripts): ThemedBubbles = ThemedBubbles(
             CardRouter.viewRoots(view).flatMap { root -> natives(root.card, view.theme, CompatChecker.position(root), scripts) },
         )
@@ -77,7 +78,7 @@ internal fun VitroView.bubbleWebCards(view: ViewConfig, bubbles: ThemedBubbles =
 /** Why [islands] web cards by config and [themed] more by theme send a view to HA's frontend, or null. */
 internal fun VitroView.webCardReason(islands: Int, themed: Int, scripts: IslandScripts): WebFallback.Decision? =
     if (themed > 0 && !scripts.provides(BUBBLE)) {
-        WebFallback.Decision("${ThemedBubbles.REASON}, and no Lovelace resource loads Bubble Card's script for an island", BUBBLE)
+        WebFallback.Decision(T("vitro.styles.theme_no_script"), BUBBLE)
     } else {
         IslandBudget.reason(islands + themed, islandBudget)?.let { WebFallback.Decision(it) }
     }
