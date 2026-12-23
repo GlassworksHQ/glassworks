@@ -284,9 +284,9 @@ class SwipeCardTest {
 
     /** `touchAngle: 45`: a finger that goes more down than across is the page's until it lifts. */
     @Test fun aSwipeDownThePageTurnsNothing() {
-        for (button in listOf(true, false)) {
+        for (button in listOf(false, true)) {
             val v = pager(3, """{"autoplay":{"delay":60000}}""", button = button)
-            touch(v, DOWN, 200, 20, 0, MOVE, 195, 50, 100, MOVE, 190, 80, 200, UP, 190, 80, 200)
+            touch(v, DOWN, 200, 10, 0, MOVE, 190, 45, 100, MOVE, 180, 85, 200, UP, 180, 85, 200)
             assertEquals("a button: $button", 0, page(v))
             assertTrue("a button: $button, autoplay goes on", v.autoplayPosted)
             touch(v, DOWN, 200, 20, 0, MOVE, 195, 50, 50, MOVE, 60, 60, 150, UP, 60, 60, 200)
