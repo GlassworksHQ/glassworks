@@ -253,6 +253,7 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
             val waterHeater = eid.startsWith("water_heater.")
             dial.waterHeater = waterHeater
             dial.humidifier = humid
+            dial.inCard = true
             dial.currentAsPrimary = config.raw.optBoolean("show_current_as_primary")
             dial.onCommit = commit@{ target ->
                 if (humid) {

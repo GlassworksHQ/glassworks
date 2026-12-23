@@ -577,6 +577,7 @@ internal class ThermostatDialView(
     }
 
     override fun onDetachedFromWindow() {
+        finger.stop()
         if (keyPending) dropEdit()
         // HA's timer outlives its card and dialog, so what was pressed is still sent.
         sendSteps()
@@ -913,52 +914,88 @@ internal class ThermostatDialView(
         return true
     }
 
-    @android.annotation.SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (isRange) return onRangeTouch(event)
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                if (target == null) return false
-                if (!onRing(event.x, event.y)) return false
-                dragging = true
-                steps.hold()
-                parent?.requestDisallowInterceptTouchEvent(true)
-                dragTarget(valueAt(event.x, event.y))
-                invalidate()
-                return true
-            }
-            MotionEvent.ACTION_MOVE -> {
-                if (!dragging) return false
-                dragTarget(valueAt(event.x, event.y))
-                invalidate()
-                return true
-            }
-            MotionEvent.ACTION_UP -> {
-                if (!dragging) return false
-                dragging = false
-                parent?.requestDisallowInterceptTouchEvent(false)
-                dragTarget(valueAt(event.x, event.y))
-                invalidate()
-                steps.clear()
-                // HA reports a range now (the mode changed mid-drag): nothing is sent, its range shows.
-                if (boundTarget == null) dropEdit() else target?.let(onCommit)
-                // TalkBack reads the target the drag left, as it does a SeekBar's.
-                VitroAccess.valueChanged(this)
-                return true
-            }
-            MotionEvent.ACTION_CANCEL -> {
-                // Nothing was sent: back to everything Home Assistant reported last (a range, if it moved to one), and
-                // TalkBack reads that, not the preview.
-                if (dragging) dropEdit()
-                dragging = false
-                parent?.requestDisallowInterceptTouchEvent(false)
-                return true
-            }
+    /** On a card: only a thumb can be taken hold of, once the finger rests on it ([RingTouch]). More Info's whole ring turns at once. */
+    var inCard = false
+        set(value) { field = value; finger = ringTouch() }
+
+    private var finger = ringTouch()
+    private fun ringTouch() = RingTouch(this, dp, inCard, ::turn, ::drop, ::letGo)
+
+    private fun grabs(x: Float, y: Float): Boolean {
+        if (target == null && !isRange) return false
+        if (!inCard) return onRing(x, y)
+        fun on(v: Double?): Boolean {
+            pointAt(angleOf(v ?: return false))
+            return RingTouch.onThumb(hypot(x - pt[0], y - pt[1]), boxSize, dp)
         }
-        return super.onTouchEvent(event)
+        return on(target) || isRange && (on(low) || on(high))
     }
 
-    /** A range: a press on a target in the centre selects it; one on the ring drags the nearer thumb. */
+    /** The ring turns to ([x], [y]): the target, or the nearer end of a range as the finger takes hold. */
+    private fun turn(x: Float, y: Float) {
+        if (!dragging) {
+            if (isRange) activeHandle = handleFor(rawValueAt(x, y)).also(::select) else if (target == null) return
+            dragging = true
+            steps.hold()
+        }
+        val handle = activeHandle
+        if (handle != null) moveHandle(handle, valueAt(x, y)) else dragTarget(valueAt(x, y))
+        invalidate()
+    }
+
+    private fun drop(x: Float, y: Float) {
+        turn(x, y)
+        if (!dragging) return
+        dragging = false
+        val handle = activeHandle
+        activeHandle = null
+        // TalkBack reads what the drag left, as it does a SeekBar's.
+        if (handle != null) {
+            commitRange(handle, valueAt(x, y))
+            sendVirtualEvent(nodeOf(handle), AccessibilityEvent.TYPE_VIEW_SELECTED)
+            return
+        }
+        steps.clear()
+        // HA reports a range now (the mode changed mid-drag): nothing is sent, its range shows.
+        if (boundTarget == null) dropEdit() else target?.let(onCommit)
+        VitroAccess.valueChanged(this)
+    }
+
+    /** Nothing was sent: back to everything Home Assistant reported last (a range, if it moved to one), not the preview. */
+    private fun letGo() {
+        activeHandle = null
+        dragging = false
+        dropEdit()
+    }
+
+    /** A press on a target in a range's centre selects it; one on the ring turns it ([finger]). */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            val grab = grabs(event.x, event.y)
+            pressedNumber = when {
+                !isRange || onDrawnRing(event.x, event.y) || inCard && grab -> null
+                info.lowRect.contains(event.x, event.y) -> ClimateHandle.LOW
+                info.highRect.contains(event.x, event.y) -> ClimateHandle.HIGH
+                else -> null
+            }
+            if (pressedNumber == null && !grab) return false
+            if (pressedNumber == null) finger.start(event)
+            return true
+        }
+        val pressed = pressedNumber
+        if (pressed == null) finger.on(event)
+        else if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+            pressedNumber = null
+            val rect = if (pressed == ClimateHandle.LOW) info.lowRect else info.highRect
+            if (event.actionMasked == MotionEvent.ACTION_UP && rect.contains(event.x, event.y)) {
+                select(pressed)
+                performClick()
+            }
+        }
+        return true
+    }
+
     /**
      * Sends the end [handle] moved, with the other end as Home Assistant last reported it (a change it reported
      * meanwhile isn't overwritten), bounded so the two don't cross. If HA no longer reports a range (the mode changed),
@@ -1001,67 +1038,6 @@ internal class ThermostatDialView(
         steps.restart()
         describe()
         invalidate()
-    }
-
-    private fun onRangeTouch(event: MotionEvent): Boolean {
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                pressedNumber = when {
-                    onDrawnRing(event.x, event.y) -> null
-                    info.lowRect.contains(event.x, event.y) -> ClimateHandle.LOW
-                    info.highRect.contains(event.x, event.y) -> ClimateHandle.HIGH
-                    else -> null
-                }
-                if (pressedNumber != null) return true
-                if (!onRing(event.x, event.y)) return false
-                val raw = rawValueAt(event.x, event.y)
-                val handle = handleFor(raw)
-                activeHandle = handle
-                select(handle)
-                dragging = true
-                steps.hold()
-                parent?.requestDisallowInterceptTouchEvent(true)
-                moveHandle(handle, snap(raw))
-                invalidate()
-                return true
-            }
-            MotionEvent.ACTION_MOVE -> {
-                if (pressedNumber != null) return true
-                val handle = activeHandle ?: return false
-                moveHandle(handle, valueAt(event.x, event.y))
-                invalidate()
-                return true
-            }
-            MotionEvent.ACTION_UP -> {
-                pressedNumber?.let { pressed ->
-                    pressedNumber = null
-                    val rect = if (pressed == ClimateHandle.LOW) info.lowRect else info.highRect
-                    if (rect.contains(event.x, event.y)) {
-                        select(pressed)
-                        performClick()
-                    }
-                    return true
-                }
-                val handle = activeHandle ?: return false
-                activeHandle = null
-                parent?.requestDisallowInterceptTouchEvent(false)
-                dragging = false
-                commitRange(handle, valueAt(event.x, event.y))
-                // TalkBack reads the end the drag left, as it does a SeekBar's.
-                sendVirtualEvent(nodeOf(handle), AccessibilityEvent.TYPE_VIEW_SELECTED)
-                return true
-            }
-            MotionEvent.ACTION_CANCEL -> {
-                pressedNumber = null
-                // Nothing was sent: back to the range Home Assistant has.
-                if (activeHandle != null) dropEdit()
-                activeHandle = null
-                dragging = false
-                parent?.requestDisallowInterceptTouchEvent(false)
-                return true
-            }
-        }
-        return false
     }
 
     // Keyboard: HA's slider keys (A11Y_KEY_CODES), moving the single target or the selected end of a range.

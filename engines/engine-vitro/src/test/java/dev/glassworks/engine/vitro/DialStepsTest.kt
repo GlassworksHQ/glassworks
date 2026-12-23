@@ -95,6 +95,12 @@ class DialStepsTest {
             .also { d.dispatchTouchEvent(it); it.recycle() }
     }
 
+    /** The finger takes hold of the thumb at [value] and rests, as a card's dial asks. */
+    private fun hold(d: View, value: Double) {
+        touch(d, MotionEvent.ACTION_DOWN, value)
+        after(60)
+    }
+
     private fun single(v: String) = """climate.set_temperature {"entity_id":"climate.hall","temperature":$v}"""
     private fun both(low: String, high: String) =
         """climate.set_temperature {"entity_id":"climate.hall","target_temp_low":$low,"target_temp_high":$high}"""
@@ -142,7 +148,8 @@ class DialStepsTest {
     fun aDragAfterAPressSendsOnlyItsOwnValue() {
         val d = dialIn(card(heat(20.0)))
         d.nudge(1)
-        touch(d, MotionEvent.ACTION_DOWN, 22.0)
+        hold(d, 20.5)
+        touch(d, MotionEvent.ACTION_MOVE, 22.0)
         after(3000)
         assertEquals("nothing while the finger is down", emptyList<String>(), calls)
         touch(d, MotionEvent.ACTION_UP, 25.0)
@@ -154,7 +161,8 @@ class DialStepsTest {
     fun aDragThatIsCancelledGoesBackToThePress() {
         val d = dialIn(card(heat(20.0)))
         d.nudge(1)
-        touch(d, MotionEvent.ACTION_DOWN, 25.0)
+        hold(d, 20.5)
+        touch(d, MotionEvent.ACTION_MOVE, 25.0)
         touch(d, MotionEvent.ACTION_CANCEL, 25.0)
         assertEquals(true, "20.5 °C" in said(d))
         after(1000)
@@ -181,7 +189,8 @@ class DialStepsTest {
     fun aDragOfOneEndTakesThePressOnTheOtherWithIt() {
         val d = dialIn(card(range(20.0, 24.0)))
         d.nudge(1)
-        touch(d, MotionEvent.ACTION_DOWN, 26.0)
+        hold(d, 24.0)
+        touch(d, MotionEvent.ACTION_MOVE, 26.0)
         touch(d, MotionEvent.ACTION_UP, 26.0)
         after(3000)
         assertEquals(listOf(both("20.5", "26")), calls)
@@ -189,7 +198,7 @@ class DialStepsTest {
         calls.clear()
         d.select(ClimateHandle.HIGH)
         d.nudge(-1)
-        touch(d, MotionEvent.ACTION_DOWN, 20.0)
+        hold(d, 20.5)
         touch(d, MotionEvent.ACTION_MOVE, 29.0)
         touch(d, MotionEvent.ACTION_UP, 29.0)
         after(3000)

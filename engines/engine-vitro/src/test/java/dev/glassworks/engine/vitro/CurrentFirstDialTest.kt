@@ -131,6 +131,7 @@ class CurrentFirstDialTest {
     fun theSmallLineFollowsAFingerOnTheRing() {
         val d = dial(climate("heat", "temperature" to 20.0))
         onRing(d, 20.0).let { (x, y) -> touch(d, MotionEvent.ACTION_DOWN, x, y) }
+        ShadowLooper.idleMainLooper(60, TimeUnit.MILLISECONDS)
         onRing(d, 25.0).let { (x, y) -> touch(d, MotionEvent.ACTION_MOVE, x, y) }
         assertEquals("Heat, 21.3 °C, 25.0 °C", said(d))
         assertEquals("nothing sent yet", emptyList<String>(), calls)

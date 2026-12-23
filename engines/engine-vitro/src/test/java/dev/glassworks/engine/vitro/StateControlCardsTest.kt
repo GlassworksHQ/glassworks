@@ -233,8 +233,9 @@ class StateControlCardsTest {
         fun touchMode() = BrightnessDialView::class.java.getDeclaredField("touchMode").apply { isAccessible = true }.getInt(dial)
         // A drag on the ring starts, then the light goes unavailable.
         val t = android.os.SystemClock.uptimeMillis()
-        val ringX = 200f + 400f * 145f / 320f
-        dial.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, ringX, 200f, 0))
+        // The thumb at 50 % is at the top.
+        dial.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 200f, 200f - 400f * 145f / 320f, 0))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(60, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertTrue("a drag is under way", touchMode() != 0)
         store.putLocal(EntityState("light.desk", "unavailable", dimmable + ("friendly_name" to "Desk")))
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
@@ -302,10 +303,11 @@ class StateControlCardsTest {
         dial.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY))
         dial.layout(0, 0, 400, 400)
         val t = android.os.SystemClock.uptimeMillis()
-        // A drag on the ring's right (about 63 %), then the system takes the gesture.
-        dial.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 200f + 400f * 145f / 320f, 200f, 0))
+        // The thumb dragged from the top to the ring's right, then the system takes the gesture.
+        dial.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 200f, 200f - 400f * 145f / 320f, 0))
+        dial.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 60, android.view.MotionEvent.ACTION_MOVE, 200f + 400f * 145f / 320f, 200f, 0))
         assertFalse(dial.contentDescription.toString(), "50" in dial.contentDescription.toString())
-        dial.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 20, android.view.MotionEvent.ACTION_CANCEL, 200f, 200f, 0))
+        dial.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 80, android.view.MotionEvent.ACTION_CANCEL, 200f, 200f, 0))
         assertTrue(dial.contentDescription.toString(), "50" in dial.contentDescription.toString())
         val info = android.view.accessibility.AccessibilityNodeInfo.obtain()
         dial.onInitializeAccessibilityNodeInfo(info)
