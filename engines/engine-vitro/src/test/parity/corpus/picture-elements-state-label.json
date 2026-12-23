@@ -1,0 +1,73 @@
+{
+ "title": "picture-elements: a state label of a lit light, an attribute as it is, a missing attribute and a missing entity (#3658, #3660)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "picture-elements",
+  "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAABZElEQVR42u3SMQ0AQAjAwOeFMDHiXx8WCPOdhKaR1Q+uvgQYCANhIAwEBsJAGAgDgYEwEAbCQGAgDISBMBAYCANhIAyEgcBAGAgDYSAwEAbCQBgIDISBMBAGAgNhIAyEgTAQGAgDYSAMBAbCQBgIA4GBMBAGwkBgIAyEgTAQGAgDYSAMhIHAQBgIA2EgMBAGwkAYCAyEgTAQBgIDYSAMhIEwEBgIA2EgDAQGwkAYCAOBgTAQBsJAYCAMhIEwEAYCA2EgDISBwEAYCANhIDAQBsJAGAgMhIEwEAYCA2EgDISBMBAYCANhIAwEBsJAGAgDgYEwEAbCQGAgDISBMBAGAgNhIAyEgcBAGAgDYSAwEAbCQBgIDISBMBAGwkBgIAyEgTAQGAgDYSAMBAbCQBgIA4GBMBAGwkBgIAyEgTAQBgIDYSAMhIHAQBgIA2EgMBAGwkAYCAyEgTAQBsJAYCAMhIEwEGwNUFYB7mY0t10AAAAASUVORK5CYII=",
+  "elements": [
+   {
+    "type": "state-label",
+    "entity": "light.hall_ceiling",
+    "style": {
+     "left": "25%",
+     "top": "25%"
+    }
+   },
+   {
+    "type": "state-label",
+    "entity": "light.hall_ceiling",
+    "attribute": "brightness",
+    "prefix": "Level ",
+    "style": {
+     "left": "70%",
+     "top": "25%"
+    }
+   },
+   {
+    "type": "state-label",
+    "entity": "light.hall_ceiling",
+    "attribute": "color_temp_kelvin",
+    "prefix": "Warmth ",
+    "style": {
+     "left": "25%",
+     "top": "70%"
+    }
+   },
+   {
+    "type": "state-label",
+    "entity": "light.missing_lamp",
+    "prefix": "Lamp ",
+    "style": {
+     "left": "70%",
+     "top": "70%"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_ceiling": {
+    "state": "on",
+    "last_changed": "-12m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 166,
+     "friendly_name": "Hall ceiling",
+     "supported_features": 0
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.hall_ceiling",
+    "pl": "hue",
+    "en": "Hall ceiling"
+   }
+  ]
+ }
+}

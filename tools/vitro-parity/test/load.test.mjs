@@ -65,20 +65,29 @@ test("a screen's load: stall shares from the first and last totals, the worst me
   assert.equal(loadNote('b140', null), 'b140 vitro load: not sampled');
 });
 
-test('the sampler samples at once, then on its timer, skips failed reads, and samples once more at the end', async () => {
-  let t = 0;
+test('the sampler samples at once, then on its timer, skips failed reads, and samples once more at the end', async (t) => {
+  // The test turns the timer itself: how many samples there are doesn't depend on how busy the machine is.
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const reads = () => new Promise((r) => setImmediate(r));
+  let clock = 0;
   let n = 0;
   const read = async () => {
     n++;
     if (n === 2) throw new Error('adb restarting');
     return sample(1000000 - n, 1048576, n * 1000, 0);
   };
-  const s = startSampler(read, { everyMs: 5, now: () => (t += 1000) });
-  await new Promise((r) => setTimeout(r, 40));
+  const s = startSampler(read, { everyMs: 5, now: () => (clock += 1000) });
+  await reads();
+  assert.equal(n, 1, 'one at once');
+  for (let i = 0; i < 3; i++) {
+    t.mock.timers.tick(5);
+    await reads();
+  }
+  assert.equal(n, 4, 'one each time the timer fires, a failed one too');
   const load = await s.stop();
-  assert.ok(load.samples >= 3, `${load.samples} samples`);
-  assert.equal(load.samples, n - 1);
-  const calls = n;
-  await new Promise((r) => setTimeout(r, 20));
-  assert.equal(n, calls, 'no sample after stop');
+  assert.equal(n, 5, 'and one at the end');
+  assert.equal(load.samples, 4, 'the failed one is skipped');
+  t.mock.timers.tick(50);
+  await reads();
+  assert.equal(n, 5, 'no sample after stop');
 });

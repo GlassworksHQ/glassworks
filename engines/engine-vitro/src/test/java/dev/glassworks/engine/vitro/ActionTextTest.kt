@@ -155,17 +155,14 @@ class ActionTextTest {
     }
 
     @Test
-    fun aCardModTemplateThatReadsConfigKeepsEveryKey() {
-        // card-mod gives its templates the card's whole config (src/patch/ha-card.ts:25-31).
-        fun card(style: String) = LovelaceParser.parseCard(JSONObject().put("type", "gauge").put("entity", "sensor.a").put("title", "Old")
-            .put("card_mod", JSONObject().put("style", style)))
-        val plain = card("ha-card { color: red }")
-        assertFalse(plain.raw.has("title"))
-        assertEquals("the dashboard's own map keeps it", "Old", plain.source.getString("title"))
-        assertEquals(emptyList<String>(), plain.unsupportedOptions)
-        for (style in listOf("ha-card { color: {{ config.title }} }", "{% include 'a.jinja' %}", "{% import 'a.jinja' as a with context %}")) {
-            assertEquals(style, "Old", card(style).raw.getString("title"))
-            assertEquals(style, listOf("`gauge` `title` isn't drawn natively"), card(style).unsupportedOptions)
+    fun aCardModTemplateThatReadsConfigGetsItFromTheDashboardsOwnMap() {
+        // card-mod gives its templates the card's whole config (src/patch/ha-card.ts:25-31), which the card keeps as `source`.
+        for (style in listOf("ha-card { color: red }", "ha-card { color: {{ config.title }} }", "{% include 'a.jinja' %}", "{% import 'a.jinja' as a with context %}")) {
+            val card = LovelaceParser.parseCard(JSONObject().put("type", "gauge").put("entity", "sensor.a").put("title", "Old")
+                .put("card_mod", JSONObject().put("style", style)))
+            assertFalse(style, card.raw.has("title"))
+            assertEquals(style, "Old", card.source.getString("title"))
+            assertEquals(style, emptyList<String>(), card.unsupportedOptions)
         }
     }
 }

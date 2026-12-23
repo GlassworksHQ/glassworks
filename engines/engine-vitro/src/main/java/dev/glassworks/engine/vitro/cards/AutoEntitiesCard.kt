@@ -362,6 +362,8 @@ object AutoEntitiesFilter {
     fun matchValue(pattern: Any?, value: Any?, now: () -> Long = VitroClock::now): Boolean =
         CompiledValueMatcher.compile(pattern).matches(value, now)
 
+    private val ID_LISTS = setOf("calendar", "toggle-group")
+
     /**
      * The configured inner card wins. When its destination field is absent, each match supplies one row
      * (`entities` by default) or, under `card_param: cards`, a card built from the rule's `options`.
@@ -379,7 +381,10 @@ object AutoEntitiesFilter {
                 if (!card.has("type")) card.put("type", "tile")
                 items.put(card.put("entity", m.entityId))
             } else {
-                items.put(m.options?.let { JSONObject(it.toString()).put("entity", m.entityId) } ?: m.entityId)
+                // Upstream's rows are objects, whatever made them (`entities[0].entity` in a style). These two cards
+                // take ids alone: there the matches would show nothing.
+                val row = m.options?.let { JSONObject(it.toString()) }
+                items.put(if (row == null && base.text("type") in ID_LISTS) m.entityId else (row ?: JSONObject()).put("entity", m.entityId))
             }
         }
         base.put(param, items)

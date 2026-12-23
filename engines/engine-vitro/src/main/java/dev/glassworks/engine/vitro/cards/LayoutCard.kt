@@ -129,6 +129,43 @@ class LayoutCardView(
     internal var hasVerticalLayoutMargin = false
         private set
 
+    private val children = config.childCards
+
+    /** The cards it shows, as the sidebar and the window are now ([layoutCardShows]). */
+    private var cards = children.filter { layoutCardShows(ctx, it) }
+
+    /** The view of each card shown now. */
+    private val built = java.util.IdentityHashMap<CardConfig, View>()
+    private fun viewOf(card: CardConfig): View = built.getOrPut(card) { build(card) }
+
+    /** The sidebar's dock as the columns were last dealt. */
+    private var dock = ctx.scope.sidebarDock()
+
+    /** Puts the cards of [cards] in place: the grid's cells, or what the columns are dealt from. */
+    private var place: () -> Unit = {}
+
+    /** The window or the sidebar changed (`_placeCards`, `_makeLayout`): the cards shown now, where they weren't. */
+    private fun showAgain() {
+        val now = children.filter { layoutCardShows(ctx, it) }
+        if (now == cards) return
+        for (card in cards) if (now.none { it === card }) built.dropHidden(card)
+        cards = now
+        place()
+        requestLayout()
+    }
+
+    // The width a `mediaquery` asks about: a turned tablet, a split screen.
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration?) {
+        super.onConfigurationChanged(newConfig)
+        showAgain()
+    }
+
+    // What changed while it was off the page.
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        showAgain()
+    }
+
     /** False when config or layout specifies heights/gaps/margins this view doesn't model exactly (#3510). */
     private var exactModelled = true
     private var lastExactEnabled: Boolean? = null
@@ -157,12 +194,12 @@ class LayoutCardView(
         clipChildren = false
         clipToPadding = false
         val layoutType = config.raw.optString("layout_type", "custom:masonry-layout").removePrefix("custom:")
-        val layout = mergedLayout(config.raw.optJSONObject("layout") ?: JSONObject(), widthDp)
+        val layout = mergedLayout(layoutCardLayout(config.raw), widthDp)
         val gap = parseGap(layout) ?: ctx.theme.cardGapDp
         val mod = ThemeResolver.cardStyleForLayout(config.raw, ctx.styleVars())
         if (hasFixedHeight(config) || mod.positionFixed || mod.fixedHeight != null || mod.minHeight != null || mod.maxHeight != null ||
             UNMODELLED_LAYOUT_KEYS.any { layout.text(it) != null } ||
-            config.childCards.any(::hasUnmodelledViewLayout)
+            cards.any(::hasUnmodelledViewLayout)
         ) {
             exactModelled = false
         }
@@ -195,7 +232,14 @@ class LayoutCardView(
                 // Fractional card top margin isn't carried into a GridRow child's originFractionY (L4).
                 if (ExactOrigin.fraction(cardMargin[0] * ctx.dp.toDouble()) != 0f) exactModelled = false
                 gridRowGap = parseGap(layout) ?: 0f
-                buildGrid(layout, columnGap(rawGap) ?: gridRowGap, widthDp)
+                place = {
+                    removeAllViews()
+                    tracks.clear()
+                    placed.clear()
+                    resolvedFor = null
+                    buildGrid(layout, columnGap(rawGap) ?: gridRowGap, widthDp)
+                }
+                place()
             }
             else -> {
                 // The column layouts (masonry, horizontal, vertical): the cards are built now and placed into columns
@@ -241,7 +285,13 @@ class LayoutCardView(
                 // `max_cols || …` and `min_height || 5`: a 0 is the default.
                 maxCols = layout.optInt("max_cols", 0).takeIf { it != 0 }
                 minHeight = layout.optInt("min_height", 0).takeIf { it != 0 } ?: 5
-                for (c in config.childCards) columnCards += c to (if (isBreak(c)) null else build(c))
+                place = {
+                    // The cards that stay are moved by the next layout, at once: one taken out here would lose its page.
+                    columnCards.clear()
+                    for (c in cards) columnCards += c to (if (isBreak(c)) null else viewOf(c))
+                    placedCols = -1
+                }
+                place()
                 // Nested layout-card with vertical layout.margin may collapse with this column's card margin in HA (L5).
                 if (columnCards.any { (_, v) -> unwrapLayoutCard(v)?.hasVerticalLayoutMargin == true }) {
                     exactModelled = false
@@ -425,7 +475,7 @@ class LayoutCardView(
             }
             row = null
         }
-        for (child in config.childCards) {
+        for (child in cards) {
             val span = spanOf(child, cols)
             // An explicit start line (`grid-column: 3 / 4`, `3 / span 2`, `3`) puts the card in that column.
             val start = startOf(child, cols)?.coerceAtMost(cols - span)
@@ -454,7 +504,7 @@ class LayoutCardView(
             val spanned = tracksSpec.subList(used, used + span)
             val fixed = spanned.sumOf { it.fixedDp.toDouble() }.toFloat() + gap * (span - 1)
             val weight = spanned.sumOf { it.fr.toDouble() }.toFloat()
-            val view = build(child)
+            val view = viewOf(child).also { (it.parent as? ViewGroup)?.removeView(it) }
             // A track whose minimum is `auto` is as wide as its cards' min-content at least: a card that can tell asks
             // for it now ([CssMinContent]).
             if (spanned.any { it.autoMin }) CssMinContent.find(view)?.wantMinContent()
@@ -468,6 +518,11 @@ class LayoutCardView(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         if (hasPercentOuterBox && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
             applyOuterBox(MeasureSpec.getSize(widthMeasureSpec) / ctx.dp)
+        }
+        // The columns follow the sidebar as well (base-column-layout.ts); a grid doesn't. After this pass: it moves views.
+        if (columnMode != null && ctx.scope.sidebarDock() != dock) {
+            dock = ctx.scope.sidebarDock()
+            ctx.main.post(::showAgain)
         }
         if (columnMode != null && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
             placeColumns(MeasureSpec.getSize(widthMeasureSpec))
@@ -511,7 +566,6 @@ class LayoutCardView(
     private fun hasUnmodelledViewLayout(child: CardConfig): Boolean {
         val vl = child.raw.optJSONObject("view_layout") ?: return false
         for (k in vl.keys()) {
-            if (k.equals("show", ignoreCase = true) && !vl.text(k).equals("always", ignoreCase = true)) return true
             if (k.startsWith("grid", ignoreCase = true) && !k.equals("grid-column", ignoreCase = true)) return true
         }
         return false
@@ -741,5 +795,5 @@ internal fun shownNow(ctx: VitroCardContext, c: CardConfig): Boolean {
 
 internal object LayoutCardSpec : CardSpec(
     type = "custom:layout-card",
-    build = { if (!card.raw.isNull("layout_type")) LayoutCardView(ctx, card, childBuilder) else MasonryLayoutCard(ctx, card, childBuilder) },
+    build = { layoutCardConfig(card).let { if (!it.raw.isNull("layout_type")) LayoutCardView(ctx, it, childBuilder) else MasonryLayoutCard(ctx, it, childBuilder) } },
 )

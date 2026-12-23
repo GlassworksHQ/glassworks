@@ -51,10 +51,10 @@ class PictureElementsConditionalTest {
         return card
     }
 
-    /** The state label whose text starts with [start] (a prefix, or the state itself; the unit's space is the formatter's). */
-    private fun label(card: View, start: String): TextView {
+    /** The state label (the element around its text) whose text starts with [start] (a prefix, or the state itself; the unit's space is the formatter's). */
+    private fun label(card: View, start: String): View {
         val labels = all(card).filterIsInstance<TextView>()
-        return labels.singleOrNull { it.text.toString().startsWith(start) }
+        return labels.singleOrNull { it.text.toString().startsWith(start) }?.let { it.parent as View }
             ?: throw AssertionError("no single label starting \"$start\" in ${labels.map { it.text.toString() }}")
     }
 
@@ -177,7 +177,7 @@ class PictureElementsConditionalTest {
         val inner = label(card, "inner 21")
         val floorplan = icon.parent as ViewGroup
         assertEquals(listOf("first", "icon", "inner", "last"),
-            (1 until floorplan.childCount).map { floorplan.getChildAt(it) }.map { (it as? TextView)?.text?.toString()?.substringBefore(' ') ?: "icon" })
+            (1 until floorplan.childCount).map { floorplan.getChildAt(it) }.map { all(it).filterIsInstance<TextView>().singleOrNull()?.text?.toString()?.substringBefore(' ') ?: "icon" })
         assertEquals(View.VISIBLE, icon.visibility)
         assertEquals(View.VISIBLE, inner.visibility)
         assertEquals(0.1f * floorplan.width, icon.left + icon.width / 2f, 1f)

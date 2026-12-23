@@ -805,7 +805,8 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         val categories = JSONObject().put("0", "config").put("1", "diagnostic")
         HaDisplay.applyRegistry(JSONObject().put("entity_categories", categories).put("entities", d.optJSONArray("entities") ?: org.json.JSONArray()))
         d.optJSONArray("devices")?.let(HaDisplay::applyDevices)
-        d.optJSONArray("areas")?.let(HaDisplay::applyAreas)
+        // Home Assistant answers with none too: a target waits for all three.
+        HaDisplay.applyAreas(d.optJSONArray("areas") ?: org.json.JSONArray())
         d.optJSONArray("floors")?.let(HaDisplay::applyFloors)
         val requested = d.optJSONObject("requested") ?: JSONObject()
         fun names(key: String) = requested.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
@@ -950,6 +951,12 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                             // which a reference doesn't keep): the case's own, as the fake HA has them.
                             msg.optString("type") == "config/entity_registry/get_entries" ->
                                 main.post { done(true, registryOptions(root, case.id), null) }
+                            // One entity's entry, which a card on a page reads (an alarm's default code): the fixture's, as the
+                            // fake HA answers. A More Info case's reference records its own.
+                            msg.optString("type") == "config/entity_registry/get" && ws.find(msg) == null -> {
+                                val entry = registryOptions(root, case.id).optJSONObject(msg.optString("entity_id"))
+                                main.post { if (entry != null) done(true, entry, null) else done(false, null, JSONObject().put("code", "not_found")) }
+                            }
                             // Whether there's an energy dashboard to link to (HA's page has its panels from the start): as the
                             // fake HA has it, for a home with its energy set up.
                             msg.optString("type") == "get_panels" -> main.post { done(true, panels(root, case.id), null) }

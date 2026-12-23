@@ -12,7 +12,12 @@ import org.json.JSONArray
  * scrolled down ([live] false) they wait. Home Assistant keeps every row; here it's the newest [limit], [cut] saying that
  * there are older ones. Main thread, but for [read].
  */
-internal class LogbookWindow(private val hours: Double, private val limit: Int = LIMIT) {
+internal class LogbookWindow(
+    private val hours: Double,
+    private val limit: Int = LIMIT,
+    /** `_stateFilter`: only rows of these states, as Home Assistant sends them; null for all. */
+    private val states: Set<String>? = null,
+) {
     /** The rows, newest first; null until the first message ("loading"). */
     var rows: List<LogbookEntry>? = null
         private set
@@ -27,8 +32,26 @@ internal class LogbookWindow(private val hours: Double, private val limit: Int =
 
     /** [events]' newest rows, no more of them made than the card keeps. Any thread. */
     fun read(events: JSONArray?): Chunk {
+        if (events != null && states != null) return read(events, states)
         val from = ((events?.length() ?: 0) - limit).coerceAtLeast(0)
         return Chunk(LogbookCardView.parseInOrder(events, from), from > 0)
+    }
+
+    private fun read(events: JSONArray, states: Set<String>): Chunk {
+        val kept = ArrayDeque<Any>()
+        var cut = false
+        for (i in events.length() - 1 downTo 0) {
+            // A row without a state (a run, a message) is of none of them.
+            val e = events.optJSONObject(i) ?: continue
+            val state = e.opt("state") as? String ?: continue
+            if (state.isEmpty() || state !in states) continue
+            if (kept.size == limit) {
+                cut = true
+                break
+            }
+            kept.addFirst(e)
+        }
+        return Chunk(LogbookCardView.parseInOrder(JSONArray(kept)), cut)
     }
 
     fun reset() {
