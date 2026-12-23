@@ -17,7 +17,11 @@ from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(HERE, "..", ".."))
 import report_issues as R  # noqa: E402
+import scratch_git  # noqa: E402
+
+scratch_git.leave_the_real_one()
 
 FAKE_GH = f"{sys.executable} {os.path.join(HERE, 'fake_gh.py')}"
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
