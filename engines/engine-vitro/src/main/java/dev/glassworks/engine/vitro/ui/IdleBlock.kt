@@ -11,7 +11,6 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import dev.glassworks.engine.ViewBlock
 import dev.glassworks.engine.ViewProblem
-import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.fonts.WebFonts
@@ -215,7 +214,8 @@ internal class IdleBlock(
         h.scheduler.made = made
         val pinned = ArrayList<Pair<View, FrameLayout.LayoutParams>>()
         h.scheduler.pendingPinned = pinned // card-mod's `position: fixed` cards go here, not into the layout
-        try {
+        // A card that throws is HA's error card in its place ([buildCard]): this guards the layout round them.
+        val built = h.runGuarded("build") {
             val resolved = ThemeResolver.resolve(h.themeCatalog, h.darkMode, view.theme ?: h.userThemeName)
             val theme = if (block.clearCards) resolved.withoutCardSurface() else resolved
             val ctx = h.cardContext(theme, viewIndex = -1, viewType = view.type)!!
@@ -223,14 +223,12 @@ internal class IdleBlock(
             val cards = h.layOut(view, ctx)
             cards.layoutDirection = page.layoutDirection
             h.addView(cards, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        } catch (e: Exception) {
-            // A card that throws is HA's error card in its place ([buildCard]): this is the layout round them.
-            VitroFailures.report("build", null, e)
+        }
+        h.scheduler.made = null
+        h.scheduler.pendingPinned = null
+        if (!built) {
             release(now)
             return null
-        } finally {
-            h.scheduler.made = null
-            h.scheduler.pendingPinned = null
         }
         pinned.forEach { (card, _) -> releaseBuildListeners(card) }
         shown = now
