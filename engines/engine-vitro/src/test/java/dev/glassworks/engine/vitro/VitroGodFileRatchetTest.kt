@@ -266,7 +266,7 @@ class VitroGodFileRatchetTest {
             "cards/EntityRowControls.kt" to 1110, // lowered from 1285: its slider moved to HaRowSlider.kt (#861)
             "cards/WebIslandCardView.kt" to 1258,
             "ui/VitroView.kt" to 1282, // raised from 1230: #1515 and #1520 (no native card renders unseen) took it to 1232
-            "cards/MoreInfoControls.kt" to 1215,
+            "cards/MoreInfoControls.kt" to 1009,
             // HA 2026.12's cover dialog (#1494), which landed over the line.
             "cards/MoreInfoCover.kt" to 1130,
             "cards/MoreInfoCoverDrawing.kt" to 864,

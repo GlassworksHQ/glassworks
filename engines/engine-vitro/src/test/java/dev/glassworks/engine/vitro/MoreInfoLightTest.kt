@@ -15,13 +15,17 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.ColorTempSliderView
+import dev.glassworks.engine.vitro.cards.FavoriteColorsView
 import dev.glassworks.engine.vitro.cards.HaControlSelectMenu
+import dev.glassworks.engine.vitro.cards.LightModeButton
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.RgbColorWheelView
 import dev.glassworks.engine.vitro.cards.VerticalSliderPillView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -52,6 +56,7 @@ class MoreInfoLightTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
     private val services = ArrayList<String>()
+    private var admin = false
     private var entry: JSONObject? = JSONObject().put("entity_id", ID).put("options", JSONObject())
 
     @After fun tearDown() = HaDisplay.reset()
@@ -62,6 +67,7 @@ class MoreInfoLightTest {
         callService = { domain, service, data, _ -> services += "$domain.$service ${data?.toString()}" }, navigate = {},
         openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         callWs = { msg, done -> if (msg.optString("type") == "config/entity_registry/get") done(entry != null, entry, null) },
+        haUser = { JSONObject().put("is_admin", admin) },
     )
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
@@ -297,6 +303,153 @@ class MoreInfoLightTest {
         assertEquals(listOf(green, blue, red), services)
     }
 
+    /** The color temperature slider of a 2000 to 6500 K light at 4000 K, 450 px tall: 10 K for each px (#3652). */
+    private fun temperature(): ColorTempSliderView {
+        val sheet = open("on", "supported_color_modes" to listOf("color_temp"), "color_mode" to "color_temp", "brightness" to 200,
+            "color_temp_kelvin" to 4000, "min_color_temp_kelvin" to 2000, "max_color_temp_kelvin" to 6500)
+        all(sheet).first { it.isShown && it is LightModeButton && it.contentDescription == HaText.ui("ui.dialogs.more_info_control.light.color_temp") }.performClick()
+        ShadowLooper.idleMainLooper()
+        return all(sheet).filterIsInstance<ColorTempSliderView>().single { it.isShown }
+    }
+
+    private fun ColorTempSliderView.finger(action: Int, kelvin: Int) {
+        val time = android.os.SystemClock.uptimeMillis()
+        val event = MotionEvent.obtain(time, time, action, width / 2f, (kelvin - 2000) * height / 4500f, 0)
+        dispatchTouchEvent(event)
+        event.recycle()
+    }
+
+    private fun kelvins() = services.map { JSONObject(it.removePrefix("light.turn_on ")).also { d -> assertEquals(setOf("entity_id", "color_temp_kelvin"), d.keys().asSequence().toSet()) }.getInt("color_temp_kelvin") }
+
+    @Test fun theColorTemperatureIsSentToTheKelvin() {
+        val temp = temperature()
+        temp.finger(MotionEvent.ACTION_DOWN, 3333)
+        assertTrue(services.isEmpty())
+        temp.finger(MotionEvent.ACTION_UP, 3333)
+        assertEquals(listOf("""light.turn_on {"entity_id":"$ID","color_temp_kelvin":3333}"""), services)
+        assertEquals(3333, store[ID]!!.attributes["color_temp_kelvin"])
+    }
+
+    @Test fun aColorTemperatureDragSendsTheLatestEveryHalfSecondThenTheFinalOne() {
+        val temp = temperature()
+        temp.finger(MotionEvent.ACTION_DOWN, 4000)
+        temp.finger(MotionEvent.ACTION_MOVE, 5000)
+        assertEquals(listOf(5000), kelvins())
+        temp.finger(MotionEvent.ACTION_MOVE, 5201)
+        temp.finger(MotionEvent.ACTION_MOVE, 5402)
+        ShadowLooper.idleMainLooper(499, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(listOf(5000), kelvins())
+        ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(listOf(5000, 5402), kelvins())
+        // The same temperature again is nothing new.
+        ShadowLooper.idleMainLooper(600, java.util.concurrent.TimeUnit.MILLISECONDS)
+        temp.finger(MotionEvent.ACTION_MOVE, 5402)
+        assertEquals(listOf(5000, 5402), kelvins())
+        // One waits when the finger lifts: the final value goes at once, and nothing after it.
+        temp.finger(MotionEvent.ACTION_MOVE, 5500)
+        temp.finger(MotionEvent.ACTION_MOVE, 5600)
+        temp.finger(MotionEvent.ACTION_UP, 5701)
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(listOf(5000, 5402, 5500, 5701), kelvins())
+    }
+
+    @Test fun aColorTemperatureDragThatEndsEarlySendsNothingMore() {
+        fun drag(end: (ColorTempSliderView) -> Unit) {
+            val temp = temperature()
+            services.clear()
+            temp.finger(MotionEvent.ACTION_DOWN, 4000)
+            temp.finger(MotionEvent.ACTION_MOVE, 5000)
+            temp.finger(MotionEvent.ACTION_MOVE, 5500)
+            end(temp)
+            ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+            temp.finger(MotionEvent.ACTION_UP, 5500)
+            ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+            assertEquals(listOf(5000), kelvins())
+            assertFalse(temp.dragging)
+        }
+        drag { it.finger(MotionEvent.ACTION_CANCEL, 5500) }
+        drag { store.putLocal(store[ID]!!.copy(state = "unavailable")) }
+        drag { activity.setContentView(View(activity)) }
+    }
+
+    private fun ColorTempSliderView.said(): Pair<Boolean, String?> {
+        val info = android.view.accessibility.AccessibilityNodeInfo.obtain()
+        onInitializeAccessibilityNodeInfo(info)
+        return (info.rangeInfo != null) to info.stateDescription?.toString()
+    }
+
+    /** Whether the slider draws its white bar: some row's middle isn't the gradient its edge shows. */
+    private fun ColorTempSliderView.barRow(): Int? {
+        val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        draw(Canvas(image))
+        // Under the bar's top edge and above its bottom one, past the warm half where white stands out.
+        return (0 until height).firstOrNull { image.getPixel(width / 2, it) == Color.WHITE && image.getPixel(width / 6, it) != Color.WHITE }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun theColorTemperatureHasNoBarWithoutATemperature() {
+        val temp = temperature()
+        fun put(state: String, mode: String?, kelvin: Int?) {
+            store.putLocal(store[ID]!!.let { it.copy(state = state, attributes = it.attributes + ("color_mode" to mode) + ("color_temp_kelvin" to kelvin)) })
+            ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
+        }
+        assertEquals(true to "4,000\u00A0K", temp.said())
+        assertTrue(temp.barRow() != null)
+        // Showing a color, with or without a temperature beside it.
+        put("on", "hs", 4000)
+        assertEquals(false to "Unknown", temp.said())
+        assertEquals(null, temp.barRow())
+        put("on", "color_temp", 2500)
+        assertEquals(true to "2,500\u00A0K", temp.said())
+        val row = temp.barRow()!!
+        assertTrue("$row", kotlin.math.abs(row - temp.height / 9f) < 8 * temp.resources.displayMetrics.density)
+        put("off", null, null)
+        assertEquals(false to "Unknown", temp.said())
+        assertEquals(null, temp.barRow())
+        // A drag starts where the finger is, and a cancelled one takes the bar away again.
+        temp.finger(MotionEvent.ACTION_DOWN, 3000)
+        assertEquals("3,000\u00A0K", temp.said().second)
+        assertTrue(temp.barRow()!! in 1 until temp.height / 3)
+        temp.finger(MotionEvent.ACTION_CANCEL, 3000)
+        assertEquals(false to "Unknown", temp.said())
+        assertTrue(services.isEmpty())
+        temp.finger(MotionEvent.ACTION_DOWN, 3000)
+        temp.finger(MotionEvent.ACTION_UP, 3000)
+        assertEquals(listOf(3000), kelvins())
+        assertEquals("on", store[ID]!!.state)
+        assertEquals("3,000\u00A0K", temp.said().second)
+    }
+
+    @Test fun theWheelMarksTheColorOfTheLightsOwnModeAndNothingWhenItsOff() {
+        // rgbw: `rgbw_color`'s first three, not `rgb_color` with the white mixed in.
+        val wheel = wheel("on", "rgbw", listOf(0, 0, 255, 128))
+        assertTrue(wheel.marked)
+        assertEquals(240f to 1f, wheel.hueSat)
+        store.putLocal(store[ID]!!.copy(state = "off"))
+        ShadowLooper.idleMainLooper()
+        assertFalse(wheel.marked)
+        // The color input starts from black then, as an empty `<input type="color">`.
+        assertEquals(Color.BLACK, wheel.inputColor)
+        wheel.touch(MotionEvent.ACTION_DOWN, 200f, 100f)
+        assertTrue(wheel.marked)
+        assertEquals(0f to 1f, wheel.hueSat)
+        wheel.touch(MotionEvent.ACTION_CANCEL, 200f, 100f)
+        assertFalse(wheel.marked)
+        assertTrue(services.isEmpty())
+    }
+
+    @Test fun aHeldKeySendsTheColorTemperatureOnRelease() {
+        val temp = temperature()
+        fun key(action: Int, repeat: Int = 0) = temp.dispatchKeyEvent(android.view.KeyEvent(0, 0, action, android.view.KeyEvent.KEYCODE_DPAD_RIGHT, repeat))
+        temp.isFocusableInTouchMode = true
+        temp.requestFocus()
+        repeat(3) { key(android.view.KeyEvent.ACTION_DOWN, it) }
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertTrue(services.isEmpty())
+        key(android.view.KeyEvent.ACTION_UP)
+        assertEquals(listOf(4003), kelvins())
+    }
+
     @Test fun cancellingTheWheelDropsItsTrailingPreview() {
         val wheel = wheel("on", "rgb", listOf(255, 0, 0))
         wheel.touch(MotionEvent.ACTION_DOWN, 100f, 100f)
@@ -375,6 +528,29 @@ class MoreInfoLightTest {
         // No registry entry: none (HA shows them only with `this.entry`).
         entry = null
         assertTrue(named(open("on", "supported_color_modes" to listOf("hs"), "color_mode" to "hs"), "Set favorite color").isEmpty())
+    }
+
+    @Test fun holdingAFavoriteOpensHasEditorForAnAdminAndIsATapForAnyoneElse() {
+        entry = JSONObject("""{"entity_id":"$ID","options":{"light":{"favorite_colors":[{"rgb_color":[1,2,3]},{"color_temp_kelvin":2700}]}}}""")
+        fun hold(state: String = "on"): List<String> {
+            services.clear()
+            val sheet = open(state, "supported_color_modes" to listOf("hs"), "color_mode" to "hs", "rgb_color" to listOf(255, 0, 0))
+            val opened = ArrayList<String>()
+            sheet.inFrontend = { id, view, reason -> opened += "$id $view $reason" }
+            val favorite = all(sheet).filterIsInstance<FavoriteColorsView>().single().getChildAt(1)
+            favorite.performLongClick()
+            ShadowLooper.idleMainLooper()
+            return opened
+        }
+        assertTrue(hold().isEmpty())
+        assertEquals(listOf("""light.turn_on {"entity_id":"$ID","color_temp_kelvin":2700}"""), services)
+        assertTrue(hold("unavailable").isEmpty())
+        assertTrue(services.isEmpty())
+        admin = true
+        assertEquals(listOf("$ID info favorites (edit mode)"), hold())
+        assertTrue(services.isEmpty())
+        assertTrue(hold("unavailable").isEmpty())
+        assertTrue(services.isEmpty())
     }
 
     @Test

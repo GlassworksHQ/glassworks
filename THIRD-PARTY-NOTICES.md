@@ -276,6 +276,14 @@ carry it.
   Assistant's frontend 20261125.5 pins, to Kotlin in `HaChart.kt`, `EnergyDevicesChart.kt` and `ZrText.kt` of
   `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/`, whose ported parts stay under BSD-3-Clause.
   zrender itself isn't in the app.
+- **Home Assistant's flow diagrams** (what an energy or power flow is made of, where its nodes and links go, and how large
+  its names are, for Vitro's native `energy-sankey` and `power-sankey` cards). Apache-2.0 (`LICENSES/Apache-2.0.txt`), Home Assistant contributors.
+  Ported from https://github.com/home-assistant/frontend tag `20261125.5`
+  (`src/resources/echarts/components/sankey/sankey-layout.ts`, `src/components/chart/ha-sankey-chart.ts`) to Kotlin in
+  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/energy/SankeyLayout.kt`; both cards
+  (`src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts`, `hui-power-sankey-card.ts`, `common/sankey.ts`) in
+  `EnergySankey.kt` beside it; and `src/components/chart/fit-label-font-size.ts` in `ZrText.fit` (`cards/ZrText.kt`). They
+  stay under Apache-2.0, and each file says what changed. `tools/vitro-parity/energy-oracle.mjs` runs the original to check the port.
 - **rrule.js** (its `RRule.toText`, a recurrence rule in words, for the event details of Vitro's calendar card).
   BSD-3-Clause, Copyright 2010, Jakub Roztocil <jakub@roztocil.name> and Lars Schöning
   (`LICENSES/BSD-3-Clause.txt`). Ported from rrule.js 2.8.1 (https://github.com/jkbrzt/rrule, the version

@@ -1090,10 +1090,50 @@ class AbsoluteQueryLinkTest {
         awaitMain("handed back to other on Done") { vitroView(page).visibility == View.VISIBLE }
         assertNative(page, fp)
         assertEquals(other, host.locations.last())
+        // web-view was the last page loaded before too, so only one more load says Back got there (#3711).
+        val loads = fp.loads.size
         page.goBack()
-        awaitMain("Back returns to web-view") { fp.loads.lastOrNull() == webView }
+        awaitMain("Back returns to web-view") { fp.loads.size > loads }
+        assertEquals(webView, fp.loads.last())
         connectHelper(fpHost, webView).says("ready")
         assertFallback(page, fp)
+    }
+
+    /** Done reads the dashboard again. Back before HA answers keeps the native view up until then, never for good (#3711). */
+    @Test fun backToWebViewTabWhileTheEditedDashboardIsStillReadEndsOnTheWebView() {
+        val webView = "$base/wall-test/web-view"
+        val fb = RecordingEngine(paints = false)
+        val page = readyPage(fb, start)
+        tapNavigate(page, "/wall-test/web-view")
+        awaitMain("web-view opened in fallback") { fb.opens.any { it.background == Color.BLACK } }
+        val fp = fb.fallbackPage()
+        val fpHost = fb.fallbackOpen().host
+        val doc = connectHelper(fpHost, webView)
+        doc.says("ready")
+        assertFallback(page, fp)
+        fpHost.onLocationChange("$webView?edit=1")
+        idle()
+        fpHost.onLocationChange("$other?edit=1")
+        idle()
+        fpHost.onLocationChange(other)
+
+        server.holdTypes += "lovelace/config"
+        doc.says("frontendIdle")
+        awaitMain("handed back to other on Done") { vitroView(page).visibility == View.VISIBLE }
+        val loads = fp.loads.size
+        page.goBack()
+        after(3_000)
+        assertNative(page, fp)
+        assertEquals("nothing loads before HA answers", loads, fp.loads.size)
+
+        server.release("lovelace/config")
+        awaitMain("web-view opened once HA answered") { fp.loads.size > loads }
+        assertEquals(webView, fp.loads.last())
+        connectHelper(fpHost, webView).says("ready")
+        assertFallback(page, fp)
+        after(3_000)
+        assertFallback(page, fp)
+        assertEquals("opened once", loads + 1, fp.loads.size)
     }
 
     @Test fun pencilEditRemembersOriginViewWithoutDoublingAndLinkEditSkipsEditInBackHistory() {
