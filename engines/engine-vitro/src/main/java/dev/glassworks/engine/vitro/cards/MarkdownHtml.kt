@@ -655,13 +655,9 @@ object MdHtml {
     private val COMMENT = Regex("""<!--[\s\S]*?(?:-->|$)""")
 
     /** Markdown (already template-rendered) to a sanitized DOM rooted at `ha-markdown-element`. */
-    fun fromMarkdown(markdown: String, breaks: Boolean = true): MdNode = try {
-        parse(MarkedLite.toHtml(markdown, breaks))
-    } catch (e: StackOverflowError) {
-        asTyped(markdown, e)
-    } catch (e: RuntimeException) {
-        asTyped(markdown, e)
-    }
+    fun fromMarkdown(markdown: String, breaks: Boolean = true): MdNode =
+        runCatching { parse(MarkedLite.toHtml(markdown, breaks)) }
+            .getOrElse { e -> if (e is RuntimeException || e is StackOverflowError) asTyped(markdown, e) else throw e }
 
     /** A text whose Markdown can't be read still shows, as it's typed. */
     private fun asTyped(markdown: String, e: Throwable): MdNode {
