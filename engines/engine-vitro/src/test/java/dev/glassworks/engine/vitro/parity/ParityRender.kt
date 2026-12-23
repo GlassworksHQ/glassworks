@@ -616,7 +616,8 @@ private fun panelViewSlots(viewRoot: View): List<View> {
 }
 
 /**
- * Serves a corpus's assets/ folder on 127.0.0.1, as Home Assistant serves /static: what Vitro's image loader fetches.
+ * Serves a corpus's assets/ folder on this computer only, as Home Assistant serves /static: what Vitro's image loader
+ * fetches.
  * Paths under [ParityCase.FIXTURE_PREFIX] come from [fixtures] instead (a case's own stylesheets and fonts).
  */
 class FixtureHttp(
@@ -629,11 +630,32 @@ class FixtureHttp(
      * body HA's page got for the same URL ([ParityWs.restHistoryHttp]). Null: such a path is a missing file.
      */
     private val restHistory: ((String, String?) -> Pair<Int, String>)? = null,
+    address: InetSocketAddress = InetSocketAddress(ownLoopback, 0),
 ) : Closeable {
+    companion object {
+        /**
+         * A loopback address only this process serves on, made from its process ID. The test tasks run in several
+         * processes at once, and a closed server's port is soon another process's: on one shared address, a picture
+         * asked of a closed server (the accessibility walk's More Info sheets, opened after the case's render) reached
+         * the server of whatever case another process was drawing, and failed it for a picture it never asked for
+         * (#3936). Where the system has no such address (macOS has only 127.0.0.1), the shared one.
+         */
+        val ownLoopback: String by lazy {
+            val own = loopback(ProcessHandle.current().pid())
+            if (runCatching { java.net.ServerSocket(0, 1, java.net.InetAddress.getByName(own)).close() }.isSuccess) own else "127.0.0.1"
+        }
+
+        /** The address in 127.0.0.0/8 for process [pid]: its low 24 bits, more than Linux's process IDs use. */
+        internal fun loopback(pid: Long): String {
+            val host = 1 + pid % 0xFFFFFE // never the network's first or last address
+            return "127.${host shr 16 and 0xFF}.${host shr 8 and 0xFF}.${host and 0xFF}"
+        }
+    }
+
     val missing = CopyOnWriteArrayList<String>()
     /** True once this server has served a 13 MiB `*.oversized.png` fixture for the active case (#3576). */
     val servedOversized = java.util.concurrent.atomic.AtomicBoolean(false)
-    private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+    private val server = HttpServer.create(address, 0).apply {
         createContext("/") { ex ->
             // As the capture saved it: `%20` stays in the file name (and in imagesHaMissing).
             val path = when (ex.requestURI.toString()) {
@@ -693,7 +715,7 @@ class FixtureHttp(
         }
         start()
     }
-    val base: String get() = "http://127.0.0.1:${server.address.port}"
+    val base: String = "http://${server.address.address.hostAddress}:${server.address.port}"
 
     override fun close() = server.stop(0)
 }
