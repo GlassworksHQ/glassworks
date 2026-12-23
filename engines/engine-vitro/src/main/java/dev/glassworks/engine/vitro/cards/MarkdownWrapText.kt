@@ -19,36 +19,30 @@ import kotlin.math.floor
  * at 150 CSS px, and wrapped in the view's 56.
  *
  * The lines are laid out in the exact width rounded up, and stay when none is wider than the exact width; else in it
- * rounded down. The view keeps its width either way. Still wrong: a text with one line that needs the fraction and
- * another that, in the wider box, takes a word that doesn't fit the exact width. It's laid out in the narrower box, and
- * the first line wraps early.
+ * rounded down. The view keeps its width either way. All its lines share that one choice, so a text with one line that
+ * needs the fraction and another as wide as the rounded-up width, wider than the exact one, still wraps the first a word
+ * early.
  */
 internal class MdWrapText(context: Context) : GeckoUnderlineText(context) {
-    /** Whether the lines are laid out in another width than the view's. */
-    private var otherWidth = false
+    /** Whether the last measure was in a width with a fraction, whose lines are checked against it. */
+    private var fractional = false
 
     override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {
         super.onTextChanged(text, start, lengthBefore, lengthAfter)
         // TextView lays a new text out in the last layout's width when it keeps its height, without a measure.
-        if (otherWidth) requestLayout()
+        if (fractional) requestLayout()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        otherWidth = false
-        val size = measuredWidth
-        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.EXACTLY) return
-        val exact = ExactOrigin.exactWidthOf(this, size) ?: return
-        if (abs(exact - size) < TOLERANCE_PX) return
-        // One line in the narrower box is one in the wider too.
-        val wide = ceil(exact - TOLERANCE_PX).toInt()
-        if (size < wide && lineCount <= 1) return
-        fun layOut(width: Int) {
-            if (width != size || otherWidth) super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightMeasureSpec)
-            otherWidth = width != size
+        val size = MeasureSpec.getSize(widthMeasureSpec)
+        val exact = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) ExactOrigin.exactWidthOf(this, size) else null
+        fractional = exact != null && abs(exact - size) >= TOLERANCE_PX
+        if (exact == null || !fractional) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // The wider width first: it's the one that stays, so most texts are laid out once.
+        super.onMeasure(MeasureSpec.makeMeasureSpec(ceil(exact - TOLERANCE_PX).toInt(), MeasureSpec.EXACTLY), heightMeasureSpec)
+        if (widestLine() > exact - compoundPaddingLeft - compoundPaddingRight + TOLERANCE_PX) {
+            super.onMeasure(MeasureSpec.makeMeasureSpec(floor(exact).toInt(), MeasureSpec.EXACTLY), heightMeasureSpec)
         }
-        layOut(wide)
-        if (widestLine() > exact - compoundPaddingLeft - compoundPaddingRight + TOLERANCE_PX) layOut(floor(exact).toInt())
         setMeasuredDimension(size, measuredHeight)
     }
 

@@ -101,9 +101,12 @@ class MarkdownWrapTextTest {
     @Test
     fun aNewTextIsBrokenInItsOwnWidthToo() {
         val needs = widthOf("Line 1")
-        val v = shown("Line 1", needs + 0.1f, needs.toInt())
-        v.layout(0, 0, v.measuredWidth, v.measuredHeight)
-        v.text = "Line 2"
-        assertTrue("it measures again", v.isLayoutRequested)
+        // The cell rounded down, and rounded up to a width the new text would fit where it doesn't fit the exact one.
+        for (px in listOf(needs.toInt(), needs.toInt() + 1)) {
+            val v = shown("Line 1", needs + 0.1f, px)
+            v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+            v.text = "Line 2"
+            assertTrue("it measures again in $px", v.isLayoutRequested)
+        }
     }
 }

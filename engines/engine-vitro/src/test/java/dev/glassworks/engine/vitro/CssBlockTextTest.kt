@@ -20,8 +20,11 @@ import android.view.View
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.cards.CssBlockText
 import dev.glassworks.engine.vitro.cards.isBidiControl
+import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.stackTitle
 import dev.glassworks.engine.vitro.device.VitroDump
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -292,6 +295,28 @@ class CssBlockTextTest {
                 show(420)
                 assertEquals("wide enough, it's in its box", listOf(10, 410), listOf(v.left, v.right))
             }
+        } finally {
+            HaLocale.set(FrontendLocale(), notify = false)
+        }
+    }
+
+    /** `--ha-stack-title-text-align` on a panel, whose app has no `supportsRtl`: where the title's one line sits, in both directions. */
+    @Test
+    fun aStackTitleSitsWhereItsThemeAlignsIt() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val view = VitroView(activity, EntityStore(), 0xFF000000.toInt())
+        fun side(align: String?): String {
+            val vars = align?.let { mapOf("ha-stack-title-text-align" to it) } ?: emptyMap()
+            val v = view.stackTitle(testContext(activity, cardVars = vars), "Den")
+            measureExactly(v, 600)
+            val (left, right) = v.layout.getLineLeft(0) to v.layout.width - v.layout.getLineRight(0)
+            return if (kotlin.math.abs(left - right) < 2f) "center" else if (left < right) "left" else "right"
+        }
+        val aligns = listOf(null, "start", "center", "end", "left", "right")
+        try {
+            assertEquals(listOf("left", "left", "center", "right", "left", "right"), aligns.map(::side))
+            HaLocale.set(FrontendLocale(language = "he"), notify = false)
+            assertEquals(listOf("right", "right", "center", "left", "left", "right"), aligns.map(::side))
         } finally {
             HaLocale.set(FrontendLocale(), notify = false)
         }
