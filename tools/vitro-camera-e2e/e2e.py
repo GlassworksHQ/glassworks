@@ -522,10 +522,13 @@ def live_streams(cams):
 
 def check_silent(name, threads, dumpsys_audio, cams, cam):
     """A dashboard camera is silent: it opens no audio output or microphone and takes no audio focus, whether or not the
-    camera sends a sound. A doorbell must be sending one, or this shows nothing."""
+    camera sends a sound. A doorbell must be sending one, or this shows nothing. A camera that plays without its sound isn't
+    asked for it: receiving and decoding it costs a panel work (#3970)."""
     sound = max([s.get("sound", 0) for s in cams["webrtc"] if s["camera"] == cam] or [0])
     if name == "doorbell" and not sound:
         raise Fail(f"{name}: the camera sends no sound, so its silence can't be checked")
+    if name == "webrtc" and sound:
+        raise Fail(f"{name}: a silent camera was asked for its sound ({sound} frames)")
     open_audio = sorted({t for t in threads if AUDIO_THREADS.search(t)})
     if open_audio:
         raise Fail(f"{name}: a silent camera opened audio: {open_audio}")
