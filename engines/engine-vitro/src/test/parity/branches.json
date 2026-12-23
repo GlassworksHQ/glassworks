@@ -3858,6 +3858,26 @@
       }
      ]
     },
+    "cover_background": {
+     "kind": "any",
+     "reads": [
+      "src/cards/media-player/changes.js:24"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/media-player/changes.js:24 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player/changes.js:24 truthiness"
+       ]
+      }
+     ]
+    },
     "cover_slider_type": {
      "kind": "any",
      "reads": [
@@ -4684,6 +4704,74 @@
         "src/tools/preview-badge.js:93 read(.startsWith)",
         "src/tools/render-template.js:76 read",
         "src/tools/style-processor.js:780 read"
+       ]
+      }
+     ]
+    },
+    "hide": {
+     "kind": "any",
+     "reads": [
+      "src/cards/media-player/changes.js:610",
+      "src/cards/media-player/changes.js:612",
+      "src/cards/media-player/changes.js:613",
+      "src/cards/media-player/changes.js:615",
+      "src/cards/media-player/changes.js:617",
+      "src/cards/media-player/changes.js:622",
+      "src/cards/media-player/changes.js:625"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player/changes.js:610 truthiness(.power_button)",
+        "src/cards/media-player/changes.js:612 truthiness(.previous_button)",
+        "src/cards/media-player/changes.js:613 truthiness(.next_button)",
+        "src/cards/media-player/changes.js:615 truthiness(.volume_button)",
+        "src/cards/media-player/changes.js:617 truthiness(.play_pause_button)",
+        "src/cards/media-player/changes.js:622 truthiness(.power_button)",
+        "src/cards/media-player/changes.js:625 truthiness(.power_button)"
+       ]
+      },
+      {
+       "value": {
+        "next_button": "$set"
+       },
+       "from": [
+        "src/cards/media-player/changes.js:613 truthiness(.next_button)"
+       ]
+      },
+      {
+       "value": {
+        "play_pause_button": "$set"
+       },
+       "from": [
+        "src/cards/media-player/changes.js:617 truthiness(.play_pause_button)"
+       ]
+      },
+      {
+       "value": {
+        "power_button": "$set"
+       },
+       "from": [
+        "src/cards/media-player/changes.js:610 truthiness(.power_button)",
+        "src/cards/media-player/changes.js:622 truthiness(.power_button)",
+        "src/cards/media-player/changes.js:625 truthiness(.power_button)"
+       ]
+      },
+      {
+       "value": {
+        "previous_button": "$set"
+       },
+       "from": [
+        "src/cards/media-player/changes.js:612 truthiness(.previous_button)"
+       ]
+      },
+      {
+       "value": {
+        "volume_button": "$set"
+       },
+       "from": [
+        "src/cards/media-player/changes.js:615 truthiness(.volume_button)"
        ]
       }
      ]
@@ -6979,9 +7067,6 @@
     "compact_mode": [
      "src/cards/sub-buttons/create.js:39"
     ],
-    "cover_background": [
-     "src/cards/media-player/changes.js:24"
-    ],
     "days": [
      "src/cards/calendar/changes.js:51",
      "src/cards/calendar/subscriptions.js:40"
@@ -7018,15 +7103,6 @@
     ],
     "forEach": [
      "src/cards/pop-up/cards/preload.js:24"
-    ],
-    "hide": [
-     "src/cards/media-player/changes.js:610",
-     "src/cards/media-player/changes.js:612",
-     "src/cards/media-player/changes.js:613",
-     "src/cards/media-player/changes.js:615",
-     "src/cards/media-player/changes.js:617",
-     "src/cards/media-player/changes.js:622",
-     "src/cards/media-player/changes.js:625"
     ],
     "hide_button_labels": [
      "src/cards/sub-buttons/create.js:35"

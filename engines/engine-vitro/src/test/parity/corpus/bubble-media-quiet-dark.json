@@ -1,0 +1,96 @@
+{
+ "title": "Bubble Card media player: idle, off, off with no power button, unavailable and a source's own name, dark (#3362)",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.idle",
+    "show_state": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.off",
+    "show_state": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.off_plain",
+    "show_state": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.gone",
+    "show_state": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.source",
+    "show_state": true
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "media_player.idle": {
+    "state": "idle",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Office speaker",
+     "supported_features": 20925,
+     "volume_level": 0.4,
+     "is_volume_muted": false,
+     "media_title": "Feeling Good",
+     "media_artist": "Nina Simone"
+    }
+   },
+   "media_player.off": {
+    "state": "off",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Bedroom speaker",
+     "supported_features": 20925,
+     "volume_level": 0.4,
+     "is_volume_muted": false
+    }
+   },
+   "media_player.off_plain": {
+    "state": "off",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall speaker",
+     "supported_features": 5,
+     "volume_level": 0.4,
+     "is_volume_muted": false
+    }
+   },
+   "media_player.gone": {
+    "state": "unavailable",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Garage speaker",
+     "supported_features": 0,
+     "volume_level": 0.4,
+     "is_volume_muted": false
+    }
+   },
+   "media_player.source": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Receiver",
+     "supported_features": 20925,
+     "volume_level": 0.4,
+     "is_volume_muted": false,
+     "media_title": "HDMI 1",
+     "source": "HDMI 1"
+    }
+   }
+  }
+ }
+}

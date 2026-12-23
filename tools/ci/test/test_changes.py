@@ -554,6 +554,7 @@ class PrYmlSpeedUps(unittest.TestCase):
                 if packages.search(call):
                     self.assertIn(' --stacktrace ', call, name)
             self.assertIn('        if: failure()\n        run: tools/ci/gradle-failure-facts.sh\n', self.jobs[name], name)
+            self.assertIn("      JDK_JAVA_OPTIONS: '-Xlog:gc*:file=/tmp/gradle-gc-%p.log:uptime'\n    steps:\n", self.jobs[name], name)
 
     def test_the_failure_facts_never_fail_a_step_and_keep_the_daemons_environment_out(self):
         with tempfile.TemporaryDirectory() as home:
@@ -567,6 +568,19 @@ class PrYmlSpeedUps(unittest.TestCase):
                 self.assertEqual(done.returncode, 0, done.stderr)
                 self.assertIn(says, done.stdout.split("daemons' logs\n", 1)[1])
                 self.assertNotIn('hidden', done.stdout + done.stderr)
+
+    def test_the_failure_facts_show_how_the_daemons_collections_ended(self):
+        with tempfile.TemporaryDirectory() as logs:
+            pauses = [f'[{n}.0s] GC({n}) Pause Young (Normal) (G1 Evacuation Pause) 900M->300M(3072M) 9.1ms' for n in range(30)]
+            gave_up = '[31.0s] Gradle worker: Retried waiting for GCLocker too often allocating 900002 words'
+            (Path(logs) / 'gradle-gc-1.log').write_text('\n'.join([*pauses, gave_up]) + '\n')
+            (Path(logs) / 'gradle-gc-2.log').write_text(pauses[0] + '\n')
+            out = subprocess.run(['bash', str(ROOT / 'tools/ci/gradle-failure-facts.sh')], capture_output=True, text=True,
+                                 env={**os.environ, 'GC_LOGS': logs}, timeout=60).stdout
+        self.assertIn(gave_up, out)
+        self.assertIn('gave up waiting for native code: 1 times; full collections: 0', out)
+        self.assertNotIn('GC(5)', out)
+        self.assertNotIn('gradle-gc-2.log', out)
 
     def test_app_passes_only_when_every_shard_did(self):
         """`app` is the required check: a failed or cancelled shard must fail it, whatever ran around it."""

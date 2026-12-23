@@ -718,7 +718,7 @@ class VitroView(
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN) Attention.here()
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) Attention.touched()
         session?.stateDraws?.touched(ev.actionMasked != MotionEvent.ACTION_UP && ev.actionMasked != MotionEvent.ACTION_CANCEL)
         popUps.onTouch(ev)
         val c = clarity ?: return super.dispatchTouchEvent(ev)

@@ -2951,6 +2951,41 @@
             "modules": "any"
           }
         },
+        "media-player": {
+          "note": "BubbleMediaPlayer, BubbleMediaCover and BubbleMedia, from cards/media-player. Not here: main_buttons_*, state_content, button_type and sub-buttons that are menus or sliders.",
+          "keys": {
+            "card_type": "any",
+            "entity": {"entity": ["media_player"]},
+            "name": "@bubbleText",
+            "icon": "@bubbleIcon",
+            "force_icon": "@bool",
+            "show_name": "@bool",
+            "show_icon": "@bool",
+            "show_state": "@bool",
+            "show_attribute": "@bool",
+            "attribute": "@bubbleAttribute",
+            "show_last_changed": "@bool",
+            "show_last_updated": "@bool",
+            "scrolling_effect": "@bool",
+            "use_accent_color": "@bool",
+            "state_color": "@bool",
+            "card_layout": "@bubbleLayouts",
+            "rows": "@bubbleRows",
+            "grid_options": "@bubbleGridOptions",
+            "hide": {"keys": {"power_button": "@bool", "previous_button": "@bool", "next_button": "@bool", "volume_button": "@bool", "play_pause_button": "@bool"}},
+            "cover_background": "@bool",
+            "min_volume": {"range": [null, null], "why": "Vitro reads a slider's numbers as numbers"},
+            "max_volume": {"range": [null, null], "why": "Vitro reads a slider's numbers as numbers"},
+            "slider_live_update": "@bool",
+            "tap_action": "@action",
+            "hold_action": "@action",
+            "double_tap_action": "@action",
+            "button_action": {"keys": {"tap_action": "@action", "hold_action": "@action", "double_tap_action": "@action"}},
+            "sub_button": "@bubbleSubButtons",
+            "styles": "@bubbleStyles",
+            "modules": "any"
+          }
+        },
         "pop-up": {
           "note": "BubblePopUpSheet and BubblePopUpShape, measured on 3.4.3. Not here: popup_mode, popup_style, triggers, auto_close, open and close actions, the previous button, sub-buttons along the bottom and styles. Its `cards` are checked as it opens (PopUpHost)",
           "keys": {
