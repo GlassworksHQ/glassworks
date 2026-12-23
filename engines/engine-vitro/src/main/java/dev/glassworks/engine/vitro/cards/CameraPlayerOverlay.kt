@@ -130,6 +130,8 @@ internal class CameraPlayerOverlay(
             view.translationY = zoom.y
         }
         val zoomed = zoom.scale > 1f
+        // `camera-player-zoomed`: a finger pans the picture then, not the sheet.
+        setTag(dev.glassworks.engine.vitro.R.id.vitro_sheet_swipe_locked, zoomed)
         group.visibility = if (zoomed) VISIBLE else GONE
         if (zoomed) {
             map.fit()
