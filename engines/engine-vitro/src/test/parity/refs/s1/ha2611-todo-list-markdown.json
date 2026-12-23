@@ -2,7 +2,7 @@
  "case": "ha2611-todo-list-markdown",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "a6a256f9b73429377367debb26f58ad4434cb954b651297d25cbe0b94ffaa2e3",
+ "pngSha256": "213d2c189b8109b6ff3bab11b9bac5ef3a3e0f4d7422780de4091d915b857d22",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.11.3",
@@ -180,10 +180,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "First coat on Saturday.",
+   "text": "Sand it.",
    "x": 49,
    "y": 275.22,
-   "w": 122.23,
+   "w": 41.05,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -193,10 +193,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "Second coat on Sunday, if it's dry.",
+   "text": "Paint it.",
    "x": 49,
    "y": 296.22,
-   "w": 181.28,
+   "w": 41.64,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -206,10 +206,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "Then the door.",
+   "text": "Let it dry.",
    "x": 49,
    "y": 317.22,
-   "w": 78.38,
+   "w": 50.11,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -343,7 +343,7 @@
        "uid": "item-3",
        "status": "needs_action",
        "due": "2026-11-15",
-       "description": "First coat on Saturday.\n\nSecond coat on Sunday, if it's dry.\n\nThen the door.\n\nAnd the hinges."
+       "description": "Sand it.\n\nPaint it.\n\nLet it dry.\n\nPaint again."
       },
       {
        "summary": "Call the plumber",
