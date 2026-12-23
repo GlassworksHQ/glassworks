@@ -15,7 +15,10 @@
   ".bubble-name { color: var(--a, var(--b, var(--c, var(--d, white)))) }",
   ".bubble-icon { color: RED } .bubble-line { background: NONE }",
   ".bubble-name { color: var(--a, #fff) }",
-  ".bubble-icon { --mdc-icon-size: 38px }"
+  ".bubble-icon { --mdc-icon-size: 38px }",
+  ".bubble-/**/icon { co/**/lor: r/**/ed }",
+  ".bubble-icon { opacity: 1.0 } .bubble-name { opacity: 0 } .bubble-state { opacity: .25 }",
+  ".bubble-icon { color: red ! IMPORTANT }"
  ],
  "no": [
   {
@@ -185,6 +188,54 @@
   {
    "css": ".bubble-icon { --mdc-icon-size: 39px }",
    "why": "a value of the property `--mdc-icon-size`"
+  },
+  {
+   "css": ".bubble-icon { opacity: 1. }",
+   "why": "a value of the property `opacity`"
+  },
+  {
+   "css": ".bubble-icon { opacity: 0. }",
+   "why": "a value of the property `opacity`"
+  },
+  {
+   "css": ".bubble-icon { opacity: 1.5 }",
+   "why": "a value of the property `opacity`"
+  },
+  {
+   "css": ".bubble-icon { opacity: 5e-1 }",
+   "why": "a value of the property `opacity`"
+  },
+  {
+   "css": ".bubble-line { background: ﻿none }",
+   "why": "a value of the property `background`"
+  },
+  {
+   "css": ".bubble-line { background: none }",
+   "why": "a value of the property `background`"
+  },
+  {
+   "css": ".bubble-line { background:  none }",
+   "why": "a value of the property `background`"
+  },
+  {
+   "css": ".bubble-icon { color: red﻿ }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-button-card-container { border: 0 }",
+   "why": "a value of the property `border`"
+  },
+  {
+   "css": ".bubble-icon { color: red !ımportant }",
+   "why": "a declaration it doesn't read"
+  },
+  {
+   "css": ".bubble-icon { color: red !important }",
+   "why": "a declaration it doesn't read"
+  },
+  {
+   "css": ".bubble/**/ -icon { color: red }",
+   "why": "a selector Vitro doesn't list"
   }
  ]
 }

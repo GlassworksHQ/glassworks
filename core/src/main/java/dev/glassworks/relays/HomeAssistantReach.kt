@@ -6,7 +6,8 @@ import javax.net.ssl.SSLException
 
 /**
  * Whether Home Assistant has been out of reach long enough to say so: at least [FAILURES] checks in a row failed, over
- * at least [GRACE_MS]. One answer clears it. Pure; one thread.
+ * at least [GRACE_MS], or one did after the dashboard itself failed to load ([pageFailed]). One answer clears it. Pure;
+ * one thread.
  *
  * It asks Home Assistant itself rather than reading the ESPHome connection or the page: a dashboard stays on screen
  * after its connection drops, a panel may not be added to ESPHome at all, and a server that lost power leaves a dead
@@ -16,8 +17,12 @@ class HomeAssistantReach(private val clock: () -> Long) {
     private var failures = 0
     private var failedAt = 0L
     private var checkedAt: Long? = null
+    private var pageFailed = false
 
-    val unreachable: Boolean get() = failures >= FAILURES && clock() - failedAt >= GRACE_MS
+    val unreachable: Boolean get() = gone || (pageFailed && failures > 0)
+
+    /** The checks alone say so, whatever the dashboard did: for what acts in Home Assistant's place, and mustn't on one missed answer. */
+    val gone: Boolean get() = failures >= FAILURES && clock() - failedAt >= GRACE_MS
 
     /** Time for another check: often while it fails, seldom while it answers, and seldomer with the screen off. */
     fun due(screenOn: Boolean): Boolean {
@@ -33,14 +38,24 @@ class HomeAssistantReach(private val clock: () -> Long) {
     fun checked(answered: Boolean) {
         val now = clock()
         checkedAt = now
-        if (answered) { failures = 0; return }
+        if (answered) { failures = 0; pageFailed = false; return }
         if (failures++ == 0) failedAt = now
     }
+
+    /** The dashboard didn't load: check now, and one failed check is enough. */
+    fun pageFailed() {
+        pageFailed = true
+        checkedAt = null
+    }
+
+    /** The dashboard loaded after all: back to the full grace. */
+    fun pageLoaded() { pageFailed = false }
 
     /** Another Home Assistant, or none to ask: start over. */
     fun reset() {
         failures = 0
         checkedAt = null
+        pageFailed = false
     }
 
     companion object {

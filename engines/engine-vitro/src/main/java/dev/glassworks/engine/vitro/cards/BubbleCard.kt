@@ -256,7 +256,7 @@ class BubbleCardView internal constructor(
                 maxLines = 1
                 clip = !pinned // `display: initial` there: a block again, which cuts with "…"
                 if (pinned) ellipsize = android.text.TextUtils.TruncateAt.END
-                text = set.show(name, pageLocale())
+                text = set.show(name, ::pageLocale)
                 if (set.size > 0f) geckoLineBox(ctx, this, set.size, if (pinned) 36f / set.size else 1.6f)
             }
             row.addView(title, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dpx(30f) })
@@ -444,7 +444,8 @@ class BubbleCardView internal constructor(
                     cornerRadius = radius
                     setColor(layerColor ?: color)
                 }
-                backgroundLayer.alpha = look.number(BubbleStyles.BACKGROUND, "opacity", inline = true) ?: opacity
+                // Bubble leaves a `name` button's as its stylesheet has it (`handleButton`): opaque, and the card's opacity counts.
+                backgroundLayer.alpha = look.number(BubbleStyles.BACKGROUND, "opacity", inline = buttonType != "name") ?: if (buttonType == "name") 1f else opacity
             }
             if (buttonType != "name") {
                 // `.is-unavailable { opacity: .5 }` on the card.
@@ -455,7 +456,7 @@ class BubbleCardView internal constructor(
         // `--bubble-button-background-color`, which a button card's sub-buttons step away from: a transparent black while it's off.
         followSubButtons {
             val s = eid?.let { ctx.store[it] }
-            if (raw.optString("card_type", "button") != "button") null
+            if (raw.optString("card_type", "button") != "button" || buttonType == "name") null
             else if (buttonType == "slider") palette.behindOnSlider(s, raw)
             else palette.behindSubButtons(buttonType, s, raw)
         }

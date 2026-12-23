@@ -255,12 +255,12 @@ internal fun VitroView.buildSectionsLayout(
     val rowGap = dim("ha-view-sections-row-gap", 24f)
     val maxColumns = sectionsMaxColumns(view, ctx, widthDp)
     // HA: `max(min(columns that fit, sections' span + the sidebar's), 1)`, the span of the sections that show.
-    fun totalFor(shownSpan: Int) = minOf(maxColumns, shownSpan + if (sidebarShown()) 1 else 0).coerceAtLeast(1)
-    fun columnsFor(shownSpan: Int) = totalFor(shownSpan).let { if (sidebarShown()) (it - 1).coerceAtLeast(1) else it }
-    var cols = columnsFor(view.sections.sumOf { it.columnSpan })
+    fun totalFor(shownSpan: Long) = minOf(maxColumns.toLong(), shownSpan + if (sidebarShown()) 1L else 0L).coerceAtLeast(1L).toInt()
+    fun columnsFor(shownSpan: Long) = totalFor(shownSpan).let { if (sidebarShown()) (it - 1).coerceAtLeast(1) else it }
+    var cols = columnsFor(view.sections.sumOf { it.columnSpan.toLong() })
     val grid = HaGridLayout(context, cols, px(colGap), px(rowGap), stretch = false)
     // Which cards wait for a chunk: only in a view build, which collects them ([BuildScheduler.pendingSteps]).
-    val slices = if (scheduler.pendingSteps != null && scheduler.sliceSections) sectionSlices(view, ctx, ::columnsFor, rowGap) else null
+    val slices = if (scheduler.pendingSteps != null && scheduler.sliceSections) sectionSlices(view, ctx, { columnsFor(it.toLong()) }, rowGap) else null
     // The cards left for later, each with its band's planned top ([SectionSlices.queueAt]).
     val steps = ArrayList<Pair<Int, CardStep>>()
     val sectionViews = ArrayList<HaGridLayout>()
@@ -283,7 +283,7 @@ internal fun VitroView.buildSectionsLayout(
     }
     // Sections that showed no card at build leave the grid before its first layout, and so do their columns.
     fun applyColumns() {
-        val shownSpan = view.sections.indices.sumOf { i -> if (sectionViews[i].visibility == GONE) 0 else view.sections[i].columnSpan }
+        val shownSpan = view.sections.indices.sumOf { i -> if (sectionViews[i].visibility == GONE) 0L else view.sections[i].columnSpan.toLong() }
         onColumns(totalFor(shownSpan))
         val next = columnsFor(shownSpan)
         if (next == cols) return
@@ -298,7 +298,7 @@ internal fun VitroView.buildSectionsLayout(
     applyColumns()
     grid.onChildVisibilityChanged = { applyColumns() }
     // A section the plan placed that hid itself as it built: the cards below it come up, and those on the first screen now.
-    if (slices != null) settleHiddenSections(view, ctx, ::columnsFor, rowGap, sectionViews, slices, steps)
+    if (slices != null) settleHiddenSections(view, ctx, { columnsFor(it.toLong()) }, rowGap, sectionViews, slices, steps)
     // Down the view, not section by section: a section beside a long one gets its cards as their rows come, not after
     // the long one's last. Each section's own cards stay in config order (their tops only grow), and a band's cards
     // stay together, so a chunk still never splits a row ([CardStep.joinsNext]).

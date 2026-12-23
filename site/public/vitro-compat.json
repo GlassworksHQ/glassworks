@@ -1551,6 +1551,92 @@
               },
               "row": "@rowConfig"
             }
+          },
+          "custom:slider-entity-row": "@sliderRow"
+        }
+      },
+      "sliderRow": {
+        "note": "slider-entity-row 17.5.0 (SliderEntityRow). A `dir` does nothing: ha-slider takes the page's own as it connects. `group` and `icon_color` aren't its options.",
+        "keys": {
+          "type": "any",
+          "entity": {
+            "entity": [
+              "light",
+              "media_player",
+              "climate",
+              "water_heater",
+              "cover",
+              "fan",
+              "input_number",
+              "input_select",
+              "number",
+              "humidifier",
+              "timer"
+            ],
+            "why": "slider-entity-row takes no other domain"
+          },
+          "name": "@name",
+          "icon": "@icon",
+          "secondary_info": "@rowSecondaryInfo",
+          "time_format": "@rowTimeFormat",
+          "tap_action": "@action",
+          "hold_action": "@action",
+          "double_tap_action": "@action",
+          "state_color": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "color": "@badgeColor",
+          "toggle": "@bool",
+          "hide_state": "@bool",
+          "hide_when_off": "@bool",
+          "full_row": "@bool",
+          "grow": "@bool",
+          "colorize": "@bool",
+          "show_icon": "@bool",
+          "min": {
+            "range": [
+              null,
+              null
+            ]
+          },
+          "max": {
+            "range": [
+              null,
+              null
+            ]
+          },
+          "step": {
+            "range": [
+              0,
+              null
+            ],
+            "exclusive": [
+              "min"
+            ]
+          },
+          "dir": "any",
+          "group": "any",
+          "attribute": {
+            "values": [
+              "brightness_pct",
+              "brightness",
+              "color_temp",
+              "hue",
+              "saturation",
+              "red",
+              "green",
+              "blue",
+              "effect",
+              "white",
+              "cold_white",
+              "warm_white",
+              "position",
+              "tilt"
+            ],
+            "why": "an attribute slider-entity-row doesn't slide"
           }
         }
       },
@@ -3644,15 +3730,7 @@
             ]
           },
           "cards": "any",
-          "column_span": {
-            "values": [
-              1,
-              2,
-              3,
-              4
-            ],
-            "why": "Vitro clamps a section to 4 columns"
-          },
+          "column_span": "@columnCount",
           "title": "text",
           "visibility": "@visibility"
         }
@@ -4112,15 +4190,14 @@
         "pattern": "^[ \\t\\n\\r\\f]*(?:0|(?:[12]?[0-9](?:\\.[0-9]+)?|3[0-7](?:\\.[0-9]+)?|38|\\.[0-9]+)px)[ \\t\\n\\r\\f]*$",
         "why": "Vitro reads an icon's size in px, up to 38: a larger one makes its circle larger"
       },
+      "bubbleOpacity": {
+        "pattern": "^[ \\t\\n\\r\\f]*(?:0(?:\\.[0-9]+)?|\\.[0-9]+|1(?:\\.0+)?)[ \\t\\n\\r\\f]*$",
+        "why": "Vitro reads an opacity from 0 to 1"
+      },
       "bubbleTextStyle": {
         "keys": {
           "color": "@bubblePaint",
-          "opacity": {
-            "range": [
-              0,
-              1
-            ]
-          },
+          "opacity": "@bubbleOpacity",
           "font-size": "@bubblePx",
           "font-weight": {
             "values": [
@@ -4176,12 +4253,7 @@
           ".bubble-icon": {
             "keys": {
               "color": "@bubblePaint",
-              "opacity": {
-                "range": [
-                  0,
-                  1
-                ]
-              },
+              "opacity": "@bubbleOpacity",
               "--mdc-icon-size": "@bubbleIconPx"
             }
           },
@@ -4191,12 +4263,7 @@
             "keys": {
               "background": "@bubbleBackground",
               "background-color": "@bubblePaint",
-              "opacity": {
-                "range": [
-                  0,
-                  1
-                ]
-              },
+              "opacity": "@bubbleOpacity",
               "height": "@bubblePx",
               "border-radius": "@bubblePx"
             }
@@ -4228,24 +4295,14 @@
                   }
                 ]
               },
-              "opacity": {
-                "range": [
-                  0,
-                  1
-                ]
-              }
+              "opacity": "@bubbleOpacity"
             }
           },
           ".bubble-button-background": {
             "keys": {
               "background": "@bubbleBackground",
               "background-color": "@bubblePaint",
-              "opacity": {
-                "range": [
-                  0,
-                  1
-                ]
-              }
+              "opacity": "@bubbleOpacity"
             }
           },
           "ha-card": "@bubbleCardVars",
@@ -5538,7 +5595,7 @@
             "pattern": "^[ \\t\\n\\r\\f]*[a-zA-Z]+[ \\t\\n\\r\\f]*$"
           },
           {
-            "pattern": "^[ \\t\\n\\r\\f]*var\\([ \\t\\n\\r\\f]*--[A-Za-z0-9_-]+[ \\t\\n\\r\\f]*(?:,[ \\t\\n\\r\\f]*(?:#[0-9a-fA-F]{3,8}|[a-zA-Z]+|var\\([ \\t\\n\\r\\f]*--[A-Za-z0-9_-]+[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)?\\)[ \\t\\n\\r\\f]*$"
+            "pattern": "^[ \\t\\n\\r\\f]*var\\([ \\t\\n\\r\\f]*--[A-Za-z0-9_-]+[ \\t\\n\\r\\f]*(?:,[ \\t\\n\\r\\f]*(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[a-zA-Z]+|var\\([ \\t\\n\\r\\f]*--[A-Za-z0-9_-]+[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)?\\)[ \\t\\n\\r\\f]*$"
           }
         ],
         "why": "bar-card sets `--bar-color` to the value as it is: Vitro reads hex, comma or space rgb()/hsl(), hwb(), CSS names and a var() of the theme"
@@ -5996,6 +6053,7 @@
       "entities": {
         "keys": {
           "title": "text",
+          "icon": "@icon",
           "entities": {
             "list": "@entityRow"
           },
@@ -9753,7 +9811,22 @@
           }
         },
         "footer": {
-          "gap": "the view footer isn't drawn"
+          "keys": {
+            "card": {
+              "anyOf": [
+                "any"
+              ],
+              "note": "checked as a card of the view's own (CardRouter.viewRoots)"
+            },
+            "max_width": {
+              "range": [
+                0,
+                null
+              ],
+              "numberOnly": true
+            }
+          },
+          "note": "hui-view-footer (frontend 20261125.5): sticky at the bottom of a sections view (`bottom: var(--row-gap)`, `max-width: 600px` default, `max-height: 25dvh`, `--ha-box-shadow-l`)"
         },
         "sidebar": {
           "keys": {

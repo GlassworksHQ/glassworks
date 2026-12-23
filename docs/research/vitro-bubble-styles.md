@@ -46,7 +46,7 @@ None of the properties below is `!important` in Bubble's rules.
 | `.bubble-button-card-container` `border-radius` | `.bubble-container`, and `.large .bubble-container` | in the `normal` layout only |
 | `.bubble-icon-container` `background`, `border-radius`, `opacity` | `.bubble-icon-container` | yes |
 | `.bubble-button-background` `background` | `.bubble-background` | yes |
-| `.bubble-button-background` `opacity` | inline (`applyColorChange`: 1, .7 or .5) | no |
+| `.bubble-button-background` `opacity` | inline (`applyColorChange`: 1, .7 or .5) on a switch, slider or state button, nothing on a `name` one | on a `name` button only |
 | `ha-card` `--bubble-*` | nothing on the card but `--bubble-button-background-color`, inline | yes |
 
 ## Between two rules of the card's own
@@ -90,7 +90,8 @@ web card.
 
 One selector, property or value outside `native-options.json`'s `bubbleStyles` sends the whole card to a web card. That
 includes a state class or a pseudo-class (`.is-on .bubble-icon`, `.bubble-icon:hover`), a combinator, a list with one
-selector it doesn't know, an `@` rule, a template, and an escape. Comments are dropped, as CSS does.
+selector it doesn't know, an `@` rule, a template, and an escape. A comment is taken out and leaves no space, as Bubble does it
+(`cleanCSS`, `tools/clean-css.js`): `.bubble-/**/icon` is `.bubble-icon`.
 
 The limits: 4,000 characters, 200 declarations (one in a rule with three selectors counts three times), 200 characters in a
 value, five `var()` inside each other, and 38 px for an icon: a larger one makes its circle larger, and moves the text.
@@ -102,10 +103,16 @@ the card. It's decided as the view is built, which a theme change does again:
 
 - **A value Vitro reads as a color** is drawn.
 - **A variable that isn't there** leaves the property unset, as in CSS: no background, the inherited text color. The rule
-  before it doesn't come back.
-- **Anything else** (a gradient, a picture, `color-mix()`, two variables that name each other) makes the card a web card, and
-  Vitro's again once the theme has a color there. That includes a gradient the theme gives one of Bubble's own colors, on a
-  card without `styles`.
+  before it doesn't come back. One the theme defines in a circle isn't there either, and a `var()` of it takes its fallback.
+- **Anything else** (a gradient, a picture, `color-mix()`, an empty value) makes the card a web card, and Vitro's again once
+  there's a color. Only a color the card draws counts: a separator doesn't mind a gradient behind a button's background.
+
+The theme's variables are worked out on the page, before the card sets any: `--my-text: var(--bubble-accent-color)` in a theme
+is the page's accent color, whatever the card sets on itself. Those the cards around it set with card-mod count as well.
 
 Such web cards count toward the pages a view may open. Without Bubble Card's script among the dashboard's resources, the view
-opens in Home Assistant's frontend.
+opens in Home Assistant's frontend. If the theme then has a color again, the view comes back to Vitro at the next visit to the
+dashboard, not while Home Assistant's page is showing.
+
+A card without `styles` isn't checked at all. Under a theme with a gradient behind one of Bubble's own colors, it has the next
+color in Bubble's list where Home Assistant's page has none (#3676).

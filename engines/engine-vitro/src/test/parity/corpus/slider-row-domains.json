@@ -1,0 +1,161 @@
+{
+ "title": "slider-entity-row 17.5.0: each other domain it takes (#861)",
+ "device_viewports": [
+  "wide",
+  "narrow"
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "fan.bedroom"
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "media_player.den"
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "climate.hall"
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "humidifier.nursery"
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "water_heater.tank"
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "input_number.volume"
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "input_select.mode"
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "number.speed"
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "timer.laundry"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "fan.bedroom": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Bedroom fan",
+     "percentage": 66,
+     "percentage_step": 33.333333333333336,
+     "supported_features": 49
+    }
+   },
+   "media_player.den": {
+    "state": "playing",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Den speaker",
+     "volume_level": 0.35,
+     "is_volume_muted": false,
+     "supported_features": 152461
+    }
+   },
+   "climate.hall": {
+    "state": "heat",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Hallway",
+     "hvac_modes": [
+      "off",
+      "heat"
+     ],
+     "current_temperature": 19.5,
+     "temperature": 21,
+     "hvac_action": "heating",
+     "min_temp": 7,
+     "max_temp": 30,
+     "target_temp_step": 0.5,
+     "supported_features": 385
+    }
+   },
+   "humidifier.nursery": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Nursery",
+     "humidity": 45,
+     "min_humidity": 30,
+     "max_humidity": 80,
+     "supported_features": 0
+    }
+   },
+   "water_heater.tank": {
+    "state": "eco",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Tank",
+     "temperature": 50,
+     "min_temp": 30,
+     "max_temp": 65,
+     "current_temperature": 48,
+     "supported_features": 1
+    }
+   },
+   "input_number.volume": {
+    "state": "21.5",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Target",
+     "min": 15,
+     "max": 25,
+     "step": 0.5,
+     "mode": "slider",
+     "unit_of_measurement": "°C",
+     "editable": true
+    }
+   },
+   "input_select.mode": {
+    "state": "Evening",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "House mode",
+     "options": [
+      "Day",
+      "Evening",
+      "Night",
+      "Away"
+     ],
+     "editable": true
+    }
+   },
+   "number.speed": {
+    "state": "40",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Pump speed",
+     "min": 0,
+     "max": 100,
+     "step": 5,
+     "mode": "auto",
+     "unit_of_measurement": "%"
+    }
+   },
+   "timer.laundry": {
+    "state": "idle",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Laundry",
+     "duration": "0:45:00",
+     "editable": true
+    }
+   }
+  }
+ }
+}

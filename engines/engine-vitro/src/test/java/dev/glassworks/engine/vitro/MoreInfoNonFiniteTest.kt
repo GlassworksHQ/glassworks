@@ -18,7 +18,7 @@ import android.widget.EditText
 import android.widget.SeekBar
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
-import dev.glassworks.engine.vitro.cards.EntityRowControls
+import dev.glassworks.engine.vitro.cards.HaRowSlider
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -73,7 +73,7 @@ class MoreInfoNonFiniteTest {
             if (key != "state") attrs[key] = bad
             val what = "$key = $bad"
             val committed = ArrayList<Double>()
-            val slider = EntityRowControls.HaRowSlider(ctx) { committed += it }
+            val slider = HaRowSlider(ctx) { committed += it }
             slider.bind(EntityState("input_number.x", state, attrs), "X")
             slider.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(40, View.MeasureSpec.EXACTLY))
             slider.layout(0, 0, 300, 40)

@@ -1,12 +1,13 @@
 {
- "title": "An entities card with a custom row (slider-entity-row): HA's frontend draws the view",
+ "title": "An entities card with a slider-entity-row that slides what Vitro doesn't: HA's frontend draws the view",
  "route": "frontend",
  "card": {
   "type": "entities",
   "entities": [
    {
     "type": "custom:slider-entity-row",
-    "entity": "light.hallway_ceiling_ring"
+    "entity": "light.hallway_ceiling_ring",
+    "attribute": "white_value"
    }
   ]
  },

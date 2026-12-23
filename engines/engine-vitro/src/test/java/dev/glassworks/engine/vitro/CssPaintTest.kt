@@ -17,7 +17,7 @@ import org.junit.Test
 class CssPaintTest {
     private val theme = mapOf(
         "ink" to "#112233", "through" to "var(--ink)", "loop" to "var(--loop)", "gradient" to "linear-gradient(red, blue)", "mix" to "color-mix(in srgb, red, blue)",
-        "image" to "url(/local/a.png)", "triple" to "1, 2, 3", "blank" to " ", "off" to "initial", "named" to "red",
+        "image" to "url(/local/a.png)", "triple" to "1, 2, 3", "four" to "255,0,0,.5", "spaced" to "1 2 3", "blank" to " ", "off" to "initial", "named" to "red",
     )
     private fun of(text: String): String = when (val o = CssPaint.parse(text)!!.resolve(theme::get)) {
         is CssPaint.Outcome.Color -> "%08x".format(o.argb)
@@ -31,9 +31,9 @@ class CssPaintTest {
         for ((text, want) in listOf(
             "#abc" to "ffaabbcc", " RED " to "ffff0000", "transparent" to "00000000", "rgba(1, 2, 3, 0.5)" to "80010203", "rgb(1 2 3 / 50%)" to "80010203",
             "var(--ink)" to "ff112233", "var(--through)" to "ff112233", "var(--none, var(--ink, red))" to "ff112233", "var( --none , #fff )" to "ffffffff",
-            "var(--none)" to "unset", "var(--none, var(--none))" to "unset", "var(--blank, white)" to "ffffffff", "var(--off, white)" to "ffffffff",
+            "var(--none)" to "unset", "var(--none, var(--none))" to "unset", "var(--blank, white)" to "unreadable", "var(--off, white)" to "ffffffff",
             "var(--gradient)" to "unreadable", "var(--gradient, red)" to "unreadable", "var(--none, var(--mix))" to "unreadable", "var(--image)" to "unreadable", "var(--loop)" to "unreadable",
-            "rgba(var(--triple), .4)" to "66010203", "rgba(var(--none), .4)" to "unset", "rgba(var(--ink), .4)" to "unreadable",
+            "rgba(var(--triple), .4)" to "66010203", "rgba(var(--none), .4)" to "unset", "rgba(var(--ink), .4)" to "unreadable", "rgba(var(--four), .4)" to "unreadable", "rgba(var(--spaced), .4)" to "unreadable",
         )) assertEquals(text, want, of(text))
     }
 

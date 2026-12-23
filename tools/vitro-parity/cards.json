@@ -67,6 +67,19 @@
    }
   },
   {
+   "name": "slider-entity-row",
+   "repo": "thomasloven/lovelace-slider-entity-row",
+   "version": "v17.5.0",
+   "license": "MIT",
+   "main": "slider-entity-row.js",
+   "files": {
+    "slider-entity-row.js": {
+     "url": "https://raw.githubusercontent.com/thomasloven/lovelace-slider-entity-row/v17.5.0/slider-entity-row.js",
+     "sha256": "1d0ff89b3e095eab6954d194d5996e656847173278ee8b53ad5035ff1f8b77d0"
+    }
+   }
+  },
+  {
    "name": "mini-graph-card",
    "repo": "kalkih/mini-graph-card",
    "version": "v0.13.0",

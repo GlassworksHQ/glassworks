@@ -147,12 +147,12 @@ class AuditVitroDashboardTest(unittest.TestCase):
             "views": [{
                 "path": "overview",
                 "strategy": {"type": "original-states"},
-                "footer": {"card": {"type": "markdown", "content": "hi"}},
+                "dense_section_placement": True,
             }]
         })
         self.assertEqual(rc, 1)
         self.assertIn("-> BOOTS GECKOVIEW", out)
-        self.assertIn("footer", out)
+        self.assertIn("dense_section_placement", out)
         self.assertIn("FAIL:", out)
 
     def test_mixed_original_states_and_tier3_view_fails_overall(self):
@@ -185,6 +185,17 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual(rc, 2)
                 self.assertEqual(out, "")
                 self.assertIn(auditor.AUTO_GENERATED_DASHBOARD_ERROR, err)
+
+    def test_color_cases_match_engine_shared_cases(self):
+        # #3425: the shared HA color and bar-card color rules, value for value with the panel and the site.
+        cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
+        cases = [c for c in json.loads(cases_path.read_text(encoding="utf-8"))["cards"] if c["what"].startswith("#3425:")]
+        self.assertGreater(len(cases), 30)
+        for case in cases:
+            with self.subTest(what=case["what"]):
+                rc, out, err = run_audit({"views": [{"cards": [case["card"]]}]})
+                self.assertEqual(err, "")
+                self.assertEqual("-> NATIVE" in out, case["route"] == "native", out)
 
     def test_auto_entities_inner_lists_match_engine_shared_cases(self):
         cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
@@ -310,6 +321,17 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 walk = auditor._Walk("it")
                 walk.check(css, "@bubbleStyles", "", None)
                 self.assertEqual(walk.reasons, reasons)
+
+    def test_a_bubble_card_with_colors_from_the_theme_stays_native_with_a_note(self):
+        def audit(styles):
+            return run_audit({"views": [{"path": "home", "cards": [{"type": "custom:bubble-card", "card_type": "separator", "name": "Den", "styles": styles}]}]})
+        rc, out, _ = audit(".bubble-line { background: var(--my-panel) }")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("colors from your theme: check on the panel", out)
+        self.assertNotIn("colors from your theme", audit(".bubble-line { background: red }")[1])
+
+    def test_a_lone_surrogate_does_not_stop_the_audit(self):
+        self.assertEqual(auditor.css_sheet("/*\ud800*/"), ([], None))
 
     def test_mini_graph_card_cases_match_engine_shared_cases(self):
         cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"

@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.theme
 
+import dev.glassworks.engine.vitro.theme.CssSheet.Companion.cssTrim
+
 /**
  * A color of a card's own CSS: a literal, a `var()` with its fallback, or `rgba(var(--x), .4)`. [parse] reads it once, front
  * to back; [resolve] looks its variables up in the theme there is now. A word is one of CSS's color names or
@@ -36,11 +38,13 @@ internal sealed class CssPaint {
         }
         is RgbVar -> when (val given = vars(name).given()) {
             null -> Outcome.Unset
-            else -> (CssColors.parse("rgb(" + given + ")"))?.let { Outcome.Color((it and 0xFFFFFF) or (Math.round(alpha * 255) shl 24)) } ?: Outcome.Unreadable
+            // Three numbers with commas: anything else makes `rgba(…, .4)` invalid.
+            else -> CssColors.parse("rgb(" + given + ")").takeIf { given.count { c -> c == ',' } == 2 }?.let { Outcome.Color((it and 0xFFFFFF) or (Math.round(alpha * 255) shl 24)) } ?: Outcome.Unreadable
         }
     }
 
-    private fun String?.given(): String? = this?.trim()?.takeIf { it.isNotEmpty() && !it.equals("initial", ignoreCase = true) }
+    /** Null for a variable that isn't there, which leaves a fallback. An empty one is there, and is no color. */
+    private fun String?.given(): String? = this?.cssTrim()?.takeIf { it.lowercase(java.util.Locale.ROOT) != "initial" }
 
     /** A `border`: its width in CSS px, 0 for `none`, and its color. */
     class Border(val width: Float, val paint: CssPaint?)
@@ -126,7 +130,7 @@ internal sealed class CssPaint {
         /** `none`, `0`, or a width under 10 px, `solid` and a paint. */
         fun border(text: CharSequence, function: (String) -> Boolean = { true }): Border? = Reader(text, function).run {
             space()
-            if (text.trim().toString().lowercase(java.util.Locale.ROOT).let { it == "none" || it == "0" }) return@run Border(0f, null)
+            if (text.toString().cssTrim().lowercase(java.util.Locale.ROOT).let { it == "none" || it == "0" }) return@run Border(0f, null)
             val from = at
             while (at < text.length && !text[at].isCssSpace()) at++
             val width = text.substring(from, at).takeIf { WIDTH.matches(it) }?.dropLast(2)?.toFloatOrNull() ?: return@run null

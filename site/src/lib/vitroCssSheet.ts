@@ -9,7 +9,7 @@ export interface CssRule {
 
 const MAX_LENGTH = 4000;
 const MAX_DECLARATIONS = 200;
-const trim = (s: string) => s.replace(/^[ \t\n\r\f]+/, "").replace(/[ \t\n\r\f]+$/, "");
+export const trim = (s: string) => s.replace(/^[ \t\n\r\f]+/, "").replace(/[ \t\n\r\f]+$/, "");
 
 export function cssSheet(text: string): CssRule[] | string {
   if (text.length > MAX_LENGTH) return "too long";
@@ -19,7 +19,6 @@ export function cssSheet(text: string): CssRule[] | string {
     if (text.startsWith("/*", i)) {
       const end = text.indexOf("*/", i + 2);
       if (end < 0) return "a comment that doesn't end";
-      css += " ";
       i = end + 2;
       continue;
     }

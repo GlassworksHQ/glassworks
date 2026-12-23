@@ -15,7 +15,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.CardTier
 import dev.glassworks.engine.vitro.model.ViewConfig
-import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.i18n.Catalog
@@ -25,54 +25,69 @@ private val T = Catalog("vitro")
 private const val BUBBLE = "custom:bubble-card"
 
 /**
- * The Bubble buttons and separators of a view that Vitro draws by their config (#3545). Their colors come from the theme,
- * which can hold a gradient where Vitro reads a color: such a card is built as a web card (`BubbleCardSpec`). That
- * follows from the theme there is now, so the config's own verdict can't say it, and this counts them as the view opens
- * and as its theme changes: they need Bubble's script, and a page each.
+ * The Bubble buttons and separators of a view that Vitro draws by their config, and whose `styles` name a variable (#3545).
+ * The theme or a card around them can put a gradient there, where Vitro reads a color: such a card is built as a web card
+ * (`BubbleCardSpec`). That follows from the theme there is now, so the config's own verdict can't say it, and this counts
+ * them as the view opens and as its theme changes: they need Bubble's script, and a page each.
  */
 internal class ThemedBubbles private constructor(private val cards: List<Themed>) {
-    private class Themed(val card: CardConfig, val theme: String?, val where: String) {
-        val styles = BubbleStyles.of(card)
+    /** [around]: the cards it's in, outermost first, and itself last. */
+    private class Themed(val around: List<CardConfig>, val theme: String?, val where: String)
+
+    /** A [card] that is a web card now, and [where] it is. */
+    class Web(val card: CardConfig, private val where: String) {
+        val inBrowser: CardInBrowser get() = CardInBrowser(where, T("vitro.styles.theme"))
     }
 
     /** The last answer, and the theme it's for. */
-    private var known: Pair<Triple<ThemeCatalog, Boolean, String?>, List<CardInBrowser>>? = null
+    private var known: Pair<Triple<ThemeCatalog, Boolean, String?>, List<Web>>? = null
 
     /** The ones that are web cards with [user]'s theme of [catalog], in [dark] mode or light. Main thread. */
-    fun web(catalog: ThemeCatalog, dark: Boolean, user: String?): List<CardInBrowser> {
+    fun web(catalog: ThemeCatalog, dark: Boolean, user: String?): List<Web> {
         if (cards.isEmpty()) return emptyList()
         val at = Triple(catalog, dark, user)
         known?.let { (asked, answer) -> if (asked == at) return answer }
-        return cards.groupBy { it.theme ?: user }.flatMap { (name, named) ->
-            val theme = ThemeResolver.resolve(catalog, dark, name)
-            // Without styles, only the theme's own Bubble colors count: one answer for all of them.
-            val plain = lazy(LazyThreadSafetyMode.NONE) { BubbleLook.of(null, theme).unreadable }
-            named.filter { if (it.styles == null) plain.value else BubbleLook.of(it.styles, theme).unreadable }
-        }.map { CardInBrowser(it.where, T("vitro.styles.theme")) }.also { known = at to it }
+        val themes = HashMap<String?, ResolvedTheme>()
+        return cards.filter { c -> unreadable(c) { name -> themes.getOrPut(name) { ThemeResolver.resolve(catalog, dark, name) } } }
+            .map { Web(it.around.last(), it.where) }.also { known = at to it }
+    }
+
+    /** As the card finds it when it's built: under its own theme, with what the cards around it set by card-mod ([makeCard]). */
+    private fun unreadable(c: Themed, resolve: (String?) -> ResolvedTheme): Boolean {
+        var theme = resolve(c.theme)
+        var outer = emptyMap<String, String>()
+        var parent: CardConfig? = null
+        for (card in c.around) {
+            if (card.theme != null && card.theme != theme.name) theme = resolve(card.theme)
+            val mod = cardModAround(card, if (outer.isEmpty()) theme.vars else theme.vars + outer, inModCard = parent?.type == "custom:mod-card")
+            if (mod.customProperties.isNotEmpty()) outer = outer + mod.customProperties
+            parent = card
+        }
+        return BubbleLook.of(c.around.last(), theme, outer).unreadable
     }
 
     companion object {
         fun of(view: ViewConfig, scripts: IslandScripts): ThemedBubbles = ThemedBubbles(
-            CardRouter.viewRoots(view).flatMap { root -> natives(root.card, view.theme, CompatChecker.position(root), scripts) },
+            CardRouter.viewRoots(view).flatMap { root -> natives(listOf(root.card), view.theme, CompatChecker.position(root), scripts) },
         )
 
         /** The ones among a pop-up's [cards]. */
         fun of(cards: List<CardConfig>, theme: String?, scripts: IslandScripts): ThemedBubbles =
-            ThemedBubbles(cards.flatMap { natives(it, theme, "pop-up", scripts) })
+            ThemedBubbles(cards.flatMap { natives(listOf(it), theme, "pop-up", scripts) })
 
-        private fun natives(card: CardConfig, inherited: String?, where: String, scripts: IslandScripts): List<Themed> {
-            val theme = card.theme ?: inherited
+        private fun natives(around: List<CardConfig>, theme: String?, where: String, scripts: IslandScripts): List<Themed> {
+            val card = around.last()
             return when {
                 card.drawsNothing || CardRouter.tier(card, scripts) == CardTier.WEB_ISLAND -> emptyList()
-                card.type == BUBBLE -> if (card.raw.text("card_type") == "pop-up") emptyList() else listOf(Themed(card, theme, where))
-                else -> CardRouter.producedCards(card, perEntity = false).flatMap { natives(it.value, theme, where, scripts) }
+                card.type == BUBBLE -> if (BubbleStyles.of(card)?.variables == true) listOf(Themed(around, theme, where)) else emptyList()
+                else -> CardRouter.producedCards(card, perEntity = false).flatMap { natives(around + it.value, theme, where, scripts) }
             }
         }
     }
 }
 
 /** [view]'s Bubble cards that are web cards in the theme there is now. */
-internal fun VitroView.bubbleWebCards(view: ViewConfig, bubbles: ThemedBubbles = islands.scriptVerdict(view, resourcesList).bubbles): List<CardInBrowser> =
+internal fun VitroView.bubbleWebCards(view: ViewConfig, bubbles: ThemedBubbles = islands.scriptVerdict(view, resourcesList).bubbles): List<ThemedBubbles.Web> =
     bubbles.web(themeCatalog, darkMode, userThemeName)
 
 /** Why [islands] web cards by config and [themed] more by theme send a view to HA's frontend, or null. */

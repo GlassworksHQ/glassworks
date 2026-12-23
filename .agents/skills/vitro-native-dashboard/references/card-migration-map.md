@@ -55,7 +55,7 @@ Two cases need extra care.
 
 **Plain row domains** — `alarm_control_panel`, `alert`, `automation`, `binary_sensor`, `button`, `calendar`, `climate`, `counter`, `cover`, `date`, `datetime`, `device_tracker`, `event`, `fan`, `group`, `humidifier`, `input_boolean`, `input_button`, `input_datetime`, `input_number`, `input_select`, `input_text`, `light`, `lock`, `media_player`, `number`, `person`, `plant`, `remote`, `scene`, `schedule`, `script`, `select`, `sensor`, `siren`, `sun`, `switch`, `text`, `time`, `timer`, `todo`, `update`, `vacuum`, `valve`, `water_heater`, `zone`
 
-**Explicit row types** — `attribute`, `button`, `buttons`, `call-service`, `conditional`, `divider`, `perform-action`, `section`, `simple-entity`, `text`, `toggle-entity`, `weblink`
+**Explicit row types** — `attribute`, `button`, `buttons`, `call-service`, `conditional`, `custom:slider-entity-row`, `divider`, `perform-action`, `section`, `simple-entity`, `text`, `toggle-entity`, `weblink`
 
 **Entities headers and footers** — `buttons`, `graph`, `picture`
 
@@ -67,7 +67,7 @@ Two cases need extra care.
 
 `max_columns` (whole numbers from 1 to 2,147,483,647)
 
-**Section `column_span`** — `1`, `2`, `3`, `4`
+**Section `column_span` (whole numbers from 1 to 2,147,483,647)**
 
 **Condition types** — `and`, `not`, `numeric_state`, `or`, `screen`, `state`, `time`, `user`, `view_columns`
 
@@ -271,7 +271,7 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `energy-grid-neutrality-gauge` — `collection_key`
 - `energy-self-sufficiency-gauge` — `collection_key`
 - `energy-solar-consumed-gauge` — `collection_key`
-- `entities` — `color`, `entities`, `footer`, `header`, `show_header_toggle: true | false`, `state_color: true | false`, `title`
+- `entities` — `color`, `entities`, `footer`, `header`, `icon`, `show_header_toggle: true | false`, `state_color: true | false`, `title`
 - `entity` — `double_tap_action`, `entity`, `footer`, `hold_action`, `icon`, `name`, `state_color: false`, `tap_action`, `unit`
 - `entity-button` when `show_state: false | true` — `color`, `double_tap_action`, `entity`, `hold_action`, `icon`, `icon_height`, `name`, `show_icon: true | false`, `show_name: true | false`, `state_color: true | false`, `tap_action`
 - `entity-filter` — `card`, `conditions`, `entities`, `show_empty: true | false`, `state_filter`
@@ -331,6 +331,8 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.timeFormat.why` | a timestamp format Home Assistant doesn't have |
 | `defs.rowTimeFormat.why` | a timestamp format Home Assistant doesn't have |
 | `defs.rowConfig.why` | a row type Vitro doesn't draw as HA does (cast, another explicit *-entity type or a custom row) |
+| `defs.sliderRow.keys.entity.why` | slider-entity-row takes no other domain |
+| `defs.sliderRow.keys.attribute.why` | an attribute slider-entity-row doesn't slide |
 | `defs.entitiesHeaderFooter.why` | Vitro draws HA's buttons, graph and picture header and footer (#861), and no other type |
 | `defs.entitiesHeaderFooter.cases.buttons.keys.entities.why` | HA's processConfigEntities throws on entities that aren't a list |
 | `defs.buttonsHeaderEntry.anyOf[0].why` | HA's processConfigEntities throws on an invalid entity id |
@@ -390,7 +392,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.pictureElement.cases.conditional.keys.conditions.why` | HA's conditional element throws on conditions that aren't a list |
 | `defs.pictureElement.cases.conditional.keys.elements.why` | HA's conditional element throws on elements that aren't a list |
 | `defs.stateEntity.why` | a domain whose state HA may show differently |
-| `defs.section.keys.column_span.why` | Vitro clamps a section to 4 columns |
 | `defs.bubbleText.why` | Bubble renders templates (Jinja or its JavaScript) itself |
 | `defs.bubbleIcon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
 | `defs.bubbleLayout.why` | Vitro draws a pop-up's header in Bubble's normal and large layouts |
@@ -411,6 +412,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.bubblePaint.why` | a color Vitro doesn't read in a Bubble Card's styles |
 | `defs.bubblePx.why` | Vitro reads these lengths in px, under 100 |
 | `defs.bubbleIconPx.why` | Vitro reads an icon's size in px, up to 38: a larger one makes its circle larger |
+| `defs.bubbleOpacity.why` | Vitro reads an opacity from 0 to 1 |
 | `defs.bubbleStyles.why` | Vitro draws a fixed list of selectors, properties and values in a Bubble Card's styles |
 | `defs.bubbleBackground.why` | Vitro draws a plain color as a background in a Bubble Card's styles |
 | `defs.bubbleBorder.why` | Vitro draws a solid border in px |
@@ -494,6 +496,5 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `view.keys.background.why` | only a single-layer view background (color, gradient, single url() shorthand, or HA's background object) is drawn natively |
 | `view.keys.visible.why` | only the tab bar reads it; the view is drawn the same |
 | `view.keys.show_icon_and_title.why` | only the tab bar reads it; the view is drawn the same |
-| `view.keys.footer.gap` | the view footer isn't drawn |
 
 <!-- END native-options reasons -->

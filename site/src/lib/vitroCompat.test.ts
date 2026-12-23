@@ -685,15 +685,15 @@ describe("auditDashboard and the cards built from a configuration", () => {
     expect(mixed.views[1].native).toBe(false);
 
     // Other unsupported options on an original-states view still send it to HA's frontend.
-    const withFooter = auditDashboard(
+    const withUnsupported = auditDashboard(
       JSON.stringify({
-        views: [{ path: "overview", strategy: { type: "original-states" }, footer: { card: { type: "markdown", content: "hi" } } }],
+        views: [{ path: "overview", strategy: { type: "original-states" }, dense_section_placement: true }],
       }),
     );
-    expect(withFooter.isFullyNative).toBe(false);
-    expect(withFooter.checkOnPanel).toBe(false);
-    expect(withFooter.views[0].checkOnPanel).toBe(false);
-    expect(withFooter.triggers.some((t) => t.reasons.some((r) => /footer/.test(r)))).toBe(true);
+    expect(withUnsupported.isFullyNative).toBe(false);
+    expect(withUnsupported.checkOnPanel).toBe(false);
+    expect(withUnsupported.views[0].checkOnPanel).toBe(false);
+    expect(withUnsupported.triggers.some((t) => t.reasons.some((r) => /dense_section_placement/.test(r)))).toBe(true);
 
     // Other view strategies (map, custom, non-object) still open in HA's frontend.
     for (const strategy of [{ type: "map" }, { type: "custom:my-strategy" }, "original-states"]) {
@@ -783,6 +783,12 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       cards: [{ type: "custom:mushroom-template-card", primary: "a" }],
       card_mod: { style: "ha-card { height: 100%; box-sizing: border-box; background: none; border: none; padding: 16px 20px; --vertical-stack-card-gap: 8px; }" },
     });
+  });
+
+  it("says that a Bubble Card's colors from the theme are for the panel to check", () => {
+    const styled = (styles: string) => native({ type: "custom:bubble-card", card_type: "separator", name: "Den", styles });
+    expect(styled(".bubble-line { background: VAR(--my-panel) }").join()).toMatch(/colors from your theme: check on the panel$/);
+    expect(styled(".bubble-line { background: red }")).toEqual([]);
   });
 
   it("notes the known gaps of a native card without sending it to an island", () => {
@@ -931,7 +937,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
 
   it("sends the view of a built-in card with an option or content Vitro doesn't draw to HA's frontend", () => {
     frontend({ type: "tile", entity: "light.a", features: [{ type: "light-color-favorites" }] }, "`features[0].type: light-color-favorites`");
-    frontend({ type: "entities", entities: [{ type: "custom:slider-entity-row", entity: "light.a" }] }, "`entities[0].type: custom:slider-entity-row`");
+    frontend({ type: "entities", entities: [{ type: "custom:multiple-entity-row", entity: "light.a" }] }, "`entities[0].type: custom:multiple-entity-row`");
     frontend({ type: "entities", entities: [{ type: "cast", dashboard: "lovelace" }] }, "`entities[0].type: cast`");
     frontend({ type: "entities", entities: ["light.a"], footer: { type: "custom:banner" } }, "`footer.type: custom:banner`");
     native({ type: "picture-elements", image: "/local/p.png", elements: [{ type: "image", image: "/local/q.png", style: { left: "50%", top: "50%", width: "25%", transform: "translate(-50%, -50%) rotate(-15deg)" } }] });

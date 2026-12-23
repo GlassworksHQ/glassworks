@@ -334,7 +334,7 @@ CSS_NAME = re.compile(r"[.:]?[A-Za-z0-9_-]{1,64}")
 
 def css_sheet(text: str):
     """A card's own flat CSS as [(selectors, [(property, value)])], or why it isn't read (theme/CssSheet.kt)."""
-    if len(text.encode("utf-16-le")) // 2 > 4000:
+    if len(text.encode("utf-16-le", "surrogatepass")) // 2 > 4000:
         return None, "too long"
     if any(t in text for t in ("${", "{{", "{%", "{#", "[[[")):
         return None, "a template"
@@ -344,7 +344,6 @@ def css_sheet(text: str):
             end = text.find("*/", i + 2)
             if end < 0:
                 return None, "a comment that doesn't end"
-            css.append(" ")
             i = end + 2
             continue
         c = text[i]
@@ -454,7 +453,7 @@ class _Paint:
 
 def css_paint(text: str, kind: str) -> bool:
     """Whether a `paint` spec takes the text: a color, a `background` or a `border`."""
-    bare = text.strip().lower()
+    bare = text.strip(CSS_SPACE).lower()
     if kind != "color" and bare == "none" or kind == "border" and bare == "0":
         return True
     r = _Paint(text)
@@ -1984,6 +1983,10 @@ def pop_up_reason(card: dict) -> str | None:
     return None
 
 
+# A gradient behind one of them makes the card a web card, which only the panel knows (ThemedBubbles).
+THEME_COLORS_NOTE = "colors from your theme: check on the panel"
+
+
 def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str], warnings: list[str], explicit: int = -1):
     if not isinstance(card, dict):
         return
@@ -2070,6 +2073,8 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
         triggers.append(trigger if opens_itself(card) else f"  TIER 3 [GECKOVIEW]  {loc}: type='{ctype}': {'; '.join(reasons)}")
         return
 
+    if ctype == "custom:bubble-card" and card.get("card_type") != "pop-up" and "var(" in str(card.get("styles") or "").lower():
+        warnings.append(f"  WARN  {loc}: {THEME_COLORS_NOTE}")
     children = produced_cards(card, ctype, False)
     param = generated_param(card) if ctype == "custom:auto-entities" else None
     if param:
@@ -2158,13 +2163,16 @@ def view_roots(view: dict, vname: str) -> list[tuple[str, dict]]:
     sidebar = view.get("sidebar") if isinstance(view.get("sidebar"), dict) else None
     header = view.get("header") if isinstance(view.get("header"), dict) else {}
     header_card = header.get("card") if isinstance(header.get("card"), dict) else None
+    footer = view.get("footer") if isinstance(view.get("footer"), dict) else {}
+    footer_card = footer.get("card") if isinstance(footer.get("card"), dict) else None
     # badges: the engine's ViewConfig.badges, each a bare entity id or a config (isSectionsLayout).
     badges = [b for b in view.get("badges") or [] if isinstance(b, (str, dict))] if isinstance(view.get("badges"), list) else []
-    if vtype == "sections" and (sections or sidebar is not None or header_card is not None or badges):
+    if vtype == "sections" and (sections or sidebar is not None or header_card is not None or footer_card is not None or badges):
         side = [s for s in (sidebar or {}).get("sections") or [] if isinstance(s, dict)]
         return ([(f"{vname}/section[{si}]/card[{ci}]", c) for si, s in enumerate(sections) for ci, c in enumerate(s.get("cards") or [])]
                 + [(f"{vname}/sidebar/section[{si}]/card[{ci}]", c) for si, s in enumerate(side) for ci, c in enumerate(s.get("cards") or [])]
-                + ([(f"{vname}/header/card", header_card)] if header_card is not None else []))
+                + ([(f"{vname}/header/card", header_card)] if header_card is not None else [])
+                + ([(f"{vname}/footer/card", footer_card)] if footer_card is not None else []))
     return [(f"{vname}/card[{ci}]", c) for ci, c in enumerate(cards)]
 
 

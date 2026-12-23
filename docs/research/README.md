@@ -279,6 +279,7 @@ This page is the index of every note. Notes about one device live with its frame
 | [adb-keys.md](../../frames/aqara-s1-plus/research/adb-keys.md) | Why the S1 never asks for an adb key: its adbd lets in any key, despite `ro.adb.secure=1` (verified on a panel, 2026-11-28). Also Android 10's 7-day key timeout, which deletes `adb_keys` (read from AOSP `android10-release`), and the frame agent's answer to "Allow USB debugging?" |
 | [web-installer.md](../../frames/aqara-s1-plus/research/web-installer.md) | The WebUSB installer's design spec: FEL port, fastboot, byte-exact boot patch, per-OS setup |
 | [screen-policy.md](../../frames/aqara-s1-plus/research/screen-policy.md) | Why the panel turned its screen off (Aqara's DND night rule) and what replaced it |
+| [system-dialogs.md](../../frames/aqara-s1-plus/research/system-dialogs.md) | Why the buttons of Android's dialogs were white on white (Aqara's accent color overlay) and the setting that makes them readable |
 | [debloat.md](../../frames/aqara-s1-plus/research/debloat.md) | Aqara's packages, the reversible de-bloat, and the cloud daemon and its Wi-Fi watchdog |
 | [aqara-egress.md](../../frames/aqara-s1-plus/research/aqara-egress.md) | Everything on the S1 that sends data to Aqara (SensorsData in LumiSettings, the gateway daemons), and the frame agent's block |
 | [bases.md](../../frames/aqara-s1-plus/research/bases.md) | Which wall bases exist, how the panel talks to them, the kiosk's driver |

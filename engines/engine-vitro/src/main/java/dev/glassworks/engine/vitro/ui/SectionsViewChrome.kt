@@ -92,7 +92,8 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     var frame: SectionsViewLayout? = null
     val content = buildSectionsLayout(view, ctx, widthDp, sidebarShown = { sidebar != null && sidebar.visibility != View.GONE },
         onColumns = { total -> frame?.columnCount = total }, extraSteps = sideSteps)
-    val built = SectionsViewLayout(context, px(colGap), px(rowGap), dim("ha-view-sections-column-max-width", 500f) * dp, content, header, sidebar, tabbed).apply {
+    val footer = buildViewFooter(view, ctx)
+    val built = SectionsViewLayout(context, px(colGap), px(rowGap), dim("ha-view-sections-column-max-width", 500f) * dp, content, header, sidebar, tabbed, footer).apply {
         singleColumn = maxColumns <= 1
         // `.content` and `hui-view-sidebar`'s `padding-bottom: calc(var(--ha-space-14) + var(--ha-space-3))`: room for the pill.
         tabsPadPx = px(56f + 12f)
@@ -174,9 +175,15 @@ private fun VitroView.buildSidebarTabs(view: ViewConfig, ctx: VitroCardContext, 
         scroll?.let { scrollOnLayout(it, scrollTops[if (side) 1 else 0]) }
     }
     frame.sidebarTab = chosen
-    scheduler.pendingPinned?.add(tabs to FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-        bottomMargin = px(12f)
-    })
+    if (frame.footer != null) {
+        // In HA `hui-view-footer` sits at z-index 4 above `.sidebar-tabs` (z-index 1): host the tab switcher inside
+        // the sections frame right before the footer instead of the overlay so the footer paints and handles taps first.
+        frame.hostTabsUnderFooter(tabs, px(12f))
+    } else {
+        scheduler.pendingPinned?.add(tabs to FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            bottomMargin = px(12f)
+        })
+    }
     return tabs
 }
 
@@ -448,7 +455,8 @@ internal class SectionsViewLayout(
     val sidebar: View?,
     /** The sidebar labels both tabs on a single column: the content and the sidebar each sit in a box the tabs hide. */
     private val tabbable: Boolean = false,
-) : ViewGroup(context) {
+    val footer: ViewFooterLayout? = null,
+) : ViewGroup(context), BottomInsetTarget {
     private fun box(child: View): View = if (!tabbable) child else FrameLayout(context).apply {
         clipChildren = false
         clipToPadding = false
@@ -474,6 +482,22 @@ internal class SectionsViewLayout(
 
     /** The room the content and the sidebar leave under them for the tab switcher, while it's used. */
     var tabsPadPx = 0
+
+    /** Exposed for [InsetScrollView] D-pad scrolling below a sticky footer. */
+    internal val rowGapPx: Int get() = rowGap
+
+    /** Tab switcher hosted inside this layout right before [footer] so the footer draws and receives taps on top. */
+    internal var inlineTabs: SidebarTabsView? = null
+        private set
+    private var inlineTabsBottomMarginPx = 0
+    private var bottomInsetPx = 0
+
+    internal fun hostTabsUnderFooter(tabsView: SidebarTabsView, bottomMarginPx: Int) {
+        inlineTabs = tabsView
+        inlineTabsBottomMarginPx = bottomMarginPx
+        val idx = footer?.let(::indexOfChild)?.takeIf { it >= 0 } ?: childCount
+        addView(tabsView, idx)
+    }
 
     /** The sidebar's tab is the one shown ([tabsUsed]); else the content's. */
     var sidebarTab = false
@@ -526,6 +550,15 @@ internal class SectionsViewLayout(
         header?.let { addView(it) }
         addView(contentBox)
         sideBox?.let { addView(it) }
+        footer?.let { addView(it) }
+    }
+
+    override fun applyBottomInset(px: Int) {
+        if (bottomInsetPx != px) {
+            bottomInsetPx = px
+            if (inlineTabs != null) requestLayout()
+        }
+        footer?.bottomInsetPx = px
     }
 
     /**
@@ -552,6 +585,7 @@ internal class SectionsViewLayout(
 
     private fun headerShown() = header != null && header.visibility != View.GONE && (header as? ViewHeaderLayout)?.shown() != false
     private fun sidebarShown() = sidebar != null && sidebar.visibility != View.GONE
+    private fun footerShown() = footer != null && footer.visibility != View.GONE && footer.shown()
 
     private var headerTop = 0
     private var bodyTop = 0
@@ -617,6 +651,19 @@ internal class SectionsViewLayout(
             }
         }
         y += rowGap
+        if (footerShown()) {
+            footer!!.measure(exactly(innerWidth), unspecified)
+            y += footer.measuredHeight
+        } else {
+            footer?.measure(exactly(innerWidth), unspecified)
+        }
+        inlineTabs?.let { t ->
+            if (tabsUsed()) {
+                t.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), unspecified)
+            } else {
+                t.measure(exactly(0), exactly(0))
+            }
+        }
         val height = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) max(y, MeasureSpec.getSize(heightMeasureSpec)) else y
         setMeasuredDimension(width, height)
     }
@@ -625,6 +672,50 @@ internal class SectionsViewLayout(
         if (headerShown()) header!!.layout(innerLeft, headerTop, innerLeft + header.measuredWidth, headerTop + header.measuredHeight)
         contentBox.layout(contentLeft, bodyTop, contentLeft + contentBox.measuredWidth, bodyTop + contentBox.measuredHeight)
         if (sidebarShown()) sideBox!!.layout(sideLeft, sideTop, sideLeft + sideBox.measuredWidth, sideTop + sideBox.measuredHeight)
+        inlineTabs?.let { tabView ->
+            if (tabsUsed()) {
+                val scroller = parent as? android.widget.ScrollView
+                val viewportH = scroller?.height?.takeIf { it > 0 } ?: (b - t)
+                val tabLeft = (r - l - tabView.measuredWidth) / 2
+                // HA `.sidebar-tabs`: `bottom: calc(var(--ha-space-3) + var(--safe-area-inset-bottom))`.
+                val tabTop = (viewportH - inlineTabsBottomMarginPx - bottomInsetPx - tabView.measuredHeight).coerceAtLeast(0)
+                tabView.layout(tabLeft, tabTop, tabLeft + tabView.measuredWidth, tabTop + tabView.measuredHeight)
+            } else {
+                tabView.layout(0, 0, 0, 0)
+            }
+        }
+        if (footerShown()) {
+            val flowTop = (b - t) - footer!!.measuredHeight
+            footer.layout(innerLeft, flowTop, innerLeft + footer.measuredWidth, b - t)
+        } else {
+            // Clear `PFLAG_FORCE_LAYOUT` while hidden so a later visibility change on the footer card bubbles
+            // `requestLayout()` up to this container and `ViewRootImpl`.
+            footer?.layout(0, 0, 0, 0)
+        }
+        updateStickyFooter()
+    }
+
+    /**
+     * Pins [footer] like `hui-view-footer`'s `:host([sticky]) { position: sticky; bottom: var(--row-gap); }`:
+     * `rowGap` above the scroll viewport's bottom, never lower than normal flow at the bottom of `.wrapper` and never
+     * above the top of `.wrapper`.
+     */
+    fun updateStickyFooter() {
+        val scroller = parent as? android.widget.ScrollView
+        val scrollY = scroller?.scrollY ?: 0
+        inlineTabs?.let { tabView ->
+            tabView.translationY = if (tabsUsed()) scrollY.toFloat() else 0f
+        }
+        val f = footer ?: return
+        if (!footerShown()) {
+            f.translationY = 0f
+            return
+        }
+        val viewportH = scroller?.height?.takeIf { it > 0 } ?: height
+        val flowTop = height - f.measuredHeight
+        val stickyTop = scrollY + viewportH - rowGap - f.measuredHeight
+        val renderedTop = min(flowTop, stickyTop).coerceAtLeast(0)
+        f.translationY = (renderedTop - flowTop).toFloat()
     }
 
     private fun exactly(px: Int) = MeasureSpec.makeMeasureSpec(px.coerceAtLeast(0), MeasureSpec.EXACTLY)

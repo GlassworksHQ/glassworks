@@ -662,8 +662,8 @@ test('the cases\' button-card templates go at the top of the device dashboard, a
 });
 
 test('panel and bottom-sheet viewports fit inside the emulator skin and sort to at most four switches per shard (#2122)', () => {
-  // All four viewport profiles fit inside CANVAS (1080x5400 CSS at 1.5 = 1620x8100 px) with no density change.
-  assert.deepEqual(Object.keys(VIEWPORTS).sort(), ['compact', 'narrow', 'phone', 'wide']);
+  // All five viewport profiles fit inside CANVAS (1080x5400 CSS at 1.5 = 1620x8100 px) with no density change.
+  assert.deepEqual(Object.keys(VIEWPORTS).sort(), ['compact', 'narrow', 'phone', 'square', 'wide']);
   for (const vp of Object.values(VIEWPORTS)) {
     assert.equal(vp.density, CANVAS.density);
     assert.ok(vp.width <= CANVAS.width, `${vp.id} width ${vp.width} <= ${CANVAS.width}`);
@@ -880,7 +880,7 @@ test('real narrow-view corpus files (view-sidebar, view-masonry, sections-sideba
   }
 });
 
-test('a case\'s own theme is its theme_vars over its named theme, for a card case only (#3438)', () => {
+test('a case\'s own theme is its theme_vars over its named theme, for a card or view_config case (#3438)', () => {
   const rows = { 'ha-section-grid-row-height': '64px', 'ha-section-grid-row-gap': '12px' };
   const themes = { Glass: { 'primary-color': 'red', 'ha-section-grid-row-gap': '4px' } };
   const card = { id: 'c', card: { type: 'tile' } };
@@ -895,6 +895,8 @@ test('a case\'s own theme is its theme_vars over its named theme, for a card cas
   for (const bad of [[], {}, 'x', { '--row-height': '64px' }, { 'row-height': 64 }]) {
     assert.throws(() => caseTheme({ ...card, theme_vars: bad }), /theme/);
   }
-  assert.throws(() => caseTheme({ id: 'v', view_config: { cards: [] }, theme_vars: rows }), /card case/);
-  assert.throws(() => caseTheme({ id: 'p', panel: '/history', theme_vars: rows }), /card case/);
+  const viewCase = { id: 'v', view_config: { type: 'sections', sections: [] }, theme_vars: rows };
+  assert.deepEqual(caseTheme(viewCase, themes), { name: 'Parity case v', vars: rows });
+  assert.equal(batchView('b0', [viewCase]).theme, 'Parity case v');
+  assert.throws(() => caseTheme({ id: 'p', panel: '/history', theme_vars: rows }), /card or view/);
 });

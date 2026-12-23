@@ -956,4 +956,50 @@ class SectionsViewChromeTest {
         assertTrue("drawn as a sections view, header and all", frame != null && frame.header != null)
         assertNull(vv.dashboard?.views?.single()?.webFallbackReason)
     }
+
+    @Test fun sectionsWiderThanFourColumnsSpanAllFittingColumns() {
+        val theme = ThemeCatalog.ThemeDefinition(
+            mapOf(
+                "ha-view-sections-column-min-width" to "150px",
+                "ha-view-sections-column-max-width" to "200px",
+                "ha-view-sections-column-gap" to "16px",
+            ),
+            hasLight = true,
+            hasDark = true,
+        )
+        val view = JSONObject()
+            .put("max_columns", 6)
+            .put("theme", "Wide")
+            .put("sections", cards(section(tile("light.a"), span = 5), section(tile("light.b"), span = 1)))
+        val vv = render(view, w = 1440, h = 720) {
+            it.setThemes(ThemeCatalog(themes = mapOf("Wide" to theme)))
+            it.setUserTheme("Wide", true)
+        }
+        assertNull("column_span > 4 stays native", vv.dashboard?.views?.single()?.webFallbackReason)
+        val outer = vv.grid()
+        assertEquals("six columns fit and are used", 6, outer.columns)
+        val firstSection = outer.getChildAt(0) as HaGridLayout
+        val secondSection = outer.getChildAt(1) as HaGridLayout
+        assertEquals("5-column section gets 5 * 12 = 60 grid columns", 60, firstSection.columns)
+        assertEquals("1-column section gets 12 grid columns", 12, secondSection.columns)
+        assertEquals("both sections sit on the same row", firstSection.top, secondSection.top)
+        assertTrue("5-column section is wider than 4x the 1-column section", firstSection.width > 4 * secondSection.width)
+    }
+
+    @Test fun headingCardAndSectionTitleRenderTemplateBracesLiterally() {
+        val literalA = "{{ states('sensor.a') }}"
+        val literalB = "{% if true %}Kitchen{% endif %}"
+        val view = JSONObject().put(
+            "sections",
+            cards(
+                section(heading(literalA), tile("light.a")).put("title", literalB),
+            ),
+        )
+        val vv = render(view)
+        assertNull("template-like braces in heading and section title stay native", vv.dashboard?.views?.single()?.webFallbackReason)
+        assertTrue("no Jinja template subscribed for literal heading/title", templates.isEmpty())
+        val texts = all(vv).filterIsInstance<android.widget.TextView>().map { it.text.toString() }
+        assertTrue("heading card keeps literal braces: $texts", literalA in texts)
+        assertTrue("section title keeps literal braces: $texts", literalB in texts)
+    }
 }

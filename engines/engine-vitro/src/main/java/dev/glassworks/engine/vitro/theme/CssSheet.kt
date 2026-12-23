@@ -41,8 +41,7 @@ internal class CssSheet private constructor(val rules: List<Rule>) {
                 if (text.startsWith("/*", i)) {
                     val end = text.indexOf("*/", i + 2)
                     if (end < 0) return Result(null, T("vitro.styles.open_comment"))
-                    // A comment stands between two words as nothing does: `a/**/b` is two tokens.
-                    css.append(' ')
+                    // Bubble takes a comment out before the browser sees it (`cleanCSS`): `a/**/b` is one word.
                     i = end + 2
                 } else {
                     val c = text[i]
@@ -84,12 +83,15 @@ internal class CssSheet private constructor(val rules: List<Rule>) {
             val bang = value.lastIndexOf('!')
             val important = bang >= 0
             if (important) {
-                if (!value.substring(bang + 1).trim(::isCssSpace).equals("important", ignoreCase = true)) return null
+                if (value.substring(bang + 1).trim(::isCssSpace).lowercase(java.util.Locale.ROOT) != "important") return null
                 value = value.substring(0, bang).trim(::isCssSpace)
             }
             if (value.isEmpty() || value.length > MAX_VALUE || '!' in value) return null
             return Declaration(if (name.startsWith("--")) name else name.lowercase(java.util.Locale.ROOT), value, important)
         }
+
+        /** Without the space CSS knows at its ends: a no-break space or a byte order mark is a letter there. */
+        fun String.cssTrim(): String = trim(::isCssSpace)
 
         private fun isCssSpace(c: Char): Boolean = c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\u000c'
         private fun String.isCssBlank(): Boolean = all(::isCssSpace)

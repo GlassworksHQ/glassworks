@@ -86,6 +86,7 @@ internal object EntityRowSupport {
         "attribute" -> RowMode.ATTRIBUTE
         "simple-entity" -> RowMode.SIMPLE_ENTITY
         "toggle-entity" -> RowMode.DYNAMIC_TOGGLE
+        EntityRowConfig.SLIDER_ROW -> RowMode.PLAIN_STATE
         else -> when (rowCfg.entity.substringBefore('.')) {
             in STATIC_TOGGLE_DOMAINS -> RowMode.STATIC_TOGGLE
             in DYNAMIC_TOGGLE_DOMAINS -> RowMode.DYNAMIC_TOGGLE
@@ -162,6 +163,9 @@ internal object EntityRowSupport {
         RowMode.VALVE -> s == null || s.state == "open" || s.state == "closed" || s.isUnavailable
         else -> false
     }
+
+    /** What `ha-entity-toggle` calls its switch. */
+    fun toggleLabel(name: CharSequence?): String = haUi("ui.components.entity.entity-toggle.toggle", "Toggle {name}", "name" to name)
 
     /** `ha-entity-toggle.ts:18`: checked when defined and not in `STATES_OFF`, `unavailable`, or `unknown`. */
     fun isToggleChecked(s: EntityState?): Boolean =

@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.compat
 
 import dev.glassworks.engine.vitro.theme.CssPaint
 import dev.glassworks.engine.vitro.theme.CssSheet
+import dev.glassworks.engine.vitro.theme.CssSheet.Companion.cssTrim
 import dev.glassworks.i18n.Catalog
 import org.json.JSONArray
 import org.json.JSONObject
@@ -251,10 +252,10 @@ object NativeOptions {
         }
 
         private fun painted(value: String, kind: String): Boolean {
-            val function = { f: String -> Regex(defs.getJSONObject("cssColorFunction").getString("pattern")).containsMatchIn(f) }
+            val function = { f: String -> colorFunction.containsMatchIn(f) }
             return when (kind) {
                 "border" -> CssPaint.border(value, function) != null
-                else -> kind == "background" && value.trim().equals("none", ignoreCase = true) || CssPaint.parse(value, function) != null
+                else -> kind == "background" && value.cssTrim().lowercase(java.util.Locale.ROOT) == "none" || CssPaint.parse(value, function) != null
             }
         }
 
@@ -292,6 +293,8 @@ object NativeOptions {
             else -> false
         }
     }
+
+    private val colorFunction by lazy { Regex(defs.getJSONObject("cssColorFunction").getString("pattern")) }
 
     /** A number written as text, as all three checkers read one (no hex, `NaN`, `Infinity` or `_`). */
     private val INTEGER = Regex("""[+-]?[0-9]+""")
