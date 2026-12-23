@@ -46,24 +46,6 @@ import org.json.JSONObject
 import kotlin.math.roundToInt
 
 /**
- * One overlay of a `picture-elements` card, centred on its `style.left` / `style.top`: a fraction of the card
- * ([xFrac], [yFrac]), or CSS px from its left and top edges ([xPx], [yPx], NaN when the position is a percentage).
- */
-data class PictureElement(
-    val type: String,
-    val entity: String?,
-    val icon: String?,
-    val title: String?,
-    val prefix: String,
-    val suffix: String,
-    val xFrac: Float,
-    val yFrac: Float,
-    val raw: JSONObject,
-    val xPx: Float = Float.NaN,
-    val yPx: Float = Float.NaN,
-)
-
-/**
  * Native HA `picture-elements` card (`hui-picture-elements-card`): a floorplan image with live `state-icon`,
  * `state-label`, `state-badge`, `icon`, `service-button` ([PictureServiceButton]) and `image` ([PictureImageElement])
  * overlays placed by `left` / `top`, sized by optional `width` / `height`, and transformed by `transform` (defaulting
