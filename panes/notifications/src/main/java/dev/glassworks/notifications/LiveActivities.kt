@@ -7,10 +7,14 @@ package dev.glassworks.notifications
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
 import android.graphics.LinearGradient
+import android.graphics.Outline
 import android.graphics.Paint
+import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
@@ -22,13 +26,11 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.i18n.Language
 import dev.glassworks.notifications.NotificationStore.Entry
-import dev.glassworks.ui.Glass.Companion.FA
-import dev.glassworks.ui.Glass.Companion.MU
-import dev.glassworks.ui.Glass.Companion.SKY
-import dev.glassworks.ui.Glass.Companion.TX
-import dev.glassworks.ui.Glass.Companion.VIOLET
+import dev.glassworks.ui.GlassPill
 import dev.glassworks.ui.Inter
+import dev.glassworks.ui.OverlayLook
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -36,8 +38,8 @@ import kotlin.math.roundToInt
  * The live activities over the dashboard and the screensaver (#3551), inside [NotificationOverlay]: a row of badges at
  * the top centre, or, after a tap, the one activity expanded in a card at the same spot.
  *
- * - A badge is a glass pill: a ring that fills with the progress (a dot when there is none), the title, and a value
- *   (the clock, else the chip text, else the percent). At most [MAX_BADGES] show, fewer when they would not fit, then
+ * - A badge is drawn as a voice timer's pill ([GlassPill]): the title in small capitals, a large value (the clock, else
+ *   the chip text, else the percent), and the progress as the bar along the bottom. At most [MAX_BADGES] show, fewer when they would not fit, then
  *   a "+N" pill that opens the list.
  * - Where they may go is [NotificationOverlay.liveSpace]'s, and [place] keeps them off the timers' dock.
  * - A tap on a badge expands it; a hold opens its entity's More Info, or expands it when it has none. A swipe up or
@@ -48,9 +50,9 @@ import kotlin.math.roundToInt
  * Main thread only.
  */
 internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(o.context) {
-    private val g = o.g
+    private val g get() = o.g
     private val dp = g.dp
-    private fun px(v: Float) = g.px(v)
+    private fun px(v: Float) = o.px(v)
     private val main = Handler(Looper.getMainLooper())
 
     private var badges = emptyList<Entry>()
@@ -177,7 +179,7 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
 
     /** The badges in one row at most [room] px wide. */
     private fun row(room: Int): View {
-        val gap = px(GAP_DP)
+        val gap = px(GlassPill.BETWEEN_DP)
         val pills = badges.take(MAX_BADGES).map(::badge)
         val more = plus(badges.size)
         for (v in pills + more) v.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
@@ -198,7 +200,7 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
     /** Takes [over] px off a badge that is too wide alone: its title first, then its value. */
     private fun shrink(pill: LinearLayout, over: Int) {
         var left = over
-        for (i in 1 until pill.childCount) {
+        for (i in 0 until pill.childCount) {
             if (left <= 0) return
             val tv = pill.getChildAt(i) as TextView
             val w = maxOf(tv.measuredWidth - left, minOf(tv.measuredWidth, px(MIN_TITLE_DP)))
@@ -211,23 +213,18 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
         val l = e.notification.live!!
         val title = e.notification.title.ifEmpty { e.notification.message }
         val value = valueText(e)
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = px(MIN_TOUCH_DP)
-        background = o.glassBg(999f)
-        elevation = 8 * dp
-        setPadding(px(13f), px(6f), px(16f), px(6f))
-        addView(Ring(context, l.progress), LinearLayout.LayoutParams(px(RING_DP), px(RING_DP)).apply { marginEnd = px(10f) })
-        addView(g.text(14.5f, TX, Inter.MEDIUM).apply {
-            text = title
-            setSingleLine()
-            ellipsize = TextUtils.TruncateAt.END
-            maxWidth = px(TITLE_MAX_DP)
+        onPill(l.progress)
+        addView(if (value == null) g.text(TITLE_ALONE_SP, weight = Inter.MEDIUM).apply { text = title; maxWidth = px(TITLE_ALONE_MAX_DP); oneLine() }
+        else g.text(GlassPill.NAME_SP, g.colors.mu, Inter.MEDIUM).apply {
+            text = title.uppercase(Language.locale)
+            letterSpacing = GlassPill.NAME_SPACING
+            maxWidth = px(GlassPill.NAME_MAX_DP)
+            oneLine()
         })
         contentDescription = listOfNotNull(title, value).joinToString(", ")
         if (value != null) {
-            val tv = valueView(value, 14f, MU)
-            addView(tv, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(10f) })
+            val tv = valueView(value, if (value.length > GlassPill.VALUE_LONG) GlassPill.VALUE_LONG_SP else GlassPill.VALUE_SP)
+            addView(tv, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(GlassPill.GAP_DP) })
             if (l.clock != null) clocks += this to {
                 step(tv, valueText(e)).also { contentDescription = "$title, ${tv.text}" }
             }
@@ -243,17 +240,22 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
         }
     }
 
-    private fun plus(n: Int) = g.text(14.5f, TX, Inter.MEDIUM).apply {
-        text = "+$n"
-        gravity = Gravity.CENTER
-        minWidth = px(MIN_TOUCH_DP)
-        minHeight = px(MIN_TOUCH_DP)
-        background = o.glassBg(999f)
-        elevation = 8 * dp
-        setPadding(px(14f), 0, px(14f), 0)
+    private fun plus(n: Int) = LinearLayout(context).apply {
+        onPill(null)
+        addView(valueView("+$n", GlassPill.VALUE_LONG_SP))
         if (!o.touch) return@apply
         contentDescription = "+$n, " + notificationText("notifications.showAll").trim(' ', '·')
         setOnClickListener { o.openList() }
+    }
+
+    /** Dresses the row as a timer's pill, with [progress] along its bottom when there is some. */
+    private fun LinearLayout.onPill(progress: Float?) {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+        minimumHeight = px(GlassPill.HEIGHT_DP)
+        background = Pill(dp, o.look, progress)
+        elevation = 6 * dp
+        setPadding(px(GlassPill.PAD_H_DP), 0, px(GlassPill.PAD_H_DP), if (progress != null) px(GlassPill.BAR_RESERVE_DP) else 0)
     }
 
     // ------------------------------------------------------------------ the card
@@ -270,8 +272,8 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             val label = notificationText("notifications.live") + "  ·  " + NotificationsDefinition.ago(o.now() - e.postedAt)
-            addView(g.label(label).apply { setTextColor(FA) }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(g.text(22f, MU, Inter.LIGHT).apply {
+            addView(g.label(label).apply { setTextColor(g.colors.fa) }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(g.text(22f, g.colors.mu, Inter.LIGHT).apply {
                 text = "×"
                 contentDescription = notificationText("notifications.collapse")
                 setPadding(px(10f), 0, 0, 0)
@@ -279,15 +281,15 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
             })
         })
         val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        if (n.title.isNotEmpty()) body.addView(g.text(19f, TX, Inter.MEDIUM).apply { text = n.title }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8f) })
-        if (n.message.isNotEmpty()) body.addView(g.text(15.5f, MU).apply { text = n.message; setLineSpacing(0f, 1.2f) },
+        if (n.title.isNotEmpty()) body.addView(g.text(19f, weight = Inter.MEDIUM).apply { text = n.title }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8f) })
+        if (n.message.isNotEmpty()) body.addView(g.text(15.5f, g.colors.mu).apply { text = n.message; setLineSpacing(0f, 1.2f) },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(5f) })
         valueText(e)?.let { v ->
-            val tv = valueView(v, 30f, TX, Inter.LIGHT)
+            val tv = valueView(v, 30f)
             if (l.clock != null) clocks += this to { step(tv, valueText(e)) }
             body.addView(tv, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(14f) })
         }
-        l.progress?.let { p -> body.addView(Bar(context, p), LinearLayout.LayoutParams(-1, px(6f)).apply { topMargin = px(12f) }) }
+        l.progress?.let { p -> body.addView(Bar(context, o.look, p), LinearLayout.LayoutParams(-1, px(6f)).apply { topMargin = px(12f) }) }
         // Last, so the value and the bar are in view above it on a 480 dp tall screen.
         if (n.image != null) body.addView(o.picture(e), LinearLayout.LayoutParams(-1, px(190f)).apply { topMargin = px(14f) })
         body.setOnClickListener { tapCard(e) }
@@ -365,10 +367,14 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
         return l.progress?.let { "${(it * 100).roundToInt()}%" }
     }
 
-    private fun valueView(value: String, sp: Float, color: Int, weight: Int = Inter.REGULAR) = g.text(sp, color, weight).apply {
+    private fun valueView(value: String, sp: Float) = g.text(sp, weight = Inter.LIGHT).apply {
         text = value
         // Digits of one width, so a clock's steps don't move what is beside it.
         fontFeatureSettings = "tnum"
+        oneLine()
+    }
+
+    private fun TextView.oneLine() {
         setSingleLine()
         ellipsize = TextUtils.TruncateAt.END
     }
@@ -405,47 +411,39 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
 
     // ------------------------------------------------------------------ pieces
 
-    /** The progress as a ring in the brand's gradient, or a dot when there is none. */
-    private class Ring(context: Context, private val progress: Float?) : View(context) {
-        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val box = RectF()
+    /** A badge's glass: the timers' pill, lit from the top edge the badges are at. */
+    private class Pill(dp: Float, private val look: OverlayLook, private val progress: Float?) : Drawable() {
+        private val pill = GlassPill(dp)
+        private val radius = GlassPill.RADIUS_DP * dp
 
-        override fun onDraw(c: Canvas) {
-            val s = minOf(width, height).toFloat()
-            p.shader = LinearGradient(0f, 0f, width.toFloat(), height.toFloat(), SKY, VIOLET, Shader.TileMode.CLAMP)
-            if (progress == null) {
-                p.style = Paint.Style.FILL
-                c.drawCircle(width / 2f, height / 2f, s * 0.2f, p)
-                return
-            }
-            val stroke = s * 0.16f
-            p.style = Paint.Style.STROKE
-            p.strokeWidth = stroke
-            box.set(stroke / 2, stroke / 2, width - stroke / 2, height - stroke / 2)
-            p.shader = null
-            p.color = Color.argb(36, 255, 255, 255)
-            c.drawOval(box, p)
-            p.color = Color.WHITE // the shader draws at the paint's alpha
-            p.shader = LinearGradient(0f, 0f, width.toFloat(), height.toFloat(), SKY, VIOLET, Shader.TileMode.CLAMP)
-            p.strokeCap = Paint.Cap.ROUND
-            if (progress > 0f) c.drawArc(box, -90f, 360f * progress, false, p)
+        override fun draw(c: Canvas) {
+            val w = bounds.width().toFloat()
+            val h = bounds.height().toFloat()
+            pill.glass(c, w, h, look, fromTop = true)
+            pill.rim(c, w, h, look)
+            progress?.let { pill.bar(c, w, h, look, it) }
         }
+
+        override fun getOutline(outline: Outline) = outline.setRoundRect(bounds, radius)
+        override fun setAlpha(alpha: Int) = Unit
+        override fun setColorFilter(filter: ColorFilter?) = Unit
+        @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
     }
 
-    /** The expanded card's bar: a fill in the brand's gradient over a faint track. */
-    private class Bar(context: Context, private val fraction: Float) : View(context) {
+    /** The expanded card's bar: a fill in the theme's two lights over a faint track. */
+    private class Bar(context: Context, private val look: OverlayLook, private val fraction: Float) : View(context) {
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         private val box = RectF()
 
         override fun onDraw(c: Canvas) {
             val r = height / 2f
             p.shader = null
-            p.color = Color.argb(26, 255, 255, 255)
+            p.color = look.track
             box.set(0f, 0f, width.toFloat(), height.toFloat())
             c.drawRoundRect(box, r, r, p)
             if (fraction <= 0f) return
-            p.color = Color.WHITE
-            p.shader = LinearGradient(0f, 0f, width.toFloat(), 0f, SKY, VIOLET, Shader.TileMode.CLAMP)
+            p.color = Color.BLACK // the shader draws at the paint's alpha
+            p.shader = LinearGradient(0f, 0f, width.toFloat(), 0f, look.glassProgressA, look.glassProgressB, Shader.TileMode.CLAMP)
             box.right = maxOf(width * fraction, height.toFloat())
             c.drawRoundRect(box, r, r, p)
         }
@@ -533,14 +531,13 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
         const val MAX_BADGES = 3
         const val MARGIN_DP = 16f
         const val GAP_DP = 8f
-        const val RING_DP = 22f
-        const val TITLE_MAX_DP = 180f
+        /** A badge that has no value: its title, larger. */
+        const val TITLE_ALONE_SP = 15f
+        const val TITLE_ALONE_MAX_DP = 180f
         /** A title or value cut short keeps this much. */
         const val MIN_TITLE_DP = 40f
         /** The card goes beside the timers' dock, or over it, rather than have less than this under it. */
         const val MIN_CARD_DP = 200f
-        /** A touch target's least size. */
-        const val MIN_TOUCH_DP = 44f
         /** Sideways this far, or up, hides a badge or collapses the card ([Swipe]). */
         const val SWIPE_DP = 72f
         const val COLLAPSE_MS = 15_000L

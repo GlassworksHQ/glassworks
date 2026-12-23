@@ -38,6 +38,7 @@ import dev.glassworks.edge.Side
 import dev.glassworks.edge.Stretch
 import dev.glassworks.timers.TimerLook
 import dev.glassworks.timers.TimerTexts
+import dev.glassworks.ui.GlassPill
 import dev.glassworks.ui.Inter
 import java.util.Locale
 import kotlin.math.hypot
@@ -65,7 +66,15 @@ class TimerOverlay(
     /** The orb layers the timer-done stage shares with the critical alert (#118). */
     orbs: OrbBakes = OrbBakes(),
 ) : FrameLayout(context), dev.glassworks.IdleInterruption {
-    override val interruptsIdle: Boolean get() = done.showing || TimerBoard.timers.isNotEmpty()
+    /** A running timer stays over the screensaver, as a live badge does; a finished one ends it. */
+    override val interruptsIdle: Boolean get() = done.showing
+
+    override fun takesTouchOverIdle(x: Float, y: Float): Boolean {
+        if (!isShown || !runCatching { touch() }.getOrDefault(true)) return false
+        val at = IntArray(2)
+        fun View.within(hit: (Float, Float) -> Boolean) = visibility == View.VISIBLE && run { getLocationInWindow(at); hit(x - at[0], y - at[1]) }
+        return dock.within(dock::onBody) || listOf(chip, peek).any { v -> v.within { px, py -> px >= 0 && px < v.width && py >= 0 && py < v.height } }
+    }
 
     private val dp = resources.displayMetrics.density
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -676,7 +685,7 @@ class TimerOverlay(
             return super.dispatchTouchEvent(e)
         }
 
-        private fun onBody(x: Float, y: Float): Boolean {
+        fun onBody(x: Float, y: Float): Boolean {
             val p = pad
             return x >= p && x < p + bodyW && y >= p && y < p + bodyH
         }
@@ -1018,7 +1027,7 @@ class TimerOverlay(
         const val PREFS = "timers"
         const val KEY_ANCHOR = "anchor"
         const val GAP_DP = 16f
-        const val PILL_GAP_DP = 10f
+        const val PILL_GAP_DP = GlassPill.BETWEEN_DP
         const val PILL_STACK_GAP_DP = 8f
         const val PILL_PAD_DP = 12f
         const val EDGE_MARGIN_DP = 18f

@@ -6,11 +6,14 @@ import android.view.ViewGroup
 import dev.glassworks.MainActivity
 import dev.glassworks.KioskPrefs
 import dev.glassworks.PanelExtensions
+import dev.glassworks.TimerBoard
+import dev.glassworks.TimerOverlay
 import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.glassworks
 import dev.glassworks.s1.KioskApp
 import dev.glassworks.screen.ScreenPolicy
+import dev.glassworks.timers.EdgePillView
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,7 +21,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** The real MainActivity with a screensaver up: a touch on a live badge is the badge's, and any other wakes the dashboard. */
+/** The real MainActivity with a screensaver up: a touch on a live badge or a timer is theirs, and any other wakes the dashboard. */
 @RunWith(RobolectricTestRunner::class)
 @Config(
     sdk = [34],
@@ -78,6 +81,30 @@ class BadgeOverScreensaverTest {
         assertTrue("and expanded", views(overlay).any { (it as? android.widget.TextView)?.text?.toString() == "Rinsing" })
         touch(h, 700f, 500f)
         assertFalse("anywhere else wakes the dashboard", saver.screensaverShowing)
+    }
+
+    @Test
+    fun aTouchOnARunningTimerKeepsTheScreensaverToo() = GeckoPinHarness(prefs = { it.urlSetting = "http://192.0.2.10:8123/lovelace/0" }).use { h ->
+        val saver = Saver()
+        MainActivity::class.java.getDeclaredField("extensionLayer").apply { isAccessible = true }.set(h.activity, saver)
+        ScreenPolicy::class.java.getDeclaredField("onIdle").apply { isAccessible = true }
+            .set(h.activity.glassworks.screen, { ms: Long -> if (ms == 0L) saver.dismiss() })
+        val timers = h.rootChildren().filterIsInstance<TimerOverlay>().single()
+        try {
+            TimerBoard.update(listOf(TimerBoard.Entry("tea", "Tea", 600, 500, true)))
+            timers.refresh()
+            h.idle()
+            saver.screensaverShowing = true
+            val at = IntArray(2)
+            val pill = views(timers).filterIsInstance<EdgePillView>().single().also { it.getLocationInWindow(at) }
+            assertTrue("laid out", pill.width > 0)
+
+            touch(h, at[0] + pill.width / 2f, at[1] + pill.height / 2f)
+            assertTrue("the timer took it", saver.screensaverShowing)
+            assertTrue("and offers to hide", pill.highlighted)
+            touch(h, 700f, 500f)
+            assertFalse("anywhere else wakes the dashboard", saver.screensaverShowing)
+        } finally { TimerBoard.reset() }
     }
 
     @Test

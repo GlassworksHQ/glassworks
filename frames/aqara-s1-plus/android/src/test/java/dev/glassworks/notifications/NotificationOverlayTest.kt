@@ -30,6 +30,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.Shadows.shadowOf
+import dev.glassworks.KioskPrefs
+import dev.glassworks.theme.Themes
+import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Mockup
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
@@ -85,6 +88,41 @@ class NotificationOverlayTest {
         click("Open the gate")
         assertEquals(listOf(ActionReport("open_gate", "doorbell")), reports)
         assertTrue(hub.state.cards.isEmpty())
+    }
+
+    /** The color a label is written in, now. */
+    private fun ink(text: String): Int {
+        Mockup.layout(overlay.rootView)
+        return views(overlay).filterIsInstance<TextView>().first { it.isShown && (it.text.toString() == text || it.text.toString().equals(text, ignoreCase = true)) }.currentTextColor
+    }
+
+    @Test
+    fun everythingFollowsTheThemeButTheCriticalAlert() {
+        val prefs = KioskPrefs(RuntimeEnvironment.getApplication())
+        val before = prefs.overlayTheme
+        try {
+            center.handle("Rinsing", "Washer", """{"live_update":true,"tag":"w","critical_text":"Rinse"}""")
+            center.handle("On the porch", "Parcel", "")
+            Mockup.layout(overlay.rootView)
+            assertEquals(Themes.INK_LIGHT, ink("Parcel"))
+            assertEquals(Themes.INK_LIGHT, ink("Rinse"))
+
+            prefs.overlayTheme = "dune/light" // on the Appearance page, with both on screen
+            Mockup.idle()
+            assertEquals(Themes.INK_DARK, ink("Parcel"))
+            assertEquals(Themes.INK_DARK, ink("Rinse"))
+            overlay.openList()
+            assertEquals(Themes.INK_DARK, ink("Do not disturb"))
+            prefs.overlayTheme = "dune/dark"
+            Mockup.idle()
+            assertEquals("the open list too", Themes.INK_LIGHT, ink("Do not disturb"))
+            overlay.closeList()
+
+            prefs.overlayTheme = "dune/light"
+            Mockup.idle()
+            center.handle("The leak sensor turned on.", "Water under the sink", """{"priority":"critical"}""")
+            assertEquals("the alert is always on night", Glass.TX, ink("Water under the sink"))
+        } finally { prefs.overlayTheme = before }
     }
 
     @Test

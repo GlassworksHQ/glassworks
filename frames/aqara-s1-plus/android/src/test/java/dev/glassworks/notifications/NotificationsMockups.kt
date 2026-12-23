@@ -1,5 +1,9 @@
 package dev.glassworks.notifications
 
+import dev.glassworks.TimerBoard
+import dev.glassworks.TimerOverlay
+import dev.glassworks.theme.Themes
+import dev.glassworks.timers.Anchor
 import dev.glassworks.s1.frame.TestFrames
 import android.app.Application
 import android.content.Context
@@ -263,14 +267,22 @@ class NotificationsMockups {
     /** Live activities (#3551) over [behind], with [cards] at the right, the [folded] ones' pill, or with the one titled [expand] expanded by a tap. */
     private fun liveShot(
         name: String, live: List<Entry>, cards: List<Entry> = emptyList(), folded: List<Entry> = emptyList(), expand: String? = null,
-        w: Int = Mockup.W, h: Int = Mockup.H, behind: (Context) -> View = { Dashboard(it, false) },
+        w: Int = Mockup.W, h: Int = Mockup.H, theme: String = "glassworks/dark", timers: Anchor? = null,
+        behind: (Context) -> View = { Dashboard(it, false) },
     ) {
         val root = Mockup.show(FrameLayout(Mockup.activity()))
         root.addView(behind(root.context), FrameLayout.LayoutParams(-1, -1))
         val hub = NotificationsHub()
-        val o = NotificationOverlay(root.context, hub, images, now = { now }).also { hub.addListener(it::update) }
+        val timer = timers?.let { at ->
+            root.context.getSharedPreferences("timers", Context.MODE_PRIVATE).edit().putString("anchor", at.name).commit()
+            TimerBoard.update(listOf(TimerBoard.Entry("p", "Pasta", 600, 492, true)))
+            TimerOverlay(root.context).also { it.theme = { Themes.pick(theme) }; root.addView(it, FrameLayout.LayoutParams(-1, -1)) }
+        }
+        val o = NotificationOverlay(root.context, hub, images, now = { now }).also { hub.addListener(it::update); it.theme = { Themes.pick(theme) } }
         root.addView(o, FrameLayout.LayoutParams(-1, -1))
+        timer?.onDockBounds = { o.keepClear = it }
         Mockup.layout(root, w, h)
+        timer?.let { it.refresh(); Mockup.idle(); Mockup.layout(root, w, h); Mockup.idle() }
         hub.publish(NotificationsHub.State(cards = cards, list = cards + folded + live))
         Mockup.layout(root, w, h)
         if (expand != null) {
@@ -283,6 +295,7 @@ class NotificationsMockups {
         // A picture comes from a worker thread. Each idle is 2 s of the looper's time, and the card collapses after 15.
         repeat(5) { Thread.sleep(50); Mockup.idle() }
         Mockup.save(name, root, w, h)
+        TimerBoard.reset()
     }
 
     private val cycle = live("Washing machine", "Cottons 40°, rinsing.", progress = 0.62f, leftS = 1_965, actions = listOf("Pause", "Add 10 min"))
@@ -300,6 +313,32 @@ class NotificationsMockups {
         liveShot("notify-33-live-expanded-picture", listOf(camera), expand = "Groceries")
         liveShot("notify-34-live-beside-a-card", listOf(cycle, car, delivery), cards = listOf(parcel))
         liveShot("notify-35-live-over-screensaver", listOf(cycle, car), behind = ::Photo)
+    }
+
+    /** Beside a voice timer, which has the same pill (#3551), in a dark and a light theme, and over the screensaver. */
+    @Test
+    fun liveActivitiesBesideATimer() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
+        for (theme in listOf("glassworks/dark", "glassworks/light", "dune/light")) {
+            val tag = theme.replace('/', '-')
+            liveShot("notify-39-timer-beside-$tag", listOf(cycle, car), theme = theme, timers = Anchor.TOP_LEFT)
+            liveShot("notify-40-timer-above-$tag", listOf(cycle, car, delivery, live("Dishwasher")), theme = theme, timers = Anchor.TOP)
+            liveShot("notify-41-expanded-$tag", listOf(cycle, car), theme = theme, expand = "Washing machine")
+        }
+        liveShot("notify-42-timer-over-screensaver", listOf(cycle, car), timers = Anchor.TOP, behind = ::Photo)
+        liveShot("notify-43-timer-over-screensaver-light", listOf(cycle, car), theme = "glassworks/light", timers = Anchor.TOP, behind = ::Photo)
+    }
+
+    /** Ordinary notifications in the light themes. */
+    @Test
+    fun lightThemes() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
+        for (theme in listOf("glassworks/light", "dune/light")) {
+            val tag = theme.replace('/', '-')
+            val light: (NotificationOverlay) -> Unit = { it.theme = { Themes.pick(theme) }; it.applyTheme() }
+            shot("notify-44-card-$tag", NotificationsHub.State(cards = listOf(parcel, washer), list = listOf(parcel, washer)), then = light)
+            shot("notify-45-list-$tag", NotificationsHub.State(list = listOf(parcel, washer, cycle), doNotDisturb = true)) { light(it); it.openList() }
+        }
     }
 
     @Test

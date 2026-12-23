@@ -133,7 +133,7 @@ data:
 | Key | Description |
 |---|---|
 | `live_update` | `true` starts a live activity, or updates the one with the same `tag`. The `tag` is required. |
-| `progress`, `progress_max` | How far along it is, for example `45` and `90`. Send both to get a ring on the badge and a bar on the expanded card. |
+| `progress`, `progress_max` | How far along it is, for example `45` and `90`. Send both to get a progress bar on the badge and on the expanded card. |
 | `chronometer`, `when`, `when_relative` | Set `chronometer` to `true` to show a clock. `when` is a Unix timestamp in seconds or, with `"when_relative": true`, a number of seconds from now. A time in the future counts down and stops at 0:00, and a time in the past counts up. |
 | `critical_text` | A short text for the badge, up to 20 characters. The badge shows the clock if there is one, then this text, then the progress as a percentage. |
 | `entity_id` | The entity whose More Info opens from the badge. A camera also provides the picture when there is no `image`. |
@@ -141,6 +141,8 @@ data:
 `image`, `actions`, `url`, `sound`, and `timeout` work here too, and numbers can be strings, which is what templates produce. A live activity is silent unless you name a `sound`, and it never wakes the screen, whatever its `priority`. The exception is `critical`: it always shows as a full alert, because an alarm should never shrink to a badge.
 
 Update your panels before you send them live activities. An older Glassworks version shows every update as an ordinary notification, and opens a `url` by itself instead of waiting for a tap.
+
+Badges look like [voice timers](voice-and-timers.md#voice-timers): the same glass in your **Theme** from the **Appearance** page, with the title in small capitals, a large value, and the progress along the bottom.
 
 ### What you can do with a badge
 

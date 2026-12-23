@@ -5,6 +5,7 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
@@ -44,17 +45,13 @@ import dev.glassworks.notifications.Priority
 import dev.glassworks.notifications.ViewButton
 import dev.glassworks.notifications.ViewSize
 import dev.glassworks.setup.Backdrop
+import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Glass
-import dev.glassworks.ui.Glass.Companion.AMBER
-import dev.glassworks.ui.Glass.Companion.BD
-import dev.glassworks.ui.Glass.Companion.FA
-import dev.glassworks.ui.Glass.Companion.MU
 import dev.glassworks.ui.Glass.Companion.ROSE
-import dev.glassworks.ui.Glass.Companion.SKY
-import dev.glassworks.ui.Glass.Companion.TX
-import dev.glassworks.ui.Glass.Companion.VIOLET
 import dev.glassworks.ui.Inter
+import dev.glassworks.ui.OverlayLook
 import dev.glassworks.assist.OrbArt
+import dev.glassworks.KioskPrefs
 import dev.glassworks.assist.OrbBakes
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -123,7 +120,17 @@ class NotificationOverlay(
 
     internal val touch: Boolean get() = input == Input.TOUCH
 
-    internal val g = Glass(context)
+    /** The overlays' theme now: the app's setting by default; a test gives its own. */
+    var theme: () -> Themes.Pick = { KioskPrefs(context).overlayPick }
+
+    /** What everything here is drawn in: the theme's glass, as the timers'. The critical alert alone stays [night]. */
+    internal var look = OverlayLook(Themes.DEFAULT.palette)
+        private set
+    internal var g = Glass(context, look.colors)
+        private set
+
+    /** The critical alert's stage: rose on night in every theme, so an alarm always looks the same. */
+    private val night = Glass(context)
     private val dp = g.dp
     internal fun px(v: Float) = g.px(v)
     private val main = Handler(Looper.getMainLooper())
@@ -159,7 +166,7 @@ class NotificationOverlay(
 
     private val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END; clipChildren = false }
     private val stack = FrameLayout(context).apply { clipChildren = false; clipToPadding = false }
-    private val pill = pill()
+    private var pill = pill()
     private val pageBar = FrameLayout(context)
     private val dialog = HalfDialog(context)
     private val footer = FrameLayout(context)
@@ -183,7 +190,7 @@ class NotificationOverlay(
         addView(column, LayoutParams(px(CARD_DP), -2, Gravity.TOP or Gravity.END).apply { topMargin = px(MARGIN_DP); marginEnd = px(MARGIN_DP) })
         // Reserve the list pill's height before limiting the front card.
         column.addView(stack, LinearLayout.LayoutParams(-1, -2, 1f))
-        column.addView(pill, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(12f) })
+        column.addView(pill, LinearLayout.LayoutParams(-2, -2))
         addView(live, LayoutParams(-1, -1))
         addView(pageBar, LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = px(MARGIN_DP) })
         addView(stage, LayoutParams(-1, -1))
@@ -247,9 +254,30 @@ class NotificationOverlay(
         post { if (isAttachedToWindow) render() }
     }
 
+    /** The settings the theme listener is on, held while attached: the file keeps its listeners only weakly. */
+    private var kiosk: KioskPrefs? = null
+
+    private val themeChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key in KioskPrefs.THEME_KEYS) post { applyTheme() }
+    }
+
+    /** Takes the theme as it is now, and draws everything again in it when it is another one. */
+    fun applyTheme() {
+        val palette = runCatching { theme() }.getOrDefault(Themes.DEFAULT).palette
+        if (palette == look.palette) return
+        look = OverlayLook(palette)
+        g = Glass(context, look.colors)
+        column.removeView(pill)
+        pill = pill()
+        column.addView(pill, LinearLayout.LayoutParams(-2, -2))
+        if (listOpen) openList() else render()
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         Language.addListener(languageChanged)
+        applyTheme()
+        kiosk = runCatching { KioskPrefs(context) }.getOrNull()?.also { it.registerListener(themeChanged) }
         detached = false
         windowShown = windowVisibility == VISIBLE
         // A new activity's overlay has heard nothing yet of what the pane already shows.
@@ -268,6 +296,8 @@ class NotificationOverlay(
 
     override fun onDetachedFromWindow() {
         Language.removeListener(languageChanged)
+        kiosk?.unregisterListener(themeChanged)
+        kiosk = null
         // A picture that arrives later, or a tick, must not keep this (and its activity) alive.
         detached = true
         main.removeCallbacks(refold)
@@ -319,17 +349,18 @@ class NotificationOverlay(
      */
     internal fun liveSpace(expanded: Boolean): Rect? {
         val margin = px(MARGIN_DP)
+        val top = px(LIVE_TOP_DP)
         if (state.page != null || stage.visibility == View.VISIBLE || listOpen) return null
         if (stack.visibility == View.VISIBLE) {
             val right = px(CARD_DP) + margin
-            return Rect(0, margin, right, 0).takeIf { screenW() - right >= px(LIVE_MIN_DP) }
+            return Rect(0, top, right, 0).takeIf { screenW() - right >= px(LIVE_MIN_DP) }
         }
-        if (pill.visibility != View.VISIBLE) return Rect(0, margin, 0, 0)
+        if (pill.visibility != View.VISIBLE) return Rect(0, top, 0, 0)
         // The pill alone, for as long as the list isn't cleared: centred beside it, or under it on a narrow screen.
         pill.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
         val side = pill.measuredWidth + margin
         val need = if (expanded) px(CARD_DP) + 2 * margin else px(LIVE_MIN_DP)
-        return if (screenW() - 2 * side >= need) Rect(side, margin, side, 0)
+        return if (screenW() - 2 * side >= need) Rect(side, top, side, 0)
         else Rect(0, margin + pill.measuredHeight + px(8f), 0, 0)
     }
 
@@ -396,11 +427,11 @@ class NotificationOverlay(
         val text = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            addView(g.label(if (n.tag != null) notificationText("notifications.criticalTag", "tag" to n.tag.replace('_', ' ')) else notificationText("notifications.critical")).apply { setTextColor(ROSE); gravity = Gravity.CENTER })
+            addView(night.label(if (n.tag != null) notificationText("notifications.criticalTag", "tag" to n.tag.replace('_', ' ')) else notificationText("notifications.critical")).apply { setTextColor(ROSE); gravity = Gravity.CENTER })
             val title = n.title.ifEmpty { n.message }
-            addView(g.heading(if (title.length > LONG_TITLE) 32f else 44f).apply { this.text = title; gravity = Gravity.CENTER },
+            addView(night.heading(if (title.length > LONG_TITLE) 32f else 44f).apply { this.text = title; gravity = Gravity.CENTER },
                 LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(12f) })
-            if (n.title.isNotEmpty() && n.message.isNotEmpty()) addView(g.text(17f, MU).apply { this.text = n.message; gravity = Gravity.CENTER },
+            if (n.title.isNotEmpty() && n.message.isNotEmpty()) addView(night.text(17f, night.colors.mu).apply { this.text = n.message; gravity = Gravity.CENTER },
                 LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(8f) })
         }
         // The text above, the buttons below; on a narrow screen the buttons take more rows and the text the rest.
@@ -422,9 +453,9 @@ class NotificationOverlay(
                 n.url?.let { OPEN_THE_VIEW to { hub.openView(e.id) } },
             ) + n.actions.map { a -> a.title to { tap(e, a.id, a.uri) } }
             buttons.forEachIndexed { i, (title, onTap) ->
-                addView((if (i == 0) g.primary(title) else g.ghost(title)).apply { setOnClickListener { onTap() } })
+                addView((if (i == 0) night.primary(title) else night.ghost(title)).apply { setOnClickListener { onTap() } })
             }
-            addView(g.ghost(notificationText("notifications.dismiss")).apply { setOnClickListener { hub.dismiss(e.id) } })
+            addView(night.ghost(notificationText("notifications.dismiss")).apply { setOnClickListener { hub.dismiss(e.id) } })
         }, LinearLayout.LayoutParams(-1, -2).apply {
             marginStart = px(STAGE_SIDE_DP)
             marginEnd = px(STAGE_SIDE_DP)
@@ -609,9 +640,9 @@ class NotificationOverlay(
             // The dialog's outer corner, at the foot of a side panel.
             val r = SHEET_RADIUS_DP * dp
             cornerRadii = if (side) floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, r, r) else FloatArray(8)
-            setColor(CARD)
+            setColor(look.glass)
         }
-        footer.addView(View(context).apply { setBackgroundColor(Color.argb(30, 255, 255, 255)) }, LayoutParams(-1, px(1f).coerceAtLeast(1)))
+        footer.addView(View(context).apply { setBackgroundColor(look.edge) }, LayoutParams(-1, px(1f).coerceAtLeast(1)))
         footer.addView(bar(e, half = true), LayoutParams(-1, -1))
     }
 
@@ -635,8 +666,8 @@ class NotificationOverlay(
         // A full view's pill hugs short titles. A long title yields to the countdown and Back now.
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            addView(g.text(15f, TX, Inter.MEDIUM).apply { text = n.title.ifEmpty { n.message }; setSingleLine(); ellipsize = TextUtils.TruncateAt.END })
-            addView(g.text(13f, MU).apply { text = barLine(e, half) }.also { pageLine = it })
+            addView(g.text(15f, g.colors.tx, Inter.MEDIUM).apply { text = n.title.ifEmpty { n.message }; setSingleLine(); ellipsize = TextUtils.TruncateAt.END })
+            addView(g.text(13f, g.colors.mu).apply { text = barLine(e, half) }.also { pageLine = it })
         }, LinearLayout.LayoutParams(if (half) 0 else -2, -2, 1f).apply { marginEnd = px(18f) })
         val ends = e.expiresAt
         if (ends != null && n.timeoutS != null) {
@@ -722,10 +753,10 @@ class NotificationOverlay(
             gravity = Gravity.CENTER_VERTICAL
             val important = n.priority == Priority.HIGH
             val label = (if (important) notificationText("notifications.important") else "") + NotificationsDefinition.ago(now() - e.postedAt).replaceFirstChar { it.uppercase() }
-            addView(g.label(label).apply { setTextColor(if (important) AMBER else FA) }, LinearLayout.LayoutParams(0, -2, 1f))
-            if (n.priority == Priority.LOW) addView(g.text(12f, FA).apply { text = notificationText("notifications.silent") }, LinearLayout.LayoutParams(-2, -2).apply { if (touch) marginEnd = px(12f) })
+            addView(g.label(label).apply { setTextColor(if (important) look.glassAmber else look.glassFa) }, LinearLayout.LayoutParams(0, -2, 1f))
+            if (n.priority == Priority.LOW) addView(g.text(12f, g.colors.fa).apply { text = notificationText("notifications.silent") }, LinearLayout.LayoutParams(-2, -2).apply { if (touch) marginEnd = px(12f) })
             // Without touch the card folds away by itself, or Home Assistant clears it: no close.
-            if (touch) addView(g.text(22f, MU, Inter.LIGHT).apply {
+            if (touch) addView(g.text(22f, g.colors.mu, Inter.LIGHT).apply {
                 text = "×"
                 contentDescription = notificationText("notifications.close")
                 setPadding(px(10f), 0, 0, 0)
@@ -737,9 +768,9 @@ class NotificationOverlay(
         val hasActions = n.actions.isNotEmpty() && !compact && touch
         val body = if (hasActions) LinearLayout(context).apply { orientation = LinearLayout.VERTICAL } else this
         body.apply {
-            if (n.title.isNotEmpty()) addView(g.text(19f, TX, Inter.MEDIUM).apply { text = n.title; maxLines = 2; ellipsize = TextUtils.TruncateAt.END },
+            if (n.title.isNotEmpty()) addView(g.text(19f, g.colors.tx, Inter.MEDIUM).apply { text = n.title; maxLines = 2; ellipsize = TextUtils.TruncateAt.END },
                 LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8f) })
-            if (n.message.isNotEmpty()) addView(g.text(15.5f, MU).apply { text = n.message; setLineSpacing(0f, 1.2f); maxLines = 3; ellipsize = TextUtils.TruncateAt.END },
+            if (n.message.isNotEmpty()) addView(g.text(15.5f, g.colors.mu).apply { text = n.message; setLineSpacing(0f, 1.2f); maxLines = 3; ellipsize = TextUtils.TruncateAt.END },
                 LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(5f) })
             if (n.image != null && !compact) addView(picture(e), LinearLayout.LayoutParams(-1, px(190f)).apply { topMargin = px(12f) })
         }
@@ -774,11 +805,11 @@ class NotificationOverlay(
         // An update may bring a new picture at the same address: the last one stays until that is here.
         if (p?.id != e.id) load(e)
         if (p?.bitmap != null) return Rounded(context, p.bitmap)
-        return g.text(14f, MU).apply {
+        return g.text(14f, g.colors.mu).apply {
             text = p?.reason?.invoke()?.let { notificationText("notifications.noPicture", "it" to it) } ?: ""
             gravity = Gravity.CENTER
             setPadding(px(16f), 0, px(16f), 0)
-            background = GradientDrawable().apply { cornerRadius = 14 * dp; setColor(Glass.S1); setStroke(px(1f).coerceAtLeast(1), BD) }
+            background = GradientDrawable().apply { cornerRadius = 14 * dp; setColor(g.colors.s1); setStroke(px(1f).coerceAtLeast(1), g.colors.bd) }
         }
     }
 
@@ -810,8 +841,8 @@ class NotificationOverlay(
         isClickable = true
         background = GradientDrawable().apply {
             cornerRadii = floatArrayOf(28 * dp, 28 * dp, 0f, 0f, 0f, 0f, 28 * dp, 28 * dp)
-            setColor(Color.argb(250, 0x12, 0x13, 0x18))
-            setStroke(px(1f).coerceAtLeast(1), Color.argb(30, 255, 255, 255))
+            setColor(OverlayLook.withAlpha(look.glass, 0.98f))
+            setStroke(px(1f).coerceAtLeast(1), look.edge)
         }
         elevation = 16 * dp
         setPadding(px(24f), px(22f), px(20f), px(16f))
@@ -835,15 +866,15 @@ class NotificationOverlay(
             setPadding(0, px(10f), 0, px(12f))
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(g.text(16.5f, TX).apply { text = notificationText("notifications.dnd") })
-                addView(g.text(14f, MU).apply { text = if (state.doNotDisturb) notificationText("notifications.criticalSound") else notificationText("notifications.off") },
+                addView(g.text(16.5f, g.colors.tx).apply { text = notificationText("notifications.dnd") })
+                addView(g.text(14f, g.colors.mu).apply { text = if (state.doNotDisturb) notificationText("notifications.criticalSound") else notificationText("notifications.off") },
                     LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(4f) })
             }, LinearLayout.LayoutParams(0, -2, 1f))
             addView(g.toggle(state.doNotDisturb) { on -> onDoNotDisturb?.invoke(on) })
         })
-        s.addView(View(context).apply { setBackgroundColor(BD) }, LinearLayout.LayoutParams(-1, px(1f).coerceAtLeast(1)).apply { bottomMargin = px(12f) })
+        s.addView(View(context).apply { setBackgroundColor(g.colors.bd) }, LinearLayout.LayoutParams(-1, px(1f).coerceAtLeast(1)).apply { bottomMargin = px(12f) })
         val rows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        if (state.list.isEmpty()) rows.addView(g.text(15f, MU).apply { text = NotificationsDefinition.NOTHING })
+        if (state.list.isEmpty()) rows.addView(g.text(15f, g.colors.mu).apply { text = NotificationsDefinition.NOTHING })
         state.list.forEachIndexed { i, e -> rows.addView(row(e), LinearLayout.LayoutParams(-1, -2).apply { if (i > 0) topMargin = px(10f) }) }
         s.addView(ScrollView(context).apply {
             isVerticalFadingEdgeEnabled = true
@@ -851,7 +882,7 @@ class NotificationOverlay(
             addView(rows, LayoutParams(-1, -2))
             if (scrolled > 0) post { scrollTo(0, scrolled) }
         }, LinearLayout.LayoutParams(-1, 0, 1f))
-        s.addView(g.text(13f, FA).apply { text = NotificationsDefinition.KEPT },
+        s.addView(g.text(13f, g.colors.fa).apply { text = NotificationsDefinition.KEPT },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10f) })
     }
 
@@ -877,19 +908,19 @@ class NotificationOverlay(
             orientation = LinearLayout.VERTICAL
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
-                addView(g.text(16f, TX, Inter.MEDIUM).apply { text = n.title.ifEmpty { n.message }; setSingleLine(); ellipsize = TextUtils.TruncateAt.END },
+                addView(g.text(16f, g.colors.tx, Inter.MEDIUM).apply { text = n.title.ifEmpty { n.message }; setSingleLine(); ellipsize = TextUtils.TruncateAt.END },
                     LinearLayout.LayoutParams(0, -2, 1f))
-                addView(g.text(13f, FA).apply { text = NotificationsDefinition.ago(now() - e.postedAt) })
+                addView(g.text(13f, g.colors.fa).apply { text = NotificationsDefinition.ago(now() - e.postedAt) })
             })
-            if (n.title.isNotEmpty() && n.message.isNotEmpty()) addView(g.text(14.5f, MU).apply { text = n.message; setSingleLine(); ellipsize = TextUtils.TruncateAt.END },
+            if (n.title.isNotEmpty() && n.message.isNotEmpty()) addView(g.text(14.5f, g.colors.mu).apply { text = n.message; setSingleLine(); ellipsize = TextUtils.TruncateAt.END },
                 LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(4f) })
             val critical = n.priority == Priority.CRITICAL
             if (e.held || n.url != null || critical || e.isLive) addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
-                if (e.isLive) addView(g.label(notificationText("notifications.live")).apply { setTextColor(SKY) }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(12f) })
-                if (critical) addView(g.label(notificationText("notifications.critical")).apply { setTextColor(ROSE) }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(12f) })
+                if (e.isLive) addView(g.label(notificationText("notifications.live")).apply { setTextColor(look.glassAccent) }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(12f) })
+                if (critical) addView(g.label(notificationText("notifications.critical")).apply { setTextColor(look.glassRose) }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(12f) })
                 if (e.held && (n.url == null || e.isLive)) addView(g.label(if (state.doNotDisturb) notificationText("notifications.heldDnd") else notificationText("notifications.held")), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(12f) })
-                if (n.url != null && !e.isLive) addView(g.text(13.5f, TX, Inter.MEDIUM).apply { text = notificationText("notifications.openPage") })
+                if (n.url != null && !e.isLive) addView(g.text(13.5f, g.colors.tx, Inter.MEDIUM).apply { text = notificationText("notifications.openPage") })
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8f) })
         }, LinearLayout.LayoutParams(0, -2, 1f))
         loaded(e)?.bitmap?.let { addView(Rounded(context, it), LinearLayout.LayoutParams(px(84f), px(56f)).apply { marginStart = px(12f) }) }
@@ -899,9 +930,9 @@ class NotificationOverlay(
 
     internal fun glassBg(r: Float) = GradientDrawable().apply {
         cornerRadius = r * dp
-        // Opaque night glass: it reads the same on a light dashboard and a dark one.
-        setColor(CARD)
-        setStroke(px(1f).coerceAtLeast(1), Color.argb(30, 255, 255, 255))
+        // Opaque: it reads the same on a light dashboard and a dark one.
+        setColor(look.glass)
+        setStroke(px(1f).coerceAtLeast(1), look.edge)
     }
 
     private fun pill() = LinearLayout(context).apply {
@@ -910,12 +941,12 @@ class NotificationOverlay(
         background = glassBg(999f)
         elevation = 8 * dp
         setPadding(px(14f), px(9f), px(16f), px(9f))
-        addView(Moon(context), LinearLayout.LayoutParams(px(16f), px(16f)).apply { marginEnd = px(9f) })
-        addView(g.text(14.5f, TX, Inter.MEDIUM))
-        addView(g.text(14.5f, MU))
+        addView(Moon(context, g.colors), LinearLayout.LayoutParams(px(16f), px(16f)).apply { marginEnd = px(9f) })
+        addView(g.text(14.5f, g.colors.tx, Inter.MEDIUM))
+        addView(g.text(14.5f, g.colors.mu))
     }
 
-    internal fun smallPill(label: String, white: Boolean = false) = g.text(15f, if (white) Glass.BG else TX, Inter.MEDIUM).apply {
+    internal fun smallPill(label: String, white: Boolean = false) = g.text(15f, if (white) g.colors.bg else g.colors.tx, Inter.MEDIUM).apply {
         text = label
         gravity = Gravity.CENTER
         setSingleLine()
@@ -923,13 +954,12 @@ class NotificationOverlay(
         isClickable = true
         background = GradientDrawable().apply {
             cornerRadius = 999f
-            setColor(if (white) Glass.PRIMARY else Glass.S2)
-            if (!white) setStroke(px(1f).coerceAtLeast(1), BD)
+            setColor(if (white) g.colors.primary else g.colors.s2)
+            if (!white) setStroke(px(1f).coerceAtLeast(1), g.colors.bd)
         }
         setPadding(px(16f), px(10f), px(16f), px(10f))
     }
 
-    /** The time left: a thin line in the brand's gradient (not a status colour). */
     /**
      * The time left until [endsAt], of [totalMs], as a bar that empties. It slides: one linear animation over the
      * time left, which sets the fill's scaleX in whole pixels of its width. A scaleX that doesn't change doesn't
@@ -942,13 +972,13 @@ class NotificationOverlay(
      */
     private inner class TimeLeft(context: Context, private val endsAt: Long, private val totalMs: Long) : FrameLayout(context) {
         private val fill = View(context).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(SKY, VIOLET)).apply { cornerRadius = 999f }
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(g.colors.a, g.colors.b)).apply { cornerRadius = 999f }
             pivotX = 0f
         }
         private var animator: ValueAnimator? = null
 
         init {
-            background = GradientDrawable().apply { setColor(Color.argb(20, 255, 255, 255)); cornerRadius = 999f }
+            background = GradientDrawable().apply { setColor(look.track); cornerRadius = 999f }
             addView(fill, LayoutParams(-1, -1))
             step()
         }
@@ -1041,12 +1071,12 @@ class NotificationOverlay(
         }
     }
 
-    /** Do not disturb's moon, in the brand's gradient. */
-    private class Moon(context: Context) : View(context) {
+    /** Do not disturb's moon, in the theme's two lights. */
+    private class Moon(context: Context, private val colors: Glass.Colors) : View(context) {
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         override fun onDraw(c: Canvas) {
             val r = width / 2f
-            p.shader = LinearGradient(0f, 0f, width.toFloat(), height.toFloat(), SKY, VIOLET, Shader.TileMode.CLAMP)
+            p.shader = LinearGradient(0f, 0f, width.toFloat(), height.toFloat(), colors.a, colors.b, Shader.TileMode.CLAMP)
             val moon = Path().apply { addCircle(r, r, r, Path.Direction.CW) }
             moon.op(Path().apply { addCircle(r * 1.55f, r * 0.6f, r * 0.85f, Path.Direction.CW) }, Path.Op.DIFFERENCE)
             c.drawPath(moon, p)
@@ -1057,6 +1087,8 @@ class NotificationOverlay(
         const val CARD_DP = 400f
         const val SHEET_DP = 460f
         const val MARGIN_DP = 16f
+        /** The live badges' distance from the top: a timer's from its edge, so the two are level side by side. */
+        const val LIVE_TOP_DP = 18f
         /** Less than this free beside the cards, and the live badges wait until they go. */
         const val LIVE_MIN_DP = 240f
         /** The critical alert's layout: the text starts under the orb, the buttons end 28 dp above the bottom. */
@@ -1065,7 +1097,6 @@ class NotificationOverlay(
         /** The stage's text and buttons keep this far from a narrow screen's sides. */
         const val STAGE_SIDE_DP = 24f
         const val LONG_TITLE = 32
-        val CARD = Color.parseColor("#16171c")
         /** The list's scrim, and the one behind a half view. */
         val SCRIM = Color.argb(110, 10, 11, 15)
         /** The half view's bar, at the dialog's foot. */
