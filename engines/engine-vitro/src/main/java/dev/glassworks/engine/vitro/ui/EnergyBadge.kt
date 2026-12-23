@@ -20,10 +20,10 @@ import dev.glassworks.engine.vitro.model.truthyText
  * Assistant doesn't give them, there's an empty badge: no pill, but still one of the row's, with the gap beside it.
  */
 internal class EnergyBadge(ctx: VitroCardContext, private val badge: CardConfig, private val kind: Kind) : BadgePill(ctx) {
-    internal enum class Kind(val type: String, val sources: Set<String>, val icon: String, val color: String, val label: String) {
-        POWER("power-total", EnergyTotals.POWER, "mdi:home-lightning-bolt", "primary-color", "ui.panel.lovelace.cards.energy.power_total_title"),
-        GAS("gas-total", EnergyTotals.GAS, "mdi:fire", "energy-gas-color", "ui.panel.lovelace.cards.energy.gas_total_title"),
-        WATER("water-total", EnergyTotals.WATER, "mdi:water", "energy-water-color", "ui.panel.lovelace.cards.energy.water_total_title"),
+    internal enum class Kind(val type: String, val sources: Set<String>, val icon: String, val label: String) {
+        POWER("power-total", EnergyTotals.POWER, "mdi:home-lightning-bolt", "ui.panel.lovelace.cards.energy.power_total_title"),
+        GAS("gas-total", EnergyTotals.GAS, "mdi:fire", "ui.panel.lovelace.cards.energy.gas_total_title"),
+        WATER("water-total", EnergyTotals.WATER, "mdi:water", "ui.panel.lovelace.cards.energy.water_total_title"),
     }
 
     // A badge that fails on its data mustn't keep the collection's cards from theirs.
@@ -36,7 +36,13 @@ internal class EnergyBadge(ctx: VitroCardContext, private val badge: CardConfig,
     private val pillLook = background
 
     init {
-        icon.setIcon(kind.icon, ctx.theme.color(kind.color))
+        // `--badge-color`.
+        val color = when (kind) {
+            Kind.POWER -> ctx.theme.color("primary-color")
+            Kind.GAS -> ctx.theme.color("energy-gas-color")
+            Kind.WATER -> ctx.theme.color("energy-water-color")
+        }
+        icon.setIcon(kind.icon, color)
         blank()
     }
 
