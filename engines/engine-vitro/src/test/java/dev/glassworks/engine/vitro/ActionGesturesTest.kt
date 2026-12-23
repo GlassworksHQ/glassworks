@@ -444,4 +444,23 @@ class ActionGesturesTest {
 
     /** The tile's icon box (HA's ha-tile-icon). */
     private fun icon(tile: TileCardView): View = all(tile).single { tile.isIconView(it) }
+
+    /** A Bubble menu's tap may move within Android's slop, but not past a state that changed during the press (#3544, #3959). */
+    @Test
+    fun aMenusTapThatMovesALittleOpensUnlessTheStateChangedDuringThePress() {
+        val slop = android.view.ViewConfiguration.get(activity).scaledTouchSlop
+        for ((hold, double) in listOf(true to false, false to true)) for (changes in listOf(false, true)) for (moved in listOf(0f, 7f, slop + 1f)) {
+            var state = "a"
+            val v = target(hold, double, ActionGestures.Style.BUBBLE_MENU)
+            ActionGestures.style(v, ActionGestures.Style.BUBBLE_MENU)
+            ActionGestures.guardTap(v) { state }
+            events.clear()
+            touch(v, MotionEvent.ACTION_DOWN)
+            touch(v, MotionEvent.ACTION_MOVE, x = 50f + moved)
+            if (changes) state = "b"
+            touch(v, MotionEvent.ACTION_UP, x = 50f + moved)
+            after(400)
+            assertEquals("hold $hold, double tap $double, moved $moved, changed $changes", if (changes || moved > slop) emptyList() else listOf("tap"), events)
+        }
+    }
 }
