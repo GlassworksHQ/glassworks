@@ -542,6 +542,39 @@ class BubbleCardTest {
         assertTrue("nothing ticks any more", dev.glassworks.engine.vitro.parity.ParityViews.all(v).none(dev.glassworks.engine.vitro.ui.TimestampText::isTicking))
     }
 
+    /**
+     * Bubble's own beat (`showsTimer`, and a sub-button's `timerShown`) goes by the content asked for: where that gives
+     * nothing and the state stands in for it, the countdown is written once and stands still.
+     */
+    @Test
+    fun aCountdownThatOnlyStandsInDoesNotTick() {
+        val s = entity("timer.tea", "active", "remaining" to "0:05:00", "finishes_at" to java.time.Instant.ofEpochMilli(NOW + 65_000).toString())
+        val raw = JSONObject("""{"show_state": false, "show_attribute": true, "attribute": "nope"}""")
+        for (content in listOf(BubbleStateLine.content(raw, "state", "timer.tea")!!, BubbleStateLine.subContent(raw)!!)) {
+            assertEquals("1:05", BubbleStateLine.render(s, content, NOW, JSONObject()))
+            assertFalse(BubbleStateLine.ages(s, content))
+        }
+    }
+
+    /** Without Bubble's script a card is drawn here whatever its options: one of a billion rows is as tall as the most Vitro lays out. */
+    @Test
+    fun aCardHasNoMoreRowsThanItCanLayOut() {
+        fun laid(layout: String, rows: String): BubbleCardView =
+            bubble(store(entity("light.a", "on")), """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.a", "card_layout": "$layout", "rows": $rows, "sub_button": [{"icon": "mdi:eye"}, {"icon": "mdi:cog"}]}""").apply {
+                measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                layout(0, 0, measuredWidth, measuredHeight)
+            }
+        for (layout in listOf("large", "large-2-rows", "large-sub-buttons-grid")) {
+            val most = laid(layout, "24")
+            assertEquals(56 * 24 + 8 * 23, most.measuredHeight)
+            for (rows in listOf("25", "1000000000", "\"1e30\"")) {
+                val v = laid(layout, rows)
+                assertEquals("$layout, $rows rows", most.measuredHeight, v.measuredHeight)
+                assertEquals("$layout, $rows rows", most.subLayer!!.views.values.map { it.left to it.top }, v.subLayer!!.views.values.map { it.left to it.top })
+            }
+        }
+    }
+
     /** `TIMESTAMP_DOMAIN_CONTENTS`: a calendar's, an input_datetime's and the sun's times, as times ago or ahead. */
     @Test
     fun someAttributesAreMoments() {

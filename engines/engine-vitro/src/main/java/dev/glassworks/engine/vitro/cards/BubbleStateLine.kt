@@ -41,7 +41,10 @@ internal object BubbleStateLine {
         "sun" to setOf("next_dawn", "next_dusk", "next_midnight", "next_noon", "next_rising", "next_setting"),
     )
 
-    /** Whether a line of [content] changes by itself: a time that ages, or a running timer. */
+    /**
+     * Whether a line of [content] changes by itself: a time that ages, or a running timer. By what was asked for, as
+     * Bubble's own beat goes (`showsTimer`): a countdown that only stands in for content that gave nothing stands still.
+     */
     fun ages(s: EntityState, content: List<String>): Boolean = content.any { it in TIMESTAMP_CONTENTS || TIMESTAMP_DOMAIN_CONTENTS[s.domain]?.contains(it) == true } ||
         s.domain == "timer" && s.state == "active" && content.any { it == "state" || it == "remaining_time" }
     private val LEGACY_KEYS = listOf("show_state", "show_attribute", "attribute", "show_last_changed", "show_last_updated")

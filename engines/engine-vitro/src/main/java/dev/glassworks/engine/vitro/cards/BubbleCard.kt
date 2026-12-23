@@ -117,7 +117,7 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
     private fun rowSize(default: Float): Float {
         val v = raw.opt("rows").takeUnless { it == null || it == JSONObject.NULL } ?: raw.optJSONObject("grid_options")?.opt("rows")
         val n = (v as? Number)?.toFloat() ?: (v as? String)?.toFloatOrNull() ?: return default
-        return if (n.isFinite() && n >= BUBBLE_MIN_ROWS) n else default
+        return if (n.isFinite() && n >= BUBBLE_MIN_ROWS) minOf(n, BUBBLE_MAX_ROWS) else default
     }
 
     /** It's a pop-up's header. */
@@ -548,6 +548,9 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
 
 /** The smallest `rows` a large Bubble card keeps its content in: 43 px of a button, for its 42 px icon and its two lines. */
 internal const val BUBBLE_MIN_ROWS = 0.8f
+
+/** The most rows the compat rule admits (`bubbleRows`). A card with more, drawn here only without Bubble's script, stops there. */
+internal const val BUBBLE_MAX_ROWS = 24f
 
 /** A large separator's `rows`, unless it says. */
 internal const val BUBBLE_SEPARATOR_ROWS = 0.8f
