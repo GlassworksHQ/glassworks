@@ -255,6 +255,9 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             val cardShowState = config.raw.opt("show_state") == true
             val (toggles, dialogs) = glanceEntities.partition { !forceDialog && it.entity.substringBefore('.') in ActionConfig.DOMAINS_TOGGLE }
             val bar = GlanceBar(ctx.context).apply {
+                // `.box` lies beside the image that has the card's actions: a press on it isn't one on the picture.
+                isClickable = true
+                VitroAccess.notAControl(this)
                 setBackgroundColor(0x4D000000)
                 setPadding(ctx.px(16f), ctx.px(4f), ctx.px(8f), ctx.px(4f))
                 minimumHeight = ctx.px(48f)
@@ -330,9 +333,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         if (config.entity == null) applyStateFilter(null)
         if (eid != null) {
             isClickable = true
-            setGuardedClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action")), eid) }
-            bindHoldAction(holdActionFor(config.raw, eid), eid)
-            bindDoubleTapAction(ActionConfig.doubleTap(config.raw), eid)
+            bindHaActions(ctx, config.raw, config.entity, defaultTap = "more-info", defaultHold = "none", moreInfoId = eid)
             // hui-picture-entity-card labels nothing itself: what a screen reader reads is its footer, and without one
             // (`show_name` and `show_state` both off) hui-image's picture, whose `alt` is the card's
             // `entity` id. The warning that replaces the picture names itself.
@@ -345,9 +346,9 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 if (config.entity != null) applyStateFilter(s)
                 // hui-picture-entity-card: HA's formatEntityState, without the tile's extras ("On", not "65%").
                 if (glance) {
-                    // The title set above, whatever the entity's name and state. Without one the card is still named
-                    // for TalkBack, after the entity it opens.
-                    contentDescription = if (config.title == null) s?.displayName ?: eid else null
+                    // Named for TalkBack after its title (the bar that shows it isn't part of the card's own press),
+                    // or without one after the entity it opens.
+                    contentDescription = config.title ?: s?.displayName ?: eid
                 } else if (config.type == "picture-entity" && showName && showState) {
                     caption.text = label(s) ?: s?.displayName ?: eid
                     stateCaption.text = s?.plainState().orEmpty()
@@ -379,7 +380,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 isFocusable = hasTap
                 applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
                 if (hasTap) VitroAccess.role(this, A11yRole.BUTTON)
-                if (config.title == null) contentDescription = pictureFileName(staticImage)
+                contentDescription = config.title ?: pictureFileName(staticImage)
             }
         }
     }
@@ -399,7 +400,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             hasConfiguredAction(config.raw, "hold_action") ||
             hasConfiguredAction(config.raw, "double_tap_action")
         if (interactive) {
-            bindHaActions(ctx, config.raw, imageEntity, defaultTap = defaultTap, defaultHold = "none")
+            bindHaActions(ctx, config.raw, config.entity, defaultTap = defaultTap, defaultHold = "none", moreInfoId = config.entity ?: imageEntity)
             isClickable = true
             isFocusable = true
             applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
