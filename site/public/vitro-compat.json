@@ -10001,7 +10001,7 @@
         }
       },
       "custom:mini-media-player": {
-        "note": "mini-media-player 1.16.12 (src/main.ts, src/style.ts, src/model.ts, src/components/mediaControls.js, powerstrip.js, progress.js), measured in HA's frontend by tools/vitro-parity/debug/mini-media-probe.mjs (docs/research/vitro-mini-media-player.md). Not drawn: artwork material (colors from the art), adaptive_color, info scroll, background, speaker_group, shortcuts, tts, sound_mode, icon_image, idle_view after, hide.sound_mode false",
+        "note": "mini-media-player 1.16.12 (src/main.ts, src/style.ts, src/model.ts, src/components/mediaControls.js, powerstrip.js, progress.js), measured in HA's frontend by tools/vitro-parity/debug/mini-media-probe.mjs (docs/research/vitro-mini-media-player.md). Its theme variables are MmpTheme's. Not drawn: artwork material (colors from the art), adaptive_color, info scroll, a speaker_group that lists speakers, shortcuts, tts, sound_mode, icon_image, idle_view after, hide.sound_mode false",
         "keys": {
           "entity": {
             "entity": [
@@ -10368,6 +10368,50 @@
               "text"
             ],
             "note": "not an option of mini-media-player 1.16.12 (it reads hide.artwork_border), which never reads it"
+          },
+          "background": {
+            "pattern": "^(/(?!/)|https?://)[^\\s'\"()\\\\]*$",
+            "why": "the card writes it into `url(…)` without quotes: a path or an http address without spaces, quotes or parentheses"
+          },
+          "speaker_group": {
+            "why": "a list of speakers to group isn't drawn yet",
+            "keys": {
+              "platform": "text",
+              "show_group_count": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "supports_master": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "icon": "any",
+              "expanded": {
+                "values": [
+                  false
+                ]
+              },
+              "sync_volume": {
+                "values": [
+                  false
+                ]
+              },
+              "entities": {
+                "list": {
+                  "values": []
+                },
+                "array": true
+              }
+            },
+            "notNull": [
+              "entities",
+              "platform",
+              "show_group_count"
+            ]
           }
         }
       },
