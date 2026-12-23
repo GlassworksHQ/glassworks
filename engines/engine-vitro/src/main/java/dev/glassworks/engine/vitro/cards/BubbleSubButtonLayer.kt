@@ -325,7 +325,11 @@ internal class BubbleSubButtonView(
     private val exactHeight get() = box.h
 
     /** The box it's about to be measured in, on the card, before its edges snapped to device px. */
-    fun exact(b: BubbleSubLayout.Box) { box = b }
+    fun exact(b: BubbleSubLayout.Box) {
+        // As large as before, but a part of a px along: its text can end on another one.
+        if (b.x != box.x || b.w != box.w) forceLayout()
+        box = b
+    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val room = (exactWidth - 2 * PADDING - if (vertical) 0f else gap + iconSize).coerceAtLeast(0f)

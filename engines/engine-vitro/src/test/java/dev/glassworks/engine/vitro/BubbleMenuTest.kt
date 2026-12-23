@@ -290,15 +290,20 @@ class BubbleMenuTest {
         put("input_select.mode", "quiet_night", "options" to modes)
         val dp = 1.5f
         activity.resources.displayMetrics.density = dp
+        var scrolling = 0
         for (width in 70..100) {
             val v = show("""[{"entity": "input_select.mode", "show_state": true, "width": $width}]""")
             val sub = v.sub()
             val line = ParityViews.all(sub).filterIsInstance<BubbleTextLine>().single()
+            // Beside a shrunk arrow it can have the room it needs, and stands still.
+            if (line.naturalWidth() <= line.width) continue
+            scrolling++
             val room = width - 16 - 20
             val arrow = 24f * room / (line.overflowWidth() / dp + 24f)
             val end = v.width / dp - 8 - 8 - arrow
-            assertEquals("$width px wide", kotlin.math.floor(end * dp + 0.5f).toInt(), IntArray(2).also(line::getLocationInWindow)[0] - IntArray(2).also(v::getLocationInWindow)[0] + line.width)
+            assertEquals("$width px wide, ending at ${end * dp}", kotlin.math.floor(end * dp + 0.5f).toInt(), IntArray(2).also(line::getLocationInWindow)[0] - IntArray(2).also(v::getLocationInWindow)[0] + line.width)
         }
+        assertTrue("$scrolling widths scroll", scrolling >= 10)
     }
 
     /** `.is-select.background-on`, and an entity's picture beside an arrow (tools/icon.js). */
