@@ -660,6 +660,7 @@ object CardCompat {
         for ((name, rawValue) in decls) {
             // How the declaration reads in a reason or note: built only when one is written.
             val shown = { "`$name: ${loggable(rawValue)}`" }
+            val modReason = { msg: String -> "card_mod `$key` ${shown()} $msg" }
             val value = rawValue.trim().lowercase(Locale.ROOT)
             // On the card itself only the placement that wins the cascade counts (`width: calc(…)` then
             // `width: 300px !important` is placed at 300px); a winning calc() is still checked below.
@@ -668,7 +669,7 @@ object CardCompat {
             val checkable = TPL !in value && "var(" !in value
             if (name.startsWith("--")) {
                 if (sheet == Sheet.CLOCK_CARD && name == "--ha-clock-card-analog-face-background" && checkable) {
-                    backgroundProblem(value, allowGradient = false)?.let { propertyReasons += "card_mod `$key` ${shown()} $it" }
+                    backgroundProblem(value, allowGradient = true, allowRadial = true)?.let { reasons += modReason(it) }
                 } else if (!cascade && name.removePrefix("--") !in VitroSupport.CARD_VARIABLES) {
                     notes += gap("card variable", "`$name` on `$type`")
                 }
@@ -687,7 +688,7 @@ object CardCompat {
                     name in VitroSupport.KNOWN_GAP_PROPERTIES -> notes += gap(name, shown())
                     // Offsets without a position do nothing in the browser either.
                     name in OFFSETS && (position == null || position == "static") -> Unit
-                    else -> reasons += "card_mod `$key` ${shown()} isn't supported here"
+                    else -> reasons += modReason("isn't supported here")
                 }
                 continue
             }
@@ -695,7 +696,7 @@ object CardCompat {
             val problem = if (asCard) checkCardValue(name, value, pinned, position, shown, notes)
             else if (asCascade) checkCascadeValue(sheet, name, value, position, shown, notes)
             else null
-            problem?.let { reasons += "card_mod `$key` ${shown()} $it" }
+            problem?.let { reasons += modReason(it) }
         }
     }
 
@@ -827,11 +828,11 @@ object CardCompat {
         else -> null
     }
 
-    private fun backgroundProblem(value: String, allowGradient: Boolean): String? = when {
+    private fun backgroundProblem(value: String, allowGradient: Boolean, allowRadial: Boolean = false): String? = when {
         "url(" in value || "image-set(" in value -> "isn't drawn natively (background images)"
-        "radial-gradient" in value || "conic-gradient" in value || "repeating-" in value -> "isn't drawn natively (only linear gradients)"
+        (!allowRadial && "radial-gradient" in value) || "conic-gradient" in value || "repeating-" in value -> "isn't drawn natively (only linear gradients)"
         !allowGradient && "gradient" in value -> "isn't drawn natively (no gradients inside Markdown)"
-        CssSelector.splitTopLevel(value, ',').size > 1 -> "isn't drawn natively (layered backgrounds)"
+        !allowRadial && CssSelector.splitTopLevel(value, ',').size > 1 -> "isn't drawn natively (layered backgrounds)"
         else -> null
     }
 

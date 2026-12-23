@@ -1223,7 +1223,9 @@ class VitroView(
             movesInside(card, context) && dev.glassworks.engine.vitro.cards.AnimatorScale.animating(context)
 
         private fun movesInside(card: CardConfig, context: Context): Boolean = card.type == "energy-distribution" ||
-            (card.type == "clock" && card.raw.text("clock_style") == "analog" && (card.raw.optBoolean("show_seconds", false) || card.raw.opt("date_format") != null)) ||
+            (card.type == "clock" && card.raw.text("clock_style") == "analog" &&
+                (card.raw.optBoolean("show_seconds", false) ||
+                    dev.glassworks.engine.vitro.cards.ClockDate.of(card.raw.opt("date_format"))?.isLong == true)) ||
             (card.type == "custom:clock-weather-card" && dev.glassworks.engine.vitro.cards.ClockWeatherCardModel.moves(card.raw, dev.glassworks.engine.vitro.cards.MeteoconView.allMove(context))) ||
             card.childCards.any { movesInside(it, context) }
 

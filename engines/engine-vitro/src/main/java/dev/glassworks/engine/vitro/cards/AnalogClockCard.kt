@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.model.truthyText
+import dev.glassworks.engine.vitro.theme.CssBackground
 import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.Attention
@@ -27,6 +28,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HoldsStill
 import dev.glassworks.engine.vitro.ui.SlowTicker
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.styleVars
 import java.util.Date
 import java.util.GregorianCalendar
 import java.util.TimeZone
@@ -89,7 +91,10 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
     private var running = false
     private var held = false
     private var cardCss: String? = null
+    private var cardModApplied = false
     private var appliedCardVars: Map<String, String> = emptyMap()
+    internal var buildCount = 0
+        private set
     private var lastDateMinute = Long.MIN_VALUE
     private var lastDateStr = ""
     private var lastSpoken = ""
@@ -123,6 +128,7 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
 
     override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
         dropBackground()
+        cardModApplied = true
         if (activeCardCss != cardCss || mod.customProperties != appliedCardVars) {
             cardCss = activeCardCss
             build()
@@ -137,13 +143,15 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
     }
 
     private fun build() {
+        buildCount++
         dropBackground()
         secondHand?.stopMotion()
         wrapper.removeAllViews()
-        val modVars = if (activeCardMod.customProperties.isNotEmpty()) activeCardMod.customProperties
-            else cardCss?.let { ThemeResolver.parseCardMod(it, ctx.theme.vars).customProperties }.orEmpty()
+        val baseVars = ctx.styleVars()
+        val modVars = if (cardModApplied) activeCardMod.customProperties
+            else cardCss?.let { ThemeResolver.parseCardMod(it, baseVars).customProperties }.orEmpty()
         appliedCardVars = modVars
-        val vars = if (modVars.isEmpty()) ctx.theme.vars else ctx.theme.vars + modVars
+        val vars = if (modVars.isEmpty()) baseVars else baseVars + modVars
         fun resolvedVar(name: String): String? = vars[name]?.let { ThemeResolver.resolveValue(it, vars, 0) }
         val sizeClass = size?.let { " size-$it" } ?: ""
         val card = MdNode("ha-card", if (noBackground) mapOf("class" to "no-background") else emptyMap())
@@ -192,7 +200,9 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
         val dangerColor = resolvedVar("ha-color-border-danger-normal")?.let(ThemeResolver::parseColor)
             ?: resolvedVar("error-color")?.let(ThemeResolver::parseColor)
             ?: 0xFFDB4437.toInt()
-        val faceBg = resolvedVar("ha-clock-card-analog-face-background")?.let { CssColors.parse(it) }
+        val faceBg = resolvedVar("ha-clock-card-analog-face-background")?.let { rawBg ->
+            CssBackground.parse(rawBg) ?: CssColors.parse(rawBg)?.let { CssBackground(emptyList(), it) }
+        }
         val facePadDp = resolvedVar("ha-clock-card-analog-face-padding")?.let { ThemeResolver.parseDimensionDp(it, 0f) } ?: 0f
         val clockSizePx = clockSizeDp * dp
         val padPx = facePadDp * dp
@@ -328,8 +338,8 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
     }
 
     private fun flexGravity(v: String, horizontal: Boolean): Int = when (v) {
-        in START_KEYWORDS -> if (horizontal) Gravity.START else Gravity.TOP
-        in END_KEYWORDS -> if (horizontal) Gravity.END else Gravity.BOTTOM
+        in ClockCardView.START_KEYWORDS -> if (horizontal) Gravity.START else Gravity.TOP
+        in ClockCardView.END_KEYWORDS -> if (horizontal) Gravity.END else Gravity.BOTTOM
         "center" -> if (horizontal) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL
         else -> if (horizontal) Gravity.START else Gravity.TOP
     }
@@ -578,7 +588,5 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
 
     private companion object {
         const val SLOW_TICK_MS = 5_000L
-        val START_KEYWORDS = setOf("start", "flex-start", "self-start", "left", "baseline", "first baseline")
-        val END_KEYWORDS = setOf("end", "flex-end", "self-end", "right", "last baseline")
     }
 }

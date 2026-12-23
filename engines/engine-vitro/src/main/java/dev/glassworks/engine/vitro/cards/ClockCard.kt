@@ -910,8 +910,8 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             if (c.translationX != fx) c.translationX = fx
         }
 
-        private val START_KEYWORDS = setOf("start", "flex-start", "self-start", "left", "baseline", "first baseline")
-        private val END_KEYWORDS = setOf("end", "flex-end", "self-end", "right", "last baseline")
+        internal val START_KEYWORDS = setOf("start", "flex-start", "self-start", "left", "baseline", "first baseline")
+        internal val END_KEYWORDS = setOf("end", "flex-end", "self-end", "right", "last baseline")
 
         internal val HOST = MdSheet.parse("ha-card { color: var(--primary-text-color); display: block }")
 

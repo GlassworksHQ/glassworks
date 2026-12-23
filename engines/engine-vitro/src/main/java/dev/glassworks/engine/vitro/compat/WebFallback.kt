@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.model.truthyText
+import dev.glassworks.engine.vitro.theme.CssBackground
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.i18n.Catalog
@@ -226,10 +227,16 @@ object WebFallback {
 
     internal const val AUTO_ENTITIES = "custom:auto-entities"
 
-    /** True when `--ha-clock-card-analog-face-background` is a CSS gradient or image Vitro doesn't draw on the dial. */
+    /**
+     * True when `--ha-clock-card-analog-face-background` is an image or unsupported gradient (`url()`, `image-set()`,
+     * `conic-gradient()`, `repeating-*`, or a gradient [CssBackground.parse] cannot draw). Solid colors and
+     * `linear-gradient()` / `radial-gradient()` are drawn natively by [dev.glassworks.engine.vitro.ui.CssBackgroundDrawable].
+     */
     internal fun isUnsupportedAnalogFaceBackground(value: String?): Boolean {
-        val v = value?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return false
-        return "gradient(" in v || "url(" in v || "image-set(" in v
+        val raw = value?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        val v = raw.lowercase(Locale.ROOT)
+        if ("url(" in v || "image-set(" in v || "conic-gradient" in v || "repeating-" in v) return true
+        return "gradient(" in v && CssBackground.parse(raw) == null
     }
 
     /**
@@ -237,6 +244,18 @@ object WebFallback {
      * gradient or image. Theme-level overrides (and `var(...)` pointing into a theme) are checked alongside in
      * `VitroIslandHost.analogFaceThemeDecision`.
      */
+    /** Analog `clock` cards in [view] with their inherited theme name, for theme-dependent face-background checks. */
+    internal fun analogClockCards(view: ViewConfig): List<Pair<String?, CardConfig>> {
+        val out = ArrayList<Pair<String?, CardConfig>>()
+        fun walk(card: CardConfig, inherited: String?) {
+            val t = card.theme ?: inherited
+            if (card.type == "clock" && card.raw.text("clock_style") == "analog") out += t to card
+            CardRouter.producedCards(card, perEntity = false).forEach { walk(it.value, t) }
+        }
+        CardRouter.viewRoots(view).forEach { walk(it.card, view.theme) }
+        return out
+    }
+
     internal fun hasUnsupportedAnalogFaceBackground(card: CardConfig, themeVars: Map<String, String> = emptyMap()): Boolean {
         val css = ThemeResolver.cardStyle(card.raw, themeVars)?.takeIf { "{{" !in it && "{%" !in it }
         val modVars = css?.let { ThemeResolver.parseCardMod(it, themeVars).customProperties }.orEmpty()

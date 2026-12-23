@@ -44,6 +44,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
 import java.util.Date
 import java.util.TimeZone
@@ -55,6 +56,7 @@ import java.util.TimeZone
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AnalogClockCardTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val savedLocale = HaLocale.current
@@ -200,6 +202,18 @@ class AnalogClockCardTest {
         assertTrue("static dial sits on hardware layer while seconds move", card.dialLayered)
         assertTrue("VitroView keeps analog clock with seconds off card-wide layer", VitroView.keepsMoving(
             LovelaceParser.parseCard(JSONObject("""{"type":"clock","clock_style":"analog","show_seconds":true}""")),
+            activity,
+        ))
+        assertTrue("VitroView keeps analog clock with long scrolling date off card-wide layer", VitroView.keepsMoving(
+            LovelaceParser.parseCard(JSONObject("""{"type":"clock","clock_style":"analog","date_format":"full"}""")),
+            activity,
+        ))
+        assertFalse("short date that does not scroll keeps card-wide cached layer", VitroView.keepsMoving(
+            LovelaceParser.parseCard(JSONObject("""{"type":"clock","clock_style":"analog","date_format":"short"}""")),
+            activity,
+        ))
+        assertFalse("iso date that does not scroll keeps card-wide cached layer", VitroView.keepsMoving(
+            LovelaceParser.parseCard(JSONObject("""{"type":"clock","clock_style":"analog","date_format":"iso"}""")),
             activity,
         ))
 
@@ -463,7 +477,9 @@ class AnalogClockCardTest {
         val dial1 = allViews(paddedRound).first { it.javaClass.simpleName == "AnalogDialView" }
         val bmp1 = Bitmap.createBitmap(dial1.width, dial1.height, Bitmap.Config.ARGB_8888)
         dial1.draw(Canvas(bmp1))
-        assertEquals("50% on padded 140px dial must be a circle (corner transparent)", 0, android.graphics.Color.alpha(bmp1.getPixel(20, 20)))
+        // On a 140x140 box, (15, 15) is 77.8px from (70, 70) -> outside r=70 circle (alpha=0),
+        // whereas with the old buggy r=50 (50% of 100px) it is 49.5px from (50, 50) -> inside (alpha=255).
+        assertEquals("50% on padded 140px dial must be a circle (corner transparent)", 0, android.graphics.Color.alpha(bmp1.getPixel(15, 15)))
         bmp1.recycle()
 
         // 10% on a 100px clock (no padding) -> radius = 10 -> (12, 12) is inside rounded rect (red).
@@ -481,29 +497,62 @@ class AnalogClockCardTest {
         assertEquals("10% radius must not collapse to 50% circle", 0xFFFF0000.toInt(), bmp2.getPixel(12, 12))
         bmp2.recycle()
 
-        // Gradient or image face background via card_mod goes to HA's frontend.
+        // Linear and radial gradients on the face draw natively via CssBackgroundDrawable (no fallback, and sibling cards stay native).
         val gradCard = LovelaceParser.parseCard(JSONObject(
-            """{"type":"clock","clock_style":"analog","card_mod":{"style":"ha-card { --ha-clock-card-analog-face-background: linear-gradient(red, blue); }"}}""",
+            """{"type":"clock","clock_style":"analog","ticks":"none","no_background":true,"card_mod":{"style":"ha-card { --ha-clock-card-analog-face-background: linear-gradient(180deg, #ff0000, #0000ff); }"}}""",
         ))
-        assertTrue("gradient face background falls back to web", WebFallback.cardReason(gradCard) != null)
+        assertEquals("linear-gradient face background stays native", null, WebFallback.cardReason(gradCard))
+        val gradView = AnalogClockCardView(ctx(), gradCard).also { it.applyCardMod(gradCard) }
+        attachAndDraw(gradView, w = 200, h = 200)
+        val dialGrad = allViews(gradView).first { it.javaClass.simpleName == "AnalogDialView" }
+        val bmpGrad = Bitmap.createBitmap(dialGrad.width, dialGrad.height, Bitmap.Config.ARGB_8888)
+        dialGrad.draw(Canvas(bmpGrad))
+        assertTrue("top of vertical red->blue gradient is redder than bottom", android.graphics.Color.red(bmpGrad.getPixel(50, 5)) > android.graphics.Color.red(bmpGrad.getPixel(50, 95)))
+        assertTrue("bottom of vertical red->blue gradient is bluer than top", android.graphics.Color.blue(bmpGrad.getPixel(50, 95)) > android.graphics.Color.blue(bmpGrad.getPixel(50, 5)))
+        bmpGrad.recycle()
+
+        // Image or conic/repeating gradient face background falls back to HA's frontend.
         val imgCard = LovelaceParser.parseCard(JSONObject(
             """{"type":"clock","clock_style":"analog","card_mod":{"style":"ha-card { --ha-clock-card-analog-face-background: url(/local/dial.png); }"}}""",
         ))
         assertTrue("image face background falls back to web", WebFallback.cardReason(imgCard) != null)
+        val conicCard = LovelaceParser.parseCard(JSONObject(
+            """{"type":"clock","clock_style":"analog","card_mod":{"style":"ha-card { --ha-clock-card-analog-face-background: conic-gradient(red, blue); }"}}""",
+        ))
+        assertTrue("conic-gradient face background falls back to web", WebFallback.cardReason(conicCard) != null)
         val solidCard = LovelaceParser.parseCard(JSONObject(
             """{"type":"clock","clock_style":"analog","card_mod":{"style":"ha-card { --ha-clock-card-analog-face-background: #ff0000; }"}}""",
         ))
         assertEquals("solid color face background stays native", null, WebFallback.cardReason(solidCard))
 
-        // Theme-level gradient or image face background also triggers fallback.
+        // Theme-level linear/radial gradient stays native alongside sibling cards; theme url() triggers fallback unless card_mod overrides with a solid color.
         val plainAnalog = LovelaceParser.parseCard(JSONObject("""{"type":"clock","clock_style":"analog"}"""))
-        assertTrue(
-            "theme radial-gradient face background falls back to web",
+        assertFalse(
+            "theme radial-gradient face background draws natively",
             WebFallback.hasUnsupportedAnalogFaceBackground(plainAnalog, mapOf("ha-clock-card-analog-face-background" to "radial-gradient(red, blue)")),
         )
+        assertTrue(
+            "theme image face background falls back to web",
+            WebFallback.hasUnsupportedAnalogFaceBackground(plainAnalog, mapOf("ha-clock-card-analog-face-background" to "url(/local/face.png)")),
+        )
         assertFalse(
-            "solid card_mod overrides theme gradient",
-            WebFallback.hasUnsupportedAnalogFaceBackground(solidCard, mapOf("ha-clock-card-analog-face-background" to "radial-gradient(red, blue)")),
+            "solid card_mod overrides theme image",
+            WebFallback.hasUnsupportedAnalogFaceBackground(solidCard, mapOf("ha-clock-card-analog-face-background" to "url(/local/face.png)")),
+        )
+
+        // View with an analog clock + a sibling native card under a gradient theme stays 100% native (both cards native).
+        val gradientThemeView = LovelaceParser.parseView(
+            0,
+            JSONObject(
+                """{"title":"Home","cards":[{"type":"clock","clock_style":"analog"},{"type":"entities","entities":["light.kitchen"]}]}""",
+            ),
+        )
+        assertEquals("view with linear/radial gradient analog clock and sibling card stays native", null, WebFallback.viewReason(gradientThemeView))
+        assertFalse(
+            "gradient theme does not send view to HA frontend",
+            WebFallback.analogClockCards(gradientThemeView).any { (_, c) ->
+                WebFallback.hasUnsupportedAnalogFaceBackground(c, mapOf("ha-clock-card-analog-face-background" to "linear-gradient(180deg, #ff0000, #0000ff)"))
+            },
         )
     }
 
@@ -511,10 +560,12 @@ class AnalogClockCardTest {
     fun cardModVariablesAndTimeWrapperAlignmentApplyToAnalogClock() {
         VitroClock.freeze(1_794_494_120_000L)
         val cfg = LovelaceParser.parseCard(JSONObject(
-            """{"type":"clock","clock_style":"analog","face_style":"numbers_upright","ticks":"quarter","no_background":true,"card_mod":{"style":"ha-card { --ha-clock-card-analog-face-background: #00ff00; --primary-text-color: #0000ff; } .time-wrapper { align-items: flex-start; justify-content: flex-start; }"}}""",
+            """{"type":"clock","clock_style":"analog","face_style":"numbers_upright","ticks":"quarter","no_background":true,"card_mod":{"style":"ha-card { --ha-clock-card-analog-face-background: #00ff00; --primary-text-color: #0000ff; } ha-card .time-wrapper { align-items: flex-start; justify-content: flex-start; }"}}""",
         ))
         val card = AnalogClockCardView(ctx(), cfg)
         card.applyCardMod(cfg)
+        card.applyCardMod(cfg)
+        assertEquals("applying identical card_mod twice must build once", 1, card.buildCount)
         attachAndDraw(card, w = 300, h = 300)
 
         val dial = allViews(card).first { it.javaClass.simpleName == "AnalogDialView" }
@@ -529,6 +580,11 @@ class AnalogClockCardTest {
         val clockBox = dial.parent as View
         assertTrue("align-items: flex-start places clockBox near start (was ${clockBox.left})", clockBox.left < 50)
         assertTrue("justify-content: flex-start places clockBox near top (was ${clockBox.top})", clockBox.top < 50)
+
+        // Dropping the custom property rebuilds once; repeating the same CSS rebuilds zero more times.
+        card.applyStyleCss("ha-card { background: #222222; }")
+        card.applyStyleCss("ha-card { background: #222222; }")
+        assertEquals("repeating changed card_mod CSS must not rebuild again", 2, card.buildCount)
     }
 
     @Test

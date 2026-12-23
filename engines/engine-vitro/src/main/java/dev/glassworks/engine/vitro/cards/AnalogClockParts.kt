@@ -17,7 +17,9 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.theme.CssBackground
 import dev.glassworks.engine.vitro.ui.Attention
+import dev.glassworks.engine.vitro.ui.CssBackgroundDrawable
 import dev.glassworks.engine.vitro.ui.HoldsStill
 import dev.glassworks.engine.vitro.ui.OnScreenWatch
 import dev.glassworks.engine.vitro.ui.SlowTicker
@@ -44,7 +46,7 @@ internal data class AnalogDialSpec(
     val faceStyle: String,
     val primaryTextColor: Int,
     val dividerColor: Int,
-    val faceBackground: Int?,
+    val faceBackground: CssBackground?,
     val faceRadiusPx: Float,
 ) {
     val border: Boolean get() = borderPx > 0
@@ -91,6 +93,8 @@ internal class AnalogDialView(context: Context, private val spec: AnalogDialSpec
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
     private val numeralViews = ArrayList<Pair<Float, TextView>>()
+    private val gradientBg: CssBackgroundDrawable? =
+        spec.faceBackground?.takeIf { it.layers.isNotEmpty() }?.let { CssBackgroundDrawable(it, spec.dp, spec.faceRadiusPx) }
 
     init {
         setWillNotDraw(false)
@@ -166,11 +170,17 @@ internal class AnalogDialView(context: Context, private val spec: AnalogDialSpec
     override fun onDraw(canvas: Canvas) {
         val cx = width / 2f
         val cy = height / 2f
-        spec.faceBackground?.let { bg ->
-            paint.style = Paint.Style.FILL
-            paint.color = bg
-            rect.set(0f, 0f, width.toFloat(), height.toFloat())
-            canvas.drawRoundRect(rect, spec.faceRadiusPx, spec.faceRadiusPx, paint)
+        val grad = gradientBg
+        if (grad != null) {
+            grad.setBounds(0, 0, width, height)
+            grad.draw(canvas)
+        } else {
+            spec.faceBackground?.color?.let { bg ->
+                paint.style = Paint.Style.FILL
+                paint.color = bg
+                rect.set(0f, 0f, width.toFloat(), height.toFloat())
+                canvas.drawRoundRect(rect, spec.faceRadiusPx, spec.faceRadiusPx, paint)
+            }
         }
         if (spec.border) {
             paint.style = Paint.Style.STROKE
@@ -379,7 +389,7 @@ internal class ClockMarquee(
             Attention.onBack(this) { follow() }
             return
         }
-        SlowTicker.next(this, stepRun)
+        SlowTicker.next(this, stepRun::run)
     }
 
     fun restart() {
@@ -434,7 +444,7 @@ internal class ClockMarquee(
             lastTick = 0L
             host.postDelayed(resumePause, pauseMs)
         } else {
-            SlowTicker.next(this, stepRun)
+            SlowTicker.next(this, stepRun::run)
         }
     }
 }

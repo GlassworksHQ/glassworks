@@ -83,10 +83,12 @@ private fun VitroView.iconThemeDecision(view: ViewConfig): WebFallback.Decision?
     return null
 }
 
-/** Sends the view to HA's frontend when an analog clock's active theme paints the face with a gradient or image. */
+/** Sends the view to HA's frontend when an analog clock's active theme paints the face with an unsupported background. */
 private fun VitroView.analogFaceThemeDecision(view: ViewConfig): WebFallback.Decision? {
-    if (themeCatalog.themes.isEmpty() || view.analogClockCards.isEmpty()) return null
-    for ((override, card) in view.analogClockCards) {
+    if (themeCatalog.themes.isEmpty()) return null
+    val clocks = WebFallback.analogClockCards(view)
+    if (clocks.isEmpty()) return null
+    for ((override, card) in clocks) {
         val name = ThemeResolver.pickedName(themeCatalog, darkMode, override ?: userThemeName)
         if (name == "default" || name !in themeCatalog.themes) continue
         val theme = ThemeResolver.resolve(themeCatalog, darkMode, name)

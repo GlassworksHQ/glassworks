@@ -1742,7 +1742,7 @@ def _has_unsupported_analog_face_background(card: dict) -> bool:
             k, v = part.split(":", 1)
             if k.strip().lower() == "--ha-clock-card-analog-face-background":
                 last = re.sub(r"\s*!\s*important\s*$", "", v, flags=re.I).strip().lower()
-    return last is not None and ("gradient(" in last or "url(" in last or "image-set(" in last)
+    return last is not None and ("url(" in last or "image-set(" in last or "conic-gradient" in last or "repeating-" in last)
 
 
 def own_frontend_reasons(card: dict, ctype: str) -> list[str]:

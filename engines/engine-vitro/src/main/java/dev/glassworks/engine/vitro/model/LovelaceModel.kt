@@ -195,18 +195,6 @@ data class ViewConfig(
         colors
     }
 
-    /** Analog `clock` cards in this view with their inherited theme name, for theme-dependent face-background checks. */
-    internal val analogClockCards: List<Pair<String?, CardConfig>> by lazy {
-        val out = ArrayList<Pair<String?, CardConfig>>()
-        fun walk(card: CardConfig, inherited: String?) {
-            val t = card.theme ?: inherited
-            if (card.type == "clock" && card.raw.text("clock_style") == "analog") out += t to card
-            CardRouter.producedCards(card, perEntity = false).forEach { walk(it.value, t) }
-        }
-        CardRouter.viewRoots(this).forEach { walk(it.card, theme) }
-        out
-    }
-
     /**
      * [CardRouter.referencedEntities] and [CardRouter.followsAllEntities], each worked out once: a view's config never
      * changes (a new config is a new ViewConfig), and opening a view asks for both several times (its first build's

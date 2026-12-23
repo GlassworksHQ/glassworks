@@ -1980,7 +1980,11 @@ function checkDeclarations(
     const checkable = !value.includes(TPL) && !value.includes("var(");
     if (name.startsWith("--")) {
       if (sheet === "clockCard" && name === "--ha-clock-card-analog-face-background" && checkable) {
-        const problem = backgroundProblem(value, false);
+        const problem = value.includes("url(") || value.includes("image-set(")
+          ? "isn't drawn natively (background images)"
+          : value.includes("conic-gradient") || value.includes("repeating-")
+            ? "isn't drawn natively (only linear gradients)"
+            : null;
         if (problem) propertyReasons.add(`card_mod \`${key}\` ${shown()} ${problem}`);
       } else if (!cascade && !CARD_VARIABLES.has(name.slice(2))) {
         notes.add(gap("card variable", `\`${name}\` on \`${type}\``));
@@ -2144,12 +2148,12 @@ function backgroundProblem(value: string, allowGradient: boolean): string | null
   return null;
 }
 
-/** True when an analog clock's static `card_mod` paints `--ha-clock-card-analog-face-background` with a gradient or image. */
+/** True when an analog clock's static `card_mod` paints `--ha-clock-card-analog-face-background` with an unsupported image or gradient. */
 function hasUnsupportedAnalogFaceBackground(card: Obj): boolean {
-  const cm = asObj(card.card_mod);
-  if (!cm) return false;
-  const style = cm.style;
-  const css = typeof style === "string" ? style : asObj(style)?.["."];
+  const cm = card.card_mod;
+  if (!cm || typeof cm !== "object" || Array.isArray(cm)) return false;
+  const style = (cm as Obj).style;
+  const css = typeof style === "string" ? style : style && typeof style === "object" && !Array.isArray(style) ? (style as Obj)["."] : undefined;
   if (typeof css !== "string" || css.includes("{{") || css.includes("{%")) return false;
   let last: string | null = null;
   for (const { selector, decls } of cssRules(css)) {
@@ -2158,7 +2162,7 @@ function hasUnsupportedAnalogFaceBackground(card: Obj): boolean {
       if (d.name === "--ha-clock-card-analog-face-background") last = d.value.trim().toLowerCase();
     }
   }
-  return last !== null && (last.includes("gradient(") || last.includes("url(") || last.includes("image-set("));
+  return last !== null && (last.includes("url(") || last.includes("image-set(") || last.includes("conic-gradient") || last.includes("repeating-"));
 }
 
 // ---- The dashboard (CompatChecker.walk) ----
