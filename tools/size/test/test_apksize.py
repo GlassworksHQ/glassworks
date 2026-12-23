@@ -181,29 +181,35 @@ class Owners(unittest.TestCase):
         s1 = without("aqara-s1-plus")
         self.assertTrue({"radio", "wall-base", "camera"} <= set(s1), s1)
         self.assertFalse({"relay", "climate"} & set(s1), s1)
-        self.assertTrue({"relay", "climate", "camera"} <= set(without("shelly-wall-display-xl")))
+        xl = without("shelly-wall-display-xl")
+        self.assertTrue({"relay", "climate", "notifications"} <= set(xl), xl)
+        self.assertFalse({"radio", "wall-base", "camera"} & set(xl), xl)
         self.assertFalse({"radio", "wall-base", "relay", "climate"} & set(without("generic-android")))
 
     def test_the_panes_frames_are_the_ones_whose_app_builds_them_in(self):
         with open(os.path.join(ROOT, "settings.gradle.kts"), encoding="utf-8") as f:
             modules = {path: name for name, path in re.findall(r'project\("(:[^"]+)"\)\.projectDir = file\("([^"]+)"\)', f.read())}
-        apps = {}
-        for frame in sorted(os.listdir(os.path.join(ROOT, "frames"))):
-            build = os.path.join(ROOT, "frames", frame, "android", "build.gradle.kts")
-            if os.path.isfile(build):
-                with open(build, encoding="utf-8") as f:
-                    apps[frame] = set(re.findall(r'^\s*(?:implementation|api)\(project\("(:[^"]+)"\)\)', f.read(), re.M))
+        folders = {name: path for path, name in modules.items()}
+
+        def uses(folder):
+            """The modules [folder]'s build file names, and the ones theirs do (an app's panes can come through :panel-app)."""
+            build = os.path.join(ROOT, folder, "build.gradle.kts")
+            if not os.path.isfile(build):
+                return set()
+            with open(build, encoding="utf-8") as f:
+                named = set(re.findall(r'^\s*(?:implementation|api)\(project\("(:[^"]+)"\)\)', f.read(), re.M))
+            return named.union(*(uses(folders[n]) for n in named if n in folders))
+        apps = {frame: uses(f"frames/{frame}/android") for frame in sorted(os.listdir(os.path.join(ROOT, "frames")))
+                if os.path.isfile(os.path.join(ROOT, "frames", frame, "android", "build.gradle.kts"))}
         self.assertGreaterEqual(len(apps), 6)
         for pane, entry in PARTS["panes"].items():
             package = entry["dex"][0].replace(".", "/")
             homes = [m for m in modules if glob.glob(os.path.join(ROOT, m, "src/main/java", package + "*"))]
             self.assertEqual(len(homes), 1, (pane, homes))
             own = re.fullmatch(r"frames/([^/]+)/android", homes[0])  # in the app itself, not a module of its own
-            built = {own.group(1)} if own else {f for f, uses in apps.items() if modules[homes[0]] in uses}
-            if "frames" in entry:
-                self.assertEqual(sorted(built), entry["frames"], pane)
-            else:
-                self.assertLessEqual({"aqara-s1-plus", "generic-android"}, built, f"{pane}: some app has it not; list its frames")
+            built = {own.group(1)} if own else {f for f, named in apps.items() if modules[homes[0]] in named}
+            # A pane without `frames` is in every app.
+            self.assertEqual(sorted(built), entry.get("frames", sorted(apps)), pane)
 
 
 class AssetsLint(unittest.TestCase):

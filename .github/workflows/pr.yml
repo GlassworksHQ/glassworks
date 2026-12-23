@@ -1548,6 +1548,7 @@ jobs:
     permissions: &draw-permissions
       contents: read
       issues: read
+      pull-requests: read
     strategy: &draw-shards
       fail-fast: false
       matrix:
@@ -1561,6 +1562,16 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
+      # "Re-run failed jobs" keeps vitro-parity-go's yes and re-runs only the shard, which a newer push doesn't cancel.
+      - name: The pull request's head is still this one
+        if: github.event_name == 'pull_request' && github.run_attempt > 1
+        env:
+          COUNT: ${{ strategy.job-total }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/vitro-parity/draw-go.sh head
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin

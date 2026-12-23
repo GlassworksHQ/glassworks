@@ -431,6 +431,10 @@ class PrYmlFollowsTheTable(unittest.TestCase):
         self.assertIn('needs: [changes, vitro-parity-select, app]\n', self.jobs['vitro-parity-go'])
         self.assertIn('needs: [changes, vitro-parity-select, vitro-parity-apk, vitro-parity-go]\n', big)
         self.assertEqual(job_if('vitro-parity-big'), "${{ !cancelled() && needs.vitro-parity-go.result == 'success' }}")
+        # A shard re-run alone keeps the gate's yes, so it asks for the head itself, before anything that takes time.
+        first = self.jobs['vitro-parity'].split('    steps: &draw-steps\n', 1)[1].split('      - uses: actions/setup-java', 1)[0]
+        self.assertIn("if: github.event_name == 'pull_request' && github.run_attempt > 1\n", first)
+        self.assertIn('run: bash tools/vitro-parity/draw-go.sh head\n', first)
         # One copy of the draw.
         for key, anchor in (('permissions', 'draw-permissions'), ('strategy', 'draw-shards'), ('env', 'draw-env'), ('steps', 'draw-steps')):
             self.assertIn(f'    {key}: &{anchor}\n', self.jobs['vitro-parity'])
@@ -440,12 +444,12 @@ class PrYmlFollowsTheTable(unittest.TestCase):
     def test_a_big_draw_that_doesnt_start_is_red(self):
         script = os.path.join(ROOT, 'tools/vitro-parity/draw-go.sh')
 
-        def go(app, needed='true', labels='', count='12', gh=0, head='abc'):
+        def go(app, needed='true', labels='', count='12', gh=0, head='abc', args=()):
             with tempfile.TemporaryDirectory() as tmp:
                 stub = os.path.join(tmp, 'stub.bash')
                 with open(stub, 'w', encoding='utf-8') as f:
                     f.write(f'gh() {{ case "$2" in */labels) printf "%s\\n" {labels!r} ;; *) echo {head} ;; esac; return {gh}; }}\n')
-                p = subprocess.run(['bash', script], capture_output=True, text=True, env={
+                p = subprocess.run(['bash', script, *args], capture_output=True, text=True, env={
                     **os.environ, 'BASH_ENV': stub, 'APP': app, 'APP_NEEDED': needed, 'COUNT': count, 'HEAD_SHA': 'abc', 'PR': '1', 'REPO': 'o/r'})
                 return p.returncode, p.stdout
         self.assertEqual(go('success')[0], 0)
@@ -465,6 +469,10 @@ class PrYmlFollowsTheTable(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn('a newer push', out)
         self.assertEqual(go('success', gh=1)[0], 0)  # a head it can't read doesn't stop a green one
+        # A shard that is re-run asks only for the head: the app tests had their say in the gate.
+        for head, code in (('abc', 0), ('def', 1)):
+            self.assertEqual(go('', head=head, args=('head',))[0], code)
+        self.assertEqual(go('', gh=1, args=('head',))[0], 0)
 
 
 class GeneratedParityShards(unittest.TestCase):
