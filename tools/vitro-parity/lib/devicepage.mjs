@@ -3346,6 +3346,7 @@ export function probeSource(topLevelViewCards) {
         light: window.matchMedia('(prefers-color-scheme: light)').matches,
       };
     }
+    if (opts?.cardTap) r.cardTap = (${cardTapState})(opts.cardTap);
     r.configHold = window.__gwConfigHold || null;
     r.frameMark = (${frameMark})(opts, r.slots[0]);
     if (opts?.popup) r.popUpCover = extra.popUpInfo?.cover ?? null;
@@ -3360,6 +3361,45 @@ export function probeSource(topLevelViewCards) {
     r.hasRestyled = h.restyled;
     return r;
   }`;
+}
+
+/**
+ * A tapped card on Home Assistant's page (`card_tap`, lib/cardtap.mjs), as it is now (#3950). [tap] is measured from the card's
+ * bottom, and mini-graph-card is shorter while its spinner stands where the graph will: a point worked out then is on a
+ * legend's name or the state once the graph is there. So the page says where the tap goes, and when.
+ *
+ * `at`: the point, CSS px. `aimed`: a bar or a point of the graph is there (or within `REACH`, less than a finger's).
+ * `on`: what is there. `touched`: the card shows a bar's or a point's times, not its state and not a legend name's "Current".
+ * `dialog`: a More Info dialog is open, which no tap of a case may do. Runs inside HA's page: self-contained, as [pageProbe].
+ */
+export function cardTapState(tap) {
+  const REACH = 8;
+  const find = (root, name) => {
+    for (const e of root.querySelectorAll('*')) {
+      if (e.localName === name) return e;
+      const inner = e.shadowRoot && find(e.shadowRoot, name);
+      if (inner) return inner;
+    }
+    return null;
+  };
+  const dialog = !!find(document, 'ha-more-info-dialog');
+  const card = find(document, 'mini-graph-card');
+  const root = card?.shadowRoot;
+  if (!root) return { at: null, aimed: false, on: null, touched: false, dialog };
+  const box = card.getBoundingClientRect();
+  const at = { x: box.x + box.width * tap.x, y: tap.up == null ? box.y + box.height * tap.y : box.y + box.height - box.width * tap.up };
+  const off = (e) => {
+    const b = e.getBoundingClientRect();
+    return Math.max(b.x - at.x, at.x - b.right, b.y - at.y, at.y - b.bottom, 0);
+  };
+  const aimed = [...root.querySelectorAll('.graph svg .bar, .graph svg .line--point')].some((e) => off(e) <= REACH);
+  const under = root.elementFromPoint(at.x, at.y);
+  const time = root.querySelector('.state__time');
+  return {
+    at, aimed, dialog,
+    on: under ? `${under.localName}.${under.getAttribute('class') || ''}` : null,
+    touched: !!time && !time.querySelector('.tooltip--label'),
+  };
 }
 
 /**

@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.device
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.PointF
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
@@ -478,6 +479,7 @@ class DeviceParityRun {
             var ready = false
             var loaded = false
             var dialogError: String? = null
+            var tapped: CardTapStep.Outcome? = null
             // Where this side's budget starts: the screen's opening, or, on a transition screen, the change.
             var since = t0
             // Wait for the cards (ScreenReadiness): as many slots as the batch's cases draw (expect), whatever there is after
@@ -852,12 +854,24 @@ class DeviceParityRun {
             // A touched card (tools/vitro-parity/lib/cardtap.mjs): one finger's tap on it, then the wait again.
             if (ready && cardTap != null) {
                 val slot = last?.optJSONArray("slots")?.optJSONObject(0)
-                if (slot == null) Log.w(TAG, "$id $engine: no card to tap") else {
+                if (slot == null) Log.w(TAG, "$id $engine: no card to tap") else if (engine == "web") {
+                    val page = last!!
+                    val s = page.getDouble("dpr").toFloat()
+                    val done = CardTapStep.tapPage(
+                        state = { webProbe(control, freeze = false, cardTap = true)?.optJSONObject("cardTap") },
+                        tap = { CardTapStep.send(PointF(it.x * s + page.optInt("viewX"), it.y * s + page.optInt("viewY")), instrumentation::sendPointerSync) },
+                    )
+                    Log.i(TAG, "$id web: ${done.taps} tap(s)${done.problem?.let { ", $it" }.orEmpty()}")
+                    tapped = done
+                    dialogError = done.problem
+                    SystemClock.sleep(CardTapStep.SETTLE_MS)
+                } else {
+                    if (!CardTapStep.awaitGraph({ onMain { CardTapStep.graphDrawn(page.view) } })) Log.w(TAG, "$id vitro: tapped without a graph")
                     CardTapStep.send(cardTap.onScreen(last!!, slot), instrumentation::sendPointerSync)
                     SystemClock.sleep(CardTapStep.SETTLE_MS)
                 }
                 since = SystemClock.elapsedRealtime()
-                ready = slot != null && awaitReady(expect, otherSlots)
+                ready = slot != null && dialogError == null && awaitReady(expect, otherSlots)
             }
             // A calendar whose weeks don't fit stops where a race inside HA's page leaves it, at one of two places
             // (CalendarCard.kt's MonthScroll, #1453), and both are what HA draws. Where the web side's grid stopped at
@@ -1115,6 +1129,7 @@ class DeviceParityRun {
                     islandWait?.let { put("islands", it.json()) }
                     frameMark?.let { put("frameMark", JSONObject().put("ms", it.ms).put("shots", it.shots)) }
                     dialogError?.let { put("dialogError", it) }
+                    tapped?.let { put("cardTaps", it.taps) }
                     stringsError?.let { put("stringsError", it) }
                 }
                 .put("framed", !ready || framed || engine != "vitro")
@@ -1400,6 +1415,7 @@ class DeviceParityRun {
     private fun webProbe(
         control: String, freeze: Boolean, moreInfo: String? = null, dialogKind: String? = null,
         toast: Boolean = false, popup: Boolean = false, frameMark: Boolean = false, deadline: Long = Long.MAX_VALUE,
+        cardTap: Boolean = false,
     ): JSONObject? {
         if (SystemClock.elapsedRealtime() >= deadline) return null
         val ask = JSONObject().put("freeze", freeze).apply {
@@ -1408,6 +1424,7 @@ class DeviceParityRun {
             if (toast) put("toast", true)
             if (popup) put("popup", true)
             if (frameMark) put("frameMark", true)
+            if (cardTap) put("cardTap", true)
         }
         val id = JSONObject(http("POST", "$control/probe/request", ask.toString().toByteArray())).getString("id")
         val until = minOf(deadline, SystemClock.elapsedRealtime() + 10_000)

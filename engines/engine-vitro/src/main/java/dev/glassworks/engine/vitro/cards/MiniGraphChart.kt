@@ -87,6 +87,9 @@ internal class MiniGraphChart(
     private fun inactive(s: Series) = tipEntity >= 0 && s.entity != tipEntity
 
     private var series: List<Series> = emptyList()
+
+    /** Whether it has a graph yet: until its history is in, its place is there but nothing to touch. */
+    val drawn: Boolean get() = series.isNotEmpty()
     private var svgHeight = 100.0
     private var lineWidth = 5.0
     private var filled = true
