@@ -1465,7 +1465,87 @@ function markdownReasons(content: string): string[] {
     const tag = m[1].toLowerCase();
     if (has(UNDRAWN_MARKDOWN_TAGS, tag)) reasons.add(`Markdown \`<${tag}>\` (${UNDRAWN_MARKDOWN_TAGS[tag]}) isn't drawn natively`);
   }
+  for (const reason of markdownFormReasons(content)) reasons.add(reason);
   return [...reasons];
+}
+
+const MD_ALERT = /\[!(?:caution|important|note|tip|warning)\]/i;
+const MD_ITEM = /^( {0,3}(?:[-*+]|[0-9]{1,9}[.)]))( +|$)/;
+const MD_FENCE = /^ {0,3}(?:(`{3,})[^`]*|(~{3,}).*)$/;
+const MD_HEADING = /^ {0,3}#{1,6}(?: |$)/;
+
+/** A rule across the card: three or more of one mark. */
+const isRule = (s: string) => /^ {0,3}[-*_]/.test(s) && /^(?:-{3,}|\*{3,}|_{3,})$/.test(s.replace(/ /g, ""));
+
+/** Whether [rest] ends the paragraph above it. */
+const startsBlock = (rest: string) =>
+  /^ {0,3}(?:>|(?:[-*+]|1[.)]) +[^ ])/.test(rest) || MD_HEADING.test(rest) || MD_FENCE.test(rest) || isRule(rest);
+
+/**
+ * GitHub's alerts and task lists outside code blocks, which HA draws as an alert box and checkboxes (MarkdownForms, and
+ * the audit script's markdown_form_reasons). An alert is a quote whose first line says so.
+ */
+function markdownFormReasons(content: string): string[] {
+  let alert = false;
+  let task = false;
+  let paragraph = false;
+  let fence: { mark: string; depth: number; first: boolean } | null = null;
+  // The quotes (width 0) and list items the line is in, and whether each still waits for its first line.
+  const boxes: { width: number; first: boolean }[] = [];
+  for (const raw of content.split("\n")) {
+    let rest = raw.replace(/\t/g, "    ").trimEnd();
+    const spaces = () => rest.length - rest.trimStart().length;
+    let inside = 0;
+    for (; inside < boxes.length; inside++) {
+      const { width } = boxes[inside];
+      const quote = width === 0 ? /^ {0,3}> ?/.exec(rest) : null;
+      if (width === 0 ? !quote : rest !== "" && spaces() < width) break;
+      rest = rest.slice(quote ? quote[0].length : width);
+    }
+    if (fence && inside < fence.depth) fence = null;
+    if (fence) {
+      const code = rest.trimStart();
+      if (spaces() < 4 && code.length >= fence.mark.length && code === fence.mark[0].repeat(code.length)) fence = null;
+      else if (fence.first && MD_ALERT.test(rest)) alert = true;
+      continue;
+    }
+    if (inside < boxes.length) {
+      // A paragraph goes on without its quote's or item's marks.
+      if (paragraph && rest !== "" && !startsBlock(rest) && !MD_ITEM.test(rest)) continue;
+      boxes.length = inside;
+      paragraph = false;
+    }
+    while (rest !== "") {
+      const quote = /^ {0,3}> ?/.exec(rest);
+      const item = quote || isRule(rest) || (paragraph && !startsBlock(rest)) ? null : MD_ITEM.exec(rest);
+      if (!quote && !item) break;
+      for (const box of boxes) box.first = false;
+      paragraph = false;
+      const spacing = item?.[2].length ?? 0;
+      const width = item ? item[1].length + (spacing > 4 || spacing === 0 ? 1 : spacing) : 0;
+      boxes.push({ width, first: !item });
+      rest = rest.slice(quote ? quote[0].length : width);
+      if (item && /^ {0,3}\[[ xX]\] +[^ ]/.test(rest)) task = true;
+    }
+    if (rest === "") {
+      paragraph = false;
+      continue;
+    }
+    const box = boxes[boxes.length - 1];
+    const first = box?.first ?? false;
+    if (box) box.first = false;
+    const open = MD_FENCE.exec(rest);
+    if (open) {
+      fence = { mark: open[1] ?? open[2], depth: boxes.length, first };
+    } else if (first && MD_ALERT.test(rest)) {
+      alert = true;
+    }
+    paragraph = !open && !isRule(rest) && !MD_HEADING.test(rest) && (paragraph || spaces() < 4);
+  }
+  return [
+    ...(alert ? ["Markdown alerts (`> [!NOTE]`) aren't drawn natively"] : []),
+    ...(task ? ["Markdown checkboxes (`- [ ]`) aren't drawn natively"] : []),
+  ];
 }
 
 // ---- card_mod ----

@@ -1,0 +1,158 @@
+{
+ "case": "ha2611-todo-list-empty",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "c49bd182526b16e3d27f4ea9202c4aece6995c96cd4dd5e151d2b169e17aa007",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.11.3",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 221
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 204.22,
+   "type": "hui-todo-list-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "You have no to-do items!",
+   "x": 33,
+   "y": 41,
+   "w": 156.38,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Completed",
+   "x": 17,
+   "y": 124.61,
+   "w": 69.52,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Water the plants",
+   "x": 49,
+   "y": 166.72,
+   "w": 103.66,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "todo.chores": {
+   "s": "1",
+   "a": {
+    "friendly_name": "Chores",
+    "supported_features": 12
+   },
+   "lc": 1794498480,
+   "lu": 1794498480
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "todo.chores",
+    "pl": "local_todo",
+    "en": "Chores"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "todo"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "todo": {
+     "_": {
+      "default": "mdi:clipboard-list"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "todo/item/subscribe",
+    "entity_id": "todo.chores"
+   },
+   "events": [
+    {
+     "items": [
+      {
+       "summary": "Water the plants",
+       "uid": "item-1",
+       "status": "completed",
+       "due": null,
+       "description": null
+      }
+     ]
+    }
+   ],
+   "result": null
+  }
+ ]
+}

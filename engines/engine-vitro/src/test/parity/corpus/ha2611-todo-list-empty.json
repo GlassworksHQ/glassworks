@@ -1,0 +1,41 @@
+{
+ "title": "HA 2026.11: To-do list: nothing left to do (#3918)",
+ "ha": "2026.11",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "todo-list",
+  "entity": "todo.chores"
+ },
+ "fixture": {
+  "states": {
+   "todo.chores": {
+    "state": "1",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Chores",
+     "supported_features": 12
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "todo.chores",
+    "pl": "local_todo",
+    "en": "Chores"
+   }
+  ],
+  "todo": {
+   "todo.chores": [
+    {
+     "summary": "Water the plants",
+     "uid": "item-1",
+     "status": "completed",
+     "due": null,
+     "description": null
+    }
+   ]
+  }
+ }
+}

@@ -205,6 +205,15 @@ class CompatCheckerTest {
     }
 
     @Test
+    fun theOldNameOfTimeFormatIsNativeWhereHomeAssistantTakesIt() {
+        // migrate-card-config.ts: every row but a custom one, a conditional row's, and a glance card's entities (#3908).
+        assertNative("""{"type": "entities", "entities": [{"entity": "sensor.a", "format": "datetime"},
+            {"type": "simple-entity", "entity": "scene.a", "format": "date"},
+            {"type": "conditional", "conditions": [{"entity": "sensor.a", "state": "on"}], "row": {"entity": "sensor.a", "format": "time", "time_format": "date"}}]}""")
+        assertNative("""{"type": "glance", "entities": [{"entity": "sensor.a", "format": "time"}]}""")
+    }
+
+    @Test
     fun mirrorClockWithDigitalSheetIsNative() {
         assertNative(
             """{"type": "clock", "clock_size": "large", "time_format": "12", "no_background": true,
@@ -505,6 +514,32 @@ class CompatCheckerTest {
         assertFrontend("""{"type": "markdown", "content": "<details><summary>More</summary>x</details>"}""", "`<details>`")
         // Tags HA's sanitizer escapes show as text there too, so they don't count.
         assertNull(dev.glassworks.engine.vitro.compat.WebFallback.cardReason(card("""{"type": "markdown", "content": "<script>x</script> <iframe src=\"x\"></iframe>"}""")))
+    }
+
+    /** The same texts as `vitroCompat.test.ts` and `test_audit_vitro_dashboard.py`. */
+    @Test
+    fun gitHubsAlertsAndTaskListsInMarkdownGoToHa() {
+        fun reason(content: String) = dev.glassworks.engine.vitro.compat.WebFallback.cardReason(
+            dev.glassworks.engine.vitro.model.CardConfig("markdown", JSONObject().put("type", "markdown").put("content", content)))
+        for (type in listOf("NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION", "note", "Warning")) {
+            for (text in listOf("> [!$type]\n> Door open", "Hi\n\n>[!$type] Door open", "- a\n    > [!$type]\n    > b", "1. > [!$type]")) {
+                assertTrue(text, reason(text).toString().contains("alerts"))
+            }
+        }
+        // The first line of a quote, wherever it says so. The same texts in vitroCompat.test.ts and test_audit_vitro_dashboard.py.
+        for (text in listOf("> hi [!NOTE]", "> **[!NOTE]**", ">\n> [!NOTE]", "> # [!TIP]", "> > [!NOTE]", "- a\n\n  > [!NOTE]")) {
+            assertTrue(text, reason(text).toString().contains("alerts"))
+        }
+        for (text in listOf("- [ ] Filters", "* [x] Filters", "1. [X] Filters", "- a\n    - [ ] b", "> - [ ] b",
+            "- ```\n  literal\n  ```\n\n- [ ] real", "> ```\n> a\n\n- [ ] b", "1) [x] b", "a\n- [ ] b", "> a\n2) [ ] b")) {
+            assertTrue(text, reason(text).toString().contains("checkboxes"))
+        }
+        for (text in listOf(
+            "```\n> [!NOTE]\n- [ ] a\n```", "~~~ md\n> [!NOTE]\n~~~", "````\n```\n> [!NOTE]\n````", "    > [!NOTE]\n    - [ ] a", "[!NOTE] no quote",
+            "> [!HINT]", "> a quote", "- [link](/a)", "- []", "a - [ ] b", "[ ] a",
+            "```\n    ```\n- [ ] a\n```", "> ```\n> - [ ] a\n> ```", "- ```\n  - [ ] a\n  ```", "> a\n>\n> [!NOTE]", "> a\n> [!NOTE]",
+            "> - [!NOTE]", "- [ ]", "a\n2. [ ] b", "- - -", "* a\n\n      - [ ] code",
+        )) assertNull(text, reason(text))
     }
 
     // ---- Routing ----

@@ -91,7 +91,9 @@ object HaDisplay {
     /** [targetRegistries] as far as they're in: Home Assistant may have refused one. */
     internal fun registriesNow() = HaTarget.Registries(registry, deviceRegistry, areas)
 
-    @Volatile private var areasIn = false
+    /** Whether this Home Assistant's area list has arrived: an area it lacks doesn't exist, where before nothing is known. */
+    @Volatile internal var areasIn = false
+        private set
 
     private fun labels(a: org.json.JSONArray?): List<String> =
         if (a == null || a.length() == 0) emptyList() else (0 until a.length()).map { a.optString(it) }
