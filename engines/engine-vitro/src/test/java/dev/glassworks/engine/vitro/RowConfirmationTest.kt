@@ -71,8 +71,11 @@ class RowConfirmationTest {
         put("switch.pump", "off")
     }
 
-    /** An open dialog would keep the next test's from opening ([HaConfirmDialog] shows one at a time). */
-    @After fun close() = HaConfirmDialog.forget()
+    /** An open dialog would keep the next test's from opening ([HaConfirmDialog] shows one at a time), or pass for its own. */
+    @After fun close() {
+        HaConfirmDialog.forget()
+        HaCodeDialog.lastView = null
+    }
 
     private fun put(id: String, state: String, vararg attrs: Pair<String, Any?>) =
         store.putLocal(EntityState(id, state, mapOf("friendly_name" to id.substringAfter('.')) + attrs))
