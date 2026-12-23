@@ -328,12 +328,15 @@ class CardsRtlMirrorTest {
     fun aTileToggleRunsFromTheRight() {
         hebrew()
         val json = """{"type": "tile", "entity": "input_boolean.vacation", "features": [{"type": "toggle"}]}"""
-        val card = tile(json, EntityState("input_boolean.vacation", "on", mapOf("friendly_name" to "חופשה"), lastChanged = 0.0))
-        val on = described(card, "On")
-        val off = described(card, "Off")
-        assertTrue("Hebrew: on left of off (${x(on)} < ${x(off)})", x(on) < x(off))
-        val knob = (on.parent.parent as ViewGroup).getChildAt(0)
-        assertEquals("the checked knob over the on half", x(on), x(knob))
+        val onCard = tile(json, EntityState("input_boolean.vacation", "on", mapOf("friendly_name" to "חופשה"), lastChanged = 0.0))
+        val onBar = all(onCard).single { it.tag == "tile-feature:toggle" } as ViewGroup
+        val onKnob = onBar.getChildAt(0)
+        assertEquals("Hebrew: checked knob sits on the left half", x(onBar), x(onKnob))
+
+        val offCard = tile(json, EntityState("input_boolean.vacation", "off", mapOf("friendly_name" to "חופשה"), lastChanged = 0.0))
+        val offBar = all(offCard).single { it.tag == "tile-feature:toggle" } as ViewGroup
+        val offKnob = offBar.getChildAt(0)
+        assertTrue("Hebrew: unchecked knob sits right of checked knob (${x(offKnob)} > ${x(onKnob)})", x(offKnob) > x(onKnob))
     }
 
     /** The target temperature's value takes the page's paragraph ([PageParagraph]): "21.0 °C" reads "C° 21.0" there. */

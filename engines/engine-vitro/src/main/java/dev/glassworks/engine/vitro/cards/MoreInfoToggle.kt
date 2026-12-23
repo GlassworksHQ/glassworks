@@ -5,8 +5,6 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.view.Gravity
-import android.view.KeyEvent
-import android.view.MotionEvent
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -17,7 +15,6 @@ import dev.glassworks.engine.vitro.model.jsTruthy
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import org.json.JSONObject
-import kotlin.math.abs
 
 /** more-info-switch, more-info-input_boolean and more-info-siren share ha-state-control-toggle (20261125.1). */
 internal object MoreInfoTogglePresenter : MoreInfoPresenter {
@@ -104,17 +101,15 @@ internal class HaStateControlToggle(
                 host.optimisticToggle(entityId, serviceDomain, on)
             }
         }
-        toggle.setOnKeyListener { _, key, event ->
-            if (key == KeyEvent.KEYCODE_ENTER || key == KeyEvent.KEYCODE_SPACE) {
-                if (event.action == KeyEvent.ACTION_DOWN) toggle.performClick()
-                return@setOnKeyListener true
-            }
-            if (key != KeyEvent.KEYCODE_DPAD_UP && key != KeyEvent.KEYCODE_DPAD_DOWN) return@setOnKeyListener false
-            val on = key == KeyEvent.KEYCODE_DPAD_UP
-            if (event.action == KeyEvent.ACTION_DOWN && on != (ctx.store[entityId]?.state == "on")) toggle.onToggle?.invoke(on)
-            true
+        installControlSwitchKeys(
+            toggle,
+            vertical = true,
+            reversed = true,
+            isChecked = { ctx.store[entityId]?.state == "on" },
+        ) { on -> toggle.onToggle?.invoke(on) }
+        installControlSwitchGestures(toggle, ctx.dp, vertical = true, reversed = true) { on ->
+            toggle.onToggle?.invoke(on)
         }
-        gestures()
     }
 
     // state-control-styles.ts: center the 130px column, then snap its edges and the
@@ -148,36 +143,6 @@ internal class HaStateControlToggle(
         button.layout(x, y, x + button.measuredWidth, y + button.measuredHeight)
         val icon = button.iconView
         icon.offsetTopAndBottom(Math.round(center - icon.height / 2f) - y - icon.top)
-    }
-
-    // ha-control-switch uses Hammer's vertical Swipe, Tap and Press (on release). A swipe sets a direction even when already there.
-    private fun gestures() {
-        var x = 0f
-        var y = 0f
-        var single = false
-        toggle.setOnTouchListener { view, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    view.parent.requestDisallowInterceptTouchEvent(true)
-                    single = true
-                    x = event.x
-                    y = event.y
-                }
-                MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> single = false
-                MotionEvent.ACTION_UP -> {
-                    if (!single) return@setOnTouchListener true
-                    val dx = abs(event.x - x)
-                    val dy = event.y - y
-                    val elapsed = event.eventTime - event.downTime
-                    if (abs(dy) > dx && abs(dy) > 10 * ctx.dp && abs(dy) > 0.3f * elapsed * ctx.dp) {
-                        toggle.onToggle?.invoke(dy < 0)
-                    } else if (dx < 9 * ctx.dp && abs(dy) < 9 * ctx.dp) {
-                        view.performClick()
-                    }
-                }
-            }
-            true
-        }
     }
 
     private fun command(on: Boolean): HaControlButton {

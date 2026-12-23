@@ -92,7 +92,7 @@ class TileFeatureDomainsTest {
         store.markSnapshot(setOf("switch.kettle"))
         val bar = feature("switch.kettle", """{"type": "toggle"}""")!!
         assertEquals(View.VISIBLE, bar.visibility)
-        all(bar).single { it.contentDescription == "Off" }.performClick()
+        bar.performClick()
         assertEquals(listOf("switch.turn_off"), calls)
     }
 }

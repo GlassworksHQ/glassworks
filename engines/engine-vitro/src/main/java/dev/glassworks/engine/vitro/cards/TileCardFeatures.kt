@@ -509,30 +509,26 @@ private fun TileCardView.buildFeatureView(
             }
             // ha-control-switch's `.switch` is a flex row: off on the right in a right-to-left page, and the checked
             // knob's `translateX(-100%)` (`:dir(rtl)`) puts on on the left (#3104).
+            val track = GradientDrawable().apply { cornerRadius = 12f * ctx.dp }
+            var switchChecked = false
             val bar = object : MirrorFrameLayout(ctx.context) {
                 override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                     knob.layoutParams.width = MeasureSpec.getSize(widthMeasureSpec) / 2
                     super.onMeasure(widthMeasureSpec, heightMeasureSpec)
                 }
+            }.apply {
+                background = track
+                isClickable = true
+                isFocusable = true
+                applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
+                contentDescription = HaText.ui("ui.card.common.toggle")
+                VitroAccess.role(this, A11yRole.SWITCH) { switchChecked }
             }
-            val track = GradientDrawable().apply { cornerRadius = 12f * ctx.dp }
-            bar.background = track
             val knobIcon = MdiIconView(ctx.context)
             knob.addView(knobIcon, LayoutParams(ctx.px(20f), ctx.px(20f), Gravity.CENTER))
             bar.addView(knob, LayoutParams(0, MATCH_PARENT))
-            val hits = MirrorLinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL }
-            bar.addView(hits, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            val halves = listOf(false to "Off", true to "On").map { (on, label) ->
-                val half = LinearLayout(ctx.context).apply {
-                    isClickable = true
-                    applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
-                    contentDescription = label
-                }
-                VitroAccess.role(half, A11yRole.RADIO) { half.isSelected }
-                hits.addView(half, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-                on to half
-            }
             fun paint(on: Boolean) {
+                switchChecked = on
                 val st = ctx.store[entityId]
                 val color = when {
                     tintsFeatures -> featureColor(st)
@@ -546,19 +542,17 @@ private fun TileCardView.buildFeatureView(
                 knobIcon.setIcon(toggleFeatureIcon(domain, on), Color.WHITE)
                 val disabled = st?.state == "unavailable"
                 bar.alpha = if (disabled) 0.5f else 1f
-                halves.forEach { (isOn, half) ->
-                    half.isSelected = isOn == on
-                    half.isEnabled = !disabled
-                    half.isClickable = !disabled
-                }
+                bar.isEnabled = !disabled
+                bar.isClickable = !disabled
             }
-            halves.forEach { (on, half) ->
-                half.setGuardedClickListener {
-                    if (ctx.store[entityId]?.state == "unavailable") return@setGuardedClickListener
-                    paint(on)
-                    ctx.callService(domain, if (on) "turn_on" else "turn_off", data(), null)
-                }
+            fun send(on: Boolean) {
+                if (ctx.store[entityId]?.state == "unavailable") return
+                paint(on)
+                ctx.callService(domain, if (on) "turn_on" else "turn_off", data(), null)
             }
+            bar.setGuardedClickListener { send(!switchChecked) }
+            installControlSwitchGestures(bar, ctx.dp, vertical = false, reversed = false, onSwipe = ::send)
+            installControlSwitchKeys(bar, vertical = false, reversed = false, isChecked = { switchChecked }, onDirectional = ::send)
             featureBinders += { s ->
                 bar.visibility = if (s != null) VISIBLE else GONE
                 paint(s?.isActive == true)
