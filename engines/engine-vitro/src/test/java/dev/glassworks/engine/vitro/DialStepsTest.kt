@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -316,6 +317,81 @@ class DialStepsTest {
         store.putLocal(climate("unavailable", "target_temp_low" to 20.0, "target_temp_high" to 24.0))
         r.onRangeCommit(ClimateHandle.LOW, 21.0, 24.0)
         assertEquals(emptyList<String>(), calls)
+    }
+
+    /** Some devices start heating on a new target, so a press doesn't outlive the thermostat being turned off. */
+    @Test
+    fun turningOffDropsThePressesThatWait() {
+        val off = climate("off", "temperature" to 20.0)
+        val offRange = range(20.0, 24.0).copy(state = "off")
+        for ((on, then) in listOf(heat(20.0) to off, range(20.0, 24.0) to offRange)) {
+            for (open in listOf<() -> View>({ card(on) }, { sheet(on) })) for (closes in listOf(false, true)) {
+                val view: View = open()
+                calls.clear()
+                val d = dialIn(view)
+                d.nudge(1)
+                store.putLocal(then)
+                if (closes) activity.setContentView(FrameLayout(activity)) else after(100)
+                if (!closes) assertEquals("the target it has", true, "20.0 °C" in said(d))
+                after(3000)
+                assertEquals("${view.javaClass.simpleName} ${on.state}, closes: $closes", emptyList<String>(), calls)
+            }
+        }
+        val bath = EntityState("humidifier.bath", "on", mapOf("min_humidity" to 30, "max_humidity" to 80, "humidity" to 45))
+        val tank = EntityState("water_heater.tank", "eco", mapOf("min_temp" to 40, "max_temp" to 65, "temperature" to 50, "target_temp_step" to 1))
+        for (s in listOf(bath, tank)) {
+            dialIn(card(s)).nudge(1)
+            store.putLocal(s.copy(state = "off"))
+            after(3000)
+            assertEquals(s.entityId, emptyList<String>(), calls)
+        }
+        for (open in listOf<() -> View>({ card(off) }, { sheet(off) })) {
+            val view: View = open()
+            calls.clear()
+            dialIn(view).nudge(1)
+            store.putLocal(off.copy(attributes = off.attributes + ("current_temperature" to 18)))
+            after(3000)
+            assertEquals("pressed while it's off", listOf(single("20.5")), calls)
+        }
+    }
+
+    /** A card in a view that isn't shown hears of nothing until it's back, and its second runs out meanwhile. */
+    @Test
+    fun aHiddenCardLooksAtTheThermostatBeforeItSends() {
+        fun pressedThenHidden(on: EntityState, then: EntityState): List<String> {
+            calls.clear()
+            val c = card(on)
+            dialIn(c).nudge(1)
+            (c as CardSurface).setViewHidden(true)
+            store.putLocal(then)
+            after(3000)
+            return calls.toList()
+        }
+        assertEquals("turned off", emptyList<String>(), pressedThenHidden(heat(20.0), climate("off", "temperature" to 20.0)))
+        assertEquals("a range, off", emptyList<String>(), pressedThenHidden(range(20.0, 24.0), range(20.0, 24.0).copy(state = "off")))
+        assertEquals("its new minimum", listOf(single("22")), pressedThenHidden(heat(20.0), heat(20.0, "min_temp" to 22)))
+        assertEquals("nothing new", listOf(single("20.5")), pressedThenHidden(heat(20.0), heat(20.0)))
+    }
+
+    @Test
+    fun aRangeThatWaitsStaysWithinNewLimits() {
+        val d = dialIn(card(range(20.0, 24.0)))
+        d.nudge(1)
+        store.putLocal(range(22.0, 24.0).let { it.copy(attributes = it.attributes + ("min_temp" to 22)) })
+        ShadowLooper.idleMainLooper()
+        assertEquals("the low end", true, "22.0 °C, 24.0 °C" in said(d))
+        d.nudge(1)
+        after(1000)
+        assertEquals("a press goes on from there", listOf(both("22.5", "24")), calls)
+        calls.clear()
+        val high = dialIn(card(range(20.0, 24.0)))
+        high.select(ClimateHandle.HIGH)
+        high.nudge(1)
+        store.putLocal(range(20.0, 23.0).let { it.copy(attributes = it.attributes + ("max_temp" to 23)) })
+        ShadowLooper.idleMainLooper()
+        assertEquals("the high end", true, "20.0 °C, 23.0 °C" in said(high))
+        after(1000)
+        assertEquals(listOf(both("20", "23")), calls)
     }
 
     @Test

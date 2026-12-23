@@ -173,9 +173,10 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
 
     /**
      * What a `mushroom-input-number`'s − and + set and Home Assistant wasn't told yet: shown at once at half strength
-     * (`.value.pending`), and sent once, after the last press ([mushroomInputWait]). Each input has a wait of its own.
+     * (`.value.pending`), and sent once, after the last press ([mushroomInputWait]). Each input has a wait of its own, and
+     * the first end of a range that's due takes the other with it.
      */
-    private inner class Pressed(private val send: (Double) -> Unit) {
+    private inner class Pressed(private val send: () -> Unit) {
         var value: Double? = null
             private set
         private val due = Runnable { flush() }
@@ -189,10 +190,11 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
         }
 
         fun flush() {
-            val v = value ?: return
-            drop()
-            send(v)
-            eid?.let { render(ctx.store[it]) }
+            if (value == null) return
+            val s = eid?.let { ctx.store[it] }
+            heed(s)
+            if (value != null) send()
+            render(s?.let { ctx.store[it.entityId] })
         }
 
         fun drop() {
@@ -201,14 +203,38 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
         }
     }
 
-    private val pressed = Pressed { v ->
-        val s = eid?.let { ctx.store[it] }
-        if (s != null && s.state != "unavailable" && ClimateTargets.of(s.attributes).value != null) {
-            ctx.callOptimistic(ClimateTargets.withValue(s, v), "climate", "set_temperature", JSONObject().put("entity_id", s.entityId).put("temperature", v))
-        }
+    private val pressed: Pressed = Pressed(::sendTarget)
+    private val pressedLow: Pressed = Pressed(::sendRange)
+    private val pressedHigh: Pressed = Pressed(::sendRange)
+    private var wasOff = false
+
+    /**
+     * What waits gives way to [s]: a target that's gone, or a thermostat that has been turned off since the press (some
+     * start heating on a new target; Mushroom's timer would still send it). One pressed while it's off stays.
+     */
+    private fun heed(s: EntityState?) {
+        val off = s?.state == "off"
+        val gone = s == null || s.state == "unavailable" || off && !wasOff
+        wasOff = off
+        val targets = s?.let { ClimateTargets.of(it.attributes) }
+        if (gone || targets?.value == null) pressed.drop()
+        if (gone || targets?.isRange != true) { pressedLow.drop(); pressedHigh.drop() }
     }
-    private val pressedLow = Pressed { sendEnd(ClimateHandle.LOW, it) }
-    private val pressedHigh = Pressed { sendEnd(ClimateHandle.HIGH, it) }
+
+    /** The target that waits, within the limits [s] has now. */
+    private fun waiting(s: EntityState): Double? {
+        val (min, max) = limitsOf(s)
+        return pressed.value?.let { minOf(maxOf(it, min), max) }?.takeIf { it.isFinite() }
+    }
+
+    /** The range as it would be sent now, while an end of it waits: the other one waits too, or is as [s] has it. */
+    private fun waitingRange(s: EntityState): Pair<Double, Double>? {
+        val low = pressedLow.value
+        val high = pressedHigh.value
+        if (low == null && high == null) return null
+        val moved = if (high == null) ClimateHandle.LOW else if (low == null) ClimateHandle.HIGH else null
+        return ClimateTargets.rangeToSend(moved, low ?: 0.0, high ?: 0.0, s)
+    }
 
     init {
         row.addView(tempControl, LinearLayout.LayoutParams(0, ctx.px(42f), 1f))
@@ -225,13 +251,19 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
         start()
     }
 
-    /** One end, with the other as Home Assistant reports it now, as Mushroom sends it. */
-    private fun sendEnd(handle: ClimateHandle, v: Double) {
-        val s = eid?.let { ctx.store[it] } ?: return
-        if (s.state == "unavailable") return
-        ClimateTargets.rangeToSend(handle, v, v, s)?.let { (lo, hi) ->
-            ctx.callOptimistic(ClimateTargets.withRange(s, lo, hi), "climate", "set_temperature", ClimateTargets.rangeData(s.entityId, lo, hi))
-        }
+    private fun sendTarget() {
+        val s = eid?.let { ctx.store[it] }
+        val v = s?.let(::waiting)
+        pressed.drop()
+        if (v != null) ctx.callOptimistic(ClimateTargets.withValue(s, v), "climate", "set_temperature", JSONObject().put("entity_id", s.entityId).put("temperature", v))
+    }
+
+    private fun sendRange() {
+        val s = eid?.let { ctx.store[it] }
+        val range = s?.let(::waitingRange)
+        pressedLow.drop()
+        pressedHigh.drop()
+        if (range != null) ctx.callOptimistic(ClimateTargets.withRange(s, range.first, range.second), "climate", "set_temperature", ClimateTargets.rangeData(s.entityId, range.first, range.second))
     }
 
     override fun onDetachedFromWindow() {
@@ -248,7 +280,8 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
 
     private fun step(dir: Int) {
         val s = eid?.let { ctx.store[it] } ?: return
-        val cur = pressed.value ?: (s.attributes["temperature"] as? Number)?.toDouble() ?: return
+        heed(s)
+        val cur = waiting(s) ?: (s.attributes["temperature"] as? Number)?.toDouble() ?: return
         if (!cur.isFinite() || s.state == "unavailable") return
         val (min, max) = limitsOf(s)
         // HA's clamp, `Math.min(Math.max(value, min), max)`: a min above the max (an integration can report one) gives
@@ -266,8 +299,8 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
         val targets = ClimateTargets.of(s.attributes)
         // A single target wins: a range button left from before the state changed sends nothing.
         if (!targets.isRange || s.state == "unavailable") return
-        val low = pressedLow.value ?: targets.low ?: return
-        val high = pressedHigh.value ?: targets.high ?: return
+        heed(s)
+        val (low, high) = waitingRange(s) ?: ((targets.low ?: return) to (targets.high ?: return))
         if (!low.isFinite() || !high.isFinite()) return
         val (min, max) = limitsOf(s)
         val end = if (handle == ClimateHandle.LOW) pressedLow else pressedHigh
@@ -328,9 +361,7 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
         // Mushroom: the single target when there is one, else the range.
         val targets = s?.let { ClimateTargets.of(it.attributes) }
         val range = targets?.isRange == true
-        // A press has nothing to set any more once the target it was on is gone.
-        if (targets?.value == null || s.state == "unavailable") pressed.drop()
-        if (!range || s?.state == "unavailable") { pressedLow.drop(); pressedHigh.drop() }
+        heed(s)
         tempControl.visibility = if (activeControl == "temperature_control" && !range) VISIBLE else GONE
         rangeControl.visibility = if (activeControl == "temperature_control" && range) VISIBLE else GONE
         modeRow.visibility = if (activeControl == "hvac_mode_control") VISIBLE else GONE
@@ -339,13 +370,14 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
             val target = (s.attributes["temperature"] as? Number)?.toDouble()
             // `formatOptions`: whole degrees with a step of 1 alone.
             val decimals = if (stepOf(s) == 1.0) 0 else 1
-            fun show(view: TextView, waiting: Double?, reported: Double?) {
-                view.text = (waiting ?: reported)?.let { HaDisplay.formatFixed(it, decimals) } ?: "–"
-                view.alpha = if (waiting == null) 1f else 0.5f
+            fun show(view: TextView, by: Pressed, waiting: Double?, reported: Double?) {
+                view.text = (waiting.takeIf { by.value != null } ?: reported)?.let { HaDisplay.formatFixed(it, decimals) } ?: "–"
+                view.alpha = if (by.value == null) 1f else 0.5f
             }
-            show(tempValue, pressed.value, target)
-            show(lowValue, pressedLow.value, targets?.low)
-            show(highValue, pressedHigh.value, targets?.high)
+            val ends = waitingRange(s)
+            show(tempValue, pressed, waiting(s), target)
+            show(lowValue, pressedLow, ends?.first, targets?.low)
+            show(highValue, pressedHigh, ends?.second, targets?.high)
             val modes = modesOf(s)
             if (modeButtons.keys.toList() != modes) {
                 modeRow.removeAllViews()

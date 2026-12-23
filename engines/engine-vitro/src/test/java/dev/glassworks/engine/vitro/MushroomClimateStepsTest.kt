@@ -96,7 +96,7 @@ class MushroomClimateStepsTest {
     }
 
     @Test
-    fun eachEndOfARangeWaitsOnItsOwnAndKeepsTheOthers() {
+    fun theEndsOfARangeGoTogether() {
         val c = card(range(20.0, 24.0))
         tap(c, "Increase lower target temperature")
         after(1000)
@@ -104,15 +104,74 @@ class MushroomClimateStepsTest {
         tap(c, "Increase upper target temperature")
         assertEquals(emptyList<String>(), calls)
         after(1000)
-        assertEquals(listOf(both("20.5", "24")), calls)
-        after(1000)
-        assertEquals("the second call has the first one's end", listOf(both("20.5", "24"), both("20.5", "25")), calls)
+        assertEquals("two seconds after the first", listOf(both("20.5", "25")), calls)
+        after(5000)
+        assertEquals("and only once", 1, calls.size)
         // The low one stops where the high one waits.
         val near = card(range(20.0, 21.0))
         tap(near, "Decrease upper target temperature")
         repeat(3) { tap(near, "Increase lower target temperature") }
         after(2000)
         assertEquals(both("20.5", "20.5"), calls.last())
+        // The low one was pressed up to where the high one waits, and is due first.
+        val far = card(range(20.0, 21.0))
+        tap(far, "Increase upper target temperature")
+        after(100)
+        repeat(3) { tap(far, "Increase lower target temperature") }
+        after(100)
+        tap(far, "Increase upper target temperature")
+        after(5000)
+        assertEquals(listOf(both("21.5", "22")), calls)
+        val closed = card(range(20.0, 21.0))
+        tap(closed, "Increase upper target temperature")
+        repeat(3) { tap(closed, "Increase lower target temperature") }
+        (closed.parent as ViewGroup).removeView(closed)
+        assertEquals("a card that goes away", listOf(both("21.5", "21.5")), calls)
+    }
+
+    /** Some devices start heating on a new target, so a press doesn't outlive the thermostat being turned off. */
+    @Test
+    fun turningOffDropsThePressesThatWait() {
+        val off = state("temperature" to 20.0, state = "off")
+        val offRange = range(20.0, 24.0).copy(state = "off")
+        for (closes in listOf(false, true)) {
+            val c = card(single(20.0))
+            tap(c, "Increase")
+            store.putLocal(off)
+            if (closes) (c.parent as ViewGroup).removeView(c) else after(100)
+            if (!closes) assertEquals("the target it has", listOf(1f), value(c, "20.0"))
+            after(5000)
+            assertEquals("closes: $closes", emptyList<String>(), calls)
+            val r = card(range(20.0, 24.0))
+            tap(r, "Increase lower target temperature")
+            tap(r, "Increase upper target temperature")
+            store.putLocal(offRange)
+            if (closes) (r.parent as ViewGroup).removeView(r)
+            after(5000)
+            assertEquals("a range, closes: $closes", emptyList<String>(), calls)
+        }
+        val c = card(off)
+        tap(c, "Increase")
+        store.putLocal(off.copy(attributes = off.attributes + ("current_temperature" to 18)))
+        after(5000)
+        assertEquals("pressed while it's off", listOf(one("20.5")), calls)
+    }
+
+    @Test
+    fun aPressStaysWithinTheLimitsAtTheTimeItsSent() {
+        val c = card(single(29.0))
+        tap(c, "Increase")
+        store.putLocal(single(29.0, "max_temp" to 29))
+        after(100)
+        assertEquals("shown as it's sent", listOf(0.5f), value(c, "29.0"))
+        after(5000)
+        assertEquals(listOf(one("29")), calls)
+        val hidden = card(single(20.0))
+        tap(hidden, "Increase")
+        hidden.setViewHidden(true)
+        store.putLocal(single(20.0, "min_temp" to 22))
+        after(5000)
+        assertEquals("in a view that isn't shown", listOf(one("22")), calls)
     }
 
     @Test

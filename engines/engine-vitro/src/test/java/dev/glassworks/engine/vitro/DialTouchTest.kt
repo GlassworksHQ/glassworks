@@ -39,7 +39,9 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowLooper
+import java.time.Duration
 import java.util.concurrent.TimeUnit
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -138,6 +140,32 @@ class DialTouchTest {
             assertEquals("${c.card} from $share", emptyList<String>(), calls)
             assertTrue("${c.card} from $share: the page moved", page.scrollY > 0)
             assertEquals("${c.card} from $share", said, dial.contentDescription)
+        }
+    }
+
+    /** A new target from Home Assistant glides the thumb there over 200 ms. */
+    @Test
+    fun aThumbThatsStillGlidingIsTakenWhereItsDrawn() {
+        val c = cases[0]
+        fun dragFrom(share: Double): List<String> {
+            ShadowChoreographer.setPaused(false)
+            open(c)
+            // A frame every 16 ms from here: the thumb has only just left when the finger comes down.
+            ShadowChoreographer.setPaused(true)
+            ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+            store.putLocal(c.state.copy(attributes = c.state.attributes + ("temperature" to 25)))
+            after(0)
+            send(MotionEvent.ACTION_DOWN, at(share))
+            for (to in listOf(share - 0.02, 0.4, 0.5)) send(MotionEvent.ACTION_MOVE, at(to), 60)
+            send(MotionEvent.ACTION_UP, at(0.5), 60)
+            after(3000)
+            return calls.toList()
+        }
+        try {
+            assertEquals("where it is", listOf("""climate.set_temperature {"entity_id":"climate.hall","temperature":20}"""), dragFrom(c.thumb))
+            assertEquals("where it's going", emptyList<String>(), dragFrom(0.75))
+        } finally {
+            ShadowChoreographer.setPaused(false)
         }
     }
 

@@ -392,6 +392,9 @@ internal class ThermostatDialView(
 
     var onCommit: (Double) -> Unit = {}
 
+    /** Binds the entity as the store has it now, before presses are sent: a card in a hidden view hears of no change ([sendSteps]). */
+    var refresh: () -> Unit = {}
+
     /**
      * A range was set: the end that moved (null: both), and the low and high ends as the dial proposes them. The card finishes it
      * against the entity's current state ([ClimateTargets.rangeToSend]) and sends both ends together, as HA's
@@ -447,6 +450,8 @@ internal class ThermostatDialView(
         // No target any more (turned off, say): a single target's key edit has nothing to set, so it's dropped now, not
         // sent by a release that comes after the target is back.
         val single = steps.target != null
+        // Turned off, it drops what waits: some devices start heating on a new target. HA's timer would still send it.
+        if (mode == "off" && this.mode != "off") steps.clear()
         if (mode == "unavailable" || single && target == null || !single && (target != null || low == null || high == null)) steps.clear()
         if (keyPending && !wasRange && target == null) dropEdit()
         if (!dragging && !keyPending) showTargets()
@@ -465,10 +470,10 @@ internal class ThermostatDialView(
     /** The targets Home Assistant reported last, under the presses it wasn't told yet. */
     private fun showTargets() {
         setTarget((steps.target ?: boundTarget)?.let { if (steps.target == null) it else it.coerceIn(min, max) })
-        // An end that waits gives way to one Home Assistant moved past it.
-        val high = steps.high?.let { maxOf(it, steps.low ?: boundLow ?: it) } ?: boundHigh
+        // An end that waits gives way to one Home Assistant moved past it, and to the device's limits.
+        val high = steps.high?.let { maxOf(it, steps.low ?: boundLow ?: it).coerceIn(min, max) } ?: boundHigh
         this.high = high
-        low = steps.low?.let { minOf(it, high ?: it) } ?: boundLow
+        low = steps.low?.let { minOf(it.coerceIn(min, max), high ?: it) } ?: boundLow
     }
 
     /**
@@ -497,6 +502,7 @@ internal class ThermostatDialView(
 
     /** The second after the last press is up, or the dial goes away: one call for all of them. */
     private fun sendSteps() {
+        if (steps.waiting) refresh()
         val single = steps.target?.coerceIn(min, max)
         val lo = steps.low
         val hi = steps.high
@@ -923,13 +929,13 @@ internal class ThermostatDialView(
     private var finger = ringTouch()
     private fun ringTouch() = RingTouch(this, dp, inCard, ::turn, ::drop, ::letGo)
 
-    /** How far ([x], [y]) is from the nearest thumb's middle, px. */
+    /** How far ([x], [y]) is from the middle of the nearest thumb as it's drawn, px. */
     private fun fromThumb(x: Float, y: Float): Float {
         fun from(v: Double?): Float {
             pointAt(angleOf(v ?: return Float.MAX_VALUE))
             return hypot(x - pt[0], y - pt[1])
         }
-        return if (isRange) minOf(from(low), from(high)) else from(target)
+        return if (isRange) minOf(from(low), from(high)) else from(shownTarget ?: target)
     }
 
     /** The ring turns to ([x], [y]): the target, or the nearer end of a range as the finger takes hold. */

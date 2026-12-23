@@ -187,6 +187,7 @@ class TileHumidityFeaturesTest {
         }
         store.putLocal(humidifier.copy(state = "unavailable"))
         pick(shown<HaControlSelect>(tile("humidifier.bedroom", """{"type": "humidifier-toggle"}""")).single(), 1)
+        assertEquals("the humidifier", emptyList<String>(), calls)
         store.putLocal(boiler.copy(state = "unavailable"))
         pick(shown<HaControlSelect>(tile("water_heater.boiler", """{"type": "water-heater-operation-modes"}""")).single(), 1)
         assertEquals(emptyList<String>(), calls)
