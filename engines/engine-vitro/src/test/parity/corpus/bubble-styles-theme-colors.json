@@ -1,0 +1,37 @@
+{
+ "title": "Bubble Card styles: colors named by a theme's own variables (#3545)",
+ "theme_vars": {
+  "my-panel": "#102a43",
+  "my-ink": "#9fb3c8"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.pump",
+    "show_state": true,
+    "styles": ".bubble-button-card-container { background: var(--my-panel) } .bubble-name { color: var(--my-ink) } .bubble-icon { color: rgba(var(--rgb-my-ink), .5) !important }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.pump",
+    "show_state": true,
+    "styles": ".bubble-button-card-container { background: var(--bubble-default-color) }"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.pump": {
+    "state": "off",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Pump"
+    }
+   }
+  }
+ }
+}

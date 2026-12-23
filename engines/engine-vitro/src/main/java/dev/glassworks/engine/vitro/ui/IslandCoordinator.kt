@@ -72,8 +72,11 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
      */
     private val gaveUpViews = java.util.concurrent.ConcurrentHashMap<String, WebFallback.Decision>()
 
-    /** What [view]'s config says with the dashboard's island scripts: its island pages, and its Bubble reason. */
-    class ScriptVerdict(val scripts: IslandScripts, val islands: Int, val bubble: String?)
+    /**
+     * What [view]'s config says with the dashboard's island scripts: its island pages, its Bubble reason, and the Bubble
+     * cards its theme has a say in.
+     */
+    class ScriptVerdict(val scripts: IslandScripts, val islands: Int, val bubble: String?, val bubbles: ThemedBubbles)
 
     /**
      * [ScriptVerdict]s by view config (its identity; a new dashboard's configs are new objects, and
@@ -110,7 +113,7 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
         VitroThreads.assertMain("IslandCoordinator.scriptVerdict")
         val scripts = IslandScripts.of(resources)
         scriptVerdicts[view]?.let { if (it.scripts == scripts) return it }
-        return ScriptVerdict(scripts, IslandBudget.islandCount(view, scripts), BubbleFallback.reason(view, scripts))
+        return ScriptVerdict(scripts, IslandBudget.islandCount(view, scripts), BubbleFallback.reason(view, scripts), ThemedBubbles.of(view, scripts))
             .also { scriptVerdicts[view] = it }
     }
 

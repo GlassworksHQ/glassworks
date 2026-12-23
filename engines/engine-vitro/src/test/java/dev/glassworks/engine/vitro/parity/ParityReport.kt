@@ -310,7 +310,7 @@ object ParityCompare {
     fun wrapCheck(ref: ParityReference, all: List<RefText>, t: RefText, vt: VitroText, idx: Int, needle: String, density: Float, showsLine: (Int) -> Boolean = { true }): String? {
         val layout = vt.layout ?: return null
         val first = layout.getLineForOffset(vt.offsets[idx])
-        val last = layout.getLineForOffset(vt.offsets[idx + needle.length - 1])
+        val last = layout.getLineForOffset(vt.offsets[vt.endOf(idx, needle) - 1])
         val vitroLines = last - first + 1
         val lines = haLines(t.box.h, contentHeight(all, t), t.lh ?: lineHeight(vt, first, last, density))
         if (ref.textRev >= ParityReference.TEXT_REV_BREAKS) {
@@ -326,6 +326,9 @@ object ParityCompare {
         return if (lines == vitroLines) null
         else "“${needle.take(40)}”: $lines line(s) in HA (text height ${num(t.box.h)} px), $vitroLines in Vitro"
     }
+
+    /** Where [needle], matched at [idx], ends in the run: at the run's own end when it holds the text cut, with a "…" for the rest (#3798). */
+    private fun VitroText.endOf(idx: Int, needle: String): Int = minOf(idx + needle.length, normalized.length)
 
     /**
      * The lines HA's text takes, from its record's height (#2589): the range's box runs from its first line's glyph top
@@ -370,7 +373,7 @@ object ParityCompare {
      */
     fun wrapDiff(vt: VitroText, idx: Int, needle: String, ha: List<Int>, showsLine: ((Int) -> Boolean)? = null): String? {
         val layout = vt.layout ?: return null
-        val end = idx + needle.length
+        val end = vt.endOf(idx, needle)
         val later = layout.getLineForOffset(vt.offsets[idx]) + 1..layout.getLineForOffset(vt.offsets[end - 1])
         val upTo = if (showsLine == null) later.last else later.lastOrNull(showsLine) ?: later.first - 1
         val vitro = (later.first..upTo).map { line ->
@@ -396,7 +399,7 @@ object ParityCompare {
      */
     fun ellipsisDiff(vt: VitroText, idx: Int, needle: String, shown: Int, ha: Int?): String? {
         val layout = vt.layout ?: return null
-        val end = idx + needle.length
+        val end = vt.endOf(idx, needle)
         val line = layout.getLineForOffset(vt.offsets[idx]) + shown - 1
         val vitro = if (line < layout.lineCount && layout.getEllipsisCount(line) > 0) {
             val at = layout.getLineStart(line) + layout.getEllipsisStart(line)

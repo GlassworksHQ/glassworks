@@ -9,6 +9,7 @@ import android.graphics.Canvas
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.widget.ImageView
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
@@ -118,5 +119,36 @@ object CssFilter {
             0.213f - c * 0.213f - s * 0.787f, 0.715f - c * 0.715f + s * 0.715f, 0.072f + c * 0.928f + s * 0.072f, 0f, 0f,
             0f, 0f, 0f, 1f, 0f,
         ))
+    }
+}
+
+/**
+ * [view]'s picture through a CSS filter: one function as the view's color filter, more of them drawn step by step into
+ * a picture of its own ([CssFilter.applySteps]), as CSS clamps the colors after each.
+ */
+internal class CssFilteredImage(private val view: ImageView) {
+    private var source: Bitmap? = null
+    private var filtered: Bitmap? = null
+
+    var steps: List<ColorMatrix> = emptyList()
+        set(value) {
+            if (value.size == field.size && value.indices.all { value[it].array.contentEquals(field[it].array) }) return
+            field = value
+            render()
+        }
+
+    /** Shows [bitmap], or nothing. */
+    fun show(bitmap: Bitmap?) {
+        source = bitmap
+        render()
+    }
+
+    private fun render() {
+        val src = source
+        val old = filtered
+        filtered = if (src != null && steps.size > 1) CssFilter.applySteps(src, steps, reuse = old) else null
+        view.colorFilter = steps.singleOrNull()?.let { ColorMatrixColorFilter(it) }
+        if (src == null) view.setImageDrawable(null) else view.setImageBitmap(filtered ?: src)
+        if (old != null && old !== filtered) old.recycle()
     }
 }

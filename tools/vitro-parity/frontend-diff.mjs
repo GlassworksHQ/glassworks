@@ -193,7 +193,8 @@ export function mapChanges(files, { branches, reads, native, sources, cases }) {
     for (const key of targets) {
       if (!key.startsWith('card:')) continue;
       const card = key.slice(5);
-      const declared = native.cards[card]?.keys ?? {};
+      const spec = native.cards[card] ?? {};
+      const declared = Object.assign({}, spec.keys, ...Object.values(spec.cases ?? {}).map(c => c?.keys));
       for (const k of reads.cards[card] ?? []) if (Object.hasOwn(declared, k)) keys.push(k);
     }
     const matched = byCase.filter(([, covered]) => [...targets].some(k => covered.has(k))).map(([id]) => id);

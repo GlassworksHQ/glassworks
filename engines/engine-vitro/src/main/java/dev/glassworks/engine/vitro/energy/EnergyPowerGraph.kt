@@ -31,10 +31,12 @@ object EnergyPowerGraph {
 
     /** `getPowerFromState`: a sensor's power in watts, null for a state that isn't a number. */
     fun watts(state: String, unit: String?): Double? {
-        val value = NUMBER.find(state)?.value?.toDoubleOrNull() ?: return null
+        val value = number(state) ?: return null
         val prefix = if (unit != null && unit.length > 1) PREFIXES[unit[0]] else null
         return if (prefix == null) value else value * prefix
     }
+
+    internal fun number(state: String): Double? = NUMBER.find(state)?.value?.toDoubleOrNull()
 
     /** What JavaScript's `parseFloat` reads at the start of a text. */
     private val NUMBER = Regex("^\\s*[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?")

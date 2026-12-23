@@ -1,5 +1,5 @@
 {
- "_comment": "mini-graph-card with a legacy top-level `style` (card-mod 4.2.1 applies none of it, but still adds its <card-mod> element), alone in an island as a dashboard card, as the device parity run's x-census-mini-graph-card-thresholds-extrema-style draws it: card-mod has to put its element in the card's own shadow root, as its hui-card patch does on HA's page, and leave the card's ha-card children as the card made them (its last block has no bottom padding). A made-up room.",
+ "_comment": "mini-graph-card with a legacy top-level `style` (card-mod 4.2.1 applies none of it, but still adds its <card-mod> element), alone in an island as a dashboard card, as the device parity run's x-census-mini-graph-card-thresholds-extrema-style drew it until #3681: card-mod has to put its element in the card's own shadow root, as its hui-card patch does on HA's page, and leave the card's ha-card children as the card made them (its last block has no bottom padding). A made-up room.",
  "card": {
   "type": "custom:mini-graph-card",
   "style": "ha-card {\n  background-color: rgba(40, 40, 40, 0.5);\n  border-radius: 12px;\n}\n",

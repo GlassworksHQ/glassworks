@@ -12,12 +12,15 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.StackInCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.GridCardLayout
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
@@ -61,6 +64,45 @@ class FractionLayoutRequestTest {
     private inner class Above : View(activity), ExactHeight {
         override var exactHeightPx = 100f
         override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), 100)
+    }
+
+    /**
+     * #3499: the grid card between an island and its section kept the mark, the island's new size stopped there, and the
+     * page's view stayed 240 px tall (its 160 CSS px start) in place of the 83 its page asked for.
+     */
+    @Test
+    fun anIslandInAGridUnderACardThatGrewByAFractionTakesItsPagesHeight() {
+        store.putLocal(EntityState("switch.heater", "on", emptyMap()))
+        val islands = VitroIslandServer(haBase = { "http://192.0.2.10:8123" }, accessToken = { null })
+        try {
+            val pages = ArrayList<RecordingPage>()
+            val ctx = testContext(activity, session = testSession(store = store, islandServer = islands, openIslandPage = { RecordingPage(activity).also { pages += it } }))
+            val island = WebIslandCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"custom:mushroom-vacuum-card","entity":"vacuum.robot"}""")))
+            val cards = GridCardLayout(activity, columns = 2, gap = 12, square = false).apply {
+                addView(island)
+                addView(TileCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"tile","entity":"switch.heater"}"""))))
+            }
+            // As the view's own wrapper sits round a grid card.
+            val wrapper = FrameLayout(activity).apply { addView(cards, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
+            val above = Above()
+            val grid = HaGridLayout(activity, 1, 0, 0, stretch = true).apply {
+                addView(above, HaGridLayout.LayoutParams(1))
+                addView(wrapper, HaGridLayout.LayoutParams(1))
+            }
+            activity.setContentView(FrameLayout(activity).apply { addView(grid, FrameLayout.LayoutParams(225, ViewGroup.LayoutParams.WRAP_CONTENT)) })
+            idle()
+            assertEquals(240, pages.single().view.height)
+
+            above.exactHeightPx = 100.4f
+            above.requestLayout()
+            idle()
+            assertEquals("views left waiting for a layout nobody asked for", emptyList<String>(), all(grid).filter { it.isLayoutRequested }.map { it.javaClass.simpleName })
+            island.handleIslandMessage(JSONObject("""{"type":"resize","height":55.33}""")) {}
+            idle()
+            assertEquals(83, pages.single().view.height)
+        } finally {
+            islands.stop()
+        }
     }
 
     @Test

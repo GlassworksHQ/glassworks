@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.navigationPath
 import dev.glassworks.engine.vitro.camera.CameraPlayers
+import dev.glassworks.engine.vitro.cards.ToggleCommands
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -377,35 +378,20 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     fun proposed(entityId: String, state: String? = null, vararg attributes: Pair<String, Any?>): EntityState? =
         store[entityId]?.let { it.copy(state = state ?: it.state, attributes = it.attributes + attributes) }
 
-    /** HA's `toggle` for one entity: the domain's own service, with an optimistic flip for plain on/off states. */
+    /** HA's `toggle` for one entity: the domain's command for the other state, with an optimistic flip for plain on/off ones. */
     fun toggleEntity(entityId: String) {
         val domain = entityId.substringBefore('.')
         val cur = store[entityId]
-        // HA reads the entity's state before anything else: one that isn't there is left alone, not closed.
-        if (cur == null && domain in OPENING_DOMAINS) return
-        val (targetDomain, service) = when (domain) {
-            // `cover.toggle` decides by which way the cover last moved. HA's frontend goes by its state (toggle-entity.ts).
-            in OPENING_DOMAINS -> domain to if (cur?.state in STATES_OFF) "open_$domain" else "close_$domain"
-            "lock" -> "lock" to if (cur?.state == "locked") "unlock" else "lock"
-            // HA's toggleEntity: a script that is off starts; one that's running (or in any other state) stops.
-            "script" -> "script" to if (cur == null || cur.state == "off") "turn_on" else "turn_off"
-            // HA's toggle on things that can only fire: press the button, activate the scene.
-            "button", "input_button" -> domain to "press"
-            "scene" -> "scene" to "turn_on"
-            // HA opens or closes a valve by its state; `valve.toggle` takes one that does both.
-            "valve" -> "valve" to if (cur?.state == "closed") "open_valve" else "close_valve"
-            in TOGGLE_DOMAINS -> domain to "toggle"
-            // Any other domain: HA's turnOnOffEntity, the entity's own domain (a group's `homeassistant`) and `turn_on`
-            // from a state in STATES_OFF, else `turn_off` (frontend 20261125.1, turn-on-off-entity.ts).
-            else -> (if (domain == "group") "homeassistant" else domain) to
-                if (cur?.state in STATES_OFF) "turn_on" else "turn_off"
-        }
+        // HA reads the entity's state before anything else: one that isn't there is left alone, not closed or locked.
+        if (cur == null && (domain in OPENING_DOMAINS || domain == "lock" || store.isMissing(entityId))) return
+        // toggle-entity.ts: a state in STATES_OFF is turned on, any other off, an unknown one too, each with the domain's own
+        // command (getToggleAction; a group's is `homeassistant`'s). A `<domain>.toggle` leaves it to HA core, which turns an
+        // unknown light on. Only for an entity the page hasn't heard of yet is that all there is.
+        val turnOn = cur?.state in ToggleCommands.STATES_OFF
+        val service = if (cur == null && domain in TOGGLE_DOMAINS) "toggle" else ToggleCommands.toggleAction(domain, turnOn)
+        val targetDomain = if (domain == "group") "homeassistant" else domain
         // Optimistic local state flip for instant native responsiveness (undone if HA turns the call down).
-        val flipped = if (cur != null && domain != "script" && cur.state in setOf("on", "off")) {
-            cur.copy(state = if (cur.state == "on") "off" else "on")
-        } else {
-            null
-        }
+        val flipped = cur?.takeIf { domain != "script" && it.state in setOf("on", "off") }?.copy(state = if (turnOn) "on" else "off")
         callOptimistic(flipped, targetDomain, service, JSONObject().put("entity_id", entityId))
     }
 
@@ -433,7 +419,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         if (view.isAttachedToWindow) decide() else main.post(::decide)
     }
 
-    private fun awaitShown(view: View, dropped: (() -> Unit)?, action: () -> Unit) {
+    internal fun awaitShown(view: View, dropped: (() -> Unit)?, action: () -> Unit) {
         val observer = view.viewTreeObserver
         lateinit var detach: View.OnAttachStateChangeListener
         val preDraw = object : android.view.ViewTreeObserver.OnPreDrawListener {
@@ -460,11 +446,11 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     }
 
     /** A camera still owns its request and decoded bitmap, even when another card asks for the same URL. */
-    internal fun loadSnapshot(rawUrl: String, request: SnapshotFetch, done: (Bitmap?) -> Unit) =
-        fetchImage(rawUrl, public = false, fullColor = false, done = done, snapshot = request)
+    internal fun loadSnapshot(rawUrl: String, request: SnapshotFetch, maxDim: Int = MAX_IMAGE_DIM, done: (Bitmap?) -> Unit) =
+        fetchImage(rawUrl, public = false, fullColor = false, done = done, snapshot = request, maxDim = maxDim)
 
     private fun fetchImage(
-        rawUrl: String, public: Boolean, fullColor: Boolean, done: (Bitmap?) -> Unit, snapshot: SnapshotFetch? = null,
+        rawUrl: String, public: Boolean, fullColor: Boolean, done: (Bitmap?) -> Unit, snapshot: SnapshotFetch? = null, maxDim: Int = MAX_IMAGE_DIM,
     ) {
         // A `data:` picture with whitespace around it is one too: the browser trims `src` first (#1826).
         val trimmed = rawUrl.trim { it <= ' ' }
@@ -532,7 +518,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             var svg: (() -> Bitmap?)? = null
             var requeued = false
             try {
-                bmp = fetchBitmap(fullUrl, public, fullColor, snapshot) { svg = it }
+                bmp = fetchBitmap(fullUrl, public, fullColor, snapshot, maxDim) { svg = it }
             } catch (_: ImageBody.SpoolBusy) {
                 // Another picture past the cap is spooling: this one gives its thread back and asks again in its turn,
                 // its waiters waiting on for that load, or gives up at its deadline (#1826).
@@ -679,12 +665,9 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         /** The domains whose toggle opens and closes. */
         private val OPENING_DOMAINS = setOf("cover", "valve")
 
-        /** HA's `STATES_OFF` (`common/const.ts`): its toggle turns these on, and every other state off. */
-        private val STATES_OFF = setOf("closed", "locked", "off")
-
         /**
-         * The domains [toggleEntity] switches with their own `toggle` service once a `toggle` action runs. Only which
-         * service a toggle calls: whether a tap toggles by default is HA's [ActionConfig.DOMAINS_TOGGLE].
+         * The domains whose own `toggle` service [toggleEntity] calls for an entity the page hasn't heard of yet. Whether a
+         * tap toggles by default is HA's [ActionConfig.DOMAINS_TOGGLE].
          */
         val TOGGLE_DOMAINS = setOf(
             "light", "switch", "fan", "input_boolean", "cover", "lock",

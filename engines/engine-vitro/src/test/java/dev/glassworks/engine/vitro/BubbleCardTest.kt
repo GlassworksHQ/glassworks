@@ -233,15 +233,17 @@ class BubbleCardTest {
             """{"type": "custom:bubble-card", "card_type": "button", "button_type": "slider", "entity": "light.desk", "max_value": "{{ 80 }}"}""" to "max_value",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "slider_live_update": true}""" to "slider_live_update",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "sub_button": [{"entity": "switch.fan", "sub_button_type": "slider"}]}""" to "sub_button_type",
-            """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "styles": ".bubble-icon { color: red; }"}""" to "styles",
+            """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "styles": ".bubble-icon { margin: 0; }"}""" to "styles",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "card_layout": "large-3-rows"}""" to "card_layout",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "name": "{{ states('sensor.x') }}"}""" to "name",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "state_content": ["state"]}""" to "state_content",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "weather.home", "show_attribute": true, "attribute": "forecast"}""" to "attribute",
             """{"type": "custom:bubble-card", "card_type": "separator", "name": "Lights", "sub_button": [{"entity": "select.mode"}]}""" to "sub_button",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "conversation.home"}""" to "entity",
-            """{"type": "custom:bubble-card", "card_type": "media-player"}""" to "card_type",
-            """{"type": "custom:bubble-card", "card_type": "media-player", "entity": "media_player.tv"}""" to "card_type",
+            """{"type": "custom:bubble-card", "card_type": "cover", "entity": "cover.blind"}""" to "card_type",
+            """{"type": "custom:bubble-card", "card_type": "media-player", "entity": "light.desk"}""" to "entity",
+            """{"type": "custom:bubble-card", "card_type": "media-player", "entity": "media_player.tv", "main_buttons_position": "bottom"}""" to "main_buttons_position",
+            """{"type": "custom:bubble-card", "card_type": "media-player", "entity": "media_player.tv", "state_content": "media_title"}""" to "state_content",
         )) {
             val v = route(json)
             assertEquals(json, CardRoute.ISLAND, v.route)
@@ -262,7 +264,7 @@ class BubbleCardTest {
         // Without Bubble's script the island couldn't draw it: it stays native.
         assertFalse(c.inIsland(IslandScripts.of(LovelaceResourceList(emptyList(), bubbleModules = true))))
         // A config the island takes anyway still goes there.
-        val styled = card("""{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "styles": ".bubble-icon { color: red; }"}""")
+        val styled = card("""{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "styles": ".bubble-icon { margin: 0; }"}""")
         assertTrue(styled.inIsland(IslandScripts.of(LovelaceResourceList(bubble, bubbleModules = false))))
         // Other cards don't care about Bubble's modules.
         assertFalse(card("""{"type": "tile", "entity": "light.desk"}""").inIsland(withModules))
@@ -362,7 +364,7 @@ class BubbleCardTest {
         val b = bubble(st, """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk"}""")
         assertTrue(b.buttonTarget!!.performClick())
         assertEquals("light.desk", calls.single().entityId)
-        assertTrue(calls.single().service, calls.single().service.endsWith(".toggle") || calls.single().service.endsWith(".turn_off"))
+        assertEquals("light.turn_off", calls.single().service)
         assertTrue(b.iconTarget!!.performClick())
         assertEquals(listOf("more-info:light.desk"), actions)
         // The background's hold opens More Info (Bubble's default for a switch).

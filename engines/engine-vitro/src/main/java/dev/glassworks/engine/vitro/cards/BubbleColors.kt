@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.truthyText
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import kotlin.math.abs
@@ -15,9 +16,25 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import org.json.JSONObject
 
-/** Bubble's colors and radii, from the theme's variables (or a card's own) and Bubble's defaults. */
-internal class BubbleColors(private val ctx: VitroCardContext) {
-    private fun v(name: String): String? = (ctx.cardVars[name] ?: ctx.theme.vars[name])?.trim()?.takeIf { it.isNotEmpty() }
+/**
+ * Bubble's colors and radii, from the theme's variables (or a card's own) and Bubble's defaults. [own]: the `--bubble-*`
+ * the card's `styles` set on itself ([BubbleLook.vars]).
+ */
+internal class BubbleColors(
+    private val ctx: VitroCardContext, private val own: Map<String, String> = emptyMap(),
+    /** The card type in its stylesheet's own names (`--bubble-button-border-radius`). */
+    private val type: String = "button",
+) {
+    /**
+     * The same without the card's own: Bubble's scripts read a color to compare or mix with from the page's `<body>`
+     * (`resolveCssVariable`, tools/utils.js), where its stylesheets read it on the card.
+     */
+    private val page: BubbleColors = if (own.isEmpty()) this else BubbleColors(ctx, type = type)
+
+    /** The card type's own variable for [part]. */
+    private fun mine(part: String): String = "bubble-" + type + "-" + part
+
+    private fun v(name: String): String? = (own[name] ?: ctx.cardVars[name] ?: ctx.theme.vars[name])?.trim()?.takeIf { it.isNotEmpty() }
     private fun color(name: String): Int? = ThemeResolver.parseColor(v(name))
     private fun firstColor(vararg names: String): Int? = names.firstNotNullOfOrNull { color(it) }
     private fun px(name: String): Float? = v(name)?.removeSuffix("px")?.trim()?.toFloatOrNull()
@@ -26,33 +43,39 @@ internal class BubbleColors(private val ctx: VitroCardContext) {
     private val textLight: Boolean get() = luminance(primaryText) > 0.5
 
     /** `--bubble-button-main-background-color`, `--bubble-main-background-color`, `--background-color-2`, `--secondary-background-color`. */
-    fun mainBackground(): Int = firstColor("bubble-button-main-background-color", "bubble-main-background-color", "background-color-2")
+    fun mainBackground(): Int = firstColor(mine("main-background-color"), "bubble-main-background-color", "background-color-2")
         ?: ctx.theme.secondaryBackgroundColor
 
     /** `--bubble-button-icon-background-color` … `--card-background-color`, `--ha-card-background`. */
     fun iconBackground(): Int = firstColor(
-        "bubble-button-icon-background-color", "bubble-icon-background-color", "bubble-secondary-background-color",
+        mine("icon-background-color"), "bubble-icon-background-color", "bubble-secondary-background-color",
         "card-background-color", "ha-card-background",
     ) ?: ctx.theme.cardBackgroundColor
+
+    // ---- a media player's (cards/media-player/styles.css)
+
+    /** Its buttons' corners, and its own (the slider's too). */
+    fun mediaButtonRadius(rowHeight: Float): Float = px("bubble-media-player-buttons-border-radius") ?: px("bubble-border-radius") ?: rowHeight / 2f
+    fun mediaRadius(rowHeight: Float): Float = buttonRadius(rowHeight)
+    fun mediaButtonBackground(): Int = color("bubble-media-player-button-background-color") ?: 0
+    fun mediaSliderBackground(): Int = color("bubble-media-player-slider-background-color") ?: firstColor(
+        "bubble-icon-background-color", "bubble-secondary-background-color", "card-background-color", "ha-card-background",
+    ) ?: ctx.theme.cardBackgroundColor
+
+    /** `var(--bubble-accent-color, var(--bubble-default-color))`. */
+    fun accentColor(): Int = accent(false)
 
     /** The separator's line: `--bubble-line-background-color`, `--ha-card-background-color`, `--secondary-background-color`. */
     fun lineColor(): Int = firstColor("bubble-line-background-color", "ha-card-background-color") ?: ctx.theme.secondaryBackgroundColor
 
-    fun buttonRadius(rowHeight: Float): Float = px("bubble-button-border-radius") ?: px("bubble-border-radius") ?: rowHeight / 2f
+    fun buttonRadius(rowHeight: Float): Float = px(mine("border-radius")) ?: px("bubble-border-radius") ?: rowHeight / 2f
 
     /** The icon container's corners in px, or null for Bubble's default 50% (a circle). */
-    fun iconRadius(): Float? = px("bubble-button-icon-border-radius") ?: px("bubble-icon-border-radius") ?: px("bubble-border-radius")
-
-    /** `createBubbleDefaultColor`: Bubble's blue (0, 145, 255) mixed 70/30 with `--primary-background-color`. */
-    private fun defaultColor(): Int {
-        val bg = color("primary-background-color") ?: ctx.theme.backgroundColor
-        fun mix(c: Int, b: Int) = jsRound(c * 0.7 + b * 0.3).toInt()
-        return rgb(mix(0, r(bg)), mix(145, g(bg)), mix(255, b(bg)))
-    }
+    fun iconRadius(): Float? = px(mine("icon-border-radius")) ?: px("bubble-icon-border-radius") ?: px("bubble-border-radius")
 
     /** `var(--bubble-accent-color, var(--bubble-default-color))` (with the button's own first on its background). */
     private fun accent(button: Boolean): Int =
-        (if (button) color("bubble-button-accent-color") else null) ?: color("bubble-accent-color") ?: defaultColor()
+        (if (button) color("bubble-button-accent-color") else null) ?: color("bubble-accent-color") ?: defaultColor(ctx.theme)
 
     /** `isStateOn`. */
     fun isStateOn(s: EntityState): Boolean {
@@ -98,9 +121,15 @@ internal class BubbleColors(private val ctx: VitroCardContext) {
         }
     }
 
+    /** `var(--bubble-icon-color)`, or null. */
+    private fun iconVariable(): Int? = color("bubble-icon-color")
+
+    /** A degree unit or a digit in the state: `getIconColor` gives the card's own entity only `var(--bubble-icon-color)`. */
+    private fun isPlain(s: EntityState): Boolean = s.unit?.contains('°') == true || DIGIT.containsMatchIn(s.state)
+
     /** `getIconColor` resolved, or null for its `var(--bubble-icon-color)` (unset). */
     private fun baseIconColor(s: EntityState, raw: JSONObject): Int? {
-        if (s.unit?.contains('°') == true || DIGIT.containsMatchIn(s.state)) return null
+        if (isPlain(s)) return null
         val useAccent = raw.optBoolean("use_accent_color", false)
         if (s.domain != "light" || useAccent) return accent(false)
         return lightColor(s)
@@ -108,7 +137,7 @@ internal class BubbleColors(private val ctx: VitroCardContext) {
 
     /** A light's own color, Bubble's warm white without one, a step darker on a light theme. */
     private fun lightColor(s: EntityState): Int {
-        val themeLight = luminance(iconBackground()) > 0.5
+        val themeLight = luminance(page.iconBackground()) > 0.5
         val brightness = if (themeLight) 0.8 else 1.0
         val white = adjust(rgb(225, 225, 210), brightness)
         val lightWhite = color("bubble-light-color") ?: color("bubble-light-white-color") ?: white
@@ -126,7 +155,7 @@ internal class BubbleColors(private val ctx: VitroCardContext) {
         val useAccent = raw.optBoolean("use_accent_color", false)
         if (s.domain == "light" && !useAccent) {
             // `getStateSurfaceColor`: the light's color, a step darker under a light text (lighter under a dark one).
-            val base = baseIconColor(s, raw) ?: accent(false)
+            val base = page.baseIconColor(s, raw) ?: page.accent(false)
             return adjust(base, if (textLight) 0.84 else 1.16) to 0.7f
         }
         return accent(true) to 1f
@@ -134,6 +163,8 @@ internal class BubbleColors(private val ctx: VitroCardContext) {
 
     /** `updateSliderStyle`: a slider's fill and its opacity, a light's own color or the accent color. */
     fun sliderFill(s: EntityState?, card: JSONObject): Pair<Int, Float> = when {
+        // A number has no color of its own (`getIconColor`): the icon's, or what the fill's own rule falls back to.
+        s != null && own.isNotEmpty() && isStateOn(s) && isPlain(s) -> (iconVariable() ?: accent(true)) to 1f
         s == null || s.domain != "light" || card.optBoolean("use_accent_color", false) -> accent(false) to 1f
         !isStateOn(s) -> lightColor(s) to 0.7f
         // Compared with the card's own background, which a slider button keeps a transparent black.
@@ -170,11 +201,14 @@ internal class BubbleColors(private val ctx: VitroCardContext) {
     private fun surface(s: EntityState, raw: JSONObject, card: JSONObject, ownEntity: Boolean, behind: Int?): Int {
         val light = s.domain == "light" && raw.optBoolean("light_background", true) && !card.optBoolean("use_accent_color", false)
         // `getIconColor` gives the card's own temperature or number no color of its own, which paints the accent.
-        val plain = ownEntity && (s.unit?.contains('°') == true || DIGIT.containsMatchIn(s.state))
-        val base = if (light && !plain) lightColor(s) else accent(false)
+        val plain = ownEntity && isPlain(s)
+        // A theme's own icon color isn't read here on a card without `styles` (#3677).
+        val number = plain && own.isNotEmpty()
+        val base = if (light && !plain) page.lightColor(s) else page.iconVariable().takeIf { number } ?: page.accent(false)
         val painted = if (light) adjust(base, if (textLight) 0.84 else 1.16) else base
         val blends = behind != null && abs(r(painted) - r(behind)) + abs(g(painted) - g(behind)) + abs(b(painted) - b(behind)) <= 15
-        return if (blends) adjust(painted, if (textLight) 0.92 else 1.08) else painted
+        // The accent color that needs no step stays a `var()`, which the card's own then answers.
+        return if (blends) adjust(painted, if (textLight) 0.92 else 1.08) else if (light) painted else iconVariable().takeIf { number } ?: accent(false)
     }
 
     /** `getSurfaceIconTone` and `setToneClasses`: the theme's text color, or the other tone where that reads better by contrast. */
@@ -210,7 +244,17 @@ internal class BubbleColors(private val ctx: VitroCardContext) {
 
     private fun closeToWhite(c: Int): Boolean = listOf(r(c), g(c), b(c)).all { abs(it - 255) <= 40 }
 
+    /** The color behind a switch as its sub-buttons compare theirs with it. */
+    fun behindSubButtons(buttonType: String, s: EntityState?, raw: JSONObject): Int = page.buttonBackground(buttonType, s, raw).first
+
     companion object {
+        /** `createBubbleDefaultColor`: Bubble's blue (0, 145, 255) mixed 70/30 with `--primary-background-color`. */
+        fun defaultColor(theme: ResolvedTheme): Int {
+            val bg = ThemeResolver.parseColor(theme.vars["primary-background-color"]) ?: theme.backgroundColor
+            fun mix(c: Int, b: Int) = jsRound(c * 0.7 + b * 0.3).toInt()
+            return rgb(mix(0, r(bg)), mix(145, g(bg)), mix(255, b(bg)))
+        }
+
         private val ACTIVE = setOf(
             "on", "open", "opening", "closing", "cleaning", "true", "home", "playing", "locked", "unlocked", "occupied",
             "available", "running", "active", "connected", "online", "mowing", "edgecut", "starting", "heat", "cool", "dry",

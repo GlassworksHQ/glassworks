@@ -34,6 +34,7 @@ import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.HaFrontend
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.CardModPanel
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.data.ServiceCallFailure
@@ -442,6 +443,21 @@ class VitroEngine(
          * config for never is): where Back and Reload dashboard return from the fallback.
          */
         private var lastNativeUrl: String? = null
+            set(value) {
+                if (field == value) return
+                field = value
+                pageWatchers.forEach { it() }
+            }
+
+        /** Styles whose template reads the address ([VitroSession.watchPage]). */
+        private val pageWatchers = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
+
+        /** card-mod's `panel` for the view [viewIndex] of the dashboard on screen. */
+        private fun cardModPanel(viewIndex: Int): JSONObject {
+            val path = LovelaceParser.parseRoute(lastNativeUrl ?: currentUrl.orEmpty()).first ?: HaDashboardClient.DEFAULT_DASHBOARD_PANEL
+            val index = viewIndex.takeIf { it >= 0 } ?: vitroView.currentViewIndex
+            return CardModPanel.of(path, client?.panels()?.panel(path), vitroView.dashboard?.views?.getOrNull(index), index, activity.resources.configuration.screenWidthDp <= 870)
+        }
 
         private val handBack = DashboardHandBack(main) { fallbackPage?.canGoBack == true }
 
@@ -737,6 +753,8 @@ class VitroEngine(
             accessToken = { tokenFor(haBase) },
             haConfig = { client?.haConfig ?: JSONObject() },
             pageUrl = { lastNativeUrl ?: currentUrl },
+            watchPage = { onChange -> pageWatchers += onChange; ({ pageWatchers -= onChange }) },
+            cardModPanel = { view -> cardModPanel(view.viewIndex) },
             haUser = { client?.currentUser ?: JSONObject() },
             callService = { domain, service, data, target -> callService(domain, service, data, target) {} },
             watchEntity = { id -> main.post { watchRuntimeEntity(id) } }, loadDisplay = { ids -> client?.loadDisplayFor(ids) ?: false },
@@ -752,6 +770,7 @@ class VitroEngine(
                 callService(domain, service, data, target) { done(it == ServiceCallOutcome.ACCEPTED) }
             },
             callServiceWithOutcome = ::callService,
+            callServiceWithError = ::callServiceWithError,
             callWs = { msg, done ->
                 val c = client
                 if (c != null) c.callWs(msg, done) else done(false, null, null)
@@ -1335,9 +1354,12 @@ class VitroEngine(
         }
 
         /** With no client the request could never be sent. Report it immediately with HA's toast. */
-        private fun callService(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome) -> Unit) {
-            client?.let { return it.callServiceWithOutcome(domain, service, data, target, done) }
-            done(ServiceCallOutcome.REFUSED)
+        private fun callService(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome) -> Unit) =
+            callServiceWithError(domain, service, data, target) { outcome, _ -> done(outcome) }
+
+        private fun callServiceWithError(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome, JSONObject?) -> Unit) {
+            client?.let { return it.callServiceWithError(domain, service, data, target, done) }
+            done(ServiceCallOutcome.REFUSED, null)
             if (!disposed) vitroView.showToast(dev.glassworks.engine.vitro.ui.HaToast(ServiceCallFailure.message(domain, service, null, null), durationMs = ServiceCallFailure.TOAST_MS))
         }
 
@@ -1589,6 +1611,7 @@ class VitroEngine(
 
             override fun onAccessKnown() {
                 warm.onAccessKnown()
+                pageWatchers.forEach { it() } // the panel's name came with them
                 post { vitroView.refreshHeader(); if (fallbackInFront()) linkState.closeIfCannotEdit(currentOrigin, client)?.let(::finishEdit) }
             }
 

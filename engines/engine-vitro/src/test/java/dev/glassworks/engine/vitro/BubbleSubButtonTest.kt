@@ -232,7 +232,7 @@ class BubbleSubButtonTest {
             ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         }
         for (s in v.subs()) tap((s.left + s.right) / 2, 25)
-        assertEquals("more info by default; the last does nothing, nor does the card for it", listOf("info switch.fan", "homeassistant.toggle switch.fan", "to /setup"), did.map { it.replace("switch.toggle", "homeassistant.toggle") })
+        assertEquals("more info by default; the last does nothing, nor does the card for it", listOf("info switch.fan", "switch.turn_off switch.fan", "to /setup"), did)
         did.clear()
         tap(v.subs().first().left - 4, 25)
         assertEquals("the card's button", 1, did.size)
@@ -246,11 +246,20 @@ class BubbleSubButtonTest {
         assertTrue("at the end of the card it keeps it", show("""[{"icon": "mdi:minus", $none}]""").subs().single().isClickable)
     }
 
+    @Test fun aWrappedTextsLinesAreTheirOwnHeight() {
+        val long = """[{"name": "A long name for a small button that wraps", "show_name": true, "show_icon": false}]"""
+        val line = show(long, more = """"scrolling_effect": false, """).subs().single().let { b -> (0 until b.childCount).map(b::getChildAt).filterIsInstance<BubbleTextLine>().single() }
+        assertEquals("no room over or under them", 0, line.spill + line.paddingTop + line.paddingBottom)
+    }
+
     @Test fun talkBackHearsWhatItIs() {
         val (named, silent) = show("""[{"icon": "mdi:cog", "name": "Setup"}, {"entity": "switch.fan"}]""").subs()
         fun label(v: View) = v.createAccessibilityNodeInfo().let { it.contentDescription ?: it.text }?.toString()
         assertEquals("Setup", label(named))
         assertEquals("Fan", label(silent))
+        // On a separator there's no entity to name it after: what a tap does, as the card's own buttons say.
+        val icon = show("""[{"icon": "mdi:sofa", "tap_action": {"action": "navigate", "navigation_path": "/den"}}]""", type = "separator").subs().single()
+        assertEquals("Navigate", label(icon))
     }
 
     @Test fun theViewSubscribesWhatTheyShowAndCheck() {

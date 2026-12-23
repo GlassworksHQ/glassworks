@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.theme
 
+import dev.glassworks.engine.vitro.model.actionOf
+import dev.glassworks.engine.vitro.model.text
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -74,7 +76,7 @@ internal object CardModClasses {
 
     // HA's common/has-action.ts defaults the tap to more-info. Markdown requires an explicit action.
     private fun JSONObject.enabled(key: String, default: Boolean = false) =
-        optJSONObject(key)?.let { it.optString("action") != "none" } ?: default
+        actionOf(key)?.let { it.text("action") != "none" } ?: default
 
     private fun JSONObject.hasAction(defaultTap: Boolean = true) =
         enabled("tap_action", defaultTap) || enabled("hold_action") || enabled("double_tap_action")

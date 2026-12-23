@@ -1,14 +1,11 @@
 <!doctype html>
 <meta charset="utf-8">
 <script type="module">
-// locale-data.mjs opens this page in Firefox as /?ranges or /?formats and gets every tag's capture back.
-import { FIREFOX_FORMATS, captureFormats } from '/localeformats.mjs';
 import { captureDateShortRange } from '/localeranges.mjs';
-const capture = location.search === '?formats' ? (tag) => captureFormats(tag, FIREFOX_FORMATS) : captureDateShortRange;
 const tags = await (await fetch('/tags.json')).json();
 const res = {};
 for (const tag of tags) {
-  try { res[tag] = capture(tag); } catch (e) { res[tag] = { error: String(e) }; }
+  try { res[tag] = captureDateShortRange(tag); } catch (e) { res[tag] = { error: String(e) }; }
 }
 await fetch('/done', { method: 'POST', body: JSON.stringify(res) });
 </script>

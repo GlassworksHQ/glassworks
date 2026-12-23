@@ -1,0 +1,1579 @@
+{
+ "case": "s-energy-sources-table-collection_key-empty",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "285707c4a8982766569bf2c753b2adf6c38c4b399bebb568fb9ebe586ad48aca",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 854
+ },
+ "docSize": {
+  "width": 960,
+  "height": 886
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 838,
+   "type": "hui-energy-sources-table-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Source",
+   "x": 67,
+   "y": 20.3,
+   "w": 44.44,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Energy",
+   "x": 367.14,
+   "y": 20.3,
+   "w": 43.36,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Cost",
+   "x": 453.59,
+   "y": 20.3,
+   "w": 29.41,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Roof solar",
+   "x": 67,
+   "y": 74.3,
+   "w": 66.38,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "8.5 kWh",
+   "x": 358.64,
+   "y": 74.3,
+   "w": 51.86,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Garage",
+   "x": 67,
+   "y": 126.3,
+   "w": 46.02,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "3.4 kWh",
+   "x": 358.64,
+   "y": 126.3,
+   "w": 51.86,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Solar total",
+   "x": 67,
+   "y": 178.8,
+   "w": 66.95,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "11.9 kWh",
+   "x": 349.83,
+   "y": 178.8,
+   "w": 60.67,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Battery discharge",
+   "x": 67,
+   "y": 230.3,
+   "w": 113.14,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1.6 kWh",
+   "x": 358.64,
+   "y": 230.3,
+   "w": 51.86,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Battery charge",
+   "x": 67,
+   "y": 282.3,
+   "w": 93.89,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "-2.4 kWh",
+   "x": 354.53,
+   "y": 282.3,
+   "w": 55.97,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Battery total",
+   "x": 67,
+   "y": 334.8,
+   "w": 80.06,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "-0.8 kWh",
+   "x": 353.19,
+   "y": 334.8,
+   "w": 57.31,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Low tariff imported",
+   "x": 67,
+   "y": 386.3,
+   "w": 124.25,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1.95 kWh",
+   "x": 350.53,
+   "y": 386.3,
+   "w": 59.97,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "$0.67",
+   "x": 446.61,
+   "y": 386.3,
+   "w": 36.39,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Low tariff exported",
+   "x": 67,
+   "y": 438.3,
+   "w": 122.94,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "-2.7 kWh",
+   "x": 354.53,
+   "y": 438.3,
+   "w": 55.97,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "-$0.00",
+   "x": 442.5,
+   "y": 438.3,
+   "w": 40.5,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "High tariff",
+   "x": 67,
+   "y": 490.3,
+   "w": 65.2,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1.5 kWh",
+   "x": 358.64,
+   "y": 490.3,
+   "w": 51.86,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "$0.00",
+   "x": 446.61,
+   "y": 490.3,
+   "w": 36.39,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Grid total",
+   "x": 67,
+   "y": 542.8,
+   "w": 60.14,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "0.75 kWh",
+   "x": 349.83,
+   "y": 542.8,
+   "w": 60.67,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "$0.67",
+   "x": 446,
+   "y": 542.8,
+   "w": 37,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Gas meter",
+   "x": 67,
+   "y": 594.3,
+   "w": 66.52,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "3.1 m³",
+   "x": 368.72,
+   "y": 594.3,
+   "w": 41.78,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "$3.41",
+   "x": 446.61,
+   "y": 594.3,
+   "w": 36.39,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Gas total",
+   "x": 67,
+   "y": 646.8,
+   "w": 58.3,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "3.1 m³",
+   "x": 368.31,
+   "y": 646.8,
+   "w": 42.19,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "$3.41",
+   "x": 446,
+   "y": 646.8,
+   "w": 37,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Water meter",
+   "x": 67,
+   "y": 698.3,
+   "w": 79.17,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "174 L",
+   "x": 374.66,
+   "y": 698.3,
+   "w": 35.84,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Water total",
+   "x": 67,
+   "y": 750.8,
+   "w": 71.22,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "174 L",
+   "x": 374.31,
+   "y": 750.8,
+   "w": 36.19,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Total costs",
+   "x": 67,
+   "y": 803.3,
+   "w": 71.5,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "$4.08",
+   "x": 446,
+   "y": 803.3,
+   "w": 37,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.battery_in": {
+   "s": "642.40",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Battery charge"
+   },
+   "lc": 1794493800,
+   "lu": 1794497400
+  },
+  "sensor.battery_out": {
+   "s": "589.60",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Battery discharge"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.garage": {
+   "s": "843.40",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Garage solar"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.gas_cost": {
+   "s": "91.41",
+   "a": {
+    "state_class": "total",
+    "unit_of_measurement": "USD",
+    "device_class": "monetary",
+    "friendly_name": "Gas cost"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.gas_meter": {
+   "s": "825.10",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "m³",
+    "device_class": "gas",
+    "friendly_name": "Gas meter"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.grid_cost": {
+   "s": "301.67",
+   "a": {
+    "state_class": "total",
+    "unit_of_measurement": "USD",
+    "device_class": "monetary",
+    "friendly_name": "Grid cost"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.grid_export": {
+   "s": "312.70",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Grid export"
+   },
+   "lc": 1794493800,
+   "lu": 1794497400
+  },
+  "sensor.grid_high": {
+   "s": "2111.50",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Grid high tariff"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.grid_low": {
+   "s": "1205.95",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Grid low tariff"
+   },
+   "lc": 1794475800,
+   "lu": 1794497400
+  },
+  "sensor.roof": {
+   "s": "2218.50",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Roof solar"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.water_meter": {
+   "s": "152674",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "L",
+    "device_class": "water",
+    "friendly_name": "Water meter"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "energy": {
+      "default": "mdi:lightning-bolt"
+     },
+     "gas": {
+      "default": "mdi:meter-gas"
+     },
+     "monetary": {
+      "default": "mdi:cash"
+     },
+     "water": {
+      "default": "mdi:water"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.energy.name": "Energy",
+    "component.sensor.entity_component.gas.name": "Gas",
+    "component.sensor.entity_component.monetary.name": "Monetary balance",
+    "component.sensor.entity_component.water.name": "Water"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "energy/get_prefs"
+   },
+   "events": [],
+   "result": {
+    "energy_sources": [
+     {
+      "type": "grid",
+      "stat_energy_from": "sensor.grid_low",
+      "stat_energy_to": "sensor.grid_export",
+      "stat_cost": "sensor.grid_cost",
+      "entity_energy_price": null,
+      "number_energy_price": null,
+      "stat_compensation": null,
+      "entity_energy_price_export": null,
+      "number_energy_price_export": null,
+      "name": "Low tariff"
+     },
+     {
+      "type": "grid",
+      "stat_energy_from": "sensor.grid_high",
+      "stat_energy_to": null,
+      "stat_cost": null,
+      "entity_energy_price": null,
+      "number_energy_price": null,
+      "stat_compensation": null,
+      "entity_energy_price_export": null,
+      "number_energy_price_export": null,
+      "name": "High tariff"
+     },
+     {
+      "type": "solar",
+      "stat_energy_from": "sensor.roof",
+      "config_entry_solar_forecast": null
+     },
+     {
+      "type": "solar",
+      "stat_energy_from": "sensor.garage",
+      "config_entry_solar_forecast": null,
+      "name": "Garage"
+     },
+     {
+      "type": "battery",
+      "stat_energy_from": "sensor.battery_out",
+      "stat_energy_to": "sensor.battery_in"
+     },
+     {
+      "type": "gas",
+      "stat_energy_from": "sensor.gas_meter",
+      "stat_cost": "sensor.gas_cost",
+      "entity_energy_price": null,
+      "number_energy_price": null
+     },
+     {
+      "type": "water",
+      "stat_energy_from": "sensor.water_meter",
+      "stat_cost": null,
+      "entity_energy_price": null,
+      "number_energy_price": null
+     }
+    ],
+    "device_consumption": [],
+    "device_consumption_water": [],
+    "device_consumption_gas": []
+   }
+  },
+  {
+   "request": {
+    "type": "energy/info"
+   },
+   "events": [],
+   "result": {
+    "cost_sensors": {},
+    "solar_forecast_domains": []
+   }
+  },
+  {
+   "request": {
+    "type": "recorder/get_statistics_metadata",
+    "statistic_ids": [
+     "sensor.grid_low",
+     "sensor.grid_cost",
+     "sensor.grid_export",
+     "sensor.grid_high",
+     "sensor.roof",
+     "sensor.garage",
+     "sensor.battery_out",
+     "sensor.battery_in",
+     "sensor.gas_meter",
+     "sensor.gas_cost",
+     "sensor.water_meter"
+    ]
+   },
+   "events": [],
+   "result": [
+    {
+     "statistic_id": "sensor.grid_low",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.grid_cost",
+     "display_unit_of_measurement": "USD",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "USD",
+     "unit_class": null
+    },
+    {
+     "statistic_id": "sensor.grid_export",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.grid_high",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.roof",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.garage",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.battery_out",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.battery_in",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.gas_meter",
+     "display_unit_of_measurement": "m³",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "m³",
+     "unit_class": "volume"
+    },
+    {
+     "statistic_id": "sensor.gas_cost",
+     "display_unit_of_measurement": "USD",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "USD",
+     "unit_class": null
+    },
+    {
+     "statistic_id": "sensor.water_meter",
+     "display_unit_of_measurement": "L",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "L",
+     "unit_class": "volume"
+    }
+   ]
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-12T06:00:00.000Z",
+    "end_time": "2026-11-13T05:59:59.999Z",
+    "statistic_ids": [
+     "sensor.grid_low",
+     "sensor.grid_cost",
+     "sensor.grid_export",
+     "sensor.grid_high",
+     "sensor.roof",
+     "sensor.garage",
+     "sensor.battery_out",
+     "sensor.battery_in",
+     "sensor.gas_meter",
+     "sensor.gas_cost"
+    ],
+    "period": "hour",
+    "units": {
+     "energy": "kWh",
+     "volume": "m³"
+    },
+    "types": [
+     "change"
+    ]
+   },
+   "events": [],
+   "result": {
+    "sensor.grid_low": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0.6
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0.55
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0.5
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0.3
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 0
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0
+     }
+    ],
+    "sensor.grid_cost": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0.07
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0.06
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0.06
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0.12
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0.15
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0.06
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 0
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0.03
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0.12
+     }
+    ],
+    "sensor.grid_export": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0.3
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0.9
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 1
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0.5
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0
+     }
+    ],
+    "sensor.grid_high": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0.3
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0.5
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0.2
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 0
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0.1
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0.4
+     }
+    ],
+    "sensor.roof": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0.1
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0.6
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 1.3
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 2
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 2.2
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 1.6
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0.7
+     }
+    ],
+    "sensor.garage": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0.04
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0.24
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0.52
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0.8
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 0.88
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0.64
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0.28
+     }
+    ],
+    "sensor.battery_out": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0.3
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0.2
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0.2
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0.1
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0.4
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 0
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0.1
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0.3
+     }
+    ],
+    "sensor.battery_in": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0.2
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0.6
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0.7
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 0.6
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0.3
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0
+     }
+    ],
+    "sensor.gas_meter": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0.1
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0.05
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0.55
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0.8
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0.6
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0.3
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 0.15
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0.1
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0.45
+     }
+    ],
+    "sensor.gas_cost": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0.11
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0.05
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0.6
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0.88
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0.66
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0.33
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 0.17
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0.11
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0.5
+     }
+    ]
+   }
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-12T06:00:00.000Z",
+    "end_time": "2026-11-13T05:59:59.999Z",
+    "statistic_ids": [
+     "sensor.water_meter"
+    ],
+    "period": "hour",
+    "units": {
+     "volume": "L"
+    },
+    "types": [
+     "change"
+    ]
+   },
+   "events": [],
+   "result": {
+    "sensor.water_meter": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 4
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 2
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 18
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 64
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 41
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 6
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 3
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 22
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 14
+     }
+    ]
+   }
+  }
+ ]
+}

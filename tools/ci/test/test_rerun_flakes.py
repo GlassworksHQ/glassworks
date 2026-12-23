@@ -55,6 +55,12 @@ ROBOLECTRIC = log(
 APT_503 = log(
     'W: Failed to fetch mirror+file:/etc/apt/apt-mirrors.txt/dists/noble/InRelease  503  Service Unavailable [IP: 192.0.2.7 80]',
     'E: Unable to fetch some archives, maybe run apt-get update or try with --fix-missing?')
+APT_HUNG = log(
+    'apt-install: downloading ffmpeg timed out after 90 s',
+    "Not from the image's package lists alone; updating them.",
+    'apt-install: downloading ffmpeg (at most 120 s)',
+    'apt-install: downloading ffmpeg timed out after 120 s',
+    '##[error]apt-install: the download timed out after 120 s')
 SITE_PRERENDER = log(
     ' ⨯ [TypeError: fetch failed] {',
     '   [cause]: Error [SocketError]: other side closed',
@@ -85,6 +91,7 @@ class DownloadFailure(unittest.TestCase):
             ('plugin not found', PLUGIN_NOT_FOUND, 'Gradle: a plugin not found'),
             ('Robolectric', ROBOLECTRIC, 'Robolectric: a jar fetch failed'),
             ('apt 503', APT_503, 'apt: a mirror failed'),
+            ('apt hung', APT_HUNG, 'apt: a download timed out'),
             ('site prerender', SITE_PRERENDER, 'Node: a connection dropped'),
             ('Gradle GET 502', GRADLE_GET, 'Gradle: a request failed'),
         ]:
@@ -130,6 +137,12 @@ class DownloadFailure(unittest.TestCase):
         # apt-install's fallback: the update that followed failed on something else.
         update = log("Not from the image's package lists alone; updating them.", "E: Package 'ffmpeg' has no installation candidate")
         self.assertIsNone(df(APT_503, update, step='bash apt-install'))
+        # Its download worked in the end and dpkg failed, or hung: no mirror's fault.
+        for ended in ('failed with exit code 100', 'timed out after 120 s'):
+            install = log("Not from the image's package lists alone; updating them.",
+                          'apt-install: updating the package lists timed out after 60 s',
+                          f'##[error]apt-install: the install {ended}')
+            self.assertIsNone(df(APT_503, install, step='bash apt-install'), ended)
 
     def test_every_gradle_failure_in_the_step_must_be_a_download(self):
         # Gradle's tail after a Robolectric fetch: the test task failed on failing tests, all of them the fetch.

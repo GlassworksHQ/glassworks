@@ -413,6 +413,11 @@ class HaDashboardClient(
 
     internal fun callServiceWithOutcome(
         domain: String, service: String, serviceData: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome) -> Unit,
+    ) = callServiceWithError(domain, service, serviceData, target) { outcome, _ -> done(outcome) }
+
+    /** [callServiceWithOutcome] with HA's error object beside a refusal, for a dialog that shows it in place. */
+    internal fun callServiceWithError(
+        domain: String, service: String, serviceData: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome, JSONObject?) -> Unit,
     ) {
         val msg = JSONObject().put("type", "call_service").put("domain", domain).put("service", service)
         if (serviceData != null) msg.put("service_data", serviceData)
@@ -422,10 +427,10 @@ class HaDashboardClient(
             val lost = error == null || isTransportError(res)
             // HA counts a restart or core update that takes the connection with it as successful.
             if (res.optBoolean("success", false) || (lost && ServiceCallFailure.willDisconnect(domain, service, serviceData))) {
-                done(ServiceCallOutcome.ACCEPTED)
+                done(ServiceCallOutcome.ACCEPTED, null)
                 return
             }
-            done(if (lost) ServiceCallOutcome.UNKNOWN else ServiceCallOutcome.REFUSED)
+            done(if (lost) ServiceCallOutcome.UNKNOWN else ServiceCallOutcome.REFUSED, error.takeIf { !lost })
             if (!closed.get()) reportServiceFailure(domain, service, if (lost) null else error)
         }
         // Not queued (no connection): the caller hears it now, so an optimistic write rolls back.

@@ -14,6 +14,12 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
+/**
+ * A state as HA's `ValuePart`s give it: [value] (`valueFromParts`: all but the unit), [unit] (`unitFromParts`, null for
+ * none), whether the unit comes before the value (`unitPosition`), and the whole [text].
+ */
+class StateParts(val value: String, val unit: String? = null, val unitFirst: Boolean = false, val text: String = value)
+
 /** Snapshot of one Home Assistant entity. Immutable for lock-free UI reads. */
 data class EntityState(
     val entityId: String,
@@ -93,23 +99,34 @@ data class EntityState(
         else -> true
     }
 
+    /**
+     * HA's `formatEntityStateToParts`: the state ([plainState]'s words) with its number, its unit and their order apart,
+     * as the cards that draw the unit by itself read it.
+     */
+    fun stateParts(): StateParts = (if (isUnavailable) null else numericParts()) ?: StateParts(plainState())
+
+    /**
+     * `computeStateToParts`' numeric path, null off it ([numericDisplay]): a duration ("2h 30m"), money ("$12.50"), or
+     * the number with the registry's display precision in the user's number format, and its unit after HA's
+     * `blankBeforeUnit`. A state that isn't a number stays as it is, untranslated ("standby"). A blank one is 0, as
+     * `Number("")` is: a sensor with state "" and `display_precision: 1` shows "0.0 W".
+     */
+    private fun numericParts(): StateParts? {
+        if (!numericDisplay) return null
+        val precision = HaDisplay.displayPrecision(entityId)
+        // Before jsNumber: HA's formatDuration reads the state with parseFloat (#1761).
+        if (deviceClass == "duration") unit?.let { u -> HaDuration.format(state, u, precision) }?.let { return StateParts(it) }
+        val options = HaFormat.numberOptions(state, attributes["step"], precision)
+        if (deviceClass == "monetary") HaFormat.moneyParts(state, unit, options)?.let { return it }
+        val n = HaFormat.formatNumber(state, HaLocale.current, options)
+        val u = HaDisplay.translatedUnit(this) ?: unit ?: return StateParts(n)
+        return StateParts(n, u, text = "$n${HaFormat.blankBeforeUnit(u)}$u")
+    }
+
     fun formattedState(): String {
         // HA's computeStateDisplay: "Unavailable" and "Unknown" are the frontend's own words.
         if (isUnavailable) return HaText.ui(if (state == "unknown") "state.default.unknown" else "state.default.unavailable")
-        val u = unit
-        // Numeric states (a unit, a state class, or a number domain) go through formatNumber with the registry's
-        // display precision, in the user's number format; the unit follows with HA's blankBeforeUnit.
-        // A blank state too: `Number("")` is 0, so a sensor with state "" and display_precision: 1 shows "0.0 W".
-        if (numericDisplay) {
-            // A duration in minutes, hours or days as HA's formatDuration writes it ("2h 30m"), as one value, no unit.
-            // Checked before jsNumber: HA's computeStateToParts calls formatDuration (which uses parseFloat) directly (#1761).
-            if (deviceClass == "duration" && u != null) HaDuration.format(state, u, HaDisplay.displayPrecision(entityId))?.let { return it }
-            if (HaFormat.jsNumber(state)?.isNaN() == false) {
-                val n = HaDisplay.formatState(state, HaDisplay.displayPrecision(entityId), (attributes["step"] as? Number)?.toDouble())
-                return if (u == null) n else "$n${HaFormat.blankBeforeUnit(u)}$u"
-            }
-        }
-        if (u != null) return "$state${HaFormat.blankBeforeUnit(u)}$u"
+        numericParts()?.let { return it.text }
         dateTimeState()?.let { return it }
         if (domain != "light" && domain != "cover" && domain != "climate" && domain != "fan") HaDisplay.stateLabel(this)?.let { return it }
         // Options and text are the user's own strings: HA shows them as they are, never capitalized.
@@ -256,41 +273,6 @@ private val TIMESTAMP_CLASSES = setOf("timestamp", "uptime")
 /** Domains whose state is a local date, time or both (`computeStateDisplay`'s first date branch). */
 private val DATE_DOMAINS = setOf("date", "input_datetime", "time")
 
-private val JS_DATE = Regex("""^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?\s*(Z|[+-]\d{2}(?::?\d{2})?)?)?$""")
-
-/**
- * What JavaScript's `new Date(text)` makes of an ISO date, in epoch ms: a date and time with an offset at that
- * instant, one without an offset in the panel's zone, and a date alone at UTC midnight. Null where JavaScript's would
- * be an Invalid Date (HA's formatters then throw and show the text as it is).
- */
-internal fun jsDateMs(text: String): Long? {
-    val m = JS_DATE.matchEntire(text.trim()) ?: return null
-    val g = m.groupValues
-    val year = g[1].toInt(); val month = g[2].toInt(); val day = g[3].toInt()
-    val hasTime = g[4].isNotEmpty()
-    val hour = if (hasTime) g[4].toInt() else 0
-    val minute = if (hasTime) g[5].toInt() else 0
-    val second = g[6].toIntOrNull() ?: 0
-    val millis = g[7].takeIf { it.isNotEmpty() }?.padEnd(3, '0')?.substring(0, 3)?.toInt() ?: 0
-    if (month !in 1..12 || day !in 1..31 || hour > 24 || minute > 59 || second > 59) return null
-    val zone = g[8]
-    val tz = when {
-        !hasTime || zone == "Z" -> java.util.TimeZone.getTimeZone("UTC")
-        zone.isEmpty() -> HaLocale.deviceTimeZone()
-        else -> {
-            val digits = zone.substring(1).replace(":", "")
-            val minutes = digits.substring(0, 2).toInt() * 60 + (if (digits.length >= 4) digits.substring(2, 4).toInt() else 0)
-            java.util.SimpleTimeZone((if (zone[0] == '-') -minutes else minutes) * 60_000, "")
-        }
-    }
-    val cal = java.util.Calendar.getInstance(tz).apply {
-        isLenient = false
-        clear()
-        set(year, month - 1, day, hour, minute, second)
-        set(java.util.Calendar.MILLISECOND, millis)
-    }
-    return runCatching { cal.timeInMillis }.getOrNull()
-}
 private val TILE_EXTRA_DOMAINS = setOf("light", "cover", "fan", "climate")
 private val VERBATIM_DOMAINS = setOf("select", "input_select", "text", "input_text")
 
@@ -451,6 +433,9 @@ class EntityStore {
         snapshotListeners += listener
         return { snapshotListeners -= listener }
     }
+
+    /** How many listen for Home Assistant's answers ([subscribeSnapshot]; tests). */
+    internal fun snapshotListenerCount(): Int = snapshotListeners.size
 
     /** True when HA has answered for [entityId] and has no such entity: HA's cards show "Entity not found". */
     fun isMissing(entityId: String): Boolean {

@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import org.json.JSONObject
 import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.styleVars
 import kotlin.math.roundToInt
 
 /** Mushroom's state separator in a secondary line ("Open ⸱ 100%"). */
@@ -105,3 +106,21 @@ internal fun mushroomAlarmColor(ctx: VitroCardContext, state: String): Int = whe
 
 /** Mushroom's `shouldPulse` (`alarm-control-panel-card/utils.ts`). */
 internal fun mushroomAlarmPulses(state: String): Boolean = state in setOf("arming", "triggered", "pending", "unavailable")
+
+/**
+ * How long a `mushroom-input-number` waits after the last press of − or + before it sends, ms: `--input-number-debounce` as
+ * `card_mod` sets it on the card, else the theme's `--mush-input-number-debounce`; 2 s without a number, and 0 is at once.
+ */
+internal fun mushroomInputWait(ctx: VitroCardContext, raw: JSONObject): Long {
+    val css = cardModVar(raw, ctx.styleVars(), "input-number-debounce") ?: ctx.styleVars()["mush-input-number-debounce"]
+    return AutoEntitiesFilter.jsParseFloat(css).takeUnless { it.isNaN() }?.toLong()?.coerceAtLeast(0) ?: 2_000L
+}
+
+/**
+ * `mushroom-slider`'s `--slider-threshold`, CSS px: what `card_mod` sets on the card itself, else the theme's
+ * `--mush-slider-threshold`, which Mushroom's `:host` reads it from (theme.ts); 10 without a number.
+ */
+internal fun mushroomSlideAfter(ctx: VitroCardContext, raw: JSONObject): Float {
+    val css = cardModVar(raw, ctx.styleVars(), "slider-threshold") ?: ctx.styleVars()["mush-slider-threshold"]
+    return AutoEntitiesFilter.jsParseFloat(css).toFloat().takeUnless { it.isNaN() } ?: SliderTouch.PAN
+}
