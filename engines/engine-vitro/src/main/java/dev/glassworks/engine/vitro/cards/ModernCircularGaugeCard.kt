@@ -73,7 +73,7 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
     internal val minVal: Double get() = limit("min", 0.0)
     internal val maxVal: Double get() = limit("max", 100.0)
     private fun limit(key: String, fallback: Double): Double =
-        if (isTemplate(config.raw.optString(key))) HaFormat.jsNumber(rendered[key])?.takeIf { !it.isNaN() } ?: fallback
+        if (isTemplate(config.raw.optString(key))) rendered[key]?.let(HaFormat::jsNumber)?.takeIf { !it.isNaN() } ?: fallback
         else configNumber(config.raw, key, fallback)
     internal val segments: List<Pair<Double, Int>> = parseSegments(config.raw.optJSONArray("segments"))
 

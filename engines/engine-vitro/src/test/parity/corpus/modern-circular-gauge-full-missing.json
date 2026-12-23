@@ -2,7 +2,7 @@
  "title": "modern-circular-gauge: a full gauge whose entity is gone (#3366)",
  "card": {
   "type": "custom:modern-circular-gauge",
-  "entity": "sensor.gone",
+  "entity": "sensor.missing_gauge",
   "min": 0,
   "max": 100,
   "name": "Humidity",
