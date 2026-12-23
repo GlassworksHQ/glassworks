@@ -52,12 +52,13 @@ class BubbleFrameTest {
     }
 
     private fun themes(vars: Map<String, String>) = ThemeCatalog("mine", themes = mapOf("mine" to ThemeCatalog.ThemeDefinition(vars)))
-    private fun theme(vararg vars: Pair<String, String>) = ThemeResolver.resolve(themes(vars.toMap()), true, "mine")
-    private fun frame(type: String, vararg vars: Pair<String, String>) = BubbleFrame.of(type, theme(*vars))
-    private fun border(css: String) = frame("button", "bubble-border" to css).border?.let { it.width to it.color }
+    private fun theme(vars: Map<String, String> = emptyMap()) = ThemeResolver.resolve(themes(vars), true, "mine")
+    private fun frame(type: String, vars: Map<String, String>) = BubbleFrame.of(type, theme(vars))
+    private fun frame(type: String, name: String, value: String) = frame(type, mapOf(name to value))
+    private fun border(css: String) = frame("button", "bubble-border", css).border?.let { it.width to it.color }
 
-    private fun context(vararg vars: Pair<String, String>) = VitroCardContext(
-        context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme(*vars), resources = emptyList(),
+    private fun context(vars: Map<String, String>) = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme(vars), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
     )
@@ -67,8 +68,8 @@ class BubbleFrameTest {
     private val player = """{"type": "custom:bubble-card", "card_type": "media-player", "entity": "media_player.den"}"""
 
     /** The card with 20 px around it, as drawn. */
-    private fun draw(json: String, vararg vars: Pair<String, String>): Pair<BubbleCardView, Bitmap> {
-        val card = BubbleCardView(context(*vars), LovelaceParser.parseCard(JSONObject(json)))
+    private fun draw(json: String, vars: Map<String, String> = emptyMap()): Pair<BubbleCardView, Bitmap> {
+        val card = BubbleCardView(context(vars), LovelaceParser.parseCard(JSONObject(json)))
         val page = FrameLayout(activity).apply { setPadding(20, 20, 20, 20); clipChildren = false; clipToPadding = false; addView(card) }
         ShadowLooper.idleMainLooper()
         page.measure(View.MeasureSpec.makeMeasureSpec(240, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
@@ -84,33 +85,33 @@ class BubbleFrameTest {
         assertEquals("no width is medium", 3f to Color.RED, border("solid red"))
         assertEquals("no color is the text's", theme().primaryTextColor, border("1px solid")?.second)
         for (css in listOf("none", "0", "2px red", "0 solid red", "2px none red")) {
-            assertNull(css, border(css)); assertFalse(css, frame("button", "bubble-border" to css).unreadable)
+            assertNull(css, border(css)); assertFalse(css, frame("button", "bubble-border", css).unreadable)
         }
     }
 
     @Test fun whatVitroDoesntDrawIsUnreadable() {
         for (css in listOf("2px dashed red", "1em solid red", "2px solid color-mix(in srgb, red, blue)", "2px solid red blue")) {
-            assertTrue(css, frame("button", "bubble-border" to css).unreadable)
+            assertTrue(css, frame("button", "bubble-border", css).unreadable)
         }
         for (css in listOf("inset 0 0 4px red", "0 0 4px red, inset 0 0 4px red", "0 0 1em red", "0 0 4px color-mix(in srgb, red, blue)")) {
-            assertTrue(css, frame("button", "bubble-box-shadow" to css).unreadable)
+            assertTrue(css, frame("button", "bubble-box-shadow", css).unreadable)
         }
     }
 
     @Test fun aTypesOwnComesFirst() {
-        val vars = arrayOf("bubble-border" to "2px dashed red", "bubble-button-border" to "none", "bubble-media-player-border" to "1px solid red")
-        assertFalse(frame("button", *vars).unreadable)
-        assertNull(frame("button", *vars).border)
-        assertEquals(1f, frame("media-player", *vars).border?.width)
-        assertFalse("a separator has none", frame("separator", *vars).unreadable)
-        assertTrue(frame("pop-up", *vars).unreadable)
-        assertEquals("the cards around it come before the theme", 5f, BubbleFrame.of("button", theme(*vars), mapOf("bubble-button-border" to "5px solid red")).border?.width)
+        val vars = mapOf("bubble-border" to "2px dashed red", "bubble-button-border" to "none", "bubble-media-player-border" to "1px solid red")
+        assertFalse(frame("button", vars).unreadable)
+        assertNull(frame("button", vars).border)
+        assertEquals(1f, frame("media-player", vars).border?.width)
+        assertFalse("a separator has none", frame("separator", vars).unreadable)
+        assertTrue(frame("pop-up", vars).unreadable)
+        assertEquals("the cards around it come before the theme", 5f, BubbleFrame.of("button", theme(vars), mapOf("bubble-button-border" to "5px solid red")).border?.width)
     }
 
     @Test fun aButtonAndAPlayerHaveTheBorderAndTheShadow() {
         for (card in listOf(button, player)) {
             val (_, plain) = draw(card)
-            val (view, drawn) = draw(card, "bubble-border" to "3px solid #f00", "bubble-box-shadow" to "0 6px 0 2px #0f0")
+            val (view, drawn) = draw(card, mapOf("bubble-border" to "3px solid #f00", "bubble-box-shadow" to "0 6px 0 2px #0f0"))
             assertEquals("$card takes the same room", plain.height, drawn.height)
             val x = drawn.width / 2
             assertEquals(card, listOf(Color.RED, Color.RED), listOf(drawn.getPixel(x, 20), drawn.getPixel(x, 22)))
@@ -124,14 +125,14 @@ class BubbleFrameTest {
     }
 
     @Test fun aSeparatorHasOnlyTheShadow() {
-        val (view, drawn) = draw(separator, "bubble-border" to "3px solid #f00", "bubble-box-shadow" to "0 6px 0 2px #0f0")
+        val (view, drawn) = draw(separator, mapOf("bubble-border" to "3px solid #f00", "bubble-box-shadow" to "0 6px 0 2px #0f0"))
         val x = drawn.width / 2
         assertEquals("nothing of it inside", 0, drawn.getPixel(x, 20))
         assertEquals(Color.GREEN, drawn.getPixel(x, 20 + view.height + 7))
     }
 
     @Test fun theCardsOwnBorderBeatsTheThemes() {
-        fun top(css: String) = draw(button.dropLast(1) + """, "styles": ".bubble-button-card-container { border: $css }"}""", "bubble-border" to "3px solid #f00").second.run { getPixel(width / 2, 20) }
+        fun top(css: String) = draw(button.dropLast(1) + """, "styles": ".bubble-button-card-container { border: $css }"}""", mapOf("bubble-border" to "3px solid #f00")).second.run { getPixel(width / 2, 20) }
         assertEquals(Color.BLUE, top("1px solid #00f"))
         assertFalse("none is none", top("none") == Color.RED)
     }
@@ -139,15 +140,15 @@ class BubbleFrameTest {
     @Test fun aPopUpHasItsOwnBorderAndItsCloseButtonToo() {
         val view = LovelaceParser.parseView(0, JSONObject("""{"cards": [{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#den", "name": "Den", "cards": [$button]}]}"""))
         val popUp = BubblePopUps.of(view).values.first()
-        fun sheet(vararg vars: Pair<String, String>) = BubblePopUpSheet(context(*vars), popUp, View(activity), onClose = {}, onClosed = {})
+        fun sheet(vars: Map<String, String>) = BubblePopUpSheet(context(vars), popUp, View(activity), onClose = {}, onClosed = {})
         fun stroked(v: View) = v.background is LayerDrawable
         for ((vars, has) in listOf(
-            emptyArray<Pair<String, String>>() to (false to false),
-            arrayOf("bubble-border" to "1px solid red") to (true to true),
-            arrayOf("bubble-border" to "1px solid red", "bubble-pop-up-border" to "none") to (false to false),
-            arrayOf("bubble-pop-up-border" to "none", "bubble-pop-up-close-button-border" to "1px solid red") to (false to true),
-        )) assertEquals(vars.joinToString(), has, sheet(*vars).let { stroked(it.shell) to stroked(it.closeButton) })
-        assertNotNull("its header's shadow is the sheet's to draw", sheet("bubble-box-shadow" to "0 0 4px red").header?.castShadow)
+            emptyMap<String, String>() to (false to false),
+            mapOf("bubble-border" to "1px solid red") to (true to true),
+            mapOf("bubble-border" to "1px solid red", "bubble-pop-up-border" to "none") to (false to false),
+            mapOf("bubble-pop-up-border" to "none", "bubble-pop-up-close-button-border" to "1px solid red") to (false to true),
+        )) assertEquals(vars.toString(), has, sheet(vars).let { stroked(it.shell) to stroked(it.closeButton) })
+        assertNotNull("its header's shadow is the sheet's to draw", sheet(mapOf("bubble-box-shadow" to "0 0 4px red")).header?.castShadow)
     }
 
     @Test fun aBorderVitroDoesntDrawMakesItAWebCardAndItsPopUpTheFrontends() {
