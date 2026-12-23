@@ -61,6 +61,12 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
             if (ev.actionMasked == MotionEvent.ACTION_DOWN && (canScrollVertically(1) || canScrollVertically(-1))) parent?.requestDisallowInterceptTouchEvent(true)
             return super.onInterceptTouchEvent(ev)
         }
+
+        /** What it holds stays in it: the views round it let theirs draw past their boxes. */
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            clipBounds = android.graphics.Rect(0, 0, w, h)
+        }
     }.apply {
         isVerticalScrollBarEnabled = false
         overScrollMode = View.OVER_SCROLL_NEVER

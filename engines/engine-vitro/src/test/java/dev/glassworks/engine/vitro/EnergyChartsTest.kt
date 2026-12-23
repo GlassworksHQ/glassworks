@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.cards.ChartLegendView
 import dev.glassworks.engine.vitro.cards.ChartTip
 import dev.glassworks.engine.vitro.cards.ChartTips
 import dev.glassworks.engine.vitro.cards.ChartView
+import dev.glassworks.engine.vitro.cards.DeviceBars
 import dev.glassworks.engine.vitro.cards.DevicePie
 import dev.glassworks.engine.vitro.cards.DeviceSlice
 import dev.glassworks.engine.vitro.cards.EnergyDevicesGraphCardView
@@ -379,6 +380,54 @@ class EnergyChartsTest {
         val moved = names(700f, "Heat pump" to 90.0, "\u0422\u0435\u043b\u0435\u0432\u0438\u0437\u043e\u0440" to 5.0, "Dryer" to 5.0)
         assertTrue("$moved", "Dryer" in moved && "\u0422\u0435\u043b\u0435\u0432\u0438\u0437\u043e\u0440" !in moved)
         assertEquals("\u0422\u0435\u043b\u0435\u0432\u0438\u0437\u043e\u0440", moved.filter { it[0] >= '\u0400' }.joinToString(""))
+    }
+
+    /** The six devices of the parity cases, in a 150 px card's donut. */
+    private fun narrowDonut(vararg total: String): List<String> {
+        val slices = listOf("Car charger" to 3.1, "Kitchen circuit (untracked)" to 2.83, "Heat pump energy" to 2.35, "Fridge" to 0.49, "Lights and everything else upstairs" to 0.38, "Gas pump energy" to 0.1)
+            .map { (name, v) -> DeviceSlice(name, 0, v, null, null) }
+        return DevicePie(slices, false, total.toList(), mobile = false).scene(116f, 108f, ctx).scene.texts.map { it.text }
+    }
+
+    /** The total is a slice's name too: a smaller slice's under it isn't drawn. */
+    @Test
+    fun aNameOverTheTotalGivesWayToIt() {
+        assertTrue("${narrowDonut()}", "Kitche" in narrowDonut())
+        val shown = narrowDonut("Total", "9.25 kWh")
+        assertTrue("$shown", "Kitche" !in shown && "Fri" in shown && shown.takeLast(2) == listOf("Total", "9.25 kWh"))
+    }
+
+    /** Which of two names stays goes by the boxes round their slices, to the last bit where the slices are one size: ECharts 6.1.0's own, run in Node. */
+    @Test
+    fun aSlicesBoxIsECharts() {
+        fun boxes(width: Int, height: Int, vararg values: Double): List<Double> {
+            val size = minOf(width, height) / 2.0
+            return DevicePie.turns(values.toList()).map { (from, to) ->
+                DevicePie.Companion.Reach().also { DevicePie.sector(width / 2.0, height / 2.0, size * 0.4, size * 0.7, from, to, it) }.size
+            }
+        }
+        assertEquals(listOf(982.2158613177596, 780.5952382924402, 982.2158613177606, 982.215861317759, 780.5952382924407, 982.2158613177612), boxes(116, 200, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0))
+        assertEquals(listOf(848.3239707432798, 673.5610375480003, 848.32397074328, 848.3239707432796, 673.5610375480009, 848.3239707432809), boxes(116, 108, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0))
+        assertEquals(listOf(2972.944707039902, 2381.845380638401, 2972.9447070399033, 2972.9447070399037, 2381.8453806384023, 2972.9447070399056), boxes(290, 200, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0))
+        assertEquals(listOf(4259.834041252815, 4259.834041252816, 4259.834041252814, 4259.834041252813), boxes(464, 184, 1.0, 1.0, 1.0, 1.0))
+        for ((mine, theirs) in boxes(116, 108, 3.1, 2.83, 2.35, 0.49, 0.38, 0.1) zip listOf(2181.7416724836658, 1569.906223820942, 1236.9647327276407, 247.48868967930673, 176.0497741849328, 59.87587427347534)) assertEquals(theirs, mine, 1e-9)
+    }
+
+    /** ECharts makes room for the longest name as it's drawn, and 3 px, not for the width it may have at most. */
+    @Test
+    fun theBarsStartBesideTheLongestName() {
+        for (names in listOf(listOf("Car", "Heat pump energy"), listOf("Fridge", "Lights and everything else upstairs"))) {
+            val texts = DeviceBars.scene(names.map { DeviceSlice(it, 0, 1.0, null, null) }, false, 480f, 200f, false, ctx).scene.texts
+            assertEquals(names[1], 5f + ChartView.width(names[1]) + 3f, texts.first { it.text == names[1] }.x, 0.01f)
+        }
+    }
+
+    @Test
+    fun aLegendPastItsShareStaysInItsBox() {
+        withDevices()
+        val c = show(card("energy-devices-graph", ",modes:['pie'],expand_legend:true"), 150f)
+        val box = all(c).filterIsInstance<ChartLegendView>().single().parent as View
+        assertEquals(android.graphics.Rect(0, 0, box.width, box.height), box.clipBounds)
     }
 
     // ------------------------------------------------------------------ power
