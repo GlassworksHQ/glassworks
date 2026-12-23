@@ -102,6 +102,48 @@ class TodoStatusAndDueTest {
     }
 
     @Test
+    fun talkBackHearsThatAnItemHasNoStatus() {
+        for (tap in listOf("toggle", "edit")) {
+            val card = card(4, JSONArray().put(item("b", null)).put(item("c", "needs_action")), tap = tap)
+            fun said(uid: String) = all(row(card, uid)).map { it.createAccessibilityNodeInfo() }.first { it.isCheckable }
+            assertEquals("$tap: no status", word("no_status_items"), said("b").stateDescription?.toString())
+            assertNull("$tap: to do", said("c").stateDescription)
+        }
+    }
+
+    @Test
+    fun aRefusedDeleteComesBackAfterALaterOneWithNoLiveList() {
+        store.putLocal(EntityState("todo.chores", "3", mapOf("supported_features" to 2)))
+        val answers = mutableListOf<(Boolean) -> Unit>()
+        val reads = mutableListOf<(JSONObject) -> Unit>()
+        val ctx = testContext(activity, store, session = testSession(
+            store, now = { now }, haConfig = { JSONObject().put("version", "2026.12.0") },
+            callServiceThen = { _, _, _, _, done -> answers += done },
+            // The live subscription is refused; every read after it answers when the test says.
+            subscribeWs = { _, onEvent, onError -> if (reads.isEmpty()) onError(JSONObject()); reads += onEvent; ({ }) },
+        ))
+        fun list(vararg uids: String) = JSONObject().put("items", JSONArray(uids.map { item(it, "needs_action") }))
+        val card = TodoListCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "todo-list", "entity": "todo.chores"}""")))
+        activity.setContentView(card)
+        idle(100)
+        reads.last()(list("a", "b", "c"))
+        idle(100)
+        for (uid in listOf("a", "b")) { deletes(row(card, uid)).single().performClick(); pass(600) }
+        answers[0](false)
+        idle()
+        deletes(row(card, "c")).single().performClick()
+        reads.last()(list("a", "b", "c"))
+        idle()
+        assertTrue("that read is older than the last delete", "Item a" !in texts(card))
+        answers[1](true)
+        answers[2](true)
+        idle()
+        reads.last()(list("a"))
+        idle()
+        assertTrue("the refused one is back", "Item a" in texts(card))
+    }
+
+    @Test
     fun noUncheckedItemsShowsOnlyWhenBothSectionsAreEmpty() {
         assertTrue(word("no_unchecked_items") !in texts(card(4, JSONArray().put(item("b", null)))))
         assertTrue(word("no_unchecked_items") in texts(card(4, JSONArray().put(item("a", "completed")))))
@@ -219,7 +261,8 @@ class TodoStatusAndDueTest {
     fun theNextChangeIsTheSoonestOfTheMinuteTheDeadlineAndMidnight() {
         fun next(vararg due: String?) = TodoDueClock.nextChange(due.mapIndexed { i, d -> TodoItem("$i", "x", false, due = d) }, now)
         // Due at 23:59:59.999, a millisecond before midnight.
-        assertEquals("today: a second past it", 2 * 3_600_000L + 999, next("2026-12-23"))
+        assertEquals("today: each minute", 60_000L, next("2026-12-23"))
+        assertEquals("nothing due: a second past midnight", 2 * 3_600_000L + 1_000, next(null))
         assertEquals("a relative time: each minute", 60_000L, next("2026-12-25"))
         assertEquals("under a minute: each second", 1_000L, next("2026-12-23T22:00:30Z"))
         assertEquals("a second past the deadline", 60_000L, next("2026-12-23T22:01:10Z"))

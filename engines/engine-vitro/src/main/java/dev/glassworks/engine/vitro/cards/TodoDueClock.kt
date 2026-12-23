@@ -42,7 +42,8 @@ internal class TodoDueClock(private val ctx: VitroCardContext, private val rows:
             for (item in items) {
                 val due = todoDueMs(item.due) ?: continue
                 if (due > now) next = minOf(next, due - now + 1_000L)
-                if (!todoDueToday(item, now)) next = minOf(next, if (abs(due - now) < 60_000L) 1_000L else 60_000L)
+                // An item due today is looked at each minute too: the panel's time zone may change.
+                next = minOf(next, if (abs(due - now) < 60_000L) 1_000L else 60_000L)
             }
             return next
         }

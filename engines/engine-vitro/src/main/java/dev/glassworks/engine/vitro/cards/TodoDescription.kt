@@ -103,8 +103,7 @@ internal class TodoMarkdown(private val ctx: VitroCardContext) {
                     "del", "s" -> span(StrikethroughSpan(), from)
                     "code" -> span(TypefaceSpan("monospace"), from)
                     "a" -> c.attrs["href"]?.trim()?.takeIf { it.isNotEmpty() }?.let { href ->
-                        // As in the Markdown card, only a page of this Home Assistant opens: a panel has no browser.
-                        if (href.startsWith("/") && !href.startsWith("//")) span(MdLinkSpan(href, ctx.navigate), from)
+                        homePathOf(href, ctx.haBase)?.let { span(MdLinkSpan(it, ctx.navigate), from) }
                         span(ForegroundColorSpan(ctx.theme.color("primary-color")), from)
                         span(UnderlineSpan(), from)
                     }

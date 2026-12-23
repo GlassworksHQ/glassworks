@@ -427,7 +427,10 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         val without = items
         fetchGeneration++
         renderItems()
-        callTodo("remove_item", JSONObject().put("entity_id", eid).put("item", JSONArray().put(item.uid))) {
+        // With no live list, this delete's place in line ([fetchGeneration]) may have dropped a read that an earlier, refused
+        // one asked for.
+        val done = { if (!itemsLive) fetch(eid) }
+        callTodo("remove_item", JSONObject().put("entity_id", eid).put("item", JSONArray().put(item.uid)), done) {
             // Rejected: it's back, unless the list changed since.
             if (items === without) {
                 items = before
@@ -459,9 +462,9 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         ).takeIf { it.show() }
     }
 
-    /** `todo.<service>` with HA's answer: a rejected write is told in HA's toast, and runs [onFailed] on the main thread. */
-    private fun callTodo(service: String, data: JSONObject, onFailed: () -> Unit) =
-        ctx.callServiceThen("todo", service, data, null) { ok -> if (!ok) ctx.main.post(onFailed) }
+    /** `todo.<service>` with HA's answer: a rejected write is told in HA's toast. [onDone] and [onFailed] run on the main thread. */
+    private fun callTodo(service: String, data: JSONObject, onDone: () -> Unit = {}, onFailed: () -> Unit) =
+        ctx.callServiceThen("todo", service, data, null) { ok -> ctx.main.post(if (ok) onDone else onFailed) }
 
     /** A second tap of a double tap, whose row moved away under the finger. */
     private val repeats = TodoRepeatTaps(ctx.px(TODO_TAP_SLOP))

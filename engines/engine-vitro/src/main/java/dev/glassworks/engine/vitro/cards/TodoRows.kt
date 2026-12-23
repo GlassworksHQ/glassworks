@@ -158,8 +158,10 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
             isClickable = !unavailable && item.uid.isNotEmpty()
             isEnabled = !unavailable
         }
+        // `aria-checked="mixed"`: neither done nor to do.
+        val noStatus = if (item.noStatus) HaText.ui("ui.panel.lovelace.cards.todo-list.no_status_items") else null
         if (toggles) {
-            VitroAccess.role(row, A11yRole.CHECKBOX) { item.completed }
+            VitroAccess.role(row, A11yRole.CHECKBOX, stateDescription = noStatus) { item.completed }
         } else {
             VitroAccess.role(row, A11yRole.BUTTON)
         }
@@ -177,7 +179,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         if (unavailable || !canUpdate) box.alpha = 0.5f
         if (!toggles) {
             val checkLabel = item.summary.ifEmpty { HaText.ui("ui.components.todo.item.completed") }
-            VitroAccess.role(box, A11yRole.CHECKBOX, checkLabel) { item.completed }
+            VitroAccess.role(box, A11yRole.CHECKBOX, checkLabel, stateDescription = noStatus) { item.completed }
             val boxActive = !unavailable && canUpdate && item.uid.isNotEmpty()
             box.setGuardedClickListener { host.toggle(item) }
             box.isClickable = boxActive

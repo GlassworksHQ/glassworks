@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.cards.TodoItem
 import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.cards.TodoMarkdown
 import dev.glassworks.engine.vitro.cards.TodoText
+import dev.glassworks.engine.vitro.cards.homePathOf
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaText
@@ -195,6 +196,22 @@ class TodoDescriptionTest {
         tap(card, text, "first")
         assertEquals(emptyList<String>(), navigated)
         assertNotNull("the item opens", card.editDialog)
+    }
+
+    @Test
+    fun aLinkWithThisHomeAssistantsOwnAddressOpensItsPage() {
+        val base = ctx("2026.12.0").haBase
+        val card = card("See the [spec sheet]($base/lovelace/filters?a=1#top) first")
+        tap(card, all(card).filterIsInstance<TextView>().first { it.text.startsWith("See the") }, "spec")
+        assertEquals(listOf("/lovelace/filters?a=1#top"), navigated)
+        fun page(href: String) = homePathOf(href, "https://homeassistant.local")
+        assertEquals("/x", page("https://homeassistant.local:443/x"))
+        assertEquals("/", page("HTTPS://homeassistant.local"))
+        assertEquals("/?a", page("https://homeassistant.local?a"))
+        for (href in listOf(
+            "http://homeassistant.local/x", "https://homeassistant.local:8123/x", "https://homeassistant.local.example.com/x",
+            "https://homeassistant.local@example.com/x", "https://homeassistant.local//example.com", "//homeassistant.local/x", "x",
+        )) assertNull(href, page(href))
     }
 
     @Test
