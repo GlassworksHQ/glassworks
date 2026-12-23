@@ -36,6 +36,8 @@ object HaDisplay {
         val nextNamePart: String? = null,
         /** `ec` by name (`entity_categories[ec]`): "config" or "diagnostic", null for none. */
         val category: String? = null,
+        /** Its labels' ids (`lb`). */
+        val labels: List<String> = emptyList(),
     )
 
     /** One area of `config/area_registry/list`: what HA's area card draws. */
@@ -46,11 +48,32 @@ object HaDisplay {
         val temperatureEntityId: String?,
         val humidityEntityId: String?,
         val floorId: String? = null,
+        /** Its labels' ids. */
+        val labels: List<String> = emptyList(),
     )
 
     /** Device id to its name (`name_by_user`, else `name`), from `config/device_registry/list`. */
     @Volatile var devices: Map<String, String> = emptyMap()
         private set
+
+    /** Every device's id, the ones without a name too; empty before the device registry is in. */
+    @Volatile private var deviceIds: Set<String> = emptySet()
+
+    /** Device id to its labels' ids, for the devices that have some. */
+    @Volatile private var deviceLabels: Map<String, List<String>> = emptyMap()
+
+    /** The registries a `target` is resolved with; null until Home Assistant sent all three. */
+    internal fun targetRegistries(): HaTarget.Registries? =
+        if (registry.isEmpty() || !devicesIn || !areasIn) null else registriesNow()
+
+    /** [targetRegistries] as far as they're in: Home Assistant may have refused one. */
+    internal fun registriesNow() = HaTarget.Registries(registry, deviceIds, deviceAreas, deviceParents, deviceLabels, areas)
+
+    @Volatile private var devicesIn = false
+    @Volatile private var areasIn = false
+
+    private fun labels(a: org.json.JSONArray?): List<String> =
+        if (a == null || a.length() == 0) emptyList() else (0 until a.length()).map { a.optString(it) }
 
     /** Device id to its area id, from `config/device_registry/list`. */
     @Volatile var deviceAreas: Map<String, String> = emptyMap()
@@ -119,6 +142,10 @@ object HaDisplay {
         origin = null
         registry = emptyMap()
         devices = emptyMap()
+        devicesIn = false
+        areasIn = false
+        deviceIds = emptySet()
+        deviceLabels = emptyMap()
         deviceAreas = emptyMap()
         deviceParents = emptyMap()
         devicesNamingParent = emptySet()
@@ -170,6 +197,7 @@ object HaDisplay {
                 hidden = e.optBoolean("hb", false),
                 nextNamePart = if (e.isNull("np")) null else e.optString("np").ifEmpty { null },
                 category = if (e.has("ec") && !e.isNull("ec")) categories?.optString(e.optString("ec"))?.ifEmpty { null } else null,
+                labels = labels(e.optJSONArray("lb")),
             )
         }
         registry = out
@@ -181,8 +209,12 @@ object HaDisplay {
         val inArea = HashMap<String, String>()
         val parents = HashMap<String, String>()
         val namingParent = HashSet<String>()
+        val ids = HashSet<String>(result.length() * 2)
+        val labeled = HashMap<String, List<String>>()
         for (i in 0 until result.length()) {
             val d = result.optJSONObject(i) ?: continue
+            ids += d.optString("id")
+            labels(d.optJSONArray("labels")).takeIf { it.isNotEmpty() }?.let { labeled[d.optString("id")] = it }
             if (!d.isNull("area_id")) d.optString("area_id").takeIf { it.isNotEmpty() }?.let { inArea[d.optString("id")] = it }
             if (d.optString("next_name_part") == "parent_device") namingParent += d.optString("id")
             if (d.has("parent_device_id") && !d.isNull("parent_device_id")) {
@@ -193,6 +225,9 @@ object HaDisplay {
             out[d.optString("id")] = name
         }
         devices = out
+        deviceIds = ids
+        deviceLabels = labeled
+        devicesIn = true
         deviceAreas = inArea
         deviceParents = parents
         devicesNamingParent = namingParent
@@ -207,10 +242,11 @@ object HaDisplay {
             val id = a.str("area_id") ?: continue
             out[id] = Area(
                 a.str("name") ?: id, a.str("icon"), a.str("picture"), a.str("temperature_entity_id"), a.str("humidity_entity_id"),
-                a.str("floor_id"),
+                a.str("floor_id"), labels(a.optJSONArray("labels")),
             )
         }
         areas = out
+        areasIn = true
     }
 
     /** Reads `config/floor_registry/list`'s result, keeping each floor's name, icon and level, in its order. */

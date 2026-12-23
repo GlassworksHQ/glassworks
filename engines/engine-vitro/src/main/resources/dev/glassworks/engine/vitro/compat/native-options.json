@@ -2250,14 +2250,19 @@
       "keys": {
         "entities": {"list": {"anyOf": [{"entity": ["*"]}, {"keys": {"entity": {"entity": ["*"]}}}]}},
         "target": {
-          "keys": {"entity_id": {"list": {"anyOf": [{"entity": ["*"]}, {"keys": {"entity": {"entity": ["*"]}}}]}}},
-          "required": ["entity_id"],
-          "why": "a target's devices, areas, floors and labels aren't resolved to entities natively"
+          "keys": {
+            "entity_id": {"list": {"anyOf": [{"entity": ["*"]}, {"keys": {"entity": {"entity": ["*"]}}}]}},
+            "device_id": {"list": "@configString"},
+            "area_id": {"list": "@configString"},
+            "floor_id": {"list": "@configString"},
+            "label_id": {"list": "@configString"}
+          },
+          "why": "a target Vitro doesn't resolve to entities as Home Assistant does"
         },
         "title": "text",
         "hours_to_show": {"range": [1, 720]},
-        "name_detail": {"values": ["auto"]},
-        "state_filter": {"list": {"gap": "the state filter isn't applied"}}
+        "name_detail": {"values": ["auto", "none", "entity", "device", "area"]},
+        "state_filter": {"list": "text"}
       }
     },
     "statistic": {

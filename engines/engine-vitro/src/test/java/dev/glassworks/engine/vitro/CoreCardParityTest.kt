@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.cards.logbookPath
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.ForecastDay
+import dev.glassworks.engine.vitro.data.HaTarget
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -711,9 +712,13 @@ class CoreCardParityTest {
             // 2026-11-12 10:08 UTC: yesterday starts 2026-11-11 00:00.
             assertEquals(
                 "/logbook?start_date=2026-11-11T00%3A00%3A00.000Z&back=1&entity_id=light.a%2Cswitch.b",
-                logbookPath(listOf("light.a", "switch.b"), 1_794_478_080_000L),
+                logbookPath(HaTarget(listOf("light.a", "switch.b")), 1_794_478_080_000L),
             )
-            assertEquals("/logbook?start_date=2026-11-11T00%3A00%3A00.000Z&back=1", logbookPath(emptyList(), 1_794_478_080_000L))
+            assertEquals("/logbook?start_date=2026-11-11T00%3A00%3A00.000Z&back=1", logbookPath(HaTarget(), 1_794_478_080_000L))
+            assertEquals(
+                "/logbook?start_date=2026-11-11T00%3A00%3A00.000Z&back=1&device_id=d&area_id=a%2Cb&floor_id=f&label_id=l",
+                logbookPath(HaTarget(devices = listOf("d"), areas = listOf("a", "b"), floors = listOf("f"), labels = listOf("l")), 1_794_478_080_000L),
+            )
         } finally {
             TimeZone.setDefault(tz)
         }

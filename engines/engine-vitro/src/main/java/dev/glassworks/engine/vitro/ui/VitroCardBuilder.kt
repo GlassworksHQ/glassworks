@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.cards.cssBlockText
 import dev.glassworks.engine.vitro.cards.HaErrorCardView
 import dev.glassworks.engine.vitro.cards.IslandCard
+import dev.glassworks.engine.vitro.cards.LogbookCardView
 import dev.glassworks.engine.vitro.cards.lineBox
 import dev.glassworks.engine.vitro.cards.MdCascade
 import dev.glassworks.engine.vitro.cards.SwipeCardView
@@ -417,7 +418,7 @@ internal fun VitroView.buildCardWithVars(
                 val child = card.childCards.firstOrNull()
                 // hui-conditional-card creates a plain hui-card without forwarding `layout`, so a card inside a
                 // section's conditional does not receive `layout = "grid"`.
-                return if (child == null) View(context) else buildCard(child, ctx, fillViewport)
+                return if (child == null) View(context) else buildCard(child, ctx, fillViewport).also { (it.unwrapMarginFrame() as? LogbookCardView)?.withoutLayout() }
             }
         }
         val b = CardBuild(ctx, card, context, fillViewport, islandGrid, childBuilder, host)

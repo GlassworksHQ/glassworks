@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.cards.logbookPath
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaTarget
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.HorizontalStackRow
@@ -143,7 +144,7 @@ class LogbookCardFeedTest {
         val line = all(c).filterIsInstance<TextView>().single { it.text.toString() == more }
         assertEquals("a button to TalkBack", "android.widget.Button", line.createAccessibilityNodeInfo().className)
         assertTrue(line.performClick())
-        assertEquals(listOf(logbookPath(listOf("light.accent"), now, now - 48 * 3_600_000L)), opened)
+        assertEquals(listOf(logbookPath(HaTarget(listOf("light.accent")), now, now - 48 * 3_600_000L)), opened)
         assertTrue(opened.single(), "2026-11-10T16" in opened.single())
     }
 

@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaIntl
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaTarget
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
@@ -72,9 +73,9 @@ data class LogbookEntry(
  */
 /**
  * hui-logbook-card's `_showMoreUrl`: the logbook panel from the start of yesterday (local time), back to the dashboard,
- * or from [startMs], for [entityIds]: `/logbook?start_date=…&back=1&entity_id=a,b`, its parameters encoded as `URLSearchParams` does.
+ * or from [startMs], for [target]: `/logbook?start_date=…&back=1&entity_id=a,b`, its parameters encoded as `URLSearchParams` does.
  */
-internal fun logbookPath(entityIds: List<String>, nowMs: Long, startMs: Long? = null): String {
+internal fun logbookPath(target: HaTarget, nowMs: Long, startMs: Long? = null): String {
     fun enc(v: String) = java.net.URLEncoder.encode(v, "UTF-8")
     val cal = java.util.Calendar.getInstance().apply {
         timeInMillis = nowMs
@@ -82,14 +83,15 @@ internal fun logbookPath(entityIds: List<String>, nowMs: Long, startMs: Long? = 
         set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
         set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
     }
-    val entity = if (entityIds.isEmpty()) "" else "&entity_id=" + enc(entityIds.joinToString(","))
-    return "/logbook?start_date=" + enc(HaGraph.isoString(startMs ?: cal.timeInMillis)) + "&back=1" + entity
+    fun ids(key: String, ids: List<String>) = if (ids.isEmpty()) "" else "&$key=" + enc(ids.joinToString(","))
+    val picked = ids("entity_id", target.entities) + ids("device_id", target.devices) + ids("area_id", target.areas) +
+        ids("floor_id", target.floors) + ids("label_id", target.labels)
+    return "/logbook?start_date=" + enc(HaGraph.isoString(startMs ?: cal.timeInMillis)) + "&back=1" + picked
 }
 
 /**
  * The entities a logbook card shows (hui-logbook-card's `validateTarget`, frontend 20261125.1): its `entities`, else its
- * `target`'s `entity_id` (one id or a list, each an id or `{entity}`), which 2026.12's editor writes instead. A target's
- * devices, areas, floors and labels aren't resolved here: native-options.json claims a target of entities only.
+ * `target`'s `entity_id` (one id or a list, each an id or `{entity}`), which 2026.12's editor writes instead.
  */
 internal fun logbookEntityIds(config: CardConfig): List<String> {
     val entities = config.raw.opt("entities")
@@ -102,12 +104,20 @@ internal fun logbookEntityIds(config: CardConfig): List<String> {
 }
 
 class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
-    private val ids: List<String> = logbookEntityIds(config).ifEmpty { listOfNotNull(config.entity) }.distinct()
+    private val targets = LogbookTargets(ctx, target(config)) { found() }
+    private val ids: List<String> get() = targets.found?.ids.orEmpty()
     private val hours = hoursToShow(config.raw)
-    /** HA's `_getAutoNameDetail`: one entity needs no name. */
-    private val inline = ids.size <= 1
 
-    private val window = LogbookWindow(hours)
+    /** `name_detail`, but for "auto". */
+    private val nameDetail = HaLogbook.NameDetail.entries.find { it.name.lowercase(Locale.ROOT) == config.raw.opt("name_detail") }
+
+    /** `_getNameDetail`: the card's own, else as much as its entities need. */
+    private fun detail() = nameDetail ?: HaLogbook.autoNameDetail(ids)
+
+    /** Rows without a name are inline ones. */
+    private var inline = detail() == HaLogbook.NameDetail.NONE
+
+    private val window = LogbookWindow(hours, states = logbookStateFilter(config.raw))
 
     /** Draws the day headers ("Today", "Yesterday") again once it's another day; the rows themselves come live. */
     private val refresh = Runnable { tick() }
@@ -121,50 +131,69 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     /**
      * `.content`: the list, or what stands in for it (a spinner, a message). As tall as a sections grid or a panel view
      * makes the card, else `ha-logbook { height: 385px }`, its rows scrolling in that: in a stack's row too, whatever the
-     * height of the card next to it (a stack doesn't tell its cards their `layout`).
+     * height of the card next to it, and in a condition (neither tells its cards their `layout`). It can run past the
+     * card's bottom padding then.
      */
     private val content = object : FrameLayout(ctx.context) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val given = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
-            if (given && !inStack) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            if (given && !inStack && !noLayout) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(this@LogbookCardView.ctx.px(385f), MeasureSpec.EXACTLY))
             if (given) setMeasuredDimension(measuredWidth, MeasureSpec.getSize(heightMeasureSpec))
         }
     }
     private var inStack = false
+    private var noLayout = false
+
+    /** The card it's in keeps its `layout` to itself (`hui-conditional-card`). */
+    internal fun withoutLayout() {
+        noLayout = true
+    }
 
     private val loading = FrameLayout(ctx.context).apply {
         addView(HaSpinner(ctx, 48f), FrameLayout.LayoutParams(ctx.px(48f), ctx.px(48f), Gravity.CENTER))
     }
 
     /** The users a row's cause names (`ha-logbook`'s `_updateUsers`): a change by a person shows their badge. */
-    private val usersFeed = LogbookUsersFeed(ctx) { if (isAttachedToWindow) timeline.refresh() }
+    private val usersFeed: LogbookUsersFeed = LogbookUsersFeed(ctx) { if (isAttachedToWindow) timeline.refresh() }
 
-    /** The rows' views: HA's list layout, or its inline one for a single entity (`name-detail="none"`). */
-    private val rowViewsOf = LogbookRows(ctx, { usersFeed.users }, if (inline) LogbookRows.Layout.INLINE else LogbookRows.Layout.LIST)
+    /** The list, its rows in HA's list layout or its inline one (`name-detail="none"`). Another one when that changes. */
+    private var timeline: LogbookTimeline = newTimeline()
 
-    private val timeline: LogbookTimeline by lazy {
-        LogbookTimeline(ctx, rowViewsOf, { HaLogbook.autoNameDetail(ids) }, origin = { listOffset() }, onTop = { top ->
+    private fun newTimeline(): LogbookTimeline = LogbookTimeline(
+        ctx, LogbookRows(ctx, { usersFeed.users }, if (inline) LogbookRows.Layout.INLINE else LogbookRows.Layout.LIST),
+        ::detail, origin = { listOffset() }, onTop = { top ->
             // Posted: the list is in the middle of its layout or its scrolling.
             // The rows may have started over since, at the top.
             ctx.main.post { if (timeline.top == top && window.live(top, ctx.now() / 1000.0)) render() }
         })
-    }
+
+    /** `ui.card.logbook.device_not_found`, over the rows of the rest. */
+    private val warning = HaAlert(ctx, "warning").apply { visibility = GONE }
 
     init {
-        val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+        val col = LinearLayout(ctx.context).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+        }
         config.title?.let { t ->
             // hui-logbook-card's `h1.card-header`: ha-card's header with no bottom padding, and a chevron that opens
             // the logbook panel for the card's entities from yesterday (`_showMoreUrl`): parity case
             // s-logbook-title-living-room, #1044.
             val header = cardHeader(ctx, t, dev.glassworks.engine.vitro.data.HaText.ui("ui.dialogs.more_info_control.show_more"), centerLink = true) {
-                ctx.navigate(logbookPath(ids, ctx.now()))
+                ctx.navigate(logbookPath(linked(), ctx.now()))
             }
             col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             // The title's lines are 28.8 CSS px (`--ha-line-height-condensed` on 24 px) in Gecko, whole px here: the list
             // under them starts where the unrounded lines end, from the card's exact top.
             listOffset = { ExactOrigin.ofY(this) + header.titleLinesRemainder(1.2f * 24f * ctx.dp * ctx.theme.fontScale) }
         }
+        // `ha-alert { margin: 8px 16px 0 }`.
+        col.addView(warning, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+            marginStart = ctx.px(16f)
+            marginEnd = ctx.px(16f)
+            topMargin = ctx.px(8f)
+        })
         // `.content { padding: 16px 0 }` (no top padding under a title), the list scrolling in what's left.
         col.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply {
             topMargin = if (config.title == null) ctx.px(16f) else 0
@@ -189,13 +218,40 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private var opened = false
 
     private fun open() {
-        if (opened) return
+        if (opened || failure != null) return
         opened = true
+        targets.start()
+        fetch()
+    }
+
+    /** `_getTarget`: what "Show more" opens, a split device as the ones it was split into. */
+    private fun linked(): HaTarget = targets.found?.target ?: target(config)
+
+    /** The target stands for other entities than before, or for the first ones: their own rows, from the start. */
+    private fun found() {
+        if (!opened) return
+        val missing = targets.found?.missing ?: 0
+        warning.visibility = if (missing > 0) VISIBLE else GONE
+        if (missing > 0) warning.bind(HaText.ui("ui.card.logbook.device_not_found", "count" to missing))
+        val now = detail() == HaLogbook.NameDetail.NONE
+        if (now != inline) {
+            inline = now
+            timeline.stop()
+            timeline = newTimeline()
+        }
+        timeline.clear()
+        window.reset()
+        render()
         fetch()
     }
 
     private fun stop() {
         opened = false
+        targets.stop()
+        closeStream()
+    }
+
+    private fun closeStream() {
         timeline.stop()
         ctx.main.removeCallbacks(refresh)
         generation++
@@ -221,8 +277,9 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
      * rows. A card that shows again keeps the rows it had until they come.
      */
     private fun fetch() {
-        if (failure != null) return
+        closeStream()
         window.reset()
+        if (targets.found == null) return
         if (ids.isEmpty()) return message(HaText.ui("ui.components.logbook.entries_not_found"))
         if (timeline.parent == null) render()
         val gen = generation
@@ -270,7 +327,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         if (rows.isEmpty()) return message(HaText.ui("ui.components.logbook.entries_not_found"))
         day = today()
         // The rows left out are in Activity, from where the card's hours begin.
-        timeline.show(rows, if (!window.cut) null else ({ ctx.navigate(logbookPath(ids, ctx.now(), ctx.now() - (hours * 3_600_000).toLong())) }))
+        timeline.show(rows, if (!window.cut) null else ({ ctx.navigate(logbookPath(linked(), ctx.now(), ctx.now() - (hours * 3_600_000).toLong())) }))
         show(timeline)
     }
 
@@ -286,6 +343,14 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     companion object {
         private fun hoursToShow(raw: JSONObject): Double =
             raw.optDouble("hours_to_show", 24.0).let { if (it.isNaN()) 24.0 else it }.coerceIn(1.0, 24.0 * 30)
+
+        /** `validateTarget`: the card's `entities`, else its `target`. */
+        private fun target(config: CardConfig): HaTarget {
+            val ids = logbookEntityIds(config).ifEmpty { listOfNotNull(config.entity) }.distinct()
+            val entities = config.raw.opt("entities")
+            val own = entities != null && entities != JSONObject.NULL && entities != false && entities != ""
+            return HaTarget.of(if (own) null else config.raw.optJSONObject("target"), ids)
+        }
 
         private const val REFRESH_MS = 60_000L
 
