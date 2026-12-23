@@ -23,6 +23,15 @@ internal object FrameMark {
     /** What the wait leaves of the screen's time for the capture after it. */
     const val CAPTURE_RESERVE_MS = 25_000L
 
+    /** What the wait has at least, however late the dialog was ready: in eight full draws it took up to 28 s and passed. */
+    const val LEAST_MS = 40_000L
+
+    /**
+     * How long a screen that waits for the mark may take in all, from its start, when the wait begins [waitedMs] into it:
+     * its own [timeoutMs], or as much more as leaves the wait [LEAST_MS] and the capture its reserve (#3967).
+     */
+    fun budget(waitedMs: Long, timeoutMs: Long): Long = maxOf(timeoutMs, waitedMs + LEAST_MS + CAPTURE_RESERVE_MS)
+
     /** How far apart a picture is searched for the mark, px, and how many of those in a row it covers at least: well under its 40 CSS px. */
     private const val SEARCH_PX = 8
     private const val COVERS = 4

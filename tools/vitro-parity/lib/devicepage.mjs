@@ -528,7 +528,9 @@ export async function pageProbe(opts, topLevelViewCards) {
   // (CI caught `more-info-update-notes` captured with its notes missing). The run waits for none
   // (DeviceParityRun: `dialogPending`). Only the dialog's own spinners count: ones in its composed subtree (the
   // dialog host holding it, its shadow trees and the content slotted into them), shown, and drawn inside its
-  // box. A card's spinner on the page under the dialog can't hold the dialog's readiness.
+  // box. A card's spinner on the page under the dialog can't hold the dialog's readiness. Nor can the one in a camera's
+  // Talk button (`more-info-camera`'s ha-button): it is what connecting looks like, and a case that shows it never
+  // stops. Counted, it held both sides for half their time, and the frame mark got what was left (#3967).
   let dialogPending = 0;
   const hass = document.querySelector('home-assistant')?.hass;
   // HA 20261125.1 also falls back to MJPEG when STREAM players fail. Like computeMJPEGStreamUrl,
@@ -625,6 +627,7 @@ export async function pageProbe(opts, topLevelViewCards) {
     }
     dialogPending = all.filter((e) => {
       if (e.localName !== 'ha-spinner' && e.localName !== 'ha-circular-progress') return false;
+      if (e.parentElement?.localName === 'ha-button' && e.getRootNode().host?.localName === 'more-info-camera') return false;
       if (!inHost(e, owner)) return false;
       const b = e.getBoundingClientRect();
       if (!(b.width > 0 && b.height > 0)) return false;
