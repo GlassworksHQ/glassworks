@@ -1414,6 +1414,87 @@ class ScreenPolicyTest {
         screen.stop()
     }
 
+    private fun screenGoes(on: Boolean) {
+        shadowOf(context.getSystemService(PowerManager::class.java)).setIsInteractive(on)
+        context.sendBroadcast(Intent(if (on) Intent.ACTION_SCREEN_ON else Intent.ACTION_SCREEN_OFF))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
+
+    /** Android drops the window's value while the screen is off, and a still page gets it back only when asked again (#3912). */
+    @Test fun theBrightnessIsAskedForAgainAsTheScreenComesOn() {
+        val screen = policy(settings = Settings(autoBrightness = false, manualBrightness = 0.2f))
+        screen.start(context)
+        val brightness = mutableListOf<Float>()
+        screen.onBrightness = { brightness += it }
+        brightness.clear()
+        screenGoes(on = false)
+        assertEquals("nothing to light with the screen off", emptyList<Float>(), brightness)
+        screenGoes(on = true)
+        assertEquals(listOf(0.2f), brightness)
+        advance(5_000)
+        assertEquals("once", listOf(0.2f), brightness)
+        screen.stop()
+    }
+
+    @Test fun whatIsAskedForOnAWakeIsTheNewestValue() {
+        val light = FakeSource()
+        val settings = Settings(autoBrightness = true)
+        val screen = policy(light = light, settings = settings)
+        screen.start(context)
+        val brightness = mutableListOf<Float>()
+        screen.onBrightness = { brightness += it }
+        light.lux!!(0f)
+        assertEquals(0.1f, brightness.last(), 0.001f)
+        screenGoes(on = false)
+        // Set from Home Assistant with the screen off: that's the one the wake asks for, not the one before it.
+        screen.setManualBrightness(0.7f)
+        brightness.clear()
+        screenGoes(on = true)
+        assertEquals(listOf(0.7f), brightness)
+
+        // A change with the screen on is the last word: nothing sent for the wake comes after it.
+        screen.setManualBrightness(0.3f)
+        advance(5_000)
+        assertEquals(listOf(0.7f, 0.3f), brightness)
+        screen.stop()
+    }
+
+    @Test fun aLightChangeRightAfterAWakeWins() {
+        val light = FakeSource()
+        val screen = policy(light = light)
+        screen.start(context)
+        val brightness = mutableListOf<Float>()
+        screen.onBrightness = { brightness += it }
+        light.lux!!(0f)
+        screenGoes(on = false)
+        brightness.clear()
+        screenGoes(on = true)
+        light.lux!!(1000f)
+        val brighter = brightness.last()
+        assertTrue("dim first, then the new light: $brightness", brightness.first() < 0.11f && brighter > 0.3f)
+        advance(5_000)
+        assertEquals("nothing older comes after it", brighter, brightness.last(), 0f)
+        screen.stop()
+    }
+
+    /** Someone holding the screen on (an alert at full brightness) while it wakes, and letting go after. */
+    @Test fun aHoldsFullBrightnessIsAskedForOnAWakeAndEndsAsBefore() {
+        val light = FakeSource()
+        val screen = policy(light = light, settings = Settings().apply { maxBrightness = 0.4f })
+        screen.start(context)
+        val brightness = mutableListOf<Float>()
+        screen.onBrightness = { brightness += it }
+        light.lux!!(1000f)
+        assertEquals(0.4f, brightness.last(), 0.001f)
+        screenGoes(on = false)
+        screen.hold("alert")
+        screenGoes(on = true)
+        assertEquals(1f, brightness.last(), 0.001f)
+        screen.release("alert")
+        assertEquals(0.4f, brightness.last(), 0.001f)
+        screen.stop()
+    }
+
     /**
      * Android 11 and later ignore a window brightness below the device's minimum and light the screen at the system's
      * setting: 1 to 3% on a Shelly Wall Display XL came out brighter, not darker (#3912).

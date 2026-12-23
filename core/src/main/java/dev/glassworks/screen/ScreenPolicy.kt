@@ -748,6 +748,10 @@ class ScreenPolicy(
             screenOn = !blackout
             lastActivity = SystemClock.elapsedRealtime()
             setKeepOn(true)
+            // Android drops the window's brightness while the screen is off, and takes it back only with the window's
+            // next layout: on an S1 a still page could stay at the system's setting, bright in a dark room, until the
+            // light changed (#3912). Asked again, whatever it is by now, so it never undoes a newer value.
+            sendBrightness()
             notifyChanged()
         }
     }
