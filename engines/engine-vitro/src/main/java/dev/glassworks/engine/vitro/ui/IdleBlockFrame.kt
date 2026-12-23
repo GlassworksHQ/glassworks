@@ -91,9 +91,11 @@ internal class IdleBlockFrame(
         Canvas(it).drawRoundRect(RectF(inset * 0.9f, inset * 0.9f, w - inset * 0.9f, h - inset * 0.9f), inset, inset, soft)
     }
 
-    private companion object {
+    companion object {
         /** The shade's picture is this much smaller than the block: it's all blur. */
-        const val SHRINK = 8
-        const val SHADE = 0x60000000
+        private const val SHRINK = 8
+
+        /** Dark enough that the cards' text ([withoutCardSurface]) reads on a white photo: 4.5 to 1, the gray too. */
+        const val SHADE = 0x98000000.toInt()
     }
 }

@@ -276,6 +276,21 @@ class IdleBlockTest {
         assertFalse(surface(open("glance", clear = false)) == Color.TRANSPARENT)
     }
 
+    /** Read from across a room, on whatever photo comes: the brightest one there is. */
+    @Test
+    fun theTextReadsOnAWhitePhoto() {
+        ready()
+        val theme = org.robolectric.util.ReflectionHelpers.getField<dev.glassworks.engine.vitro.ui.VitroCardContext>(
+            all(open("glance").view!!).filterIsInstance<CardSurface>().first(), "ctx").theme
+        val shade = Color.valueOf(dev.glassworks.engine.vitro.ui.IdleBlockFrame.SHADE)
+        assertEquals("black, over white", 0f, shade.red() + shade.green() + shade.blue(), 0f)
+        val behind = Color.rgb(1f - shade.alpha(), 1f - shade.alpha(), 1f - shade.alpha())
+        for (text in listOf(theme.primaryTextColor, theme.secondaryTextColor)) {
+            val contrast = (Color.luminance(text) + 0.05f) / (Color.luminance(behind) + 0.05f) // WCAG's
+            assertTrue("%08x has %.1f to 1".format(text, contrast), contrast >= 4.5)
+        }
+    }
+
     /** Nobody can press them there. */
     @Test
     fun theCalendarHasItsTitleAndNoButtons() {
