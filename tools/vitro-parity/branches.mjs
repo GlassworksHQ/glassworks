@@ -170,14 +170,14 @@ export const UNTYPED_FIELDS = {
     "attribute", "button_action", "button_type", "card_layout", "card_type", "double_tap_action",
     "entity", "force_icon", "hold_action", "icon", "modules", "name", "rows", "scrolling_effect",
     "show_attribute", "show_icon", "show_last_changed", "show_last_updated", "show_name",
-    "show_state", "tap_action", "use_accent_color",
+    "show_state", "state_color", "tap_action", "use_accent_color",
   ],
   "feature:climate-hvac-modes": ["style"],
   "feature:select-options": ["style"],
 };
 /** A pure-JS card's files whose config reads are its fields: Bubble Card's pop-up, drawn natively (#3362). */
 const JS_CARD_FILES = {
-  "custom:bubble-card": /^src\/cards\/pop-up\//,
+  "custom:bubble-card": /^src\/(cards\/pop-up|components\/slider)\//,
 };
 /** Cards whose file doesn't follow hui-<type>-card.ts. */
 const CARD_FILES = {

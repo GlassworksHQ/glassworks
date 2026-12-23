@@ -242,9 +242,10 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         else -> null
     }
 
-    /** HA's `computeCssColor`: a theme color name is its `--<name>-color`, anything else a CSS color. */
+    /** HA 2026.12+: `computeCssColor` (theme color names + CSS colors); before 2026.12: raw CSS color (`var()` included). */
     private fun cssColor(c: String): Int? =
-        ThemeResolver.parseColor(ctx.theme.vars["$c-color"]) ?: MushroomColors.parse(c, ctx.theme)
+        if (HaRelease.has(HaChange.GAUGE_SEGMENT_THEME_COLOR, ctx.haConfig())) HaStateColor.cssColor(ctx, c)
+        else HaStateColor.rawCssColor(ctx, c)
 
 
     private fun parseSegments(arr: JSONArray?): List<Segment>? {

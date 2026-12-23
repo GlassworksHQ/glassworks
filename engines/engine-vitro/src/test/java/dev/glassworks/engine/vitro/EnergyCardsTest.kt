@@ -16,6 +16,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.ClockWeatherCardView
 import dev.glassworks.engine.vitro.cards.EnergyDistributionCardView
 import dev.glassworks.engine.vitro.cards.EnergyFlowView
 import dev.glassworks.engine.vitro.cards.EnergyGaugeCardView
@@ -100,6 +101,7 @@ class EnergyCardsTest {
         return when {
             gauge != null -> EnergyGaugeCardView(ctx, parsed, gauge)
             parsed.type == "tile" -> TileCardView(ctx, parsed)
+            parsed.type == "custom:clock-weather-card" -> ClockWeatherCardView(ctx, parsed)
             else -> EnergyDistributionCardView(ctx, parsed)
         }
     }
@@ -470,6 +472,44 @@ class EnergyCardsTest {
         assertTrue(flow(c).moving)
     }
 
+    /** A layout that brings a card back into view isn't somebody there, as its dashboard coming back is (#3615). */
+    @Test
+    fun aCardThatOnlyComesBackIntoViewSaysNothingOfAnyoneThere() {
+        for (config in listOf(distribution, """{"type": "custom:clock-weather-card", "entity": "weather.home"}""")) {
+            val c = card(config)
+            show(c)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(Attention.AWAY_MS + 1_000))
+            assertTrue(Attention.away())
+            c.setCulled(true)
+            c.setCulled(false)
+            assertEquals("the card its type says", "clock-weather" in config, c is ClockWeatherCardView)
+            assertTrue("${c.javaClass.simpleName} in view again", Attention.away())
+            c.setViewHidden(true)
+            assertTrue("its dashboard gone", Attention.away())
+            c.setViewHidden(false)
+            assertFalse("and back", Attention.away())
+        }
+    }
+
+    /** A card scrolled away before its dashboard went: that the dashboard is back still counts (#3626 review). */
+    @Test
+    fun aCardOutOfViewWhenItsDashboardWentStillSeesItComeBack() {
+        fun CardSurface.out(away: Boolean) = setCulled(away)
+        fun CardSurface.gone(away: Boolean) = setViewHidden(away)
+        val orders = mapOf<String, CardSurface.() -> Unit>(
+            "in view before the dashboard is back" to { out(true); gone(true); out(false); gone(false) },
+            "in view after it" to { out(true); gone(true); gone(false); out(false) },
+        )
+        for (config in listOf(distribution, """{"type": "custom:clock-weather-card", "entity": "weather.home"}""")) for ((order, moves) in orders) {
+            val c = card(config)
+            show(c)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(Attention.AWAY_MS + 1_000))
+            assertTrue(Attention.away())
+            c.moves()
+            assertFalse("${c.javaClass.simpleName}: $order", Attention.away())
+        }
+    }
+
     @Test
     fun aFrameOfTheDotsDrawsNothingElseAgain() {
         val c = card(distribution)
@@ -481,7 +521,7 @@ class EnergyCardsTest {
         assertTrue("so the card is no layer that each frame would draw again", VitroView.keepsMoving(config, activity) && VitroView.keepsMoving(stack, activity))
         Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
         assertFalse("nothing moves: a card like any other", VitroView.keepsMoving(config, activity))
-        flow(c).follow()
+        flow(c).follow(back = true)
         assertFalse(flow(c).layered)
     }
 

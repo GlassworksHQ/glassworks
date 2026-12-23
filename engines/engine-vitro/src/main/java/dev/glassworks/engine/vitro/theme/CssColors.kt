@@ -16,6 +16,13 @@ internal object CssColors {
         return ThemeResolver.parseColor(value)
     }
 
+    /** A CSS Color 4 named color (`color-name` table, excluding `transparent`), or null. */
+    fun namedOpaque(raw: String): Int? {
+        val value = raw.trim().lowercase(Locale.ROOT)
+        if (value == "transparent") return null
+        return named[value]
+    }
+
     /** CSS Color Module 4's named colors. */
     private val named: Map<String, Int> by lazy {
         val out = HashMap<String, Int>()

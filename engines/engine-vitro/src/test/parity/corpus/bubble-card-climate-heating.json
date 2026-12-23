@@ -1,0 +1,31 @@
+{
+ "title": "Bubble Card: a climate that heats, its icon in heating's color (#3363)",
+ "card": {
+  "type": "custom:bubble-card",
+  "card_type": "button",
+  "button_type": "state",
+  "entity": "climate.hall"
+ },
+ "fixture": {
+  "states": {
+   "climate.hall": {
+    "state": "heat",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall",
+     "hvac_modes": [
+      "off",
+      "heat"
+     ],
+     "current_temperature": 19.5,
+     "temperature": 21,
+     "hvac_action": "heating",
+     "min_temp": 7,
+     "max_temp": 30,
+     "target_temp_step": 0.5,
+     "supported_features": 385
+    }
+   }
+  }
+ }
+}

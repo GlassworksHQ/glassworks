@@ -22,6 +22,7 @@ Bubble lays them out with nested flexboxes, and most of the rules are in `compon
 1. **Measure 21 sub-button layouts on a 500 and a 300 px card** (2026-12-22, verified in Chromium): one to three buttons, icon positions, own widths and heights, groups in rows and columns, and a bottom row with every alignment. The boxes are in `bubble-sub-buttons.json`, and `BubbleSubLayoutTest` checks all of them.
 2. **Measure the same layouts in the desktop Firefox Playwright ships** (2026-12-22, verified, and the wrong model for GeckoView 159). It sizes the box around the buttons with their 36 px minimum and their padding added up, so an icon alone draws 36 px wide but takes 52, and the card's name ends 16 px early. We copied that at first. On the emulator, GeckoView 159 doesn't do it, and neither does Chromium, so Vitro doesn't either.
 3. **Read the colors of 24 sub-buttons in both themes** (2026-12-22, verified in Firefox), from the parity case's own dashboard. `BubbleSubButtonTest` compares them.
+4. **Measure the two grid layouts** (`large-2-rows` and `large-sub-buttons-grid`) at 0.4 to 3 rows with one to six buttons, on their own and in groups (2026-12-22, verified in Chromium): 113 layouts on both widths, 226 more cases for `BubbleSubLayoutTest`. Desktop Firefox again adds the padding to each column (52 px for an icon alone). GeckoView 159 on the emulator doesn't, as before.
 
 ## Result
 
@@ -35,9 +36,12 @@ Bubble lays them out with nested flexboxes, and most of the rules are in `compon
 | On, over a card of nearly the same color | One more step away, so it can be told apart |
 | Text color | The theme's, unless the other tone has more contrast with the state color |
 | A bottom row | Its buttons share the width. The card's icon and name move to the top |
+| `large-sub-buttons-grid` | Cells filled column by column, one row of buttons for each row of the card. A part of a row leaves only one row |
+| `large-2-rows` | The same with two rows of buttons for each row of the card, 20 px tall, 4 px apart, their content at the start |
+| One button alone in either | In the middle of the card's height |
 | No entity of its own | The card's |
 
-**What still goes to a web card:** a menu or a slider (the rest of #3544), a template in any option (#3388), a timer, and `visibility` conditions on a time, a location or a template. A sub-button on a `select` entity is a menu even when it doesn't say so.
+**What still goes to a web card:** a menu or a slider (the rest of #3544), a template in any option (#3388), an icon over or under its text in `large-2-rows` (20 px is too short for both), and `visibility` conditions on a time, a location or a template. A sub-button on a `select` entity is a menu even when it doesn't say so.
 
 **Not the same on purpose:** Bubble fades color changes over half a second. Vitro changes them at once, as it does on the card itself.
 

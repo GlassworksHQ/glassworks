@@ -716,16 +716,18 @@ SWIPE_CARD_PARAMETERS = {
 }
 
 
-def bubble_menu_reason(card: dict) -> str | None:
-    """A sub-button that takes its card's select entity is a menu, which Vitro doesn't draw (BubbleSubButtons.menuReason)."""
-    if not re.match(r"(input_)?select\.", card["entity"] if isinstance(card.get("entity"), str) else ""):
-        return None
+def bubble_sub_reasons(card: dict) -> list[str]:
+    """What no option says alone (BubbleSubButtons.menuReason and shortReason): a sub-button that takes its card's `select`
+    or `input_select` entity is a menu, and one in `large-2-rows` is too short for an icon over or under its text."""
     given = card.get("sub_button")
     sections = [given.get("main"), given.get("bottom")] if isinstance(given, dict) else [given]
     items = [b for section in sections if isinstance(section, list) for b in section]
     buttons = [b for i in items for b in (i["group"] if isinstance(i, dict) and isinstance(i.get("group"), list) else [i])]
-    menu = any(isinstance(b, dict) and b.get("entity") is None and b.get("sub_button_type") is None for b in buttons)
-    return gap_reason("custom:bubble-card", "sub_button", "bubbleSubMenu") if menu else None
+    buttons = [b for b in buttons if isinstance(b, dict)]
+    select = re.match(r"(input_)?select\.", card["entity"] if isinstance(card.get("entity"), str) else "")
+    menu = select and any(b.get("entity") is None and b.get("sub_button_type") is None for b in buttons)
+    short = card.get("card_layout") == "large-2-rows" and any(b.get("content_layout") in ("icon-top", "icon-bottom") for b in buttons)
+    return [gap_reason("custom:bubble-card", "sub_button", name) for name, given in (("bubbleSubMenu", menu), ("bubbleShortStack", short)) if given]
 
 
 def swipe_card_reason(card: dict) -> str | None:
@@ -800,7 +802,6 @@ def clock_weather_card_reasons(card: dict) -> list[str]:
     """What clock-weather-card's option lists can't say (ClockWeatherCardModel.optionReasons, the site's checkOptions)."""
     out = []
     sections = card.get("sections") if isinstance(card.get("sections"), dict) else {}
-    header = sections.get("header") if isinstance(sections.get("header"), dict) else {}
     flags = ("hide", "animated_icons", "round_temperatures", "hide_sunrise_sunset", "hide_attribute",
              "hide_current_temp_indicator")
     null_flag = ("round_temperatures" in card and card["round_temperatures"] is None) or any(
@@ -808,8 +809,6 @@ def clock_weather_card_reasons(card: dict) -> list[str]:
         for n in ("header", "forecast_strip", "forecast_list"))
     if null_flag:
         out.append("clock-weather-card's on/off option is null (the card shows an error)")
-    if header.get("hide") is not True and header.get("animated_icons") is not False:
-        out.append("clock-weather-card's header icon animates unless `animated_icons: false`, and Vitro draws still icons")
     for name in ("forecast_strip", "forecast_list"):
         s = sections.get(name)
         if not isinstance(s, dict) or "count" not in s:
@@ -1367,9 +1366,7 @@ def option_reasons(card: dict, ctype: str) -> list[str]:
         if reason:
             out.append(f"button-card with {reason}")
     if ctype == "custom:bubble-card":
-        reason = bubble_menu_reason(card)
-        if reason:
-            out.append(reason)
+        out += bubble_sub_reasons(card)
     if ctype == "custom:swipe-card":
         reason = swipe_card_reason(card)
         if reason:
@@ -1386,6 +1383,11 @@ def option_reasons(card: dict, ctype: str) -> list[str]:
         out += mini_media_player_reasons(card)
     if ctype == "custom:mini-graph-card":
         out += mini_graph_card_reasons(card)
+    if ctype == "custom:auto-entities":
+        if _has_unsafe_auto_entities_regex(card):
+            out.append("an auto-entities regex with nested quantifiers")
+        if _has_auto_entities_dynamic_options(card):
+            out.append("auto-entities options with this.entity_id or eval_js")
     return out
 
 
@@ -1573,6 +1575,144 @@ def known_navigation(path: str) -> bool:
     return sub is not None and sub.startswith("areas-")
 
 
+def _has_nested_quantifier(pattern: str) -> bool:
+    """Linear scan matching EntityFilterConfig.hasNestedQuantifier: nested quantifiers like (a+)+ or an alternation
+    inside a repeated group like (a|aa)+$. `?` does not repeat, so (a|b)?x and ^(on|off)$ stay safe."""
+    group_unsafe = [False] * 64
+    depth = 0
+    in_char_class = False
+    n = len(pattern)
+    i = 0
+    while i < n:
+        c = pattern[i]
+        if c == "\\":
+            i += 2
+            continue
+        if in_char_class:
+            if c == "]":
+                in_char_class = False
+            i += 1
+            continue
+        if c == "[":
+            in_char_class = True
+        elif c == "(":
+            if depth < len(group_unsafe):
+                group_unsafe[depth] = False
+            depth += 1
+        elif c == ")":
+            if depth > 0:
+                depth -= 1
+                inner_unsafe = group_unsafe[depth] if depth < len(group_unsafe) else True
+                outer_repeat = (i + 1) < n and pattern[i + 1] in ("*", "+", "{")
+                if inner_unsafe and outer_repeat:
+                    return True
+                if (inner_unsafe or outer_repeat) and 0 < depth <= len(group_unsafe):
+                    group_unsafe[depth - 1] = True
+        elif c in ("*", "+", "{", "|"):
+            if 0 < depth <= len(group_unsafe):
+                group_unsafe[depth - 1] = True
+        i += 1
+    return False
+
+
+def _has_unsafe_entity_filter_regex(card: dict) -> bool:
+    """True when an entity-filter card has a regex state_filter with nested quantifiers (card-level or per-entry)."""
+    def has_in(arr) -> bool:
+        if not isinstance(arr, list):
+            return False
+        for f in arr:
+            if isinstance(f, dict) and _opt_string(f, "operator") == "regex" and isinstance(f.get("value"), str):
+                if _has_nested_quantifier(f["value"]):
+                    return True
+        return False
+
+    if has_in(card.get("state_filter")):
+        return True
+    entities = card.get("entities")
+    if not isinstance(entities, list):
+        return False
+    return any(isinstance(e, dict) and has_in(e.get("state_filter")) for e in entities)
+
+
+def _auto_entities_regex_body(v) -> str | None:
+    if not isinstance(v, str):
+        return None
+    pat = v[2:] if v.startswith("$$") else v
+    if pat.startswith("/") and pat.endswith("/"):
+        return "" if len(pat) <= 2 else pat[1:-1]
+    if "*" in pat:
+        if pat.startswith("/"):
+            return "" if len(pat) <= 2 else pat[1:-1]
+        return "^" + pat.replace("*", ".*") + "$"
+    return None
+
+
+def _has_unsafe_auto_entities_regex(card: dict) -> bool:
+    """True when an auto-entities card has a /regex/ or * glob with nested quantifiers in any filter rule."""
+    def check_pat(v) -> bool:
+        body = _auto_entities_regex_body(v)
+        return body is not None and _has_nested_quantifier(body)
+
+    def check_rule(rule, depth: int) -> bool:
+        if not isinstance(rule, dict) or depth > 32:
+            return False
+        for k in ("domain", "entity_id", "state", "name"):
+            if check_pat(rule.get(k)):
+                return True
+        attrs = rule.get("attributes")
+        if isinstance(attrs, dict) and any(check_pat(v) for v in attrs.values()):
+            return True
+        if check_rule(rule.get("not"), depth + 1):
+            return True
+        for comb in ("or", "and"):
+            arr = rule.get(comb)
+            if isinstance(arr, list) and any(check_rule(item, depth + 1) for item in arr):
+                return True
+        return False
+
+    flt = card.get("filter")
+    if not isinstance(flt, dict):
+        return False
+    for key in ("include", "exclude"):
+        arr = flt.get(key)
+        if not isinstance(arr, list):
+            continue
+        for r in arr:
+            if not isinstance(r, dict):
+                continue
+            if key == "include" and r.get("type") is not None:
+                continue
+            if check_rule(r, 0):
+                return True
+    return False
+
+
+def _has_auto_entities_dynamic_options(card: dict) -> bool:
+    """True when an auto-entities card uses this.entity_id substitution or eval_js: true in options (#3616)."""
+    def has_this_id(v, depth: int) -> bool:
+        if depth > 32:
+            return False
+        if isinstance(v, str):
+            return "this.entity_id" in v
+        if isinstance(v, list):
+            return any(has_this_id(x, depth + 1) for x in v)
+        if isinstance(v, dict):
+            return any(("this.entity_id" in str(k)) or has_this_id(val, depth + 1) for k, val in v.items())
+        return False
+
+    def is_dyn(o) -> bool:
+        return isinstance(o, dict) and (o.get("eval_js") is True or has_this_id(o, 0))
+
+    if card.get("eval_js") is True:
+        return True
+    entities = card.get("entities")
+    if isinstance(entities, list) and any(is_dyn(e) for e in entities):
+        return True
+    flt = card.get("filter")
+    include = flt.get("include") if isinstance(flt, dict) else None
+    return isinstance(include, list) and any(isinstance(r, dict) and is_dyn(r.get("options")) for r in include)
+
+
 def own_frontend_reasons(card: dict, ctype: str) -> list[str]:
     """WebFallback's own card rules: a `shortcut` whose default label or icon only HA's frontend knows (a page's title,
     an action's name), and an `iframe` of HA's own pages, which a loopback island page can't frame."""
@@ -1654,7 +1794,7 @@ def has_stray_link(value, hashes: set[str]) -> bool:
 def pop_up_reason(card: dict) -> str | None:
     """Why a pop-up opens in HA's frontend, or None when Vitro draws it and all its cards (PopUpHost.reason)."""
     for p in pop_ups_of(card):
-        own = native_option_reasons(p, "custom:bubble-card") or [r for r in [bubble_menu_reason(p)] if r]
+        own = native_option_reasons(p, "custom:bubble-card") or bubble_sub_reasons(p)
         if own:
             return own[0]
     for c in as_list(card.get("cards")):
@@ -1705,6 +1845,12 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             frontend += [f"Markdown <{t.lower()}> isn't drawn natively"
                          for t in re.findall(r"<([a-zA-Z][a-zA-Z0-9-]*)", str(card.get("content") or ""))
                          if t.lower() in UNDRAWN_MARKDOWN_TAGS]
+        if ctype == "entity-filter" and _has_unsafe_entity_filter_regex(card):
+            frontend.append("an entity-filter regex with nested quantifiers")
+        if ctype == "custom:auto-entities" and _has_unsafe_auto_entities_regex(card):
+            frontend.append("an auto-entities regex with nested quantifiers")
+        if ctype == "custom:auto-entities" and _has_auto_entities_dynamic_options(card):
+            frontend.append("auto-entities options with this.entity_id or eval_js")
         if frontend:
             counts["tier3"] += 1
             triggers.append(f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': {'; '.join(dict.fromkeys(frontend))}")

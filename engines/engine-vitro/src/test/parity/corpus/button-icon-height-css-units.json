@@ -1,0 +1,59 @@
+{
+ "title": "Button: icon_height in em, rem and % (#3374)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "horizontal-stack",
+  "cards": [
+   {
+    "type": "button",
+    "entity": "light.desk_lamp",
+    "name": "4em",
+    "icon_height": "4em"
+   },
+   {
+    "type": "button",
+    "entity": "light.desk_lamp",
+    "name": "3.5rem",
+    "icon_height": "3.5rem"
+   },
+   {
+    "type": "button",
+    "entity": "light.desk_lamp",
+    "name": "50%",
+    "icon_height": "50%"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk_lamp": {
+    "state": "on",
+    "last_changed": "-272m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff",
+     "friendly_name": "Desk Lamp",
+     "supported_features": 0
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.desk_lamp",
+    "pl": "switch_as_x",
+    "di": "dev-desk-lamp",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-desk-lamp",
+    "name": "Desk Lamp"
+   }
+  ]
+ }
+}

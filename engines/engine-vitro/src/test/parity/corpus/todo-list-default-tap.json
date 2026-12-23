@@ -1,10 +1,8 @@
 {
- "title": "To-do list without item_tap_action: a row tap opens HA's edit dialog, so the view goes to HA's frontend",
+ "title": "To-do list without item_tap_action: rendered natively with row tap opening the edit dialog",
  "frames": [
   "s1"
  ],
- "route": "frontend",
- "compare": "route",
  "card": {
   "type": "todo-list",
   "entity": "todo.chores"

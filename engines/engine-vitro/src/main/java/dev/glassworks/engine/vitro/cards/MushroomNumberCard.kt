@@ -8,6 +8,7 @@ import android.view.Gravity
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
@@ -21,7 +22,7 @@ import kotlin.math.roundToInt
 class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : MushroomShellCardView(ctx, config) {
     private val buttons = config.raw.optString("display_mode", "").let { it == "buttons" }
     /** `--rgb-state-number`: Mushroom's blue, unless `icon_color` sets one. */
-    private val color = MushroomColors.parse(config.raw.optString("icon_color").ifEmpty { "blue" }, ctx.theme) ?: ctx.theme.primaryColor
+    private val color = mushroomRgbColor(ctx, config.raw.text("icon_color")?.takeIf { it.isNotEmpty() } ?: "blue") ?: ctx.theme.primaryColor
     private val valueLabel = mushroomLabel(ctx, 15f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply { gravity = Gravity.CENTER }
     private var slider: HaHorizontalSliderView? = null
     private var minus: FrameLayout? = null

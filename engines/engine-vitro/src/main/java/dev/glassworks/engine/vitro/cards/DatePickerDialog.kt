@@ -77,6 +77,7 @@ internal class DatePickerDialog(
     private val ctx: VitroCardContext,
     value: LocalDate?,
     private val onPick: (LocalDate) -> Unit,
+    private val onClear: (() -> Unit)? = null,
     private val onClosed: () -> Unit = {},
 ) {
     private val pick = DatePick(value, Instant.ofEpochMilli(ctx.now()).atZone(ZoneId.of(HaLocale.timeZone().id)).toLocalDate())
@@ -183,6 +184,9 @@ internal class DatePickerDialog(
                 addView(year.apply { gravity = start }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 addView(title.apply { gravity = start }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ctx.px(4f) })
+            onClear?.let { clear ->
+                addView(round("mdi:backspace", "ui.dialogs.date-picker.clear") { close(); clear() }, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
+            }
         }
 
         /** A line, and the month: its name between the arrows, with the button that goes to today, over its days. */

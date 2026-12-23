@@ -1,0 +1,284 @@
+{
+ "title": "Bubble Card's slider buttons in a view, dark theme (#3363)",
+ "frames": [],
+ "dark": true,
+ "device_viewports": [
+  "wide",
+  "narrow"
+ ],
+ "view_config": {
+  "title": "Sliders",
+  "type": "masonry",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "slider",
+    "entity": "light.hall_lamp"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "slider",
+    "entity": "light.desk",
+    "show_state": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "slider",
+    "entity": "light.porch"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "slider",
+    "entity": "light.hall_lamp",
+    "use_accent_color": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "slider",
+    "entity": "light.hall_lamp",
+    "card_layout": "large",
+    "show_state": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "slider",
+    "entity": "cover.blind",
+    "show_state": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "slider",
+    "entity": "media_player.kitchen",
+    "icon": "mdi:speaker"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "slider",
+    "entity": "fan.office"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "slider",
+    "entity": "input_number.target",
+    "show_state": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "slider",
+    "entity": "sensor.battery",
+    "show_state": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "slider",
+    "entity": "light.garage",
+    "show_state": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "slider",
+    "entity": "light.hall_lamp",
+    "light_slider_type": "hue"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "slider",
+    "entity": "light.hall_lamp",
+    "light_slider_type": "saturation"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "slider",
+    "entity": "light.bedroom",
+    "light_slider_type": "white_temp"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "slider",
+    "entity": "light.desk",
+    "slider_fill_orientation": "right"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "slider",
+    "entity": "light.desk",
+    "slider_fill_orientation": "top"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "slider",
+    "entity": "light.desk",
+    "slider_fill_orientation": "bottom"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "slider",
+    "entity": "cover.blind",
+    "invert_slider_value": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "slider",
+    "entity": "light.hall_lamp",
+    "light_slider_type": "hue",
+    "slider_fill_orientation": "top"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "slider",
+    "entity": "light.hall_lamp",
+    "sub_button": [
+     {
+      "entity": "light.hall_lamp",
+      "icon": "mdi:palette"
+     },
+     {
+      "entity": "sensor.battery",
+      "show_state": true
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": 153,
+     "color_mode": "rgb",
+     "rgb_color": [
+      90,
+      140,
+      250
+     ],
+     "hs_color": [
+      221.3,
+      64.0
+     ],
+     "supported_color_modes": [
+      "rgb"
+     ],
+     "supported_features": 40
+    }
+   },
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Desk",
+     "brightness": 89,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ]
+    }
+   },
+   "light.bedroom": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Bedroom",
+     "brightness": 200,
+     "color_mode": "color_temp",
+     "color_temp_kelvin": 3400,
+     "min_color_temp_kelvin": 2202,
+     "max_color_temp_kelvin": 6535,
+     "supported_color_modes": [
+      "color_temp"
+     ]
+    }
+   },
+   "light.porch": {
+    "state": "off",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Porch",
+     "supported_color_modes": [
+      "brightness"
+     ]
+    }
+   },
+   "cover.blind": {
+    "state": "open",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Blind",
+     "current_position": 64,
+     "supported_features": 15,
+     "device_class": "blind"
+    }
+   },
+   "media_player.kitchen": {
+    "state": "playing",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Kitchen speaker",
+     "volume_level": 0.42,
+     "supported_features": 4
+    }
+   },
+   "fan.office": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Office fan",
+     "percentage": 66,
+     "percentage_step": 33.333333,
+     "supported_features": 1
+    }
+   },
+   "input_number.target": {
+    "state": "21.5",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Target",
+     "min": 5,
+     "max": 35,
+     "step": 0.5,
+     "mode": "slider",
+     "unit_of_measurement": "°C"
+    }
+   },
+   "sensor.battery": {
+    "state": "63",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Battery",
+     "unit_of_measurement": "%",
+     "device_class": "battery",
+     "state_class": "measurement"
+    }
+   },
+   "light.garage": {
+    "state": "unavailable",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Garage"
+    }
+   }
+  }
+ }
+}

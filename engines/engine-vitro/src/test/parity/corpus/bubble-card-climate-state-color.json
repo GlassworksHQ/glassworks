@@ -1,0 +1,33 @@
+{
+ "title": "Bubble Card: a climate that rests, colored by its mode with state_color (#3363)",
+ "card": {
+  "type": "custom:bubble-card",
+  "card_type": "button",
+  "button_type": "switch",
+  "entity": "climate.living_room",
+  "state_color": true,
+  "show_state": true
+ },
+ "fixture": {
+  "states": {
+   "climate.living_room": {
+    "state": "heat_cool",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Living room",
+     "hvac_modes": [
+      "off",
+      "heat_cool"
+     ],
+     "current_temperature": 19.5,
+     "temperature": 21,
+     "hvac_action": "idle",
+     "min_temp": 7,
+     "max_temp": 30,
+     "target_temp_step": 0.5,
+     "supported_features": 385
+    }
+   }
+  }
+ }
+}

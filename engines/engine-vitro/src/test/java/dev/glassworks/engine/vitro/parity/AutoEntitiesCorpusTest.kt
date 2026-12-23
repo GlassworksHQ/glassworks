@@ -51,6 +51,13 @@ class AutoEntitiesCorpusTest {
         checkRows("s-auto-entities-else-unset")
     }
 
+    @Test fun reviewEdgeCasesMatchExpectedRowsNatively() {
+        checkRows("auto-entities-unique-empty-options", "switch.desk", "switch.study")
+        checkRows("auto-entities-translated-state", "binary_sensor.front_door", "sensor.room_temp")
+        checkRows("auto-entities-indexed-attributes", "light.warm", "light.cool")
+        checkRows("auto-entities-combined-rules", "", "", "binary_sensor.patio_door", "switch.kettle", "light.desk")
+    }
+
     private fun checkRows(id: String, vararg expected: String) =
         assertEquals(expected.toList(), nativeMatches(id))
 

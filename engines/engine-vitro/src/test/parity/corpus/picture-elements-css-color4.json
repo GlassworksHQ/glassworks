@@ -1,0 +1,64 @@
+{
+ "title": "picture-elements: CSS Color 4 rgb/hsl/hwb with slash alpha (#3373)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "picture-elements",
+  "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAABZElEQVR42u3SMQ0AQAjAwOeFMDHiXx8WCPOdhKaR1Q+uvgQYCANhIAwEBsJAGAgDgYEwEAbCQGAgDISBMBAYCANhIAyEgcBAGAgDYSAwEAbCQBgIDISBMBAGAgNhIAyEgTAQGAgDYSAMBAbCQBgIA4GBMBAGwkBgIAyEgTAQGAgDYSAMhIHAQBgIA2EgMBAGwkAYCAyEgTAQBgIDYSAMhIEwEBgIA2EgDAQGwkAYCAOBgTAQBsJAYCAMhIEwEAYCA2EgDISBwEAYCANhIDAQBsJAGAgMhIEwEAYCA2EgDISBMBAYCANhIAwEBsJAGAgDgYEwEAbCQGAgDISBMBAGAgNhIAyEgcBAGAgDYSAwEAbCQBgIDISBMBAGwkBgIAyEgTAQGAgDYSAMBAbCQBgIA4GBMBAGwkBgIAyEgTAQBgIDYSAMhIHAQBgIA2EgMBAGwkAYCAyEgTAQBsJAYCAMhIEwEGwNUFYB7mY0t10AAAAASUVORK5CYII=",
+  "elements": [
+   {
+    "type": "state-label",
+    "entity": "sensor.printer_black_ink",
+    "style": {
+     "left": "50%",
+     "top": "30%",
+     "font-size": "20px",
+     "color": "rgb(255 240 200 / 0.95)"
+    }
+   },
+   {
+    "type": "icon",
+    "icon": "mdi:sofa",
+    "style": {
+     "left": "35%",
+     "top": "70%",
+     "color": "hwb(120 10% 20%)",
+     "--mdc-icon-size": "36px"
+    },
+    "title": "Sofa"
+   },
+   {
+    "type": "icon",
+    "icon": "mdi:lamp",
+    "style": {
+     "left": "65%",
+     "top": "70%",
+     "color": "hsl(220 60% 55% / 0.85)",
+     "--mdc-icon-size": "36px"
+    },
+    "title": "Lamp"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.printer_black_ink": {
+    "state": "74",
+    "last_changed": "-69m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "friendly_name": "Office Printer Black ink"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.printer_black_ink",
+    "pl": "demo",
+    "en": "Black ink"
+   }
+  ]
+ }
+}

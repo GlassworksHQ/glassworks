@@ -1,0 +1,30 @@
+{
+ "title": "Bubble Card slider button: volume (#3363)",
+ "frames": [
+  "s1"
+ ],
+ "dark": true,
+ "expect": {
+  "media_player.kitchen": "playing"
+ },
+ "card": {
+  "type": "custom:bubble-card",
+  "card_type": "button",
+  "button_type": "slider",
+  "entity": "media_player.kitchen",
+  "icon": "mdi:speaker"
+ },
+ "fixture": {
+  "states": {
+   "media_player.kitchen": {
+    "state": "playing",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Kitchen speaker",
+     "volume_level": 0.42,
+     "supported_features": 4
+    }
+   }
+  }
+ }
+}

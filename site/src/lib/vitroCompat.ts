@@ -680,13 +680,22 @@ const isOldStack = (card: Obj): boolean => POP_UP_STACKS.has(cardType(card)) && 
 /** Closed, a pop-up (and an old one's whole stack) draws nothing: what's in it counts only once its link opens it. */
 const drawsNothing = (card: Obj): boolean => isPopUp(card) || isOldStack(card);
 
-/** A sub-button that takes its card's `select` or `input_select` entity is a menu, which Vitro doesn't draw (BubbleSubButtons.menuReason). */
-function bubbleMenuReason(card: Obj): string | null {
-  if (!/^(input_)?select\./.test(typeof card.entity === "string" ? card.entity : "")) return null;
+/** A Bubble card's sub-buttons, in groups or not. */
+function subButtons(card: Obj): Obj[] {
   const given = card.sub_button;
   const items: unknown[] = Array.isArray(given) ? given : isObj(given) ? [given.main, given.bottom].flatMap((s) => (Array.isArray(s) ? s : [])) : [];
-  const buttons = items.flatMap((b) => (isObj(b) && Array.isArray(b.group) ? (b.group as unknown[]) : [b])).filter(isObj);
-  return buttons.some((b) => b.entity == null && b.sub_button_type == null) ? gapReason(NATIVE_OPTIONS, BUBBLE, "sub_button", "bubbleSubMenu") : null;
+  return items.flatMap((b) => (isObj(b) && Array.isArray(b.group) ? (b.group as unknown[]) : [b])).filter(isObj);
+}
+
+/**
+ * What no option says alone (BubbleSubButtons.menuReason and shortReason): a sub-button that takes its card's `select` or `input_select`
+ * entity is a menu, and one in `large-2-rows` is too short for an icon over or under its text.
+ */
+function bubbleSubReasons(card: Obj): string[] {
+  const buttons = subButtons(card);
+  const menu = /^(input_)?select\./.test(typeof card.entity === "string" ? card.entity : "") && buttons.some((b) => b.entity == null && b.sub_button_type == null);
+  const short = card.card_layout === "large-2-rows" && buttons.some((b) => b.content_layout === "icon-top" || b.content_layout === "icon-bottom");
+  return [menu && "bubbleSubMenu", short && "bubbleShortStack"].flatMap((name) => (name ? [gapReason(NATIVE_OPTIONS, BUBBLE, "sub_button", name)] : []));
 }
 
 /** A pop-up with a `trigger` opens by itself, which needs Bubble's own script. */
@@ -723,7 +732,7 @@ function popUpReason(card: Obj): string | null {
   const cards = Array.isArray(card.cards) ? card.cards.filter(isObj) : [];
   const popUps = isPopUp(card) ? [card] : cards.filter(isOldPopUp);
   for (const p of popUps) {
-    const own = cardOptionReasons(NATIVE_OPTIONS, BUBBLE, p, HA_READS)[0] ?? bubbleMenuReason(p);
+    const own = cardOptionReasons(NATIVE_OPTIONS, BUBBLE, p, HA_READS)[0] ?? bubbleSubReasons(p)[0];
     if (own) return own;
   }
   const needsFrontend = (c: Obj): string | null => {
@@ -837,7 +846,14 @@ function verdict(card: Obj): Verdict {
   if (frontendOnly) {
     const modCardReasons = new Set<string>();
     if (type === "custom:mod-card") checkCardMod(card, type, modCardReasons, new Set());
-    const frontend = [...options, ...(type === "markdown" ? markdownReasons(optString(card, "content", "")) : []), ...modCardReasons];
+    const frontend = [
+      ...options,
+      ...(type === "markdown" ? markdownReasons(optString(card, "content", "")) : []),
+      ...(type === "entity-filter" && hasUnsafeEntityFilterRegex(card) ? ["an entity-filter regex with nested quantifiers"] : []),
+      ...(type === "custom:auto-entities" && hasUnsafeAutoEntitiesRegex(card) ? ["an auto-entities regex with nested quantifiers"] : []),
+      ...(type === "custom:auto-entities" && hasAutoEntitiesDynamicOptions(card) ? ["auto-entities options with this.entity_id or eval_js"] : []),
+      ...modCardReasons,
+    ];
     if (frontend.length > 0) return { native: false, frontend: true, reasons: frontend, notes: [] };
   } else {
     for (const r of options) reasons.add(r);
@@ -854,6 +870,128 @@ function verdict(card: Obj): Verdict {
   }
   if (reasons.size > 0 && buildsOneThatOpensItself(card)) return opens;
   return { native: reasons.size === 0, reasons: [...reasons], notes: [...notes] };
+}
+
+/**
+ * Linear scan matching `EntityFilterConfig.hasNestedQuantifier`: true when `pattern` contains a nested quantifier
+ * (`(a+)+`, `(a*)*`, `(a{1,5})+`) or an alternation inside a repeated group (`(a|aa)+$`) that could backtrack
+ * catastrophically on Android's regex engine. `?` does not repeat, so `(a|b)?x` and `^(on|off)$` stay safe.
+ */
+function hasNestedQuantifier(pattern: string): boolean {
+  const groupHasRepeatOrAlt = new Array<boolean>(64).fill(false);
+  let depth = 0;
+  let inCharClass = false;
+  const isRepeatAt = (idx: number): boolean => {
+    if (idx >= pattern.length) return false;
+    const c = pattern[idx];
+    return c === "*" || c === "+" || c === "{";
+  };
+  for (let i = 0; i < pattern.length; i++) {
+    const c = pattern[i];
+    if (c === "\\") {
+      i++;
+      continue;
+    }
+    if (inCharClass) {
+      if (c === "]") inCharClass = false;
+      continue;
+    }
+    if (c === "[") {
+      inCharClass = true;
+    } else if (c === "(") {
+      if (depth < groupHasRepeatOrAlt.length) groupHasRepeatOrAlt[depth] = false;
+      depth++;
+    } else if (c === ")") {
+      if (depth > 0) {
+        depth--;
+        const innerUnsafe = depth < groupHasRepeatOrAlt.length ? groupHasRepeatOrAlt[depth] : true;
+        const outerRepeat = isRepeatAt(i + 1);
+        if (innerUnsafe && outerRepeat) return true;
+        if ((innerUnsafe || outerRepeat) && depth > 0 && depth - 1 < groupHasRepeatOrAlt.length) {
+          groupHasRepeatOrAlt[depth - 1] = true;
+        }
+      }
+    } else if (c === "*" || c === "+" || c === "{" || c === "|") {
+      if (depth > 0 && depth - 1 < groupHasRepeatOrAlt.length) groupHasRepeatOrAlt[depth - 1] = true;
+    }
+  }
+  return false;
+}
+
+/** True when an `entity-filter` card has a `regex` `state_filter` with nested quantifiers (card-level or per-entry). */
+function hasUnsafeEntityFilterRegex(card: Obj): boolean {
+  const hasIn = (arr: unknown): boolean => {
+    if (!Array.isArray(arr)) return false;
+    for (const f of arr) {
+      if (isObj(f) && optString(f, "operator", "") === "regex" && typeof f.value === "string" && hasNestedQuantifier(f.value)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  if (hasIn(card.state_filter)) return true;
+  if (!Array.isArray(card.entities)) return false;
+  for (const e of card.entities) {
+    if (isObj(e) && hasIn(e.state_filter)) return true;
+  }
+  return false;
+}
+
+function autoEntitiesRegexBody(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const pat = v.startsWith("$$") ? v.slice(2) : v;
+  if (pat.startsWith("/") && pat.endsWith("/")) return pat.length <= 2 ? "" : pat.slice(1, -1);
+  if (pat.includes("*")) return pat.startsWith("/") ? (pat.length <= 2 ? "" : pat.slice(1, -1)) : `^${pat.replace(/\*/g, ".*")}$`;
+  return null;
+}
+
+/** True when an `auto-entities` card has a `/regex/` or `*` glob with nested quantifiers in any filter rule. */
+function hasUnsafeAutoEntitiesRegex(card: Obj): boolean {
+  const checkPat = (v: unknown): boolean => {
+    const body = autoEntitiesRegexBody(v);
+    return body !== null && hasNestedQuantifier(body);
+  };
+  const checkRule = (rule: unknown, depth: number): boolean => {
+    if (!isObj(rule) || depth > 32) return false;
+    for (const k of ["domain", "entity_id", "state", "name"]) if (checkPat(rule[k])) return true;
+    if (isObj(rule.attributes)) {
+      for (const v of Object.values(rule.attributes)) if (checkPat(v)) return true;
+    }
+    if (checkRule(rule.not, depth + 1)) return true;
+    for (const comb of ["or", "and"]) {
+      const arr = rule[comb];
+      if (Array.isArray(arr) && arr.some((item) => checkRule(item, depth + 1))) return true;
+    }
+    return false;
+  };
+  const filter = isObj(card.filter) ? card.filter : null;
+  if (!filter) return false;
+  for (const key of ["include", "exclude"]) {
+    const arr = filter[key];
+    if (!Array.isArray(arr)) continue;
+    for (const r of arr) {
+      if (!isObj(r)) continue;
+      if (key === "include" && "type" in r && r.type !== null && r.type !== undefined) continue;
+      if (checkRule(r, 0)) return true;
+    }
+  }
+  return false;
+}
+
+/** True when an `auto-entities` card uses `this.entity_id` substitution or `eval_js: true` in options (#3616). */
+function hasAutoEntitiesDynamicOptions(card: Obj): boolean {
+  const hasThisId = (v: unknown, depth: number): boolean => {
+    if (depth > 32) return false;
+    if (typeof v === "string") return v.includes("this.entity_id");
+    if (Array.isArray(v)) return v.some((x) => hasThisId(x, depth + 1));
+    if (isObj(v)) return Object.entries(v).some(([k, val]) => k.includes("this.entity_id") || hasThisId(val, depth + 1));
+    return false;
+  };
+  const isDyn = (o: unknown): boolean => isObj(o) && (o.eval_js === true || hasThisId(o, 0));
+  if (card.eval_js === true) return true;
+  if (Array.isArray(card.entities) && card.entities.some((e) => isDyn(e))) return true;
+  const include = isObj(card.filter) && Array.isArray(card.filter.include) ? card.filter.include : null;
+  return include ? include.some((r) => isObj(r) && isDyn(r.options)) : false;
 }
 
 /**
@@ -898,8 +1036,7 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       for (const r of buttonCardReasons(card, buttonCardTemplates)) reasons.add(`button-card ${r}`);
       break;
     case BUBBLE: {
-      const menu = bubbleMenuReason(card);
-      if (menu) reasons.add(menu);
+      for (const reason of bubbleSubReasons(card)) reasons.add(reason);
       break;
     }
     case "custom:swipe-card": {
@@ -921,8 +1058,6 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
     // clock-weather-card: what its option lists can't say (ClockWeatherCardModel.optionReasons).
     case "custom:clock-weather-card": {
       const sections = isObj(card.sections) ? card.sections : {};
-      const header = isObj(sections.header) ? sections.header : {};
-      if (header.hide !== true && header.animated_icons !== false) reasons.add("clock-weather-card's header icon animates unless `animated_icons: false`, and Vitro draws still icons");
       for (const name of ["forecast_strip", "forecast_list"]) {
         const s = sections[name];
         // A null count is refused too (assertPositiveInteger skips only a missing key).
@@ -972,6 +1107,10 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
     // weather-card's script shows an error without an entity; the island draws that error as HA does.
     case "custom:weather-card":
       if (!optString(card, "entity", "")) reasons.add("weather-card needs an `entity` (HA shows an error)");
+      break;
+    case "custom:auto-entities":
+      if (hasUnsafeAutoEntitiesRegex(card)) reasons.add("an auto-entities regex with nested quantifiers");
+      if (hasAutoEntitiesDynamicOptions(card)) reasons.add("auto-entities options with this.entity_id or eval_js");
       break;
     // MiniMediaPlayerCardSpec.optionCheck: backwards volume range or quoted jump_amount ("30" + "5" seeks to 305).
     case "custom:mini-media-player": {
@@ -1082,11 +1221,146 @@ const CSS_NAMED_COLORS = new Set(
 const KOTLIN_DOUBLE = /^[+-]?(?:NaN|Infinity|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?[fFdD]?)$/;
 const KOTLIN_HEX_DOUBLE = /^([+-]?)0[xX]([0-9a-fA-F]+(?:\.[0-9a-fA-F]*)?|\.[0-9a-fA-F]+)[pP]([+-]?[0-9]+)[fFdD]?$/;
 const CSS_HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/;
-// Java Pattern's \s is ASCII-only ([ \t\n\v\f\r]), so NBSP and other Unicode spaces do not match ThemeResolver.parseColor.
-// Capture one unambiguous [\d.]+ token per channel (matching ThemeResolver.RGBA_PATTERN / HSLA_PATTERN) and validate each with CSS_CHANNEL so invalid inputs never backtrack quadratically.
-const CSS_CHANNEL = /^(?:\d+(?:\.\d*)?|\.\d+)$/;
-const CSS_RGB_COLOR = /^rgba?\([ \t\n\v\f\r]*([\d.]+)[ \t\n\v\f\r]*,[ \t\n\v\f\r]*([\d.]+)[ \t\n\v\f\r]*,[ \t\n\v\f\r]*([\d.]+)(?:[ \t\n\v\f\r]*[,/][ \t\n\v\f\r]*[\d.]+%?)?[ \t\n\v\f\r]*\)$/;
-const CSS_HSL_COLOR = /^hsla?\([ \t\n\v\f\r]*([\d.]+)(?:deg)?[ \t\n\v\f\r]*,[ \t\n\v\f\r]*([\d.]+)%[ \t\n\v\f\r]*,[ \t\n\v\f\r]*([\d.]+)%(?:[ \t\n\v\f\r]*[,/][ \t\n\v\f\r]*[\d.]+%?)?[ \t\n\v\f\r]*\)$/;
+const CSS_NUM_4 = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/;
+
+function isCssAsciiSpace(c: number): boolean {
+  return c === 0x20 || c === 0x09 || c === 0x0a || c === 0x0d || c === 0x0c;
+}
+
+function trimCssAscii(s: string): string {
+  let a = 0;
+  let b = s.length;
+  while (a < b && isCssAsciiSpace(s.charCodeAt(a))) a++;
+  while (b > a && isCssAsciiSpace(s.charCodeAt(b - 1))) b--;
+  return s.slice(a, b);
+}
+
+function splitCssAsciiSpaces(s: string): string[] {
+  const out: string[] = [];
+  let i = 0;
+  while (i < s.length) {
+    while (i < s.length && isCssAsciiSpace(s.charCodeAt(i))) i++;
+    if (i >= s.length) break;
+    const start = i;
+    while (i < s.length && !isCssAsciiSpace(s.charCodeAt(i))) i++;
+    out.push(s.slice(start, i));
+  }
+  return out;
+}
+
+function parseCss4Num(tok: string): boolean {
+  return CSS_NUM_4.test(tok) && Number.isFinite(Number(tok));
+}
+
+function parseCss4Hue(tok: string, allowNone: boolean): boolean {
+  if (allowNone && tok === "none") return true;
+  let num = tok;
+  let mult = 1;
+  if (tok.endsWith("grad")) {
+    num = tok.slice(0, -4);
+    mult = 0.9;
+  } else if (tok.endsWith("turn")) {
+    num = tok.slice(0, -4);
+    mult = 360;
+  } else if (tok.endsWith("deg")) {
+    num = tok.slice(0, -3);
+  } else if (tok.endsWith("rad")) {
+    num = tok.slice(0, -3);
+    mult = 180 / Math.PI;
+  }
+  return parseCss4Num(num) && Number.isFinite(Number(num) * mult);
+}
+
+function parseCss4PctOrNum(tok: string, requirePct: boolean, allowNone: boolean): boolean {
+  if (allowNone && tok === "none") return true;
+  const pct = tok.endsWith("%");
+  if (requirePct && !pct) return false;
+  return parseCss4Num(pct ? tok.slice(0, -1) : tok);
+}
+
+function splitCss4SpaceAlpha(inner: string): [string[], string | null] | null {
+  const slash = inner.indexOf("/");
+  let mainPart = inner;
+  let alpha: string | null = null;
+  if (slash >= 0) {
+    if (inner.indexOf("/", slash + 1) >= 0) return null;
+    mainPart = trimCssAscii(inner.slice(0, slash));
+    alpha = trimCssAscii(inner.slice(slash + 1));
+    if (!alpha) return null;
+    for (let i = 0; i < alpha.length; i++) if (isCssAsciiSpace(alpha.charCodeAt(i))) return null;
+  }
+  return [splitCssAsciiSpaces(mainPart), alpha];
+}
+
+function isCssColor4Function(s: string): boolean {
+  const open = s.indexOf("(");
+  if (open <= 0 || !s.endsWith(")")) return false;
+  const fn = s.slice(0, open);
+  const inner = trimCssAscii(s.slice(open + 1, -1));
+  if (!inner) return false;
+  if (fn === "rgb" || fn === "rgba") {
+    if (inner.includes(",")) {
+      if (inner.includes("/")) return false;
+      const parts = inner.split(",").map(trimCssAscii);
+      if (parts.length !== 3 && parts.length !== 4) return false;
+      const isPct = parts[0].endsWith("%");
+      if (parts[1].endsWith("%") !== isPct || parts[2].endsWith("%") !== isPct) return false;
+      return (
+        parseCss4PctOrNum(parts[0], false, false) &&
+        parseCss4PctOrNum(parts[1], false, false) &&
+        parseCss4PctOrNum(parts[2], false, false) &&
+        (parts.length === 3 || parseCss4PctOrNum(parts[3], false, false))
+      );
+    }
+    const split = splitCss4SpaceAlpha(inner);
+    if (!split) return false;
+    const [ch, alpha] = split;
+    if (ch.length !== 3) return false;
+    return (
+      parseCss4PctOrNum(ch[0], false, true) &&
+      parseCss4PctOrNum(ch[1], false, true) &&
+      parseCss4PctOrNum(ch[2], false, true) &&
+      (alpha === null || parseCss4PctOrNum(alpha, false, true))
+    );
+  }
+  if (fn === "hsl" || fn === "hsla") {
+    if (inner.includes(",")) {
+      if (inner.includes("/")) return false;
+      const parts = inner.split(",").map(trimCssAscii);
+      if (parts.length !== 3 && parts.length !== 4) return false;
+      return (
+        parseCss4Hue(parts[0], false) &&
+        parseCss4PctOrNum(parts[1], true, false) &&
+        parseCss4PctOrNum(parts[2], true, false) &&
+        (parts.length === 3 || parseCss4PctOrNum(parts[3], false, false))
+      );
+    }
+    const split = splitCss4SpaceAlpha(inner);
+    if (!split) return false;
+    const [ch, alpha] = split;
+    if (ch.length !== 3) return false;
+    return (
+      parseCss4Hue(ch[0], true) &&
+      parseCss4PctOrNum(ch[1], false, true) &&
+      parseCss4PctOrNum(ch[2], false, true) &&
+      (alpha === null || parseCss4PctOrNum(alpha, false, true))
+    );
+  }
+  if (fn === "hwb") {
+    if (inner.includes(",")) return false;
+    const split = splitCss4SpaceAlpha(inner);
+    if (!split) return false;
+    const [ch, alpha] = split;
+    if (ch.length !== 3) return false;
+    return (
+      parseCss4Hue(ch[0], true) &&
+      parseCss4PctOrNum(ch[1], false, true) &&
+      parseCss4PctOrNum(ch[2], false, true) &&
+      (alpha === null || parseCss4PctOrNum(alpha, false, true))
+    );
+  }
+  return false;
+}
 
 /** Kotlin's Char.isWhitespace() (Character.isWhitespace || Character.isSpaceChar): includes NBSP, excludes BOM and NEL. */
 function isKotlinWhitespace(c: number): boolean {
@@ -1172,8 +1446,7 @@ function isPlainCssColor(raw: string): boolean {
   const s = resolveVarFallback(raw).toLowerCase();
   if (!s) return false;
   if (CSS_NAMED_COLORS.has(s) || CSS_HEX_COLOR.test(s)) return true;
-  const m = CSS_RGB_COLOR.exec(s) ?? CSS_HSL_COLOR.exec(s);
-  return m !== null && CSS_CHANNEL.test(m[1]) && CSS_CHANNEL.test(m[2]) && CSS_CHANNEL.test(m[3]);
+  return isCssColor4Function(s);
 }
 
 const OPEN_TAG = /<([a-zA-Z][a-zA-Z0-9-]*)/g;

@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import kotlin.math.abs
@@ -69,8 +70,32 @@ internal class BubbleColors(private val ctx: VitroCardContext) {
      * the accent color.
      */
     fun iconColor(s: EntityState, raw: JSONObject): Int {
+        if (s.domain == "climate") return climateColor(s, raw) ?: primaryText
         color("bubble-icon-color")?.let { return it }
         return baseIconColor(s, raw) ?: primaryText
+    }
+
+    /**
+     * `getClimateColor`: what a climate does now, or with `state_color` the mode it's in; null keeps the text's color.
+     * A humidifier's and a water heater's icon is the accent color on a button, as any other's: only Bubble's climate card
+     * has theirs. Home Assistant declares `--state-climate-fan_only-color`, which isn't the name read here, so on its page
+     * a fan alone is `--state-active-color`.
+     */
+    private fun climateColor(s: EntityState, raw: JSONObject): Int? {
+        val asked = raw.optBoolean("state_color", false)
+        val action = s.attributes["hvac_action"]
+        fun mode(property: String): Int? = listOf("bubble-$property", property, "state-climate-active-color", "state-active-color")
+            .firstNotNullOfOrNull { color(it) ?: HaStateColor.property(ctx, it) }
+        return when {
+            s.state == "fan_only" -> mode("state-climate-fan-only-color")
+            s.state == "dry" -> mode("state-climate-dry-color")
+            action == "cooling" || asked && s.state == "cool" -> mode("state-climate-cool-color")
+            action == "heating" || asked && s.state == "heat" -> mode("state-climate-heat-color")
+            !asked || s.state == "off" || s.state == "unknown" -> null
+            s.state == "auto" -> mode("state-climate-auto-color")
+            s.state == "heat_cool" -> mode("state-climate-heat-cool-color")
+            else -> firstColor("bubble-climate-accent-color", "bubble-accent-color") ?: HaStateColor.property(ctx, "accent-color")
+        }
     }
 
     /** `getIconColor` resolved, or null for its `var(--bubble-icon-color)` (unset). */
@@ -106,6 +131,18 @@ internal class BubbleColors(private val ctx: VitroCardContext) {
         }
         return accent(true) to 1f
     }
+
+    /** `updateSliderStyle`: a slider's fill and its opacity, a light's own color or the accent color. */
+    fun sliderFill(s: EntityState?, card: JSONObject): Pair<Int, Float> = when {
+        s == null || s.domain != "light" || card.optBoolean("use_accent_color", false) -> accent(false) to 1f
+        !isStateOn(s) -> lightColor(s) to 0.7f
+        // Compared with the card's own background, which a slider button keeps a transparent black.
+        else -> surface(s, JSONObject(), card, ownEntity = true, behind = rgb(0, 0, 0)) to 0.7f
+    }
+
+    /** What a slider button's sub-buttons step away from: its fill (`updateBackground`), the accent color under a light's gradient. */
+    fun behindOnSlider(s: EntityState?, card: JSONObject): Int =
+        if (s != null && isStateOn(s) && (card.truthyText("light_slider_type") ?: "brightness") != "brightness") accent(false) else sliderFill(s, card).first
 
     /** A sub-button's corners: `--bubble-sub-button-border-radius`, `--bubble-border-radius`, else round. */
     fun subButtonRadius(): Float = px("bubble-sub-button-border-radius") ?: px("bubble-border-radius") ?: 18f

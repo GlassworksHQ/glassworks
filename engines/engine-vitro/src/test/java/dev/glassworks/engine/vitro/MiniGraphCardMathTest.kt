@@ -251,6 +251,11 @@ class MiniGraphCardMathTest {
         assertEquals("2026-11-12T17:00:00Z", end("hour", "2026-11-12T16:08:00Z"))
         assertEquals("2026-11-12T16:08:00Z", end("interval", "2026-11-12T16:08:00Z"))
         assertEquals("the day the clocks go back is 25 hours", "2026-11-02T06:00:00Z", end("date", "2026-11-01T05:30:00Z"))
+        // `new Date("2026-11-01T06:30:00Z")` with `setHours(getHours() + 1)` and `setMinutes(0, 0)`, run in Node in Chicago.
+        assertEquals("the first 1:30 of that night", "2026-11-01T08:00:00Z", end("hour", "2026-11-01T06:30:00Z"))
+        assertEquals("the second", "2026-11-01T08:00:00Z", end("hour", "2026-11-01T07:30:00Z"))
+        assertEquals("the hour before", "2026-11-01T06:00:00Z", end("hour", "2026-11-01T05:30:00Z"))
+        assertEquals("the hour the clocks skip in March", "2026-03-08T08:00:00Z", end("hour", "2026-03-08T07:30:00Z"))
     }
 
     @Test

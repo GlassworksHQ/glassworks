@@ -70,6 +70,12 @@ internal class BarCardModel(raw: JSONObject) {
         val percent: Double,
         /** `▲`, `▼` or nothing: the value against the one drawn before. */
         val indicator: String,
+        /** `${config.min}${unit}` for `positions.minmax` (no space before unit, as bar-card 3.2.0 formats it). */
+        val minText: String,
+        /** `${config.max}${unit}` for `positions.minmax` (no space before unit, as bar-card 3.2.0 formats it). */
+        val maxText: String,
+        /** +1 when the value rose over [previous], -1 when it fell, 0 when unchanged or on the first render. */
+        val changeDirection: Int,
     )
 
     companion object {
@@ -106,21 +112,30 @@ internal class BarCardModel(raw: JSONObject) {
             val name = Js.truthyOr(bar.opt("name")) ?: state.attributes["friendly_name"]
             val unit: Any? = if (Js.num(value).isNaN()) "" else Js.truthyOr(bar.opt("unit_of_measurement")) ?: state.attributes["unit_of_measurement"]
             val shown: Any? = if (Js.truthy(bar.opt("complementary"))) Js.num(bar.opt("max")) - Js.num(value) else value
+            val changeDirection = when {
+                Js.greater(value, previous) -> 1
+                Js.greater(previous, value) -> -1
+                else -> 0
+            }
             val indicator = when {
                 Js.num(value).isNaN() -> ""
-                Js.greater(value, previous) -> "▲"
-                Js.greater(previous, value) -> "▼"
+                changeDirection > 0 -> "▲"
+                changeDirection < 0 -> "▼"
                 else -> ""
             }
+            val unitLit = Js.lit(unit)
             return Render(
                 hidden = hidden,
                 value = value,
                 name = Js.text(Js.lit(name)),
-                valueText = Js.text(Js.lit(shown) + " " + Js.lit(unit)),
+                valueText = Js.text(Js.lit(shown) + " " + unitLit),
                 icon = Js.lit(icon),
                 color = barColor(bar, value),
                 percent = percent(bar, value),
                 indicator = indicator,
+                minText = Js.text(Js.lit(bar.opt("min")) + unitLit),
+                maxText = Js.text(Js.lit(bar.opt("max")) + unitLit),
+                changeDirection = changeDirection,
             )
         }
 

@@ -65,12 +65,14 @@ internal class ClockWeatherCardModel(raw: JSONObject, locale: FrontendLocale, ha
 
     val headerHide = (headerRaw.bool("hide") ?: false)
     val headerIconType = (headerRaw.str("weather_icon_type") ?: iconType)
+    val headerAnimated = headerRaw.bool("animated_icons") ?: true
     val headerRound = headerRaw.bool("round_temperatures") ?: round
 
     val stripHide = (stripRaw.bool("hide") ?: false)
     val stripType = (stripRaw.str("forecast_type") ?: "hourly")
     val stripCount = ((stripRaw.opt("count") as? Number)?.toInt() ?: 24)
     val stripIconType = (stripRaw.str("weather_icon_type") ?: iconType)
+    val stripAnimated = stripRaw.bool("animated_icons") ?: false
     val stripRound = stripRaw.bool("round_temperatures") ?: round
     val stripHideSun = (stripRaw.bool("hide_sunrise_sunset") ?: false)
     val stripHideAttribute = (stripRaw.bool("hide_attribute") ?: false)
@@ -81,6 +83,7 @@ internal class ClockWeatherCardModel(raw: JSONObject, locale: FrontendLocale, ha
     val listType = (listRaw.str("forecast_type") ?: "daily")
     val listCount = ((listRaw.opt("count") as? Number)?.toInt() ?: 5)
     val listIconType = (listRaw.str("weather_icon_type") ?: iconType)
+    val listAnimated = listRaw.bool("animated_icons") ?: false
     val listRound = listRaw.bool("round_temperatures") ?: round
     val listHideIndicator = (listRaw.bool("hide_current_temp_indicator") ?: false)
     val gradient: List<Pair<Double, Int>> = (listRaw.opt("gradient") as? JSONObject ?: DEFAULT_GRADIENT).let { g ->
@@ -343,21 +346,18 @@ internal class ClockWeatherCardModel(raw: JSONObject, locale: FrontendLocale, ha
         }
 
         /**
-         * What the compat rule's option lists can't say: the header's icons animate unless `animated_icons: false`, and
-         * the values `validateConfig` refuses (a count that isn't a whole number, sunrise and sunset hidden on a daily
-         * strip, a gradient that isn't numbers to `#hex` or `rgb()` colors, a time zone Android doesn't know) show the
-         * card's error, which its island draws.
+         * What the compat rule's option lists can't say: the values `validateConfig` refuses (a count that isn't a whole
+         * number, sunrise and sunset hidden on a daily strip, a gradient that isn't numbers to `#hex` or `rgb()` colors, a
+         * time zone Android doesn't know) show the card's error, which its island draws.
          */
         fun optionReasons(raw: JSONObject): List<String> {
             val out = ArrayList<String>()
             val sections = raw.optJSONObject("sections") ?: JSONObject()
-            val header = sections.optJSONObject("header") ?: JSONObject()
             // `assertBoolean` refuses a null (`value === undefined` only skips a missing key): the card's error.
             val booleans = listOf(raw to listOf("round_temperatures")) + listOf("header", "forecast_strip", "forecast_list").mapNotNull { n ->
                 sections.optJSONObject(n)?.let { it to listOf("hide", "animated_icons", "round_temperatures", "hide_sunrise_sunset", "hide_attribute", "hide_current_temp_indicator") }
             }
             if (booleans.any { (o, keys) -> keys.any { o.has(it) && o.isNull(it) } }) out += "clock-weather-card's on/off option is null (the card shows an error)"
-            if (header.opt("hide") != true && header.opt("animated_icons") != false) out += "clock-weather-card's header icon animates unless `animated_icons: false`, and Vitro draws still icons"
             for (name in listOf("forecast_strip", "forecast_list")) {
                 val c = sections.optJSONObject(name)?.opt("count") ?: continue
                 if (c !is Number || c.toDouble() != floor(c.toDouble()) || c.toDouble() <= 0) out += "clock-weather-card's `count` isn't a positive whole number (the card shows an error)"
@@ -377,6 +377,13 @@ internal class ClockWeatherCardModel(raw: JSONObject, locale: FrontendLocale, ha
                 if (zoneId(z) == null) out += "clock-weather-card's `time_zone` isn't a time zone Vitro knows"
             }
             return out
+        }
+
+        /** Whether a card of this config has an icon that moves: the header's unless told not to, and with [all] the strip's and the list's if told to. */
+        fun moves(raw: JSONObject, all: Boolean): Boolean {
+            val sections = raw.optJSONObject("sections") ?: JSONObject()
+            fun shown(name: String, moves: Boolean): Boolean = (sections.optJSONObject(name) ?: JSONObject()).let { it.bool("hide") != true && (it.bool("animated_icons") ?: moves) }
+            return shown("header", true) || all && (shown("forecast_strip", false) || shown("forecast_list", false))
         }
 
         /** validateConfig's `tap_action.action` values. */
