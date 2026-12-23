@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import dev.glassworks.engine.vitro.cards.HaMotion
+
 /**
  * Whether the panel's screensaver hides [owner]'s dashboard (#3942). Nobody sees the native cards then, so they wait as
  * they do with the screen off: no live change is drawn and no clock ticks, and all are current again before [set] with
@@ -22,8 +24,11 @@ internal class DashboardCover(private val owner: VitroView) {
     fun set(covered: Boolean) {
         if (this.covered == covered) return
         this.covered = covered
-        owner.updateCardsHidden()
-        owner.followPeriodicChecks()
+        // As the screensaver goes everything is there in full, what a time condition shows or hides too: no fade is left to see.
+        HaMotion.settled {
+            owner.updateCardsHidden()
+            owner.followPeriodicChecks()
+        }
     }
 }
 
