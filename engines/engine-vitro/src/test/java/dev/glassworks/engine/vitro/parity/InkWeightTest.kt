@@ -182,6 +182,31 @@ class InkWeightTest {
         assertTrue("on the web's side: ${off(other, vitro)}", kotlin.math.abs(off(other, vitro)) > tolerance)
     }
 
+    /**
+     * The same digits with the stroke of a text under them reaching up into their box, a text only one dump names. Its stroke
+     * is then left in on both sides ([ParityGates.pairedProfiles]), and it stays in when they're weighed against a shared color.
+     */
+    @Test fun aSharedColorKeepsTheInkTheFirstReadingKept() {
+        val ink = 0xffe1e1e1.toInt()
+        val stroke = 0xff7d7d7d.toInt()
+        fun pixels(side: String): IntArray {
+            val digits = ImageIO.read(requireNotNull(javaClass.getResource("line-behind-$side.png"))).let { it.getRGB(0, 0, 18, 19, null, 0, 18) }
+            // More of the last row's paper under the digits, and the stroke from there up to their own last row.
+            return IntArray(18 * 32) { i -> if (i % 18 == 11 && i / 18 in 14..30) stroke else digits[if (i < digits.size) i else 18 * 18 + i % 18] }
+        }
+        val digits = ParityGates.Run("74", "74", 1, intArrayOf(0, 0, 18, 19), 10.6, 400, ink)
+        val under = ParityGates.Run("1", "1", 1, intArrayOf(8, 12, 8, 20), 10.6, 400, stroke)
+        fun off(left: String, right: String, leftRuns: List<ParityGates.Run>, rightRuns: List<ParityGates.Run>): Double {
+            val (a, b) = requireNotNull(ParityGates.pairedProfiles(
+                ParityGates.TextPair(digits, digits.copy(), emptyList()), pixels(left), 18, 32, pixels(right), 18, 32, 1.5f, leftRuns, rightRuns,
+            ))
+            return requireNotNull(b).weight / requireNotNull(a).weight - 1
+        }
+        assertEquals("named in the web's dump", 0.0, off("web", "vitro", listOf(digits, under), listOf(digits)), 0.01)
+        assertEquals("named in Vitro's", 0.0, off("web", "vitro", listOf(digits), listOf(digits, under)), 0.01)
+        assertEquals("the other way round", 0.0, off("vitro", "web", listOf(digits, under), listOf(digits)), 0.01)
+    }
+
     /** A color only one side has is never the one both are weighed against: each side keeps its own, and the color gate judges it. */
     @Test fun aColorOnlyOneSideHasIsNotShared() {
         val white = 0xffb8b8b6.toInt()

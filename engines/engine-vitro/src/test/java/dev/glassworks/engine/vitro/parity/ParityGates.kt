@@ -477,8 +477,9 @@ object ParityGates {
         val v = p.vitro ?: return null
         val wb = p.web.weighBox ?: p.web.box ?: return null
         val vb = v.weighBox ?: v.box ?: return null
-        val webNeighbours = neighbourBoxes(p.web, webRuns)
-        val vitroNeighbours = neighbourBoxes(v, vitroRuns)
+        // As the accepted profiles were measured: without their colors where the two sides' crossings differ.
+        var webNeighbours = neighbourBoxes(p.web, webRuns)
+        var vitroNeighbours = neighbourBoxes(v, vitroRuns)
         val webCrossings = mutableListOf<Crossing>()
         val vitroCrossings = mutableListOf<Crossing>()
         fun measure(a: List<Neighbour>, b: List<Neighbour>, local: Boolean, core: Int? = null): Pair<Profile?, Profile?> {
@@ -515,7 +516,9 @@ object ParityGates {
         fun List<Crossing>.counts() = groupingBy { it }.eachCount()
         if (webCrossings != vitroCrossings && webCrossings.counts() != vitroCrossings.counts()) {
             // Preserve the older, independent gap test even when the crossing evidence differs.
-            profiles = measure(webNeighbours.map { it.copy(color = null) }, vitroNeighbours.map { it.copy(color = null) }, local)
+            webNeighbours = webNeighbours.map { it.copy(color = null) }
+            vitroNeighbours = vitroNeighbours.map { it.copy(color = null) }
+            profiles = measure(webNeighbours, vitroNeighbours, local)
         }
         // Missing local paper affects weight only. Keep the measured geometry and
         // the identity of the inkless side for the independent row checks.
