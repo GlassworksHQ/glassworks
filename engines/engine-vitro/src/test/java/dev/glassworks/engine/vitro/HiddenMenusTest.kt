@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.sheetOpen
 import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -51,6 +52,7 @@ class HiddenMenusTest {
     private val hidings = mapOf<String, (VitroView, Boolean) -> Unit>(
         "another view" to { vv, hidden -> vv.navigateToView(if (hidden) "two" else "one") },
         "HA's frontend in front" to { vv, hidden -> vv.visibility = if (hidden) View.GONE else View.VISIBLE; vv.dashboardShown = !hidden },
+        "the screensaver over it" to { vv, hidden -> vv.cover.set(hidden) },
         "the screen off" to { vv, hidden -> vv.activityShown = !hidden },
     )
 
@@ -92,6 +94,27 @@ class HiddenMenusTest {
             assertTrue("$how: and opens again", menu() != null)
             menu()!!.dismiss()
         }
+    }
+
+    /** More Info left open keeps its cards going under the photos ([DashboardCover]), but a menu would be over them. */
+    @Test fun theScreensaverClosesAMenuOverMoreInfoToo() {
+        val vv = dashboard(tile)
+        vv.openMoreInfo("input_select.mode")
+        idle()
+        assertTrue("under the open sheet its cards go on", vv.sheetOpen)
+        button(vv).performClick()
+        idle()
+        assertTrue(menu() != null)
+        vv.cover.set(true)
+        assertNull(menu())
+        button(vv).performClick()
+        idle()
+        assertNull("nor does one open under it", menu())
+        vv.cover.set(false)
+        button(vv).performClick()
+        idle()
+        assertTrue(menu() != null)
+        menu()!!.dismiss()
     }
 
     /** With a double tap action the menu waits for a second tap, and the button can go meanwhile. */

@@ -26,7 +26,7 @@ internal object OpenMenus {
     }
 
     /** Whether somebody can see [anchor], as far as its dashboard knows. */
-    fun canSee(anchor: View): Boolean = anchor.isAttachedToWindow && anchor.isShown && ownerOf(anchor)?.let { it.dashboardShown && it.activityShown } != false
+    fun canSee(anchor: View): Boolean = anchor.isAttachedToWindow && anchor.isShown && ownerOf(anchor)?.let { it.dashboardShown && it.activityShown && !it.cover.covered } != false
 
     private fun ownerOf(anchor: View): VitroView? = generateSequence(anchor.parent) { it.parent }.firstOrNull { it is VitroView } as VitroView?
 }
