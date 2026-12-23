@@ -63,6 +63,7 @@ import dev.glassworks.engine.vitro.ui.VitroPageCallbacks
 import dev.glassworks.engine.vitro.ui.VitroMetrics
 import dev.glassworks.engine.vitro.ui.VitroSession
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.callWs
 import dev.glassworks.engine.vitro.ui.cardFailedInIsland
 import dev.glassworks.engine.vitro.ui.fallbackReason
 import dev.glassworks.engine.vitro.ui.leaveForFrontend
@@ -771,11 +772,7 @@ class VitroEngine(
             },
             callServiceWithOutcome = ::callService,
             callServiceWithError = ::callServiceWithError,
-            callWs = { msg, done ->
-                if (msg.optString("type") == "call_service") vitroView.session?.stateDraws?.acted() // as [callServiceWithError]
-                val c = client
-                if (c != null) c.callWs(msg, done) else done(false, null, null)
-            },
+            callWs = { msg, done -> vitroView.callWs(client, msg, done) },
             navigate = { path -> navigateInPlace(path) },
             navigateReplace = { path -> navigateInPlace(path, replace = true) },
             openMoreInfo = { entityId -> vitroView.openMoreInfo(entityId) },
