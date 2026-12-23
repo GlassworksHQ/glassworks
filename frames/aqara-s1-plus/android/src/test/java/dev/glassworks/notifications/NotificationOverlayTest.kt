@@ -32,7 +32,6 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.Shadows.shadowOf
 import dev.glassworks.KioskPrefs
 import dev.glassworks.theme.Themes
-import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Mockup
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
@@ -97,7 +96,7 @@ class NotificationOverlayTest {
     }
 
     @Test
-    fun everythingFollowsTheThemeButTheCriticalAlert() {
+    fun everythingFollowsTheTheme() {
         val prefs = KioskPrefs(RuntimeEnvironment.getApplication())
         val before = prefs.overlayTheme
         try {
@@ -121,7 +120,8 @@ class NotificationOverlayTest {
             prefs.overlayTheme = "dune/light"
             Mockup.idle()
             center.handle("The leak sensor turned on.", "Water under the sink", """{"priority":"critical"}""")
-            assertEquals("the alert is always on night", Glass.TX, ink("Water under the sink"))
+            assertEquals(Themes.INK_DARK, ink("Water under the sink"))
+            assertTrue("in a red that reads on the light ground", Themes.contrast(ink("Critical"), Themes.DUNE.light.ground) >= 4.5)
         } finally { prefs.overlayTheme = before }
     }
 

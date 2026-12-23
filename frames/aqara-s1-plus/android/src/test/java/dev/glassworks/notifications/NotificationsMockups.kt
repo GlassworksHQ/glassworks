@@ -333,10 +333,12 @@ class NotificationsMockups {
     @Test
     fun lightThemes() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
+        val leak = entry("Water under the kitchen sink", "The leak sensor turned on at 14:32. The main valve is still open.", Priority.CRITICAL, actions = listOf("Close the valve"), tag = "water_leak")
         for (theme in listOf("glassworks/light", "dune/light")) {
             val tag = theme.replace('/', '-')
             val light: (NotificationOverlay) -> Unit = { it.theme = { Themes.pick(theme) }; it.applyTheme() }
             shot("notify-44-card-$tag", NotificationsHub.State(cards = listOf(parcel, washer), list = listOf(parcel, washer)), then = light)
+            shot("notify-46-critical-$tag", NotificationsHub.State(cards = listOf(leak), list = listOf(leak)), then = light)
             shot("notify-45-list-$tag", NotificationsHub.State(list = listOf(parcel, washer, cycle), doNotDisturb = true)) { light(it); it.openList() }
         }
     }

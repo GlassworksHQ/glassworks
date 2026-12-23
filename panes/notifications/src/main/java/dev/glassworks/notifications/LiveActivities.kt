@@ -39,8 +39,8 @@ import kotlin.math.roundToInt
  * the top centre, or, after a tap, the one activity expanded in a card at the same spot.
  *
  * - A badge is drawn as a voice timer's pill ([GlassPill]): the title in small capitals, a large value (the clock, else
- *   the chip text, else the percent), and the progress as the bar along the bottom. At most [MAX_BADGES] show, fewer when they would not fit, then
- *   a "+N" pill that opens the list.
+ *   the chip text, else the percent), and the progress as the bar along the bottom. At most [MAX_BADGES] show, fewer
+ *   when they would not fit, then a "+N" pill that opens the list.
  * - Where they may go is [NotificationOverlay.liveSpace]'s, and [place] keeps them off the timers' dock.
  * - A tap on a badge expands it; a hold opens its entity's More Info, or expands it when it has none. A swipe up or
  *   sideways hides a badge, or collapses the card, which also collapses [COLLAPSE_MS] after the last touch on it.

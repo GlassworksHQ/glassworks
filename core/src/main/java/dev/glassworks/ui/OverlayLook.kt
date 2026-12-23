@@ -63,6 +63,18 @@ open class OverlayLook(val palette: Themes.Palette) {
         tx = glassInk, mu = glassMu, fa = glassFa, primary = glassInk, a = glassProgressA, b = glassProgressB,
     )
 
+    /** [Glass]'s pieces straight on the theme's ground: a full screen alert. */
+    val groundColors = palette.ink.let { ink ->
+        Glass.Colors(
+            bg = palette.ground, s1 = withAlpha(ink, 0.045f), s2 = withAlpha(ink, 0.08f), bd = withAlpha(ink, if (light) 0.10f else 0.08f),
+            tx = ink, mu = readableOn(Themes.mix(ink, palette.ground, 0.35f), palette.ground, 4.5), fa = Themes.mix(ink, palette.ground, 0.58f),
+            primary = ink, a = glowA, b = glowB,
+        )
+    }
+
+    /** Rose text on the ground. */
+    val groundRose = palette.readable(ROSE, 4.5)
+
     companion object {
         const val AMBER = 0xfffbbf24.toInt()
         private const val ROSE = 0xfffb7185.toInt()

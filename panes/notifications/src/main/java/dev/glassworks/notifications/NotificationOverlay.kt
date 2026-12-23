@@ -47,12 +47,12 @@ import dev.glassworks.notifications.ViewSize
 import dev.glassworks.setup.Backdrop
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Glass
-import dev.glassworks.ui.Glass.Companion.ROSE
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.OverlayLook
 import dev.glassworks.assist.OrbArt
 import dev.glassworks.KioskPrefs
 import dev.glassworks.assist.OrbBakes
+import dev.glassworks.assist.ThemedBackdrop
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import kotlin.math.ceil
@@ -123,14 +123,14 @@ class NotificationOverlay(
     /** The overlays' theme now: the app's setting by default; a test gives its own. */
     var theme: () -> Themes.Pick = { KioskPrefs(context).overlayPick }
 
-    /** What everything here is drawn in: the theme's glass, as the timers'. The critical alert alone stays [night]. */
+    /** What everything here is drawn in: the theme's glass, as the timers'. */
     internal var look = OverlayLook(Themes.DEFAULT.palette)
         private set
     internal var g = Glass(context, look.colors)
         private set
 
-    /** The critical alert's stage: rose on night in every theme, so an alarm always looks the same. */
-    private val night = Glass(context)
+    /** The critical alert's stage: on the theme's ground, with rose for the alarm in every theme. */
+    private var stageGlass = Glass(context, look.groundColors)
     private val dp = g.dp
     internal fun px(v: Float) = g.px(v)
     private val main = Handler(Looper.getMainLooper())
@@ -267,6 +267,9 @@ class NotificationOverlay(
         if (palette == look.palette) return
         look = OverlayLook(palette)
         g = Glass(context, look.colors)
+        stageGlass = Glass(context, look.groundColors)
+        stage.getChildAt(0).background = if (palette == Themes.DEFAULT.palette) Backdrop() else ThemedBackdrop(palette)
+        criticalOrb.theme(look.light)
         column.removeView(pill)
         pill = pill()
         column.addView(pill, LinearLayout.LayoutParams(-2, -2))
@@ -427,11 +430,11 @@ class NotificationOverlay(
         val text = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            addView(night.label(if (n.tag != null) notificationText("notifications.criticalTag", "tag" to n.tag.replace('_', ' ')) else notificationText("notifications.critical")).apply { setTextColor(ROSE); gravity = Gravity.CENTER })
+            addView(stageGlass.label(if (n.tag != null) notificationText("notifications.criticalTag", "tag" to n.tag.replace('_', ' ')) else notificationText("notifications.critical")).apply { setTextColor(look.groundRose); gravity = Gravity.CENTER })
             val title = n.title.ifEmpty { n.message }
-            addView(night.heading(if (title.length > LONG_TITLE) 32f else 44f).apply { this.text = title; gravity = Gravity.CENTER },
+            addView(stageGlass.heading(if (title.length > LONG_TITLE) 32f else 44f).apply { this.text = title; gravity = Gravity.CENTER },
                 LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(12f) })
-            if (n.title.isNotEmpty() && n.message.isNotEmpty()) addView(night.text(17f, night.colors.mu).apply { this.text = n.message; gravity = Gravity.CENTER },
+            if (n.title.isNotEmpty() && n.message.isNotEmpty()) addView(stageGlass.text(17f, stageGlass.colors.mu).apply { this.text = n.message; gravity = Gravity.CENTER },
                 LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(8f) })
         }
         // The text above, the buttons below; on a narrow screen the buttons take more rows and the text the rest.
@@ -453,9 +456,9 @@ class NotificationOverlay(
                 n.url?.let { OPEN_THE_VIEW to { hub.openView(e.id) } },
             ) + n.actions.map { a -> a.title to { tap(e, a.id, a.uri) } }
             buttons.forEachIndexed { i, (title, onTap) ->
-                addView((if (i == 0) night.primary(title) else night.ghost(title)).apply { setOnClickListener { onTap() } })
+                addView((if (i == 0) stageGlass.primary(title) else stageGlass.ghost(title)).apply { setOnClickListener { onTap() } })
             }
-            addView(night.ghost(notificationText("notifications.dismiss")).apply { setOnClickListener { hub.dismiss(e.id) } })
+            addView(stageGlass.ghost(notificationText("notifications.dismiss")).apply { setOnClickListener { hub.dismiss(e.id) } })
         }, LinearLayout.LayoutParams(-1, -2).apply {
             marginStart = px(STAGE_SIDE_DP)
             marginEnd = px(STAGE_SIDE_DP)
