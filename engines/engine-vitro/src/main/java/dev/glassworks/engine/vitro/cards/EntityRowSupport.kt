@@ -224,13 +224,13 @@ internal object EntityRowSupport {
     fun toggleRowEntity(ctx: VitroCardContext, entityId: String, current: EntityState?) = turnRowEntity(ctx, entityId, on = !isToggleChecked(current))
 
     /** Turns [entityId] on or off with the command itself, never a `toggle`: HA would take that from a state we may not have. */
-    fun turnRowEntity(ctx: VitroCardContext, entityId: String, on: Boolean) {
+    fun turnRowEntity(ctx: VitroCardContext, entityId: String, on: Boolean, answered: (Boolean) -> Unit = {}) {
         val domain = entityId.substringBefore('.')
         val current = ctx.store[entityId]
         val flipped = current?.takeIf { it.state == "on" || it.state == "off" }?.copy(state = if (on) "on" else "off")
         ctx.callOptimistic(
             flipped, if (domain == "group") "homeassistant" else domain, ToggleGroupCardView.toggleAction(domain, on),
-            JSONObject().put("entity_id", entityId),
+            JSONObject().put("entity_id", entityId), answered = answered,
         )
     }
 

@@ -251,4 +251,72 @@ class ToggleCommandsTest {
         idle()
         assertTrue(calls.toString(), """valve.close_valve ["valve.c"]""" in calls)
     }
+
+    /**
+     * `hui-entities-toggle`'s `.checked` is written only when what it computes changes, and a valve is never `on`: its switch
+     * stays where the tap put it, so the next tap closes what the first opened.
+     */
+    @Test
+    fun theHeadersSwitchStaysWhereATapPutItSoTheNextTapClosesTheValves() {
+        put("valve.a", "closed"); put("valve.b", "closed")
+        val card = card("\"valve.a\"", "\"valve.b\"", more = ""","title": "All"""")
+        val header = all(card).filterIsInstance<HaSwitchView>().single { it.contentDescription == "Toggle entities" }
+        header.performClick()
+        idle()
+        assertEquals(listOf("""valve.open_valve ["valve.a","valve.b"]"""), calls)
+        put("valve.a", "opening"); put("valve.b", "open"); put("valve.a", "open")
+        assertTrue("still on", header.isOn)
+        calls.clear()
+        header.performClick()
+        idle()
+        assertEquals(listOf("""valve.close_valve ["valve.a","valve.b"]"""), calls)
+        // Once a light's state changes what it computes, the switch follows it.
+        put("light.c", "off")
+        val mixed = card("\"valve.a\"", "\"light.c\"", more = ""","title": "All"""")
+        val sw = all(mixed).filterIsInstance<HaSwitchView>().single { it.contentDescription == "Toggle entities" }
+        sw.performClick()
+        put("light.c", "off")
+        assertTrue("on until Home Assistant's lights say otherwise", sw.isOn)
+        put("light.c", "on")
+        put("light.c", "off")
+        assertTrue("off with the last light", !sw.isOn)
+    }
+
+    /** `_callService`'s `this._isOn = turnOn`: the switch flips at once, and goes back 2 s after an answer no state followed. */
+    @Test
+    fun aRowsSwitchFlipsAtOnceSoASecondTapSendsTheOtherCommand() {
+        val rows = listOf(
+            Triple("valve.a", "\"valve.a\"", listOf("valve.open_valve valve.a", "valve.close_valve valve.a")),
+            Triple("valve.a", """{"entity": "valve.a", "secondary_info": "last-changed"}""", listOf("valve.open_valve valve.a", "valve.close_valve valve.a")),
+            Triple("switch.a", "\"switch.a\"", listOf("switch.turn_on switch.a", "switch.turn_off switch.a")),
+        )
+        for ((id, row, sent) in rows) {
+            val (off, on) = if (id == "valve.a") "closed" to "open" else "off" to "on"
+            put(id, off)
+            val card = card(row)
+            val sw = all(card).filterIsInstance<HaSwitchView>().single()
+            calls.clear()
+            press(card, "Toggle It")
+            assertTrue(row, sw.isOn)
+            press(card, "Toggle It")
+            assertTrue(row, !sw.isOn)
+            assertEquals(row, sent, calls)
+            // HA's own state wins at once, whatever the tap said.
+            press(card, "Toggle It")
+            put(id, on)
+            assertTrue(row, sw.isOn)
+            press(card, "Toggle It")
+            put(id, on, "battery" to 80)
+            assertTrue("$row: Home Assistant says it's still on", sw.isOn)
+        }
+        put("valve.a", "closed")
+        val card = card("\"valve.a\"")
+        val sw = all(card).filterIsInstance<HaSwitchView>().single()
+        press(card, "Toggle It")
+        // The switch's own slide moves the test's clock too, so not up to the last millisecond.
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1_500))
+        assertTrue("waits for a state", sw.isOn)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(600))
+        assertTrue("no state came: back to closed", !sw.isOn)
+    }
 }

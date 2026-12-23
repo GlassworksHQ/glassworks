@@ -69,11 +69,27 @@ internal class EntityTogglePair(private val ctx: VitroCardContext, entityId: Str
 internal class RowToggle(private val ctx: VitroCardContext, private val entityId: String, private val row: ViewGroup, val switch: HaSwitchView) {
     private var pair: EntityTogglePair? = null
 
+    /** The state a tap was made at: until another comes, the switch stays where the tap put it (`_isOn = turnOn`). */
+    private var tappedAt: EntityState? = null
+    private var taps = 0
+
     init {
         switch.isClickable = true
-        switch.setGuardedClickListener {
-            if (switch.isEnabled) EntityRowSupport.turnRowEntity(ctx, entityId, on = !EntityRowSupport.isToggleChecked(ctx.store[entityId]))
+        switch.setGuardedClickListener { if (switch.isEnabled) tap() }
+    }
+
+    /**
+     * `_callService`: the switch flips at once, so a second tap sends the other command: a valve or a cover takes a while to
+     * say it moves, and would have been opened twice. With no new state [UNANSWERED_MS] after the answer, it goes back.
+     */
+    private fun tap() {
+        val turnOn = !switch.isOn
+        val tap = ++taps
+        EntityRowSupport.turnRowEntity(ctx, entityId, turnOn) {
+            ctx.main.postDelayed({ if (tap == taps && tappedAt != null) { tappedAt = null; switch.setOn(EntityRowSupport.isToggleChecked(ctx.store[entityId])) } }, UNANSWERED_MS)
         }
+        tappedAt = ctx.store[entityId]
+        switch.setOn(turnOn)
     }
 
     /** Shows [s] ([name] in what TalkBack reads), or nothing unless [shown]. Whether another view shows now, or none. */
@@ -90,9 +106,16 @@ internal class RowToggle(private val ctx: VitroCardContext, private val entityId
         if (two) pair?.bind(s!!, name)
         else if (shown) {
             switch.contentDescription = EntityRowSupport.toggleLabel(name)
-            switch.setOn(EntityRowSupport.isToggleChecked(s))
+            if (s == null || s !== tappedAt) {
+                tappedAt = null
+                switch.setOn(EntityRowSupport.isToggleChecked(s))
+            }
             switch.isEnabled = s?.state != "unavailable"
         }
         return before != switch.visibility to pair?.visibility
+    }
+
+    private companion object {
+        const val UNANSWERED_MS = 2_000L
     }
 }

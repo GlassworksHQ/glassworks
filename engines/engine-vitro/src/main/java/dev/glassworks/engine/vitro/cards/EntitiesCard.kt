@@ -241,6 +241,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         // While the rows are built, each one's first render would refresh the header switch and the filter again for
         // every row before it: they run once, when the card is complete.
         var building = true
+        // `.checked=` is written only when what it computes changes: until then the switch stays where a tap put it. A valve
+        // is never `on`, so a card of them would go back to off, and the next tap would open them again.
+        var masterOn = false
         fun refreshMaster() {
             if (building) return
             if (!nameLine) headerView?.let { header ->
@@ -252,7 +255,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             val ids = headerToggleIds()
             val shown = headerToggleOn() && ids.isNotEmpty()
             sw.visibility = if (shown) VISIBLE else GONE
-            sw.setOn(ids.any { ctx.store[it]?.state == "on" })
+            val on = ids.any { ctx.store[it]?.state == "on" }
+            if (on != masterOn) sw.setOn(on)
+            masterOn = on
         }
 
         // `entity-filter` support (for direct callers passing [filter]): evaluate `state_filter` with HA's
