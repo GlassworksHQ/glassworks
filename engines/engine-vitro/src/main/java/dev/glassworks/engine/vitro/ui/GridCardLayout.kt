@@ -52,6 +52,9 @@ class GridCardLayout(
     internal var track = 0f
         private set
 
+    /** A column's width as GeckoView lays it out, device px in whole app units; NaN while the grid's own exact width isn't known. */
+    private var exactTrack = Double.NaN
+
     private var colLeft = IntArray(0)
     private var colRight = IntArray(0)
     private var rowHeight = IntArray(0)
@@ -97,20 +100,24 @@ class GridCardLayout(
     }
 
     /** Each row's exact height, device px, from its [cards]' own ([OwnHeight.tallest]), or null when one can't be told. */
-    private fun exactRows(cards: List<View>, n: Int, width: Int): DoubleArray? {
+    private fun exactRows(cards: List<View>, n: Int): DoubleArray? {
         if (cards.isEmpty()) return DoubleArray(0) // a square grid has no `::before` cell to be as tall as either
         val rows = cards.chunked(n)
         if (!square) {
             val each = DoubleArray(rows.size) { r -> OwnHeight.tallest(rows[r].map(::own)) }
             return each.takeIf { it.none(Double::isNaN) }
         }
-        // `1fr` rows: all as tall as the tallest card, or as a column is wide (the `::before`). GeckoView's tracks are whole
-        // app units. Of a width nobody knows, only that a card is taller than it by a px.
-        val dp = resources.displayMetrics.density.toDouble()
-        val exactWidth = ExactOrigin.exactWidthOf(this, width)?.takeIf { ExactOrigin.knowsWidth(this) }
-        val column = exactWidth?.let { floor((it - paddingLeft - paddingRight - gap.toDouble() * (n - 1)) / n / dp * 60 + 0.5) / 60 * dp } ?: Double.NaN
-        val all = OwnHeight.tallest(cards.map(::own), column, track.toDouble())
+        // `1fr` rows: all as tall as the tallest card, or as a column is wide (the `::before`). Of a width nobody knows,
+        // only that a card is taller than it by a px.
+        val all = OwnHeight.tallest(cards.map(::own), exactTrack, track.toDouble())
         return if (all.isNaN()) null else DoubleArray(rows.size) { all }
+    }
+
+    /** [exactTrack] of [n] columns in a grid [width] px wide. GeckoView's tracks are whole app units. */
+    private fun exactTrackIn(width: Int, n: Int): Double {
+        val exact = ExactOrigin.exactWidthOf(this, width)?.takeIf { ExactOrigin.knowsWidth(this) } ?: return Double.NaN
+        val dp = resources.displayMetrics.density.toDouble()
+        return floor((exact - paddingLeft - paddingRight - gap.toDouble() * (n - 1)) / n / dp * 60 + 0.5) / 60 * dp
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -123,6 +130,7 @@ class GridCardLayout(
         // `minmax(0, 1fr)`: equal tracks of what the gaps leave, edges rounded so the tracks tile the width exactly.
         val track = max(0f, (inner - gap.toFloat() * (n - 1)) / n)
         this.track = track
+        exactTrack = exactTrackIn(specWidth, n)
         // Empty tracks affect the width, but only occupied columns need coordinates.
         val cards = shown()
         val occupied = min(n, cards.size)
@@ -155,7 +163,7 @@ class GridCardLayout(
         var content = 0
         var settled = false
         for (pass in 0..cards.size) {
-            val exact = if (settled) break else exactRows(cards, n, specWidth)
+            val exact = if (settled) break else exactRows(cards, n)
             val total = exact?.let { it.sum() + gap * (rows - 1).coerceAtLeast(0) } ?: Double.NaN
             exactHeightPx = (padY + total).toFloat()
             settled = true
@@ -245,13 +253,19 @@ class GridCardLayout(
          * one: its parents up to the grid, if any, neither pad nor indent it. Null outside a grid card, or inside
          * another card.
          */
-        fun exactWidth(card: View): Float? {
+        fun exactWidth(card: View): Float? = gridAround(card)?.track
+
+        /** [exactWidth], from the grid card's own exact width: what [card]'s height is worked out from. Null when that isn't known. */
+        internal fun knownWidth(card: View): Float? = gridAround(card)?.exactTrack?.takeIf { !it.isNaN() }?.toFloat()
+
+        /** The grid card whose track is as wide as [card], or null. */
+        private fun gridAround(card: View): GridCardLayout? {
             var v: View = card
             var p = v.parent
             while (p is ViewGroup) {
                 val lp = v.layoutParams as? ViewGroup.MarginLayoutParams
                 if (lp != null && (lp.leftMargin != 0 || lp.rightMargin != 0)) return null
-                if (p is GridCardLayout) return p.track
+                if (p is GridCardLayout) return p
                 if (p is CardSurface || p.paddingLeft != 0 || p.paddingRight != 0) return null
                 v = p
                 p = v.parent
