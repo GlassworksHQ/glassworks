@@ -222,12 +222,13 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
     }
 
     /**
-     * `target_temp_step`, else HA's default: 0.5 in °C, 1 in °F. HA reads `target_temp_step || default`, so 0 is no
+     * `target_temp_step`, else HA's default for the home's unit system (a climate entity says no unit of its own, #3643):
+     * 0.5 in °C, 1 in °F. HA reads `target_temp_step || default`, so 0 is no
      * step; a negative or endless one (no integration means it) takes the default too, never a NaN target.
      */
     private fun stepOf(s: EntityState): Double = (s.attributes["target_temp_step"] as? Number)?.toDouble()
         ?.takeIf { it.isFinite() && it > 0.0 }
-        ?: if ((s.attributes["temperature_unit"] as? String)?.contains("F") == true) 1.0 else 0.5
+        ?: if ("F" in ThermostatCardView.temperatureUnit(ctx)) 1.0 else 0.5
 
     /** `min_temp` and `max_temp`, either one open when it's missing or not a number. */
     private fun limitsOf(s: EntityState): Pair<Double, Double> =
@@ -257,12 +258,14 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
         val action = s?.attributes?.get("hvac_action") as? String
         val badgeIcon = action?.takeIf { it != "off" && s?.isUnavailable == false }?.let { ACTION_ICONS[it] }
         setBadge(badgeIcon, ACTION_COLORS[action] ?: ctx.theme.disabledTextColor)
-        val unit = (s?.attributes?.get("temperature_unit") as? String) ?: "°C"
         // HA's label for the mode ("Heat"), not the action.
         // climate-card.ts: `formatEntityState(stateObj)`, whose "Unavailable" and "Unknown" are the frontend's own words.
         val line = StringBuilder(s?.let { if (it.isUnavailable) it.formattedState() else dev.glassworks.engine.vitro.data.HaDisplay.stateLabel(it) ?: it.state.replace('_', ' ').replaceFirstChar { c -> c.titlecase(Locale.ROOT) } } ?: "…")
-        (s?.attributes?.get("current_temperature") as? Number)?.let { line.append(MUSH_SEPARATOR).append("${formatNumber(it.toDouble())} $unit") }
-        (s?.attributes?.get("current_humidity") as? Number)?.let { line.append(MUSH_SEPARATOR).append("${formatNumber(it.toDouble())} %") }
+        // Both readings as `formatEntityAttributeValue` writes them, in the home's units.
+        for (reading in READINGS) {
+            val v = s?.attributes?.get(reading) ?: continue
+            line.append(MUSH_SEPARATOR).append(HaStateDisplay.attributeValue(s, reading, v, ctx.haConfig()))
+        }
         setSecondary(line.toString())
 
         val available = controlsFor(s)
@@ -320,9 +323,7 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
         val GREY = 0xFF9E9E9E.toInt()
         val HEAT = MODE_COLORS.getValue("heat")
         val COOL = MODE_COLORS.getValue("cool")
-
-        fun formatNumber(v: Double): String =
-            dev.glassworks.engine.vitro.data.HaDisplay.formatValue(v, 1)
+        val READINGS = arrayOf("current_temperature", "current_humidity")
     }
 }
 
