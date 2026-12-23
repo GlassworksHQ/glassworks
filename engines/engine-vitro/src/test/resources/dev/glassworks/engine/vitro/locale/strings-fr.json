@@ -581,6 +581,7 @@
  "ui.panel.lovelace.editor.action-editor.actions.url": "URL",
  "ui.panel.lovelace.editor.menu.open": "Ouvrir le menu du tableau de bord",
  "ui.panel.lovelace.editor.section.default_section_title": "Nouvelle section",
+ "ui.panel.lovelace.editor.view.panel_mode.warning_multiple_cards": "Cette vue contient plus d'une carte, mais une vue en panneau ne peut afficher qu'une seule carte.",
  "ui.panel.lovelace.menu.add": "Ajouter à Home Assistant",
  "ui.panel.lovelace.menu.add_device_or_integration": "Ajouter un appareil ou une intégration",
  "ui.panel.lovelace.menu.add_person": "Ajouter une personne",

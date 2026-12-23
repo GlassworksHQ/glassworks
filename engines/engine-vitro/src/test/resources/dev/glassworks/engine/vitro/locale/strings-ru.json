@@ -581,6 +581,7 @@
  "ui.panel.lovelace.editor.action-editor.actions.url": "Перейти по URL-адресу",
  "ui.panel.lovelace.editor.menu.open": "Открыть меню панели",
  "ui.panel.lovelace.editor.section.default_section_title": "Новый раздел",
+ "ui.panel.lovelace.editor.view.panel_mode.warning_multiple_cards": "На этом виде несколько карточек. В режиме панели может отображаться только одна карточка.",
  "ui.panel.lovelace.menu.add": "Добавить в Home Assistant",
  "ui.panel.lovelace.menu.add_device_or_integration": "Добавить устройство или интеграцию",
  "ui.panel.lovelace.menu.add_person": "Добавить человека",

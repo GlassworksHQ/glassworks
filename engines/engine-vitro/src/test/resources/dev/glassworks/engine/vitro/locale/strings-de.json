@@ -581,6 +581,7 @@
  "ui.panel.lovelace.editor.action-editor.actions.url": "URL",
  "ui.panel.lovelace.editor.menu.open": "Dashboard-Menü öffnen",
  "ui.panel.lovelace.editor.section.default_section_title": "Neuer Abschnitt",
+ "ui.panel.lovelace.editor.view.panel_mode.warning_multiple_cards": "Diese Ansicht enthält mehr als eine Karte, aber in einer Bedienfeldansicht kann nur eine angezeigt werden.",
  "ui.panel.lovelace.menu.add": "Zu Home Assistant hinzufügen",
  "ui.panel.lovelace.menu.add_device_or_integration": "Gerät oder Integration hinzufügen",
  "ui.panel.lovelace.menu.add_person": "Person hinzufügen",

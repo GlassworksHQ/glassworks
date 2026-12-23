@@ -1059,10 +1059,11 @@ class VitroView(
         if (view.type == "panel" && view.cards.isNotEmpty()) {
             val card = view.cards.first()
             val built = buildCard(card, ctx.forPanel(card.type), fillViewport = true)
-            val wrapped = wrapVisibility(card, built, ctx)
+            val island = built.unwrapMarginFrame() is dev.glassworks.engine.vitro.cards.IslandCard
+            val wrapped = wrapVisibility(card, built, ctx).let { if (view.cards.size > 1) PanelWarning(ctx, it, scrolls = !island) else it }
             // In a full-viewport frame or panel scroller: the cached-view switch shows and hides the container, the
             // card's conditions the card inside it, so returning to the view can't undo a hidden card.
-            val frame: FrameLayout = if (built.unwrapMarginFrame() is dev.glassworks.engine.vitro.cards.IslandCard) {
+            val frame: FrameLayout = if (island) {
                 IslandPanelFrame(context).apply { addView(wrapped, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
             } else {
                 PanelScrollView(context).apply {
