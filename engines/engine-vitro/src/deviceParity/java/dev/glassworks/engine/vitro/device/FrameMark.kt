@@ -11,8 +11,17 @@ package dev.glassworks.engine.vitro.device
  * with it, then one without it, is of a frame drawn after everything before the mark, and has no trace of it.
  */
 internal object FrameMark {
-    /** A screenshot of a whole canvas can take seconds itself there, and the mark was up to 12 s on its way. */
-    const val WAIT_MS = 40_000L
+    /**
+     * How long the mark may take to come, and then again to go: it was up to 12 s on its way. One limit for both failed a
+     * screen whose screenshots took 4.5 s each (#3921: 9 in 41 s, the picture kept after them right).
+     */
+    const val HALF_MS = 30_000L
+
+    /** And in how many screenshots at least, however slow they are: a few looks can all be of frames from before. */
+    const val HALF_SHOTS = 5
+
+    /** What the wait leaves of the screen's time for the capture after it. */
+    const val CAPTURE_RESERVE_MS = 25_000L
 
     /** How far apart a picture is searched for the mark, px, and how many of those in a row it covers at least: well under its 40 CSS px. */
     private const val SEARCH_PX = 8
@@ -49,8 +58,9 @@ internal object FrameMark {
     fun shown(color: Int): Boolean = (color shr 16 and 0xFF) > 200 && (color shr 8 and 0xFF) < 60 && (color and 0xFF) > 200
 
     /**
-     * Waits until the mark has come and gone on the screen; at [until] it fails, saying which of the two never happened by
-     * then: an answer or a screenshot that comes later doesn't count.
+     * Waits until the mark has come and gone on the screen. It fails, saying which of the two never happened, once that one
+     * has had [HALF_MS] and [HALF_SHOTS] screenshots, and at [until] in any case: an answer or a screenshot that comes later
+     * doesn't count. It passes only on a screenshot with the mark and a later one without it, however long they take.
      * [ask] has the page show the mark or take it away, and gives the dialog's box there (screen px: x, y, w, h);
      * [pixel] is a new screenshot's color at a point.
      */
@@ -60,11 +70,13 @@ internal object FrameMark {
         var box: IntArray? = null
         for (mark in listOf(true, false)) {
             var asked = false
+            val began = now()
+            val before = shots
             while (true) {
                 if (!asked) ask(mark)?.let { box = it; asked = true }
                 val at = box
                 if (asked && at != null && now() < until && shown(run { shots++; pixel(at[0] + at[2] / 2, at[1] + at[3] / 2) }) == mark && now() < until) break
-                if (now() >= until) {
+                if (now() >= until || now() - began >= HALF_MS && (!asked || shots - before >= HALF_SHOTS)) {
                     if (mark) ask(false)
                     return Wait(now() - from, shots, if (mark) "the screen never showed the page's last frame" else "the screen never let go of an older frame of the page")
                 }

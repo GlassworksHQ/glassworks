@@ -45,7 +45,8 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
         val p = running as? AssistPane ?: return emptyList()
         fun done(d: (String?) -> Unit) = d(null)
         // Its controls cover the pane's entities; a new one would be listed after them.
-        val covers = setOf("mute_microphone", "wake_sound", "voice_overlay", "mic_gain", "wake_word_threshold", "voice_status", "custom_wake_word_url")
+        val covers = setOf("mute_microphone", "wake_sound", "voice_overlay", "mic_gain", "wake_word_threshold", "voice_status", "custom_wake_word_url",
+            "timer_sound", "wake_sound_url", "timer_sound_url")
         // Built with the page: a failure the engine retries offers Try again (#458).
         val tryAgain = if (VoiceStatus.retries(p.readiness)) {
             SettingsItem.Action(assistText("assist.model"), { VoiceStatus.retryLine(p.readiness, p.clock()) }, assistText("assist.retry")) { d -> p.retryNow(); d(null) }.keyed("Wake word model")
@@ -74,9 +75,14 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
                 SettingsItem.Slider(assistText("assist.gain"), { prefs.micGain }, 0.5f, 4f, 0.1f, { String.format(Locale.ROOT, "%.1f×", it) }, detail = assistText("assist.gainDetail")) { v, d -> prefs.micGain = v; done(d) }.keyed("Mic gain"),
             )).keyed("Microphone"),
             SettingsItem.Group(assistText("assist.heard"), listOf(
-                SettingsItem.Switch(assistText("assist.sound"), assistText("assist.soundDetail"), { prefs.wakeSound }) { v, d -> prefs.wakeSound = v; done(d) }.keyed("Wake sound"),
                 SettingsItem.Switch(assistText("assist.overlay"), assistText("assist.overlayDetail"), { prefs.overlay }) { v, d -> prefs.overlay = v; done(d) }.keyed("Voice overlay"),
             )).keyed("On screen"),
+            SettingsItem.Group(assistText("assist.sounds.title"),
+                listOf(SettingsItem.Switch(assistText("assist.sound"), assistText("assist.soundDetail"), { prefs.wakeSound }) { v, d -> prefs.wakeSound = v; done(d) }.keyed("wake-sound")) +
+                    ownSound(p.wakeSound, assistText("assist.sounds.wakeAddress"), "wake-sound") +
+                    SettingsItem.Switch(assistText("assist.sounds.timer"), assistText("assist.sounds.timerDetail"), { prefs.timerSound }) { v, d -> prefs.timerSound = v; done(d) }.keyed("timer-sound") +
+                    ownSound(p.timerSound, assistText("assist.sounds.timerAddress"), "timer-sound"),
+            ).keyed("sounds"),
             SettingsItem.States(dev.glassworks.pane.IN_HOME_ASSISTANT) {
                 listOf(
                     SettingsItem.StateRow(assistText("assist.status"), VoiceStatus.display(p.readiness) ?: dev.glassworks.pane.UNKNOWN),
@@ -86,6 +92,12 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
             },
         )))
     }
+
+    /** A sound file's address and what plays now (#3590). Saving waits for the download, so the page that comes back says how it went. */
+    private fun ownSound(sound: CustomSound, title: String, key: String): List<SettingsItem> = listOf(
+        SettingsItem.Text(title, assistText("assist.sounds.hint"), SettingsItem.TextKind.ADDRESS, value = { sound.url }) { v, d -> sound.set(v, d) }.keyed("$key-address"),
+        SettingsItem.Info(title = { assistText("assist.custom.state") }, detail = sound::line, fixable = { sound.problem != null }).keyed("$key-status"),
+    )
 
     /**
      * The custom wake word (#2528): one microWakeWord manifest address, its download shown as it runs, the word once it is

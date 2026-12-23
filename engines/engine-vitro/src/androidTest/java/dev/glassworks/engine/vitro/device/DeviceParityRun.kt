@@ -286,6 +286,7 @@ class DeviceParityRun {
         val chromeAction = chrome?.optString("action")?.ifBlank { null }
         val toast = batch.optJSONObject("toast")
         val popup = batch.optString("popup").takeIf { batch.has("popup") && !batch.isNull("popup") && it.isNotEmpty() }
+        val cardTap = batch.optJSONObject("cardTap")?.let(CardTapStep::of)
         val regionSpecs = batch.optJSONArray("regions")?.let { a ->
             (0 until a.length()).mapNotNull { i ->
                 val o = a.optJSONObject(i) ?: return@mapNotNull null
@@ -858,6 +859,16 @@ class DeviceParityRun {
                 ready = awaitReady(1, otherSlots = null)
                 if ((last?.optJSONArray("slots")?.length() ?: 0) == 0) Log.w(TAG, "$id $engine: the pop-up $popup didn't open")
             }
+            // A touched card (tools/vitro-parity/lib/cardtap.mjs): one finger's tap on it, then the wait again.
+            if (ready && cardTap != null) {
+                val slot = last?.optJSONArray("slots")?.optJSONObject(0)
+                if (slot == null) Log.w(TAG, "$id $engine: no card to tap") else {
+                    CardTapStep.send(cardTap.onScreen(last!!, slot), instrumentation::sendPointerSync)
+                    SystemClock.sleep(CardTapStep.SETTLE_MS)
+                }
+                since = SystemClock.elapsedRealtime()
+                ready = slot != null && awaitReady(expect, otherSlots)
+            }
             // A calendar whose weeks don't fit stops where a race inside HA's page leaves it, at one of two places
             // (CalendarCard.kt's MonthScroll, #1453), and both are what HA draws. Where the web side's grid stopped at
             // the outcome Vitro doesn't take, Vitro's is drawn there too before the capture below, which waits for it.
@@ -903,7 +914,7 @@ class DeviceParityRun {
                 // count from when the screen shows a frame drawn since (#3504).
                 if (webSurface() && dialogOpen && moreInfo?.startsWith("camera.") == true) {
                     val dpr = last?.optDouble("dpr", 1.0) ?: 1.0
-                    val until = minOf(since + timeoutMs, SystemClock.elapsedRealtime() + FrameMark.WAIT_MS)
+                    val until = since + timeoutMs - FrameMark.CAPTURE_RESERVE_MS
                     val wait = FrameMark.await(
                         ask = { mark -> dump(freeze = true, deadline = until, frameMark = mark)?.let { screenSlots(it, engine, dpr).firstOrNull() } },
                         pixel = { x, y -> screenshot().let { s -> (if (x in 0 until s.width && y in 0 until s.height) s.getPixel(x, y) else 0).also { s.recycle() } } },

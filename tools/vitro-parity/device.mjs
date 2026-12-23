@@ -683,6 +683,8 @@ async function main() {
           ...(current.toast ? { toast: current.toast } : {}),
           // The `#hash` of a pop-up to open over the view (#3362).
           ...(current.popup ? { popup: current.popup } : {}),
+          // A tap on the screen's card once it has drawn (lib/cardtap.mjs).
+          ...(current.card_tap ? { cardTap: current.card_tap } : {}),
           ...(Array.isArray(current.regions) && current.regions.length ? { regions: current.regions } : {}),
           // A transition screen: the slots its states before draw (expectBefore), then POST /transition, then [expect].
           ...(current.transition ? { transition: true, expectBefore: current.expectBefore } : {}),

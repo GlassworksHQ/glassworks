@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.Attention
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
@@ -584,11 +585,15 @@ internal class HaSpinner(private val ctx: VitroCardContext, private val sizeDp: 
     internal val strokeDp = if (small) 2f else 4f
     private val oval = RectF()
 
+    /** Stands still once nobody is there ([Attention]) and turns again with the next touch: for one that may show all day. */
+    var restsWhenAway = false
+
     /** True while the spinner asks for its own next frame: the animator scale was read as the loop started. */
     private var looping = false
 
     override fun onDetachedFromWindow() {
         looping = false
+        Attention.forget(this)
         super.onDetachedFromWindow()
     }
 
@@ -613,7 +618,9 @@ internal class HaSpinner(private val ctx: VitroCardContext, private val sizeDp: 
             // (device parity run, `more-info-update-installing`'s Update button).
             canvas.drawArc(oval, REST_START_DEG, REST_SWEEP_DEG, false, paint)
         }
-        looping = anim && isAttachedToWindow && visibility == VISIBLE
+        val rests = restsWhenAway && anim && Attention.away()
+        if (rests) Attention.onBack(this) { invalidate() }
+        looping = anim && !rests && isAttachedToWindow && visibility == VISIBLE
         if (looping) postInvalidateOnAnimation()
     }
 
