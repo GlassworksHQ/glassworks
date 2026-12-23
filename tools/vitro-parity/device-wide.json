@@ -7,6 +7,7 @@
   "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/CardOverflow.kt",
   "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/ParityGates.kt",
   "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/LocalInk.kt",
+  "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/SoftEdge.kt",
   "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/ParityDiff.kt",
   "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/PixelShift.kt",
   "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/TextEdgeMask.kt",
