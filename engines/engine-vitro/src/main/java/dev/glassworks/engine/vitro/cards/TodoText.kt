@@ -11,6 +11,7 @@ import android.text.Spannable
 import android.text.SpannableString
 import android.text.SpannableStringBuilder
 import android.text.Spanned
+import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import android.text.method.TransformationMethod
@@ -95,26 +96,32 @@ internal class TodoText(context: Context) : TextView(context) {
         val indent = (whole as? Spanned)?.getSpans(0, 1, LeadingMarginSpan::class.java)?.sumOf { it.getLeadingMargin(true) } ?: 0
         val room = GeckoTextCut.toAppUnits((box - indent).coerceAtLeast(0).toFloat(), au)
         val own = !pageRtl(this) && !GeckoWrap.breaksBetweenChars(whole)
-        val lines = if (own) overflowing(room, au) else null
-        show(lines?.let {
-            SpannableStringBuilder(whole).apply { for (i in it.lastIndex downTo 1) replace(it[i - 1].end, it[i].start, "\n") }
-        })
+        val words = if (own) overflowing(room, au) else null
         // Lines of its own never wrap again, and the view's edge clips what's too wide.
+        val lines = words?.let {
+            SpannableStringBuilder(whole).apply { for (i in it.lastIndex downTo 1) replace(it[i - 1].end, it[i].start, "\n") }
+        }
+        val laid = laidOut(lines ?: whole, if (lines == null) box else WIDE)
+        isCut = laid.lineCount > clampLines || moreFollows
+        show(if (isCut) cut(lines ?: whole, laid, room, au) else lines)
         setHorizontallyScrolling(lines != null)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        val last = minOf(clampLines, lineCount) - 1
-        isCut = last >= 0 && (lineCount > clampLines || moreFollows)
-        if (isCut) {
-            val cut = SpannableStringBuilder(shown ?: whole)
-            val from = layout.getLineStart(last)
-            var end = layout.getLineEnd(last)
-            while (end > from && cut[end - 1].isWhitespace()) end--
-            val keep = GeckoTextCut.keepForClamp(cut.subSequence(from, end), advances(cut, from, end, au), room, GeckoTextCut.markerWidth(p, au))
-            end = from + minOf(keep, end - from)
-            while (end > from && cut[end - 1].isWhitespace()) end--
-            show(cut.replace(end, cut.length, GeckoTextCut.ELLIPSIS))
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        }
+    }
+
+    private fun laidOut(text: CharSequence, width: Int): StaticLayout =
+        StaticLayout.Builder.obtain(text, 0, text.length, paint, width.coerceAtLeast(0))
+            .setBreakStrategy(breakStrategy).setHyphenationFrequency(hyphenationFrequency).setIncludePad(includeFontPadding).build()
+
+    /** [text] up to the last line it keeps of [laid], and "…", which takes letters away only where the line has no room for it. */
+    private fun cut(text: CharSequence, laid: StaticLayout, room: Long, au: Int): CharSequence {
+        val last = minOf(clampLines, laid.lineCount) - 1
+        val from = laid.getLineStart(last)
+        var end = laid.getLineEnd(last)
+        while (end > from && text[end - 1].isWhitespace()) end--
+        val keep = GeckoTextCut.keepForClamp(text.subSequence(from, end), advances(text, from, end, au), room, GeckoTextCut.markerWidth(paint, au))
+        end = from + minOf(keep, end - from)
+        while (end > from && text[end - 1].isWhitespace()) end--
+        return SpannableStringBuilder(text).apply { replace(end, length, GeckoTextCut.ELLIPSIS) }
     }
 
     /** The lines of [whole] in [room] app units when one of its words is wider than that, else null: Android's are right. */
@@ -137,5 +144,10 @@ internal class TodoText(context: Context) : TextView(context) {
             i = end
         }
         return out
+    }
+
+    private companion object {
+        /** Wider than any line. */
+        const val WIDE = 1 shl 20
     }
 }
