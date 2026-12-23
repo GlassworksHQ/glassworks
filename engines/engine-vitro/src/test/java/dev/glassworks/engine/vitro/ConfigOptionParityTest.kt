@@ -253,11 +253,11 @@ class ConfigOptionParityTest {
         val tile = TileCardView(ctx(), card("""{"type": "tile", "entity": "switch.kettle", "features": [{"type": "toggle"}]}"""))
         val icons = all(tile).filterIsInstance<MdiIconView>().map { it.icon }
         assertTrue(icons.toString(), "mdi:power" in icons)
-        assertEquals("mdi:power-off", TileCardView.toggleFeatureIcon("switch", on = false, st = null))
-        assertEquals("mdi:lightbulb-on", TileCardView.toggleFeatureIcon("light", on = true, st = null))
-        assertEquals("mdi:volume-off", TileCardView.toggleFeatureIcon("siren", on = false, st = null))
-        assertEquals("mdi:fan", TileCardView.toggleFeatureIcon("fan", on = true, st = null))
-        assertEquals("mdi:power", TileCardView.toggleFeatureIcon("input_boolean", on = true, st = null))
+        assertEquals("mdi:power-off", TileCardView.toggleFeatureIcon("switch", on = false))
+        assertEquals("mdi:lightbulb-on", TileCardView.toggleFeatureIcon("light", on = true))
+        assertEquals("mdi:volume-off", TileCardView.toggleFeatureIcon("siren", on = false))
+        assertEquals("mdi:fan", TileCardView.toggleFeatureIcon("fan", on = true))
+        assertEquals("mdi:power", TileCardView.toggleFeatureIcon("input_boolean", on = true))
     }
 
     // --- picture-glance (#1055) ---
