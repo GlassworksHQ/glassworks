@@ -15,7 +15,8 @@ import kotlin.math.hypot
  * turns at once. Then it turns however the finger goes, until it lifts; a second finger ends it, with nothing sent. A lift
  * before the rest is over is a tap, which sets the value there.
  *
- * Whether a finger is on the ring at all is the dial's to say ([onThumb]), before [start].
+ * Whether a finger is on the ring at all is the dial's to say ([holds]), before [start]. A thumb can be taken hold of further
+ * out than in HA, but from there only a finger that moves sets anything ([sets]): a still tap would change more than HA's can.
  */
 internal class RingTouch(
     private val view: View,
@@ -30,6 +31,12 @@ internal class RingTouch(
 ) {
     private var down = false
     private var turning = false
+
+    /** The finger is on HA's own circle, or has moved: where it is counts. */
+    private var counts = false
+
+    /** [turn] was told of something. */
+    private var shown = false
     private var downX = 0f
     private var downY = 0f
     private var downAt = 0L
@@ -38,9 +45,11 @@ internal class RingTouch(
 
     private val rested = Runnable { if (down && !turning) begin() }
 
-    fun start(e: MotionEvent) {
+    fun start(e: MotionEvent, sets: Boolean) {
         stop()
         down = true
+        counts = sets
+        shown = false
         downX = e.x
         downY = e.y
         x = e.x
@@ -56,11 +65,12 @@ internal class RingTouch(
         when (e.actionMasked) {
             MotionEvent.ACTION_MOVE -> {
                 move(e)
-                if (turning) turn(x, y)
+                show()
             }
             MotionEvent.ACTION_UP -> {
                 move(e)
-                if (down) {
+                if (down && !counts) stop()
+                else if (down) {
                     release()
                     drop(x, y)
                 }
@@ -78,7 +88,10 @@ internal class RingTouch(
     private fun to(newX: Float, newY: Float, at: Long) {
         if (!down) return
         if (!turning && at - downAt >= REST_MS) begin()
-        if (!turning && hypot(newX - downX, newY - downY) > STRAY * dp) return stop()
+        if (hypot(newX - downX, newY - downY) > STRAY * dp) {
+            if (!turning) return stop()
+            counts = true
+        }
         x = newX
         y = newY
     }
@@ -86,12 +99,18 @@ internal class RingTouch(
     private fun begin() {
         view.removeCallbacks(rested)
         turning = true
+        show()
+    }
+
+    private fun show() {
+        if (!turning || !counts) return
+        shown = true
         turn(x, y)
     }
 
     /** The touch is over, or the page's. */
     fun stop() {
-        val turned = turning
+        val turned = turning && shown
         if (down) release()
         if (turned) cancel()
     }
@@ -113,7 +132,10 @@ internal class RingTouch(
         /** The least of it, dp: HA's is 15 px on a light card. */
         private const val LEAST_REACH = 24f
 
-        /** Whether a finger [away] px from a thumb's middle is on it, on a dial [size] px wide. */
-        fun onThumb(away: Float, size: Float, dp: Float): Boolean = away <= maxOf(REACH * size, LEAST_REACH * dp)
+        /** Whether a finger [away] px from a thumb's middle can take hold of it, on a dial [size] px wide. */
+        fun holds(away: Float, size: Float, dp: Float): Boolean = away <= maxOf(REACH * size, LEAST_REACH * dp)
+
+        /** Whether it's in HA's own circle, where a still tap sets the value too. */
+        fun sets(away: Float, size: Float): Boolean = away <= REACH * size
     }
 }

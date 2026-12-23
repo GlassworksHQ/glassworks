@@ -465,7 +465,8 @@ internal class ThermostatDialView(
     /** The targets Home Assistant reported last, under the presses it wasn't told yet. */
     private fun showTargets() {
         setTarget((steps.target ?: boundTarget)?.let { if (steps.target == null) it else it.coerceIn(min, max) })
-        val high = steps.high ?: boundHigh
+        // An end that waits gives way to one Home Assistant moved past it.
+        val high = steps.high?.let { maxOf(it, steps.low ?: boundLow ?: it) } ?: boundHigh
         this.high = high
         low = steps.low?.let { minOf(it, high ?: it) } ?: boundLow
     }
@@ -501,7 +502,8 @@ internal class ThermostatDialView(
         val hi = steps.high
         steps.clear()
         if (single != null) {
-            if (single != boundTarget) onCommit(single)
+            // Also what Home Assistant says already: it may not have caught up with the call before this one.
+            onCommit(single)
         } else if (lo != null || hi != null) {
             commitEnds(lo, hi)
         }
@@ -921,14 +923,13 @@ internal class ThermostatDialView(
     private var finger = ringTouch()
     private fun ringTouch() = RingTouch(this, dp, inCard, ::turn, ::drop, ::letGo)
 
-    private fun grabs(x: Float, y: Float): Boolean {
-        if (target == null && !isRange) return false
-        if (!inCard) return onRing(x, y)
-        fun on(v: Double?): Boolean {
-            pointAt(angleOf(v ?: return false))
-            return RingTouch.onThumb(hypot(x - pt[0], y - pt[1]), boxSize, dp)
+    /** How far ([x], [y]) is from the nearest thumb's middle, px. */
+    private fun fromThumb(x: Float, y: Float): Float {
+        fun from(v: Double?): Float {
+            pointAt(angleOf(v ?: return Float.MAX_VALUE))
+            return hypot(x - pt[0], y - pt[1])
         }
-        return on(target) || isRange && (on(low) || on(high))
+        return if (isRange) minOf(from(low), from(high)) else from(target)
     }
 
     /** The ring turns to ([x], [y]): the target, or the nearer end of a range as the finger takes hold. */
@@ -972,15 +973,18 @@ internal class ThermostatDialView(
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            val grab = grabs(event.x, event.y)
+            // A range's numbers lie over the slider, as in HA: beside the ring as it's drawn, they win over a thumb's reach.
             pressedNumber = when {
-                !isRange || onDrawnRing(event.x, event.y) || inCard && grab -> null
+                !isRange || onDrawnRing(event.x, event.y) -> null
                 info.lowRect.contains(event.x, event.y) -> ClimateHandle.LOW
                 info.highRect.contains(event.x, event.y) -> ClimateHandle.HIGH
                 else -> null
             }
-            if (pressedNumber == null && !grab) return false
-            if (pressedNumber == null) finger.start(event)
+            if (pressedNumber != null) return true
+            if (target == null && !isRange) return false
+            val away = fromThumb(event.x, event.y)
+            if (if (inCard) !RingTouch.holds(away, boxSize, dp) else !onRing(event.x, event.y)) return false
+            finger.start(event, sets = !inCard || RingTouch.sets(away, boxSize))
             return true
         }
         val pressed = pressedNumber
@@ -1001,16 +1005,17 @@ internal class ThermostatDialView(
      * meanwhile isn't overwritten), bounded so the two don't cross. If HA no longer reports a range (the mode changed),
      * the edit is dropped.
      */
-    private fun commitRange(handle: ClimateHandle, proposed: Double) {
+    private fun commitRange(handle: ClimateHandle, proposed: Double, always: Boolean = true) {
         // The other end pressed for a moment ago goes with it.
         val lo = if (handle == ClimateHandle.LOW) minOf(proposed, steps.high ?: proposed) else steps.low
         val hi = if (handle == ClimateHandle.HIGH) maxOf(proposed, steps.low ?: proposed) else steps.high
+        val sends = always || steps.waiting
         steps.clear()
-        commitEnds(lo, hi)
+        commitEnds(lo, hi, sends)
     }
 
-    /** [commitRange] with the ends that moved: null for one that didn't. */
-    private fun commitEnds(lo: Double?, hi: Double?) {
+    /** [commitRange] with the ends that moved: null for one that didn't. [always]: also when they're where they were. */
+    private fun commitEnds(lo: Double?, hi: Double?, always: Boolean = true) {
         val bl = boundLow
         val bh = boundHigh
         if (low == null || high == null || bl == null || bh == null || boundTarget != null) {
@@ -1026,7 +1031,7 @@ internal class ThermostatDialView(
         invalidate()
         // The card bounds the proposal against the entity's state as the store holds it now, which may be newer
         // than this bind: it gets the edited end unbounded, so a raised other end doesn't clip it.
-        if (cl == bl && ch == bh && (lo ?: cl) == cl && (hi ?: ch) == ch) return
+        if (!always && cl == bl && ch == bh && (lo ?: cl) == cl && (hi ?: ch) == ch) return
         onRangeCommit(if (hi == null) ClimateHandle.LOW else if (lo == null) ClimateHandle.HIGH else null, lo ?: bl, hi ?: bh)
     }
 
@@ -1119,8 +1124,9 @@ internal class ThermostatDialView(
         keyPending = false
         keyCodePending = 0
         if (low != null && high != null && target == null) {
-            commitRange(keyHandle, keyProposal)
+            commitRange(keyHandle, keyProposal, always = false)
         } else if (boundTarget != null) {
+            val pressed = steps.waiting
             steps.clear()
             // Within the limits HA reports now: they may have narrowed while the key was held.
             // The preview settles on what's allowed now even when nothing is sent (61 % held against a 60 % maximum
@@ -1131,7 +1137,7 @@ internal class ThermostatDialView(
                     describe()
                     invalidate()
                 }
-                if (v != boundTarget) onCommit(v)
+                if (pressed || v != boundTarget) onCommit(v)
             }
         } else {
             dropEdit()

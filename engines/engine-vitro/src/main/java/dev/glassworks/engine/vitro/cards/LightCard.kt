@@ -161,7 +161,7 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         val bri = (value * 255.0 / 100).roundToInt().coerceIn(1, 255)
         val current = ctx.store[eid]
         // An unavailable light takes no write: a release can land before the render that disables the dial.
-        if (current?.isUnavailable == true) return
+        if (current?.state == "unavailable") return
         ctx.callOptimistic(
             current?.let { it.copy(state = "on", attributes = it.attributes + ("brightness" to bri)) },
             "light", "turn_on", JSONObject().put("entity_id", eid).put("brightness_pct", value),
@@ -498,10 +498,10 @@ internal class BrightnessDialView(
 
     private val ring by lazy(LazyThreadSafetyMode.NONE) { RingTouch(this, dp, rests = true, ::turn, ::drop, ::letGo) }
 
-    /** On the thumb, where it's drawn. */
-    private fun onThumb(x: Float, y: Float): Boolean {
+    /** How far ([x], [y]) is from the middle of the thumb as it's drawn, px. */
+    private fun fromThumb(x: Float, y: Float): Float {
         val a = Math.toRadians((START_ANGLE + SWEEP * (dragFraction ?: sentFraction ?: if (on) fraction else 0f)).toDouble())
-        return RingTouch.onThumb(hypot(x - width / 2f - radius * cos(a).toFloat(), y - height / 2f - radius * sin(a).toFloat()), size, dp)
+        return hypot(x - width / 2f - radius * cos(a).toFloat(), y - height / 2f - radius * sin(a).toFloat())
     }
 
     private fun turn(x: Float, y: Float) {
@@ -532,18 +532,19 @@ internal class BrightnessDialView(
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val d = hypot(event.x - width / 2f, event.y - height / 2f)
-        val r = radius
+        // `.light-button { width: 60% }`, round and over the slider.
+        val button = 0.3f * size
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 touchMode = when {
                     !enabled -> TOUCH_NONE
-                    d <= r * 0.55f -> TOUCH_TOGGLE
-                    dims && onThumb(event.x, event.y) -> TOUCH_DRAG
+                    d <= button -> TOUCH_TOGGLE
+                    dims && RingTouch.holds(fromThumb(event.x, event.y), size, dp) -> TOUCH_DRAG
                     else -> TOUCH_NONE
                 }
                 if (touchMode == TOUCH_NONE) return false
                 if (touchMode == TOUCH_DRAG) {
-                    ring.start(event)
+                    ring.start(event, sets = RingTouch.sets(fromThumb(event.x, event.y), size))
                     return true
                 }
                 parent?.requestDisallowInterceptTouchEvent(true)
@@ -558,7 +559,7 @@ internal class BrightnessDialView(
             MotionEvent.ACTION_MOVE -> if (touchMode == TOUCH_DRAG) {
                 ring.on(event)
             } else if (touchMode == TOUCH_TOGGLE &&
-                (d > r * 0.6f || hypot(event.x - toggleDownX, event.y - toggleDownY) > ActionGestures.TOUCH_SLOP_PX * resources.displayMetrics.density)
+                (d > button || hypot(event.x - toggleDownX, event.y - toggleDownY) > ActionGestures.TOUCH_SLOP_PX * resources.displayMetrics.density)
             ) {
                 // HA's action handler on the button: a finger that moves past its slop (or off the button) is a drag,
                 // held or not, and its release runs nothing.
@@ -573,7 +574,7 @@ internal class BrightnessDialView(
                 if (touchMode == TOUCH_DRAG) ring.on(event)
                 else if (touchMode == TOUCH_TOGGLE && !toggleCancelled) {
                     if (held) { if (enabled) onHold?.invoke() }
-                    else if (d <= r * 0.6f) ActionGestures.tapped(this, onDoubleTap?.let { dt -> { if (enabled) dt() } }) { performClick() }
+                    else if (d <= button) ActionGestures.tapped(this, onDoubleTap?.let { dt -> { if (enabled) dt() } }) { performClick() }
                 }
                 touchMode = TOUCH_NONE
                 parent?.requestDisallowInterceptTouchEvent(false)

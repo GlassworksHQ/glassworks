@@ -215,6 +215,14 @@ class DialStepsTest {
         d.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT))
         after(3000)
         assertEquals(listOf(single("21")), calls)
+        // Back to where Home Assistant still is: the press before it is taken back too.
+        calls.clear()
+        d.nudge(1)
+        store.putLocal(heat(21.0, "current_temperature" to 20))
+        d.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT))
+        d.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_LEFT))
+        after(3000)
+        assertEquals(listOf(single("21")), calls)
     }
 
     /** HA's timer outlives its card and its dialog: what was pressed is sent, once. */
@@ -272,12 +280,51 @@ class DialStepsTest {
         assertEquals("a range that became one target", emptyList<String>(), calls)
     }
 
+    /** Back to what Home Assistant last reported is a change too: it may not have caught up with the call before. */
     @Test
-    fun thereAndBackSendsNothing() {
+    fun thereAndBackIsSentAsWell() {
         val d = dialIn(card(heat(20.0)))
         d.nudge(1)
         d.nudge(-1)
         after(3000)
+        assertEquals(listOf(single("20")), calls)
+        calls.clear()
+        d.nudge(1)
+        after(1000)
+        d.nudge(-1)
+        // The thermostat is slow: Home Assistant says 20 again before the second press is sent.
+        store.putLocal(heat(20.0, "current_temperature" to 22))
+        after(3000)
+        assertEquals(listOf(single("20.5"), single("20")), calls)
+        calls.clear()
+        val r = dialIn(card(range(20.0, 24.0)))
+        r.select(ClimateHandle.HIGH)
+        r.nudge(1)
+        after(1000)
+        r.nudge(-1)
+        store.putLocal(range(20.0, 24.0))
+        after(3000)
+        assertEquals(listOf(both("20", "24.5"), both("20", "24")), calls)
+    }
+
+    @Test
+    fun anUnavailableThermostatTakesNoTarget() {
+        val d = dialIn(card(heat(20.0)))
+        store.putLocal(climate("unavailable", "temperature" to 20.0))
+        d.onCommit(24.0)
+        val r = dialIn(card(range(20.0, 24.0)))
+        store.putLocal(climate("unavailable", "target_temp_low" to 20.0, "target_temp_high" to 24.0))
+        r.onRangeCommit(ClimateHandle.LOW, 21.0, 24.0)
         assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test
+    fun theEndsNeverCrossWhileAPressWaits() {
+        val d = dialIn(card(range(20.0, 24.0)))
+        d.select(ClimateHandle.HIGH)
+        d.nudge(-1)
+        store.putLocal(range(26.0, 28.0))
+        ShadowLooper.idleMainLooper()
+        assertEquals(true, "26.0 °C, 26.0 °C" in said(d))
     }
 }

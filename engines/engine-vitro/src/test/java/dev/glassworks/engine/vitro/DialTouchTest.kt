@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
@@ -13,6 +15,8 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.BrightnessDialView
+import dev.glassworks.engine.vitro.cards.ClimateHandle
+import dev.glassworks.engine.vitro.cards.DialInfo
 import dev.glassworks.engine.vitro.cards.HumidifierCardView
 import dev.glassworks.engine.vitro.cards.LightCardView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
@@ -37,6 +41,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.TimeUnit
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
 
 /**
@@ -82,14 +87,14 @@ class DialTouchTest {
     private fun after(ms: Long) = ShadowLooper.idleMainLooper(ms, TimeUnit.MILLISECONDS)
 
     /** The card in a page with more under it. */
-    private fun open(c: Case) {
+    private fun open(c: Case, wide: Int = 360, first: Boolean = false) {
         store.putLocal(c.state)
-        val config = LovelaceParser.parseCard(JSONObject().put("type", c.card).put("entity", c.state.entityId))
+        val config = LovelaceParser.parseCard(JSONObject().put("type", c.card).put("entity", c.state.entityId).put("show_current_as_primary", first))
         val card = when (c.card) { "light" -> LightCardView(ctx, config); "humidifier" -> HumidifierCardView(ctx, config); else -> ThermostatCardView(ctx, config) }
         page = ScrollView(activity).apply {
             addView(LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(card, LinearLayout.LayoutParams((360 * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
+                addView(card, LinearLayout.LayoutParams((wide * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
                 addView(View(activity), LinearLayout.LayoutParams(1, (3000 * dp).toInt()))
             })
         }
@@ -205,14 +210,103 @@ class DialTouchTest {
         assertEquals("between them", emptyList<String>(), calls)
     }
 
+    /** A range's numbers lie over the slider in HA: a tap on one picks it, though a small dial's thumb is within reach. */
+    @Test
+    fun aRangesNumberWinsOverTheThumbBesideIt() {
+        val c = Case("thermostat", EntityState("climate.hall", "heat_cool", mapOf("hvac_modes" to listOf("off", "heat_cool"), "supported_features" to 2,
+            "min_temp" to 10, "max_temp" to 40, "target_temp_step" to 0.5, "current_temperature" to 21, "target_temp_low" to 15, "target_temp_high" to 35)), 0.0, "")
+        var both = 0
+        for (first in listOf(false, true)) for (wide in listOf(140, 152, 176, 200)) {
+            open(c, wide, first)
+            val d = dial as ThermostatDialView
+            page.draw(Canvas(Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)))
+            val info = d.javaClass.getDeclaredField("info").apply { isAccessible = true }.get(d) as DialInfo
+            val size = minOf(d.width, d.height).toFloat()
+            val ring = size * (145f - 12f) / 320f - 5 * dp
+            val a = Math.toRadians(135 + 270 / 6.0)
+            val thumb = d.width / 2f + size * 145f / 320f * cos(a).toFloat() to d.height / 2f + size * 145f / 320f * sin(a).toFloat()
+            val o = IntArray(2).also { d.getLocationInWindow(it) }
+            val p = IntArray(2).also { page.getLocationInWindow(it) }
+            // Every fourth px of the low number that the thumb reaches, off the ring as it's drawn.
+            for (x in 0 until d.width step 4) for (y in 0 until d.height step 4) {
+                if (!info.lowRect.contains(x.toFloat(), y.toFloat()) || hypot(x - thumb.first, y - thumb.second) > 24 * dp) continue
+                if (hypot(x - d.width / 2f, y - d.height / 2f) > ring) continue
+                both++
+                d.select(ClimateHandle.HIGH)
+                val at = o[0] - p[0] + x.toFloat() to o[1] - p[1] + y.toFloat()
+                send(MotionEvent.ACTION_DOWN, at)
+                send(MotionEvent.ACTION_UP, at, 20)
+                after(1100)
+                assertEquals("$wide, first: $first, at $x $y", ClimateHandle.LOW, d.selected)
+                assertEquals("$wide, first: $first, at $x $y", emptyList<String>(), calls)
+            }
+        }
+        assertTrue("the two meet somewhere", both > 0)
+    }
+
+    /** The thumb can be taken hold of further out than in HA, but only a finger that moves sets anything from there. */
+    @Test
+    fun aStillTapBesideTheThumbsOwnCircleSetsNothing() {
+        // 200 dp dials: HA's circle is 15 dp, ours 24.
+        for (c in cases) for (held in listOf(20L, 400L)) {
+            for ((off, sets) in listOf(20f to 0, 10f to 1)) {
+                open(c, 216)
+                val said = dial.contentDescription
+                send(MotionEvent.ACTION_DOWN, at(c.thumb, dy = -off))
+                after(held)
+                if (sets == 0) assertEquals("${c.card}: nothing shows", said, dial.contentDescription)
+                send(MotionEvent.ACTION_UP, at(c.thumb, dx = 1f, dy = -off))
+                after(2000)
+                assertEquals("${c.card}, $off off, $held ms: $calls", sets, calls.size)
+            }
+        }
+        for (c in cases) {
+            open(c, 216)
+            send(MotionEvent.ACTION_DOWN, at(c.thumb, dy = -20f))
+            send(MotionEvent.ACTION_MOVE, at(0.5), 60)
+            send(MotionEvent.ACTION_UP, at(0.75), 10)
+            after(2000)
+            assertEquals("${c.card}: $calls", 1, calls.size)
+        }
+    }
+
+    @Test
+    fun aLightsButtonIsAsLargeAsHomeAssistants() {
+        val c = cases.single { it.card == "light" }
+        // 60 % of a 200 dp dial.
+        for ((away, toggles) in listOf(0f to 1, 40f to 1, 52f to 1, 58f to 1, 63f to 0)) {
+            open(c)
+            val o = IntArray(2).also { dial.getLocationInWindow(it) }
+            val p = IntArray(2).also { page.getLocationInWindow(it) }
+            val to = o[0] - p[0] + dial.width / 2f + away * dp to o[1] - p[1] + dial.height / 2f
+            send(MotionEvent.ACTION_DOWN, to)
+            send(MotionEvent.ACTION_UP, to, 20)
+            after(2000)
+            assertEquals("$away dp from the middle: $calls", toggles, calls.size)
+        }
+    }
+
+    /** HA only stops an unavailable light's slider. */
+    @Test
+    fun aLightInAnUnknownStateTakesABrightness() {
+        for ((state, sent) in listOf("unknown" to 1, "off" to 1, "unavailable" to 0)) {
+            open(Case("light", EntityState("light.desk", state, mapOf("supported_color_modes" to listOf("brightness"))), 0.0, ""))
+            send(MotionEvent.ACTION_DOWN, at(0.0))
+            send(MotionEvent.ACTION_MOVE, at(0.5), 60)
+            send(MotionEvent.ACTION_UP, at(0.5), 10)
+            after(2000)
+            assertEquals("$state: $calls", sent, calls.size)
+        }
+    }
+
     /** At least HA's circle, 24 of the dial's 320, and never under 48 dp across. */
     @Test
     fun aThumbIsAsEasyToTakeAsHomeAssistants() {
         for (css in listOf(100, 134, 200, 320, 480)) {
             val size = css * dp
-            assertTrue("$css: HA's", RingTouch.onThumb(24f / 320f * size, size, dp))
-            assertTrue("$css: a finger's", RingTouch.onThumb(24f * dp, size, dp))
-            assertFalse("$css", RingTouch.onThumb(maxOf(24f / 320f * size, 24f * dp) + 1f, size, dp))
+            assertTrue("$css: HA's", RingTouch.holds(24f / 320f * size, size, dp))
+            assertTrue("$css: a finger's", RingTouch.holds(24f * dp, size, dp))
+            assertFalse("$css", RingTouch.holds(maxOf(24f / 320f * size, 24f * dp) + 1f, size, dp))
         }
     }
 

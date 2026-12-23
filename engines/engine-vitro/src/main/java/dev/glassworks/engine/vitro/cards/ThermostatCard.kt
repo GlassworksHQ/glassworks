@@ -271,13 +271,14 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
                 val s = ctx.store[eid]
                 // Only while the store still holds a single target: not after HA moved to a range (its state, not the
                 // dial's last bind), and not for an entity the store no longer has.
-                if (s == null || ClimateTargets.of(s.attributes).value == null) return@commit
+                if (s == null || s.state == "unavailable" || ClimateTargets.of(s.attributes).value == null) return@commit
                 ctx.callOptimistic(ClimateTargets.withValue(s, target), domain, "set_temperature",
                     JSONObject().put("entity_id", eid).put("temperature", target))
             }
-            dial.onRangeCommit = { handle, low, high ->
+            dial.onRangeCommit = commit@{ handle, low, high ->
                 // Finished against the entity as the store holds it now: HA's newer other end wins.
                 val s = ctx.store[eid]
+                if (s?.state == "unavailable") return@commit
                 ClimateTargets.rangeToSend(handle, low, high, s)?.let { (lo, hi) ->
                     ctx.callOptimistic(ClimateTargets.withRange(s, lo, hi), "climate", "set_temperature", ClimateTargets.rangeData(eid, lo, hi))
                 }
