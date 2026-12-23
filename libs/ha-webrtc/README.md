@@ -152,7 +152,7 @@ of the same release:
 | Step | Home Assistant's frontend | ha-webrtc |
 |---|---|---|
 | Configuration | `camera/webrtc/get_client_config` | The same; `iceServers`, `iceTransportPolicy` and `dataChannel` |
-| Peer | recvonly audio, then recvonly video; the data channel if HA names one | recvonly video; audio only with `Options(audio = true)`, since dashboard cameras are muted; the data channel the same |
+| Peer | recvonly audio, then recvonly video; the data channel if HA names one | The same. The sound is played only with `Options(audio = true)`, since dashboard cameras are muted |
 | Offer | `camera/webrtc/offer` as a subscription | The same |
 | Local candidates | Held until the `session` event, then `camera/webrtc/candidate` | The same |
 | Remote candidates | `addIceCandidate`; neither `sdpMid` nor `sdpMLineIndex` means mid `"0"` | The same, held until the answer is set |
