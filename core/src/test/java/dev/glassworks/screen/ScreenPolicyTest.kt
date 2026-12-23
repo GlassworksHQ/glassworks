@@ -1414,7 +1414,29 @@ class ScreenPolicyTest {
         screen.stop()
     }
 
-    /** Every other frame keeps its system value and manual values as they were. */
+    /**
+     * Android 11 and later ignore a window brightness below the device's minimum and light the screen at the system's
+     * setting: 1 to 3% on a Shelly Wall Display XL came out brighter, not darker (#3912).
+     */
+    @Config(sdk = [30, 34])
+    @Test fun aValueBelowTheDevicesMinimumIsLiftedToIt() {
+        // Android's own default, and the XL's: 10 of 255.
+        val least = 9 / 254f
+        val screen = policy(settings = Settings(autoBrightness = false, manualBrightness = 0.6f))
+        screen.start(context)
+        val brightness = mutableListOf<Float>()
+        screen.onBrightness = { brightness += it }
+        for (b in listOf(0.01f, 0.02f, 0.03f)) {
+            screen.setManualBrightness(b)
+            assertTrue("$b is asked for as ${brightness.last()}", brightness.last() >= least && brightness.last() < least + 0.001f)
+        }
+        screen.setManualBrightness(0.04f)
+        assertEquals("above it, as asked", 0.04f, brightness.last(), 0f)
+        screen.stop()
+    }
+
+    /** Older versions raise a low value themselves, and "follow the system" stays that. */
+    @Config(sdk = [29])
     @Test fun lockFramesHaveNoFloor() {
         AndroidSettings.System.putInt(context.contentResolver, AndroidSettings.System.SCREEN_BRIGHTNESS, 0)
         val screen = policy(settings = Settings(autoBrightness = false, manualBrightness = -1f))

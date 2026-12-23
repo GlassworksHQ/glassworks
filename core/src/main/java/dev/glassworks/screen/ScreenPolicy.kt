@@ -11,6 +11,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.database.ContentObserver
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -98,6 +99,25 @@ class ScreenPolicy(
          * lowest brightness is 0 (the lululemon Mirror's) the backlight goes off; elsewhere it is the lowest it goes.
          */
         const val BLACKOUT_BRIGHTNESS = 0f
+
+        /**
+         * The least the window may ask for while awake, as the device says it (0 where any value is taken). Android 11
+         * and later don't raise a value below their minimum: they ignore it and light the screen at the system's own
+         * setting, so 3% on a Shelly Wall Display XL (its minimum is 3.5%) came out as 47% (#3912). Older versions
+         * raise it themselves.
+         */
+        fun minWindowBrightness(context: Context): Float {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return 0f
+            val res = context.resources
+            fun id(name: String, type: String) = res.getIdentifier(name, type, "android")
+            // PowerManagerService's order: the float when the device sets one, else the old 1 to 255 value.
+            val float = runCatching { res.getFloat(id("config_screenBrightnessSettingMinimumFloat", "dimen")) }.getOrNull()
+            val min = float?.takeIf { it in 0f..1f }
+                ?: runCatching { (res.getInteger(id("config_screenBrightnessSettingMinimum", "integer")) - 1) / 254f }.getOrNull()
+                ?: return 0f
+            // A hair above: Android compares floats, and one rounded below its own is ignored too.
+            return (min + 0.0005f).coerceIn(0f, 1f)
+        }
 
         /** The most automatic brightness may reach: [max], or full while something [held] the screen. */
         fun brightnessCap(held: Boolean, max: Float): Float = if (held) 1f else max
@@ -212,7 +232,10 @@ class ScreenPolicy(
      * or [BLACKOUT_BRIGHTNESS] in a [blackout].
      */
     private val windowBrightness: Float get() =
-        if (blackout) BLACKOUT_BRIGHTNESS else awakeBrightness(brightness, if (visibleFloor != null) systemBrightness() else null, visibleFloor)
+        if (blackout) BLACKOUT_BRIGHTNESS
+        else awakeBrightness(brightness, if (visibleFloor != null) systemBrightness() else null, visibleFloor).let { b ->
+            if (b >= 0f && ::ctx.isInitialized) maxOf(b, minWindowBrightness(ctx)) else b
+        }
 
     /** [VISIBLE_FLOOR] on a [SleepMode.BACKLIGHT_OFF] frame, where 0 is the backlight off; none elsewhere. */
     private val visibleFloor: Float? = if (sleepMode == SleepMode.BACKLIGHT_OFF) VISIBLE_FLOOR else null
