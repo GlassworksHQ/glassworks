@@ -26,6 +26,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.compat.ButtonCardCompat
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -1264,6 +1265,9 @@ internal fun stateDisplay(s: EntityState, cfg: JSONObject): String {
                 else -> "$n $unit"
             }
         }
+    } else if (s.numericDisplay && HaFormat.jsNumber(s.state) == null) {
+        // button-card tells a numeric state by its unit or state class alone: a word of any other sensor is translated.
+        HaDisplay.stateLabel(s)?.let { return it }
     }
     return s.plainState()
 }

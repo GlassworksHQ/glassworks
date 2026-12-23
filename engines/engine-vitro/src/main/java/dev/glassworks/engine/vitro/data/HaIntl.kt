@@ -56,6 +56,16 @@ object HaIntl {
          */
         fun formatNumber(value: BigDecimal, minDigits: Int, maxDigits: Int, grouping: Boolean = true, negative: Boolean = value.signum() < 0): String
 
+        /**
+         * How `Intl.NumberFormat(locale, {style: "currency", currency: code})` writes an amount ([negative] or not), or
+         * null when the source doesn't know. [code] is a currency code in capitals.
+         */
+        fun currency(code: String, negative: Boolean): Currency? = null
+
+        /** [formatNumber] of an amount of money without its sign, which [currency]'s pattern holds: "1,234.50". */
+        fun formatAmount(value: BigDecimal, minDigits: Int, maxDigits: Int, grouping: Boolean = true): String =
+            formatNumber(value.abs(), minDigits, maxDigits, grouping, negative = false)
+
         /** An integer as `Intl.NumberFormat` writes it: grouped, in the locale's digits. */
         fun formatInteger(n: Long): String = formatNumber(BigDecimal.valueOf(n), 0, 0)
 
@@ -77,6 +87,12 @@ object HaIntl {
         /** The format HA's option set [name] gets (`time.h12`, `date`, …), or null when there is none. */
         fun dateFormat(name: String): DateTemplate?
     }
+
+    /** An amount of money: its currency's [symbol] in [pattern]. */
+    class Currency(val symbol: String, val pattern: CurrencyPattern)
+
+    /** `-{c}{n}`: what's before the digits and the currency, between them and after them, and which comes first. */
+    class CurrencyPattern(val before: String, val between: String, val after: String, val symbolFirst: Boolean)
 
     /**
      * One `Intl.DateTimeFormat`: its fields and literals. A field's [Token.Field.name] is what HA's code asks for

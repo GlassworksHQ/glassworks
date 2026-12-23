@@ -14,6 +14,12 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
+/**
+ * A state as HA's `ValuePart`s give it: [value] (`valueFromParts`: all but the unit), [unit] (`unitFromParts`, null for
+ * none), whether the unit comes before the value (`unitPosition`), and the whole [text].
+ */
+class StateParts(val value: String, val unit: String? = null, val unitFirst: Boolean = false, val text: String = value)
+
 /** Snapshot of one Home Assistant entity. Immutable for lock-free UI reads. */
 data class EntityState(
     val entityId: String,
@@ -93,23 +99,34 @@ data class EntityState(
         else -> true
     }
 
+    /**
+     * HA's `formatEntityStateToParts`: the state ([plainState]'s words) with its number, its unit and their order apart,
+     * as the cards that draw the unit by itself read it.
+     */
+    fun stateParts(): StateParts = (if (isUnavailable) null else numericParts()) ?: StateParts(plainState())
+
+    /**
+     * `computeStateToParts`' numeric path, null off it ([numericDisplay]): a duration ("2h 30m"), money ("$12.50"), or
+     * the number with the registry's display precision in the user's number format, and its unit after HA's
+     * `blankBeforeUnit`. A state that isn't a number stays as it is, untranslated ("standby"). A blank one is 0, as
+     * `Number("")` is: a sensor with state "" and `display_precision: 1` shows "0.0 W".
+     */
+    private fun numericParts(): StateParts? {
+        if (!numericDisplay) return null
+        val precision = HaDisplay.displayPrecision(entityId)
+        // Before jsNumber: HA's formatDuration reads the state with parseFloat (#1761).
+        if (deviceClass == "duration") unit?.let { u -> HaDuration.format(state, u, precision) }?.let { return StateParts(it) }
+        val options = HaFormat.numberOptions(state, attributes["step"], precision)
+        if (deviceClass == "monetary") HaFormat.moneyParts(state, unit, options)?.let { return it }
+        val n = HaFormat.formatNumber(state, HaLocale.current, options)
+        val u = unit ?: return StateParts(n)
+        return StateParts(n, u, text = "$n${HaFormat.blankBeforeUnit(u)}$u")
+    }
+
     fun formattedState(): String {
         // HA's computeStateDisplay: "Unavailable" and "Unknown" are the frontend's own words.
         if (isUnavailable) return HaText.ui(if (state == "unknown") "state.default.unknown" else "state.default.unavailable")
-        val u = unit
-        // Numeric states (a unit, a state class, or a number domain) go through formatNumber with the registry's
-        // display precision, in the user's number format; the unit follows with HA's blankBeforeUnit.
-        // A blank state too: `Number("")` is 0, so a sensor with state "" and display_precision: 1 shows "0.0 W".
-        if (numericDisplay) {
-            // A duration in minutes, hours or days as HA's formatDuration writes it ("2h 30m"), as one value, no unit.
-            // Checked before jsNumber: HA's computeStateToParts calls formatDuration (which uses parseFloat) directly (#1761).
-            if (deviceClass == "duration" && u != null) HaDuration.format(state, u, HaDisplay.displayPrecision(entityId))?.let { return it }
-            if (HaFormat.jsNumber(state)?.isNaN() == false) {
-                val n = HaDisplay.formatState(state, HaDisplay.displayPrecision(entityId), (attributes["step"] as? Number)?.toDouble())
-                return if (u == null) n else "$n${HaFormat.blankBeforeUnit(u)}$u"
-            }
-        }
-        if (u != null) return "$state${HaFormat.blankBeforeUnit(u)}$u"
+        numericParts()?.let { return it.text }
         dateTimeState()?.let { return it }
         if (domain != "light" && domain != "cover" && domain != "climate" && domain != "fan") HaDisplay.stateLabel(this)?.let { return it }
         // Options and text are the user's own strings: HA shows them as they are, never capitalized.

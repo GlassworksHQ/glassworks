@@ -837,11 +837,12 @@ class CoreCardParityTest {
         put("sensor.plug", "standby", "friendly_name" to "Plug", "unit_of_measurement" to "W")
         assertEquals("standby" to "W", EntityCardView.valueAndUnit(JSONObject(), store.get("sensor.plug")))
         assertEquals("standby" to "kW", EntityCardView.valueAndUnit(JSONObject("""{"unit": "kW"}"""), store.get("sensor.plug")))
-        // A gauge's custom unit follows the bare number, not a duration's own unit.
+        // A gauge's custom unit follows `valueFromParts(formatEntityStateToParts)` (hui-gauge-card.ts, 2026.10 to 2026.12): a
+        // duration's parts are its written time alone.
         put("sensor.run", "1.5", "friendly_name" to "Run", "unit_of_measurement" to "h", "device_class" to "duration")
         val gauge = show(dev.glassworks.engine.vitro.cards.GaugeCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "gauge", "entity": "sensor.run", "unit": "hours"}"""))))
         val dial = all(gauge).filter { it !is ViewGroup && !it.contentDescription.isNullOrBlank() }.map { it.contentDescription.toString() }
-        assertTrue(dial.toString(), dial.any { it.startsWith("1.5 hours") })
+        assertTrue(dial.toString(), dial.any { it.startsWith("1h 30m hours") })
     }
 
     @Test

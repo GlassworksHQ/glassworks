@@ -65,6 +65,39 @@ object HaFormat {
         return if (unit.isNullOrEmpty()) n else "$n${blankBeforeUnit(unit, locale)}$unit"
     }
 
+    /**
+     * A monetary state as HA's `computeStateToParts` writes it: `formatNumberToParts` with `style: "currency"`, two
+     * decimals unless [options] say otherwise, in the user's number format ("$12.50", "12,50 €"). A state that isn't a
+     * number is shown alone. Null where `Intl` throws and HA writes the number and unit instead: [unit] isn't a currency
+     * code, or [options] hold fewer decimals than the two (a whole state with a whole `step`).
+     */
+    fun moneyParts(state: String, unit: String?, options: NumberOptions? = null, locale: FrontendLocale = HaLocale.current): StateParts? {
+        val none = locale.numberFormat == "none"
+        val value = jsNumber(state)
+        if (value == null || (none && state.isEmpty())) return StateParts(state)
+        if (unit == null || !isCurrencyCode(unit)) return null
+        val min = options?.minimumFractionDigits ?: 2
+        val max = options?.maximumFractionDigits ?: 2
+        if (min > max) return null
+        val data = if (none) HaIntl.of("en-US") else numberData(locale)
+        val negative = value < 0 || (value == 0.0 && 1.0 / value < 0)
+        val money = data.currency(unit.uppercase(java.util.Locale.ROOT), negative) ?: return null
+        // Infinity's part has a type HA's MONETARY_TYPE_MAP doesn't know: only its currency shows.
+        val amount = if (value.isInfinite()) "" else data.formatAmount(decimalOf(state, value), min, max, grouping = !none)
+        val p = money.pattern
+        val first = if (p.symbolFirst) money.symbol else amount
+        val second = if (p.symbolFirst) amount else money.symbol
+        return StateParts(
+            value = jsTrim(if (p.symbolFirst) p.before + p.between + amount + p.after else p.before + amount + p.between + p.after),
+            unit = money.symbol,
+            unitFirst = p.symbolFirst,
+            text = p.before + first + p.between + second + p.after,
+        )
+    }
+
+    /** `Intl`'s test of a currency code: three ASCII letters of either case. */
+    private fun isCurrencyCode(s: String): Boolean = s.length == 3 && s.all { it in 'a'..'z' || it in 'A'..'Z' }
+
     /** HA's `getDefaultFormatOptions` and `Intl.NumberFormat`'s format. */
     private fun format(data: HaIntl.Data, num: Any?, value: Double, options: NumberOptions?): String {
         var max = options?.maximumFractionDigits ?: 2
