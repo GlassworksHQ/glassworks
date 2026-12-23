@@ -1,5 +1,5 @@
 {
- "title": "Thermostats and a humidifier two and three rows high: the smallest dial has only its big value, the next one its small line (#3629)",
+ "title": "Thermostats and a humidifier two and three rows high: the smallest dial has only its big value, the next one a range and its lines (#3629)",
  "frames": [
   "s1"
  ],
@@ -15,7 +15,7 @@
       "entity": "climate.living_room",
       "grid_options": {
        "columns": 12,
-       "rows": 2
+       "rows": 3
       }
      },
      {

@@ -2,7 +2,7 @@
  "case": "thermostat-short-rows",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "676ec18016105a98bd1ba7a0b13c0731b7a8076869ae11c8c5113aae1bbcb1b9",
+ "pngSha256": "79e125fb24858b2a5a96b6806b48d78eba963da860a8b84215c109f9dd153a3d",
  "captureEnv": 4,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -18,37 +18,37 @@
   "x": 0,
   "y": 0,
   "width": 960,
-  "height": 616
+  "height": 680
  },
  "docSize": {
   "width": 960,
-  "height": 616
+  "height": 680
  },
  "slots": [
   {
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 120,
+   "h": 184,
    "type": "hui-thermostat-card"
   },
   {
    "x": 230,
-   "y": 152,
+   "y": 216,
    "w": 500,
    "h": 120,
    "type": "hui-thermostat-card"
   },
   {
    "x": 230,
-   "y": 280,
+   "y": 344,
    "w": 500,
    "h": 184,
    "type": "hui-thermostat-card"
   },
   {
    "x": 230,
-   "y": 472,
+   "y": 536,
    "w": 500,
    "h": 120,
    "type": "hui-humidifier-card"
@@ -70,10 +70,23 @@
   },
   {
    "slot": 0,
-   "clipped": true,
+   "clipped": false,
+   "text": "Idle",
+   "x": 238.31,
+   "y": 81.33,
+   "w": 23.34,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
    "text": "20",
    "x": 199.97,
-   "y": 71.44,
+   "y": 103.44,
    "w": 35.44,
    "h": 38,
    "size": 32,
@@ -86,7 +99,7 @@
    "clipped": false,
    "text": ".0",
    "x": 235.41,
-   "y": 88.39,
+   "y": 120.39,
    "w": 10.59,
    "h": 15,
    "size": 13.44,
@@ -99,7 +112,7 @@
    "clipped": false,
    "text": "°C",
    "x": 235.55,
-   "y": 73.72,
+   "y": 105.72,
    "w": 10.31,
    "h": 13,
    "size": 10.56,
@@ -112,7 +125,7 @@
    "clipped": false,
    "text": "24",
    "x": 254,
-   "y": 71.44,
+   "y": 103.44,
    "w": 35.44,
    "h": 38,
    "size": 32,
@@ -122,10 +135,10 @@
   },
   {
    "slot": 0,
-   "clipped": true,
+   "clipped": false,
    "text": ".0",
    "x": 289.44,
-   "y": 88.39,
+   "y": 120.39,
    "w": 10.59,
    "h": 15,
    "size": 13.44,
@@ -135,14 +148,27 @@
   },
   {
    "slot": 0,
-   "clipped": true,
+   "clipped": false,
    "text": "°C",
    "x": 289.58,
-   "y": 73.72,
+   "y": 105.72,
    "w": 10.31,
    "h": 13,
    "size": 10.56,
    "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "22.5 °C",
+   "x": 235.56,
+   "y": 146.27,
+   "w": 46.44,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
   },

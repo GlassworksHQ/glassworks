@@ -38,6 +38,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.TimeUnit
 import kotlin.math.cos
@@ -87,14 +88,14 @@ class DialTouchTest {
     private fun after(ms: Long) = ShadowLooper.idleMainLooper(ms, TimeUnit.MILLISECONDS)
 
     /** The card in a page with more under it. */
-    private fun open(c: Case, wide: Int = 360, first: Boolean = false) {
+    private fun open(c: Case, wide: Int = 360, first: Boolean = false, high: Int? = null) {
         store.putLocal(c.state)
         val config = LovelaceParser.parseCard(JSONObject().put("type", c.card).put("entity", c.state.entityId).put("show_current_as_primary", first))
         val card = when (c.card) { "light" -> LightCardView(ctx, config); "humidifier" -> HumidifierCardView(ctx, config); else -> ThermostatCardView(ctx, config) }
         page = ScrollView(activity).apply {
             addView(LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(card, LinearLayout.LayoutParams((wide * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
+                addView(card, LinearLayout.LayoutParams((wide * dp).toInt(), high?.let { (it * dp).toInt() } ?: ViewGroup.LayoutParams.WRAP_CONTENT))
                 addView(View(activity), LinearLayout.LayoutParams(1, (3000 * dp).toInt()))
             })
         }
@@ -242,6 +243,54 @@ class DialTouchTest {
             }
         }
         assertTrue("the two meet somewhere", both > 0)
+    }
+
+    /**
+     * A card two rows high: HA cuts a range's two numbers beside its small dial. Ours are whole, inside the ring, apart, and
+     * each is picked where it's drawn.
+     */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aRangesNumbersFitInsideTheSmallestDial() {
+        for ((low, high, step) in listOf(Triple(20.0, 24.0, 0.5), Triple(9.5, 28.5, 0.5), Triple(68.0, 100.5, 0.5), Triple(20.0, 20.5, 0.25))) {
+            val c = Case("thermostat", EntityState("climate.hall", "heat_cool", mapOf("hvac_modes" to listOf("off", "heat_cool"), "supported_features" to 2,
+                "min_temp" to 7, "max_temp" to 105, "target_temp_step" to step, "current_temperature" to 21, "target_temp_low" to low, "target_temp_high" to high)), 0.0, "")
+            open(c, 480, high = 120)
+            val d = dial as ThermostatDialView
+            val b = Bitmap.createBitmap(d.width, d.height, Bitmap.Config.ARGB_8888)
+            d.draw(Canvas(b))
+            val info = d.javaClass.getDeclaredField("info").apply { isAccessible = true }.get(d) as DialInfo
+            val size = d.javaClass.getDeclaredField("boxSize").apply { isAccessible = true }.getFloat(d)
+            val cx = d.javaClass.getDeclaredField("cx").apply { isAccessible = true }.getFloat(d)
+            val cy = d.javaClass.getDeclaredField("cy").apply { isAccessible = true }.getFloat(d)
+            assertTrue("two rows: $size", size / dp in 60f..80f)
+            // Every inked px is on the ring as it's drawn or inside it, and between the two there's nothing.
+            val inner = size * 133f / 320f
+            fun ink(x: Int, y: Int) = b.getPixel(x, y) ushr 24 > 100
+            val numbers = ArrayList<Pair<Int, Int>>()
+            for (x in 0 until b.width) for (y in 0 until b.height) if (ink(x, y)) {
+                val r = hypot(x + 0.5f - cx, y + 0.5f - cy)
+                assertTrue("$low to $high: ink at $x $y, beside the ring", r <= size * 157f / 320f + 2)
+                if (r < inner - 1) numbers += x to y
+            }
+            assertTrue("$low to $high: clear of the ring", numbers.none { (x, y) -> hypot(x + 0.5f - cx, y + 0.5f - cy) > inner - 1.5f * dp })
+            val columns = numbers.map { it.first }.toSortedSet()
+            val split = info.lowRect.right.toInt()
+            assertTrue("$low to $high: apart", (split - 1..split + 1).none { it in columns })
+            assertTrue("$low to $high: one on each side", columns.first() < split && columns.last() > split)
+            // A press on each number's middle picks it and sends nothing.
+            val o = IntArray(2).also { d.getLocationInWindow(it) }
+            val p = IntArray(2).also { page.getLocationInWindow(it) }
+            for ((end, xs) in listOf(ClimateHandle.HIGH to columns.filter { it > split }, ClimateHandle.LOW to columns.filter { it < split })) {
+                val ys = numbers.filter { it.first in xs }.map { it.second }
+                val at = o[0] - p[0] + (xs.first() + xs.last()) / 2f to o[1] - p[1] + (ys.min() + ys.max()) / 2f
+                send(MotionEvent.ACTION_DOWN, at)
+                send(MotionEvent.ACTION_UP, at, 20)
+                after(1100)
+                assertEquals("$low to $high", end, d.selected)
+            }
+            assertEquals("$low to $high", emptyList<String>(), calls)
+        }
     }
 
     /** The thumb can be taken hold of further out than in HA, but only a finger that moves sets anything from there. */

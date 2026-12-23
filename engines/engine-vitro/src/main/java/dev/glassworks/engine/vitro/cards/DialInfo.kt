@@ -306,6 +306,10 @@ internal class DialInfo(
                     val ld = lowDec.of(lo) { ThermostatDialView.splitTemp(it, dial.step).second }
                     val hw = highWhole.of(hi) { ThermostatDialView.splitTemp(it, dial.step).first }
                     val hd = highDec.of(hi) { ThermostatDialView.splitTemp(it, dial.step).second }
+                    if (sc == DialSize.XS) {
+                        drawInsideRing(canvas, lw, ld, hw, hd, between, y + numberH / 2f)
+                        return
+                    }
                     val lowW = numberWidth(lw, ld)
                     val highW = numberWidth(hw, hd)
                     val x0 = infoCx - (lowW + between + highW) / 2f
@@ -336,6 +340,40 @@ internal class DialInfo(
             Small.RANGE -> drawRangeRow(canvas, curColor, y, infoLine)
             Small.NONE -> Unit
         }
+    }
+
+    /**
+     * A range's two numbers on the smallest dial, a card two rows high. HA draws them at one size over the ring, and cuts what
+     * passes its card's box 8 px beside the dial, so "20.0" loses half its 2. Here they're as small as it takes to be whole and
+     * inside the ring, around [middle], and each takes a press on its half of the inside. The smallest dial has no line under
+     * them.
+     */
+    private fun drawInsideRing(canvas: Canvas, lw: String, ld: String, hw: String, hd: String, between: Float, middle: Float) {
+        val whole = numberWidth(lw, ld) + between + numberWidth(hw, hd)
+        // The ring's inner edge, 145 less half of 24 of the dial's 320, and 2 px clear of it.
+        val inner = boxSize * 133f / 320f - 2f * dp
+        val off = kotlin.math.abs(middle - (boxTop + boxSize / 2f))
+        fun room(halfHeight: Float) = 2f * kotlin.math.sqrt(maxOf(0f, inner * inner - (off + halfHeight) * (off + halfHeight)))
+        val numberH = numberHeight()
+        var scale = 1f
+        // The smaller they are, the wider the ring is at their corners.
+        repeat(4) { scale = minOf(1f, room(scale * numberH / 2f) / whole) }
+        val (big, dec, small) = Triple(bigPaint.textSize, decPaint.textSize, unitPaint.textSize)
+        bigPaint.textSize = big * scale
+        decPaint.textSize = dec * scale
+        unitPaint.textSize = small * scale
+        val gap = between * scale
+        val lowW = numberWidth(lw, ld)
+        val x0 = infoCx - (lowW + gap + numberWidth(hw, hd)) / 2f
+        val top = middle - numberHeight() / 2f
+        drawNumber(canvas, lw, ld, x0, top, if (dial.selected == ClimateHandle.LOW) 1f else UNSELECTED_ALPHA, lowRect)
+        drawNumber(canvas, hw, hd, x0 + lowW + gap, top, if (dial.selected == ClimateHandle.HIGH) 1f else UNSELECTED_ALPHA, highRect)
+        val split = x0 + lowW + gap / 2f
+        lowRect.set(infoCx - inner, middle - inner, split, middle + inner)
+        highRect.set(split, middle - inner, infoCx + inner, middle + inner)
+        bigPaint.textSize = big
+        decPaint.textSize = dec
+        unitPaint.textSize = small
     }
 
     // The current line's widths as GeckoView lays them out ([measureCurRow]), for the text and size they were taken at.
