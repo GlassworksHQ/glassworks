@@ -1188,12 +1188,13 @@ def cmd_coldstart(dev, a):
             cur = st.get("current") if st.get("view_open") else None
             if cur and not st.get("recovering"):
                 khz = cpu_khz(dev, "scaling_cur_freq")
+                now = round(C.now(), 1)
                 # The read takes a moment: keep it only if the same view is still open (no next view,
                 # recovery or end meanwhile), so it is never put under the view before (CodeRabbit).
                 if st.get("current") != cur or not st.get("view_open") or st.get("recovering") or stop.is_set():
                     continue
                 if khz:
-                    res.setdefault("cpu_khz", []).append([cur[0], round(C.now(), 1), khz])
+                    res.setdefault("cpu_khz", []).append([cur[0], now, khz])
 
     def hold():
         """The test hold, for TEST_HOLD_S from now, before each view opens, so a long run never outlasts
@@ -1589,6 +1590,7 @@ def cmd_coldstart(dev, a):
             entry["settle_first"] = pl
         elif t in ("done", "error"):
             st["live"] = st["view_open"] = False
+            entry["done_at"] = round(C.now(), 3)
             if st["sf_reads"]:
                 st["sf_reads"].stop()              # a window that never got its step line
                 st["sf_reads"] = None
