@@ -170,7 +170,7 @@ internal class LogbookRows(
             logbookCauseBadge(ctx, c, users(), fallbackIcon = c.brandDomain?.let(::domainIcon))
         }
         val time = timeChip(e)
-        lineBox(ctx, time, 12f, 1f, gecko = true)
+        openLineBox(ctx, time, 12f, 1f, gecko = true)
         val causeView = cause?.takeIf { thirdLine }?.let(::causeLine)
         val chevron = MdiIconView(ctx.context).apply { setIcon(nextChevron(this), ctx.theme.secondaryTextColor) }
         val divider = if (lastOfDay) null else View(ctx.context).apply { setBackgroundColor(ctx.theme.dividerColor) }
