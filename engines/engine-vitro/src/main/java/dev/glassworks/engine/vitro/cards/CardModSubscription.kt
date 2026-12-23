@@ -4,29 +4,12 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.compat.CardModTemplate
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 
-/** The variables card-mod 4.2.1 gives a style's template (`bind_template`, helpers/templates.ts). */
-internal object CardModTemplate {
-    /** From the first opening mark to the last closing one: a closing mark can be text or a dictionary's end. */
-    private val JINJA = Regex("""\{[{%].*[}%]\}""", RegexOption.DOT_MATCHES_ALL)
-    private val NAMES = Regex("""\b(config|user|browser|hash|panel)\b""")
-
-    /** Another template that is handed them all: an include always is, an import when it says so. */
-    private val HANDED_ON = Regex("""\binclude\b|\bwith\s+context\b""")
-
-    /** How long a changed template may go unanswered before its old style goes, ms. */
-    const val ANSWER_MS = 2_000L
-
-    /** The ones [template] may read: those its Jinja names, or every one when it hands them on. */
-    fun named(template: String): Set<String> {
-        val jinja = JINJA.find(template)?.value ?: return emptySet()
-        val named = NAMES.findAll(jinja).mapTo(LinkedHashSet()) { it.value }
-        if (HANDED_ON.containsMatchIn(jinja)) named += listOf("config", "user", "hash", "panel")
-        return named
-    }
-}
+/** How long a changed template may go unanswered before its old style goes, ms. */
+private const val ANSWER_MS = 2_000L
 
 /**
  * Renders a card's `card_mod` [template] with the variables card-mod gives it: the card's `config` as the dashboard has
@@ -65,7 +48,7 @@ internal fun VitroCardContext.subscribeCardModTemplate(template: String, config:
         cancel?.invoke()
         if (styled) {
             main.removeCallbacks(clear)
-            main.postDelayed(clear, CardModTemplate.ANSWER_MS)
+            main.postDelayed(clear, ANSWER_MS)
         }
         val request = JSONObject().put("type", "render_template").put("template", template).put("variables", variables)
         cancel = subscribeWs(request, { event ->

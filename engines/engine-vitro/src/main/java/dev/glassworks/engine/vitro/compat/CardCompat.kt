@@ -4,7 +4,6 @@
 
 package dev.glassworks.engine.vitro.compat
 
-import dev.glassworks.engine.vitro.cards.CardModTemplate
 import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.cards.CssSelector
 import dev.glassworks.engine.vitro.cards.MdNode
