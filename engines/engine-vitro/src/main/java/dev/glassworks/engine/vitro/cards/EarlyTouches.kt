@@ -16,6 +16,9 @@ internal const val EARLY_TOUCH_MS = 250L
  * [EARLY_TOUCH_MS] after its dialog opened. Without it, the second tap of a double tap on a card answers a dialog that
  * opened under the finger. HA's dialog takes it while it fades in. A click that isn't a touch (a key, TalkBack) counts
  * at once.
+ *
+ * It takes the view's one touch listener: another one set later (on HaButton itself, say) would replace it without a
+ * word, and the protection with it. Both dialogs' double-tap tests fail then.
  */
 @SuppressLint("ClickableViewAccessibility")
 internal fun View.ignoresEarlyTouches() {
