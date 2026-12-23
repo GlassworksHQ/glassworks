@@ -189,7 +189,7 @@ internal class BubbleMediaPlayer(
             // Refused, or not answered in a while: back to what Home Assistant has.
             removeCallbacks(giveUp)
             postDelayed(giveUp, ANSWER_MS)
-            ctx.callServiceThen(call.domain, call.service, call.data.put("entity_id", entity), null) { accepted -> if (!accepted) giveUp.run() }
+            ctx.callServiceThen(call.domain, call.service, call.data.put("entity_id", entity), null) { accepted -> if (!accepted) ctx.main.post(giveUp) } // the answer comes on the socket's thread
         }.apply {
             background = GradientDrawable().apply { cornerRadius = palette.mediaRadius(rowHeight) * dp; setColor(palette.mediaSliderBackground()) }
             clipToOutline = true
