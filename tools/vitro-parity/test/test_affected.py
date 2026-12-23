@@ -481,9 +481,29 @@ class ChooseTest(unittest.TestCase):
                   "engines/engine-vitro/build.gradle.kts", "engines/engine-gecko/src/main/java/X.kt",
                   "core/src/main/java/dev/glassworks/MainActivity.kt", "engines/engine-vitro/src/test/parity/home.json"):
             self.assertIsNotNone(self.choose(p).full, p)
+        # Non-pr.yml workflows do not trigger or widen the device parity run.
+        for p in (".github/workflows/core-emulators.yml", ".github/workflows/web-deploy.yml",
+                  ".github/workflows/release.yml", ".github/workflows/discord-releases.yml"):
+            self.assertIsNone(self.choose(p).full, p)
+            self.assertEqual(A.plan(self.choose(p), self.cases)["mode"], "skip", p)
         sel = self.choose("docs/ci.md", full_label=True)
         self.assertIn("device-full", sel.full)
         self.assertEqual(A.plan(sel, self.cases)["mode"], "full")
+        # With pr_no_full, shared changes draw smoke (+ directly affected) unless device-full is set.
+        shared = self.choose("core/src/main/java/dev/glassworks/MainActivity.kt")
+        downgraded = A.plan(shared, self.cases, pr_no_full=True)
+        self.assertEqual(downgraded["mode"], "selected")
+        self.assertEqual(downgraded["cases"], list(A.SMOKE))
+        self.assertEqual(downgraded["affected_cases"], [])
+        self.assertIn("device-full", "\n".join(downgraded["summary"]))
+        # Explicit full label still draws everything even when pr_no_full is active.
+        with patch.object(A, "changed_files", return_value=[("M", "core/src/main/java/dev/glassworks/MainActivity.kt")]):
+            with patch.object(sys, "stdout", new_callable=io.StringIO) as out:
+                A.main(["--base", "HEAD", "--pr-no-full", "--full-label", "--json"])
+                self.assertEqual(json.loads(out.getvalue())["mode"], "full")
+            with patch.object(sys, "stdout", new_callable=io.StringIO) as out:
+                A.main(["--base", "HEAD", "--pr-no-full", "--json"])
+                self.assertEqual(json.loads(out.getvalue()), {"mode": "selected", "cases": list(A.SMOKE)})
 
     def test_what_the_device_comparison_scores_with_draws_everything(self):
         # DeviceParityReportTest, the comparison the device job runs, and every object of the harness's test tree it
