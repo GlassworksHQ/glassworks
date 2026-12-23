@@ -267,7 +267,7 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `energy-grid-neutrality-gauge` — `collection_key`
 - `energy-self-sufficiency-gauge` — `collection_key`
 - `energy-solar-consumed-gauge` — `collection_key`
-- `entities` — `color`, `entities`, `footer`, `header`, `show_header_toggle: true | false`, `state_color: true | false`, `title`
+- `entities` — `color`, `entities`, `footer`, `header`, `icon`, `show_header_toggle: true | false`, `state_color: true | false`, `title`
 - `entity` — `double_tap_action`, `entity`, `footer`, `hold_action`, `icon`, `name`, `state_color: false`, `tap_action`, `unit`
 - `entity-button` when `show_state: false | true` — `color`, `double_tap_action`, `entity`, `hold_action`, `icon`, `icon_height`, `name`, `show_icon: true | false`, `show_name: true | false`, `state_color: true | false`, `tap_action`
 - `entity-filter` — `card`, `conditions`, `entities`, `show_empty: true | false`, `state_filter`

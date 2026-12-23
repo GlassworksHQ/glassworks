@@ -5706,6 +5706,7 @@
       "entities": {
         "keys": {
           "title": "text",
+          "icon": "@icon",
           "entities": {
             "list": "@entityRow"
           },

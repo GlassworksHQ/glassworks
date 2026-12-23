@@ -998,7 +998,7 @@
       "card": { "type": "gas-sankey" } },
     { "what": "claims: a heading's deprecated `entities`, which HA appends to its badges", "route": "native",
       "card": { "type": "heading", "heading": "Office", "entities": [{ "type": "entity", "entity": "light.desk" }, { "entity": "fan.ceiling" }] } },
-    { "what": "an entities card's header icon (drawn; the device gate can't pair HA's title cut by the icon's marker yet: a later slice)", "route": "frontend",
+    { "what": "an entities card's header icon", "route": "native",
       "card": { "type": "entities", "title": "Lamps", "icon": "mdi:lamp", "entities": ["light.a"] } },
     { "what": "claims: a gauge's unit and attribute", "route": "native",
       "card": { "type": "gauge", "entity": "light.a", "attribute": "brightness", "unit": "pts" } },
