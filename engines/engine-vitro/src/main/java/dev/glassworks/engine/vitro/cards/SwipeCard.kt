@@ -481,23 +481,25 @@ internal object SwipeCardSpec : CardSpec(
     masonry = MasonrySize.Live { card.childCards.maxOfOrNull { of(it) } ?: 0.0 },
     optionCheck = {
         val params = raw.optJSONObject("parameters") ?: JSONObject()
+        /** [option], or the value it has, goes to the web card. */
+        fun web(option: String) { reasons += "swipe-card `$option` isn't drawn natively" }
         for (k in params.keys()) {
             if (k !in VitroSupport.SWIPE_CARD_PARAMETERS) reasons += "swipe-card has a Swiper parameter Vitro doesn't run natively" + (if (k in KNOWN_SWIPER_NAMES) " (`$k`)" else "")
         }
         params.opt("pagination")?.let { p ->
             val type = (p as? JSONObject)?.optString("type", "bullets")?.ifEmpty { "bullets" } ?: "bullets"
-            if (type !in SwipeCardView.DRAWN_PAGINATION) reasons += "swipe-card `pagination.type` isn't one Vitro draws natively"
-            if ((p as? JSONObject)?.optBoolean("dynamicBullets") == true) reasons += "swipe-card `dynamicBullets` isn't drawn natively"
-            if (jsTruthy((p as? JSONObject)?.opt("hideOnClick"))) reasons += "swipe-card `hideOnClick` isn't run natively"
+            if (type !in SwipeCardView.DRAWN_PAGINATION) web("pagination.type")
+            if ((p as? JSONObject)?.optBoolean("dynamicBullets") == true) web("dynamicBullets")
+            if (jsTruthy((p as? JSONObject)?.opt("hideOnClick"))) web("hideOnClick")
         }
         params.opt("slidesPerView")?.let { v ->
-            if (v != "auto" && (v as? Number)?.toDouble()?.takeIf { it > 0 } == null) reasons += "swipe-card `slidesPerView` isn't a value Vitro draws natively"
+            if (v != "auto" && (v as? Number)?.toDouble()?.takeIf { it > 0 } == null) web("slidesPerView")
         }
         params.opt("spaceBetween")?.let { v ->
             // Swiper glues any other text to the cards' places (300 px and "10" are "30010").
-            if (v is String && SwipeCardView.spaceShare(v) == null) reasons += "swipe-card `spaceBetween` isn't a value Vitro draws natively"
+            if (v is String && SwipeCardView.spaceShare(v) == null) web("spaceBetween")
         }
-        if (jsTruthy((params.opt("autoplay") as? JSONObject)?.opt("pauseOnMouseEnter"))) reasons += "swipe-card `pauseOnMouseEnter` isn't run natively"
-        if (raw.has("card_width")) reasons += "swipe-card `card_width` isn't drawn natively"
+        if (jsTruthy((params.opt("autoplay") as? JSONObject)?.opt("pauseOnMouseEnter"))) web("pauseOnMouseEnter")
+        if (raw.has("card_width")) web("card_width")
     },
 )
