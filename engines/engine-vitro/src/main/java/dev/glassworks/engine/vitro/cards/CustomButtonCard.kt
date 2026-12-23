@@ -1265,10 +1265,9 @@ internal fun stateDisplay(s: EntityState, cfg: JSONObject): String {
                 else -> "$n $unit"
             }
         }
-    } else if (s.numericDisplay && HaFormat.jsNumber(s.state) == null) {
-        // button-card tells a numeric state by its unit or state class alone: a word of any other sensor is translated.
-        HaDisplay.stateLabel(s)?.let { return it }
     }
+    // button-card tells a numeric state by its unit or state class alone: a word of any other sensor is translated.
+    if (!numeric && s.numericDisplay && HaFormat.jsNumber(s.state) == null) HaDisplay.stateLabel(s)?.let { return it }
     return s.plainState()
 }
 
