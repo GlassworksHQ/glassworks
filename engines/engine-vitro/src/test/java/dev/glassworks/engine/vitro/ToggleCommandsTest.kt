@@ -59,7 +59,9 @@ class ToggleCommandsTest {
     }
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
-    private fun card(vararg rows: String, more: String = ""): EntitiesCardView {
+    private fun card(vararg rows: String, more: String = "") = cardOf(rows.asList(), more)
+
+    private fun cardOf(rows: List<String>, more: String = ""): EntitiesCardView {
         val card = EntitiesCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "entities"$more, "entities": [${rows.joinToString()}]}""")))
         activity.setContentView(FrameLayout(activity).apply { addView(card, FrameLayout.LayoutParams(486, FrameLayout.LayoutParams.WRAP_CONTENT)) })
         idle()
@@ -234,20 +236,20 @@ class ToggleCommandsTest {
     @Test
     fun theHeadersSwitchOpensValvesAndLeavesOutWhatIsAlready() {
         put("light.a", "on"); put("switch.b", "off"); put("valve.c", "closed"); put("light.d", "unavailable")
-        val rows = listOf("light.a", "switch.b", "valve.c", "light.d").map { "\"$it\"" }.toTypedArray()
+        val rows = listOf("light.a", "switch.b", "valve.c", "light.d").map { "\"$it\"" }
         fun header(card: View) = all(card).filterIsInstance<HaSwitchView>().single { it.contentDescription == "Toggle entities" }
         // On, as light.a is: everything that isn't off goes off.
-        header(card(*rows, more = ""","title": "All"""")).performClick()
+        header(cardOf(rows, more = ""","title": "All"""")).performClick()
         idle()
         assertEquals(listOf("""homeassistant.turn_off ["light.a","light.d"]"""), calls)
         put("light.a", "off"); put("light.d", "off")
         calls.clear()
-        header(card(*rows, more = ""","title": "All"""")).performClick()
+        header(cardOf(rows, more = ""","title": "All"""")).performClick()
         idle()
         assertEquals(setOf("""homeassistant.turn_on ["light.a","switch.b","light.d"]""", """valve.open_valve ["valve.c"]"""), calls.toSet())
         put("light.a", "on"); put("switch.b", "on"); put("light.d", "on"); put("valve.c", "open")
         calls.clear()
-        header(card(*rows, more = ""","title": "All"""")).performClick()
+        header(cardOf(rows, more = ""","title": "All"""")).performClick()
         idle()
         assertTrue(calls.toString(), """valve.close_valve ["valve.c"]""" in calls)
     }
