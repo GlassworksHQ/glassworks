@@ -1,9 +1,9 @@
 <!doctype html>
 <meta charset="utf-8">
 <script type="module">
-import { captureCurrency } from '/localecurrency.mjs';
+import { captureCurrency, captureWholeCurrencies } from '/localecurrency.mjs';
 const tags = await (await fetch('/tags.json')).json();
-const res = {};
+const res = { '': captureWholeCurrencies() };
 for (const tag of tags) {
   try { res[tag] = captureCurrency(tag); } catch (e) { res[tag] = { error: String(e) }; }
 }

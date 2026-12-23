@@ -22,6 +22,9 @@ object HaIntl {
     /** Where a locale's data comes from. */
     interface Source {
         fun data(tag: String): Data
+
+        /** Whether `Intl` writes an amount in [code] without decimals when it has none: "¥1,234", not "¥1,234.00". */
+        fun wholeCurrency(code: String): Boolean = false
     }
 
     @Volatile var source: Source = TableIntlSource

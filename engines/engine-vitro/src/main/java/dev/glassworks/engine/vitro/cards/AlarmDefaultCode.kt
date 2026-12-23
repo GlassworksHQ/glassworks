@@ -5,7 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.EntityStore
-import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.isOffline
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import java.util.WeakHashMap
@@ -56,7 +56,7 @@ internal class AlarmDefaultCode(private val ctx: VitroCardContext, private val e
         ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", entityId)) { ok, result, error ->
             val entry = (result as? JSONObject).takeIf { ok }
             val code = entry?.optJSONObject("options")?.optJSONObject("alarm_control_panel")?.opt("default_code") as? String
-            val offline = error?.opt("code") == HaDashboardClient.DISCONNECTED
+            val offline = error.isOffline()
             ctx.main.post { if (mine == request) answered(if (entry != null) !code.isNullOrEmpty() else null, offline) }
         }
     }

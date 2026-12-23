@@ -8,7 +8,9 @@
 //     statistics' growth and the energy distribution card's home ring;
 //   - `format-*.json`: `formatConsumptionShort` on its own;
 //   - `period-*.json`: the energy collection's day period (`getEnergyLiveDayPeriod`, `getNextEnergyPeriodStart`, …),
-//     `getSuggestedPeriod` and `shiftToServerTimeZone`, in a fixture's time zones.
+//     `getSuggestedPeriod` and `shiftToServerTimeZone`, in a fixture's time zones;
+//   - `graph-*.json`: what each of HA's energy charts draws of a home's statistics: its series, their colors and bars with
+//     the ends they round off, the legend and the totals.
 //
 // HA's TypeScript is transpiled as it loads (it has `const enum`s, which node's type stripping refuses), with
 // `tools/vitro-parity`'s own `typescript`. `date-fns` and `@date-fns/tz` are the versions HA's package.json pins, from
@@ -46,7 +48,7 @@ if (!fs.existsSync(path.join(SRC, ".glassworks-complete"))) {
   console.error(`HA's frontend ${PIN} isn't fetched: node tools/vitro-parity/branches.mjs fetch`);
   process.exit(2);
 }
-for (const dir of ["src/data/", "src/common/", "src/panels/lovelace/cards/energy/"]) {
+for (const dir of ["src/data/", "src/common/", "src/components/chart/", "src/panels/lovelace/cards/energy/"]) {
   if (!fs.existsSync(path.join(SRC, dir))) execFileSync("git", ["-C", SRC, "sparse-checkout", "add", dir], { stdio: "inherit" });
 }
 
@@ -86,6 +88,13 @@ const STUBS = {
   "@vvo/tzdb": "export const timeZonesNames = Intl.supportedValuesOf('timeZone');",
   "weekstart": "const no = () => { throw new Error('weekstart is not stood in for'); }; export const getWeekStartByLocale = no; export const getWeekStartByRegion = no; export default { getWeekStartByLocale: no };",
   "util/file_download": "export const fileDownload = () => { throw new Error('fileDownload is not stood in for'); };",
+  // The labels' decimals come from ECharts' own number functions, which the chart's test covers.
+  "chart/y-axis-fraction-digits": "export const computeYAxisFractionDigits = () => 1; export const createYAxisPrecisionBounds = () => ({});",
+  "echarts/echarts": "export class LinearGradient { constructor(...at) { this.at = at; } }",
+  // The fixtures' colors are six hex digits, which these leave as they are.
+  "culori": "const no = () => { throw new Error('culori is not stood in for'); }; export const parse = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? c : no()); export const formatHex = (c) => c.toLowerCase(); export const wcagLuminance = no; export const wcagContrast = no; export const oklch = no;",
+  "color-name": "export default {};",
+  "lit": "export const html = () => null; export const css = () => null; export const nothing = null; export class LitElement {} export class ReactiveElement {}",
 };
 
 register(`data:text/javascript,${encodeURIComponent(`
@@ -95,6 +104,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 const ts = createRequire(NM)("typescript");
+const UI = /^echarts|^lit\\/|^@lit|^@mdi|context|decorators|components\\/ha-|collection-controller|tooltip-formatter|chart\\/ha-|mixins|util\\/|resources\\/(?!echarts\\/)|types$/;
 export async function resolve(spec, ctx, next) {
   for (const [k, v] of Object.entries(STUBS)) {
     if (spec === k || spec.endsWith("/" + k)) return { url: "data:text/javascript," + encodeURIComponent(v), shortCircuit: true };
@@ -114,15 +124,24 @@ export async function resolve(spec, ctx, next) {
 }
 export async function load(url, ctx, next) {
   if (url.startsWith("file:") && url.endsWith(".ts")) {
-    const out = ts.transpileModule(fs.readFileSync(fileURLToPath(url), "utf8"), {
+    const text = fs.readFileSync(fileURLToPath(url), "utf8");
+    const out = ts.transpileModule(text, {
       fileName: fileURLToPath(url),
       compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, experimentalDecorators: true, useDefineForClassFields: false },
     });
-    return { format: "module", source: out.outputText, shortCircuit: true };
+    // A card's own file is run for what it works out, never drawn: what it draws with stands in as one empty function.
+    const card = /\\/cards\\/energy\\//.test(url);
+    const source = !card ? out.outputText : out.outputText
+      .replace(/^import (?:type )?\\{([^}]*)\\} from "([^"]*)";/gm, (whole, names, from) => UI.test(from)
+        ? "const {" + names.replace(/ as /g, ": ") + "} = globalThis.__vitroUi;" : whole)
+      .replace(/^import "[^"]*";/gm, "");
+    return { format: "module", source, shortCircuit: true };
   }
   return next(url, ctx);
 }`)}`);
 
+// `@decorator(…)` and `new Controller(…)` alike: called, it gives a function that does nothing. A mixin gives its class back.
+globalThis.__vitroUi = new Proxy({}, { get: () => function stub(what) { return typeof what === "function" ? what : () => undefined; } });
 globalThis.customElements = { get: () => undefined, define: () => {}, whenDefined: async () => {} };
 
 const energy = await import(pathToFileURL(path.join(SRC, "src/data/energy.ts")).href);
@@ -270,10 +289,104 @@ async function ranges() {
   });
 }
 
+/** HA's energy charts on the fixture's data: each card's own code, given its words, names, theme and forecasts. */
+async function graph() {
+  const at = (p) => import(pathToFileURL(path.join(SRC, "src/panels/lovelace/cards/energy", p)).href);
+  const { generateEnergySolarGraphData } = await at("energy-solar-graph-data.ts");
+  const { generateEnergyGasGraphData } = await at("energy-gas-graph-data.ts");
+  const { generateEnergyDevicesDetailGraphData } = await at("energy-devices-detail-graph-data.ts");
+  const { generatePowerSourcesGraphData } = await at("power-sources-graph-data.ts");
+  const { HuiEnergyUsageGraphCard } = await at("hui-energy-usage-graph-card.ts");
+  const { HuiEnergyWaterGraphCard } = await at("hui-energy-water-graph-card.ts");
+  const { HuiEnergyDevicesGraphCard } = await at("hui-energy-devices-graph-card.ts");
+  const { getCommonOptions } = await at("common/energy-chart-options.ts");
+  const { endOfDay } = await import(pathToFileURL(path.join(HERE, "node_modules/date-fns/index.js")).href);
+  const now = t(fx.now);
+  const energyData = {
+    prefs: fx.prefs, info: fx.info, start: t(fx.start), end: t(fx.end), startCompare: t(fx.start_compare), endCompare: t(fx.end_compare),
+    stats: fx.stats, statsCompare: fx.stats_compare, statsMetadata: fx.metadata, gasUnit: fx.gas_unit, waterUnit: fx.water_unit,
+  };
+  const words = "ui.panel.lovelace.cards.energy.";
+  const localize = (key, args) => key.replace(words, "") + (args ? JSON.stringify(args) : "");
+  const states = fx.states;
+  // An entity's whole name (device and entity, as by default), or its device's alone.
+  const formatEntityName = (s, type) => (type.some((part) => part.type === "entity") ? s.name : s.device ?? "");
+  const computedStyles = { getPropertyValue: (name) => fx.theme[name] ?? "" };
+  globalThis.getComputedStyle = () => computedStyles;
+  const locale = fx.locale;
+  // HA says which devices are past `max_devices` on the console.
+  console.warn = () => {};
+  const RealDate = globalThis.Date;
+  globalThis.Date = new Proxy(RealDate, { construct: (D, args, target) => Reflect.construct(D, args.length ? args : [now.getTime()], target === globalThis.Date ? D : target),
+    get: (D, k) => (k === "now" ? () => now.getTime() : D[k]) });
+  const point = (p) => {
+    const value = p?.value ?? p;
+    const s = p?.itemStyle ?? {};
+    return [value[0], value[1], value[2] ?? null, s.borderWidth === 0 ? "flat" : s.borderRadius ? (s.borderRadius[0] ? "top" : "bottom") : ""];
+  };
+  const series = (all) => all.map((d) => ({
+    id: d.id, name: d.name ?? "", stack: d.stack ?? "", type: d.type, color: d.itemStyle?.borderColor ?? d.color ?? d.lineStyle?.color ?? null, z: d.z ?? null, data: d.data.map(point),
+  }));
+  const legend = (all) => (all ?? []).map((l) => ({ id: l.id, secondary: l.secondaryIds ?? [], name: l.name, value: l.value ?? null, opens: l.noLabelClick === undefined ? null : !l.noLabelClick }));
+  const card = (Card, config) => Object.assign(new Card(), {
+    isConnected: true, _config: config, _i18n: { localize, locale }, _states: states, _formatters: { formatEntityName }, _ui: { themes: { darkMode: fx.dark } },
+    _hassConfig: { location_name: "Home" }, _hiddenStats: [], updateComplete: Promise.resolve(), _data: energyData,
+  });
+  try {
+    const out = {};
+    for (const combine of [false, true]) {
+      const params = { localize, states, formatEntityName, darkMode: fx.dark, energyData, computedStyles, now: endOfDay(now) };
+      const solar = generateEnergySolarGraphData({ ...params, forecasts: fx.forecasts, combineSources: combine });
+      const gas = generateEnergyGasGraphData({ ...params, combinedName: combine ? localize(words + "energy_distribution.gas") : undefined });
+      const water = card(HuiEnergyWaterGraphCard, { combine_sources: combine });
+      water._getStatistics(energyData);
+      const usage = card(HuiEnergyUsageGraphCard, { combine_sources: combine });
+      usage._getStatistics(energyData);
+      const power = generatePowerSourcesGraphData({ ...params, formatPower: (w) => energy.formatPowerShort(locale, w), start: energyData.start, end: energyData.end ?? endOfDay(now), now: now.getTime(), combineSources: combine });
+      out[combine ? "combined" : "apart"] = {
+        solar: { series: series(solar.chartData), total: solar.total }, gas: { series: series(gas.chartData), total: gas.total },
+        water: { series: series(water._chartData), total: water._total },
+        usage: { series: series(usage._chartData), legend: legend(usage._legendData), total: usage._total ?? null, cost: usage._totalCost ?? null },
+        power: { series: series(power.chartData), legend: legend(power.legendData) },
+      };
+    }
+    const detail = (config) => {
+      const d = generateEnergyDevicesDetailGraphData({ localize, locale, states, formatEntityName, darkMode: fx.dark, energyData, config, computedStyles, now: endOfDay(now), untrackedOrder: 0 });
+      return { series: series(d.chartData), legend: legend(d.legendData) };
+    };
+    out.detail = detail({});
+    out.detail_two = detail({ max_devices: 2 });
+    const devices = async (config, type) => {
+      const c = card(HuiEnergyDevicesGraphCard, config);
+      c._chartType = type;
+      await c._getStatistics(energyData);
+      const slices = c._chartData[0].data;
+      const other = type === "pie" ? c._chartData[c._chartData.length - 1].data[0] : null;
+      return {
+        slices: slices.map((d, i) => ({ id: d.id, name: type === "pie" && d.id === "untracked" ? d.name : c._getDeviceName(d.name), value: d.value[0], color: d.itemStyle.borderColor, compared: fx.stats_compare ? c._chartData[1].data[i]?.value[0] ?? null : null })),
+        legend: c._legendData.map((l) => ({ id: l.id, name: l.name, value: l.value, opens: !l.noLabelClick })), total: other,
+      };
+    };
+    // The fine axis is the power card's, which never hands on the period it's compared with.
+    const axis = (fine) => {
+      const { xAxis: x } = getCommonOptions(energyData.start, energyData.end ?? endOfDay(now), locale, {}, "kWh", ...(fine ? [undefined, undefined] : [energyData.startCompare, energyData.endCompare]), undefined, fine);
+      return { min: x.min.getTime(), max: x.max.getTime(), splits: x.splitNumber ?? null };
+    };
+    out.axis = axis(false);
+    out.axis_fine = axis(true);
+    out.devices = await devices({}, "bar");
+    out.devices_apart = await devices({ hide_compound_stats: true, max_devices: 2 }, "bar");
+    out.devices_pie = await devices({}, "pie");
+    return out;
+  } finally {
+    globalThis.Date = RealDate;
+  }
+}
+
 const kind = one.split("-")[0];
-const expected = kind === "sums" ? sums() : kind === "format" ? format() : kind === "period" ? period() : kind === "ranges" ? await ranges() : null;
+const expected = kind === "sums" ? sums() : kind === "format" ? format() : kind === "period" ? period() : kind === "ranges" ? await ranges() : kind === "graph" ? await graph() : null;
 if (expected === null) {
-  console.error(`${one}: a fixture's name starts with sums-, format-, period- or ranges-`);
+  console.error(`${one}: a fixture's name starts with sums-, format-, period-, ranges- or graph-`);
   process.exit(3);
 }
 const json = JSON.parse(JSON.stringify(expected));
@@ -286,5 +399,13 @@ if (check) {
 }
 fx.expected = json;
 fx.frontend = PIN;
-fs.writeFileSync(file, JSON.stringify(fx, null, 1) + "\n");
+// A chart's fixture has thousands of rows: an object of values, or a list of them, on a line of its own.
+const text = (v, at = "") => {
+  const flat = (o) => o === null || typeof o !== "object" || Object.values(o).every((x) => x === null || typeof x !== "object");
+  if (flat(v)) return JSON.stringify(v);
+  const list = Array.isArray(v);
+  const lines = Object.entries(v).map(([k, x]) => `${at} ${list ? "" : JSON.stringify(k) + ": "}${text(x, at + " ")}`);
+  return `${list ? "[" : "{"}\n${lines.join(",\n")}\n${at}${list ? "]" : "}"}`;
+};
+fs.writeFileSync(file, (kind === "graph" ? text(fx) : JSON.stringify(fx, null, 1)) + "\n");
 console.log(`${one}: written (TZ ${process.env.TZ})`);

@@ -34,6 +34,10 @@ object TableIntlSource : HaIntl.Source {
         if (arr == null) listOf("en") else List(arr.length()) { arr.optString(it) }
     }
 
+    private val whole: Set<String> by lazy { readJson("$ROOT/languages.json")?.optJSONArray("wholeCurrencies").strings().toHashSet() }
+
+    override fun wholeCurrency(code: String): Boolean = code in whole
+
     override fun data(tag: String): HaIntl.Data = Table(readJson("$ROOT/${resolve(tag)}.json") ?: JSONObject())
 
     /** The table [tag] uses: the tag itself, then shorter tags, then English (`Intl`'s lookup). */

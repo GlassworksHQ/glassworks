@@ -63,7 +63,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, statSync }
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { captureCurrency, patchCurrencyTable } from './lib/localecurrency.mjs';
+import { captureCurrency, captureWholeCurrencies, patchCurrencyTable } from './lib/localecurrency.mjs';
 import { captureInFirefox } from './lib/localefirefox.mjs';
 import { assertFirefoxMajor, parseGeckoMajor, patchRangeTable } from './lib/localeranges.mjs';
 import { TEST_LANGUAGES, kotlinFiles, testStrings, translationFiles, usedKeys, within } from './lib/localestrings.mjs';
@@ -199,9 +199,11 @@ if (process.argv.includes('--currency-firefox')) {
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- a developer-only capture; tableFile checks the tag
     writeFileSync(tableFile(tag), JSON.stringify(patchCurrencyTable(old, got)) + '\n');
   }
-  const { currencyFirefox, ...rest } = recorded;
+  const { currencyFirefox, wholeCurrencies: _, ...rest } = recorded;
+  if (!captured['']?.includes('JPY')) throw new Error('--currency-firefox: no currencies without cents');
   const entries = Object.entries(rest);
   entries.splice(entries.findIndex(([k]) => k === 'browser') + 1, 0, ['currencyFirefox', firefoxVersion]);
+  entries.push(['wholeCurrencies', captured['']]);
   writeFileSync(join(OUT, 'languages.json'), JSON.stringify(Object.fromEntries(entries), null, 1) + '\n');
   console.log(`currency in ${recorded.tags.length} tables from Firefox ${firefoxVersion}${currencyFirefox ? ` (was ${currencyFirefox})` : ''}`);
   process.exit(0);
@@ -590,6 +592,7 @@ writeFileSync(join(OUT, 'languages.json'), JSON.stringify({
   // findAvailableLanguage's list: the languages the frontend has translations for.
   languages,
   tags: Object.keys(tables).sort(),
+  wholeCurrencies: await page.evaluate(captureWholeCurrencies),
 }, null, 1) + '\n');
 await browser.close();
 console.log(`${tags.length} locales, ${keys.length} strings, from frontend ${FRONTEND_VERSION} and Chromium ${browserVersion}: ${OUT}`);

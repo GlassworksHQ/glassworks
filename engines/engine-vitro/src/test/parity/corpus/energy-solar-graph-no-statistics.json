@@ -1,0 +1,33 @@
+{
+ "title": "Solar production before Home Assistant has any statistics",
+ "card": {
+  "type": "energy-solar-graph",
+  "title": "Solar production"
+ },
+ "fixture": {
+  "states": {
+   "sensor.roof": {
+    "state": "2218.50",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Roof solar"
+    }
+   }
+  },
+  "energy_prefs": {
+   "energy_sources": [
+    {
+     "type": "solar",
+     "stat_energy_from": "sensor.roof",
+     "config_entry_solar_forecast": null
+    }
+   ],
+   "device_consumption": [],
+   "device_consumption_water": [],
+   "device_consumption_gas": []
+  }
+ }
+}

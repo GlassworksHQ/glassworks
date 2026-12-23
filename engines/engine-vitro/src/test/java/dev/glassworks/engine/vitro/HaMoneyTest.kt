@@ -153,6 +153,22 @@ class HaMoneyTest {
     }
 
     @Test
+    fun anAmountThatIsNoStateHasTheCurrencysOwnDecimals() {
+        // `formatNumber(value, locale, {style: "currency", currency})`, as the energy charts write a cost.
+        fun cost(v: Double, code: String = "USD") = HaFormat.formatCurrency(v, code)
+        assertEquals(listOf("\$1,234.00", "\$0.13", "-\$0.00", "\$∞"), listOf(cost(1234.0), cost(0.125), cost(-0.0), cost(Double.POSITIVE_INFINITY)))
+        assertEquals("no cents, unless there are some", listOf("¥1,234", "¥1,234.5"), listOf(cost(1234.0, "JPY"), cost(1234.5, "jpy")))
+        assertEquals("three decimals, cut to two", "KWD\u00A01.24", cost(1.235, "KWD"))
+        assertEquals("the forint has two in the panel's browser", "HUF\u00A05.00", cost(5.0, "HUF"))
+        assertEquals("a code nobody knows is one all the same", "XYZ\u00A05.00", cost(5.0, "XYZ"))
+        assertEquals(listOf(null, null), listOf(cost(5.0, "€"), cost(5.0, "")))
+        locale("he")
+        assertEquals("\u200F\u200E-1,234.50\u00A0\u200F₪", cost(-1234.5, "ILS"))
+        locale("en", "none")
+        assertEquals("€1234.50", cost(1234.5, "EUR"))
+    }
+
+    @Test
     fun everyTableWritesMoney() {
         for (tag in TableIntlSource.languages) {
             val data = TableIntlSource.data(tag)

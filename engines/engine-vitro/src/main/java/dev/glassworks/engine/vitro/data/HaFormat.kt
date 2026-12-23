@@ -72,18 +72,26 @@ object HaFormat {
      * code, or [options] hold fewer decimals than the two (a whole state with a whole `step`).
      */
     fun moneyParts(state: String, unit: String?, options: NumberOptions? = null, locale: FrontendLocale = HaLocale.current): StateParts? {
-        val none = locale.numberFormat == "none"
         val value = jsNumber(state)
-        if (value == null || (none && state.isEmpty())) return StateParts(state)
-        if (unit == null || !isCurrencyCode(unit)) return null
-        val min = options?.minimumFractionDigits ?: 2
-        val max = options?.maximumFractionDigits ?: 2
-        if (min > max) return null
+        if (value == null || (locale.numberFormat == "none" && state.isEmpty())) return StateParts(state)
+        return money(value, state, unit ?: return null, options?.minimumFractionDigits ?: 2, options?.maximumFractionDigits ?: 2, locale)
+    }
+
+    /**
+     * `formatNumber(value, locale, {style: "currency", currency})`: at most two decimals, and as few as the currency has
+     * ("¥1,234", "$1,234.00"). Null for a [code] that isn't a currency code, where `Intl` throws.
+     */
+    fun formatCurrency(value: Double, code: String, locale: FrontendLocale = HaLocale.current): String? =
+        money(value, value, code, if (HaIntl.source.wholeCurrency(code.uppercase(java.util.Locale.ROOT))) 0 else 2, 2, locale, infinity = "∞")?.text
+
+    /** Money as the locale tables write it: [num] is [value] as it came. Infinity's digits are [infinity]: a state has none. */
+    private fun money(value: Double, num: Any, code: String, min: Int, max: Int, locale: FrontendLocale, infinity: String = ""): StateParts? {
+        if (!isCurrencyCode(code) || min > max || value.isNaN()) return null
+        val none = locale.numberFormat == "none"
         val data = if (none) HaIntl.of("en-US") else numberData(locale)
         val negative = value < 0 || (value == 0.0 && 1.0 / value < 0)
-        val money = data.currency(unit.uppercase(java.util.Locale.ROOT), negative) ?: return null
-        // Infinity's part has a type HA's MONETARY_TYPE_MAP doesn't know: only its currency shows.
-        val amount = if (value.isInfinite()) "" else data.formatAmount(decimalOf(state, value), min, max, grouping = !none)
+        val money = data.currency(code.uppercase(java.util.Locale.ROOT), negative) ?: return null
+        val amount = if (value.isInfinite()) infinity else data.formatAmount(decimalOf(num, value), min, max, grouping = !none)
         val p = money.pattern
         val first = if (p.symbolFirst) money.symbol else amount
         val second = if (p.symbolFirst) amount else money.symbol

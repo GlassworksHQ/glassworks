@@ -17,6 +17,18 @@ import dev.glassworks.engine.vitro.energy.EnergyStatIds
 import dev.glassworks.engine.vitro.energy.EnergySumData
 import dev.glassworks.engine.vitro.energy.EnergySums
 import dev.glassworks.engine.vitro.energy.EnergyZones
+import dev.glassworks.engine.vitro.energy.EnergyCap
+import dev.glassworks.engine.vitro.energy.EnergyColor
+import dev.glassworks.engine.vitro.energy.EnergyData
+import dev.glassworks.engine.vitro.energy.EnergyDeviceGraphs
+import dev.glassworks.engine.vitro.energy.EnergyGraph
+import dev.glassworks.engine.vitro.energy.EnergyGraphInput
+import dev.glassworks.engine.vitro.energy.EnergyMeter
+import dev.glassworks.engine.vitro.energy.EnergyMeterGraph
+import dev.glassworks.engine.vitro.energy.EnergyNames
+import dev.glassworks.engine.vitro.energy.EnergyPowerGraph
+import dev.glassworks.engine.vitro.energy.EnergySeries
+import dev.glassworks.engine.vitro.energy.EnergyUsageGraph
 import dev.glassworks.engine.vitro.energy.StatisticValue
 import org.json.JSONArray
 import org.json.JSONObject
@@ -25,6 +37,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 /**
@@ -35,7 +48,8 @@ import java.time.ZoneId
  *    the Home overview energy summary's `formatConsumptionShort(locale, used_total, "kWh")`, the solar consumed gauge,
  *    the statistics' growth and the energy distribution card's home ring;
  *  - `format-*`: `formatConsumptionShort`;
- *  - `period-*`: the energy collection's day period, `getSuggestedPeriod` and `shiftToServerTimeZone`.
+ *  - `period-*`: the energy collection's day period, `getSuggestedPeriod` and `shiftToServerTimeZone`;
+ *  - `graph-*`: what each of HA's energy charts draws ([dev.glassworks.engine.vitro.energy.EnergyGraph]).
  */
 class EnergyOracleTest {
     private val dir = File("src/test/resources/dev/glassworks/engine/vitro/energy")
@@ -186,6 +200,95 @@ class EnergyOracleTest {
         }
     }
 
+    /** HA's charts' series, legend and totals, as the oracle writes them down. */
+    private fun graph(fx: JSONObject): Any {
+        val stats = stats(fx.getJSONObject("stats"))!!
+        val compared = if (fx.has("start_compare")) EnergyRange(ms(fx.getString("start_compare")), ms(fx.getString("end_compare"))) else null
+        val metadata = fx.getJSONObject("metadata")
+        val states = fx.getJSONObject("states")
+        val theme = fx.getJSONObject("theme")
+        val local = ZoneId.of(fx.getString("local_time_zone"))
+        val data = EnergyData(
+            ms(fx.getString("start")), (fx.opt("end") as? String)?.let(::ms), EnergyPrefs.parse(fx.getJSONObject("prefs")), EnergyInfo(fx.getJSONObject("info")), stats, emptyMap(),
+            gasUnit = fx.getString("gas_unit"), waterUnit = fx.getString("water_unit"), compared = compared, statsCompare = stats(fx.optJSONObject("stats_compare")),
+        )
+        val names = object : EnergyNames {
+            override fun label(id: String) = states.optJSONObject(id)?.getString("name") ?: metadata.optJSONObject(id)?.getString("name")?.ifEmpty { null } ?: id
+            override fun device(id: String) = states.optJSONObject(id)?.opt("device") as? String
+        }
+        // As `JSON.stringify` writes them.
+        val say = { key: String, args: Map<String, Any?> -> key + if (args.isEmpty()) "" else args.entries.joinToString(",", "{", "}") { (k, v) -> JSONObject.quote(k) + ":" + JSONObject.quote(v.toString()) } }
+        val now = ms(fx.getString("now"))
+        fun input(combine: Boolean = false) = EnergyGraphInput(data, local, now, EnergyPeriod.endOfDay(now, dev.glassworks.engine.vitro.energy.Wall(local)), say, names, combine)
+        fun color(c: EnergyColor?, compare: Boolean = false, line: EnergySeries.Line? = null) = when {
+            line == EnergySeries.Line.FORECAST -> theme.getString("--primary-text-color")
+            c == null -> null
+            else -> "#%06x".format(c.of(fx.getBoolean("dark")) { (theme.opt(it) as? String)?.let { hex -> hex.removePrefix("#").toInt(16) } }) + if (compare) "7F" else ""
+        }
+        fun series(g: EnergyGraph) = g.series.map { s ->
+            val line = s.line
+            // A tap on a line says the time its point is at, which HA has nothing else for.
+            if (line != null) for (p in s.points) assertTrue("${s.id} at ${p.x}", p.start == null || p.start == p.x)
+            mapOf(
+                // HA leaves out the stack of the lines that aren't on one.
+                "id" to s.id, "name" to s.name, "stack" to if (line == EnergySeries.Line.USAGE || line == EnergySeries.Line.ZERO) "" else s.stack, "type" to if (line == null) "bar" else "line",
+                "color" to color(s.color, s.compare, line), "z" to if (line == null || line == EnergySeries.Line.FORECAST) null else s.z,
+                "data" to s.points.map { p ->
+                    // A line's points carry no period; a bar's do, unless HA filled it in.
+                    listOf(p.x, p.y, if (line == null) p.start else null, mapOf(EnergyCap.FLAT to "flat", EnergyCap.TOP to "top", EnergyCap.BOTTOM to "bottom")[p.cap] ?: "")
+                },
+            )
+        }
+        val english = locale(fx.getJSONObject("locale"))
+        fun watts(id: String) = states.optJSONObject(id)?.let { EnergyPowerGraph.watts(it.getString("state"), it.getJSONObject("attributes").getString("unit_of_measurement")) }
+        val opens = { id: String -> ":" !in id && states.has(id) }
+        val total = { v: Double -> EnergySums.kWh(v, english) }
+        fun legend(g: EnergyGraph, values: Map<String, String> = emptyMap(), opens: Boolean = false) = g.legend.map { l ->
+            mapOf("id" to l.id, "secondary" to l.secondary, "name" to l.name, "value" to (values[l.id] ?: l.value), "opens" to if (opens) l.opens else null)
+        }
+        fun all(combine: Boolean): Map<String, Any?> {
+            val i = input(combine)
+            fun meter(m: EnergyMeter, forecasts: Map<String, Map<String, Double>>? = null) = EnergyMeterGraph.of(m, i, forecasts).let { mapOf("series" to series(it), "total" to it.total) }
+            val usage = EnergyUsageGraph.of(i, "Home")
+            val power = EnergyPowerGraph.of(i, today = LocalDate.ofInstant(Instant.ofEpochMilli(now), local) == LocalDate.ofInstant(Instant.ofEpochMilli(data.start), local), watts = ::watts)
+            val values = EnergyPowerGraph.now(data.prefs, combine, ::watts).mapValues { EnergyPowerGraph.short(it.value, english) }
+            return mapOf(
+                "solar" to meter(EnergyMeter.SOLAR, fx.optJSONObject("forecasts")?.let(EnergyMeterGraph::forecasts)), "gas" to meter(EnergyMeter.GAS), "water" to meter(EnergyMeter.WATER),
+                "usage" to mapOf("series" to series(usage), "legend" to legend(usage), "total" to usage.total, "cost" to usage.cost),
+                "power" to mapOf("series" to series(power), "legend" to legend(power, values)),
+            )
+        }
+        fun detail(max: Int?) = EnergyDeviceGraphs.detail(input(), max, total, opens).let { mapOf("series" to series(it), "legend" to legend(it, opens = true)) }
+        fun devices(hide: Boolean, max: Int?, pie: Boolean): Map<String, Any?> {
+            val name = EnergyDeviceGraphs.names(input(), "energy_devices_graph.untracked")
+            val all = EnergyDeviceGraphs.totals(input(), hide, pie)
+            val shown = all.sortedByDescending { it.value }.take(max ?: all.size)
+            fun called(id: String) = if (id == EnergyDeviceGraphs.UNTRACKED) say("energy_devices_graph.untracked_consumption", emptyMap()) else name(id)
+            return mapOf(
+                "slices" to shown.map { mapOf("id" to it.id, "name" to called(it.id), "value" to it.value, "color" to color(it.color), "compared" to it.compared) },
+                "legend" to shown.map { mapOf("id" to it.id, "name" to called(it.id), "value" to EnergySums.kWh(it.value, english), "opens" to (it.id != EnergyDeviceGraphs.UNTRACKED && opens(it.id))) },
+                "total" to if (pie) all.fold(0.0) { sum, d -> sum + d.value } else null,
+            )
+        }
+        fun axis(fine: Boolean) = input().axis(fine).let { mapOf("min" to it.min, "max" to it.max, "splits" to it.splits) }
+        return mapOf(
+            "axis" to axis(false), "axis_fine" to axis(true),
+            "apart" to all(false), "combined" to all(true), "detail" to detail(null), "detail_two" to detail(2),
+            "devices" to devices(hide = false, max = null, pie = false), "devices_apart" to devices(hide = true, max = 2, pie = false), "devices_pie" to devices(hide = false, max = null, pie = true),
+        )
+    }
+
+    /** Where [expected] and [actual] first differ, by its path. */
+    private fun difference(expected: Any?, actual: Any?, at: String = ""): String? = when {
+        expected is Map<*, *> && actual is Map<*, *> ->
+            if (expected.keys != actual.keys) "$at: ${expected.keys} is ${actual.keys}" else expected.keys.firstNotNullOfOrNull { difference(expected[it], actual[it], "$at.$it") }
+        expected is List<*> && actual is List<*> ->
+            expected.indices.firstNotNullOfOrNull { i -> if (i < actual.size) difference(expected[i], actual[i], "$at[$i]") else "$at[$i]: ${expected[i]} is missing" }
+                ?: if (actual.size > expected.size) "$at: ${actual[expected.size]} is extra" else null
+        expected == actual -> null
+        else -> "$at: $expected is $actual"
+    }
+
     @Test fun eachFixtureGivesWhatHAsEnergyCodeDoes() {
         val files = dir.listFiles { f -> f.name.endsWith(".json") }.orEmpty().sortedBy { it.name }
         assertTrue("the fixtures are there: ${dir.absolutePath}", files.size >= 20)
@@ -199,8 +302,10 @@ class EnergyOracleTest {
                 "format" -> format(fx)
                 "period" -> period(fx)
                 "ranges" -> ranges(fx)
-                else -> error("${f.name}: a fixture's name starts with sums-, format-, period- or ranges-")
+                "graph" -> graph(fx)
+                else -> error("${f.name}: a fixture's name starts with sums-, format-, period-, ranges- or graph-")
             }
+            difference(canon(fx.get("expected")), canon(actual))?.let { throw AssertionError("${f.name}$it") }
             assertEquals(f.name, canon(fx.get("expected")), canon(actual))
         }
     }

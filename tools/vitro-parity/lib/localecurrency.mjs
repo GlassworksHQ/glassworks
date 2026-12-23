@@ -78,6 +78,15 @@ export function captureCurrency(tag) {
   return out;
 }
 
+/**
+ * The currencies with no cents: `Intl` writes their amounts without decimals unless they have some ("¥1,234"). The same in
+ * every locale, but not in every browser (Chromium counts the forint among them, Firefox doesn't).
+ */
+export function captureWholeCurrencies() {
+  return Intl.supportedValuesOf('currency').filter((currency) =>
+    new Intl.NumberFormat('en', { style: 'currency', currency, maximumFractionDigits: 2 }).resolvedOptions().minimumFractionDigits === 0);
+}
+
 /** [table] with `currency` as captured, after `number` (its place whether it had one before or not). */
 export function patchCurrencyTable(table, currency) {
   const out = {};
