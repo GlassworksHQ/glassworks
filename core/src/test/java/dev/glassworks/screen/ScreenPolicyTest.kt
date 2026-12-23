@@ -13,6 +13,7 @@ import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.provider.Settings as AndroidSettings
 import dev.glassworks.frame.SleepMode
+import dev.glassworks.platform.WindowBrightness
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -1518,7 +1519,7 @@ class ScreenPolicyTest {
 
     /** A device's float minimum counts only beside a float maximum and default, as Android itself reads them. */
     @Test fun theDevicesMinimumIsReadAsAndroidReadsIt() {
-        fun least(min: Float?, max: Float?, default: Float?, integer: Int? = 10) = ScreenPolicy.minWindowBrightness(min, max, default, integer)
+        fun least(min: Float?, max: Float?, default: Float?, integer: Int? = 10) = WindowBrightness.least(min, max, default, integer)
         val fromInteger = 9 / 254f + 0.0005f
         assertEquals("none set, as on the Shelly XL", fromInteger, least(-2f, -2f, -2f), 1e-6f)
         assertEquals("all set", 0.0125f, least(0.012f, 1f, 0.4f), 1e-6f)

@@ -11,13 +11,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.database.ContentObserver
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import dev.glassworks.frame.SleepMode
+import dev.glassworks.platform.WindowBrightness
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.log10
@@ -99,34 +99,6 @@ class ScreenPolicy(
          * lowest brightness is 0 (the lululemon Mirror's) the backlight goes off; elsewhere it is the lowest it goes.
          */
         const val BLACKOUT_BRIGHTNESS = 0f
-
-        /**
-         * The least the window may ask for while awake, as the device says it (0 where any value is taken). Android 11
-         * and later don't raise a value below their minimum: they ignore it and light the screen at the system's own
-         * setting, so 3% on a Shelly Wall Display XL (its minimum is 3.5%) came out as 47% (#3912). Older versions
-         * raise it themselves.
-         */
-        fun minWindowBrightness(context: Context): Float {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return 0f
-            val res = context.resources
-            fun float(name: String) = runCatching { res.getFloat(res.getIdentifier(name, "dimen", "android")) }.getOrNull()
-            return minWindowBrightness(
-                float("config_screenBrightnessSettingMinimumFloat"), float("config_screenBrightnessSettingMaximumFloat"),
-                float("config_screenBrightnessSettingDefaultFloat"),
-                runCatching { res.getInteger(res.getIdentifier("config_screenBrightnessSettingMinimum", "integer", "android")) }.getOrNull(),
-            )
-        }
-
-        /**
-         * As PowerManagerService reads it: a device's three floats count only when it sets them all, and with one left at
-         * -2 (not set) or missing, its 1 to 255 values do ([integer]). 0 when it says neither.
-         */
-        internal fun minWindowBrightness(min: Float?, max: Float?, default: Float?, integer: Int?): Float {
-            val floats = listOf(min, max, default).all { it != null && it != -2f }
-            val least = (if (floats) min else integer?.let { (it - 1) / 254f }) ?: return 0f
-            // A hair above: Android compares floats, and one rounded below its own is ignored too.
-            return (least + 0.0005f).coerceIn(0f, 1f)
-        }
 
         /** The most automatic brightness may reach: [max], or full while something [held] the screen. */
         fun brightnessCap(held: Boolean, max: Float): Float = if (held) 1f else max
@@ -246,9 +218,9 @@ class ScreenPolicy(
             if (b >= 0f && ::ctx.isInitialized) maxOf(b, leastBrightness) else b
         }
 
-    /** [minWindowBrightness], read once: a device's own configuration doesn't change while the app runs. */
+    /** [WindowBrightness.least], read once: a device's own configuration doesn't change while the app runs. */
     private val leastBrightness: Float by lazy {
-        minWindowBrightness(ctx).also { Log.i(logTag, "least window brightness $it") }
+        WindowBrightness.least(ctx).also { Log.i(logTag, "least window brightness $it") }
     }
 
     /** [VISIBLE_FLOOR] on a [SleepMode.BACKLIGHT_OFF] frame, where 0 is the backlight off; none elsewhere. */
