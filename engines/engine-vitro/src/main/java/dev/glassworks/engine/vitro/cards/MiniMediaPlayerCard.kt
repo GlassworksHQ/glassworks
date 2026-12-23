@@ -163,9 +163,9 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         }
     }
 
-    /** An `ha-icon-button` for [key]: 48 px, its icon in the middle, HA's ripple. Made the first time it's needed. */
+    /** An `ha-icon-button` for [key]: 48 px inner button, its icon in the middle, HA's ripple. Made the first time it's needed. */
     private fun button(key: Any, onClick: () -> Unit): FrameLayout = buttons.getOrPut(key) {
-        MmpIconButton(ctx.context, ctx.dp).apply {
+        MmpIconButton(ctx.context, ctx.dp, MmpLayout.buttonTopOffset(unit)).apply {
             isClickable = true
             // `--mdc-icon-size: calc(var(--mmp-unit) * 0.6)`, half a unit for the group button (powerstrip.js:150-152).
             val icon = px(if (key == MmpStrip.GROUP) unit * 0.5f else unit * 0.6f)

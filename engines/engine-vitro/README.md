@@ -391,6 +391,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `TODO_LIST_ROWS` | 2026.12 | The to-do list's rows are taller (12 px above and below, a 1.6 line height) and the list loses its 8 px padding | `cards/TodoListCard.kt` |
 | `FAN_SPEED_FIT` | 2026.12 | A fan's speed buttons give way to the slider when they don't fit at 24 px each | `cards/TileCardFeatures.kt` |
 | `GAUGE_LEVEL_FROM_MIN` | 2026.12 | A gauge's single level starts at `min`; before, at 0 | `cards/GaugeCard.kt` |
+| `GAUGE_SEGMENT_THEME_COLOR` | 2026.12 | A gauge segment's color goes through HA's `computeCssColor` (theme color names); before, raw CSS | `cards/GaugeCard.kt` |
 | `RELEASE_NOTES_LANGUAGE` | 2026.12 | `update/release_notes` takes the user's `language`. An older Home Assistant refuses the key, so it goes only to one known to be 2026.12 or later | `cards/MoreInfoUpdate.kt` |
 | `CAMERA_STREAM_STATE` | 2026.12 | A camera's badge says whether the stream is live (Live, Connecting, Unavailable, Disconnected) and stays over the picture only while it isn't; before, it names the protocol and, while a faster one loads, that one after a spinner. The stream info dialog explains an unavailable or disconnected camera | `cards/CameraStreamBadge.kt`, `cards/CameraStreamInfo.kt`, `cards/LiveCameraFeed.kt` |
 | `CAMERA_PLACEHOLDER` | 2026.12 | An unavailable camera's picture card shows HA's camera placeholder and asks for no picture until the camera is back | `cards/PictureCard.kt` |

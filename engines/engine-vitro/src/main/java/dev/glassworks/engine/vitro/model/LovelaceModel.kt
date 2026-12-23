@@ -1051,10 +1051,11 @@ object CardRouter {
         view.scans.incrementAndGet()
         // An area card's sensors, alerts, controls and camera are its area's entities, known only from HA's registries.
         // A shopping list card without an entity shows the first to-do list it finds.
-        fun walk(c: CardConfig): Boolean = c.type in FOLLOWS_ALL_TYPES || c.childCards.any(::walk) || BubblePopUps.ownCards(c).any(::walk) ||
+        fun walk(c: CardConfig): Boolean = c.type in FOLLOWS_ALL_TYPES || BubblePopUps.ownCards(c).any(::walk) ||
             (c.type == "shopping-list" && c.entity == null) ||
             (c.type == "area" && AreaCardConfig.readsAreaEntities(c.raw)) ||
-            (c.type.startsWith("custom:") && c.raw.optJSONObject("card")?.optString("type") in FOLLOWS_ALL_TYPES)
+            (c.type.startsWith("custom:") && c.raw.optJSONObject("card")?.optString("type") in FOLLOWS_ALL_TYPES) ||
+            producedCards(c, perEntity = false).any { walk(it.value) }
         return view.allSections.any { s -> s.cards.any(::walk) } || view.cards.any(::walk) || view.header.card?.let(::walk) == true
     }
 

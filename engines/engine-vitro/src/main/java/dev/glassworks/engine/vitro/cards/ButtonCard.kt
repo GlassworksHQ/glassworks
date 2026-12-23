@@ -18,6 +18,8 @@ import org.json.JSONObject
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.ExactTextClip
 import dev.glassworks.engine.vitro.ui.HaGridLayout
@@ -74,9 +76,12 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         }
     }
 
-    /** `icon_height` in device px: the `height` styleMap gives `ha-state-icon`. A value CSS rejects sets none. */
-    private val iconHeight: Float? = ICON_HEIGHT.matchEntire(config.raw.optString("icon_height", ""))
-        ?.groupValues?.get(1)?.toFloatOrNull()?.let { it * ctx.dp }
+    /** `icon_height` as a CSS length (`px`, `em`, `rem`, `%`, or `0`). A value CSS rejects sets none. */
+    private val iconHeightSpec: CssLength.Value? = CssLength.parse(
+        config.raw.text("icon_height"),
+        allowNegative = false,
+        allowPercent = true,
+    )
 
     /**
      * `ha-state-icon` draws nothing: no `icon` and no entity (`render` returns `nothing`). It stays in the column, 0 px
@@ -278,14 +283,23 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 stateH = spanHeight(state, stateLine)
             }
             val iconWidth = 0.4f * width
-            val ih = iconHeight
-            // The icon's own height: `icon_height`, else the line its svg sits on.
-            val ownIcon = if (!showIcon) 0f else ih ?: if (iconEmpty) 0f else iconLine(iconWidth)[1]
+            val fixedIh: Float? = iconHeightSpec?.takeIf { !it.isPercent }
+                ?.toDp(emFontDp = NAME_PX * ctx.theme.fontScale)
+                ?.times(ctx.dp)
+            // The icon's intrinsic height: `icon_height` when non-percentage, else the line its svg sits on.
+            val intrinsicIcon = if (!showIcon) 0f else fixedIh ?: if (iconEmpty) 0f else iconLine(iconWidth)[1]
             // A grid card's row as tall as this card alone is its unrounded height in HA, 32.2 px where the view has 32.
-            val own = 2 * pad + ownIcon + nameGap + nameH + stateH
+            val own = 2 * pad + intrinsicIcon + nameGap + nameH + stateH
             val height = if (own.roundToInt() == contentHeight && inGridCard()) own else contentHeight.toFloat()
             // A content box can't be less than nothing: padding past the height leaves it 0.
             val content = if (fixed) (height - 2 * pad).coerceAtLeast(0f) else 0f
+            // Percentage `icon_height` resolves against a definite content box; without one, CSS treats it as `auto`.
+            val ih: Float? = fixedIh ?: if (fixed && iconHeightSpec?.isPercent == true) {
+                iconHeightSpec.toDp(percentBasisDp = content)
+            } else {
+                null
+            }
+            val ownIcon = if (!showIcon) 0f else ih ?: if (iconEmpty) 0f else iconLine(iconWidth)[1]
             var total = 0f
             if (showIcon) {
                 // `max-height: 80%` of a fixed content box; masonry's height isn't fixed, so it doesn't apply there.
@@ -498,9 +512,6 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         /** `.state { font-size: 0.9rem }` (HA's 14 px root), on the card's line height. */
         const val STATE_PX = 12.6f
         const val STATE_LINE = 1.2f
-
-        /** A CSS `px` length, the one unit the native card reads (the compat rule sends any other to HA's frontend). */
-        val ICON_HEIGHT = Regex("""^\s*(\d+(?:\.\d+)?)[pP][xX]\s*$""")
     }
 }
 

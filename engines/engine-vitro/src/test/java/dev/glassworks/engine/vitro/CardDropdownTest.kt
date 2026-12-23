@@ -19,6 +19,7 @@ import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.HaConfirmDialog
 import dev.glassworks.engine.vitro.cards.HaDropdownPopup
 import dev.glassworks.engine.vitro.cards.HaSelectMenuBox
 import dev.glassworks.engine.vitro.cards.MiniMediaPlayerCardView
@@ -84,6 +85,7 @@ class CardDropdownTest {
     }
 
     @Before fun setup() {
+        HaConfirmDialog.forget()
         dev.glassworks.engine.vitro.ui.MdiIcons.init(activity)
         HaLocale.set(previous.copy(language = "he"), notify = false)
         store.putLocal(EntityState("input_select.mode", names.last(), mapOf("options" to names)))
@@ -300,6 +302,10 @@ class CardDropdownTest {
         val surface = checkOffscreenTrigger(trigger, popup)
         assertEquals(surface.getChildAt(0).height, surface.height)
         assertTrue(popup.dropdownRows().single().performClick())
+        idleMainLooper()
+        assertTrue(services.isEmpty())
+        assertTrue(HaConfirmDialog.lastView!!.confirmButton.performClick())
+        idleMainLooper()
         assertEquals(listOf("remove_completed_items"), services)
     }
 
@@ -446,6 +452,10 @@ class CardDropdownTest {
         assertTrue(focused.isFocused)
         focused.performClick()
         assertFalse(key.isShowing)
+        idleMainLooper()
+        assertTrue(services.isEmpty())
+        assertTrue(HaConfirmDialog.lastView!!.confirmButton.performClick())
+        idleMainLooper()
         assertEquals(listOf("remove_completed_items"), services)
     }
 }

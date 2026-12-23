@@ -171,8 +171,10 @@ class EntityFilterCardTest {
         assertEquals("regex compiled only once across repeated evaluations", compilesBefore + 1, EntityFilterConfig.regexCompilesForTests)
         assertTrue(EntityFilterConfig.hasNestedQuantifier("(a+)+$"))
         assertTrue(EntityFilterConfig.hasNestedQuantifier("([a-z]*)*x"))
+        assertTrue(EntityFilterConfig.hasNestedQuantifier("(foo|bar)+"))
         assertFalse(EntityFilterConfig.hasNestedQuantifier("^kitchen_\\d+$"))
-        assertFalse(EntityFilterConfig.hasNestedQuantifier("(foo|bar)+"))
+        assertFalse(EntityFilterConfig.hasNestedQuantifier("(a|b)?x"))
+        assertFalse(EntityFilterConfig.hasNestedQuantifier("^(on|off)$"))
         assertFalse(EntityFilterConfig.meets(EntityState("sensor.x", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!", emptyMap()), JSONObject("""{"operator":"regex","value":"(a+)+$"}""")))
 
         // Unknown / missing operator returns false.
@@ -402,5 +404,109 @@ class EntityFilterCardTest {
         idle()
         assertEquals("second match flip still reuses entities card", 1, builds)
         assertTrue(ef.getChildAt(0) === firstCard)
+    }
+
+    @Test
+    fun innerEntitiesCardWithCardModMarginStillAppliesRowMaskAndUpdatesInPlace() {
+        put("light.a", "on", mapOf("friendly_name" to "Lamp A"))
+        put("light.b", "off", mapOf("friendly_name" to "Lamp B"))
+        val (_, ef) = mount(
+            """{
+                "type":"entity-filter",
+                "state_filter":["on"],
+                "entities":["light.a","light.b"],
+                "card":{
+                    "type":"entities",
+                    "card_mod":{"style":"ha-card { margin: 8px; }"}
+                }
+            }""",
+        )
+        // Outer child is MarginCardFrame wrapping the EntitiesCardView.
+        assertFalse("wrapped in MarginCardFrame", ef.getChildAt(0) is EntitiesCardView)
+        val entitiesCard = all(ef).filterIsInstance<EntitiesCardView>().single()
+        val rowViews = all(entitiesCard).filterIsInstance<dev.glassworks.engine.vitro.cards.EntityRowView>()
+        assertEquals(2, rowViews.size)
+        assertEquals("matching row is visible", View.VISIBLE, rowViews[0].visibility)
+        assertEquals("non-matching row is hidden despite card_mod margin wrapper", View.GONE, rowViews[1].visibility)
+
+        // Flip light.b on: updates in place, keeping the same EntitiesCardView instance.
+        put("light.b", "on", mapOf("friendly_name" to "Lamp B"))
+        idle()
+        assertTrue("same EntitiesCardView retained across updates", all(ef).filterIsInstance<EntitiesCardView>().single() === entitiesCard)
+        assertEquals(View.VISIBLE, rowViews[0].visibility)
+        assertEquals(View.VISIBLE, rowViews[1].visibility)
+    }
+
+    @Test
+    fun followsAllEntitiesWalksEntityFilterInnerCard() {
+        val withAuto = LovelaceParser.parseDashboard(
+            JSONObject(
+                """{
+                    "views":[{
+                        "cards":[{
+                            "type":"entity-filter",
+                            "entities":["light.a"],
+                            "state_filter":["on"],
+                            "card":{"type":"custom:auto-entities","filter":{"include":[{"domain":"light"}]}}
+                        }]
+                    }]
+                }""",
+            ),
+        ).views.single()
+        assertTrue("auto-entities inside entity-filter must follow all entities", dev.glassworks.engine.vitro.model.CardRouter.followsAllEntities(withAuto))
+
+        val plain = LovelaceParser.parseDashboard(
+            JSONObject("""{"views":[{"cards":[{"type":"entity-filter","entities":["light.a"],"state_filter":["on"]}]}]}"""),
+        ).views.single()
+        assertFalse(dev.glassworks.engine.vitro.model.CardRouter.followsAllEntities(plain))
+    }
+
+    @Test
+    fun regexRejectsTextOver4096AndRoutesRepeatedAlternationToFrontend() {
+        val exact = "x".repeat(4090) + "needle"
+        assertEquals(4096, exact.length)
+        assertTrue(
+            "text at 4096 chars matches normally",
+            EntityFilterConfig.meets(
+                EntityState("sensor.log", "ok", mapOf("details" to exact)),
+                JSONObject("""{"operator":"regex","attribute":"details","value":"needle$"}"""),
+            ),
+        )
+        val overLimit = "needle" + "x".repeat(4091)
+        assertEquals(4097, overLimit.length)
+        assertFalse(
+            "text over 4096 chars counts as no match (does not silently match a truncated prefix)",
+            EntityFilterConfig.meets(
+                EntityState("sensor.log", "ok", mapOf("details" to overLimit)),
+                JSONObject("""{"operator":"regex","attribute":"details","value":"^needle"}"""),
+            ),
+        )
+
+        // Alternation inside a repeated group is flagged as unsafe and routed to HA's frontend.
+        assertTrue(EntityFilterConfig.hasNestedQuantifier("(a|aa)+$"))
+        val unsafeCard = LovelaceParser.parseCard(
+            JSONObject("""{"type":"entity-filter","entities":["sensor.a"],"state_filter":[{"operator":"regex","value":"(a|aa)+$"}]}"""),
+        )
+        assertNotNull(WebFallback.cardReason(unsafeCard))
+        assertFalse(
+            EntityFilterConfig.meets(
+                EntityState("sensor.evil", "a".repeat(38) + "!", emptyMap()),
+                JSONObject("""{"operator":"regex","value":"(a|aa)+$"}"""),
+            ),
+        )
+
+        // Non-repeating `?` and plain alternations stay safe and native.
+        assertFalse(EntityFilterConfig.hasNestedQuantifier("(a|b)?x"))
+        assertFalse(EntityFilterConfig.hasNestedQuantifier("^(on|off)$"))
+        val optAlt = LovelaceParser.parseCard(
+            JSONObject("""{"type":"entity-filter","entities":["sensor.a"],"state_filter":[{"operator":"regex","value":"(a|b)?x"}]}"""),
+        )
+        val plainAlt = LovelaceParser.parseCard(
+            JSONObject("""{"type":"entity-filter","entities":["sensor.a"],"state_filter":[{"operator":"regex","value":"^(on|off)$"}]}"""),
+        )
+        assertNull(WebFallback.cardReason(optAlt))
+        assertNull(WebFallback.cardReason(plainAlt))
+        assertTrue(EntityFilterConfig.meets(EntityState("sensor.a", "ax", emptyMap()), JSONObject("""{"operator":"regex","value":"(a|b)?x"}""")))
+        assertTrue(EntityFilterConfig.meets(EntityState("sensor.a", "on", emptyMap()), JSONObject("""{"operator":"regex","value":"^(on|off)$"}""")))
     }
 }

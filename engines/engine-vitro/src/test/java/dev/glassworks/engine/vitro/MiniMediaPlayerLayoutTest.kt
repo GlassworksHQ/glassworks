@@ -170,4 +170,48 @@ class MiniMediaPlayerLayoutTest {
         box(r.at(MmpStrip.CONTROLS), 235f, 17f, 200f, 48f)
         assertEquals(162f, r.info!!.w, 0.05f)
     }
+
+    @Test
+    fun scalesBelowOneAndAboveOnePointTwoFiveMatchHaProbe() {
+        // mini-media-probe.mjs at scale 0.75 (unit 30), 1.5 (unit 60) and 2.0 (unit 80) on w500 and w324 (#3371).
+        val s075 = MmpLayout(30f, 1f, false, object : MmpLayout.Text {
+            override fun nameWidth() = 58f
+            override fun mediaWidth() = 176f
+            override fun mediaHeight(width: Float, short: Boolean) = 16.8f
+            override fun labelWidth() = 0f
+            override fun levelWidth() = 0f
+            override fun sourceWidth() = 0f
+        }).layout(
+            MmpLayout.Input(
+                500f, MmpLayout.Header(true, true, true, false, false),
+                MmpLayout.Strip(listOf(MmpStrip.POWER), null, false),
+                controls(flow = false), floatArrayOf(16f, 16f, 16f, 16f), 0f, false, false,
+            ),
+        )
+        assertEquals(130f, s075.height, 0.05f)
+        box(s075.at(MmpStrip.POWER), 435f, 17f, 48f, 48f)
+        box(s075.at(MmpControl.MUTE).single(), 53f, 65f, 48f, 48f)
+
+        val s20 = MmpLayout(80f, 1f, false, object : MmpLayout.Text {
+            override fun nameWidth() = 160f
+            override fun mediaWidth() = 440f
+            override fun mediaHeight(width: Float, short: Boolean) = 89.6f
+            override fun labelWidth() = 0f
+            override fun levelWidth() = 0f
+            override fun sourceWidth() = 0f
+        }).layout(
+            MmpLayout.Input(
+                500f, MmpLayout.Header(true, true, true, false, false),
+                MmpLayout.Strip(listOf(MmpStrip.POWER), null, false),
+                controls(flow = false), floatArrayOf(16f, 16f, 16f, 16f), 0f, false, false,
+            ),
+        )
+        // At scale 2.0 (font 28 px), ha-icon-button grows to 52.03 px tall and 80 px wide in GeckoView (b004: 4.03 px
+        // baseline offset, 52.03 px row height, card height 267.00 at 1px device border / 267.66 at 1px CSS border).
+        assertEquals(267.66f, s20.height, 0.1f)
+        box(s20.at(MmpStrip.POWER), 403f, 55.78f, 80f, 52.03f)
+        box(s20.at(MmpControl.MUTE).single(), 113f, 146.6f, 80f, 52.03f)
+        assertEquals(4.03f, MmpLayout.buttonTopOffset(80f), 0.05f)
+        assertEquals(0f, MmpLayout.buttonTopOffset(60f), 0.01f)
+    }
 }

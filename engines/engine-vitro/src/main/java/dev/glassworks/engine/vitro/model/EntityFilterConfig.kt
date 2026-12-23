@@ -13,7 +13,11 @@ object EntityFilterConfig {
     /** Sentinel distinguishing a missing attribute/value (`undefined` in JS) from an explicit JSON `null`. */
     private val UNDEFINED = Any()
 
-    /** Max characters passed to a `state_filter` regex to bound matching work on slow panels. */
+    /**
+     * Upper bound on input length for a `state_filter` regex match. Android's `java.util.regex.Matcher` copies its
+     * input via `toString()` into native ICU so a `CharSequence` time budget never runs on a panel; texts over 4096
+     * characters count as no match instead (HA states are at most 255 characters, so only long attributes are affected).
+     */
     private const val MAX_REGEX_INPUT = 4096
 
     /** Compiled `state_filter` regexes (256-entry LRU, [NO_REGEX] for invalid patterns) so patterns compile once. */
@@ -194,11 +198,12 @@ object EntityFilterConfig {
     }
 
     /**
-     * True when [pattern] contains a nested quantifier (`(a+)+`, `(a*)*`, `(a{1,5})+`, …) that could cause
-     * catastrophic backtracking on Android's regex engine. Linear single-pass scan over the pattern syntax.
+     * True when [pattern] contains a nested quantifier (`(a+)+`, `(a*)*`, `(a{1,5})+`) or an alternation inside a
+     * repeated group (`(a|aa)+$`) that could cause catastrophic backtracking on Android's regex engine. Linear
+     * single-pass scan over the pattern syntax (`?` does not repeat, so `(a|b)?x` and `^(on|off)$` stay safe).
      */
     fun hasNestedQuantifier(pattern: String): Boolean {
-        val groupHasRepeat = BooleanArray(64)
+        val groupHasRepeatOrAlt = BooleanArray(64)
         var depth = 0
         var inCharClass = false
         var i = 0
@@ -221,22 +226,22 @@ object EntityFilterConfig {
             when (c) {
                 '[' -> inCharClass = true
                 '(' -> {
-                    if (depth < groupHasRepeat.size) groupHasRepeat[depth] = false
+                    if (depth < groupHasRepeatOrAlt.size) groupHasRepeatOrAlt[depth] = false
                     depth++
                 }
                 ')' -> {
                     if (depth > 0) {
                         depth--
-                        val innerRepeat = if (depth < groupHasRepeat.size) groupHasRepeat[depth] else true
+                        val innerUnsafe = if (depth < groupHasRepeatOrAlt.size) groupHasRepeatOrAlt[depth] else true
                         val outerRepeat = isRepeatAt(i + 1)
-                        if (innerRepeat && outerRepeat) return true
-                        if ((innerRepeat || outerRepeat) && depth > 0 && depth - 1 < groupHasRepeat.size) {
-                            groupHasRepeat[depth - 1] = true
+                        if (innerUnsafe && outerRepeat) return true
+                        if ((innerUnsafe || outerRepeat) && depth > 0 && depth - 1 < groupHasRepeatOrAlt.size) {
+                            groupHasRepeatOrAlt[depth - 1] = true
                         }
                     }
                 }
-                '*', '+', '{' -> {
-                    if (depth > 0 && depth - 1 < groupHasRepeat.size) groupHasRepeat[depth - 1] = true
+                '*', '+', '{', '|' -> {
+                    if (depth > 0 && depth - 1 < groupHasRepeatOrAlt.size) groupHasRepeatOrAlt[depth - 1] = true
                 }
             }
             i++
@@ -378,8 +383,8 @@ object EntityFilterConfig {
                         JSONObject.wrap(state).toString()
                     else -> jsToString(state)
                 }
-                val bounded = if (text.length > MAX_REGEX_INPUT) text.substring(0, MAX_REGEX_INPUT) else text
-                runCatching { compiled.containsMatchIn(bounded) }.getOrDefault(false)
+                if (text.length > MAX_REGEX_INPUT) return false
+                compiled.containsMatchIn(text)
             } ?: false
             else -> false
         }

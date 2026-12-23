@@ -35,6 +35,11 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
         }
     }
 
+    fun action(anchor: View, theme: ResolvedTheme, icon: String, label: String, action: () -> Unit) =
+        show(anchor, theme, Placement.End) { menu, window ->
+            menu.addItem(icon, label, danger = false).onPick(window, anchor, action)
+        }
+
     fun dangerAction(anchor: View, theme: ResolvedTheme, icon: String, label: String, action: () -> Unit) =
         show(anchor, theme, Placement.End) { menu, window ->
             menu.addItem(icon, label, danger = true).onPick(window, anchor, action)

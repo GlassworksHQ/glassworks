@@ -1103,4 +1103,22 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(run({ hours_to_show: `${longDigits}x` })).not.toContain(extrema);
     expect(performance.now() - t0).toBeLessThan(500);
   });
+
+  it("sends entity-filter regexes with nested quantifiers or repeated alternations to HA's frontend (card-level and per-entry)", () => {
+    frontend(
+      { type: "entity-filter", entities: ["sensor.a"], state_filter: [{ operator: "regex", value: "(a+)+$" }] },
+      "an entity-filter regex with nested quantifiers",
+    );
+    frontend(
+      { type: "entity-filter", entities: [{ entity: "sensor.a", state_filter: [{ operator: "regex", value: "([a-z]*)*x" }] }] },
+      "an entity-filter regex with nested quantifiers",
+    );
+    frontend(
+      { type: "entity-filter", entities: ["sensor.a"], state_filter: [{ operator: "regex", value: "(a|aa)+$" }] },
+      "an entity-filter regex with nested quantifiers",
+    );
+    expect(native({ type: "entity-filter", entities: ["sensor.a"], state_filter: [{ operator: "regex", value: "^kitchen_\\d+$" }] })).toEqual([]);
+    expect(native({ type: "entity-filter", entities: ["sensor.a"], state_filter: [{ operator: "regex", value: "(a|b)?x" }] })).toEqual([]);
+    expect(native({ type: "entity-filter", entities: ["sensor.a"], state_filter: [{ operator: "regex", value: "^(on|off)$" }] })).toEqual([]);
+  });
 });

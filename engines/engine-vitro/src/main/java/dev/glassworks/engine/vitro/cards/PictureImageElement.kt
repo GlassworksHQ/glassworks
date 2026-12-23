@@ -196,7 +196,11 @@ internal class PictureImageElement(
                 val eid = MediaSourceResolver.imageEntityId(src)
                 if (eid != null) {
                     val s = ctx.store[eid]
-                    if (s != null) MediaSourceResolver.imageEntityUrl(eid, s) else src
+                    when {
+                        s != null -> MediaSourceResolver.imageEntityUrl(eid, s)
+                        ctx.store.isMissing(eid) -> null
+                        else -> src
+                    }
                 } else {
                     src
                 }
