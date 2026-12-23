@@ -178,7 +178,7 @@ class AssistPane(
             set = { addCustomWord(it) },
         ),
         SwitchEntity(
-            "timer_sound", "Timer sound", "mdi:timer-alert-outline", EntityCategory.CONFIG,
+            "timer_sound", name = "Timer sound", "mdi:timer-alert-outline", EntityCategory.CONFIG,
             disabledByDefault = true, get = { prefs.timerSound }, set = { prefs.timerSound = it },
         ),
         soundUrl("wake_sound_url", name = "Wake sound URL", wakeSound),
