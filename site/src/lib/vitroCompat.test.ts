@@ -439,7 +439,7 @@ views:
       "ha-card { --x: var(--ha-space-4); --ha-space-4: var(--x); }",
     ]) {
       for (const type of ["tile", "heading", "entities"]) {
-        const report = auditDashboard(JSON.stringify({ views: [{ cards: [{ type, entity: "light.a", entities: [], card_mod: { style } }] }] }));
+        const report = auditDashboard(JSON.stringify({ views: [{ cards: [{ type, ...(type === "entities" ? { entities: ["light.a"] } : type === "tile" ? { entity: "light.a" } : { heading: "A" }), card_mod: { style } }] }] }));
         expect(report.triggers, `${type}: ${style}`).toEqual([]);
         expect(report.warnings, `${type}: ${style}`).toEqual([]);
       }
