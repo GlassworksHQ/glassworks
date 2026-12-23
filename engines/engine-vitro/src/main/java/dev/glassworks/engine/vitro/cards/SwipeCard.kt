@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.primaryMetrics
 import dev.glassworks.engine.vitro.compat.VitroSupport
 import dev.glassworks.engine.vitro.ui.guardedRunnable
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.runGuarded
 
 /**
@@ -153,7 +154,7 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
             // With `loop`, each slide sits where it can be seen, as one of Swiper's copies does: less than a step left of
             // the pager, or anywhere right of that.
             if (loop && step() > 0f) x -= (ceil((x + step()) / (n * step())) - 1f) * n * step()
-            val left = x.roundToInt()
+            val left = if (pageRtl(this)) width - x.roundToInt() - s.measuredWidth else x.roundToInt()
             s.layout(left, 0, left + s.measuredWidth, s.measuredHeight)
         }
     }
@@ -189,13 +190,13 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
             MotionEvent.ACTION_MOVE -> {
                 if (!dragging && abs(ev.x - downX) > touchSlop) startDrag()
                 if (dragging) {
-                    drag = resisted(ev.x - downX)
+                    drag = resisted(moved(ev))
                     place()
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (dragging) {
-                    val target = pageAfter(ev.x - downX, ev.eventTime - ev.downTime)
+                    val target = pageAfter(moved(ev), ev.eventTime - ev.downTime)
                     animated += drag
                     drag = 0f
                     goTo(target, true)
@@ -207,6 +208,9 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
         }
         return true
     }
+
+    /** How far the finger went toward the cards before this one: right, or left where the page runs from the right (`dir="rtl"`). */
+    private fun moved(ev: MotionEvent): Float = if (pageRtl(this)) downX - ev.x else ev.x - downX
 
     /** The finger starts to slide the pager, from where it is, also on its way to a page (Swiper's `sliderFirstMove`). */
     private fun startDrag() {
@@ -315,7 +319,8 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
         val dot = 8f * ctx.dp
         val pitch = 16f * ctx.dp
         val total = count * pitch
-        return (width - total) / 2f + i * pitch + (pitch - dot) / 2f + dot / 2f
+        val x = (width - total) / 2f + i * pitch + (pitch - dot) / 2f + dot / 2f
+        return if (pageRtl(this)) width - x else x
     }
 
     private fun bulletAt(x: Float, y: Float): Int? {
@@ -340,7 +345,8 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
                 }
             }
             "fraction" -> {
-                canvas.drawText("${index + 1} / $count", width / 2f, baseline, textPaint)
+                // The two numbers are spans in the page's line: right to left, the first is on the right.
+                canvas.drawText(if (pageRtl(this)) "$count / ${index + 1}" else "${index + 1} / $count", width / 2f, baseline, textPaint)
             }
         }
     }

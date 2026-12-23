@@ -11,6 +11,8 @@ import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.SwipeCardView
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -162,10 +164,10 @@ class SwipeCardTest {
         assertEquals("a start card is still one", 1, pager(3, extra = ""","start_card":2""").let(::page))
     }
 
-    /** The dots' middles, px from the top. */
-    private fun dots(v: SwipeCardView): List<Float> = ArrayList<Float>().also { found ->
+    /** The dots' middles, px from the top, or from the left ([x]). */
+    private fun dots(v: SwipeCardView, x: Boolean = false): List<Float> = ArrayList<Float>().also { found ->
         v.draw(object : android.graphics.Canvas(android.graphics.Bitmap.createBitmap(300, 100, android.graphics.Bitmap.Config.ARGB_8888)) {
-            override fun drawCircle(cx: Float, cy: Float, radius: Float, paint: android.graphics.Paint) { found += cy }
+            override fun drawCircle(cx: Float, cy: Float, radius: Float, paint: android.graphics.Paint) { found += if (x) cx else cy }
         })
     }
 
@@ -175,6 +177,24 @@ class SwipeCardTest {
         assertEquals(2, two.size)
         assertEquals(100f - 20.4f, two[0], 0.3f)
         assertEquals(emptyList<Float>(), dots(pager(1, """{"pagination":{}}""")))
+    }
+
+    /** `dir="rtl"`: the first card is on the right, and a swipe to the right brings the next one from the left. */
+    @Test fun rightToLeftThePagerRunsTheOtherWay() {
+        HaLocale.set(FrontendLocale(language = "he"), notify = false)
+        try {
+            val v = pager(3, """{"slidesPerView":1.5,"pagination":{}}""")
+            assertEquals(listOf(100, -100, -300), lefts(v))
+            drag(v, 220f, 250f, 100)
+            idle(1_000)
+            assertEquals(listOf(300, 100, -100), lefts(v))
+            assertEquals("the second dot of three stays in the middle, the first is on its right", listOf(166f, 150f, 134f), dots(v, x = true))
+            drag(v, 250f, 220f, 100)
+            idle(1_000)
+            assertEquals(listOf(100, -100, -300), lefts(v))
+        } finally {
+            HaLocale.set(FrontendLocale(), notify = false)
+        }
     }
 
     @Test fun autoplayBringsTheNextPageFromTheRight() {

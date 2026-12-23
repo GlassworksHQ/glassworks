@@ -50,6 +50,7 @@ import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.pageRtl
 
 // custom:button-card (custom-cards/button-card v7.1.1, MIT) drawn natively: its `_cardHtml`, `_gridHtml` and
 // `_getIconHtml`, its stylesheet (src/styles.ts: the grid of each `layout`) and its color rules, ported. Configs with
@@ -288,6 +289,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         imgCell.iconHeight = iconDecls["height"]?.let { ButtonCardCss.length(it.value, auto = true) }?.takeIf { !it.isAuto }
         imgCell.fixedCard = cardHeight != null || aspectRatio != null
         icon.alpha = iconDecls["opacity"]?.let { opacity(it.value) } ?: 1f
+        var animation = iconDecls["animation"]?.value
         if (picUrl != null) {
             icon.visibility = GONE
             picture.visibility = VISIBLE
@@ -306,6 +308,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
                 }
             }
             picture.clipToOutline = radius != null
+            animation = picDecls["animation"]?.value ?: animation
             loadPicture(picUrl)
         } else {
             imgCell.showingPicture = false
@@ -313,8 +316,11 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             icon.visibility = if (showIcon && iconDecls["display"]?.value?.trim() != "none") VISIBLE else GONE
             icon.setIcon(MdiIcons.resolveIconName(iconName, s), iconColor)
         }
+        // `[rotating]` is a rule of the sheet: an `animation` among the icon's or the picture's own styles goes over it.
         val rotate = truthy(ButtonCardJs.value(configState?.opt("rotate") ?: raw.opt("rotate")))
-        iconAnimator = animate(icon, if (rotate) "rotating 2s linear infinite" else iconDecls["animation"]?.value, iconAnimator)
+        val moving: View = if (picUrl != null) picture else icon
+        if (iconAnimator?.let { (it as? ObjectAnimator)?.target !== moving } == true) iconAnimator = animate(if (moving === icon) picture else icon, null, iconAnimator)
+        iconAnimator = animate(moving, animation ?: if (rotate) "rotating 2s linear infinite" else null, iconAnimator)
 
         // The texts.
         setText(nameView, nameShown, sheet.items["name"].orEmpty(), ButtonCardCss.part(raw, configState, "name"), cardStyle, cardVars)
@@ -1084,10 +1090,14 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             alpha = decls["opacity"]?.let { opacity(it.value) } ?: 0.5f
             val pad = sides(decls["padding"]?.let { ButtonCardCss.box(it.value) } ?: LOCK_PADDING, decls, "padding", vars)
             setPadding(px(pad[3].px(0f)), px(pad[0].px(0f)), px(pad[1].px(0f)), px(pad[2].px(0f)))
+            // A flex row: its start is the page's.
+            val rtl = pageRtl(this)
             val h = when (decls["justify-content"]?.value?.trim()) {
-                "flex-start", "start", "left" -> Gravity.START
+                "left" -> Gravity.LEFT
+                "right" -> Gravity.RIGHT
+                "flex-start", "start" -> if (rtl) Gravity.RIGHT else Gravity.LEFT
                 "center" -> Gravity.CENTER_HORIZONTAL
-                else -> Gravity.END
+                else -> if (rtl) Gravity.LEFT else Gravity.RIGHT
             }
             val v = when (decls["align-items"]?.value?.trim()) {
                 "flex-end", "end" -> Gravity.BOTTOM
