@@ -55,8 +55,8 @@ internal class MmpTheme(private val theme: ResolvedTheme) {
         val bottom = when {
             !p.isActive || !p.hasProgress -> if (c.group) 2f else 16f
             !c.hide("runtime") -> (if (c.group) 28f else 32f) + (ownProgressHeight ?: 0f)
-            // `calc(16px + calc(var(--mini-media-player-progress-height, 6px) - 6px))`; a padding is never less than nothing.
-            else -> ((if (c.group) 10f else 16f) + (ownProgressHeight ?: 6f) - 6f).coerceAtLeast(0f)
+            // `calc(16px + calc(var(--mini-media-player-progress-height, 6px) - 6px))`.
+            else -> (if (c.group) 10f else 16f) + (ownProgressHeight ?: 6f) - 6f
         }
         return if (c.group) floatArrayOf(2f, 0f, bottom, 0f) else floatArrayOf(16f, 16f, bottom, 16f)
     }
