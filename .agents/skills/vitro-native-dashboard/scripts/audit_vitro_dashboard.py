@@ -126,6 +126,8 @@ NATIVE_HACS_TYPES = {
     "custom:swipe-card",
     "custom:weather-card",
     "custom:mod-card",
+    "custom:gap-card",
+    "custom:layout-break",
 }
 
 # What each native card draws exactly as HA does: the engine's declaration, which NativeOptions.kt documents.
@@ -1275,10 +1277,14 @@ def mini_graph_card_reasons(card: dict) -> list[str]:
         hours = 24.0
     if math.isnan(hours) or (math.isfinite(hours) and not hours.is_integer()) or hours < 1:
         add("mini-graph-card `hours_to_show` that isn't a whole number of hours")
-    show = card.get("show") if isinstance(card.get("show"), dict) else {}
-    if (_opt_bool(show, "extrema") or _opt_bool(show, "average")) and hours > 24:
-        add("mini-graph-card `show.extrema` over more than 24 hours")
+    state_map = card.get("state_map") if isinstance(card.get("state_map"), list) else []
+    if any(m is None for m in state_map):
+        add("mini-graph-card with an empty `state_map` entry (the card shows an error)")
     if entities is not None:
+        ids = [e.get("entity") if isinstance(e, dict) else e for e in entities]
+        numeric = ("sensor", "input_number", "number", "counter")
+        if not state_map and any(isinstance(i, str) and i.split(".")[0] not in numeric for i in ids):
+            add("mini-graph-card graphs only numbers without a `state_map`")
         secondaries = sum(1 for e in entities[1:] if isinstance(e, dict) and _opt_bool(e, "show_state"))
         if secondaries > 1:
             add("mini-graph-card with `show_state` on more than one secondary entity")
@@ -2080,6 +2086,13 @@ def pop_up_reason(card: dict) -> str | None:
 
 # A gradient behind one of them makes the card a web card, which only the panel knows (ThemedBubbles).
 THEME_COLORS_NOTE = "colors from your theme: check on the panel"
+# The script sees the dashboard, not what's in a theme it names.
+THEME_CARD_MOD_NOTE = "card-mod styles from your theme: only the card's own are drawn (`card-mod-card`, or `.` in `card-mod-card-yaml`). Check on the panel"
+
+
+def names_theme(config: dict) -> bool:
+    theme = config.get("theme")
+    return isinstance(theme, str) and theme.strip() not in ("", "default", "Backend-selected")
 
 
 def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str], warnings: list[str], explicit: int = -1):
@@ -2170,6 +2183,8 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
 
     if ctype == "custom:bubble-card" and card.get("card_type") != "pop-up" and "var(" in str(card.get("styles") or "").lower():
         warnings.append(f"  WARN  {loc}: {THEME_COLORS_NOTE}")
+    if names_theme(card):
+        warnings.append(f"  WARN  {loc}: {THEME_CARD_MOD_NOTE}")
     children = produced_cards(card, ctype, False)
     param = generated_param(card) if ctype == "custom:auto-entities" else None
     if param:
@@ -2294,7 +2309,7 @@ def audit(data: dict) -> int:
         vname = view.get("path") or view.get("title") or f"view_{vi}"
         vcounts = {"tier1": 0, "tier2": 0, "tier3": 0}
         vtriggers: list[str] = []
-        vwarnings: list[str] = []
+        vwarnings: list[str] = [f"  WARN  {vname}: {THEME_CARD_MOD_NOTE}"] if names_theme(view) else []
 
         original_states = is_original_states(view)
         view_for_check = view

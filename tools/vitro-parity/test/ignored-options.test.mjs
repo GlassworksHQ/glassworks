@@ -27,7 +27,7 @@ test('every ignored key has its proof, on a card Vitro draws', () => {
 test('a card that ignores `style` is one of HA\'s or has its version checked', () => {
   const source = { mushroom: 'lovelace-mushroom', bubble: 'Bubble-Card', 'mini-graph': 'mini-graph-card', 'mini-media': 'mini-media-player',
     'clock-weather': 'clock-weather-card', 'modern-circular': 'modern-circular-gauge', bar: 'bar-card', 'vertical-stack': 'vertical-stack-in-card',
-    auto: 'lovelace-auto-entities', stack: 'stack-in-card', layout: 'lovelace-layout-card' };
+    auto: 'lovelace-auto-entities', stack: 'stack-in-card', layout: 'lovelace-layout-card', gap: 'lovelace-layout-card' };
   for (const type of Object.keys(cards).filter((t) => t.startsWith('custom:') && !ignored.anyCardExcept.includes(t))) {
     const name = Object.keys(source).find((s) => type.startsWith(`custom:${s}-`));
     assert.ok(name && ignored.checkedAt[source[name]], `${type}: check whether it reads \`style\`, or list it in anyCardExcept`);

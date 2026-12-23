@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.parity
 
+import dev.glassworks.engine.vitro.device.CardTapStep
 import dev.glassworks.engine.vitro.cards.isBidiControl
 import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.panels.showRecorderPanel
@@ -935,6 +936,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     // HA's REST history, as mini-graph-card read it in HA's page (`rest/history/period` in the reference).
                     fetchHistory = { ids, hours, done -> ws.restHistory(ids, hours, clock ?: System.currentTimeMillis()) { main.post { done(it) } } },
                     fetchHistoryUntil = { ids, hours, endMs, done -> ws.restHistory(ids, hours, endMs) { main.post { done(it) } } },
+                    fetchStateHistory = { id, hours, endMs, value, done ->
+                        ws.restHistory(listOf(id), hours, endMs ?: clock ?: System.currentTimeMillis(), { value }) { main.post { done(it[id].orEmpty()) } }
+                    },
                     callWs = { msg, done ->
                         when {
                             // A service a card calls over the socket (a to-do item's checkbox): what the disabled-control
@@ -1190,6 +1194,14 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 c.drawColor(Color.BLACK)
                 view.draw(c)
                 return b
+            }
+            case.cardTap?.takeIf { ref != null }?.let { tap ->
+                val content = scroll?.getChildAt(0) ?: view
+                val card = ParityViews.cardSlots(content, emptyList()).firstOrNull() ?: error("${case.id}: no card to tap")
+                val (x, y) = ParityViews.offsetIn(view, card)
+                val at = tap.point(x.toFloat(), y.toFloat(), card.width.toFloat(), card.height.toFloat())
+                CardTapStep.send(at) { view.dispatchTouchEvent(it) }
+                settle(view, ref, w, h)
             }
             val islandTexts = HashMap<View, String>()
             val bmp: Bitmap = when {
