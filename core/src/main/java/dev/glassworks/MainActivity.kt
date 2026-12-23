@@ -544,6 +544,8 @@ open class MainActivity : Activity() {
             val assist = glassworks.runningPane("assist") as? AssistLauncher ?: return false
             return assist.openAssist(this@MainActivity, startListening = true, typeInstead = {})
         }
+
+        override fun setCovered(covered: Boolean) { page?.setCovered(covered) }
     }
 
     /** Where the page was before a notification opened a view full screen. */

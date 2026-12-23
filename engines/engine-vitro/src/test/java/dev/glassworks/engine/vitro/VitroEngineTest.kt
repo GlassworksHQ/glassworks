@@ -138,6 +138,16 @@ class VitroEngineTest {
         return page
     }
 
+    @Test fun theScreensaverOverThePageRestsTheDashboardAndLeavesThePageInUse() {
+        val page = readyPage()
+        val view = vitroView(page)
+        page.setCovered(true)
+        assertTrue(view.cover.resting)
+        assertTrue("the dashboard is still the page's", view.dashboardShown && view.activityShown && view.visibility == View.VISIBLE)
+        page.setCovered(false)
+        assertFalse(view.cover.resting)
+    }
+
     private enum class TalkStage { PERMISSION, GRANT, ON }
 
     @Test fun blackoutStopsTheRecorderBeforeReleasingAssistAndWakeDoesNotResume() = checkSleep(TalkStage.ON)
