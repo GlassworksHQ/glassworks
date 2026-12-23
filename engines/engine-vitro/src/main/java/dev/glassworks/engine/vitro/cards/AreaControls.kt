@@ -158,7 +158,7 @@ internal class AreaControls(
             // HA 20261125.5 tests literal "on" even for a single player or thermostat. Use
             // the label's active state for explicit entities. Domain states are already grouped.
             val service = if (state.domain == "cover" && (state.state == "opening" || state.state == "closing")) "stop_cover"
-                else ToggleGroupCardView.toggleAction(state.domain, !active)
+                else ToggleCommands.toggleAction(state.domain, !active)
             ctx.callService(state.domain, service, JSONObject().put("entity_id", JSONArray(ids)), null)
         }
     }

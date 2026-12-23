@@ -232,7 +232,7 @@ class BubbleSubButtonTest {
             ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         }
         for (s in v.subs()) tap((s.left + s.right) / 2, 25)
-        assertEquals("more info by default; the last does nothing, nor does the card for it", listOf("info switch.fan", "homeassistant.toggle switch.fan", "to /setup"), did.map { it.replace("switch.toggle", "homeassistant.toggle") })
+        assertEquals("more info by default; the last does nothing, nor does the card for it", listOf("info switch.fan", "switch.turn_off switch.fan", "to /setup"), did)
         did.clear()
         tap(v.subs().first().left - 4, 25)
         assertEquals("the card's button", 1, did.size)

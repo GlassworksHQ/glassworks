@@ -17,6 +17,7 @@ import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import android.text.TextUtils
 import android.util.TypedValue
+import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.ui.IconHost
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -65,7 +66,13 @@ internal class EntityRowView(
     private val name = RowText(paint, Layout.Alignment.ALIGN_NORMAL, ellipsize = true, density = ctx.context.resources.displayMetrics.density)
     private val state: RowText? = if (switch == null || allowStateWithSwitch) RowText(paint, if (stateAlignStart) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE, false) else null
     private var badgePicture: EntityRowSupport.RowBadgePicture? = null
-    private val showingSwitch: Boolean get() = switch != null && switch.visibility != GONE
+    /** What the row's toggle shows ([RowToggle]): the switch, or the two buttons; null while the row shows its state. */
+    private val toggle: View?
+        get() {
+            for (i in 0 until childCount) getChildAt(i).let { if (it.visibility != GONE && (it === switch || it is EntityTogglePair)) return it }
+            return null
+        }
+    private val showingSwitch: Boolean get() = toggle != null
 
     private val padStart = ctx.px(16f)
     private val padEnd = ctx.px(16f)
@@ -198,15 +205,8 @@ internal class EntityRowView(
         (badgePicture ?: EntityRowSupport.RowBadgePicture(this).also { badgePicture = it }).bind(ctx, url, corners)
     }
 
-    /** Shows or hides [switch] on a dynamic toggle row; callers call [commit] afterward. */
-    fun setSwitchVisible(shown: Boolean) {
-        val sw = switch ?: return
-        val want = if (shown) VISIBLE else GONE
-        if (sw.visibility != want) {
-            sw.visibility = want
-            textSets++
-        }
-    }
+    /** The row's end shows something else now ([RowToggle.bind]); callers call [commit] afterward. */
+    fun endChanged() { textSets++ }
 
     override fun reloadIcon() {
         iconPath = MdiIcons.pathFor(iconName)
@@ -294,7 +294,7 @@ internal class EntityRowView(
      * "2 days ago" one 67.2 px tall).
      */
     private fun endHeight(): Int {
-        if (showingSwitch) return switch!!.measuredHeight
+        toggle?.let { return it.measuredHeight }
         val st = state!!
         return if (stateWraps) Math.round(st.lineCount * stateLinePx()) else st.height(stateDir())
     }
@@ -359,7 +359,7 @@ internal class EntityRowView(
      */
     private fun fitState(w: Int) {
         if (showingSwitch) {
-            endWidth = switch!!.measuredWidth
+            endWidth = toggle!!.measuredWidth
             stateWraps = false
             return
         }
@@ -407,7 +407,7 @@ internal class EntityRowView(
         val w = MeasureSpec.getSize(widthMeasureSpec)
         lastHeightSpec = heightMeasureSpec
         textCap = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) Int.MAX_VALUE else MeasureSpec.getSize(heightMeasureSpec)
-        switch?.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        toggle?.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         placedFor = -1
         setMeasuredDimension(w, resolveSize(rowHeight(w), heightMeasureSpec))
     }
@@ -479,7 +479,7 @@ internal class EntityRowView(
         pictureTop = iconTop - (minRowHeight - iconSize) / 2
         nameHeight = minOf(name.height(dir), textCap)
         nameTop = name.centeredTop(h, nameHeight, dir)
-        endHeight = if (showingSwitch) switch!!.measuredHeight else minOf(endHeight(), textCap)
+        endHeight = toggle?.measuredHeight ?: minOf(endHeight(), textCap)
         endTop = if (showingSwitch || stateWraps || state == null) (h - endHeight) / 2 else state.centeredTop(h, endHeight, stateDir())
         exactAu?.let { e ->
             // In a card's column: the name and a one-line state on the baseline Gecko snaps from the row's unrounded
@@ -490,12 +490,12 @@ internal class EntityRowView(
             val badge = e + (box - GeckoSnap.au(40f * ctx.dp, ctx.dp)) / 2
             pictureTop = GeckoSnap.snap(badge, ctx.dp)
             iconTop = GeckoSnap.snap(badge + badgeInsetAu, ctx.dp)
-            if (showingSwitch) endTop = GeckoSnap.centeredTop(e, box, switch!!.measuredHeight, ctx.dp)
+            toggle?.let { endTop = GeckoSnap.centeredTop(e, box, it.measuredHeight, ctx.dp) }
             if (name.laidOut()?.lineCount == 1) nameTop = baseline(name) - name.baseline(dir)
             // A state drawn as one line: one that fits, or a word too long for the row, cut (the TextView's one line).
             if (!showingSwitch && state != null && !stateWraps && state.laidOut() != null) endTop = baseline(state) - state.baseline(stateDir())
         }
-        if (showingSwitch) switch!!.layout(endLeft, endTop, endLeft + endWidth, endTop + switch.measuredHeight)
+        toggle?.let { it.layout(endLeft, endTop, endLeft + endWidth, endTop + it.measuredHeight) }
         return wasIcon != iconTop || wasPicture != pictureTop || wasName != nameTop || wasEnd != endTop ||
             wasNameHeight != nameHeight || wasEndHeight != endHeight
     }
