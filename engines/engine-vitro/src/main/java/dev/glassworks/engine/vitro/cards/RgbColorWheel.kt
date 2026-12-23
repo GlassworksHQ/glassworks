@@ -47,6 +47,7 @@ internal class RgbColorWheelView(context: Context) : View(context) {
     var onPreview: ((Int) -> Unit)? = null
     // light-color-rgb-picker throttles cursor-moved on both edges. The trailing pick uses the
     // latest coordinates, and value-changed cancels it before sending the release immediately.
+    private val pan = PanStart(this)
     private val live = LivePick(this) { if (dragging && isEnabled) onPreview?.invoke(color) }
 
     private fun endDrag() {
@@ -144,12 +145,13 @@ internal class RgbColorWheelView(context: Context) : View(context) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
                 dragging = true
-                live.begin(event.x, event.y)
+                live.end()
+                pan.begin(event.x, event.y)
                 track(event.x, event.y)
             }
             MotionEvent.ACTION_MOVE -> if (dragging) {
                 track(event.x, event.y)
-                if (live.drags(event.x, event.y)) live.changed()
+                if (pan.drags(event.x, event.y)) live.changed()
             }
             MotionEvent.ACTION_UP -> if (dragging) {
                 track(event.x, event.y)

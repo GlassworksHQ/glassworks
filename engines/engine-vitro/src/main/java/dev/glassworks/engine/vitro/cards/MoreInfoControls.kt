@@ -309,6 +309,9 @@ internal class DialogShadow(
 internal fun moreInfoBreadcrumbWeight(user: JSONObject?): Int =
     if (user?.optBoolean("is_admin", false) == true) Inter.REGULAR else Inter.MEDIUM
 
+/** `_hideTooltip(500)`: how long a More Info slider's value stays after a key comes up. */
+private const val BUBBLE_AFTER_KEY_MS = 500L
+
 /**
  * HA's big vertical slider (light brightness, fan speed, cover position): a 36 dp rounded pill whose
  * bottom fills with [activeColor] up to the level, with a white handle 16 dp under the top of the fill.
@@ -366,12 +369,44 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
             targetPct = v.toFloat()
             invalidate()
             onChange?.invoke(v)
+            showBubble()
             dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)
         },
-        commit = { v -> release(v.toFloat()) },
+        commit = { v ->
+            bubble?.hide(BUBBLE_AFTER_KEY_MS)
+            release(v.toFloat())
+        },
         // Back to HA's value, caption included (onChange), as a cancelled drag does: nothing is sent.
-        restore = { bound?.let { targetPct = -1f; setPercent(it); onChange?.invoke(it) } },
+        restore = {
+            bubble?.hide()
+            bound?.let { targetPct = -1f; setPercent(it); onChange?.invoke(it) }
+        },
     )
+
+    /** The value beside it while it moves ([SliderBubble]), as [says] writes it. */
+    var bubble: SliderBubble? = null
+    var says: (Float) -> String = { HaFormat.formatNumberWithUnit(it.roundToInt(), "%") }
+    private val pan = PanStart(this)
+
+    private fun showBubble() {
+        bubble?.show(says(pct), ((pct - min) / (100f - min)).coerceIn(0f, 1f), if (showHandle) SliderBubble.Track.START_HANDLE else SliderBubble.Track.START)
+    }
+
+    /** The drag is dropped: the slider goes back to HA's value, and nothing is sent. */
+    fun cancelDrag() {
+        if (!dragging) return
+        dragging = false
+        bubble?.hide()
+        parent?.requestDisallowInterceptTouchEvent(false)
+        // The caption with it (onChange), without onRelease.
+        bound?.let { targetPct = -1f; setPercent(it); onChange?.invoke(it) }
+        invalidate()
+    }
+
+    override fun setEnabled(enabled: Boolean) {
+        super.setEnabled(enabled)
+        if (!enabled) cancelDrag()
+    }
 
     init {
         isFocusable = true
@@ -431,6 +466,8 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
     }
 
     override fun onDetachedFromWindow() {
+        cancelDrag()
+        bubble?.remove()
         pctAnimator?.cancel()
         pctAnimator = null
         colorAnimator?.cancel()
@@ -502,26 +539,24 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
                 dragging = true
+                pan.begin(event.x, event.y)
                 track(event.y)
             }
-            MotionEvent.ACTION_MOVE -> track(event.y)
-            MotionEvent.ACTION_UP -> {
+            MotionEvent.ACTION_MOVE -> if (dragging) {
+                track(event.y)
+                if (pan.drags(event.x, event.y)) showBubble()
+            }
+            MotionEvent.ACTION_UP -> if (dragging) {
                 track(event.y)
                 dragging = false
+                bubble?.hide()
                 parent?.requestDisallowInterceptTouchEvent(false)
                 release(pct)
                 // TalkBack reads the value the drag left (HA's bind that follows matches it, so it says nothing).
                 dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)
                 performClick()
             }
-            MotionEvent.ACTION_CANCEL -> {
-                dragging = false
-                parent?.requestDisallowInterceptTouchEvent(false)
-                // Nothing was sent: back to the bound value.
-                // ...and the caption with it (onChange), without onRelease: nothing is sent.
-                bound?.let { targetPct = -1f; setPercent(it); onChange?.invoke(it) }
-                invalidate()
-            }
+            MotionEvent.ACTION_CANCEL -> cancelDrag()
         }
         return true
     }
@@ -764,14 +799,29 @@ internal class ColorTempSliderView(context: Context, private val minK: Int, priv
             shown = fractionOf(k, minK, maxK)
             invalidate()
             onChange?.invoke(k)
+            showBubble()
             dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)
         },
-        commit = { k -> onRelease?.invoke(k) },
+        commit = { k ->
+            bubble?.hide(BUBBLE_AFTER_KEY_MS)
+            onRelease?.invoke(k)
+        },
         // Back to HA's value, caption included (onChange), as a cancelled drag does: nothing is sent.
         restore = ::restore,
-        // In Kelvin, as the caption reads it, not as a percentage of the range.
-        valueText = { k -> if (kelvin == null) HaText.ui("state.default.unknown") else "$k K" },
+        // In kelvin, as the caption reads it, not as a percentage of the range.
+        valueText = { k -> if (kelvin == null) HaText.ui("state.default.unknown") else says(k) },
     )
+
+    /** The value beside it while it moves ([SliderBubble]). */
+    var bubble: SliderBubble? = null
+    private val pan = PanStart(this)
+
+    private fun says(k: Int) = HaFormat.formatNumberWithUnit(k, "K")
+
+    private fun showBubble() {
+        // `inverted`: the warm end, at the top, is the lowest.
+        kelvin?.let { bubble?.show(says(it), 1f - fractionOf(it, minK, maxK), SliderBubble.Track.CURSOR) }
+    }
 
     init {
         isFocusable = true
@@ -818,6 +868,7 @@ internal class ColorTempSliderView(context: Context, private val minK: Int, priv
 
     /** Back to HA's value after a dropped edit, caption included (onChange): nothing is sent. */
     private fun restore() {
+        bubble?.hide()
         show(bound)
         bound?.let { onChange?.invoke(it) }
     }
@@ -860,6 +911,7 @@ internal class ColorTempSliderView(context: Context, private val minK: Int, priv
 
     override fun onDetachedFromWindow() {
         cancelDrag()
+        bubble?.remove()
         animator?.cancel()
         animator = null
         kelvin?.let { shown = fractionOf(it, minK, maxK) }
@@ -899,21 +951,26 @@ internal class ColorTempSliderView(context: Context, private val minK: Int, priv
                 parent?.requestDisallowInterceptTouchEvent(true)
                 dragging = true
                 previewed = bound
-                live.begin(event.x, event.y)
+                live.end()
+                pan.begin(event.x, event.y)
                 track(event.y)
             }
             MotionEvent.ACTION_MOVE -> if (dragging) {
                 track(event.y)
                 // `_ctPickerValue === ct`: nothing new to send.
-                if (live.drags(event.x, event.y) && kelvin != previewed) {
-                    previewed = kelvin
-                    live.changed()
+                if (pan.drags(event.x, event.y)) {
+                    showBubble()
+                    if (kelvin != previewed) {
+                        previewed = kelvin
+                        live.changed()
+                    }
                 }
             }
             MotionEvent.ACTION_UP -> if (dragging) {
                 track(event.y)
                 live.end()
                 dragging = false
+                bubble?.hide()
                 parent?.requestDisallowInterceptTouchEvent(false)
                 kelvin?.let { onRelease?.invoke(it) }
                 // TalkBack reads the value the drag left (HA's bind that follows matches it, so it says nothing).
@@ -995,12 +1052,41 @@ internal class VerticalCoverSliderView(context: Context) : View(context) {
             shown = v.toFloat()
             invalidate()
             onChange?.invoke(v)
+            showBubble()
             dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)
         },
-        commit = { v -> onRelease?.invoke(v) },
+        commit = { v ->
+            bubble?.hide(BUBBLE_AFTER_KEY_MS)
+            onRelease?.invoke(v)
+        },
         // Back to HA's value, caption included (onChange), as a cancelled drag does: nothing is sent.
-        restore = { bound?.let { pct = -1; setPercent(it); onChange?.invoke(it) } },
+        restore = {
+            bubble?.hide()
+            bound?.let { pct = -1; setPercent(it); onChange?.invoke(it) }
+        },
     )
+
+    /** The value beside it while it moves ([SliderBubble]). */
+    var bubble: SliderBubble? = null
+    private val pan = PanStart(this)
+
+    private fun showBubble() {
+        bubble?.show(HaFormat.formatNumberWithUnit(pct, "%"), pct / 100f, SliderBubble.Track.END_HANDLE)
+    }
+
+    private fun cancelDrag() {
+        if (!dragging) return
+        dragging = false
+        bubble?.hide()
+        parent?.requestDisallowInterceptTouchEvent(false)
+        bound?.let { pct = -1; setPercent(it); onChange?.invoke(it) }
+    }
+
+    /** `ha-control-slider`'s `disabled` (an unavailable cover): no drag, key or TalkBack edit. */
+    override fun setEnabled(enabled: Boolean) {
+        super.setEnabled(enabled)
+        if (!enabled) cancelDrag()
+    }
 
     init {
         isFocusable = true
@@ -1012,10 +1098,10 @@ internal class VerticalCoverSliderView(context: Context) : View(context) {
     }
 
     override fun performAccessibilityAction(action: Int, arguments: android.os.Bundle?): Boolean =
-        access.perform(action, arguments) ?: super.performAccessibilityAction(action, arguments)
+        (if (isEnabled) access.perform(action, arguments) else null) ?: super.performAccessibilityAction(action, arguments)
 
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean =
-        access.keyDown(keyCode) || super.onKeyDown(keyCode, event)
+        isEnabled && access.keyDown(keyCode) || super.onKeyDown(keyCode, event)
 
     override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent): Boolean =
         access.keyUp(event) || super.onKeyUp(keyCode, event)
@@ -1047,6 +1133,8 @@ internal class VerticalCoverSliderView(context: Context) : View(context) {
     }
 
     override fun onDetachedFromWindow() {
+        cancelDrag()
+        bubble?.remove()
         animator?.cancel()
         animator = null
         shown = pct.toFloat()
@@ -1078,27 +1166,29 @@ internal class VerticalCoverSliderView(context: Context) : View(context) {
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!isEnabled) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
                 dragging = true
+                pan.begin(event.x, event.y)
                 trackTo(event.y)
             }
-            MotionEvent.ACTION_MOVE -> trackTo(event.y)
-            MotionEvent.ACTION_UP -> {
+            MotionEvent.ACTION_MOVE -> if (dragging) {
+                trackTo(event.y)
+                if (pan.drags(event.x, event.y)) showBubble()
+            }
+            MotionEvent.ACTION_UP -> if (dragging) {
                 trackTo(event.y)
                 dragging = false
+                bubble?.hide()
                 parent?.requestDisallowInterceptTouchEvent(false)
                 onRelease?.invoke(pct)
                 // TalkBack reads the value the drag left (HA's bind that follows matches it, so it says nothing).
                 dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)
                 performClick()
             }
-            MotionEvent.ACTION_CANCEL -> {
-                dragging = false
-                parent?.requestDisallowInterceptTouchEvent(false)
-                bound?.let { pct = -1; setPercent(it); onChange?.invoke(it) }
-            }
+            MotionEvent.ACTION_CANCEL -> cancelDrag()
         }
         return true
     }

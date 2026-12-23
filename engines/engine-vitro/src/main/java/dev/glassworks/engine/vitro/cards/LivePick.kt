@@ -8,28 +8,15 @@ import android.os.SystemClock
 import android.view.View
 import kotlin.math.hypot
 
-/**
- * What a light's color pickers send while a finger moves (`throttle(…, 500)` in `light-color-rgb-picker` and
- * `light-color-temp-picker`): [send] at once for the first move, then at most every half second, the last of them with
- * the latest value. [end] drops the one still waiting, so nothing older follows the final value. Home Assistant's
- * frontend can still send that one after a cancelled drag; Vitro doesn't (#3652).
- *
- * A finger that hasn't gone more than 10 CSS px is a tap (Hammer's `Pan` threshold) and sends nothing here.
- */
-internal class LivePick(private val view: View, private val send: () -> Unit) {
+/** Hammer's `Pan` threshold: a finger drags once it has gone more than 10 CSS px; until then it's a tap. */
+internal class PanStart(view: View) {
     private val slop = 10f * view.resources.displayMetrics.density
     private var downX = 0f
     private var downY = 0f
     private var panning = false
-    private var lastSent: Long? = null
-    private var queued = false
-    private val trailing = Runnable {
-        queued = false
-        now()
-    }
 
     fun begin(x: Float, y: Float) {
-        end()
+        panning = false
         downX = x
         downY = y
     }
@@ -38,6 +25,21 @@ internal class LivePick(private val view: View, private val send: () -> Unit) {
     fun drags(x: Float, y: Float): Boolean {
         if (!panning) panning = hypot(x - downX, y - downY) > slop
         return panning
+    }
+}
+
+/**
+ * What a light's color pickers send while a finger moves (`throttle(…, 500)` in `light-color-rgb-picker` and
+ * `light-color-temp-picker`): [send] at once for the first move, then at most every half second, the last of them with
+ * the latest value. [end] drops the one still waiting, so nothing older follows the final value. Home Assistant's
+ * frontend can still send that one after a cancelled drag; Vitro doesn't (#3652).
+ */
+internal class LivePick(private val view: View, private val send: () -> Unit) {
+    private var lastSent: Long? = null
+    private var queued = false
+    private val trailing = Runnable {
+        queued = false
+        now()
     }
 
     /** There's a new value to send, now or when the half second since the last one is over. */
@@ -62,7 +64,6 @@ internal class LivePick(private val view: View, private val send: () -> Unit) {
     fun end() {
         view.removeCallbacks(trailing)
         queued = false
-        panning = false
         lastSent = null
     }
 

@@ -972,6 +972,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         val center = FrameLayout(ctx.context)
         val slider = VerticalCoverSliderView(ctx.context).apply {
+            bubble = SliderBubble(ctx, this)
             // Named for TalkBack, as HA names the slider (the attribute it sets).
             contentDescription = HaText.ui("ui.card.cover.position")
             onChange = { pct -> stateLabel.text = VerticalCoverSliderView.stateText(pct) }
@@ -1066,6 +1067,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         return { s ->
             bindButtons(s)
+            slider.isEnabled = s?.state != "unavailable"
             bindFavorites(s, presets.values)
             val pos = CoverLogic.number(s, "current_position")
             if (!slider.adjusting) {

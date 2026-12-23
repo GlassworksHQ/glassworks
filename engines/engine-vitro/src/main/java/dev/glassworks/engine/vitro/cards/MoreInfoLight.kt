@@ -69,6 +69,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
     private val slider = VerticalSliderPillView(ctx.context, ctx.theme.activeColor("light")).apply {
         contentDescription = HaText.ui("ui.card.light.brightness")
         min = 1f
+        bubble = SliderBubble(ctx, this)
         // `ha-control-slider` min 1: the slider never turns the light off; `brightness_pct` as HA sends it.
         onRelease = { pct ->
             val p = pct.coerceIn(1, 100)
@@ -266,6 +267,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
                 val maxK = (s.attributes["max_color_temp_kelvin"] as? Number)?.toInt() ?: ColorTempSliderView.DEFAULT_MAX_K
                 temp = ColorTempSliderView(ctx.context, minK, maxK).apply {
                     contentDescription = HaText.ui("ui.card.light.color_temperature")
+                    bubble = SliderBubble(ctx, this)
                     onPreview = { k -> setColor(LightColor.kelvinToArgb(k), k, preview = true) }
                     onRelease = { k -> setColor(LightColor.kelvinToArgb(k), k) }
                 }
@@ -328,6 +330,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         // The main control: brightness unless the toggles picked another the light has.
         if (mode == LightMode.COLOR && !caps.color || mode == LightMode.TEMP && !caps.colorTemp) mode = LightMode.BRIGHTNESS
         slider.visibility = if (mode == LightMode.BRIGHTNESS && caps.brightness) VISIBLE else GONE
+        if (mode != LightMode.BRIGHTNESS) slider.cancelDrag()
         picker.visibility = if (mode == LightMode.COLOR) VISIBLE else GONE
         wheel.isEnabled = !unavailable
         eyedropper.isEnabled = !unavailable

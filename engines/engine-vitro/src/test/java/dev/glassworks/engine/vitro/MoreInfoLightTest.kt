@@ -390,14 +390,14 @@ class MoreInfoLightTest {
             store.putLocal(store[ID]!!.let { it.copy(state = state, attributes = it.attributes + ("color_mode" to mode) + ("color_temp_kelvin" to kelvin)) })
             ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
         }
-        assertEquals(true to "4000 K", temp.said())
+        assertEquals(true to "4,000\u00A0K", temp.said())
         assertTrue(temp.barRow() != null)
         // Showing a color, with or without a temperature beside it.
         put("on", "hs", 4000)
         assertEquals(false to "Unknown", temp.said())
         assertEquals(null, temp.barRow())
         put("on", "color_temp", 2500)
-        assertEquals(true to "2500 K", temp.said())
+        assertEquals(true to "2,500\u00A0K", temp.said())
         val row = temp.barRow()!!
         assertTrue("$row", kotlin.math.abs(row - temp.height / 9f) < 8 * temp.resources.displayMetrics.density)
         put("off", null, null)
@@ -405,7 +405,7 @@ class MoreInfoLightTest {
         assertEquals(null, temp.barRow())
         // A drag starts where the finger is, and a cancelled one takes the bar away again.
         temp.finger(MotionEvent.ACTION_DOWN, 3000)
-        assertEquals("3000 K", temp.said().second)
+        assertEquals("3,000\u00A0K", temp.said().second)
         assertTrue(temp.barRow()!! in 1 until temp.height / 3)
         temp.finger(MotionEvent.ACTION_CANCEL, 3000)
         assertEquals(false to "Unknown", temp.said())
@@ -414,7 +414,7 @@ class MoreInfoLightTest {
         temp.finger(MotionEvent.ACTION_UP, 3000)
         assertEquals(listOf(3000), kelvins())
         assertEquals("on", store[ID]!!.state)
-        assertEquals("3000 K", temp.said().second)
+        assertEquals("3,000\u00A0K", temp.said().second)
     }
 
     @Test fun theWheelMarksTheColorOfTheLightsOwnModeAndNothingWhenItsOff() {
