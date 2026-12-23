@@ -499,6 +499,10 @@
         "climate-swing-modes": {"keys": {"type": "any", "style": {"values": ["dropdown", "icons"]}, "swing_modes": {"list": "text", "array": true, "why": "HA's filterModes throws on modes that aren't a list"}}},
         "climate-swing-horizontal-modes": {"keys": {"type": "any", "style": {"values": ["dropdown", "icons"]}, "swing_horizontal_modes": {"list": "text", "array": true, "why": "HA's filterModes throws on modes that aren't a list"}}},
         "target-temperature": {"keys": {"type": "any", "style": {"values": ["buttons", "slider"]}}},
+        "target-humidity": {"keys": {"type": "any", "style": {"values": ["slider", "buttons"]}}},
+        "humidifier-toggle": {"keys": {"type": "any"}},
+        "humidifier-modes": {"keys": {"type": "any", "style": {"values": ["dropdown", "icons"]}, "modes": {"list": "text", "array": true, "why": "HA's filterModes throws on modes that aren't a list"}}},
+        "water-heater-operation-modes": {"keys": {"type": "any", "style": {"values": ["icons", "dropdown"]}, "operation_modes": {"list": "text", "array": true, "why": "HA's filterModes throws on modes that aren't a list"}}},
         "cover-position": {"keys": {"type": "any"}},
         "light-color": {"keys": {"type": "any", "controls": {"values": ["hue", "saturation", "hue_saturation"]}}},
         "light-color-temp": {"keys": {"type": "any"}},
@@ -2220,7 +2224,7 @@
       "keys": {
         "entity": {"entity": ["climate", "water_heater"], "why": "HA shows an error for another domain"},
         "name": "@name",
-        "show_current_as_primary": {"values": [false]},
+        "show_current_as_primary": {"values": [true, false]},
         "features": {"list": "@thermostatFeature"}
       }
     },
@@ -2228,7 +2232,7 @@
       "keys": {
         "entity": {"entity": ["humidifier"], "why": "HA shows an error for another domain"},
         "name": "@name",
-        "show_current_as_primary": {"values": [false]},
+        "show_current_as_primary": {"values": [true, false]},
         "features": {"list": "@humidifierFeature"}
       }
     },
