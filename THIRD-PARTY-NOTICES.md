@@ -385,10 +385,12 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
   `@meteocons/svg-static` 3.0.0-next.10 (the version clock-weather-card 3.1.0 bundles), the 22 weather icons
   clock-weather-card shows in each of its four styles (`fill`, `flat`, `line`, `monochrome`), 88 SVG files in one file
   (each after a `#meteocon <style>/<name>` line). Modified: the ids nothing references are dropped and the
-  coordinates rounded to 2 decimals (a 128-unit canvas), to keep the APK small.
+  coordinates rounded to 2 decimals (a 128-unit canvas), to keep the APK small. The animations of the same icons in
+  `@meteocons/svg` 3.0.0-next.10 (`animate` and `animateTransform` elements) are added to them, without the attributes
+  every one shares.
   - Licence: MIT (`LICENSES/MIT.txt`)
   - Copyright: (c) 2020-present Bas Milius
-  - Upstream: https://github.com/basmilius/meteocons (npm `@meteocons/svg-static`)
+  - Upstream: https://github.com/basmilius/meteocons (npm `@meteocons/svg-static`, `@meteocons/svg`)
   - Used by Vitro to draw clock-weather-card's icons as the card does.
 - `dev/glassworks/engine/vitro/locale/*.json` (Java resources, in APKs that carry the Vitro engine): Vitro's
   **locale tables**, the number marks, plural rules, relative-time patterns, narrow unit amounts and lists, month,

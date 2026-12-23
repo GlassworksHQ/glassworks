@@ -1205,14 +1205,16 @@ class VitroView(
             card.raw.optString("camera_view") == "live" || card.childCards.any(::playsLiveVideo)
 
         /**
-         * A card something moves in for as long as it shows (the energy distribution's dots), unless Android's animations
-         * are off. On a layer of its own the whole card would be drawn into it again for each frame: such a card keeps
+         * A card something moves in for as long as it shows (the energy distribution's dots, clock-weather-card's icons),
+         * unless Android's animations are off. On a layer of its own the whole card would be drawn into it again for each frame: such a card keeps
          * what stands still in it on a layer instead ([dev.glassworks.engine.vitro.cards.EnergyFlowView]).
          */
         internal fun keepsMoving(card: CardConfig, context: Context): Boolean =
-            movesInside(card) && dev.glassworks.engine.vitro.cards.AnimatorScale.animating(context)
+            movesInside(card, context) && dev.glassworks.engine.vitro.cards.AnimatorScale.animating(context)
 
-        private fun movesInside(card: CardConfig): Boolean = card.type == "energy-distribution" || card.childCards.any(::movesInside)
+        private fun movesInside(card: CardConfig, context: Context): Boolean = card.type == "energy-distribution" ||
+            (card.type == "custom:clock-weather-card" && dev.glassworks.engine.vitro.cards.ClockWeatherCardModel.moves(card.raw, dev.glassworks.engine.vitro.cards.MeteoconView.allMove(context))) ||
+            card.childCards.any { movesInside(it, context) }
 
         /** Internal so VitroViewRouting.kt and VitroIslandHost.kt can reach it; VitroView owns it. */
         internal const val TAG = "Glassworks.Vitro"

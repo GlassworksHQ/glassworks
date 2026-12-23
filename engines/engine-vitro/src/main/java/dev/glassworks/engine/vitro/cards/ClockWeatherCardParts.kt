@@ -7,12 +7,17 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.Attention
+import dev.glassworks.engine.vitro.ui.LayerPool.CardLayers
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.OnScreenWatch
+import dev.glassworks.engine.vitro.ui.SlowTicker
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import kotlin.math.min
 import kotlin.math.roundToInt
 import android.content.Context
 import android.graphics.Canvas
+import android.os.SystemClock
 import android.view.View
 import dev.glassworks.engine.vitro.data.ForecastDay
 import kotlin.math.max
@@ -23,7 +28,12 @@ import kotlin.math.max
  * near-white and vanish on light backgrounds without an outline"): the picture's alpha, blurred by a 1 px radius
  * (σ 0.5 CSS px), in black at 35 %, under the picture.
  */
-internal class MeteoconView(context: Context) : View(context) {
+internal class MeteoconView(
+    context: Context,
+    /** One of the strip's or the list's: on a panel with little memory it stands, on the frame that shows all of it ([allMove]). */
+    private val besideHeader: Boolean = false,
+    private val paused: () -> Boolean = { false },
+) : View(context) {
     private var svg: MeteoconSvg? = null
     private var key: String? = null
     private var drawn: Pair<String, Int>? = null
@@ -35,12 +45,68 @@ internal class MeteoconView(context: Context) : View(context) {
     /** The icon drawn: `type/name`, for tests. */
     val icon: String? get() = key
 
-    fun set(type: String, name: String) {
+    /** Whether the icon moves (the card's `animated_icons`), rather than the still set's. */
+    private var animated = false
+    private var film: MeteoconFilm? = null
+    private var filmOf: Pair<String, Int>? = null
+
+    /** How long the icon has moved, and since when it does now (0: it stands). It goes on from where it stood. */
+    private var moved = 0L
+    private var since = 0L
+
+    /** Whether Android's animations are on, read as the icon starts and not on each frame. */
+    private var animating = true
+    private val onScreen = OnScreenWatch(this) { start() }
+
+    /** Whether another frame is on its way (tests). */
+    internal var running = false
+        private set
+
+    fun set(type: String, name: String, animated: Boolean = false) {
         val k = "$type/$name"
-        if (k == key) return
+        if (k == key && animated == this.animated) return
         key = k
         svg = MeteoconSvg.icon(type, name)
+        this.animated = animated && svg?.moves == true
+        moved = 0L
+        since = 0L
+        start()
+    }
+
+    private fun stand() {
+        if (since != 0L) moved += SystemClock.uptimeMillis() - since
+        since = 0L
+        running = false
+        SlowTicker.drop(this)
+    }
+
+    /** Draws the icon and, if it moves, keeps drawing it; the card calls it when it's shown again. */
+    fun start() {
+        animating = AnimatorScale.animating(context) && (!besideHeader || allMove(context))
         invalidate()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        onScreen.attach()
+        start()
+    }
+
+    override fun onDetachedFromWindow() {
+        onScreen.detach()
+        Attention.forget(this)
+        stand()
+        super.onDetachedFromWindow()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (isAttachedToWindow) onScreen.follow()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == VISIBLE && animated) start()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -65,6 +131,26 @@ internal class MeteoconView(context: Context) : View(context) {
         val drawTop = kotlin.math.floor(top)
         val fracX = left - drawLeft
         val fracY = top - drawTop
+        if (animated) {
+            val size = (width shl 16) or height
+            val f = film?.takeIf { filmOf == key.orEmpty() to size } ?: s.film(pw, ph, blurRadius(0.5f * dp)).also { film = it; filmOf = key.orEmpty() to size }
+            val saved = canvas.save()
+            canvas.translate(-m, -m)
+            val now = SystemClock.uptimeMillis()
+            val ms = if (animating) moved + (if (since == 0L) 0L else now - since) else STILL_MS
+            f.draw(canvas, ms)
+            canvas.restoreToCount(saved)
+            if (!animating || !isAttachedToWindow || paused() || !onScreen.showsAtDraw()) return stand()
+            // With nobody there it rests, at the next moment every drop and flake shows.
+            if (Attention.away() && (ms - STILL_MS).mod(TURN_MS) < 2 * SlowTicker.FRAME_MS) {
+                Attention.onBack(this) { start() }
+                return stand()
+            }
+            if (since == 0L) since = now
+            running = true
+            SlowTicker.next(this)
+            return
+        }
         val sizeKey = (width shl 16) or height
         if (drawn != (key.orEmpty() to sizeKey) || picture == null) {
             picture?.recycle(); shadow?.recycle()
@@ -83,6 +169,22 @@ internal class MeteoconView(context: Context) : View(context) {
     }
 
     companion object {
+        /** The frame that stands when Android's animations are off, or nobody is there: every drop and flake of every icon shows in it. */
+        const val STILL_MS = 300L
+
+        /** Every icon is back where it began after 6 s: its parts take 1, 2, 3 or 6. */
+        const val TURN_MS = 6_000L
+
+        /** What this panel has the memory for; a test puts its own here. */
+        internal var panel: (Context) -> CardLayers = CardLayers::forDevice
+
+        /**
+         * Whether the strip's and the list's icons move with the header's: not on a panel with 2 GB or less, where the
+         * header's alone takes 7 to 11 % of the panel's CPU over a still page, and all of them 13 to 18 % (S1 and Shelly
+         * XL, 2026-12-22).
+         */
+        fun allMove(context: Context): Boolean = panel(context) == CardLayers.ALL
+
         /** Skia's blur radius for a Gaussian of [sigma] px (it takes `sigma = radius * 0.57735 + 0.5`). */
         fun blurRadius(sigma: Float): Float = max(0.01f, (sigma - 0.5f) / 0.57735f)
     }

@@ -75,7 +75,7 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
         range = (spans.maxOfOrNull { max(it.first, it.second) } ?: 0.0) - extentLow
         bars?.forEach { b ->
             labels += segment(rem, 500).apply { text = b.row.label; ellipsize = TextUtils.TruncateAt.END; maxWidth = em(rem * 5); lined(this, rem, 1f) }.also(::addView)
-            icons += MeteoconView(ctx.context).apply { set(model.listIconType, ClockWeatherCardModel.iconFile(b.row.forecast.condition.orEmpty(), b.row.isNight)) }.also(::addView)
+            icons += MeteoconView(ctx.context, besideHeader = true) { card.paused }.apply { set(model.listIconType, ClockWeatherCardModel.iconFile(b.row.forecast.condition.orEmpty(), b.row.isNight), model.listAnimated) }.also(::addView)
             lows += whole(rem, 500).apply { text = b.low.orEmpty(); fontFeatureSettings = "tnum"; gravity = Gravity.END; lined(this, rem, 1f) }.also(::addView)
             highs += whole(rem, 500).apply { text = b.high.orEmpty(); fontFeatureSettings = "tnum"; lined(this, rem, 1f) }.also(::addView)
         }
