@@ -2,7 +2,7 @@
  "case": "picture-grid-row",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "0c942de0986dd148bc159dcbb53deac21be82aa30519ade0159aafaad94ffa23",
+ "pngSha256": "60ec6b7d0fd107e9b43228b1067522604eacec375e6d55ab1298de39718a4455",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -18,18 +18,18 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 796
+  "height": 516
  },
  "docSize": {
   "width": 960,
-  "height": 827
+  "height": 548
  },
  "slots": [
   {
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 779.25,
+   "h": 500,
    "type": "hui-grid-card"
   }
  ],
@@ -105,58 +105,6 @@
    "text": "On",
    "x": 463.17,
    "y": 465,
-   "w": 19.83,
-   "h": 19,
-   "size": 16,
-   "weight": 400,
-   "color": "rgb(255, 255, 255)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Porch",
-   "x": 271,
-   "y": 612.25,
-   "w": 41.97,
-   "h": 19,
-   "size": 16,
-   "weight": 500,
-   "color": "rgb(255, 255, 255)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Porch",
-   "x": 17,
-   "y": 744.25,
-   "w": 41.97,
-   "h": 19,
-   "size": 16,
-   "weight": 500,
-   "color": "rgb(255, 255, 255)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Porch",
-   "x": 271,
-   "y": 744.25,
-   "w": 41.58,
-   "h": 19,
-   "size": 16,
-   "weight": 400,
-   "color": "rgb(255, 255, 255)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "On",
-   "x": 463.17,
-   "y": 744.25,
    "w": 19.83,
    "h": 19,
    "size": 16,
