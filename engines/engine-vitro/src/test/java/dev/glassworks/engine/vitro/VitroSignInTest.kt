@@ -250,6 +250,7 @@ class VitroSignInTest {
         } finally {
             HaConfirmDialog.forget()
             HaCodeDialog.closeFor(activity)
+            HaCodeDialog.lastView = null
         }
     }
 
