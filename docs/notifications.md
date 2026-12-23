@@ -216,6 +216,8 @@ All notification tones are synthesized cleanly inside the app from sine waves ([
 
 High and critical notifications keep the screen awake for up to 10 minutes while unanswered, ensuring an alert does not leave a room lit all night. Playing a notification sound briefly pauses active music just like Assist voice runs do. The critical alert tone plays at full volume, even when the panel's volume is low or muted, and the volume goes back to where it was after each tone.
 
+Cards, badges, and the list take the **Theme** you pick on the **Appearance** page, light or dark. The critical alert is always dark, so an alarm looks the same whatever the theme.
+
 ## Do not disturb
 
 Turn on **Do not disturb** from Home Assistant (`switch.<panel>_do_not_disturb`), from the panel's notification drawer, or on the Notifications settings page.
