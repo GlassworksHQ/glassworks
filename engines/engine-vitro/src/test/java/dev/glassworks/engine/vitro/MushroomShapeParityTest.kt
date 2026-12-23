@@ -15,11 +15,13 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.HaSelectMenuBox
 import dev.glassworks.engine.vitro.cards.MushroomLightCardView
 import dev.glassworks.engine.vitro.cards.MushroomNumberCardView
 import dev.glassworks.engine.vitro.cards.MushroomSelectCardView
 import dev.glassworks.engine.vitro.cards.MushroomShellCardView
+import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -95,6 +97,21 @@ class MushroomShapeParityTest {
         val icon = symbol(card)
         assertEquals((36f * 0.667f * 1.5f).toInt(), icon.width)
         assertEquals(icon.width, icon.height)
+    }
+
+    /** state-info.ts's lines (20 and 16 px) and state-item.ts's 10 px of padding and gap, on a card drawn as a tile (#4001). */
+    @Test
+    fun aCardDrawnAsATileKeepsMushroomsLines() {
+        put("sensor.hall", "21")
+        fun at(more: String): List<Int> {
+            val card = TileCardView(ctx(), card("""{"type": "custom:mushroom-entity-card", "entity": "sensor.hall"$more}"""))
+            layout(card, (324 * 1.5f).toInt())
+            fun top(v: View) = GeckoSnap.topIn(v, card)
+            return listOf(card.height, top(card.titleView), card.titleView.height, top(card.stateView), card.stateView.height)
+        }
+        assertEquals("beside the 54 px icon, centered on it", listOf(84, 15, 30, 45, 24), at(""))
+        assertEquals("15 px under the icon", listOf(153, 84, 30, 114, 24), at(""", "layout": "vertical""""))
+        assertEquals("an icon alone has no gap under it", 84, at(""", "layout": "vertical", "primary_info": "none", "secondary_info": "none"""").first())
     }
 
     @Test
