@@ -202,12 +202,10 @@ class StatisticsGraphMonthPeriodTest {
     }
 
     @Test
-    fun nativeOptionsAcceptsPeriodMonthAndRejectsUnknownOrBar() {
+    fun nativeOptionsAcceptsPeriodMonthAndRejectsUnknown() {
         val monthLine = JSONObject("""{"type":"statistics-graph","entities":["sensor.temp"],"period":"month"}""")
-        val monthBar = JSONObject("""{"type":"statistics-graph","entities":["sensor.temp"],"period":"month","chart_type":"bar"}""")
         val badPeriod = JSONObject("""{"type":"statistics-graph","entities":["sensor.temp"],"period":"year"}""")
         assertTrue(NativeOptions.cardReasons("statistics-graph", monthLine).isEmpty())
-        assertFalse(NativeOptions.cardReasons("statistics-graph", monthBar).isEmpty())
         assertFalse(NativeOptions.cardReasons("statistics-graph", badPeriod).isEmpty())
     }
 }

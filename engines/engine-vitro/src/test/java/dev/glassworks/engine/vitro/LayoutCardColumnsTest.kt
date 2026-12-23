@@ -10,6 +10,7 @@ import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.MasonryLayoutCard
+import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -169,5 +170,16 @@ class LayoutCardColumnsTest {
         assertEquals(listOf(listOf(8, 247, 8), listOf(265, 504, 8), listOf(8, 247, 70)), grid("10px"))
         assertEquals(listOf(listOf(8, 242, 8), listOf(270, 504, 8), listOf(8, 242, 60)), grid("0 20px"))
         assertEquals(listOf(listOf(8, 252, 8), listOf(260, 504, 8), listOf(8, 252, 70)), grid("10px 0"))
+    }
+
+    /** The masonry asks each card its size: auto-entities answers with the rows it has now. */
+    @Test
+    fun autoEntitiesWeighsWhatItShows() {
+        for (i in 1..8) ctx.store.putLocal(EntityState("light.l$i", "on", emptyMap()))
+        val auto = """{"type": "custom:auto-entities", "card": {"type": "entities"}, "filter": {"include": [{"domain": "light"}]}}"""
+        val plain = listOf("B", "C", "D").map { """{"type": "entities", "title": "$it", "entities": ["light.a"]}""" }
+        val config = LovelaceParser.parseCard(JSONObject("""{"type": "custom:layout-card", "layout_type": "custom:masonry-layout", "layout": {"width": 200}, "cards": [$auto, ${plain.joinToString()}]}"""))
+        val view = LayoutCardView(ctx, config, { Block(ctx.context, if (it.type == "custom:auto-entities") "A" else it.title) }, widthDp = 480).also { layOut(it, 480) }
+        assertEquals("eight rows fill the first column", listOf("A", "BCD"), names(view))
     }
 }

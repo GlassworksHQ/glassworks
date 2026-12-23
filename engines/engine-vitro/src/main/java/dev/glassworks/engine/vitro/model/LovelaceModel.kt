@@ -874,7 +874,7 @@ data class CardConfig(
     fun entities(): List<EntityRowConfig> {
         val arr = raw.optJSONArray("entities") ?: return emptyList()
         val out = ArrayList<EntityRowConfig>(arr.length())
-        for (i in 0 until arr.length()) EntityRowConfig.parse(arr.opt(i))?.let { out += it }
+        for (i in 0 until arr.length()) EntityRowConfig.parse(if (type == "glance") EntityRowConfig.untyped(arr.opt(i)) else arr.opt(i))?.let { out += it }
         return out
     }
 
@@ -1083,10 +1083,7 @@ object CardRouter {
             el.optString("entity", "").takeIf { isEntityId(it) }?.let { out += it }
             addMediaImageEntity(el.opt("image"), out)
             addMediaImageEntity(el.opt("dark_mode_image"), out)
-            el.optJSONObject("state_image")?.let { map ->
-                val keys = map.keys()
-                while (keys.hasNext()) addMediaImageEntity(map.opt(keys.next()), out)
-            }
+            el.stateImages().forEach { addMediaImageEntity(it, out) }
             VisibilityCondition.parseList(el.optJSONArray("conditions")).forEach { it.referencedEntities(out) }
             scanElements(el.optJSONArray("elements"), out)
         }
@@ -1139,6 +1136,7 @@ object CardRouter {
             c.entities().forEach { it.referencedEntities(out) }
             actionTargets(c.raw)
             addMediaImageEntity(c.raw.opt("image"), out)
+            c.raw.stateImages().forEach { addMediaImageEntity(it, out) }
             c.raw.optJSONArray("entities")?.let { rows -> for (i in 0 until rows.length()) rowTargets(rows.optJSONObject(i)) }
             // An entities card's `header` and `footer`: a graph's entity, a picture's actions' entities, and the buttons'
             // chips' entities and actions.

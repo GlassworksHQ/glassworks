@@ -163,10 +163,13 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
         canvas.restoreToCount(saved)
     }
 
+    private fun themeColor(name: String): Int? = ctx.theme.vars[name]?.let { ButtonCardCss.color(it, ctx.theme.vars) }
+    private val track = themeColor("clock-weather-card-bar-track-color") ?: withAlpha(ctx.theme.secondaryTextColor, 0.1f)
+    private val dotColor = themeColor("card-background-color") ?: ctx.theme.cardBackgroundColor
+
     private fun drawBars(canvas: Canvas) {
         // `--cwc-list-bar-thickness`: 60 % of the 28 px row height (the configured one, not the grown row).
         val thickness = max(8f * ctx.dp, iconCol * 0.6f)
-        val track = withAlpha(ctx.theme.secondaryTextColor, 0.1f)
         val rows = bars?.size ?: model.listCount
         for (i in 0 until rows) {
             val cy = shiftY + i * rowH + rowH / 2f
@@ -205,7 +208,8 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
             // `clamp(dot / 2, left, 100% - dot / 2)`: CSS's clamp keeps the minimum when the bar is narrower than
             // the dot (a 150 px card), where coerceIn would throw.
             val cx = max(x0 + dot / 2f, min(x0 + barW * percent(current) / 100f, x0 + barW - dot / 2f))
-            paint.color = ctx.theme.cardBackgroundColor
+            // `var(--card-background-color, var(--ha-card-background, #fff))`: the other way round from the card's own.
+            paint.color = dotColor
             dotBox(rect, cx, cy, dot)
             canvas.drawOval(rect, paint)
             paint.style = Paint.Style.STROKE

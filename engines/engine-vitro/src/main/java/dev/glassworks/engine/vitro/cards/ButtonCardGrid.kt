@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.ContainedCard
 import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -272,6 +273,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         // The section may round its track to a wider device pixel (497.8 CSS px → 747 at hdpi).
         // Only a full-width area inherits the track and padding remainders.
         val slot = card.parent as? ContainedCard ?: card
+        val rtl = pageRtl(this)
         val track = (slot.layoutParams as? HaGridLayout.LayoutParams)?.exactWidthCss?.times(dp)
         val remainder = if (track != null && track.isFinite()) track - track.roundToInt() else 0f
 
@@ -290,18 +292,22 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
                 else -> heights[v]!! - m[0] - m[2]
             }.coerceAtLeast(0)
             v.measure(MeasureSpec.makeMeasureSpec(iw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(ih, MeasureSpec.EXACTLY))
-            val ax = span(colSizes, 0, p.c0, cg) + if (p.c0 > 0) cg else 0
+            val before = span(colSizes, 0, p.c0, cg) + if (p.c0 > 0) cg else 0
+            // The columns run from the page's start.
+            val ax = if (rtl) w - before - areaW else before
             val ay = contentTop + span(rowSizes, 0, p.r0, rg) + if (p.r0 > 0) rg else 0
             val justify = p.justifySelf?.takeIf { it != "auto" } ?: justifyItems ?: "stretch"
+            val farSide = areaW - m[1] - m[3] - iw
             p.x = ax + m[3] + when (justify) {
-                "start", "left", "self-start", "flex-start" -> 0
-                "end", "right", "self-end", "flex-end" -> areaW - m[1] - m[3] - iw
+                "left" -> 0
+                "right" -> farSide
+                "end", "self-end", "flex-end" -> if (rtl) 0 else farSide
                 "center" -> {
                     val free = areaW - m[1] - m[3] - iw
                     val fraction = if (areaW == w) remainder + paddingCorrection else 0f
                     ((free + fraction) / 2f).roundToInt()
                 }
-                else -> 0
+                else -> if (rtl) farSide else 0
             }
             p.y = ay + m[0] + when (align) {
                 "start", "self-start", "flex-start", "baseline" -> 0
@@ -318,7 +324,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
             p.x = when {
                 l != null -> px(l.px(wCss, p.fontPx))
                 r != null -> w - px(r.px(wCss, p.fontPx)) - v.measuredWidth
-                else -> 0
+                else -> if (rtl) w - v.measuredWidth else 0
             }
             p.y = when {
                 t != null -> px(t.px(h / dp, p.fontPx))
