@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro
 
 import android.app.Application
+import dev.glassworks.engine.vitro.cards.MarkdownEmphasis
 import dev.glassworks.engine.vitro.cards.MdHtml
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -47,6 +48,18 @@ class MarkdownLongTextTest {
         assertTrue(read("links", links).startsWith("a a a"))
         // An image's words are its alt text: the picture is there, and so is the word after it.
         assertEquals("after", read("images", "![".repeat(1400) + "a" + "](a)".repeat(1400) + "after").trim())
+    }
+
+    @Test fun aMarkMayBeAskedAboutInAnyOrder() {
+        val text = "**a** b ***c** d* *e*"
+        fun said(s: MarkdownEmphasis.Span?) = s?.run { "$tag $from-$to, $end" }
+        // Alone, each on a reader of its own.
+        val alone = text.indices.filter { text[it] == '*' }.associateWith { said(MarkdownEmphasis(text) { _, _ -> null }.at(it, "")) }
+        assertEquals("strong 2-3, 5", alone[0])
+        val one = MarkdownEmphasis(text) { _, _ -> null }
+        assertEquals("the first mark", alone[0], said(one.at(0, "")))
+        assertEquals("the first mark again", alone[0], said(one.at(0, "")))
+        for (at in alone.keys + alone.keys.reversed() + alone.keys.shuffled(Random(3))) assertEquals("the mark at $at", alone[at], said(one.at(at, "")))
     }
 
     @Test fun aLinkCodeOrTagThatNeverEndsIsText() {

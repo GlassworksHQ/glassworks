@@ -39,7 +39,8 @@ internal class MarkdownEmphasis(private val text: String, private val tagEnd: (S
         last
     }
 
-    /** Where the run of one mark that a search is in starts in [masked] and ends in [text]: each of its marks is asked about. */
+    /** The run of one mark last asked about, for its next marks: where that was, its start in [masked] and its end in [text]. */
+    private var runAsked = 0
     private var runStart = 0
     private var runEnd = 0
 
@@ -147,7 +148,8 @@ internal class MarkdownEmphasis(private val text: String, private val tagEnd: (S
             val group = when (left) {
                 null -> 0
                 Beside.MARK -> if (right == Beside.SPACE) 1 else if (right == Beside.LETTER) 3 else 5
-                Beside.LETTER -> if (right == Beside.LETTER) 6 else 2
+                // Between letters a `_` neither opens nor closes (`snake_case_name`).
+                Beside.LETTER -> if (right != Beside.LETTER) 2 else if (mark == '_') 0 else 6
                 Beside.SPACE -> if (right == Beside.LETTER) 3 else if (right == Beside.MARK) 4 else 0
             }
             if (group > 0 && (mark != '~' || size <= 2)) {
@@ -194,7 +196,8 @@ internal class MarkdownEmphasis(private val text: String, private val tagEnd: (S
      */
     fun at(at: Int, previous: String): Span? {
         val mark = text[at]
-        if (at >= runEnd || masked[at - 1] != mark) {
+        if (at !in runAsked + 1 until runEnd || masked[at - 1] != mark) {
+            runAsked = at
             runEnd = at + runFrom(text, at)
             runStart = at
             while (runStart > 0 && masked[runStart - 1] == mark) runStart--
