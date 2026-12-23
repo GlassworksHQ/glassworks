@@ -71,6 +71,13 @@ NATIVE_CORE_TYPES = {
     "energy-carbon-consumed-gauge",
     "energy-date-selection",
     "energy-compare",
+    "energy-usage-graph",
+    "energy-solar-graph",
+    "energy-gas-graph",
+    "energy-water-graph",
+    "energy-devices-graph",
+    "energy-devices-detail-graph",
+    "power-sources-graph",
     "updates",
     "repairs",
     "discovered-devices",
@@ -2051,7 +2058,7 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             return
         reasons = ["a custom card with no native renderer"]
     else:
-        # A built-in card Vitro has no renderer for (`map`, the energy graphs): the island can't draw it, so its view
+        # A built-in card Vitro has no renderer for (`map`, the energy tables): the island can't draw it, so its view
         # opens in HA's frontend (WebFallback).
         counts["tier3"] += 1
         triggers.append(f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': the built-in `{ctype}` card")

@@ -419,6 +419,56 @@ class ButtonCardViewTest {
         assertEquals(calls.toString(), 1, calls.size)
     }
 
+    /** `_finishSetup` puts its default under the card's own keys: a `tap_action` that's there is the card's, even empty (#3645). */
+    @Test
+    fun aTapActionThatIsNotAnActionDoesNothing() {
+        put("light.desk_lamp", "on", "friendly_name" to "Desk lamp")
+        fun taps(rest: String, templates: String = "{}"): List<String> {
+            val merged = dev.glassworks.engine.vitro.cards.ButtonCardTemplates.expand(
+                JSONObject("""{"type": "custom:button-card", "entity": "light.desk_lamp"$rest}"""), JSONObject(templates))!!
+            val surface = button(merged.toString()).getChildAt(0)
+            calls.clear()
+            assertEquals("a button only with something to do: $rest", rest.isEmpty() || "template" in rest && "null" !in rest, surface.isClickable)
+            surface.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            return calls.toList()
+        }
+        assertEquals("no tap_action: the default", 1, taps("").size)
+        for (action in listOf("null", "\"none\"", "\"\"", "\"toggle\"", "{}", "{\"action\": null}", "[]", "true")) {
+            assertEquals(action, emptyList<String>(), taps(""", "tap_action": $action"""))
+        }
+        val template = """{"dim": {"tap_action": {"action": "call-service", "service": "light.turn_off"}}}"""
+        assertEquals("a template's action", 1, taps(""", "template": "dim"""", template).size)
+        assertEquals("blanked by the card", emptyList<String>(), taps(""", "template": "dim", "tap_action": null""", template))
+    }
+
+    /** `_evalActions`: the card's `confirmation` for an action whose own is falsy (#3646). */
+    @Test
+    fun theCardsConfirmationAsksUnlessTheActionHasItsOwn() {
+        put("light.desk_lamp", "on", "friendly_name" to "Desk lamp")
+        fun asks(own: String, ofCard: String): String? {
+            dev.glassworks.engine.vitro.cards.HaConfirmDialog.lastShown?.dismiss()
+            calls.clear()
+            val card = button("""{"type": "custom:button-card", "entity": "light.desk_lamp"$ofCard,
+                "tap_action": {"action": "call-service", "service": "light.turn_off"$own}}""")
+            val before = dev.glassworks.engine.vitro.cards.HaConfirmDialog.lastShown
+            card.getChildAt(0).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            val dialog = dev.glassworks.engine.vitro.cards.HaConfirmDialog
+            val asked = dialog.lastShown !== before
+            assertEquals("asks or runs", if (asked) 0 else 1, calls.size)
+            return if (asked) dialog.lastView!!.textView.text.toString() else null
+        }
+        val sure = """, "confirmation": {"text": "Sure?"}"""
+        for (own in listOf("", """, "confirmation": false""", """, "confirmation": null""", """, "confirmation": """"", """, "confirmation": 0""")) {
+            assertEquals("the card's, with$own", "Sure?", asks(own, sure))
+            assertEquals("none, with$own", null, asks(own, ""))
+            assertEquals("none, with$own", null, asks(own, """, "confirmation": false"""))
+        }
+        assertEquals("the action's own", "Off?", asks(""", "confirmation": {"text": "Off?"}""", sure))
+        assertEquals("the action's own", "Off?", asks(""", "confirmation": {"text": "Off?"}""", ""))
+    }
+
     @Test
     fun aReleaseOutsideTheCardDoesNotSwallowTheNextClick() {
         put("light.desk_lamp", "on", "friendly_name" to "Desk lamp")

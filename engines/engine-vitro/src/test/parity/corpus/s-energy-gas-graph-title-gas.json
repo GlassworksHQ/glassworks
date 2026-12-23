@@ -1,0 +1,161 @@
+{
+ "title": "card:energy-gas-graph: title = \"Gas\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "title",
+   "arm": "gas"
+  }
+ ],
+ "card": {
+  "type": "energy-gas-graph",
+  "title": "Gas"
+ },
+ "fixture": {
+  "states": {
+   "sensor.gas_meter": {
+    "state": "825.10",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "m³",
+     "device_class": "gas",
+     "friendly_name": "Gas meter"
+    }
+   },
+   "sensor.gas_boiler": {
+    "state": "411.20",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "m³",
+     "device_class": "gas",
+     "friendly_name": "Boiler gas"
+    }
+   }
+  },
+  "history": {
+   "sensor.gas_meter": {
+    "points": [
+     [
+      "-20h",
+      "822.00"
+     ],
+     [
+      "-578m",
+      "822.10"
+     ],
+     [
+      "-518m",
+      "822.10"
+     ],
+     [
+      "-458m",
+      "822.15"
+     ],
+     [
+      "-398m",
+      "822.70"
+     ],
+     [
+      "-338m",
+      "823.50"
+     ],
+     [
+      "-278m",
+      "824.10"
+     ],
+     [
+      "-218m",
+      "824.40"
+     ],
+     [
+      "-158m",
+      "824.55"
+     ],
+     [
+      "-98m",
+      "824.65"
+     ],
+     [
+      "-38m",
+      "825.10"
+     ]
+    ]
+   },
+   "sensor.gas_boiler": {
+    "points": [
+     [
+      "-20h",
+      "410.00"
+     ],
+     [
+      "-578m",
+      "410.00"
+     ],
+     [
+      "-518m",
+      "410.00"
+     ],
+     [
+      "-458m",
+      "410.00"
+     ],
+     [
+      "-398m",
+      "410.30"
+     ],
+     [
+      "-338m",
+      "410.70"
+     ],
+     [
+      "-278m",
+      "410.90"
+     ],
+     [
+      "-218m",
+      "410.90"
+     ],
+     [
+      "-158m",
+      "410.90"
+     ],
+     [
+      "-98m",
+      "411.00"
+     ],
+     [
+      "-38m",
+      "411.20"
+     ]
+    ]
+   }
+  },
+  "energy_prefs": {
+   "energy_sources": [
+    {
+     "type": "gas",
+     "stat_energy_from": "sensor.gas_meter",
+     "stat_cost": null,
+     "entity_energy_price": null,
+     "number_energy_price": null
+    },
+    {
+     "type": "gas",
+     "stat_energy_from": "sensor.gas_boiler",
+     "stat_cost": null,
+     "entity_energy_price": null,
+     "number_energy_price": null,
+     "name": "Boiler"
+    }
+   ],
+   "device_consumption": [],
+   "device_consumption_water": [],
+   "device_consumption_gas": []
+  }
+ }
+}

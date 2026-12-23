@@ -1,0 +1,317 @@
+{
+ "case": "s-energy-gas-graph-combine_sources-true",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "2b3fca5e0d83224dcc44bf6e0a5d4b90bf58a4d837b7e37968c18d72b7f8a64f",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 283
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 267,
+   "type": "hui-energy-gas-graph-card"
+  }
+ ],
+ "texts": [],
+ "states": {
+  "sensor.gas_boiler": {
+   "s": "411.20",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "m³",
+    "device_class": "gas",
+    "friendly_name": "Boiler gas"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.gas_meter": {
+   "s": "825.10",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "m³",
+    "device_class": "gas",
+    "friendly_name": "Gas meter"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "gas": {
+      "default": "mdi:meter-gas"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.gas.name": "Gas"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "energy/get_prefs"
+   },
+   "events": [],
+   "result": {
+    "energy_sources": [
+     {
+      "type": "gas",
+      "stat_energy_from": "sensor.gas_meter",
+      "stat_cost": null,
+      "entity_energy_price": null,
+      "number_energy_price": null
+     },
+     {
+      "type": "gas",
+      "stat_energy_from": "sensor.gas_boiler",
+      "stat_cost": null,
+      "entity_energy_price": null,
+      "number_energy_price": null,
+      "name": "Boiler"
+     }
+    ],
+    "device_consumption": [],
+    "device_consumption_water": [],
+    "device_consumption_gas": []
+   }
+  },
+  {
+   "request": {
+    "type": "energy/info"
+   },
+   "events": [],
+   "result": {
+    "cost_sensors": {},
+    "solar_forecast_domains": []
+   }
+  },
+  {
+   "request": {
+    "type": "recorder/get_statistics_metadata",
+    "statistic_ids": [
+     "sensor.gas_meter",
+     "sensor.gas_boiler"
+    ]
+   },
+   "events": [],
+   "result": [
+    {
+     "statistic_id": "sensor.gas_meter",
+     "display_unit_of_measurement": "m³",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "m³",
+     "unit_class": "volume"
+    },
+    {
+     "statistic_id": "sensor.gas_boiler",
+     "display_unit_of_measurement": "m³",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "m³",
+     "unit_class": "volume"
+    }
+   ]
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-12T06:00:00.000Z",
+    "end_time": "2026-11-13T05:59:59.999Z",
+    "statistic_ids": [
+     "sensor.gas_meter",
+     "sensor.gas_boiler"
+    ],
+    "period": "hour",
+    "units": {
+     "energy": "kWh",
+     "volume": "m³"
+    },
+    "types": [
+     "change"
+    ]
+   },
+   "events": [],
+   "result": {
+    "sensor.gas_meter": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0.1
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0.05
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0.55
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0.8
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0.6
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0.3
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 0.15
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0.1
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0.45
+     }
+    ],
+    "sensor.gas_boiler": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0.3
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0.4
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0.2
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 0
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0.1
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0.2
+     }
+    ]
+   }
+  }
+ ]
+}

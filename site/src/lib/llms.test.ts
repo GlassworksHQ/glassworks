@@ -20,7 +20,7 @@ it("points agents at the Vitro page and its checker, with the card counts the ch
   expect(txt).toContain("(https://www.glassworks.dev/vitro)");
   expect(txt).toContain("https://www.glassworks.dev/vitro#vitro-check");
   expect(txt).toContain("Settings → Home Assistant & dashboard → Vitro (Beta)");
-  expect(txt).toMatch(/draws 53 built-in Home Assistant cards/);
+  expect(txt).toMatch(/draws 60 built-in Home Assistant cards/);
   expect(txt).toMatch(/draws 31 popular HACS cards/);
 });
 

@@ -63,16 +63,16 @@ class EnergyCollectionTest {
     private var prefsNotFound = false
     private var prefsFail = false
 
-    /** The grid's meter in the energy settings. */
-    private var meter = "sensor.grid_in"
+    /** The grid's meters in the energy settings. */
+    private var grids = listOf("sensor.grid_in")
 
     private fun answer(msg: JSONObject, done: (Boolean, Any?, JSONObject?) -> Unit) {
         when (msg.getString("type")) {
             "energy/get_prefs" ->
                 if (prefsNotFound) done(false, null, JSONObject().put("code", "not_found"))
                 else if (prefsFail) done(false, null, JSONObject().put("code", "unknown_command"))
-                else done(true, JSONObject().put("energy_sources", JSONArray().put(JSONObject().put("type", "grid").put("stat_energy_from", meter)
-                    .put("stat_energy_to", JSONObject.NULL).put("stat_cost", JSONObject.NULL)))
+                else done(true, JSONObject().put("energy_sources", JSONArray(grids.map { JSONObject().put("type", "grid").put("stat_energy_from", it)
+                    .put("stat_energy_to", JSONObject.NULL).put("stat_cost", JSONObject.NULL) }))
                     .put("device_consumption", JSONArray()).put("device_consumption_water", JSONArray()).put("device_consumption_gas", JSONArray()), null)
             "energy/info" -> if (failInfo) done(false, null, JSONObject().put("code", "unknown_error"))
                 else done(true, JSONObject().put("cost_sensors", JSONObject()).put("solar_forecast_domains", JSONArray()), null)
@@ -157,6 +157,34 @@ class EnergyCollectionTest {
         c.refresh()
         runDue()
         assertNull(got.last().compared)
+    }
+
+    @Test fun whetherSourcesAreOneIsHandedOutAgainWithoutAFetch() {
+        // Two meters of one type: with a single one there's nothing to combine.
+        for (two in listOf(true, false)) {
+            grids = if (two) listOf("sensor.grid_in", "sensor.grid_night") else listOf("sensor.grid_in")
+            val c = collection()
+            val got = ArrayList<Boolean?>()
+            c.subscribe { got += it.combineSources }
+            runDue()
+            val asked = calls.size
+            c.setDefaultCombineSources(false)
+            c.setCombineSources(true)
+            // Chosen by now: the default is no one's.
+            c.setDefaultCombineSources(false)
+            assertEquals(if (two) listOf(null, false, true) else listOf(null, null, null), got)
+            assertEquals("nothing is asked for", asked, calls.size)
+            // A period on its way takes the choice along: the old one's data isn't said again.
+            hold = true
+            c.setPeriod(ms("2026-11-10T23:00:00Z"), ms("2026-11-11T22:59:59.999Z"))
+            c.refresh()
+            c.setCombineSources(false)
+            assertEquals(3, got.size)
+            release()
+            runDue()
+            assertEquals(if (two) false else null, got.last())
+            tasks.clear()
+        }
     }
 
     @Test fun aCollectionStartsFromTheSavedPreset() {
@@ -358,7 +386,7 @@ class EnergyCollectionTest {
         val c = collection()
         val unsubscribe = c.subscribe {}
         runDue()
-        meter = "sensor.new_meter"
+        grids = listOf("sensor.new_meter")
         c.refresh()
         runDue()
         assertEquals("one connection reads them once", listOf("sensor.grid_in", "sensor.grid_in"), meters())
@@ -377,7 +405,7 @@ class EnergyCollectionTest {
         // Every energy card gone for longer than the grace, and one back.
         unsubscribe()
         advanceTo(clock + EnergyCollection.UNSUB_GRACE_MS)
-        meter = "sensor.third_meter"
+        grids = listOf("sensor.third_meter")
         c.subscribe {}
         runDue()
         assertEquals("sensor.third_meter", meters().last())
@@ -446,7 +474,7 @@ class EnergyCollectionTest {
 
     @Test fun gasWaterAndFossilFuelAreReadOnceForEveryCardThatShowsThem() {
         val c = fullHome()
-        val whole = EnergyPart.entries.toSet()
+        val whole = setOf(EnergyPart.GAS, EnergyPart.WATER, EnergyPart.FOSSIL)
         val a = ArrayList<EnergyData>()
         val b = ArrayList<EnergyData>()
         c.subscribe(whole) { a += it }

@@ -41,6 +41,7 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
                 setValue(snap(min + frac * (max - min), min, max, stepSize))
             }
             s.mushroom = true
+            s.slideAfter = { mushroomSlideAfter(ctx, config.raw) }
             s.inactiveColor = mushroomDisabled
             slider = s
             addCell(row, s, fill = true)

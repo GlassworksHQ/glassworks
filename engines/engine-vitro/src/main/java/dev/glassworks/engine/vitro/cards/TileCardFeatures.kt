@@ -15,9 +15,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import android.widget.FrameLayout.LayoutParams
 import android.widget.LinearLayout
-import dev.glassworks.engine.vitro.cards.TileCardView.Companion.LOCKED_GREEN
 import dev.glassworks.engine.vitro.cards.TileCardView.Companion.MUSHROOM_TEMPLATE
-import dev.glassworks.engine.vitro.cards.TileCardView.Companion.UNLOCKED_RED
 import dev.glassworks.engine.vitro.cards.TileCardView.Companion.featureFill
 import dev.glassworks.engine.vitro.cards.TileCardView.Companion.toggleFeatureIcon
 import dev.glassworks.engine.vitro.data.EntityState
@@ -63,10 +61,11 @@ private const val COVER_STOP = 8
 /** View tag prefix naming the feature type a feature view was built for. */
 private const val FEATURE_TAG = "tile-feature:"
 
-private val TOGGLE_FEATURE_DOMAINS = setOf(
-    "light", "switch", "fan", "input_boolean", "automation", "siren", "humidifier", "climate",
-    "media_player", "remote", "water_heater", "script",
-)
+/**
+ * The only domains hui-toggle-card-feature draws for (`supportsToggleCardFeatureFromState`, the same in HA 2026.10 to
+ * 2026.12). A lock, a cover, a valve or any other entity gets nothing there: a tap on it could open a door.
+ */
+private val TOGGLE_FEATURE_DOMAINS = setOf("switch", "input_boolean", "light", "fan", "siren", "automation")
 private const val MAX_FAVORITES = 8
 private val FAVORITE_KEYS = listOf("rgb_color", "rgbw_color", "rgbww_color", "hs_color", "xy_color", "color_temp_kelvin")
 
@@ -302,7 +301,7 @@ private fun TileCardView.buildFeatureView(
             featureBinders += { s ->
                 // HA draws the feature only for a light that can dim (supportsLightBrightnessCardFeature); without
                 // it the info row takes the whole card, centred.
-                sb.visibility = if (s != null && lightSupportsBrightness(s)) VISIBLE else GONE
+                sb.visibility = if (s != null && s.domain == "light" && lightSupportsBrightness(s)) VISIBLE else GONE
                 // HA's feature color: the tile's (`--feature-color: var(--tile-color)`).
                 sb.setAccentColor(if (tintsFeatures) featureColor(s) else s?.lightTintColor() ?: ctx.theme.activeColor("light"))
                 sb.inactiveColor = if (s?.state == "unavailable") ctx.theme.disabledTextColor else ctx.theme.stateInactiveColor
@@ -503,18 +502,8 @@ private fun TileCardView.buildFeatureView(
             bar
         }
         "toggle" -> {
-            val (offLabel, onLabel) = when (domain) {
-                "lock" -> HaText.ui("ui.card.lock.lock") to HaText.ui("ui.card.lock.unlock")
-                "cover", "valve" -> "Close" to "Open"
-                else -> "Off" to "On"
-            }
-            fun service(on: Boolean): Pair<String, String> = when (domain) {
-                "lock" -> "lock" to if (on) "unlock" else "lock"
-                "cover" -> "cover" to if (on) "open_cover" else "close_cover"
-                "valve" -> "valve" to if (on) "open_valve" else "close_valve"
-                in TOGGLE_FEATURE_DOMAINS -> domain to if (on) "turn_on" else "turn_off"
-                else -> "homeassistant" to if (on) "turn_on" else "turn_off"
-            }
+            // HA's features box keeps its padding round a feature that draws nothing ([bindFeatures]).
+            if (domain !in TOGGLE_FEATURE_DOMAINS) return View(ctx.context).apply { visibility = GONE }
             val knob = FrameLayout(ctx.context).apply {
                 background = GradientDrawable().apply { cornerRadius = 12f * ctx.dp }
             }
@@ -533,7 +522,7 @@ private fun TileCardView.buildFeatureView(
             bar.addView(knob, LayoutParams(0, MATCH_PARENT))
             val hits = MirrorLinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL }
             bar.addView(hits, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            val halves = listOf(false to offLabel, true to onLabel).map { (on, label) ->
+            val halves = listOf(false to "Off", true to "On").map { (on, label) ->
                 val half = LinearLayout(ctx.context).apply {
                     isClickable = true
                     applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
@@ -546,7 +535,6 @@ private fun TileCardView.buildFeatureView(
             fun paint(on: Boolean) {
                 val st = ctx.store[entityId]
                 val color = when {
-                    domain == "lock" -> if (on) UNLOCKED_RED else LOCKED_GREEN
                     tintsFeatures -> featureColor(st)
                     on -> st?.lightTintColor() ?: ctx.theme.activeColor(domain)
                     else -> ctx.theme.stateInactiveColor
@@ -555,7 +543,7 @@ private fun TileCardView.buildFeatureView(
                 (knob.background as GradientDrawable).setColor(color)
                 (knob.layoutParams as LayoutParams).gravity = if (on) Gravity.END else Gravity.START
                 knob.requestLayout()
-                knobIcon.setIcon(toggleFeatureIcon(domain, on, st), Color.WHITE)
+                knobIcon.setIcon(toggleFeatureIcon(domain, on), Color.WHITE)
                 val disabled = st?.state == "unavailable"
                 bar.alpha = if (disabled) 0.5f else 1f
                 halves.forEach { (isOn, half) ->
@@ -567,12 +555,14 @@ private fun TileCardView.buildFeatureView(
             halves.forEach { (on, half) ->
                 half.setGuardedClickListener {
                     if (ctx.store[entityId]?.state == "unavailable") return@setGuardedClickListener
-                    if (domain != "lock") paint(on)
-                    val (d, svc) = service(on)
-                    ctx.callService(d, svc, data(), null)
+                    paint(on)
+                    ctx.callService(domain, if (on) "turn_on" else "turn_off", data(), null)
                 }
             }
-            featureBinders += { s -> paint(s?.isActive == true) }
+            featureBinders += { s ->
+                bar.visibility = if (s != null) VISIBLE else GONE
+                paint(s?.isActive == true)
+            }
             bar
         }
         "media-player-playback" -> {

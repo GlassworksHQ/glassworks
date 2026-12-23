@@ -15,6 +15,7 @@
    "wind_speed": "m/s"
   },
   "language": "en",
+  "currency": "USD",
   "location_name": "Home"
  },
  "themes": {

@@ -28,7 +28,7 @@ data class ViewSidebar(
             raw ?: return null
             val arr = raw.optJSONArray("sections")
             val sections = if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(parseSection) }
-            return ViewSidebar(sections, VisibilityCondition.parseList(raw.optJSONArray("visibility")), raw.text("content_label"), raw.text("sidebar_label"))
+            return ViewSidebar(sections, visibilityOf(raw), raw.text("content_label"), raw.text("sidebar_label"))
         }
     }
 }

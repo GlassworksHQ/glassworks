@@ -29,6 +29,7 @@ internal object ThemeDefaults {
         "text-primary-color" to ("#ffffff" to "#ffffff"),
         "text-light-primary-color" to ("#212121" to "#212121"),
         "disabled-text-color" to ("#bdbdbd" to "#6f6f6f"),
+        "history-unknown-color" to ("#606060" to "#606060"),
         "disabled-color" to ("#bdbdbd" to "#464646"),
         "divider-color" to ("#0000001f" to "#e1e1e11f"),
         "table-header-background-color" to ("#f5f5f5" to "#ffffff0d"),

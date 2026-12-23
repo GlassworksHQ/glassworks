@@ -641,7 +641,7 @@ class PopUpLinkHandoffTest {
                     ]}
                 ]},
                 {"title": "Web PopUp", "path": "web-popup", "cards": [
-                    {"type": "energy-usage-graph"},
+                    {"type": "map"},
                     {"type": "vertical-stack", "cards": [
                         {"type": "custom:bubble-card", "card_type": "pop-up", "popup_mode": "centered", "hash": "#kitchen", "name": "Kitchen"},
                         {"type": "tile", "entity": "light.lounge_lamp"}

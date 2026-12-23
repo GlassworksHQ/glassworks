@@ -88,7 +88,7 @@ export const BUILT_KEYS = [
     source: 'dev/glassworks/engine/vitro/cards/EnergyDateSelectionCard.kt',
     literals: ['"ui.components.date-range-picker.ranges." + it.key'],
   })),
-  ...['previous', 'next', 'now', 'compare', 'download_data'].map((id) => ({
+  ...['previous', 'next', 'now', 'compare', 'combine_sources', 'download_data'].map((id) => ({
     key: `ui.panel.lovelace.components.energy_period_selector.${id}`,
     source: 'dev/glassworks/engine/vitro/cards/EnergyDateSelectionCard.kt',
     literals: ['"ui.panel.lovelace.components.energy_period_selector."', `"${id}"`],
@@ -98,6 +98,34 @@ export const BUILT_KEYS = [
     source: 'dev/glassworks/engine/vitro/cards/EnergyCompareCard.kt',
     literals: ['"ui.panel.lovelace.cards.energy.energy_compare."', `"${id}"`],
   })),
+  // The energy charts' words, by each chart's own code after EnergyGraphCard's `"ui.panel.lovelace.cards.energy."`.
+  ...Object.entries({
+    'cards/EnergyGraphCard.kt': [
+      ...['no_data', 'no_data_period', 'energy_usage_graph.total_usage', 'energy_usage_graph.total_consumed', 'energy_usage_graph.total_cost', 'energy_solar_graph.total_produced']
+        .map((id) => [id, `"${id}"`]),
+      ...['energy_gas_graph', 'energy_water_graph'].map((id) => [`${id}.total_consumed`, `"${id}.total_consumed"`]),
+    ],
+    'cards/EnergyChartWords.kt': [['energy_devices_detail_graph.other_devices', '"ui.panel.lovelace.cards.energy.energy_devices_detail_graph.other_devices"']],
+    'energy/EnergyMeterGraph.kt': [
+      ['energy_solar_graph.production', '"energy_solar_graph.production"'], ['energy_solar_graph.forecast', '"energy_solar_graph.forecast"'],
+      ...['solar', 'gas', 'water'].map((id) => [`energy_distribution.${id}`, '"energy_distribution.${meter.type}"', `"${id}"`]),
+    ],
+    'energy/EnergyUsageGraph.kt': ['energy_distribution.grid', 'energy_distribution.battery', 'energy_sources_table.named_battery_charged', 'energy_sources_table.named_battery_discharged',
+      'energy_usage_graph.named_grid_consumed', 'energy_usage_graph.named_grid_exported', 'energy_usage_graph.combined_from_grid', 'energy_usage_graph.consumed_solar',
+      'energy_usage_graph.consumed_battery'].map((id) => [id, `"${id}"`]),
+    'energy/EnergyDeviceGraphs.kt': [
+      ['energy_devices_detail_graph.untracked', '"energy_devices_detail_graph.untracked"'],
+      ...['untracked_consumption', 'over_reported_consumption'].map((id) => [`energy_devices_detail_graph.${id}`, '"energy_devices_detail_graph.$name"', `"${id}"`]),
+    ],
+    'cards/EnergyDevicesGraphCard.kt': [
+      ['energy_devices_graph.untracked', '"energy_devices_graph.untracked"'],
+      ...['change_chart_type', 'untracked_consumption', 'total_energy_usage', 'energy_usage', 'previous_energy_usage'].map((id) => [`energy_devices_graph.${id}`, '"ui.panel.lovelace.cards.energy.energy_devices_graph."', `"${id}"`]),
+    ],
+    'energy/EnergyPowerGraph.kt': [
+      ['power_graph.usage', '"power_graph.usage"'], ...['solar', 'grid', 'battery'].map((id) => [`power_graph.${id}`, '"power_graph.${type.key}"', `"${id}"`]),
+      ...['named_battery_discharged', 'named_battery_charged', 'named_grid_imported', 'named_grid_exported'].map((id) => [`energy_sources_table.${id}`, '"energy_sources_table.$key"', `"${id}"`]),
+    ],
+  }).flatMap(([file, keys]) => keys.map(([id, ...literals]) => ({ key: `ui.panel.lovelace.cards.energy.${id}`, source: `dev/glassworks/engine/vitro/${file}`, literals }))),
   // The Lights panel's area badge: `"ui.panel.lovelace.strategy.light.$state"` and `…turn_${turn}_area`.
   { key: 'ui.panel.lovelace.strategy.light.on', source: LIGHTS, literals: ['"ui.panel.lovelace.strategy.light.$state"', ON] },
   { key: 'ui.panel.lovelace.strategy.light.off', source: LIGHTS, literals: ['"ui.panel.lovelace.strategy.light.$state"', OFF] },

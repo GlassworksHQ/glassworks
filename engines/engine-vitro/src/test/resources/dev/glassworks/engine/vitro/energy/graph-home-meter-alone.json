@@ -1,0 +1,510 @@
+{
+ "about": "A grid meter with no power statistics yet beside a meter of the home's own use: Home Assistant draws no use at all.",
+ "local_time_zone": "America/Chicago",
+ "locale": {"language":"en","number_format":"language","time_format":"language","date_format":"language","first_weekday":"language","time_zone":"local"},
+ "dark": true,
+ "theme": {"--energy-solar-color":"#ff9800","--energy-grid-consumption-color":"#488fc2","--energy-grid-consumption-color-1":"#123456","--energy-grid-return-color":"#8353d1","--energy-battery-in-color":"#f06292","--energy-battery-out-color":"#4db6ac","--energy-gas-color":"#8e021b","--energy-water-color":"#00bcd4","--primary-color":"#009ac7","--primary-text-color":"#e1e1e1","--secondary-text-color":"#9b9b9b","--history-unknown-color":"#606060","--color-1":"#4269d0","--color-2":"#f4bd4a","--color-3":"#ff725c","--color-4":"#6cc5b0","--color-5":"#a463f2","--color-6":"#ff8ab7","--color-7":"#9c6b4e","--color-8":"#97bbf5"},
+ "now": "2026-11-12T16:08:00.000Z",
+ "start": "2026-11-12T06:00:00.000Z",
+ "end": "2026-11-13T05:59:59.999Z",
+ "prefs": {
+  "energy_sources": [
+   {"type":"grid","stat_energy_from":"sensor.grid_low","stat_energy_to":null,"stat_cost":null,"stat_rate":"sensor.grid_power"},
+   {"type":"home","stat_rate":"sensor.home_power"}
+  ],
+  "device_consumption": [],
+  "device_consumption_water": [],
+  "device_consumption_gas": []
+ },
+ "info": {
+  "cost_sensors": {"sensor.grid_high":"sensor.grid_low_cost"},
+  "solar_forecast_domains": []
+ },
+ "gas_unit": "m³",
+ "water_unit": "L",
+ "metadata": {
+  "ext:gas": {"statistic_id":"ext:gas","name":"Imported gas"},
+  "ext:pump": {"statistic_id":"ext:pump","name":""}
+ },
+ "states": {
+  "sensor.grid_low": {
+   "state": "1",
+   "name": "Grid low",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.export_low": {
+   "state": "1",
+   "name": "Export low",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.roof": {
+   "state": "1",
+   "name": "Roof",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.garage": {
+   "state": "1",
+   "name": "Garage meter",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.batt_out": {
+   "state": "1",
+   "name": "Battery out",
+   "device": "Battery",
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.batt_in": {
+   "state": "1",
+   "name": "Battery in",
+   "device": "Battery",
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.grid_high": {
+   "state": "1",
+   "name": "Grid high",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.gas": {
+   "state": "1",
+   "name": "Gas meter",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.water": {
+   "state": "1",
+   "name": "Water meter",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.oven": {
+   "state": "1",
+   "name": "Oven energy",
+   "device": "Oven",
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.kitchen": {
+   "state": "1",
+   "name": "Kitchen circuit",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.fridge": {
+   "state": "1",
+   "name": "Cooler energy",
+   "device": "Cooler",
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.car_a": {
+   "state": "1",
+   "name": "Charger Socket A",
+   "device": "Charger",
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.car_b": {
+   "state": "1",
+   "name": "Charger Socket B",
+   "device": "Charger",
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.roof_power": {
+   "state": "2.35",
+   "name": "Roof power",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kW"}
+  },
+  "sensor.garage_power": {
+   "state": "unavailable",
+   "name": "Garage power",
+   "device": null,
+   "attributes": {"unit_of_measurement":"W"}
+  },
+  "sensor.batt_power": {
+   "state": "310",
+   "name": "Battery power",
+   "device": null,
+   "attributes": {"unit_of_measurement":"W"}
+  },
+  "sensor.home_power": {
+   "state": "500",
+   "name": "Home power",
+   "device": null,
+   "attributes": {"unit_of_measurement":"W"}
+  }
+ },
+ "stats": {
+  "sensor.home_power": [
+   {"start":1794463200000,"end":1794463500000,"mean":0.4},
+   {"start":1794463500000,"end":1794463800000,"mean":0.5},
+   {"start":1794463800000,"end":1794464100000,"mean":0.6},
+   {"start":1794464100000,"end":1794464400000,"mean":0.7},
+   {"start":1794464400000,"end":1794464700000,"mean":0.8},
+   {"start":1794464700000,"end":1794465000000,"mean":0.4},
+   {"start":1794465000000,"end":1794465300000,"mean":0.5},
+   {"start":1794465300000,"end":1794465600000,"mean":0.6},
+   {"start":1794465600000,"end":1794465900000,"mean":0.7},
+   {"start":1794465900000,"end":1794466200000,"mean":0.8},
+   {"start":1794466200000,"end":1794466500000,"mean":0.4},
+   {"start":1794466500000,"end":1794466800000,"mean":0.5},
+   {"start":1794466800000,"end":1794467100000,"mean":0.6},
+   {"start":1794467100000,"end":1794467400000,"mean":0.7},
+   {"start":1794467400000,"end":1794467700000,"mean":0.8},
+   {"start":1794467700000,"end":1794468000000,"mean":0.4},
+   {"start":1794468000000,"end":1794468300000,"mean":0.5},
+   {"start":1794468300000,"end":1794468600000,"mean":0.6},
+   {"start":1794468600000,"end":1794468900000,"mean":0.7},
+   {"start":1794468900000,"end":1794469200000,"mean":0.8},
+   {"start":1794469200000,"end":1794469500000,"mean":0.4},
+   {"start":1794469500000,"end":1794469800000,"mean":0.5},
+   {"start":1794469800000,"end":1794470100000,"mean":0.6},
+   {"start":1794470100000,"end":1794470400000,"mean":0.7}
+  ]
+ },
+ "forecasts": {
+  "roof_east": {
+   "wh_hours": {"2026-11-11T22:00:00-06:00":-104,"2026-11-11T22:30:00-06:00":-78,"2026-11-11T23:00:00-06:00":-52,"2026-11-11T23:30:00-06:00":-26,"2026-11-12T00:00:00-06:00":0,"2026-11-12T00:30:00-06:00":26,"2026-11-12T01:00:00-06:00":52,"2026-11-12T01:30:00-06:00":78,"2026-11-12T02:00:00-06:00":104,"2026-11-12T02:30:00-06:00":129,"2026-11-12T03:00:00-06:00":153,"2026-11-12T03:30:00-06:00":177,"2026-11-12T04:00:00-06:00":200,"2026-11-12T04:30:00-06:00":222,"2026-11-12T05:00:00-06:00":244,"2026-11-12T05:30:00-06:00":264,"2026-11-12T06:00:00-06:00":283,"2026-11-12T06:30:00-06:00":301,"2026-11-12T07:00:00-06:00":317,"2026-11-12T07:30:00-06:00":333,"2026-11-12T08:00:00-06:00":346,"2026-11-12T08:30:00-06:00":359,"2026-11-12T09:00:00-06:00":370,"2026-11-12T09:30:00-06:00":379,"2026-11-12T10:00:00-06:00":386,"2026-11-12T10:30:00-06:00":392,"2026-11-12T11:00:00-06:00":397,"2026-11-12T11:30:00-06:00":399,"2026-11-12T12:00:00-06:00":400,"2026-11-12T12:30:00-06:00":399,"2026-11-12T13:00:00-06:00":397,"2026-11-12T13:30:00-06:00":392,"2026-11-12T14:00:00-06:00":386,"2026-11-12T14:30:00-06:00":379,"2026-11-12T15:00:00-06:00":370,"2026-11-12T15:30:00-06:00":359,"2026-11-12T16:00:00-06:00":346,"2026-11-12T16:30:00-06:00":333,"2026-11-12T17:00:00-06:00":317,"2026-11-12T17:30:00-06:00":301,"2026-11-12T18:00:00-06:00":283,"2026-11-12T18:30:00-06:00":264,"2026-11-12T19:00:00-06:00":244,"2026-11-12T19:30:00-06:00":222,"2026-11-12T20:00:00-06:00":200,"2026-11-12T20:30:00-06:00":177,"2026-11-12T21:00:00-06:00":153,"2026-11-12T21:30:00-06:00":129,"2026-11-12T22:00:00-06:00":104,"2026-11-12T22:30:00-06:00":78,"2026-11-12T23:00:00-06:00":52,"2026-11-12T23:30:00-06:00":26,"2026-11-13T00:00:00-06:00":0,"2026-11-13T00:30:00-06:00":-26,"2026-11-13T01:00:00-06:00":-52,"2026-11-13T01:30:00-06:00":-78}
+  },
+  "roof_west": {
+   "wh_hours": {"2026-11-11T22:00:00-06:00":-54,"2026-11-11T23:00:00-06:00":-2,"2026-11-12T00:00:00-06:00":50,"2026-11-12T01:00:00-06:00":102,"2026-11-12T02:00:00-06:00":154,"2026-11-12T03:00:00-06:00":203,"2026-11-12T04:00:00-06:00":250,"2026-11-12T05:00:00-06:00":294,"2026-11-12T06:00:00-06:00":333,"2026-11-12T07:00:00-06:00":367,"2026-11-12T08:00:00-06:00":396,"2026-11-12T09:00:00-06:00":420,"2026-11-12T10:00:00-06:00":436,"2026-11-12T11:00:00-06:00":447,"2026-11-12T12:00:00-06:00":450,"2026-11-12T13:00:00-06:00":447,"2026-11-12T14:00:00-06:00":436,"2026-11-12T15:00:00-06:00":420,"2026-11-12T16:00:00-06:00":396,"2026-11-12T17:00:00-06:00":367,"2026-11-12T18:00:00-06:00":333,"2026-11-12T19:00:00-06:00":294,"2026-11-12T20:00:00-06:00":250,"2026-11-12T21:00:00-06:00":203,"2026-11-12T22:00:00-06:00":154,"2026-11-12T23:00:00-06:00":102,"2026-11-13T00:00:00-06:00":50,"2026-11-13T01:00:00-06:00":-2}
+  },
+  "unused": {
+   "wh_hours": {"2026-11-11T22:00:00-06:00":-4,"2026-11-11T23:30:00-06:00":74,"2026-11-12T01:00:00-06:00":152,"2026-11-12T02:30:00-06:00":229,"2026-11-12T04:00:00-06:00":300,"2026-11-12T05:30:00-06:00":364,"2026-11-12T07:00:00-06:00":417,"2026-11-12T08:30:00-06:00":459,"2026-11-12T10:00:00-06:00":486,"2026-11-12T11:30:00-06:00":499,"2026-11-12T13:00:00-06:00":497,"2026-11-12T14:30:00-06:00":479,"2026-11-12T16:00:00-06:00":446,"2026-11-12T17:30:00-06:00":401,"2026-11-12T19:00:00-06:00":344,"2026-11-12T20:30:00-06:00":277,"2026-11-12T22:00:00-06:00":204,"2026-11-12T23:30:00-06:00":126,"2026-11-13T01:00:00-06:00":48}
+  }
+ },
+ "expected": {
+  "apart": {
+   "solar": {
+    "series": [
+     {
+      "id": "compare-placeholder",
+      "name": "",
+      "stack": "solar",
+      "type": "bar",
+      "color": null,
+      "z": null,
+      "data": []
+     }
+    ],
+    "total": 0
+   },
+   "gas": {
+    "series": [
+     {
+      "id": "compare-placeholder",
+      "name": "",
+      "stack": "gas",
+      "type": "bar",
+      "color": null,
+      "z": null,
+      "data": []
+     }
+    ],
+    "total": 0
+   },
+   "water": {
+    "series": [
+     {
+      "id": "compare-placeholder",
+      "name": "",
+      "stack": "water",
+      "type": "bar",
+      "color": null,
+      "z": null,
+      "data": []
+     }
+    ],
+    "total": 0
+   },
+   "usage": {
+    "series": [
+     {
+      "id": "compare-placeholder",
+      "name": "",
+      "stack": "usage",
+      "type": "bar",
+      "color": null,
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "sensor.grid_low-from_grid",
+      "name": "Grid low",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#488fc2",
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "used_home-used_home",
+      "name": "Home",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#009ac7",
+      "z": null,
+      "data": []
+     }
+    ],
+    "legend": [],
+    "total": null,
+    "cost": null
+   },
+   "power": {
+    "series": [
+     {
+      "id": "grid",
+      "name": "power_graph.grid",
+      "stack": "positive",
+      "type": "line",
+      "color": "#488fc2",
+      "z": 1,
+      "data": []
+     },
+     {
+      "id": "grid-negative",
+      "name": "power_graph.grid",
+      "stack": "negative",
+      "type": "line",
+      "color": "#488fc2",
+      "z": 3,
+      "data": []
+     },
+     {
+      "id": "usage",
+      "name": "power_graph.usage",
+      "stack": "",
+      "type": "line",
+      "color": "#e1e1e1",
+      "z": 5,
+      "data": []
+     }
+    ],
+    "legend": [
+     {
+      "id": "grid",
+      "secondary": ["grid-negative"],
+      "name": "power_graph.grid",
+      "value": null,
+      "opens": null
+     },
+     {
+      "id": "usage",
+      "secondary": [],
+      "name": "power_graph.usage",
+      "value": "500 W",
+      "opens": null
+     }
+    ]
+   }
+  },
+  "combined": {
+   "solar": {
+    "series": [
+     {
+      "id": "compare-placeholder",
+      "name": "",
+      "stack": "solar",
+      "type": "bar",
+      "color": null,
+      "z": null,
+      "data": []
+     }
+    ],
+    "total": 0
+   },
+   "gas": {
+    "series": [
+     {
+      "id": "compare-placeholder",
+      "name": "",
+      "stack": "gas",
+      "type": "bar",
+      "color": null,
+      "z": null,
+      "data": []
+     }
+    ],
+    "total": 0
+   },
+   "water": {
+    "series": [
+     {
+      "id": "compare-placeholder",
+      "name": "",
+      "stack": "water",
+      "type": "bar",
+      "color": null,
+      "z": null,
+      "data": []
+     }
+    ],
+    "total": 0
+   },
+   "usage": {
+    "series": [
+     {
+      "id": "compare-placeholder",
+      "name": "",
+      "stack": "usage",
+      "type": "bar",
+      "color": null,
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "sensor.grid_low-from_grid",
+      "name": "Grid low",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#488fc2",
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "used_home-used_home",
+      "name": "Home",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#009ac7",
+      "z": null,
+      "data": []
+     }
+    ],
+    "legend": [],
+    "total": null,
+    "cost": null
+   },
+   "power": {
+    "series": [
+     {
+      "id": "grid",
+      "name": "power_graph.grid",
+      "stack": "positive",
+      "type": "line",
+      "color": "#488fc2",
+      "z": 1,
+      "data": []
+     },
+     {
+      "id": "grid-negative",
+      "name": "power_graph.grid",
+      "stack": "negative",
+      "type": "line",
+      "color": "#488fc2",
+      "z": 3,
+      "data": []
+     },
+     {
+      "id": "usage",
+      "name": "power_graph.usage",
+      "stack": "",
+      "type": "line",
+      "color": "#e1e1e1",
+      "z": 5,
+      "data": []
+     }
+    ],
+    "legend": [
+     {
+      "id": "grid",
+      "secondary": ["grid-negative"],
+      "name": "power_graph.grid",
+      "value": null,
+      "opens": null
+     },
+     {
+      "id": "usage",
+      "secondary": [],
+      "name": "power_graph.usage",
+      "value": "500 W",
+      "opens": null
+     }
+    ]
+   }
+  },
+  "detail": {
+   "series": [
+    {
+     "id": "compare-placeholder",
+     "name": "",
+     "stack": "devices",
+     "type": "bar",
+     "color": null,
+     "z": null,
+     "data": []
+    },
+    {
+     "id": "untracked-0",
+     "name": "energy_devices_detail_graph.untracked_consumption",
+     "stack": "devices",
+     "type": "bar",
+     "color": "#606060",
+     "z": null,
+     "data": []
+    }
+   ],
+   "legend": [
+    {
+     "id": "untracked-0",
+     "secondary": ["compare-untracked-0"],
+     "name": "energy_devices_detail_graph.untracked_consumption",
+     "value": null,
+     "opens": false
+    }
+   ]
+  },
+  "detail_two": {
+   "series": [
+    {
+     "id": "compare-placeholder",
+     "name": "",
+     "stack": "devices",
+     "type": "bar",
+     "color": null,
+     "z": null,
+     "data": []
+    },
+    {
+     "id": "untracked-0",
+     "name": "energy_devices_detail_graph.untracked_consumption",
+     "stack": "devices",
+     "type": "bar",
+     "color": "#606060",
+     "z": null,
+     "data": []
+    }
+   ],
+   "legend": [
+    {
+     "id": "untracked-0",
+     "secondary": ["compare-untracked-0"],
+     "name": "energy_devices_detail_graph.untracked_consumption",
+     "value": null,
+     "opens": false
+    }
+   ]
+  },
+  "axis": {"min":1794463200000,"max":1794547800000,"splits":null},
+  "axis_fine": {"min":1794463200000,"max":1794549599999,"splits":null},
+  "devices": {
+   "slices": [],
+   "legend": [],
+   "total": null
+  },
+  "devices_apart": {
+   "slices": [],
+   "legend": [],
+   "total": null
+  },
+  "devices_pie": {
+   "slices": [],
+   "legend": [],
+   "total": 0
+  }
+ },
+ "frontend": "20261125.5"
+}
