@@ -129,7 +129,7 @@
       "show_name": true
      },
      {
-      "entity": "media_player.den",
+      "entity": "media_player.lounge",
       "select_attribute": "source_list"
      },
      {
@@ -336,16 +336,16 @@
      "supported_features": 32
     }
    },
-   "media_player.den": {
+   "media_player.lounge": {
     "state": "playing",
     "last_changed": "-90m",
     "attributes": {
-     "friendly_name": "Den",
+     "friendly_name": "Lounge",
      "source_list": [
-      "TV",
-      "Radio"
+      "Demo Radio",
+      "Demo Line in"
      ],
-     "source": "Radio",
+     "source": "Demo Line in",
      "supported_features": 2048
     }
    },
