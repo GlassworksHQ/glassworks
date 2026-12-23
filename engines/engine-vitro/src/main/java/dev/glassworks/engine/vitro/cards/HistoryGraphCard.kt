@@ -55,6 +55,8 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
     private val showNames = config.raw.optBoolean("show_names", true)
     /** `label_position: below`: the timeline's names under its bars (`inside-labels`), as the history panel draws them. */
     private val insideLabels = config.raw.text("label_position") == "below"
+    /** hui-history-graph-card's `narrow`: up to 12 grid columns, a section's width, which also stands for none given. */
+    private val narrow = (config.raw.optJSONObject("grid_options")?.opt("columns") ?: 12).let { it is Number && it.toDouble() <= 12 }
     /** `split_device_classes`: a line chart per unit and device class, not per unit. */
     private val splitDeviceClasses = config.raw.optBoolean("split_device_classes", false)
     private val info = cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply { gravity = Gravity.CENTER }
@@ -415,7 +417,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         // The charts share the widest y axis (paddingYAxis).
         val padding = max(
             lineSpecs.maxOfOrNull { HaLineChart.yAxis(it.first).third } ?: 0f,
-            if (history.timeline.isNotEmpty()) HaTimelineChart.labelWidth(history.timeline, names, showNames, insideLabels) else 0f,
+            if (history.timeline.isNotEmpty()) HaTimelineChart.labelWidth(history.timeline, names, showNames, insideLabels, narrow) else 0f,
         )
         // Each line chart by its group (unit, and device class when split), which keeps its legend's chip state.
         val padded = lineSpecs.mapIndexed { i, (spec, legend) ->
@@ -433,7 +435,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         if (current != null && current.kinds == kinds) {
             current.timeline?.let { chart ->
                 chart.heightCss = HaTimelineChart.height(rows.size, insideLabels, showNames)
-                chart.setScene { w -> HaTimelineChart.scene(rows, names, start, end, padding, w, ctx, showNames, insideLabels) }
+                chart.setScene { w -> HaTimelineChart.scene(rows, names, start, end, padding, w, ctx, showNames, insideLabels, narrow) }
             }
             slotCharts.clear()
             current.lines.forEachIndexed { i, line ->
@@ -450,7 +452,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         var timelineChart: ChartView? = null
         if (rows.isNotEmpty()) {
             val chart = ChartView(ctx.context, ctx.dp).apply { heightCss = HaTimelineChart.height(rows.size, insideLabels, showNames) }
-            chart.setScene { w -> HaTimelineChart.scene(rows, names, start, end, padding, w, ctx, showNames, insideLabels) }
+            chart.setScene { w -> HaTimelineChart.scene(rows, names, start, end, padding, w, ctx, showNames, insideLabels, narrow) }
             charts.addView(entry(chart, timeline = true, first = index++ == 0))
             timelineChart = chart
         }
@@ -579,7 +581,8 @@ internal fun stateHistoryLineSpec(
                 // ECharts' default `areaStyle.opacity` of 0.7 -> alpha 89 / 0x59).
                 ChartLine(xs, ys, sr.color, 0f, step = true, areaColor = areaStyleColor(sr.color, 0x7F), areaToOrigin = true)
             } else {
-                ChartLine(xs, ys, sr.color, 1.5f, step = true)
+                ChartLine(xs, ys, sr.color, 1.5f, step = true,
+                    fadedBefore = if (e.statistics.isNullOrEmpty()) Double.NaN else e.states.firstOrNull()?.lastChanged ?: Double.POSITIVE_INFINITY)
             }
             if (!sr.fill) legend += LegendItem(e.entityId, sr.name, sr.color, HaHistoryLines.legendValue(sr.id, state, tempUnit))
         }

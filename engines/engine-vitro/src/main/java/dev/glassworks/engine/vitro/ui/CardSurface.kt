@@ -321,9 +321,10 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * the top of each card's `render()`), and themselves again once it does: a card built while its entity was there
      * shows the warning when HA removes it, and the other way round. [missing] puts the warning in the card's place
      * (every view of the card's own put away, its actions off) or takes it out again (the views as they were). Each
-     * render calls it first, and draws nothing more while it returns true.
+     * render calls it first, and draws nothing more while it returns true. [said] is the warning's text when it isn't
+     * about an entity (the area card's).
      */
-    protected fun showEntityNotFound(missing: Boolean): Boolean {
+    protected fun showEntityNotFound(missing: Boolean, said: String? = null): Boolean {
         if (missing == (notFoundWarning != null)) return missing
         if (missing) {
             for (i in 0 until childCount) {
@@ -331,7 +332,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
                 hiddenByWarning += c to c.visibility
                 c.visibility = GONE
             }
-            val w = entityNotFoundWarning(ctx)
+            val w = if (said == null) entityNotFoundWarning(ctx) else entityNotFoundWarning(ctx, said)
             addView(w, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
             notFoundWarning = w
         } else {

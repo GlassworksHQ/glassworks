@@ -37,6 +37,10 @@ Two cases need extra care.
 | `climate-swing-modes` | `dropdown`, `icons` | `swing_modes` |
 | `cover-open-close` | — | — |
 | `cover-position` | — | — |
+| `cover-position-favorite` | — | — |
+| `cover-tilt` | — | — |
+| `cover-tilt-favorite` | — | — |
+| `cover-tilt-position` | — | — |
 | `fan-speed` | `buttons`, `slider` | — |
 | `humidifier-modes` | `dropdown`, `icons` | `modes` |
 | `humidifier-toggle` | — | — |
@@ -53,6 +57,9 @@ Two cases need extra care.
 | `toggle` | — | — |
 | `trend-graph` | — | `detail`, `hours_to_show` |
 | `vacuum-commands` | — | `commands` |
+| `valve-open-close` | — | — |
+| `valve-position` | — | — |
+| `valve-position-favorite` | — | — |
 | `water-heater-operation-modes` | `dropdown`, `icons` | `operation_modes` |
 
 ## Entities rows and picture elements

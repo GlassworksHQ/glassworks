@@ -1,0 +1,53 @@
+{
+ "title": "feature:cover-tilt: cover.venetian_blinds becomes unavailable (transition)",
+ "generated": "tools/vitro-parity/transitions.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "cover.venetian_blinds": "unavailable"
+ },
+ "transition": {
+  "states": {
+   "cover.venetian_blinds": {
+    "state": "unavailable",
+    "last_changed": "-1m",
+    "attributes": {
+     "device_class": "blind",
+     "friendly_name": "Venetian Blinds",
+     "supported_features": 255
+    }
+   }
+  },
+  "source": [
+   "src/panels/lovelace/card-features/hui-cover-tilt-card-feature.ts:125 disabled",
+   "src/panels/lovelace/card-features/hui-cover-tilt-card-feature.ts:138 disabled",
+   "src/panels/lovelace/card-features/hui-cover-tilt-card-feature.ts:151 disabled"
+  ]
+ },
+ "card": {
+  "type": "tile",
+  "entity": "cover.venetian_blinds",
+  "features": [
+   {
+    "type": "cover-tilt"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "cover.venetian_blinds": {
+    "state": "open",
+    "last_changed": "-45m",
+    "attributes": {
+     "is_closed": false,
+     "current_position": 100,
+     "current_tilt_position": 60,
+     "device_class": "blind",
+     "friendly_name": "Venetian Blinds",
+     "supported_features": 255
+    }
+   }
+  }
+ }
+}

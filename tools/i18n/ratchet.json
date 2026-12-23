@@ -6,7 +6,7 @@
  "engines/conformance": 0,
  "engines/engine-gecko": 4,
  "engines/engine-gecko-legacy": 10,
- "engines/engine-vitro": 1339,
+ "engines/engine-vitro": 1335,
  "engines/engine-vitro-webrtc": 0,
  "engines/engine-vitro/test-app": 0,
  "frames/aqara-s1-plus/android": 67,

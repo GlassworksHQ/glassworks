@@ -347,3 +347,19 @@ test("a screen HA's page drew without its texts is drawn once more, then not jud
   assert.equal(vitroStep({ ...batch, blank: true }, r), 'blank');
   assert.equal(freshDraw({ ...batch }).textsLate, false);
 });
+
+test('a whole view taken early by its count is drawn again, with the full wait, when the two sides differ', () => {
+  const r = (slots, byCount) => ({ ready: true, framed: true, byCount, dump: { native: true, slots: Array(slots).fill({}) } });
+  const batch = (slots, byCount, more = {}) => ({ id: 'b9', cases: ['v'], webDraw: { slots, byCount }, ...more });
+  assert.equal(vitroStep(batch(4, true), r(4, true)), 'keep');
+  // The reference had 4, HA's page draws 5 a little later, and Vitro shows all 5.
+  assert.equal(vitroStep(batch(4, true), r(5, false)), 'count');
+  assert.equal(vitroStep(batch(5, false), r(4, true)), 'count');
+  assert.match(redrawNote('b9', 'count', r(5, false)), /drawing it once more, with the full wait/);
+  // Handed to HA's frontend, or never ready: no count to compare.
+  assert.equal(vitroStep(batch(4, true), { ...r(0, false), dump: { native: false, slots: [] } }), 'keep');
+  assert.equal(vitroStep(batch(4, true), { ...r(0, false), ready: false }), 'keep');
+  // Both waited the full time, or this is the second draw: a difference is the report's to tell.
+  assert.equal(vitroStep(batch(4, false), r(5, false)), 'keep');
+  assert.equal(vitroStep(batch(4, true, { redrawn: 'count' }), r(5, true)), 'keep');
+});

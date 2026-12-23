@@ -361,7 +361,7 @@ class ControlSwitchGesturesTest {
         gesture(rowUnlock, 5f, 10f, 45f, 10f, durationMs = 40L)
         assertTrue("swipe on entities lock row button sends nothing: $calls", calls.isEmpty())
 
-        // 4. Mushroom lock card: swipe inside Unlock button sends nothing.
+        // 4. Mushroom lock card: swipe inside Unlock button and Open button sends nothing.
         val mush = MushroomLockCardView(
             ctx(),
             LovelaceParser.parseCard(JSONObject("""{"type":"custom:mushroom-lock-card","entity":"lock.front"}""")),
@@ -374,6 +374,61 @@ class ControlSwitchGesturesTest {
         assertEquals(View.VISIBLE, mushUnlock.visibility)
         gesture(mushUnlock, 10f, 20f, 50f, 20f, durationMs = 40L)
         assertTrue("swipe on Mushroom lock Unlock sends nothing: $calls", calls.isEmpty())
+
+        store.putLocal(EntityState("lock.front", "unlocked", mapOf("friendly_name" to "Front", "supported_features" to 1)))
+        idle()
+        mush.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST))
+        mush.layout(0, 0, 400, mush.measuredHeight)
+        val mushOpen = mush.buttons[3]
+        assertEquals(View.VISIBLE, mushOpen.visibility)
+        gesture(mushOpen, 10f, 20f, 50f, 20f, durationMs = 40L)
+        assertTrue("swipe on Mushroom lock Open sends nothing: $calls", calls.isEmpty())
+
+        // 5. Mid-press state flip on entities lock row drops tap (#3913) and unavailable lock row button absorbs taps (#3916).
+        calls.clear()
+        var moreInfoOpened = false
+        val rowCtx = VitroCardContext(
+            context = activity,
+            haBase = FakeHaServer.BASE,
+            store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true),
+            resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN },
+            callService = { domain, service, _, _ -> calls += "$domain.$service" },
+            callWs = { _, done -> done(false, null, null) },
+            navigate = {},
+            openMoreInfo = { moreInfoOpened = true },
+            fetchHistory = { _, _, _ -> },
+            subscribeTemplate = { _, _ -> {} },
+        )
+        store.putLocal(EntityState("lock.front", "unlocked", mapOf("friendly_name" to "Front")))
+        val rowCard = EntitiesCardView(
+            rowCtx,
+            LovelaceParser.parseCard(JSONObject("""{"type":"entities","entities":[{"entity":"lock.front","tap_action":{"action":"call-service","service":"switch.turn_on","data":{"entity_id":"switch.marker"}}}]}""")),
+        )
+        activity.setContentView(FrameLayout(activity).apply { addView(rowCard, FrameLayout.LayoutParams(400, ViewGroup.LayoutParams.WRAP_CONTENT)) })
+        rowCard.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST))
+        rowCard.layout(0, 0, 400, rowCard.measuredHeight)
+        idle()
+        val rowLockBtn = all(rowCard).first { it.isClickable && it.contentDescription?.toString()?.startsWith("Lock") == true }
+        gesture(rowLockBtn, 10f, 10f, 10f, 10f, durationMs = 30L, onBeforeUp = {
+            store.putLocal(EntityState("lock.front", "locked", mapOf("friendly_name" to "Front")))
+            idle()
+        })
+        assertTrue("mid-press lock state change on entities row must drop tap instead of unlocking: $calls", calls.isEmpty())
+
+        // Unavailable lock button stays clickable so tapping it does not fall through to the row's tap_action (#3916).
+        calls.clear()
+        moreInfoOpened = false
+        store.putLocal(EntityState("lock.front", "unavailable", mapOf("friendly_name" to "Front")))
+        idle()
+        assertFalse(rowLockBtn.isEnabled)
+        assertTrue(rowLockBtn.isClickable)
+        val rowBtnRect = Rect(0, 0, rowLockBtn.width, rowLockBtn.height)
+        rowCard.offsetDescendantRectToMyCoords(rowLockBtn, rowBtnRect)
+        gesture(rowCard, rowBtnRect.exactCenterX(), rowBtnRect.exactCenterY(), rowBtnRect.exactCenterX(), rowBtnRect.exactCenterY(), durationMs = 30L)
+        assertTrue("tapping unavailable lock row button must not trigger row tap_action: $calls", calls.isEmpty())
+        assertFalse("tapping unavailable lock row button must not open more-info", moreInfoOpened)
     }
 
     private fun mountTileToggleInScroll(
@@ -488,7 +543,7 @@ class ControlSwitchGesturesTest {
         gesture(rtlBar, 120f, 20f, 220f, 20f, durationMs = 40L)
         assertEquals(listOf("switch.turn_off"), calls)
 
-        // Explicit Off and On buttons for assumed_state and unknown.
+        // Explicit Off and On buttons for assumed_state and unknown (with guardTap against swipes, #3915).
         for ((st, assumed) in listOf("on" to true, "unknown" to false)) {
             calls.clear()
             val (_, _, expHolder) = mountTileToggleInScroll(st, assumed = assumed)
@@ -497,10 +552,61 @@ class ControlSwitchGesturesTest {
             assertEquals("state=$st assumed=$assumed hides switch", View.GONE, swView.visibility)
             assertEquals("state=$st assumed=$assumed shows button group", View.VISIBLE, grp.visibility)
             assertEquals(2, grp.childCount)
+            // Swiping inside Off or On button sends nothing (#3915).
+            gesture(grp.getChildAt(0), 10f, 20f, 50f, 20f, durationMs = 40L)
+            gesture(grp.getChildAt(1), 10f, 20f, 50f, 20f, durationMs = 40L)
+            assertTrue("swipe inside explicit Off/On buttons must send nothing: $calls", calls.isEmpty())
             grp.getChildAt(0).performClick() // Off
             grp.getChildAt(1).performClick() // On
             assertEquals("state=$st assumed=$assumed Off then On", listOf("switch.turn_off", "switch.turn_on"), calls)
         }
+    }
+
+    @Test
+    fun midPressStateChangeAndDragAwayReturnDropTapsOnSwitches() {
+        // 1. Unlocked lock pressed to lock; auto-lock reports locking before lift -> tap dropped (#3913).
+        val (_, swLock) = openLock("unlocked")
+        gesture(swLock, 60f, 150f, 60f, 150f, durationMs = 30L, onBeforeUp = {
+            store.putLocal(EntityState("lock.front", "locking", mapOf("friendly_name" to "Front")))
+            idle()
+        })
+        assertTrue("mid-press unlock->locking must drop tap instead of unlocking: $calls", calls.isEmpty())
+
+        // 2. Dragging more than 9 dp away and returning within 9 dp must not count as a tap (#3914).
+        val (_, swReturn) = openLock("locked")
+        val t0 = 100L
+        for ((action, y, t) in listOf(
+            Triple(MotionEvent.ACTION_DOWN, 150f, t0),
+            Triple(MotionEvent.ACTION_MOVE, 110f, t0 + 30L),
+            Triple(MotionEvent.ACTION_MOVE, 150f, t0 + 60L),
+            Triple(MotionEvent.ACTION_UP, 150f, t0 + 90L),
+        )) {
+            val ev = MotionEvent.obtain(t0, t, action, 60f, y, 0)
+            swReturn.dispatchTouchEvent(ev)
+            ev.recycle()
+        }
+        assertTrue("drag away and back on locked switch must not tap/unlock: $calls", calls.isEmpty())
+
+        // 3. Same mid-press state flip and drag-away-return on tile toggle switch.
+        val (_, _, tileHolder) = mountTileToggleInScroll("off")
+        val tileBar = tileHolder.getChildAt(0)
+        gesture(tileBar, 100f, 20f, 100f, 20f, durationMs = 30L, onBeforeUp = {
+            store.putLocal(EntityState("switch.lamp", "on", mapOf("friendly_name" to "Lamp")))
+            idle()
+        })
+        assertTrue("mid-press state change on tile toggle must drop tap: $calls", calls.isEmpty())
+
+        for ((action, x, t) in listOf(
+            Triple(MotionEvent.ACTION_DOWN, 100f, t0),
+            Triple(MotionEvent.ACTION_MOVE, 140f, t0 + 30L),
+            Triple(MotionEvent.ACTION_MOVE, 100f, t0 + 60L),
+            Triple(MotionEvent.ACTION_UP, 100f, t0 + 90L),
+        )) {
+            val ev = MotionEvent.obtain(t0, t, action, x, 20f, 0)
+            tileBar.dispatchTouchEvent(ev)
+            ev.recycle()
+        }
+        assertTrue("drag away and back on tile toggle must not tap: $calls", calls.isEmpty())
     }
 
     @Test

@@ -30,7 +30,8 @@ import kotlin.math.roundToInt
  * are dropped), then the browser defaults, HA's markdown styles and the card's card-mod sheets. The card's `"."`
  * sheet styles `ha-card` and `ha-markdown` (and its custom properties, such as `--card-text-align`, flow into the
  * Markdown); the `"ha-markdown$"` sheet styles the rendered elements. Templates in the content and in either sheet
- * re-render the card when they change. `text_only: true` drops the card surface and pads `2px 4px`, like HA.
+ * re-render the card when they change. Vitro doesn't ask for `strict` templates as HA's card does: with it a misspelled
+ * variable empties the whole card, without it the rest of the text shows with a blank there. On purpose (#3738). `text_only: true` drops the card surface and pads `2px 4px`, like HA.
  */
 class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx), ExactHeight, MeasuresFromOriginY {
     private val column: LinearLayout
