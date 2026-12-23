@@ -93,6 +93,16 @@ class StatisticsBarChartTest {
     }
 
     @Test
+    fun linesOfWhatChangedArePalerNextToTheState() {
+        val rows = (0 until 3).map { row(it, "state" to 1.0, "change" to 1.0, "sum" to 2.0) }
+        fun colors(vararg types: String, hide: Boolean = false) =
+            prepare(input(rows, types.toList(), start + 9 * hour, hideLegend = hide, bars = false)).lines.map { Color.alpha(it.color) }
+        assertEquals(listOf(0x7F, 0xFF, 0x7F), colors("change", "state", "sum"))
+        assertEquals("hidden with the legend", listOf(0, 0xFF, 0), colors("change", "state", "sum", hide = true))
+        assertEquals("on their own", listOf(0xFF, 0xFF), colors("change", "sum"))
+    }
+
+    @Test
     fun barsStandOnZeroAndHangBelowIt() {
         val s = scene(input(listOf(row(0, "change" to 4.0), row(1, "change" to -2.0), row(2, "change" to null), row(3, "change" to 0.0)), listOf("change"), start + 9 * hour))
         val b = box(s.fills.single())
