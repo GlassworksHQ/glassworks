@@ -23,6 +23,8 @@ internal class EnergyFeed(
     private val ctx: VitroCardContext,
     private val key: String,
     private val parts: Set<EnergyPart> = emptySet(),
+    /** False for what reads only the energy settings. */
+    private val energy: Boolean = true,
     /** Runs on the collection just before the card subscribes. */
     private val before: (EnergyCollection) -> Unit = {},
     private val onData: (EnergyData) -> Unit,
@@ -53,7 +55,7 @@ internal class EnergyFeed(
         val collection = ctx.session.energyCollection(key, { kept.period(key) }, { kept.combine(key) })
         this.collection = collection
         before(collection)
-        subscription = collection.subscribe(parts, onData)
+        subscription = collection.subscribe(parts, energy, onData)
     }
 
     fun stop() {
