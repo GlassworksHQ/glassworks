@@ -37,6 +37,9 @@ Two cases need extra care.
 | `climate-swing-modes` | `dropdown`, `icons` | `swing_modes` |
 | `cover-open-close` | — | — |
 | `cover-position` | — | — |
+| `fan-direction` | — | — |
+| `fan-oscillate` | — | — |
+| `fan-preset-modes` | `dropdown`, `icons` | `preset_modes` |
 | `fan-speed` | `buttons`, `slider` | — |
 | `light-brightness` | — | — |
 | `light-color` | — | `controls` |
@@ -361,6 +364,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.thermostatFeature.cases.climate-swing-horizontal-modes.keys.swing_horizontal_modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.thermostatFeature.cases.water-heater-operation-modes.keys.operation_modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.tileFeature.why` | a tile feature Vitro doesn't draw as HA does |
+| `defs.tileFeature.cases.fan-preset-modes.keys.preset_modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.tileFeature.cases.climate-hvac-modes.keys.hvac_modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.tileFeature.cases.climate-fan-modes.keys.fan_modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.tileFeature.cases.climate-preset-modes.keys.preset_modes.why` | HA's filterModes throws on modes that aren't a list |

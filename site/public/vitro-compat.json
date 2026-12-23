@@ -2164,6 +2164,32 @@
               }
             }
           },
+          "fan-direction": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "fan-oscillate": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "fan-preset-modes": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "dropdown",
+                  "icons"
+                ]
+              },
+              "preset_modes": {
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on modes that aren't a list"
+              }
+            }
+          },
           "trend-graph": {
             "keys": {
               "type": "any",

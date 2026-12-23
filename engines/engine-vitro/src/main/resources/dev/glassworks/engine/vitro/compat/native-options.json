@@ -471,6 +471,9 @@
         "toggle": {"keys": {"type": "any"}},
         "cover-open-close": {"keys": {"type": "any"}},
         "fan-speed": {"keys": {"type": "any", "style": {"values": ["buttons", "slider"]}}},
+        "fan-direction": {"keys": {"type": "any"}},
+        "fan-oscillate": {"keys": {"type": "any"}},
+        "fan-preset-modes": {"keys": {"type": "any", "style": {"values": ["dropdown", "icons"]}, "preset_modes": {"list": "text", "array": true, "why": "HA's filterModes throws on modes that aren't a list"}}},
         "trend-graph": {
           "keys": {"type": "any", "hours_to_show": {"range": [0, null], "exclusive": ["min"]}, "detail": {"values": [true, false, "true"]}},
           "note": "hui-trend-graph-card-feature (frontend 20261125.1): a numeric sensor's history over any positive hours_to_show; HA's window collapses at 0, which Vitro leaves to HA"

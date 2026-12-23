@@ -268,6 +268,9 @@ private fun TileCardView.buildFeatureView(
         "select-options" -> buildSelectOptionsFeature(cfg, entityId)
         "numeric-input" -> buildNumericInputFeature(cfg, entityId)
         "fan-speed" -> buildFanSpeedFeature(cfg, entityId)
+        "fan-direction" -> buildFanDirectionFeature(entityId)
+        "fan-oscillate" -> buildFanOscillateFeature(entityId)
+        "fan-preset-modes" -> buildFanPresetModesFeature(cfg, entityId)
         "trend-graph" -> TrendGraphFeatureView(ctx, cfg, entityId).also { v ->
             featurePausers += { paused -> v.setPaused(paused) }
             // hui-tile-card renders its features anew once a missing entity is back: a fresh graph, no refusal kept.
