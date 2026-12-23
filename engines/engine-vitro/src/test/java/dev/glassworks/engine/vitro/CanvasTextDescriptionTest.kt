@@ -52,6 +52,7 @@ class CanvasTextDescriptionTest {
         // A step up changes it with the target.
         dial.nudge(1)
         assertEquals("Heating, 22.0 °C, 19\u00A0°C", dial.contentDescription.toString())
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
         // HA's current temperature is the attribute as formatEntityAttributeValue formats it: plain formatNumber, up to
         // two decimals with the trailing zeros dropped, not the target's fixed step digits (#1741).
         dial.bind(16.0, 31.0, 0.5, current = 18.25, target = 21.5, mode = "heat", action = "heating")
@@ -68,6 +69,7 @@ class CanvasTextDescriptionTest {
         assertEquals("Humidifying, 50%, 41%", dial.contentDescription.toString())
         dial.nudge(1)
         assertEquals("Humidifying, 51%, 41%", dial.contentDescription.toString())
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
         // Off: HA's label is the state while there's a target.
         dial.bind(30.0, 80.0, 1.0, current = 52.0, target = 45.0, mode = "off", action = "off", stateLabel = "Off")
         assertEquals("Off, 45%, 52%", dial.contentDescription.toString())
@@ -177,13 +179,18 @@ class CanvasTextDescriptionTest {
     fun aCancelledDialDragRestoresTheDescribedTarget() {
         val dial = ThermostatDialView(context(), "°C")
         dial.bind(16.0, 31.0, 0.5, current = 19.0, target = 21.5, mode = "heat", action = "heating")
+        val side = android.view.View.MeasureSpec.makeMeasureSpec(320, android.view.View.MeasureSpec.EXACTLY)
+        dial.measure(side, side)
+        dial.layout(0, 0, 320, 320)
         // Mid-drag at 24 (the preview), then the gesture is cancelled: nothing is sent, and TalkBack hears 21.5 again.
-        dial.javaClass.getDeclaredField("dragging").apply { isAccessible = true }.setBoolean(dial, true)
-        dial.javaClass.getDeclaredMethod("setTarget", java.lang.Double::class.java).apply { isAccessible = true }.invoke(dial, 24.0)
-        dial.javaClass.getDeclaredMethod("describe").apply { isAccessible = true }.invoke(dial)
+        val sent = ArrayList<Double>()
+        dial.onCommit = { sent += it }
+        val a = Math.toRadians(135 + 270 * (24.0 - 16) / 15)
+        dial.onTouchEvent(android.view.MotionEvent.obtain(0L, 0L, android.view.MotionEvent.ACTION_DOWN, (160 + 145 * Math.cos(a)).toFloat(), (160 + 145 * Math.sin(a)).toFloat(), 0))
         assertEquals("Heating, 24.0 °C, 19\u00A0°C", dial.contentDescription.toString())
         dial.onTouchEvent(android.view.MotionEvent.obtain(0L, 0L, android.view.MotionEvent.ACTION_CANCEL, 0f, 0f, 0))
         assertEquals("Heating, 21.5 °C, 19\u00A0°C", dial.contentDescription.toString())
+        assertEquals(emptyList<Double>(), sent)
     }
 
     @Test

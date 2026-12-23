@@ -88,8 +88,8 @@ class MushroomActionsTest {
         Triple("alarm-control-panel", "alarm_control_panel.a", ""), Triple("number", "number.a", ""), Triple("select", "select.a", ""),
     )
     private val toggles = mapOf(
-        "light" to "light.toggle light.a", "fan" to "fan.toggle fan.a", "cover" to "cover.close_cover cover.a",
-        "climate" to "climate.turn_off climate.a", "humidifier" to "humidifier.toggle humidifier.a",
+        "light" to "light.turn_off light.a", "fan" to "fan.turn_off fan.a", "cover" to "cover.close_cover cover.a",
+        "climate" to "climate.turn_off climate.a", "humidifier" to "humidifier.turn_off humidifier.a",
     )
 
     private fun putAll() {
@@ -110,8 +110,8 @@ class MushroomActionsTest {
     }
 
     @Test fun aTapDoesWhatMushroomsCardDoesByDefault() {
-        putAll()
         val wrong = cards.mapNotNull { (type, entity, options) ->
+            putAll() // the one before may have switched it
             val want = toggles[type] ?: "more-info $entity"
             build("""{"type":"custom:mushroom-$type-card","entity":"$entity"$options}""").tap()
             if (events == listOf(want)) null else "$type $entity$options: $events, not $want"
@@ -151,7 +151,7 @@ class MushroomActionsTest {
         put("weather.a", "sunny")
         val template = chip(""""type":"template","entity":"light.a","content":"Desk"""")
         template.tap()
-        assertEquals(listOf("light.toggle light.a"), events)
+        assertEquals(listOf("light.turn_off light.a"), events)
         template.hold()
         assertEquals(listOf("more-info light.a"), events)
         for ((type, entity) in listOf("entity" to "light.a", "weather" to "weather.a")) {
@@ -205,7 +205,7 @@ class MushroomActionsTest {
         configured.tap()
         assertEquals(listOf("more-info light.a"), events)
         configured.hold()
-        assertEquals(listOf("light.toggle light.a"), events)
+        assertEquals(listOf("light.turn_off light.a"), events)
         // `{...defaults, ...config}`: a key left empty in YAML replaces the default with null. handleAction opens More Info
         // for a null tap. Mushroom's hasAction throws on a null hold, so there is nothing to copy: a hold opens More Info.
         val blank = build("""{"type":"custom:mushroom-light-card","entity":"light.a","tap_action":null,"hold_action":null}""")
@@ -218,6 +218,6 @@ class MushroomActionsTest {
         assertEquals(emptyList<String>(), events)
         assertTrue(none.isLongClickable)
         none.hold()
-        assertEquals(listOf("light.toggle light.a"), events)
+        assertEquals("the first hold turned it off", listOf("light.turn_on light.a"), events)
     }
 }

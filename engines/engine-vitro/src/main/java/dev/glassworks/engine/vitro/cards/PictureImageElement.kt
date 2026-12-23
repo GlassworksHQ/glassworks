@@ -15,6 +15,7 @@ import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.ImageView
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.MediaSourceResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -59,7 +60,7 @@ internal class PictureImageElement(
     private val clickable: Boolean = if (raw.has("tap_action") && raw.isNull("tap_action")) {
         false
     } else {
-        (raw.optJSONObject("tap_action")?.text("action") ?: "more-info") != "none"
+        (raw.actionOf("tap_action")?.text("action") ?: "more-info") != "none"
     }
 
     private val imageView = ImageView(ctx.context).apply {
