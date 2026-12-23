@@ -263,6 +263,7 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
 internal object LegacyWeatherCardSpec : CardSpec(
     type = "custom:weather-card",
     build = { LegacyWeatherCardView(ctx, card) },
+    masonry = MasonrySize.Static { 3 },
     optionCheck = {
         // The forecast comes from the entity's `forecast` attribute, which HA no longer sets: Vitro draws what HA draws.
         if (raw.optString("entity").isEmpty()) reasons += "weather-card needs an `entity` (HA shows an error)"

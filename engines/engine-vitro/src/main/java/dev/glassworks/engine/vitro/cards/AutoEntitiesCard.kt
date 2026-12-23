@@ -740,6 +740,7 @@ class AutoEntitiesCardView(
 internal object AutoEntitiesCardSpec : CardSpec(
     type = "custom:auto-entities",
     build = { AutoEntitiesCardView(ctx, card, childBuilder) },
+    masonry = MasonrySize.Live { autoEntitiesSize() },
     // auto-entities 1.16.1.
     configError = { if (!truthy("filter") && !truthy("entities")) "No filters specified." else null },
     optionCheck = {

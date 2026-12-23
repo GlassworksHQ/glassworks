@@ -15,6 +15,7 @@ import android.widget.FrameLayout.LayoutParams
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.CardStates
 import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.MushroomTitleCardView
@@ -554,7 +555,7 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
     // A pinned card (card-mod `position: fixed`) goes to the overlay first: it takes no column and no weight.
     val placed = cards.withIndex().filter { (_, card) -> !pinIfFixed(card, ctx) }
     val docked = sidebar.docked
-    val (placement, count) = HaMasonry.place(placed.map { it.value }, widthDp, ::stateForBuild, docked) { shownNow(it, ctx) }
+    val (placement, count) = HaMasonry.place(placed.map { it.value }, widthDp, CardStates(store, ::stateForBuild), docked) { shownNow(it, ctx) }
     val row = MasonryColumnsLayout(context, px(if (widthDp < 600) 600f else 500f)).apply { applyViewPadding(this, ctx) }
     val columns = (0 until count).map { cardColumn(ctx) }
     columns.forEach { row.addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT)) }

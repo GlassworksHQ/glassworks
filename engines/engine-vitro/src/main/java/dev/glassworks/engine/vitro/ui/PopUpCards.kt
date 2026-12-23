@@ -9,6 +9,7 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.cards.CardStates
 import dev.glassworks.engine.vitro.model.BubblePopUp
 import dev.glassworks.engine.vitro.model.BubblePopUps
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -128,7 +129,7 @@ internal class PopUpCards private constructor(private val owner: VitroView, val 
             val slices = SectionSlices(
                 placed = true, later = BooleanArray(cards.size) { true }, joinsNext = rowMates(owner, cards, pinned, ctx), queueAt = IntArray(cards.size) { it },
                 pinned = pinned,
-                autoHeightPx = { k -> owner.px((HaCardSize.of(cards[k], { owner.shownNow(it, ctx) }, owner::peekState) * 50.0).toFloat()) },
+                autoHeightPx = { k -> owner.px((HaCardSize.of(cards[k], { owner.shownNow(it, ctx) }, CardStates(owner.store)) * 50.0).toFloat()) },
             )
             val grid = owner.buildSection(SectionConfig("grid", null, 1, cards, emptyList()), ctx, span = 1, cardOffset = 0, slices, steps, alwaysShows = true)
             return PopUpCards(owner, grid, steps.mapTo(ArrayDeque()) { it.second })
