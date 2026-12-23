@@ -187,6 +187,8 @@ class RadioController(
         private set
     /** Who the helper's firewall lets in now (setup channel); recomputed by [refresh]. */
     @Volatile private var allowedShown: String? = null
+    /** The radio runs with a helper too old for a firewall, so anyone on the network may connect; recomputed by [refresh]. */
+    @Volatile private var firewallMissing = false
 
     /** Text for the "Radio status" sensor. Cheap: no process spawn on the caller's thread. */
     fun statusText(): String = shown.english
@@ -237,6 +239,9 @@ class RadioController(
      * firewall). Cheap.
      */
     fun allowedNow(): String? = allowedShown
+
+    /** See [firewallMissing]. Cheap. */
+    fun lacksFirewall(): Boolean = firewallMissing
 
     /**
      * An authenticated Home Assistant ESPHome connection (Noise with the provisioned key) subscribed
@@ -339,6 +344,8 @@ class RadioController(
         val allowed = if (helper) RadioReports.parseAllowed(radio.status(RadioStatus.ALLOWED)) else null
         allowedShown = allowed?.takeIf { RadioReports.parseStatus(raw)?.mode != RadioMode.OFF }
             ?.let { if (it.any) RadioAllow.ANY else it.addresses.joinToString(" ") }
+        firewallMissing = helper && allowed == null && RadioReports.parseStatus(raw)?.mode.let { it != null && it != RadioMode.OFF } &&
+            !agent.offers(AgentCapability.RADIO_FIREWALL)
         helperFactsShown = HelperFacts(helper, if (helper) helperVersion() else 0, radio.modeCommandFile != null)
         helperFactsKnown = true
         threadStoredShown = if (!helper) null else when (radio.status(RadioStatus.THREAD_STORED).trim()) {

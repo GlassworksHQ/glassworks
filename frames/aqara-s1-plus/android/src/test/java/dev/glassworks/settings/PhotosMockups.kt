@@ -123,7 +123,7 @@ class PhotosMockups {
             val photos = section(state)
             val o = Mockup.show(KioskSettingsOverlay(Mockup.activity()))
             val core = CoreSettings(KioskPrefs(app), "1.2.0", status = { "" }, deviceSettings = null,
-                licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, CoreSettings.LICENCES_DETAIL) {}, hardware = hardware)
+                licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") {}, hardware = hardware)
             o.show(KioskSettingsOverlay.Model(settingsOrder(core.sections(), emptyList()) + photos, "1.2.0", emptySet()))
             o.previewSection(photos.id)
             Mockup.idle()

@@ -19,6 +19,9 @@ import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.pane.BlueprintAction
 import dev.glassworks.pane.BlueprintSurface
+import dev.glassworks.manage.LOG_PAGE
+import dev.glassworks.manage.ManageLog
+import dev.glassworks.manage.OnlyOnManage
 import dev.glassworks.manage.PanelActions
 import dev.glassworks.manage.PanelStatus
 import dev.glassworks.manage.SettingsNav
@@ -77,8 +80,18 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         val frame: String = "",
     )
 
-    /** What the Overview shows and does: the Manage page's own ([dev.glassworks.manage.ManageHost]). */
-    class Overview(val status: () -> PanelStatus, val actions: PanelActions)
+    /**
+     * What the Overview shows and does: the Manage page's own ([dev.glassworks.manage.ManageHost]). With it, the page's
+     * [log] for the Log page, and what only that page can do ([only]), at its [address] (`192.0.2.10:8099`).
+     */
+    class Overview(
+        val status: () -> PanelStatus, val actions: PanelActions, val log: ManageLog? = null,
+        val only: () -> List<OnlyOnManage> = { emptyList() },
+        val address: () -> String? = { null },
+    )
+
+    /** Where the Log page reads the log; tests read it at once. */
+    var logReader: (() -> Unit) -> Unit = { Thread(it, "glassworks-log-page").start() }
 
     /** The Overview's source; without one the menu has no Overview and opens on its first section. */
     var overview: Overview? = null
@@ -112,8 +125,11 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         foot.addView(listDone, FrameLayout.LayoutParams(-1, -2))
     }
 
+    /** What only the Manage page can do, at the Overview's end. */
+    private val overviewOnly = onlyCard()
+
     /** The Overview's tiles go two to a row until [onMeasure] knows the page's width. */
-    private val overviewPage = OverviewPage(context, 2).apply { onPane = { id -> select(id) } }
+    private val overviewPage = OverviewPage(context, 2).apply { onPane = { id -> select(id) }; foot = overviewOnly }
 
     private val title = g.heading(32f).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
     /** The pane's on/off, at top right ([SettingsSection.master]). */
@@ -227,7 +243,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         if (!isShowing) { overviewPage.reset(); listUp = true; place(); if (overview != null) current = SettingsNav.OVERVIEW }
         // The Manage page stopped since the last opening: no Overview to draw.
         if (current == SettingsNav.OVERVIEW && overview == null) current = firstPage(m)
-        if (current != SettingsNav.OVERVIEW && m.sections.none { it.id == current }) current = firstPage(m)
+        if (current != SettingsNav.OVERVIEW && section(m, current) == null) current = firstPage(m)
         sheet.close()
         build()
         if (!isShowing) {
@@ -284,7 +300,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         if (!isShowing) return
         if (!sheet.isOpen && !masterBusy) reload?.invoke()?.let { next ->
             model = next
-            val s = next.sections.firstOrNull { it.id == current }
+            val s = section(next, current)
             // The page changed under the person (a base mounted, the pane turned off from Home Assistant,
             // the device started): draw it again from the new model. Otherwise only its values move.
             if (current != SettingsNav.OVERVIEW && (s == null || shape(s) != builtShape)) {
@@ -351,7 +367,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     fun previewSheet(): View? = sheet.openCard
     /** The QR sheet of the open page's first blueprint that leads to a phone. */
     fun previewBlueprintQr() {
-        val s = model?.sections?.firstOrNull { it.id == current } ?: return
+        val s = model?.let { section(it, current) } ?: return
         val card = flat(s.items).filterIsInstance<SettingsItem.Blueprints>().firstOrNull()?.card(BlueprintSurface.PANEL) ?: return
         card.rows.firstNotNullOfOrNull { (bp, a) -> (a as? BlueprintAction.Phone)?.let { bp to it } }?.let { (bp, a) -> sheet.qr(bp.name, a.url) }
     }
@@ -440,7 +456,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             scroll.scrollTo(0, 0)
             return
         }
-        val s = m.sections.firstOrNull { it.id == current } ?: return
+        val s = section(m, current) ?: return
         showPage(sectionPage)
         builtShape = shape(s)
         title.text = s.heading
@@ -457,7 +473,42 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         val keys = m.sections.flatMap { nativeKeys(it.items) }.toSet()
         natives.keys.retainAll(keys)
         layOut(s.items)
+        fromManage(s.id)
         scroll.scrollTo(0, 0)
+    }
+
+    /** The page [id] of [m]: a section, or the Log, which has the Manage page's lines and no settings. */
+    private fun section(m: Model, id: String?): SettingsSection? = m.sections.firstOrNull { it.id == id } ?: logPage()?.takeIf { it.id == id }
+
+    private fun logPage(): SettingsSection? =
+        if (overview?.log == null) null else SettingsSection(LOG_PAGE, settingsText("settings.log.title"), emptyList())
+
+    /** What the Manage page brings to the section [id]: its log, then what only it can do, grayed out. */
+    private fun fromManage(id: String) {
+        val o = overview ?: return
+        val log = o.log
+        if (id == LOG_PAGE && log != null) {
+            val card = LogCard(context, log, logReader, o.only().filter { it.section == id }) { row ->
+                o.address()?.let { sheet.manage(row, it) } ?: showProblem(settingsText("settings.manage.offline"))
+            }
+            addBlock(card)
+            // Lines come in at the top: only while that is on screen, so what someone reads further down stays put.
+            live += { if (scroll.scrollY == 0) card.refresh() }
+            return
+        }
+        if (o.only().none { it.section == id }) return
+        val card = onlyCard()
+        fun bind() = bindOnly(card, id)
+        bind()
+        addBlock(card)
+        live += ::bind
+    }
+
+    private fun onlyCard() = ManageOnlyCard(context) { row, address -> sheet.manage(row, address) }
+
+    private fun bindOnly(card: ManageOnlyCard, id: String) {
+        val o = overview ?: return
+        card.bind(o.only().filter { it.section == id }, o.address())
     }
 
     private fun showPage(v: View) {
@@ -470,11 +521,12 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     private fun bindRail() {
         val m = model ?: return
         val panes = m.sections.filter { it.id in m.panes }.map { paneRow(it.id, it) }
-        sidebar.bind(settingsNav(m.sections, panes), current, overview != null, m.frame)
+        sidebar.bind(settingsNav(m.sections, panes, listOfNotNull(logPage()).associate { it.id to it.title }), current, overview != null, m.frame)
     }
 
     private fun bindOverview() {
         val o = overview ?: return
+        bindOnly(overviewOnly, SettingsNav.OVERVIEW)
         runCatching { o.status() }.onSuccess { overviewPage.bind(it, o.actions) }
     }
 
@@ -483,7 +535,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
 
     /** The pane's on/off at top right. Asks first when the pane says so; locked while it applies. */
     private fun bindMaster() {
-        val s = model?.sections?.firstOrNull { it.id == current }
+        val s = model?.let { section(it, current) }
         val m = s?.master
         if (m == null || s.unavailable() != null) { masterSlot.removeAllViews(); masterToggle = null; return }
         val t = masterToggle?.takeIf { it.tag === m } ?: g.toggle(m.value()) { on -> masterChanged(m, on) }.also {
@@ -532,7 +584,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         fun find(items: List<SettingsItem>, prefix: String): SettingsItem? = items.firstNotNullOfOrNull { i ->
             if (i is SettingsItem.Group) find(i.items, prefix + i.title + "/") else i.takeIf { prefix + SettingsChange.titleOf(it) == key }
         }
-        return model?.sections?.firstOrNull { it.id == current }?.let { find(it.items, "") }
+        return model?.let { section(it, current) }?.let { find(it.items, "") }
     }
 
     private fun flat(items: List<SettingsItem>): List<SettingsItem> =
@@ -1044,6 +1096,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                     (0..steps).map { k -> i.shown(i.min + (i.max - i.min) * k / steps) } + i.shown(i.value())
                 }
             }, LinearLayout.LayoutParams(-1, -2))
+            if (i.detail.isNotEmpty()) addView(g.text(15f, MU).apply { text = i.detail; setLineSpacing(0f, 1.15f) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(4f) })
             addView(slider, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(4f) })
         }
     }
@@ -1282,7 +1335,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 return
             }
             open(i.title, i.hint, field, settingsText("settings.edit.save"), typing = true)
-            field.hint = i.hint
+            field.hint = null // said above the field, where it isn't cut off
             field.setSelection(field.text.length)
             // The keyboard once the field has focus and is laid out: asked at once, it didn't come up on
             // the panel (#63 round 2).
@@ -1395,19 +1448,29 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
          * A blueprint's import as a QR code, for a phone signed in to Home Assistant as an administrator: the
          * panel's own sign-in isn't one. [url] is My Home Assistant's link, which the phone app opens signed in.
          */
-        fun qr(blueprint: String, url: String) {
+        fun qr(blueprint: String, url: String) = qr(
+            settingsText("settings.blueprints.addPhone"), settingsText("settings.blueprints.instructions", "blueprint" to blueprint),
+            settingsText("settings.blueprints.qr", "blueprint" to blueprint), url,
+        )
+
+        /** Where [row] is on the Manage page at [address], as a QR code. */
+        fun manage(row: OnlyOnManage, address: String) = qr(
+            row.title, settingsText("settings.manage.scan", "address" to address), settingsText("settings.manage.qr"), "http://$address${row.path}",
+        )
+
+        private fun qr(title: String, say: String, label: String, url: String) {
             val words = g.text(15f, MU).apply {
-                text = settingsText("settings.blueprints.instructions", "blueprint" to blueprint)
+                text = say
                 setLineSpacing(0f, 1.25f)
             }
             val code = FrameLayout(context).apply {
                 background = g.surface(14f, Color.WHITE, Color.TRANSPARENT)
                 setPadding(px(12f), px(12f), px(12f), px(12f))
-                addView(ImageView(context).apply { setImageBitmap(QrCode.bitmap(url, px(176f))); contentDescription = settingsText("settings.blueprints.qr", "blueprint" to blueprint) }, LayoutParams(px(176f), px(176f)))
+                addView(ImageView(context).apply { setImageBitmap(QrCode.bitmap(url, px(176f))); contentDescription = label }, LayoutParams(px(176f), px(176f)))
             }
             val content = DetailRow(words, code, px(24f), stackBelow = px(460f))
             onSave = { close() }
-            open(settingsText("settings.blueprints.addPhone"), "", content, settingsText("settings.nav.done"))
+            open(title, "", content, settingsText("settings.nav.done"))
             cancel.visibility = View.GONE
         }
 

@@ -23,7 +23,7 @@ class SoundPageTest {
 
     private fun core(volume: dev.glassworks.audio.MasterVolume?) = CoreSettings(
         KioskPrefs(app), "1.0.0", status = { "" }, deviceSettings = null,
-        licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, CoreSettings.LICENCES_DETAIL) {},
+        licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") {},
         hardware = MenuFixture.S1_HARDWARE, volume = volume,
     )
 

@@ -64,8 +64,11 @@ interface RadioReadout {
     /** The owner's allow-list as typed ("" = Home Assistant only), as `Radio allowed clients` shows it. */
     fun allowedClients(): String = controller()?.allowedClients().orEmpty()
 
-    /** Who the helper's firewall lets in now; null when no firewall is active. */
+    /** Who the helper's firewall lets in now; null when none is active, or it isn't reported yet. */
     fun allowedNow(): String? = controller()?.allowedNow()
+
+    /** The radio runs and its helper has no firewall: anyone on the network may connect. */
+    fun lacksFirewall(): Boolean = controller()?.lacksFirewall() == true
 
     /** "Connected now" read afresh (#217), for the page's live row; null without a controller. */
     fun connectedNow(): String? = controller()?.connectedNow(panel = true)
@@ -378,14 +381,19 @@ class RadioDefinition(
             shown = { it.ifBlank { radioText("radio.only") } },
             save = ::saveAllow,
         ).keyed("IP addresses or ranges, or any")
-        val allowedNow = SettingsItem.Note { allowedNow(running, readout.allowedNow()) }
+        val allowedNow = when {
+            // Off, nobody can connect: nothing to say.
+            running && readout.mode() == RadioMode.OFF -> null
+            running && readout.lacksFirewall() -> SettingsItem.Info({ radioText("radio.noFirewall") }, { radioText("radio.noFirewallDetail") }, fixable = { true })
+            else -> SettingsItem.Note { allowedNow(running, readout.allowedNow()) }
+        }
         // The backup the agent waits for before it replaces the radio's firmware is asked for when it waits (#2821):
         // the panel's card opens its dialog by itself, and the Manage page's twin offers it only then.
         val items = if (running) listOf(
             // The panel draws the roles and card itself; the Manage page draws their twin (#269).
             SettingsItem.Native(NATIVE_KEY, radioText("radio.roles"), twin = { RadioTwin.items(this) }) { host -> RadioSettingsView(host, this) },
-            SettingsItem.Group(radioText("radio.access"), listOf(allow, allowedNow)).keyed("Who may connect"),
-        ) else listOf(allow, allowedNow) // nothing to drive without the controller: no picker or card
+            SettingsItem.Group(radioText("radio.access"), listOfNotNull(allow, allowedNow)).keyed("Who may connect"),
+        ) else listOfNotNull(allow, allowedNow) // nothing to drive without the controller: no picker or card
         return listOf(SettingsSection(
             id, radioText("radio.title"), items, heading = radioHeading, master = master(),
             status = ::settingsStatus,
@@ -526,7 +534,7 @@ class RadioDefinition(
         /** The line under the radio allow-list: who may connect right now. */
         fun allowedNow(radioRunning: Boolean, allowNow: String?): String = when {
             !radioRunning -> radioText("radio.noRadio")
-            allowNow == null -> radioText("radio.noFirewall")
+            allowNow == null -> radioText("radio.allowUnknown")
             allowNow.isEmpty() -> radioText("radio.localOnly")
             else -> radioText("radio.allowedNow", "addresses" to allowNow.replace(" ", ", "))
         }

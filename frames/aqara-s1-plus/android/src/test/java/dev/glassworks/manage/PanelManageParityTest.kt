@@ -64,6 +64,9 @@ class PanelManageParityTest {
     /** Walk native twins too. A stable form key can differ from the label on the panel. */
     private fun walk(items: List<SettingsItem>, prefix: String = "", f: (SettingsItem, String) -> Unit) = walkTwins(items, prefix) { i, k, _ -> f(i, k) }
 
+    /** The name the page posts for the row called [title]: one renamed since keeps its first name, so older panels still take it. */
+    private fun stableKey(title: String) = if (title == "Trusted HTTP addresses") "Secure hosts" else title
+
     /** [walk], saying whether the item is in a native view's twin. */
     private fun walkTwins(items: List<SettingsItem>, prefix: String = "", inTwin: Boolean = false, f: (SettingsItem, String, Boolean) -> Unit) {
         for (i in items) {
@@ -193,12 +196,13 @@ class PanelManageParityTest {
                     val missing = shownTexts(view).filter { it !in twin && !viewOwn(sec.id, it) }
                     assertTrue("${sec.id}: the panel's view shows $missing, so its twin must have them too ($twin)", missing.isEmpty())
                 }
-                val form = page.contains("name=\"key\" value=\"${esc(key)}\"")
-                val link = page.contains("$path?edit=${esc(URLEncoder.encode(key, "UTF-8"))}\"")
+                val posted = stableKey(key)
+                val form = page.contains("name=\"key\" value=\"${esc(posted)}\"")
+                val link = page.contains("$path?edit=${esc(URLEncoder.encode(posted, "UTF-8"))}\"")
                 assertEquals("${sec.id}: \"$key\" is changeable on the Manage page exactly when it is on the panel", SettingsChange.canChange(item), form || link)
             }
             // Each change goes through the item's own save: its value now, sent back, saves and changes nothing.
-            for (entry in SettingsChange.keyed(sec)) {
+            for (entry in SettingsChange.keyed(sec, ::stableKey)) {
                 val key = entry.key
                 val item = entry.item
                 if (key == SettingsChange.MASTER && sec.unavailable() != null) continue
