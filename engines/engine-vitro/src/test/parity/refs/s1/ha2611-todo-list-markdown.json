@@ -329,7 +329,7 @@
        "uid": "item-1",
        "status": "needs_action",
        "due": null,
-       "description": "Ask for the **F7** ones, see the [spec sheet](https://example.com/filters)"
+       "description": "Ask for the **F7** ones, see the [spec sheet](https://homeassistant.local/filters)"
       },
       {
        "summary": "Pack for the lake",
