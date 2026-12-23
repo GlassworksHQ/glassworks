@@ -1,0 +1,153 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.assist
+
+import dev.glassworks.assist.VoiceTexts.assistText
+import dev.glassworks.voice.AddressDownload
+import dev.glassworks.voice.CustomFailure
+import dev.glassworks.voice.CustomProblem
+import dev.glassworks.voice.ModelFailure
+import java.io.File
+import java.io.IOException
+import java.util.Locale
+import java.util.concurrent.CancellationException
+import kotlin.reflect.KMutableProperty0
+
+/**
+ * A sound of the person's own in place of a built-in chime (#3590), added by the address of a sound file. [set] downloads
+ * it in the background, decodes it, and only then replaces the one it had: a try that fails leaves that one and says why
+ * in [problem]. The decoded sound is kept in [file], so the panel never downloads it again, and its address in [saved],
+ * empty for none. [sound] is null while there is none, or its file is gone: the built-in chime plays then.
+ */
+class CustomSound(
+    private val saved: KMutableProperty0<String>,
+    private val file: File,
+    /** The state moved; any thread. */
+    private val changed: () -> Unit,
+    private val decode: (File) -> ChimeSound = ChimeSounds::decode,
+) {
+    /** A try that failed: the [url] it was for and [why], in words for the person. */
+    class Problem(val url: String, val why: String)
+
+    private class Try(val url: String, val part: File, val done: (String?) -> Unit) {
+        val download = AddressDownload(url, MAX_BYTES)
+    }
+
+    private val lock = Any()
+    private var running: Try? = null
+    private var tries = 0
+
+    /** The sound to play, or null for the built-in one. */
+    @Volatile var sound: ChimeSound? = null
+        private set
+
+    /** The last try that failed, until the next one. */
+    @Volatile var problem: Problem? = null
+        private set
+
+    /** The address to show: the one being added, else the one that failed, else the sound's own, else "". */
+    val url: String get() = synchronized(lock) { running?.url } ?: problem?.url ?: saved.get()
+
+    /** Reads the kept sound into memory, in the background, so the first one plays on time. Nothing to do without one. */
+    fun load() {
+        if (saved.get().isEmpty() || sound != null) return
+        Thread({
+            synchronized(lock) {
+                if (saved.get().isEmpty() || sound != null) return@Thread
+                try { sound = ChimeSounds.wav(file.readBytes()) } catch (e: IOException) {
+                    VoiceLog.w("Custom sound ${file.name} can't be read; the built-in chime plays", e)
+                } catch (e: ChimeSoundException) {
+                    VoiceLog.w("Custom sound ${file.name} is damaged; the built-in chime plays", e)
+                }
+            }
+            changed()
+        }, "custom-sound-load").apply { isDaemon = true; start() }
+    }
+
+    /**
+     * Takes the sound at [address], or goes back to the built-in one for an empty one. [done] hears null once it is on the
+     * panel, else why it isn't. A new [set] stops one that is running, whose [done] then hears null.
+     */
+    fun set(address: String, done: (String?) -> Unit = {}) {
+        val text = address.trim()
+        val next: Try?
+        val before = synchronized(lock) {
+            problem = null
+            next = if (text.isEmpty()) null else Try(text, File(file.parentFile, "${file.name}.${tries++}.part"), done)
+            if (next == null) {
+                saved.set("")
+                sound = null
+                file.delete()
+            }
+            running.also { running = next }
+        }
+        before?.run { download.stop(); this.done(null) }
+        changed()
+        if (next == null) done(null)
+        else Thread({ run(next) }, "custom-sound").apply { isDaemon = true; start() }
+    }
+
+    private fun run(t: Try) {
+        val why = try {
+            file.parentFile?.mkdirs()
+            t.download.to(t.part)?.let { why(t.url, it) } ?: keep(t)
+        } catch (_: CancellationException) {
+            return
+        } catch (e: ChimeSoundException) {
+            VoiceLog.w("Custom sound ${file.name}: ${e.message}")
+            assistText(if (e.kind == ChimeSoundException.Kind.TOO_LONG) "assist.sounds.problem.tooLong" else "assist.sounds.problem.notAudio", "seconds" to ChimeSounds.MAX_SECONDS)
+        } catch (e: IOException) {
+            VoiceLog.w("Custom sound ${file.name} couldn't be saved", e)
+            assistText("assist.sounds.problem.storage")
+        } finally {
+            t.part.delete()
+        }
+        synchronized(lock) {
+            if (running !== t) return
+            running = null
+            problem = why?.let { Problem(t.url, it) }
+        }
+        VoiceLog.i("Custom sound ${file.name}: ${if (why == null) "added" else "not added"}")
+        changed()
+        t.done(why)
+    }
+
+    /** Decodes the download and puts it in place, unless another [set] came first. */
+    private fun keep(t: Try): String? {
+        val decoded = decode(t.part)
+        t.part.writeBytes(decoded.toWav())
+        synchronized(lock) {
+            if (running !== t) throw CancellationException()
+            if (!t.part.renameTo(file)) throw IOException("cannot rename ${t.part.name}")
+            saved.set(t.url)
+            sound = decoded
+        }
+        return null
+    }
+
+    /** The status line: what plays now, and why the last try failed. */
+    fun line(): String {
+        val p = problem
+        val s = sound
+        return when {
+            synchronized(lock) { running } != null -> assistText("assist.sounds.downloading")
+            p != null -> assistText("assist.sounds.failed", "why" to p.why)
+            s != null -> assistText("assist.sounds.ready", "seconds" to String.format(Locale.ROOT, "%.1f", s.millis / 1000.0))
+            else -> assistText("assist.sounds.builtIn")
+        }
+    }
+
+    private companion object {
+        /** Ten seconds of 48 kHz 24-bit stereo is under 3 MB. */
+        const val MAX_BYTES = 4L * 1024 * 1024
+
+        /** The words the custom wake word has for the same failures, but for the two that name a model. */
+        fun why(url: String, f: CustomFailure): String = when (f) {
+            CustomFailure.Download(ModelFailure.CheckFailed) -> assistText("assist.sounds.problem.tooLarge", "size" to CustomWordStatus.size(MAX_BYTES))
+            CustomFailure.Download(ModelFailure.Storage) -> assistText("assist.sounds.problem.storage")
+            else -> CustomWordStatus.why(CustomProblem(url, f, ""))
+        }
+    }
+}

@@ -29,7 +29,8 @@ class TimersPane(
     override val id = "timers"
 
     /**
-     * [schedule] runs an action after a delay, [play] starts one chime and [silence] cuts the sound.
+     * [schedule] runs an action after a delay, [play] starts one chime, [silence] cuts the sound and [soundMs] is a
+     * chime's length, when it isn't the built-in one.
      * The shell owns the chime player: the wake sound shares it.
      */
     constructor(
@@ -38,8 +39,9 @@ class TimersPane(
         schedule: (delayMs: Long, action: () -> Unit) -> Future<*>,
         play: () -> Unit,
         silence: () -> Unit,
+        soundMs: () -> Long = { 0 },
     ) : this(
-        TimerChimes(schedule, play, silence), mainThread(ctx),
+        TimerChimes(schedule, play, silence, soundMs), mainThread(ctx),
         wakeScreen = { screen.wake("timer") },
         screenChanged = { screen.onStateChanged?.invoke() },
     )

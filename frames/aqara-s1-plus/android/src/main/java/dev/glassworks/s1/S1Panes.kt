@@ -52,7 +52,6 @@ import dev.glassworks.voice.VoiceEvent
 import dev.glassworks.assist.VoiceLevels
 import dev.glassworks.assist.VoiceShowing
 import dev.glassworks.assist.VoiceUi
-import dev.glassworks.assist.chime
 import dev.glassworks.assist.wakeChime
 import dev.glassworks.AppParts
 import dev.glassworks.GlassworksRuntime
@@ -285,7 +284,7 @@ class S1Panes : AppParts {
                 override fun resume() = host.mediaPlayer.resume()
             },
             resolveUrl = host::resolveUrl,
-            wakeChime = { host.chimes().wakeChime() },
+            wakeChime = { sound -> host.chimes().wakeChime(sound) },
             onVoiceEvent = { e -> main.post { onVoiceEvent(runtime, e) } },
             createInput = { cfg, model, onModelChanged -> VoiceEngine(ctx, cfg, model, onModelChanged) },
         )
@@ -297,8 +296,9 @@ class S1Panes : AppParts {
                 paneContext,
                 screen,
                 schedule = { ms, action -> exec.schedule({ action() }, ms, TimeUnit.MILLISECONDS) },
-                play = { host.chimes().chime() },
+                play = { assistPane.timerChime(host.chimes()) },
                 silence = host::silenceChimes,
+                soundMs = { assistPane.timerSound.sound?.millis ?: 0 },
             ),
             NotificationsPane(
                 paneContext, panePrefs.notifications, notifications,

@@ -8,7 +8,7 @@ import java.util.concurrent.Future
 
 class TimerChimesTest {
     /** A fake executor: records what's scheduled; [runAll] fires whatever wasn't cancelled. */
-    private class Fake {
+    private class Fake(soundMs: Long = 0) {
         val jobs = ArrayList<Triple<Long, () -> Unit, CompletableFuture<Unit>>>()
         var played = 0
         var silenced = 0
@@ -16,6 +16,7 @@ class TimerChimesTest {
             schedule = { ms, action -> CompletableFuture<Unit>().also { jobs += Triple(ms, action, it) } as Future<*> },
             play = { played++ },
             silence = { silenced++ },
+            soundMs = { soundMs },
         )
         fun runAll() = jobs.filter { !it.third.isCancelled }.forEach { it.second() }
     }
@@ -28,6 +29,13 @@ class TimerChimesTest {
         assertEquals(listOf(3_000L, 6_000L), f.jobs.map { it.first })
         f.runAll()
         assertEquals(3, f.played)
+    }
+
+    @Test
+    fun aLongSoundIsNotCutByTheNextOne() {
+        val f = Fake(soundMs = 5_000)
+        f.chimes.ring()
+        assertEquals(listOf(6_000L, 12_000L), f.jobs.map { it.first })
     }
 
     @Test
