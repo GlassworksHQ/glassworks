@@ -69,7 +69,7 @@ internal data class LightTint(
     val maxKelvin: Double = DEFAULT_MAX_KELVIN,
 ) {
     /** The color at [hue] (degrees) and [sat] (0–1), tinted. The marker reads the whites at the default kelvins, as HA's does. */
-    fun color(hue: Double, sat: Double, marker: Boolean = false): Int {
+    fun at(hue: Double, sat: Double, marker: Boolean = false): Int {
         val rgb = listOf(5, 3, 1).map { n ->
             val k = (n + hue / 60) % 6
             brightness - brightness * sat * maxOf(minOf(k, 4 - k, 1.0), 0.0)

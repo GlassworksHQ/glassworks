@@ -103,7 +103,7 @@ internal class RgbColorWheelView(context: Context) : View(context) {
         val circle = RectF(0f, 0f, size.toFloat(), size.toFloat())
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         for (angle in 0 until 360) {
-            paint.shader = RadialGradient(radius, radius, radius, tint.color(angle.toDouble(), 0.0), tint.color(angle.toDouble(), 1.0), Shader.TileMode.CLAMP)
+            paint.shader = RadialGradient(radius, radius, radius, tint.at(angle.toDouble(), 0.0), tint.at(angle.toDouble(), 1.0), Shader.TileMode.CLAMP)
             canvas.drawArc(circle, angle - 0.5f, 2f, true, paint)
         }
         return BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
@@ -129,7 +129,7 @@ internal class RgbColorWheelView(context: Context) : View(context) {
         // ha-hs-color-picker.ts draws r=16 with a 2-unit white stroke on a 400-unit view box.
         val scale = 2f * r / 400f
         val tr = 16f * scale
-        thumbFill.color = tint.color(hue.toDouble(), sat.toDouble(), marker = true)
+        thumbFill.color = tint.at(hue.toDouble(), sat.toDouble(), marker = true)
         if (dev.glassworks.platform.Platform.hasHardwareShapeShadows || !canvas.isHardwareAccelerated) {
             thumbFill.setShadowLayer(4f * scale, 0f, scale, 0x66000000)
         }

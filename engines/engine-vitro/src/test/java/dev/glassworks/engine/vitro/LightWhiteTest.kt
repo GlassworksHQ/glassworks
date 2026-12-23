@@ -285,15 +285,15 @@ class LightWhiteTest {
 
     @Test fun theWheelIsTintedAsHasIs() {
         fun hex(color: Int) = String.format(java.util.Locale.ROOT, "%06x", color and 0xffffff)
-        assertEquals("5555ff", hex(LightTint(255.0, white = 127.5).color(240.0, 1.0)))
-        assertEquals("808080", hex(LightTint(102.0, white = 127.5).color(0.0, 0.0)))
-        assertEquals("664c22", hex(LightTint(102.0, white = 51.0).color(37.0, 1.0)))
+        assertEquals("5555ff", hex(LightTint(255.0, white = 127.5).at(240.0, 1.0)))
+        assertEquals("808080", hex(LightTint(102.0, white = 127.5).at(0.0, 0.0)))
+        assertEquals("664c22", hex(LightTint(102.0, white = 51.0).at(37.0, 1.0)))
         val warm = LightTint(153.0, cold = 76.5, warm = 178.5, minKelvin = 2000.0, maxKelvin = 6535.0)
-        assertEquals("78b322", hex(warm.color(120.0, 1.0)))
-        assertEquals("71b338", hex(warm.color(120.0, 1.0, marker = true)))
-        assertEquals("80d4ff", hex(LightTint(cold = 0.0, warm = 0.0, minKelvin = 2000.0, maxKelvin = 6535.0).color(200.0, 0.5)))
-        assertEquals("800000", hex(LightTint(127.5).color(0.0, 1.0)))
-        assertEquals("000000", hex(LightTint(0.0, white = 0.0).color(0.0, 1.0)))
+        assertEquals("78b322", hex(warm.at(120.0, 1.0)))
+        assertEquals("71b338", hex(warm.at(120.0, 1.0, marker = true)))
+        assertEquals("80d4ff", hex(LightTint(cold = 0.0, warm = 0.0, minKelvin = 2000.0, maxKelvin = 6535.0).at(200.0, 0.5)))
+        assertEquals("800000", hex(LightTint(127.5).at(0.0, 1.0)))
+        assertEquals("000000", hex(LightTint(0.0, white = 0.0).at(0.0, 1.0)))
     }
 
     @Test fun theColorIsScaledAsHasIs() {
