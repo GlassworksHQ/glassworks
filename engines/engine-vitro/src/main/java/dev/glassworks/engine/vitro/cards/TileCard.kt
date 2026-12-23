@@ -56,6 +56,7 @@ import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.runGuarded
+import dev.glassworks.engine.vitro.ui.StateDraws
 
 /**
  * Native HA `tile` card + Tier 2 HACS fast-path for `custom:mushroom-entity-card`, `custom:mushroom-light-card`,
@@ -76,6 +77,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     internal fun trackHandle(unsub: () -> Unit) = track(unsub)
     /** Live state binders for the inline features added by [addExtraFeatures]. */
     internal val featureBinders = ArrayList<(EntityState?) -> Unit>()
+    internal var refreshFeatureLayout: (() -> Unit)? = null
 
     /** Features that wait while the card does ([paused]: culled, hidden, the screen off): a trend graph's minute redraw. */
     internal val featurePausers = ArrayList<(Boolean) -> Unit>()
@@ -586,7 +588,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         builtActions = { bindTileActions(cardInteractive, actions, entityId) }
         bindTileActions(cardInteractive, actions, entityId)
         if (entityId != null) {
-            observe(entityId) { s ->
+            observe(entityId, { isTile && StateDraws.mayWait(config) }) { s ->
                 val missing = s == null && ctx.store.isMissing(entityId)
                 if (isTile) {
                     // hui-tile-card renders hui-warning instead of itself while its entity doesn't exist, and its

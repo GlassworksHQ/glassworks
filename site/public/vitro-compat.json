@@ -102,7 +102,9 @@
     "custom:mushroom-empty-card",
     "custom:swipe-card",
     "custom:weather-card",
-    "custom:mod-card"
+    "custom:mod-card",
+    "custom:gap-card",
+    "custom:layout-break"
   ],
   "containerTypes": [
     "grid",
@@ -2408,6 +2410,41 @@
               "type": "any"
             }
           },
+          "cover-tilt": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "cover-tilt-position": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "cover-position-favorite": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "cover-tilt-favorite": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "valve-open-close": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "valve-position": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "valve-position-favorite": {
+            "keys": {
+              "type": "any"
+            }
+          },
           "light-color": {
             "keys": {
               "type": "any",
@@ -3840,6 +3877,11 @@
         "pattern": "^(?![\\s\\S]*(\\{\\{|\\{%|\\[\\[\\[))[\\s\\S]*$",
         "why": "Bubble renders templates (Jinja or its JavaScript) itself"
       },
+      "bubbleName": {
+        "pattern": "^(?![\\s\\S]*(\\{\\{|\\{%|\\[\\[\\[|<[a-zA-Z/!]|&(?!(?:amp|lt|gt|quot|apos|nbsp|deg|#[0-9]+|#[xX][0-9a-fA-F]+);)(?:[a-zA-Z][a-zA-Z0-9]*;|#[0-9]|#[xX][0-9a-fA-F]|[AEIOUYaeiouy]acute|[AEIOUaeiou](?:circ|grave)|[AEIOUaeiouy]uml|[ANOano]tilde|[Aa]ring|[Cc]cedil|[Oo]slash|AElig|aelig|ETH|eth|THORN|thorn|szlig|AMP|COPY|GT|LT|QUOT|REG|acute|amp|brvbar|cedil|cent|copy|curren|deg|divide|frac(?:12|14|34)|gt|iexcl|iquest|laquo|lt|macr|micro|middot|nbsp|not|ord[fm]|para|plusmn|pound|quot|raquo|reg|sect|shy|sup[123]|times|uml|yen)))[\\s\\S]*$",
+        "why": "Bubble renders templates (Jinja or its JavaScript) and HTML in a name itself",
+        "note": "What counts as HTML is ButtonCardCompat.isHtml's; the card draws the characters these references stand for. A name or a state from Home Assistant stays plain text"
+      },
       "bubbleIcon": {
         "anyOf": [
           "@icon",
@@ -4020,7 +4062,7 @@
             ],
             "why": "Bubble makes a select entity's sub-button a menu"
           },
-          "name": "@bubbleText",
+          "name": "@bubbleName",
           "icon": "@bubbleIcon",
           "force_icon": "@bool",
           "show_name": "@bool",
@@ -4249,7 +4291,7 @@
           "card_type": "any",
           "button_type": "any",
           "entity": "@bubbleEntity",
-          "name": "@bubbleText",
+          "name": "@bubbleName",
           "icon": "@bubbleIcon",
           "force_icon": "@bool",
           "show_name": "@bool",
@@ -4515,7 +4557,7 @@
           "card_type": "any",
           "button_type": "any",
           "entity": "@bubbleEntity",
-          "name": "@bubbleText",
+          "name": "@bubbleName",
           "icon": "@bubbleIcon",
           "force_icon": "@bool",
           "show_name": "@bool",
@@ -9199,6 +9241,25 @@
       "custom:mushroom-empty-card": {
         "keys": {}
       },
+      "custom:gap-card": {
+        "keys": {
+          "height": {
+            "range": [
+              0,
+              null
+            ]
+          },
+          "size": {
+            "range": [
+              0,
+              null
+            ]
+          }
+        }
+      },
+      "custom:layout-break": {
+        "keys": {}
+      },
       "custom:bubble-card": {
         "by": "card_type",
         "default": "button",
@@ -9238,7 +9299,7 @@
                   "media_player"
                 ]
               },
-              "name": "@bubbleText",
+              "name": "@bubbleName",
               "icon": "@bubbleIcon",
               "force_icon": "@bool",
               "show_name": "@bool",
@@ -9331,7 +9392,7 @@
                 ]
               },
               "entity": "@bubbleEntity",
-              "name": "@bubbleText",
+              "name": "@bubbleName",
               "icon": "@bubbleIcon",
               "force_icon": "@bool",
               "show_name": "@bool",
@@ -10006,7 +10067,7 @@
         }
       },
       "custom:mini-media-player": {
-        "note": "mini-media-player 1.16.12 (src/main.ts, src/style.ts, src/model.ts, src/components/mediaControls.js, powerstrip.js, progress.js), measured in HA's frontend by tools/vitro-parity/debug/mini-media-probe.mjs (docs/research/vitro-mini-media-player.md). Not drawn: artwork material (colors from the art), adaptive_color, info scroll, background, speaker_group, shortcuts, tts, sound_mode, icon_image, idle_view after, hide.sound_mode false",
+        "note": "mini-media-player 1.16.12 (src/main.ts, src/style.ts, src/model.ts, src/components/mediaControls.js, powerstrip.js, progress.js), measured in HA's frontend by tools/vitro-parity/debug/mini-media-probe.mjs (docs/research/vitro-mini-media-player.md). Its theme variables are MmpTheme's. Not drawn: artwork material (colors from the art), adaptive_color, info scroll, a speaker_group that lists speakers, shortcuts, tts, sound_mode, icon_image, idle_view after, hide.sound_mode false",
         "keys": {
           "entity": {
             "entity": [
@@ -10373,6 +10434,50 @@
               "text"
             ],
             "note": "not an option of mini-media-player 1.16.12 (it reads hide.artwork_border), which never reads it"
+          },
+          "background": {
+            "pattern": "^(/(?!/)|https?://)[^\\s'\"()\\\\]*$",
+            "why": "the card writes it into `url(…)` without quotes: a path or an http address without spaces, quotes or parentheses"
+          },
+          "speaker_group": {
+            "why": "a list of speakers to group isn't drawn yet",
+            "keys": {
+              "platform": "text",
+              "show_group_count": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "supports_master": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "icon": "any",
+              "expanded": {
+                "values": [
+                  false
+                ]
+              },
+              "sync_volume": {
+                "values": [
+                  false
+                ]
+              },
+              "entities": {
+                "list": {
+                  "values": []
+                },
+                "array": true
+              }
+            },
+            "notNull": [
+              "entities",
+              "platform",
+              "show_group_count"
+            ]
           }
         }
       },

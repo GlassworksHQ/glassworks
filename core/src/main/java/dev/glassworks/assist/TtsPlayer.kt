@@ -21,16 +21,16 @@ interface AudioOutput {
     fun cancel()
 }
 
-/** Plays the timer chime ([Chimes.timer]): the timers pane plays it when a timer finishes. */
-fun AudioOutput.chime(onDone: () -> Unit = {}) = play(Chimes.timer, onDone)
+/** Plays [sound], or the timer chime ([Chimes.timer]) without one: the timers pane plays it when a timer finishes. */
+fun AudioOutput.chime(sound: ChimeSound? = null) = play(sound?.rate ?: Chimes.RATE, sound?.pcm ?: Chimes.timer)
 
-/** Plays the wake chime ([Chimes.wake]), "I'm listening", when the wake word is heard. */
-fun AudioOutput.wakeChime(onDone: () -> Unit = {}) = play(Chimes.wake, onDone)
+/** Plays [sound], or the wake chime ([Chimes.wake]) without one, "I'm listening", when the wake word is heard. */
+fun AudioOutput.wakeChime(sound: ChimeSound? = null) = play(sound?.rate ?: Chimes.RATE, sound?.pcm ?: Chimes.wake)
 
-private fun AudioOutput.play(pcm: ByteArray, onDone: () -> Unit) {
-    begin(Chimes.RATE, 2, 1)
+private fun AudioOutput.play(rate: Int, pcm: ByteArray) {
+    begin(rate, 2, 1)
     write(pcm)
-    end(onDone)
+    end {}
 }
 
 /**

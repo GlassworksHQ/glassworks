@@ -22,7 +22,7 @@ private const val FAN_OSCILLATE_BIT = 2
  */
 internal fun TileCardView.buildFanOscillateFeature(entityId: String): View {
     val ctx = cardContext
-    val select = HaControlSelect(ctx)
+    val select = HaControlSelect(ctx, guardTap = true)
     var initialized = false
 
     fun pick(value: String) {

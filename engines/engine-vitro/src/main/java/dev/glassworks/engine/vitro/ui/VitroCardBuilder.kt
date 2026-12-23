@@ -215,7 +215,7 @@ internal fun VitroCardContext.styleVars(vars: Map<String, String> = theme.vars) 
     if (cardVars.isEmpty()) vars else vars + cardVars
 
 internal fun VitroView.layoutStyle(card: CardConfig, ctx: VitroCardContext): CardModStyle =
-    ThemeResolver.cardStyleForLayout(card.raw, ctx.styleVars(effectiveTheme(card, ctx).vars))
+    if (cardModStyles(card)) ThemeResolver.cardStyleForLayout(card.raw, ctx.styleVars(effectiveTheme(card, ctx).vars)) else CardModStyle()
 
 @Suppress("TooGenericExceptionCaught") // contains StackOverflowError only: VitroFailures.containOrThrow rethrows any other Error
 internal fun VitroView.makeCard(
@@ -447,7 +447,8 @@ internal fun VitroView.buildCardWithVars(
     // the island's ha-card does: with the theme's fill and border left on it, `background: none; border: none`
     // showed a card HA doesn't draw (#1042).
     val islandStyles = built is WebIslandCardView && built.config === card && WebIslandCardView.stylesOwnCardMod(ctx, card)
-    (built as? CardSurface)?.takeIf { it !is HidesItself }?.applyCardMod(card, surfaceOnly = islandStyles)
+    // A conditional may return its card itself, which has its own.
+    (built as? CardSurface)?.takeIf { it !is HidesItself && cardModStyles(card) }?.applyCardMod(card, surfaceOnly = islandStyles)
     // swipe-card has no card of its own (no background to restyle): its `:host` opacity still applies to the pager.
     // Its guard ([contain]) is what a visibility change fades, so the pager keeps this opacity throughout.
     if (built is SwipeCardView) stackMod.opacity?.let { built.alpha = it.coerceIn(0f, 1f) }

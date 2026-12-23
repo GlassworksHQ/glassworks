@@ -17,7 +17,7 @@ Two cases need extra care.
 
 ## Tier 2 custom cards with native option rules
 
-`custom:auto-entities`, `custom:bar-card`, `custom:bubble-card`, `custom:clock-weather-card`, `custom:layout-card`, `custom:mini-graph-card`, `custom:mini-media-player`, `custom:mod-card`, `custom:modern-circular-gauge`, `custom:mushroom-alarm-control-panel-card`, `custom:mushroom-chips-card`, `custom:mushroom-climate-card`, `custom:mushroom-cover-card`, `custom:mushroom-empty-card`, `custom:mushroom-entity-card`, `custom:mushroom-fan-card`, `custom:mushroom-humidifier-card`, `custom:mushroom-light-card`, `custom:mushroom-lock-card`, `custom:mushroom-media-player-card`, `custom:mushroom-number-card`, `custom:mushroom-person-card`, `custom:mushroom-select-card`, `custom:mushroom-template-card`, `custom:mushroom-title-card`, `custom:mushroom-vacuum-card`, `custom:stack-in-card`, `custom:swipe-card`, `custom:vertical-stack-in-card`, `custom:weather-card`
+`custom:auto-entities`, `custom:bar-card`, `custom:bubble-card`, `custom:clock-weather-card`, `custom:gap-card`, `custom:layout-break`, `custom:layout-card`, `custom:mini-graph-card`, `custom:mini-media-player`, `custom:mod-card`, `custom:modern-circular-gauge`, `custom:mushroom-alarm-control-panel-card`, `custom:mushroom-chips-card`, `custom:mushroom-climate-card`, `custom:mushroom-cover-card`, `custom:mushroom-empty-card`, `custom:mushroom-entity-card`, `custom:mushroom-fan-card`, `custom:mushroom-humidifier-card`, `custom:mushroom-light-card`, `custom:mushroom-lock-card`, `custom:mushroom-media-player-card`, `custom:mushroom-number-card`, `custom:mushroom-person-card`, `custom:mushroom-select-card`, `custom:mushroom-template-card`, `custom:mushroom-title-card`, `custom:mushroom-vacuum-card`, `custom:stack-in-card`, `custom:swipe-card`, `custom:vertical-stack-in-card`, `custom:weather-card`
 
 **Mushroom chips** — `action`, `alarm-control-panel`, `back`, `conditional`, `entity`, `light`, `menu`, `spacer`, `template`, `weather`
 
@@ -37,6 +37,10 @@ Two cases need extra care.
 | `climate-swing-modes` | `dropdown`, `icons` | `swing_modes` |
 | `cover-open-close` | — | — |
 | `cover-position` | — | — |
+| `cover-position-favorite` | — | — |
+| `cover-tilt` | — | — |
+| `cover-tilt-favorite` | — | — |
+| `cover-tilt-position` | — | — |
 | `fan-direction` | — | — |
 | `fan-oscillate` | — | — |
 | `fan-preset-modes` | `dropdown`, `icons` | `preset_modes` |
@@ -56,6 +60,9 @@ Two cases need extra care.
 | `toggle` | — | — |
 | `trend-graph` | — | `detail`, `hours_to_show` |
 | `vacuum-commands` | — | `commands` |
+| `valve-open-close` | — | — |
+| `valve-position` | — | — |
+| `valve-position-favorite` | — | — |
 | `water-heater-operation-modes` | `dropdown`, `icons` | `operation_modes` |
 
 ## Entities rows and picture elements
@@ -239,10 +246,12 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `custom:bubble-card` when `card_type: pop-up` — `attribute`, `backdrop_blur`, `bg_blur`, `bg_color`, `bg_opacity`, `button_action`, `button_type: switch | state | name`, `buttons_position: left | right`, `card_layout: normal | large`, `cards`, `close_by_clicking_outside: true | false`, `double_tap_action`, `entity`, `force_icon: true | false`, `grid_options`, `hash`, `hide_backdrop: true | false`, `hold_action`, `icon`, `margin`, `margin_top_desktop`, `margin_top_mobile`, `modules`, `name`, `rows`, `scrolling_effect: true | false`, `show_attribute: true | false`, `show_close_button: true | false`, `show_header: true | false`, `show_icon: true | false`, `show_last_changed: true | false`, `show_last_updated: true | false`, `show_name: true | false`, `show_state: true | false`, `slide_to_close: true | false | header`, `state_color: true | false`, `sub_button`, `tap_action`, `use_accent_color: true | false`, `width_desktop`
 - `custom:bubble-card` when `card_type: separator` — `card_layout: normal | large | large-2-rows | large-sub-buttons-grid`, `grid_options`, `icon`, `modules`, `name`, `rows`, `styles`, `sub_button`
 - `custom:clock-weather-card` — `date_pattern`, `entity`, `forecast_rows`, `hide_clock`, `hide_date`, `hide_dividers`, `hide_forecast_section`, `hide_today_section`, `hourly_forecast`, `locale`, `round_temperatures: true | false`, `sections`, `show_decimal`, `show_humidity`, `sun_entity`, `tap_action`, `temperature_unit: celsius | fahrenheit`, `time_format`, `time_pattern`, `time_zone`, `title`, `use_browser_time`, `weather_icon_type: fill | flat | line | monochrome`
+- `custom:gap-card` — `height`, `size`
+- `custom:layout-break` — no additional keys
 - `custom:layout-card` when `layout_type: (unset)` — `cards`, `column_width`, `layout`, `layout_options`
 - `custom:layout-card` when `layout_type: custom:grid | custom:grid-layout | custom:horizontal | custom:horizontal-layout | custom:masonry | custom:masonry-layout | custom:vertical | custom:vertical-layout | grid | grid-layout | horizontal | horizontal-layout | masonry | masonry-layout | vertical | vertical-layout` — `cards`, `layout`, `layout_options`
 - `custom:mini-graph-card` — `aggregate_func: avg | median | max | min | first | last | sum | delta | diff`, `animate: true | false`, `bar_spacing`, `cache`, `color_thresholds`, `color_thresholds_transition: smooth | hard`, `compress`, `decimals: 0 | 1 | 2 | 3 | 4 | 5 | 6`, `double_tap_action`, `entities`, `entity`, `font_size`, `font_size_header`, `group_by: interval | date | hour`, `height`, `hold_action`, `hour24: true | false`, `hours_to_show`, `icon`, `line_color`, `line_width`, `lower_bound`, `lower_bound_secondary`, `min_bound_range`, `min_bound_range_secondary`, `name`, `points_per_hour`, `show`, `smoothing: true | false`, `tap_action`, `title`, `unit`, `upper_bound`, `upper_bound_secondary`
-- `custom:mini-media-player` — `artwork: default | none | cover | full-cover | full-cover-fit`, `artwork_border`, `entity`, `group: true | false`, `hide`, `icon`, `idle_view`, `info: default | short`, `jump_amount`, `max_volume`, `min_volume`, `name`, `replace_mute: play | play_pause | stop | play_stop | next`, `scale`, `show_progress`, `show_source`, `source: default | icon | full`, `tap_action`, `toggle_power: true | false`, `volume_stateless: true | false`, `volume_step`
+- `custom:mini-media-player` — `artwork: default | none | cover | full-cover | full-cover-fit`, `artwork_border`, `background`, `entity`, `group: true | false`, `hide`, `icon`, `idle_view`, `info: default | short`, `jump_amount`, `max_volume`, `min_volume`, `name`, `replace_mute: play | play_pause | stop | play_stop | next`, `scale`, `show_progress`, `show_source`, `source: default | icon | full`, `speaker_group`, `tap_action`, `toggle_power: true | false`, `volume_stateless: true | false`, `volume_step`
 - `custom:mod-card` — `card`, `report_size`
 - `custom:modern-circular-gauge` — `decimals`, `double_tap_action`, `entity`, `gauge_type: standard | half | full`, `header_position: bottom`, `hold_action`, `icon`, `max`, `min`, `name`, `needle: false`, `rotate_gauge: true | false`, `segments`, `show_header: true | false`, `show_icon: true | false`, `show_seconds: true | false`, `show_state: true | false`, `show_unit: true | false`, `smooth_segments: false`, `start_from_zero: true | false`, `tap_action`, `time_format: digital | compact | minutes`, `unit`
 - `custom:mushroom-alarm-control-panel-card` — `double_tap_action`, `entity`, `fill_container: false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon`, `layout: default | horizontal`, `name`, `primary_info: name`, `secondary_info: state`, `states`, `tap_action`
@@ -419,6 +428,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.pictureElement.cases.conditional.keys.elements.why` | HA's conditional element throws on elements that aren't a list |
 | `defs.stateEntity.why` | a domain whose state HA may show differently |
 | `defs.bubbleText.why` | Bubble renders templates (Jinja or its JavaScript) itself |
+| `defs.bubbleName.why` | Bubble renders templates (Jinja or its JavaScript) and HTML in a name itself |
 | `defs.bubbleIcon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
 | `defs.bubbleLayout.why` | Vitro draws a pop-up's header in Bubble's normal and large layouts |
 | `defs.bubbleRows.why` | a row size Vitro doesn't lay out |
@@ -517,6 +527,8 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.custom:bar-card.keys.severity.why` | bar-card calls severity.forEach: a single range isn't a list |
 | `cards.custom:bar-card.keys.entities.why` | bar-card loops over entities: a single entity there isn't a list |
 | `cards.custom:bar-card.keys.columns.why` | a whole number of bars per row |
+| `cards.custom:mini-media-player.keys.background.why` | the card writes it into `url(…)` without quotes: a path or an http address without spaces, quotes or parentheses |
+| `cards.custom:mini-media-player.keys.speaker_group.why` | a list of speakers to group isn't drawn yet |
 | `cards.custom:mini-media-player.keys.scale.why` | mini-media-player's `scale` must be a positive number |
 | `cards.custom:mini-media-player.keys.tap_action.why` | the card runs its own tap actions (src/utils/handleClick.js) |
 | `cards.custom:vertical-stack-in-card.why` | vertical-stack-in-card stacks its cards horizontally only for `horizontal: true` |

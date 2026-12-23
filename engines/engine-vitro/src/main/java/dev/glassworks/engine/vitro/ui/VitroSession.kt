@@ -41,7 +41,8 @@ class VitroSession(
     val callService: (domain: String, service: String, data: JSONObject?, target: JSONObject?) -> Unit,
     /**
      * [callService] that reports whether Home Assistant accepted the call (false too when it never reached HA).
-     * Without one (tests) it calls [callService] and reports nothing.
+     * Without one (tests) it calls [callService] and reports nothing. The answer comes on the socket's thread: a card
+     * asks through [VitroCardContext.callServiceThen], which passes it on to the main one.
      */
     val callServiceThen: (domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (Boolean) -> Unit) -> Unit =
         { domain, service, data, target, _ -> callService(domain, service, data, target) },
@@ -248,8 +249,14 @@ class VitroSession(
     /** The main thread, for the cards' own updates: one that throws is logged and dropped ([GuardedHandler]). */
     val main: Handler = GuardedHandler(Looper.getMainLooper())
 
+    /** When the cards draw the states that come in ([StateDraws]). */
+    internal val stateDraws = StateDraws(main)
+
     /** The image loader's GETs: redirects followed hop by hop, the panel's token on HA's own origin only ([HaFetch]). */
     internal val http: HaFetch by lazy { HaFetch({ haBase }, accessToken) }
+
+    /** Shared per-entity cache and live subscription for `config/entity_registry/get` (numeric favorite tile features). */
+    internal val entityRegistryEntries: EntityRegistryEntries by lazy { EntityRegistryEntries(this) }
 
     /** HA's energy collections on this page's connection, by key (HA's `connection._energy_<key>`). Main thread. */
     private val energyCollections = HashMap<String, EnergyCollection>()

@@ -50,7 +50,7 @@ class NotificationsDefinition(
                 SettingsItem.Link(notificationText("notifications.list"), listLine(s), twin = ::listed) { hub.openList() }.keyed("Notifications on the panel"),
             )).keyed("Interruptions"),
             SettingsItem.Group(notificationText("notifications.try"), listOf(
-                SettingsItem.Action(notificationText("notifications.test"), { notificationText("notifications.testDetail") }, notificationText("notifications.send")) { done ->
+                SettingsItem.Action(notificationText("notifications.test"), { "" }, notificationText("notifications.send")) { done ->
                     done(if (hub.sendTest()) null else NOT_RUNNING)
                 }.keyed("Send a test notification"),
             )).keyed("Try it"),
@@ -61,7 +61,6 @@ class NotificationsDefinition(
     private fun offItems(): List<SettingsItem> = listOf(SettingsItem.Note { OFF_NOTE }, inHomeAssistant())
 
     private fun inHomeAssistant() = SettingsItem.Group(notificationText("notifications.ha"), listOf(
-        SettingsItem.Info({ notificationText("notifications.dnd") }, { if (prefs.doNotDisturb) notificationText("notifications.on") else notificationText("notifications.off") }),
         SettingsItem.Info({ notificationText("notifications.action") }, { nodeName()?.let(::action) ?: "esphome.<this panel>_notify" }),
         SettingsItem.Info({ notificationText("notifications.buttons") }, { notificationText("notifications.event", "event" to ActionReport.EVENT) }),
         SettingsItem.Note {

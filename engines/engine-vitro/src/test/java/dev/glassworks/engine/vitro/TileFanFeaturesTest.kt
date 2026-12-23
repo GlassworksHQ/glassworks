@@ -6,9 +6,12 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Rect
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.cards.FeatureColumn
 import dev.glassworks.engine.vitro.cards.HaControlSelect
 import dev.glassworks.engine.vitro.cards.HaSelectMenuBox
 import dev.glassworks.engine.vitro.cards.TileCardView
@@ -325,5 +328,91 @@ class TileFanFeaturesTest {
         val dupSelect = featureView(dupTile, "fan-preset-modes") as HaControlSelect
         assertEquals(View.VISIBLE, dupSelect.visibility)
         assertTrue(dupSelect.childCount >= 2)
+    }
+
+    private fun touchSlide(view: View, x0: Float, y0: Float, x1: Float, y1: Float) {
+        val t0 = 100L
+        MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN, x0, y0, 0).let { view.dispatchTouchEvent(it); it.recycle() }
+        for (i in 1..4) {
+            val f = i / 4f
+            MotionEvent.obtain(t0, t0 + i * 15L, MotionEvent.ACTION_MOVE, x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, 0)
+                .let { view.dispatchTouchEvent(it); it.recycle() }
+        }
+        MotionEvent.obtain(t0, t0 + 60L, MotionEvent.ACTION_UP, x1, y1, 0).let { view.dispatchTouchEvent(it); it.recycle() }
+        ShadowLooper.idleMainLooper()
+    }
+
+    @Test
+    fun fanControlsSitInFeatureColumnAbsorbDisabledTapsAndGuardSlides() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore()
+        val calls = mutableListOf<ServiceCall>()
+        val session = testSession(store = store, callService = { d, s, data, _ -> calls += ServiceCall(d, s, data) })
+
+        store.putLocal(
+            EntityState(
+                "fan.tower",
+                "on",
+                mapOf(
+                    "supported_features" to 15,
+                    "direction" to "forward",
+                    "oscillating" to false,
+                    "preset_modes" to listOf("auto", "sleep"),
+                    "preset_mode" to "auto",
+                ),
+            ),
+        )
+        val t = tile(
+            activity,
+            store,
+            session,
+            """{"type":"tile","entity":"fan.tower","tap_action":{"action":"toggle"},"features":[{"type":"fan-direction"},{"type":"fan-oscillate"},{"type":"fan-preset-modes","style":"icons"}]}""",
+        )
+        activity.setContentView(FrameLayout(activity).apply { addView(t, FrameLayout.LayoutParams(400, ViewGroup.LayoutParams.WRAP_CONTENT)) })
+        t.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.AT_MOST))
+        t.layout(0, 0, 400, t.measuredHeight)
+        ShadowLooper.idleMainLooper()
+
+        // All fan features live inside FeatureColumn.
+        assertEquals(1, all(t).filterIsInstance<FeatureColumn>().size)
+
+        // 50 px horizontal slide inside each fan icon option sends nothing; plain tap sends the command.
+        val dirReverse = (featureView(t, "fan-direction") as HaControlSelect).getChildAt(1)
+        touchSlide(dirReverse, 10f, 20f, 60f, 20f)
+        assertTrue("slide on fan-direction must send nothing: $calls", calls.isEmpty())
+        touchSlide(dirReverse, 30f, 20f, 32f, 20f)
+        assertEquals(listOf("set_direction"), calls.map { it.service })
+
+        calls.clear()
+        val oscYes = (featureView(t, "fan-oscillate") as HaControlSelect).getChildAt(1)
+        touchSlide(oscYes, 10f, 20f, 60f, 20f)
+        assertTrue("slide on fan-oscillate must send nothing: $calls", calls.isEmpty())
+        touchSlide(oscYes, 30f, 20f, 32f, 20f)
+        assertEquals(listOf("oscillate"), calls.map { it.service })
+
+        calls.clear()
+        val presetSleep = (featureView(t, "fan-preset-modes") as HaControlSelect).getChildAt(1)
+        touchSlide(presetSleep, 10f, 20f, 60f, 20f)
+        assertTrue("slide on fan-preset-modes must send nothing: $calls", calls.isEmpty())
+        touchSlide(presetSleep, 30f, 20f, 32f, 20f)
+        assertEquals(listOf("set_preset_mode"), calls.map { it.service })
+
+        // Unavailable fan: tapping any disabled fan feature never leaks to tile's tap_action: toggle.
+        calls.clear()
+        store.putLocal(
+            EntityState(
+                "fan.tower",
+                "unavailable",
+                mapOf("supported_features" to 15, "preset_modes" to listOf("auto", "sleep")),
+            ),
+        )
+        ShadowLooper.idleMainLooper()
+        for (feat in listOf("fan-direction", "fan-oscillate", "fan-preset-modes")) {
+            val v = featureView(t, feat)
+            val r = Rect(0, 0, v.width, v.height)
+            t.offsetDescendantRectToMyCoords(v, r)
+            touchSlide(t, r.centerX().toFloat(), r.centerY().toFloat(), r.centerX().toFloat(), r.centerY().toFloat())
+        }
+        assertTrue("disabled fan features must not trigger tile toggle: $calls", calls.isEmpty())
     }
 }

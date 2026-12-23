@@ -35,8 +35,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * The Manage page's Voice page with the custom wake word (#2528): nothing added, a download halfway, a failed try, and a
- * word on the panel. HTML files to render at 390 px and desktop width, from the real server. Illustrative values only.
+ * The Manage page's Voice page with the custom wake word (#2528): nothing added, a download halfway, a failed try, a
+ * word on the panel, and the person's own sounds (#3590). HTML files to render at 390 px and desktop width, from the real server. Illustrative values only.
  * Skipped unless asked:
  *   ./gradlew :kiosk:testDebugUnitTest --tests '*AssistManageMockups*' -Ps1MockupDir=<dir>
  */
@@ -61,6 +61,7 @@ class AssistManageMockups {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             executor = Executors.newCachedThreadPool()
             createContext("/hey_computer.json") { ex -> val b = manifest.toByteArray(); ex.sendResponseHeaders(200, b.size.toLong()); ex.responseBody.use { it.write(b) } }
+            createContext("/my_wake_beep.wav") { ex -> val b = ChimeSound(16_000, ByteArray(12_800)).toWav(); ex.sendResponseHeaders(200, b.size.toLong()); ex.responseBody.use { it.write(b) } }
             createContext("/hey_computer.tflite") { ex ->
                 ex.sendResponseHeaders(200, model.size.toLong())
                 ex.responseBody.use { o ->
@@ -121,12 +122,20 @@ class AssistManageMockups {
             file.edit().putString(CustomWords.KEY, word.toJson()).commit()
             prefs.wakeWord = word.model.id
             File(out, "4-added.html").writeBytes(admin.get("/assist").body)
+
+            // A sound of the person's own (#3590): the wake sound added, the timer's address a page and not a sound.
+            admin.post("/settings", mapOf("csrf" to admin.csrf(), "section" to "assist", "key" to "sounds/wake-sound-address", "value" to url.replace("hey_computer.json", "my_wake_beep.wav")))
+            admin.post("/settings", mapOf("csrf" to admin.csrf(), "section" to "assist", "key" to "sounds/timer-sound-address", "value" to url))
+            check(pane.wakeSound.sound != null && pane.timerSound.problem != null) { "${pane.wakeSound.line()} ${pane.timerSound.line()}" }
+            File(out, "5-own-sounds.html").writeBytes(admin.get("/assist").body)
         } finally {
             gate.countDown()
             pane.stop()
             server.stop(0)
             file.edit().remove(CustomWords.KEY).commit()
             File(VoiceConfig.defaultModelsDir(app), "custom").deleteRecursively()
+            pane.wakeSound.set("")
+            pane.timerSound.set("")
         }
     }
 

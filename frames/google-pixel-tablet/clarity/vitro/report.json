@@ -272,7 +272,7 @@
   "limited": null
  },
  "grade": {
-  "rubric_version": 2,
+  "rubric_version": 3,
   "grade": "A+",
   "meaning": "premium",
   "capped_by_start": false,
@@ -9543,6 +9543,6 @@
    "Memory isn't the limit (488 of 3721 MB)."
   ],
   "text": "Heavy dashboards feel good: taps, live updates, opening a view, more-info dialogs and the cameras are quick, and scrolling is smooth. Memory isn't the limit (488 of 3721 MB).",
-  "rubric": 2
+  "rubric": 3
  }
 }

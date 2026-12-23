@@ -110,7 +110,7 @@ class ShardSettingsMockups {
         val nightlight = section()
         val o = Mockup.show(KioskSettingsOverlay(Mockup.activity()))
         val core = CoreSettings(KioskPrefs(app), "1.2.0", status = { "" }, deviceSettings = null,
-            licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, CoreSettings.LICENCES_DETAIL) {}, hardware = hardware)
+            licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") {}, hardware = hardware)
         o.show(KioskSettingsOverlay.Model(settingsOrder(core.sections(), emptyList()) + nightlight, "1.2.0", emptySet()))
         o.previewSection(nightlight.id)
         Mockup.idle()

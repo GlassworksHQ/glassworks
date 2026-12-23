@@ -346,6 +346,8 @@ class ParityWrapTest {
         assertTrue(line, "line 2" in line)
         val ellipsis = differs(cut = at - 6).single()
         assertTrue(ellipsis, "ellipsis follows" in ellipsis)
+        // HA's box holds the hidden third line too, whose half would be 8 px of offset.
+        assertEquals("its middle is the two lines' that show", 0.0, measure(5, ha(SENSOR, h, whole, lh = tv.lineHeight, shown = 2, cut = at)).texts.single().dy!!, 1.0)
     }
 
     @Test

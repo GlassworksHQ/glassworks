@@ -26,6 +26,12 @@ interface ManagePage {
     /** The Overview's actions, the same on the page and in the panel's menu. */
     val actions: PanelActions
 
+    /** The page's log, which the panel's Log page shows too. */
+    val log: ManageLog
+
+    /** What only the page can do, for the panel's menu to say so ([onlyOnManage]). */
+    fun onlyHere(): List<OnlyOnManage>
+
     /** Signs every browser out of the page (a factory reset, #33); false when that couldn't be saved. */
     fun signOutAll(): Boolean
 }

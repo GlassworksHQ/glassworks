@@ -94,8 +94,8 @@ class SettingsMenuTest {
 
     @Test
     fun theS1sSectionsInOrder() {
-        assertEquals(listOf("dashboard", "screen", "appearance", "device", "voice", "sendspin", "radio", "log", "security", "about"), menu().map { it.id })
-        assertEquals(listOf("Home Assistant & dashboard", "Screen", "Appearance", "S1 Plus", "Voice", "Music", "Radio", "Log", "Security", "About"), menu().map { it.title })
+        assertEquals(listOf("dashboard", "screen", "appearance", "device", "voice", "sendspin", "radio", "security", "about"), menu().map { it.id })
+        assertEquals(listOf("Home Assistant & dashboard", "Screen", "Appearance", "S1 Plus", "Voice", "Music", "Radio", "Security", "About"), menu().map { it.title })
         assertEquals("Zigbee / Thread radio", menu().first { it.id == "radio" }.heading)
     }
 
@@ -117,10 +117,10 @@ class SettingsMenuTest {
     @Test
     fun radioSectionPickerThenWhoMayConnect() {
         val radio = menu().first { it.id == "radio" }.items
-        assertEquals(listOf("native radio", "[Who may connect]", "IP addresses or ranges, or any", "note"), titles(radio))
+        assertEquals(listOf("native radio", "[Who may connect]", "Allowed addresses"), titles(radio))
         // kiosk service not running: no picker or card (nothing to drive), the allow-list stays, disabled
         val off = menu(radioRunning = false).first { it.id == "radio" }.items
-        assertEquals(listOf("IP addresses or ranges, or any", "note"), titles(off))
+        assertEquals(listOf("Allowed addresses", "note"), titles(off))
         assertFalse((off[0] as SettingsItem.Text).enabled())
         assertEquals("The radio isn't running. Turn it on to see who may connect.", (off[1] as SettingsItem.Note).text())
     }
@@ -128,19 +128,19 @@ class SettingsMenuTest {
     @Test
     fun theSectionsAsDrawn() {
         val m = menu().associate { it.id to titles(it.items) }
-        assertEquals(listOf("Home Assistant", "info", "Vitro (Beta)", "Full screen", "Zoom", "Secure hosts"), m["dashboard"])
+        assertEquals(listOf("Home Assistant", "info", "Vitro (Beta)", "Full screen", "Zoom", "Trusted HTTP addresses"), m["dashboard"])
         // What needs someone at the panel (#33's drawing 07): "Allow setup over the network" (#34), the panel's own way to
         // open pairing for the setup page again, and the factory reset. "Close" shows only while pairing is re-armed.
         assertEquals(listOf("action ${CoreSettings.SETUP_OVER_NETWORK}", "action ${FactoryReset.TITLE}"), m["security"])
         assertEquals(
             listOf(
                 "Wake when someone's near", "Presence range", "Turn off when idle", CoreSettings.RETURN_TO_DASHBOARD, CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE,
+                "info", // what the screen and its sensors read now
             ),
             m["screen"],
         )
         assertEquals(listOf(AqaraS1Plus.SETTINGS_TITLE), m["device"])
         assertEquals(listOf("info", CoreSettings.LICENCES_TITLE, "info"), m["about"])
-        assertEquals(listOf("info"), m["log"]) // the screen and sensor line moved here from About
     }
 
     @Test
@@ -148,7 +148,7 @@ class SettingsMenuTest {
         // Maintainer 2026-11-15: which Home Assistant account the dashboard uses, on the Home Assistant & dashboard page.
         val core = CoreSettings(
             KioskPrefs(RuntimeEnvironment.getApplication()), "0.4.3", status = { "" }, deviceSettings = null,
-            licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, CoreSettings.LICENCES_DETAIL) {}, account = { "Signed in as Alex" }, hardware = MenuFixture.S1_HARDWARE,
+            licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") {}, account = { "Signed in as Alex" }, hardware = MenuFixture.S1_HARDWARE,
         )
         val page = core.sections().getValue(SettingsPlace.DASHBOARD)
         assertEquals(CoreSettings.DASHBOARD_TITLE, page.title)
@@ -158,7 +158,7 @@ class SettingsMenuTest {
         // Without a stored sign-in (one made on the panel's own screen leaves none) the row is left out.
         val none = CoreSettings(
             KioskPrefs(RuntimeEnvironment.getApplication()), "0.4.3", status = { "" }, deviceSettings = null,
-            licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, CoreSettings.LICENCES_DETAIL) {}, account = { null }, hardware = MenuFixture.S1_HARDWARE,
+            licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") {}, account = { null }, hardware = MenuFixture.S1_HARDWARE,
         )
         assertTrue(none.sections().getValue(SettingsPlace.DASHBOARD).items.none { it is SettingsItem.Info })
     }
@@ -168,8 +168,8 @@ class SettingsMenuTest {
         val about = menu().first { it.id == "about" }.items[0] as SettingsItem.Info
         assertEquals("Glassworks 0.4.3", about.title())
         assertEquals("", about.detail())
-        val log = menu().first { it.id == "log" }.items[0] as SettingsItem.Info
-        assertEquals("screen on", log.detail())
+        val now = menu().first { it.id == "screen" }.items.last() as SettingsItem.Info
+        assertEquals("Right now: screen on", "${now.title()}: ${now.detail()}")
     }
 
     @Test
@@ -195,7 +195,7 @@ class SettingsMenuTest {
     @Test
     fun allowedNowLine() {
         assertEquals("The radio isn't running. Turn it on to see who may connect.", RadioDefinition.allowedNow(false, "192.0.2.20"))
-        assertTrue(RadioDefinition.allowedNow(true, null).startsWith("Allowed now: no firewall"))
+        assertEquals("Allowed now: not reported yet", RadioDefinition.allowedNow(true, null))
         assertTrue(RadioDefinition.allowedNow(true, "").contains("only the panel itself"))
         assertEquals("Allowed now: 192.0.2.20, 2001:db8::20", RadioDefinition.allowedNow(true, "192.0.2.20 2001:db8::20"))
     }
@@ -203,7 +203,7 @@ class SettingsMenuTest {
     @Test
     fun eachSettingWritesWhatItSays() {
         val prefs = KioskPrefs(app)
-        val typed = mapOf("Home Assistant" to " ", "Zoom" to "1.5", "Secure hosts" to "ha.local")
+        val typed = mapOf("Home Assistant" to " ", "Zoom" to "1.5", "Trusted HTTP addresses" to "ha.local")
         val problems = ArrayList<String?>()
         for (s in menu().filter { it.id == "dashboard" || it.id == "screen" }) for (i in s.items) when (i) {
             is SettingsItem.Text -> typed[i.title]?.let { v -> i.save(v) { problems += it } }
@@ -285,9 +285,9 @@ class SettingsMenuTest {
         prefs.presenceRangeM = 0f
         val items = screen()
         assertEquals("Sensor's current setting", items.filterIsInstance<SettingsItem.Slider>().single().shown(0f))
-        assertEquals("Uses the presence sensor", items.filterIsInstance<SettingsItem.Switch>().first().detail)
+        assertEquals("the range is its own row", "", items.filterIsInstance<SettingsItem.Switch>().first().detail)
         prefs.presenceRangeM = 2.1f
-        assertEquals("Uses the presence sensor · up to 2.1 m", screen().filterIsInstance<SettingsItem.Switch>().first().detail)
+        assertEquals("", screen().filterIsInstance<SettingsItem.Switch>().first().detail)
     }
 
     @Test
@@ -366,7 +366,7 @@ class SettingsMenuTest {
                 else -> null
             }
         }
-        assertEquals(listOf("Home Assistant", CoreSettings.VITRO_TITLE, "Zoom", "Secure hosts"), restarts)
+        assertEquals(listOf("Home Assistant", CoreSettings.VITRO_TITLE, "Zoom", "Trusted HTTP addresses"), restarts)
     }
 
     @Test
@@ -389,7 +389,7 @@ class SettingsMenuTest {
         val reloaded = mutableListOf<String>()
         fun build(list: List<dev.glassworks.dashboard.Dashboard>) = settingsOrder(CoreSettings(
             prefs, "1.0.0", status = { "" }, deviceSettings = null,
-            licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, CoreSettings.LICENCES_DETAIL) {},
+            licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") {},
             live = CoreSettings.Live(dashboard = { reloaded += it }),
             hardware = MenuFixture.S1_HARDWARE,
             dashboards = { list },
@@ -404,7 +404,7 @@ class SettingsMenuTest {
 
         // Shown right under Home Assistant when custom dashboards exist; no Custom option while on Default.
         val page = build(dashes)
-        assertEquals(listOf("Home Assistant", "Dashboard", "Vitro (Beta)", "Full screen", "Zoom", "Secure hosts"), titles(page.items))
+        assertEquals(listOf("Home Assistant", "Dashboard", "Vitro (Beta)", "Full screen", "Zoom", "Trusted HTTP addresses"), titles(page.items))
         val choice = page.items[1] as SettingsItem.Choice
         assertTrue("each panel owns its dashboard", choice.perPanel)
         assertFalse("reloads in place without restart", SettingsChange.restarts(choice))

@@ -24,7 +24,7 @@ private val FAN_DIRECTIONS = listOf("forward", "reverse")
  */
 internal fun TileCardView.buildFanDirectionFeature(entityId: String): View {
     val ctx = cardContext
-    val select = HaControlSelect(ctx)
+    val select = HaControlSelect(ctx, guardTap = true)
     var shownOptions: List<Triple<String, String?, String>>? = null
 
     fun directionLabel(dir: String): String = when (dir) {

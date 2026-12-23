@@ -211,6 +211,14 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual("[HA FRONTEND]" in out, case["route"] == "frontend", out)
                 self.assertNotIn(auditor.MATCHED_ROWS_NOTE, out)
 
+    def test_a_named_theme_gets_a_note_on_its_other_card_mod_styles(self):
+        tile = {"type": "tile", "entity": "light.a"}
+        for view, notes in (({"cards": [tile]}, 0), ({"cards": [{**tile, "theme": "Glass"}]}, 1), ({"theme": "Glass", "cards": [tile]}, 1), ({"theme": "default", "cards": [tile]}, 0)):
+            with self.subTest(view=view):
+                rc, out, _ = run_audit({"views": [view]})
+                self.assertEqual(rc, 0, "a note, not a reason")
+                self.assertEqual(out.count(auditor.THEME_CARD_MOD_NOTE), notes, out)
+
     def test_routes_match_engine_shared_cases(self):
         path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
         cases = json.loads(path.read_text(encoding="utf-8"))["cards"]

@@ -57,7 +57,10 @@ class TileFeatureDomainsTest {
         val drawn = mapOf(
             "toggle" to setOf("switch", "input_boolean", "light", "fan", "siren", "automation"),
             "light-brightness" to setOf("light"), "light-color" to setOf("light"), "light-color-temp" to setOf("light"),
-            "cover-open-close" to setOf("cover"), "cover-position" to setOf("cover"), "lock-commands" to setOf("lock"),
+            "cover-open-close" to setOf("cover"), "cover-position" to setOf("cover"), "cover-tilt" to setOf("cover"),
+            "cover-tilt-position" to setOf("cover"), "cover-position-favorite" to setOf("cover"), "cover-tilt-favorite" to setOf("cover"),
+            "valve-open-close" to setOf("valve"), "valve-position" to setOf("valve"), "valve-position-favorite" to setOf("valve"),
+            "lock-commands" to setOf("lock"),
             "alarm-modes" to setOf("alarm_control_panel"), "fan-speed" to setOf("fan"), "fan-direction" to setOf("fan"),
             "fan-oscillate" to setOf("fan"), "fan-preset-modes" to setOf("fan"), "vacuum-commands" to setOf("vacuum"),
             "select-options" to setOf("select", "input_select"), "numeric-input" to setOf("number", "input_number"),

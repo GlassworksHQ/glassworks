@@ -77,15 +77,15 @@ function jsPaths(v: unknown, path: string, out: string[]) {
 }
 
 const TAG = /<[a-zA-Z/!]/;
-const ENTITY_REF = /&(#\d+|#x[0-9a-fA-F]+|[a-zA-Z]+);/g;
-const NAMED_REFS = new Set(["amp", "lt", "gt", "quot", "apos", "nbsp", "deg"]);
-/** Whether Vitro decodes a character reference: a name it knows, or the number of a character (`ButtonCardCompat.decodeEntity`). */
-const decodes = (ref: string) => {
-  if (!ref.startsWith("#")) return NAMED_REFS.has(ref);
-  const code = ref.startsWith("#x") ? parseInt(ref.slice(2), 16) : Number(ref.slice(1));
+// ButtonCardCompat.kt's UNREAD_REF: a character reference a browser reads and Vitro doesn't.
+const UNREAD_REF =
+  /&(?!(?:amp|lt|gt|quot|apos|nbsp|deg|#[0-9]+|#[xX][0-9a-fA-F]+);)(?:[a-zA-Z][a-zA-Z0-9]*;|#[0-9]|#[xX][0-9a-fA-F]|[AEIOUYaeiouy]acute|[AEIOUaeiou](?:circ|grave)|[AEIOUaeiouy]uml|[ANOano]tilde|[Aa]ring|[Cc]cedil|[Oo]slash|AElig|aelig|ETH|eth|THORN|thorn|szlig|AMP|COPY|GT|LT|QUOT|REG|acute|amp|brvbar|cedil|cent|copy|curren|deg|divide|frac(?:12|14|34)|gt|iexcl|iquest|laquo|lt|macr|micro|middot|nbsp|not|ord[fm]|para|plusmn|pound|quot|raquo|reg|sect|shy|sup[123]|times|uml|yen)/;
+/** Whether a number is a character's (`ButtonCardCompat.decodeEntity`). */
+const isCharacter = (ref: string) => {
+  const code = /^x/i.test(ref) ? parseInt(ref.slice(1), 16) : Number(ref);
   return (code >= 1 && code <= 0xd7ff) || (code >= 0xe000 && code <= 0x10ffff);
 };
-const isHtml = (s: string) => TAG.test(s) || [...s.matchAll(ENTITY_REF)].some((m) => !decodes(m[1]));
+const isHtml = (s: string) => TAG.test(s) || UNREAD_REF.test(s) || [...s.matchAll(/&#([0-9]+|[xX][0-9a-fA-F]+);/g)].some((m) => !isCharacter(m[1]));
 
 /** Whether a name-picker name (one part or a list) has HTML in a `text` part. */
 const nameHasHtml = (name: unknown) => (Array.isArray(name) ? name : [name]).some((p) => isObj(p) && typeof p.text === "string" && !isJs(p.text) && isHtml(p.text));
