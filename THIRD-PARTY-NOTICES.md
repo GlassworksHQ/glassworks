@@ -401,7 +401,8 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
   weekday and day-period names and week data it formats numbers, dates, times and durations with. They are **Unicode CLDR** data, captured by
   `tools/vitro-parity/locale-data.mjs` from the `Intl` of Chromium 141.0.7390.37, as `languages.json` records (ICU 74
   data with CLDR 44.1, read from that build's `icudtl.dat`), with `dateShortRange.*` (and any month names those ranges
-  need) captured from Firefox 159.0 (`--ranges-firefox`, matching our GeckoView 159 pin and recorded as `rangesFirefox`),
+  need) captured from Firefox 159.0 (`--ranges-firefox`, matching our GeckoView 159 pin and recorded as `rangesFirefox`) and the formats
+  `lib/localeformats.mjs` lists from the same Firefox (`--formats-firefox`, recorded as `formatsFirefox`),
   and, for the 16 languages whose tables say
   `"source":"node"`, from Node.js's ICU, whose version `languages.json` records (ICU 78.3 with CLDR 48.0 since the
   2026-12-18 capture; a `locale-data.mjs --duration-only` run records the Node.js ICU of their narrow unit amounts

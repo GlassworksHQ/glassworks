@@ -30,8 +30,9 @@
 // engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/locale/ (<tag>.json per locale and
 // languages.json) and the test string files. No Home Assistant, no device.
 //
-//   node tools/vitro-parity/locale-data.mjs                  # everything: the tables (a browser) and the test strings (run --ranges-firefox right after so dateShortRange.* comes from Firefox)
+//   node tools/vitro-parity/locale-data.mjs                  # everything: the tables (a browser) and the test strings (run --ranges-firefox and --formats-firefox right after, for what comes from Firefox)
 //   node tools/vitro-parity/locale-data.mjs --ranges-firefox # dateShortRange.* only, from Firefox matching GeckoView's major pin
+//   node tools/vitro-parity/locale-data.mjs --formats-firefox # lib/localeformats.mjs's FIREFOX_FORMATS only, from the same Firefox
 //   node tools/vitro-parity/locale-data.mjs --strings        # the test strings only, no browser
 //   node tools/vitro-parity/locale-data.mjs --check          # fails unless the committed strings are what this makes (CI)
 //
@@ -54,6 +55,10 @@
 // a Firefox release of the same major version as `engines/engine-gecko/build.gradle.kts`'s GeckoView pin (`FIREFOX=<path>`,
 // else `firefox` on PATH), recording its version as `rangesFirefox` in languages.json and refusing any other major version.
 // A full `locale-data.mjs` run takes `dateShortRange.*` from Chromium again, so run `--ranges-firefox` right after it.
+//
+// `--formats-firefox` patches only the formats lib/localeformats.mjs lists, from that Firefox too (`formatsFirefox` in
+// languages.json): a full run drops them, so run it after one as well. On a merge conflict in the tables, take the base's
+// and run it again.
 import { execFileSync, spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createReadStream, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, statSync } from 'node:fs';
@@ -61,6 +66,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { patchFormats } from './lib/localeformats.mjs';
 import { assertFirefoxMajor, parseGeckoMajor, patchRangeTable } from './lib/localeranges.mjs';
 import { TEST_LANGUAGES, kotlinFiles, testStrings, translationFiles, usedKeys, within } from './lib/localestrings.mjs';
 
@@ -148,26 +154,33 @@ const tableFile = (tag) => {
 
 const CAPTURE_PAGE = join(HERE, 'lib/locale-ranges-capture.html');
 const RANGES_MODULE = join(HERE, 'lib/localeranges.mjs');
+const FORMATS_MODULE = join(HERE, 'lib/localeformats.mjs');
 
-if (process.argv.includes('--ranges-firefox')) {
+/**
+ * What [CAPTURE_PAGE] captures of [what] (`ranges` or `formats`) for every committed table, in a headless Firefox of the
+ * GeckoView pin's major version, and [patch]ed into the tables: `patch(table, captured)` gives `{ table, changed }`.
+ * languages.json records the Firefox as [record].
+ */
+async function fromFirefox(flag, what, record, patch) {
   const geckoMajor = parseGeckoMajor(readFileSync(join(ROOT, 'engines/engine-gecko/build.gradle.kts'), 'utf8'));
   const firefoxBin = process.env.FIREFOX || 'firefox';
-  const firefoxVersion = assertFirefoxMajor(execFileSync(firefoxBin, ['--version'], { encoding: 'utf8' }), geckoMajor);
+  const firefoxVersion = assertFirefoxMajor(execFileSync(firefoxBin, ['--version'], { encoding: 'utf8' }), geckoMajor, flag);
   const recorded = JSON.parse(readFileSync(join(OUT, 'languages.json'), 'utf8'));
   const tags = recorded.tags;
-  const profile = mkdtempSync(join(tmpdir(), 'vitro-ff-ranges-'));
+  const profile = mkdtempSync(join(tmpdir(), 'vitro-ff-'));
+  const modules = { '/localeranges.mjs': RANGES_MODULE, '/localeformats.mjs': FORMATS_MODULE };
   let proc = null;
   let server = null;
   try {
     const captured = await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('--ranges-firefox: headless Firefox timed out after 30s')), 30000);
+      const timer = setTimeout(() => reject(new Error(`${flag}: headless Firefox timed out after 30s`)), 30000);
       server = createServer((req, res) => {
-        if (req.url === '/') {
+        if (req.url === `/?${what}`) {
           res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
           createReadStream(CAPTURE_PAGE).pipe(res);
-        } else if (req.url === '/localeranges.mjs') {
+        } else if (Object.hasOwn(modules, req.url)) {
           res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' });
-          createReadStream(RANGES_MODULE).pipe(res);
+          createReadStream(modules[req.url]).pipe(res);
         } else if (req.url === '/tags.json') {
           res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify(tags));
@@ -188,35 +201,44 @@ if (process.argv.includes('--ranges-firefox')) {
       server.on('error', (err) => { clearTimeout(timer); reject(err); });
       server.listen(0, '127.0.0.1', () => {
         const { port } = server.address();
-        proc = spawn(firefoxBin, ['--headless', '--no-remote', '--profile', profile, `http://127.0.0.1:${port}/`], { stdio: 'ignore' });
+        proc = spawn(firefoxBin, ['--headless', '--no-remote', '--profile', profile, `http://127.0.0.1:${port}/?${what}`], { stdio: 'ignore' });
         proc.on('error', (err) => { clearTimeout(timer); reject(err); });
       });
     });
-    const changed = [];
+    const changed = {};
     for (const tag of tags) {
       const got = captured[tag];
       if (!got || got.error) throw new Error(`${tag}: ${got?.error || 'missing capture'}`);
       if (!got.ok) throw new Error(`${tag}: Firefox ${firefoxVersion} did not resolve locale (resolved to ${got.locale})`);
       // eslint-disable-next-line security/detect-non-literal-fs-filename -- a developer-only capture; tableFile checks the tag
       const old = JSON.parse(readFileSync(tableFile(tag), 'utf8'));
-      const { table, changed: didChange } = patchRangeTable(old, got.ranges);
-      if (didChange) {
-        // eslint-disable-next-line security/detect-non-literal-fs-filename -- a developer-only capture; tableFile checks the tag
-        writeFileSync(tableFile(tag), JSON.stringify(table) + '\n');
-        changed.push(tag);
-      }
+      const { table, changed: keys } = patch(old, got);
+      if (!keys.length) continue;
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- a developer-only capture; tableFile checks the tag
+      writeFileSync(tableFile(tag), JSON.stringify(table) + '\n');
+      for (const k of keys) (changed[k] ??= []).push(tag);
     }
-    const { rangesFirefox, ...rest } = recorded;
-    const entries = Object.entries(rest);
-    entries.splice(entries.findIndex(([k]) => k === 'browser') + 1, 0, ['rangesFirefox', firefoxVersion]);
+    const entries = Object.entries(recorded).filter(([k]) => k !== record);
+    entries.splice(entries.findIndex(([k]) => k === 'browser') + 1, 0, [record, firefoxVersion]);
     writeFileSync(join(OUT, 'languages.json'), JSON.stringify(Object.fromEntries(entries), null, 1) + '\n');
-    console.log(`dateShortRange updated in ${changed.length}/${tags.length} tables from Firefox ${firefoxVersion}: ${changed.join(', ')}`);
+    console.log(`from Firefox ${firefoxVersion}, ${tags.length} tables:`);
+    for (const [k, list] of Object.entries(changed)) console.log(`  ${k} updated in ${list.length}: ${list.join(', ')}`);
   } finally {
     if (server) server.close();
     if (proc) proc.kill();
     rmSync(profile, { recursive: true, force: true });
   }
   process.exit(0);
+}
+
+if (process.argv.includes('--ranges-firefox')) {
+  await fromFirefox('--ranges-firefox', 'ranges', 'rangesFirefox', (old, got) => {
+    const { table, changed } = patchRangeTable(old, got.ranges);
+    return { table, changed: changed ? ['dateShortRange'] : [] };
+  });
+}
+if (process.argv.includes('--formats-firefox')) {
+  await fromFirefox('--formats-firefox', 'formats', 'formatsFirefox', (old, got) => patchFormats(old, got.formats));
 }
 
 // Runs in the page: everything Vitro needs from Intl for one tag.
