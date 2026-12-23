@@ -9,7 +9,7 @@ import { Mark } from "@/components/Mark";
 import { DraftFlag, PostCover, longDate } from "@/components/blog/PostBits";
 import { ClientText } from "@/i18n/ClientText";
 import { VitroBlindTest } from "@/components/blog/VitroBlindTest";
-import { getPosts } from "@/lib/docs";
+import { getPost } from "@/lib/docs";
 import { ALL_POSTS } from "@/lib/blog/posts";
 import { articleLd, breadcrumbLd, pageMetadata, type SitePath } from "@/lib/seo";
 import b from "@/components/blog/Blog.module.css";
@@ -20,10 +20,8 @@ export function generateStaticParams() {
   return ALL_POSTS.map((p) => ({ slug: p.slug }));
 }
 
-const postBySlug = async (slug: string) => (await getPosts()).find((p) => p.slug === slug);
-
 export async function generateMetadata(props: PageProps<"/blog/[slug]">): Promise<Metadata> {
-  const p = await postBySlug((await props.params).slug);
+  const p = await getPost((await props.params).slug);
   if (!p) notFound();
   return pageMetadata({
     title: p.title,
@@ -46,7 +44,7 @@ export default function PostPage(props: PageProps<"/blog/[slug]">) {
 }
 
 async function Post({ params }: { params: PageProps<"/blog/[slug]">["params"] }) {
-  const p = await postBySlug((await params).slug);
+  const p = await getPost((await params).slug);
   if (!p) notFound();
   return (
     <article className={`${m.card} ${b.post}`}>

@@ -74,7 +74,7 @@ async function Doc({ params }: { params: PageProps<"/docs/[...slug]">["params"] 
         ]}
       />
       <DocArticle
-        doc={note ?? doc}
+        doc={{ ...doc, ...note }}
         prev={same[i - 1]}
         next={same[i + 1]}
         after={doc.url === "/docs/notes" ? <ResearchLink /> : undefined}
