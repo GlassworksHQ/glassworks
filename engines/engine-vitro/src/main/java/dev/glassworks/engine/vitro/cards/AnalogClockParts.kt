@@ -596,7 +596,6 @@ internal open class HandView(context: Context, private val spec: AnalogHandSpec)
 
     private fun ensureBitmap(cx: Float, cy: Float): Bitmap? {
         cached?.let { if (!it.isRecycled && cachedCx == cx && cachedCy == cy) return it }
-        cached?.recycle()
         val blurR = if (spec.shadowBlurPx > 0f) MeteoconView.blurRadius(spec.shadowBlurPx) else 0f
         val pad = ceil(max(spec.shadowBlurPx * 3f, blurR * 1.5f)).coerceAtLeast(1f)
         // Snap the upright hand rect to integer device px at (cx, cy), matching GeckoView's axis-aligned snapping
@@ -635,7 +634,6 @@ internal open class HandView(context: Context, private val spec: AnalogHandSpec)
     }
 
     override fun onDetachedFromWindow() {
-        cached?.recycle()
         cached = null
         super.onDetachedFromWindow()
     }

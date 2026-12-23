@@ -3,8 +3,9 @@
 #
 # Every command says what it does and has its own time limit: on 2026-12-23 a silent `apt-get install` held the required
 # `scripts` job for 29 minutes (#3673). Downloads are apart from installs, so only a command that needs no network ever
-# runs dpkg. A mirror gets two tries: 90 s, then 60 s for new lists and 120 s more, which go on from the files the first
-# one got. tools/ci/test/test_changes.py runs this with fake commands.
+# runs dpkg. There are two tries: 90 s, then 60 s for new lists and 120 s more, which go on from the files the first one
+# got, from the runner's next mirror when the first was too slow.
+# tools/ci/test/test_changes.py runs this with fake commands.
 set -euo pipefail
 
 d="$HOME/.cache/apt-archives"
@@ -12,6 +13,7 @@ download_limit=${APT_DOWNLOAD_LIMIT:-90}
 update_limit=${APT_UPDATE_LIMIT:-60}
 second_download_limit=${APT_SECOND_DOWNLOAD_LIMIT:-120}
 install_limit=${APT_INSTALL_LIMIT:-180}
+mirrors=${APT_MIRRORS:-/etc/apt/apt-mirrors.txt}
 read -ra packages <<< "$PACKAGES"
 
 # run LIMIT WHAT COMMAND...: a failure says how it ended, in $ended. `timeout` runs as root, so it can stop apt.
@@ -39,6 +41,20 @@ download() {
   [ -e "${files[0]}" ] || files=()
   echo "apt-install: ${#files[@]} .deb files here so far, $(du -sm "$d" | cut -f1) MB with the unfinished ones"
   return 1
+}
+
+# The mirror the runner's list puts first goes last. apt leaves a mirror that fails for the next one by itself, but never
+# one that is only slow: on 2026-12-23 one gave 25 MB in 210 s, and both tries were its (#3991).
+next_mirror() {
+  [ "$(grep -c 'priority:[0-9]' "$mirrors" 2>/dev/null || true)" -gt 1 ] || return 0
+  local list
+  list=$(awk '
+    { line[NR] = $0; if (match($0, /priority:[0-9]+/)) { p[NR] = substr($0, RSTART + 9, RLENGTH - 9) + 0
+        if (!lo || p[NR] < lo) lo = p[NR]; if (p[NR] > hi) hi = p[NR] } }
+    END { for (i = 1; i <= NR; i++) { if (i in p) sub(/priority:[0-9]+/, "priority:" (p[i] == lo ? hi + 1 : p[i]), line[i]); print line[i] } }
+  ' "$mirrors")
+  echo "$list" | sudo tee "$mirrors" > /dev/null
+  echo "apt-install: the first mirror was too slow; it's the last one now"
 }
 
 install_offline() {
@@ -71,6 +87,7 @@ elif download "$download_limit" && install_offline "the image's package lists" "
 else
   # rerun_flakes.py judges only what follows this line.
   echo "Not from the image's package lists alone; updating them."
+  [[ "${ended:-}" != timed* ]] || next_mirror
   # Without new lists the ones here may still do: a mirror that was slow, not a version that is gone.
   run "$update_limit" "updating the package lists" "${apt[@]}" update || true
   download "$second_download_limit" || fail "the download"

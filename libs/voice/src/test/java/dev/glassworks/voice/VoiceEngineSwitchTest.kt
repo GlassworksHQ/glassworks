@@ -101,11 +101,7 @@ class VoiceEngineSwitchTest {
     @Test fun aStuckReaderRefusesTheHandoffAndWakeDetectionRecoversWhenItExits() = handoff(timeout = true)
 
     private fun handoff(timeout: Boolean) {
-        // The stop's wait for the stuck reader ends when the test says, with no clock at all: a slow runner can't let it
-        // time out before the handoff is checked still waiting (#3256). The cleanup below releases it whatever happens.
-        // Without a timeout, it waits for the reader, which the test lets finish.
         val giveUp = CountDownLatch(1)
-        val e = engine(launch = Microphone::start, awaitReader = { reader -> if (timeout) giveUp.await() else reader.join(10_000) })
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO)
         val reading = CountDownLatch(1)
         val interrupted = CountDownLatch(1)
@@ -128,6 +124,11 @@ class VoiceEngineSwitchTest {
                 }
             }
         }
+        // The stop's wait for the stuck reader ends when the test says, with no clock at all: a slow runner can't let it
+        // time out before the handoff is checked still waiting (#3256). The cleanup below releases it whatever happens.
+        // Without a timeout, it waits for the reader, which the test lets finish.
+        // Started last: it opens the microphone at once, and without the permission it only tries again 5 s later (#3990).
+        val e = engine(launch = Microphone::start, awaitReader = { reader -> if (timeout) giveUp.await() else reader.join(10_000) })
         val caller = Executors.newSingleThreadExecutor()
         try {
             e.setMuted(false)

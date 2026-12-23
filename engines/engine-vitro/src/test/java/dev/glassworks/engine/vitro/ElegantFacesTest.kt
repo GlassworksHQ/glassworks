@@ -289,7 +289,7 @@ class ElegantFacesTest {
             override fun drawText(text: String, x: Float, y: Float, paint: Paint) {
                 counter = text
                 val primary = Paint(paint).apply { isElegantTextHeight = false }
-                assertEquals(150f - 18f * ctx.dp - (primary.ascent() + primary.descent()) / 2f, y, 0.01f)
+                assertEquals(150f - (10f + 11.2f) * ctx.dp - (primary.ascent() + primary.descent()) / 2f, y, 0.01f)
             }
         })
         assertEquals("1 / 2", counter)

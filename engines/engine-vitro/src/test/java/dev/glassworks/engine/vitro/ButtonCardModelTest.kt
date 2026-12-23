@@ -372,6 +372,13 @@ class ButtonCardModelTest {
         assertEquals(2, swipe.childCards.size)
         assertTrue("custom:swipe-card" in CardRouter.CONTAINER_TYPES)
         assertEquals(CardRoute.ISLAND, card("""{"type": "custom:swipe-card", "parameters": {"effect": "cube"}, "cards": [{"type": "custom:button-card"}]}""").compat.route)
+        fun route(parameters: String) = card("""{"type": "custom:swipe-card", "parameters": $parameters, "cards": [{"type": "custom:button-card"}]}""").compat.route
+        for (p in listOf("""{"spaceBetween": 10}""", """{"spaceBetween": "10%"}""", """{"spaceBetween": " 2.5% "}""", """{"pagination": {"hideOnClick": false}}""",
+            """{"autoplay": {"delay": "2000", "enabled": false, "disableOnInteraction": false, "reverseDirection": true, "stopOnLastSlide": true, "waitForTransition": false}}""",
+        )) assertEquals(p, CardRoute.NATIVE, route(p))
+        for (p in listOf("""{"spaceBetween": "10"}""", """{"spaceBetween": "10px"}""", """{"spaceBetween": "%"}""", """{"pagination": {"hideOnClick": true}}""",
+            """{"autoplay": {"pauseOnMouseEnter": true}}""",
+        )) assertEquals(p, CardRoute.ISLAND, route(p))
         // A built-in card inside keeps it native: the island would draw that card as a summary.
         assertEquals(CardRoute.NATIVE, card("""{"type": "custom:swipe-card", "parameters": {"effect": "cube"}, "cards": [{"type": "tile"}]}""").compat.route)
     }

@@ -151,7 +151,7 @@ Island card types by how many dashboards use them (the 16 seen in at least three
 | 8 | 11 | `map` | core |
 | 7 | 82 | `custom:apexcharts-card` | HACS, charts |
 | 6 | 45 | `entity-button` | core (deprecated alias of `button`) |
-| 6 | 17 | `custom:monster-card` | HACS, a filter card like `auto-entities` |
+| 6 | 17 | `custom:monster-card` | HACS, a filter card like `auto-entities`. Not worth drawing: archived, last changed in 2019, and it fails in Home Assistant itself. On 2026.12 it throws "Cannot add property entities, object is not extensible" (measured 2026-12-23), because HA freezes the dashboard's config (`deepFreeze` in `ha-panel-lovelace.ts`; the same in 2026.10 and 2026.11, read only) |
 | 4 | 10 | `custom:thermostat-card` | HACS |
 | 4 | 8 | `custom:calendar-card` | HACS |
 | 3 | 20 | `custom:advanced-camera-card` | HACS, video |
