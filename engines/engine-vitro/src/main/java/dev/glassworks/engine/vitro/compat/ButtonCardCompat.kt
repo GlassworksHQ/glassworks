@@ -138,9 +138,10 @@ internal object ButtonCardCompat {
     /** Names, labels and states show as HTML in button-card (`unsafeHTML`): text only is drawn natively. */
     private fun checkTexts(o: JSONObject, prefix: String?, reasons: MutableSet<String>) {
         for (k in listOf("name", "label", "state_display")) {
-            val v = o.opt(k) as? String ?: continue
-            if (ButtonCardJs.isJs(v)) continue
-            if (isHtml(v)) reasons += "button-card `${prefix.orEmpty()}$k` holds HTML"
+            // The name picker's `text` parts, one or a list, go into the same HTML.
+            val parts = o.opt(k).let { v -> if (v is JSONArray && k == "name") List(v.length()) { v.opt(it) } else listOf(v) }
+            val texts = parts.map { if (it is JSONObject && k == "name") it.opt("text") else it }.filterIsInstance<String>()
+            if (texts.any { !ButtonCardJs.isJs(it) && isHtml(it) }) reasons += "button-card `${prefix.orEmpty()}$k` holds HTML"
         }
     }
 

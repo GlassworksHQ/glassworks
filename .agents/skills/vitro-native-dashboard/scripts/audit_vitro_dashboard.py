@@ -601,6 +601,14 @@ def _merge(prev, obj):
     return out
 
 
+def _merge_config(into: dict, frm: dict) -> dict:
+    """button-card's mergeConfig: a `name` replaces the one before it, a list or an object too."""
+    out = _merge(into, frm)
+    if "name" in frm:
+        out["name"] = frm["name"]
+    return out
+
+
 def _merge_states(into, frm):
     """button-card's mergeStatesById: entries with the same truthy id merge, the others follow."""
     out = []
@@ -608,7 +616,7 @@ def _merge_states(into, frm):
         local = s
         for f in frm or []:
             if isinstance(f, dict) and isinstance(s, dict) and f.get("id") and s.get("id") and f["id"] == s["id"] and isinstance(local, dict):
-                local = _merge(local, f)
+                local = _merge_config(local, f)
         out.append(local)
     for f in frm or []:
         fid = f.get("id") if isinstance(f, dict) else None
@@ -630,10 +638,10 @@ def expand_button_card(card: dict, templates: dict, depth: int = 0):
         res = expand_button_card(t, templates, depth + 1) if isinstance(t, dict) else None
         if res is None:
             return None
-        result = _merge(result, res)
+        result = _merge_config(result, res)
         if isinstance(res.get("state"), list):
             states = _merge_states(states, res["state"])
-    result = _merge(result, {k: v for k, v in card.items() if k != "template"})
+    result = _merge_config(result, {k: v for k, v in card.items() if k != "template"})
     # `state` entries merge by id, not by concatenation (non-list states are left for the caller to report).
     if states is not None or isinstance(card.get("state"), list):
         result["state"] = _merge_states(states, card.get("state") if isinstance(card.get("state"), list) else None)
@@ -697,6 +705,10 @@ def button_card_reason(card: dict, templates: dict) -> str | None:
         return "a state: that isn't a list"
     texts = [cfg] + [st for st in (cfg.get("state") or []) if isinstance(st, dict)]
     if any(isinstance(t.get(k), str) and re.search(r"<[a-zA-Z/!]", t[k]) for t in texts for k in ("name", "label", "state_display")):
+        return "HTML in its texts"
+    # The name picker's `text` parts (one, or a list) go into the same HTML.
+    parts = [p for t in texts for p in (t["name"] if isinstance(t.get("name"), list) else [t.get("name")]) if isinstance(p, dict)]
+    if any(isinstance(p.get("text"), str) and re.search(r"<[a-zA-Z/!]", p["text"]) for p in parts):
         return "HTML in its texts"
     return None
 

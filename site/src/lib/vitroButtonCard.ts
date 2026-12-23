@@ -25,6 +25,9 @@ export function mergeDeep(prev: Obj, obj: Obj): Obj {
   return out;
 }
 
+/** button-card's `mergeConfig`: `mergeDeep`, but a `name` replaces the one before it, a list or an object too. */
+const mergeConfig = (into: Obj, from: Obj): Obj => (from.name === undefined ? mergeDeep(into, from) : { ...mergeDeep(into, from), name: from.name });
+
 /** button-card's `mergeStatesById`. */
 export function mergeStatesById(into: unknown, from: unknown): unknown[] {
   const a = Array.isArray(into) ? into : undefined;
@@ -33,7 +36,7 @@ export function mergeStatesById(into: unknown, from: unknown): unknown[] {
   const out: unknown[] = [];
   for (const s of a ?? []) {
     let local = s;
-    for (const f of b ?? []) if (id(f) !== undefined && id(s) !== undefined && id(f) == id(s) && isObj(local) && isObj(f)) local = mergeDeep(local, f);
+    for (const f of b ?? []) if (id(f) !== undefined && id(s) !== undefined && id(f) == id(s) && isObj(local) && isObj(f)) local = mergeConfig(local, f);
     out.push(local);
   }
   for (const f of b ?? []) if (!a || !a.some((s) => id(s) !== undefined && id(f) !== undefined && id(s) == id(f))) out.push(f);
@@ -51,10 +54,10 @@ export function expandTemplates(card: Obj, templates: Obj, depth = 0): Obj | nul
     if (typeof name !== "string" || !isObj(templates[name])) return null;
     const res = expandTemplates(templates[name] as Obj, templates, depth + 1);
     if (!res) return null;
-    result = mergeDeep(result, res);
+    result = mergeConfig(result, res);
     states = mergeStatesById(states, res.state);
   }
-  result = mergeDeep(result, card);
+  result = mergeConfig(result, card);
   result.state = mergeStatesById(states, card.state);
   delete result.template;
   return result;
@@ -77,6 +80,9 @@ const TAG = /<[a-zA-Z/!]/;
 const ENTITY_REF = /&(#\d+|#x[0-9a-fA-F]+|[a-zA-Z]+);/g;
 const NAMED_REFS = new Set(["amp", "lt", "gt", "quot", "apos", "nbsp", "deg"]);
 const isHtml = (s: string) => TAG.test(s) || [...s.matchAll(ENTITY_REF)].some((m) => !m[1].startsWith("#") && !NAMED_REFS.has(m[1]));
+
+/** Whether a name-picker name (one part or a list) has HTML in a `text` part. */
+const nameHasHtml = (name: unknown) => (Array.isArray(name) ? name : [name]).some((p) => isObj(p) && typeof p.text === "string" && !isJs(p.text) && isHtml(p.text));
 
 const LENGTH = /^[+-]?(\d+\.?\d*|\.\d+)(px|%|em|rem|vw|vh|pt)?$/i;
 const isLength = (s: string, auto = false) => (auto && s === "auto") || (LENGTH.test(s) && (/[a-z%]$/i.test(s) || parseFloat(s) === 0));
@@ -242,6 +248,7 @@ export function buttonCardReasons(card: Obj, templates: Obj): string[] {
   if (raw.size !== undefined && raw.size !== null && !(typeof raw.size === "string" && isLength(raw.size.trim().toLowerCase(), true))) out.push("a `size` Vitro doesn't read");
   if (typeof raw.entity_picture === "string" && raw.entity_picture.startsWith("media-source://")) out.push("an `entity_picture` from the media browser");
   for (const k of ["name", "label", "state_display"]) if (typeof raw[k] === "string" && !isJs(raw[k] as string) && isHtml(raw[k] as string)) out.push(`\`${k}\` holds HTML`);
+  if (nameHasHtml(raw.name)) out.push("`name` holds HTML");
   for (const k of ["tap_action", "hold_action", "double_tap_action"]) {
     const a = raw[k];
     if (!isObj(a) || !a.action || a.action === "none") continue;
@@ -261,6 +268,7 @@ export function buttonCardReasons(card: Obj, templates: Obj): string[] {
         const op = typeof s.operator === "string" ? s.operator : "";
         if (op && !["==", "<=", "<", ">=", ">", "!=", "regex", "template", "default"].includes(op)) out.push(`state operator \`${op}\``);
         for (const k of ["name", "label", "state_display"]) if (typeof s[k] === "string" && !isJs(s[k] as string) && isHtml(s[k] as string)) out.push(`\`state[${i}].${k}\` holds HTML`);
+        if (nameHasHtml(s.name)) out.push(`\`state[${i}].name\` holds HTML`);
         checkFields(s, `state[${i}].custom_fields`, out);
         checkStyles(s.styles, `state[${i}].styles`, out);
       });
