@@ -364,7 +364,7 @@ class VitroView(
     var session: VitroSession? = null
         set(value) {
             field = value
-            value?.stateDraws?.sheetOpen = { moreInfo != null || popUps.sheet != null }
+            value?.stateDraws?.sheetOpen = { sheetOpen }
         }
 
     /**
@@ -1002,6 +1002,9 @@ class VitroView(
             followPeriodicChecks()
         }
 
+    /** Whether the panel's screensaver hides the dashboard, whose native cards then wait too. */
+    internal val cover = DashboardCover(this)
+
     /** True while [drawCurrent] draws the dashboard with the activity behind: its cards are brought up to date for it. */
     internal var drawingCurrent = false
         private set
@@ -1011,7 +1014,7 @@ class VitroView(
      * behind, they wait ([updateCardsHidden]), so they catch up first and wait again after. Islands are left as they are.
      */
     fun drawCurrent(draw: () -> Unit) {
-        if (activityShown || !dashboardShown) return draw()
+        if (nativeShown || !dashboardShown) return draw()
         drawingCurrent = true
         try {
             updateCardsHidden()

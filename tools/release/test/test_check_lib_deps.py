@@ -10,6 +10,10 @@ import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "tools"))
+import scratch_git  # noqa: E402
+
+scratch_git.leave_the_real_one()
 SCRIPT = ROOT / "tools/release/check-lib-deps.py"
 
 POM = """<?xml version="1.0" encoding="UTF-8"?>

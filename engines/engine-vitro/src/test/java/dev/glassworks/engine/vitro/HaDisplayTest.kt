@@ -10,7 +10,9 @@ import dev.glassworks.engine.vitro.ui.MdiIcons
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** HA's display data: number formatting, icons and state labels, as HA's frontend computes them. */
@@ -156,6 +158,7 @@ class HaDisplayTest {
         // A8: names stay on screen across a reconnect; another Home Assistant's never carry over.
         HaDisplay.connectionTo("http://homeassistant.local:8123")
         HaDisplay.applyDevices(org.json.JSONArray("""[{"id": "d1", "name": "Ball Lamp"}]"""))
+        HaDisplay.applyAreas(org.json.JSONArray("""[{"area_id": "hall", "name": "Hall"}]"""))
         HaDisplay.applyTranslations(JSONObject("""{"resources": {"component.light.entity_component._.state.on": "An"}}"""), true, listOf("light"))
         HaDisplay.applyIcons(JSONObject("{}"), true, listOf("light"))
         assertEquals(setOf<String>(), HaDisplay.missingFor(listOf("light.lamp")).first)
@@ -164,7 +167,9 @@ class HaDisplayTest {
         assertEquals("Ball Lamp", HaDisplay.deviceName("d1"))
         assertEquals("asked for again", setOf("light"), HaDisplay.missingFor(listOf("light.lamp")).first)
 
+        assertTrue("the areas are still this Home Assistant's", HaDisplay.areasIn)
         HaDisplay.connectionTo("http://192.0.2.20:8123")
         assertNull(HaDisplay.deviceName("d1"))
+        assertFalse("its areas aren't known yet, so none is missing", HaDisplay.areasIn)
     }
 }

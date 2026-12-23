@@ -384,25 +384,6 @@ data class ActionConfig(
     }
 }
 
-/**
- * HA's `confirmation:` on an action (`ConfirmationRestrictionConfig`): the dialog's [text], [title] and button words
- * ([dismissText], [confirmText]), each null for HA's own, and who is never asked ([exemptions], the users' ids; null
- * with none, as HA's `exemptions` is absent).
- */
-data class ActionConfirmation(
-    val text: String? = null,
-    val title: String? = null,
-    val dismissText: String? = null,
-    val confirmText: String? = null,
-    val exemptions: List<String?>? = null,
-) {
-    /**
-     * Whether [userId] (the signed-in user, null while unknown) is exempt: HA's `exemptions.some((e) => e.user ===
-     * hass.user?.id)`. An exemption without a user matches while no user is known, as it does in HA.
-     */
-    fun exempts(userId: String?): Boolean = exemptions?.any { it == userId } == true
-}
-
 sealed class VisibilityCondition {
     /**
      * HA's `state` condition. [states] and [statesNot] take one value or a list (`state: [playing, paused]`).

@@ -258,6 +258,7 @@ def bases():
         "feature:humidifier-toggle": ({"type": "humidifier-toggle"}, ("humidifier", "on")),
         "feature:humidifier-modes": ({"type": "humidifier-modes"}, ("humidifier", "on")),
         "feature:cover-position": ({"type": "cover-position"}, ("cover", "open-position")),
+        "feature:cover-position-favorite": ({"type": "cover-position-favorite"}, ("cover", "open-position")),
         "feature:light-color": ({"type": "light-color"}, ("light", "on-color")),
         "feature:light-color-temp": ({"type": "light-color-temp"}, ("light", "on-ct")),
         "feature:alarm-modes": ({"type": "alarm-modes"}, ("alarm_control_panel", "disarmed")),
@@ -268,6 +269,20 @@ def bases():
     }
     for target, (feat, pair) in features.items():
         b[target] = mat({"type": "tile", "entity": E(*pair), "features": [feat]}, pair)
+    cover_tilt_fx = view_fixture("tile-cover-tilt-features")
+    for feat_type in ("cover-tilt", "cover-tilt-position", "cover-tilt-favorite"):
+        b["feature:" + feat_type] = (
+            {"type": "tile", "entity": "cover.venetian_blinds", "features": [{"type": feat_type}]},
+            copy.deepcopy(cover_tilt_fx),
+            {"cover.venetian_blinds": "open"},
+        )
+    valve_fx = view_fixture("tile-valve-features")
+    for feat_type in ("valve-open-close", "valve-position", "valve-position-favorite"):
+        b["feature:" + feat_type] = (
+            {"type": "tile", "entity": "valve.garden_main", "features": [{"type": feat_type}]},
+            copy.deepcopy(valve_fx),
+            {"valve.garden_main": "open"},
+        )
     chips = {
         "chip:entity": ({"type": "entity", "entity": E(*LIGHT)}, [LIGHT]),
         "chip:template": ({"type": "template", "entity": E(*LIGHT), "content": "Reading"}, [LIGHT]),

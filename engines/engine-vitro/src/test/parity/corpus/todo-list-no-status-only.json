@@ -1,0 +1,47 @@
+{
+ "title": "To-do list: only items without a status, whose header has the menu (#3691)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "todo-list",
+  "entity": "todo.chores"
+ },
+ "fixture": {
+  "states": {
+   "todo.chores": {
+    "state": "0",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Chores",
+     "supported_features": 12
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "todo.chores",
+    "pl": "local_todo",
+    "en": "Chores"
+   }
+  ],
+  "todo": {
+   "todo.chores": [
+    {
+     "summary": "Ask about the boiler",
+     "uid": "item-1",
+     "status": null,
+     "due": null,
+     "description": null
+    },
+    {
+     "summary": "Sort the garage shelf",
+     "uid": "item-2",
+     "status": null,
+     "due": null,
+     "description": null
+    }
+   ]
+  }
+ }
+}

@@ -95,7 +95,21 @@
     },
     "miniGraphAggregate": {"values": ["avg", "median", "max", "min", "first", "last", "sum", "delta", "diff"]},
     "miniGraphBound": {"anyOf": [{"range": [null, null]}, {"pattern": "^~-?[0-9]+(\\.[0-9]+)?$"}]},
-    "confirmation": {"anyOf": [{"values": [true, false, "true", "false"]}, {"keys": {"text": "any"}}]},
+    "confirmation": {
+      "anyOf": [
+        {"values": [true, false]},
+        {"pattern": "^"},
+        {
+          "keys": {
+            "title": "@confirmationText", "text": "@confirmationText", "dismiss_text": "@confirmationText", "confirm_text": "@confirmationText",
+            "exemptions": {"list": {"keys": {"user": "@confirmationText"}}, "array": true, "why": "the dialog's words are text, and an exemption names a user by its ID"}
+          },
+          "why": "the dialog's words are text, and an exemption names a user by its ID"
+        }
+      ],
+      "note": "HA asks for any truthy value: a plain text asks with HA's own words (src/panels/lovelace/common/handle-action.ts, confirm-action.ts). HaConfirmDialog draws the rest."
+    },
+    "confirmationText": {"pattern": "^", "why": "the dialog's words are text, and an exemption names a user by its ID"},
     "visibility": {"list": "@condition"},
     "conditions": {"list": "@condition"},
     "condition": {
@@ -179,7 +193,9 @@
         "icon": "@icon",
         "secondary_info": "@rowSecondaryInfo",
         "time_format": "@rowTimeFormat",
+        "format": "@rowTimeFormat",
         "action_name": "text",
+        "confirmation": "@confirmation",
         "tap_action": "@haAction",
         "hold_action": "@haAction",
         "double_tap_action": "@haAction",
@@ -222,6 +238,7 @@
             "icon": "@icon",
             "secondary_info": "@rowSecondaryInfo",
             "time_format": "@rowTimeFormat",
+            "format": "@rowTimeFormat",
             "tap_action": "@haAction",
             "hold_action": "@haAction",
             "double_tap_action": "@haAction",
@@ -237,6 +254,7 @@
             "icon": "@icon",
             "secondary_info": "@rowSecondaryInfo",
             "time_format": "@rowTimeFormat",
+            "format": "@rowTimeFormat",
             "tap_action": "@haAction",
             "hold_action": "@haAction",
             "double_tap_action": "@haAction",
@@ -369,6 +387,7 @@
             "show_state": {"values": [true, false]},
             "show_last_changed": {"values": [true, false]},
             "time_format": "@timeFormat",
+            "format": "@timeFormat",
             "state_color": {"values": [true, false]},
             "color": "@badgeColor",
             "tap_action": "@haAction",
@@ -504,6 +523,13 @@
         "humidifier-modes": {"keys": {"type": "any", "style": {"values": ["dropdown", "icons"]}, "modes": {"list": "text", "array": true, "why": "HA's filterModes throws on modes that aren't a list"}}},
         "water-heater-operation-modes": {"keys": {"type": "any", "style": {"values": ["icons", "dropdown"]}, "operation_modes": {"list": "text", "array": true, "why": "HA's filterModes throws on modes that aren't a list"}}},
         "cover-position": {"keys": {"type": "any"}},
+        "cover-tilt": {"keys": {"type": "any"}},
+        "cover-tilt-position": {"keys": {"type": "any"}},
+        "cover-position-favorite": {"keys": {"type": "any"}},
+        "cover-tilt-favorite": {"keys": {"type": "any"}},
+        "valve-open-close": {"keys": {"type": "any"}},
+        "valve-position": {"keys": {"type": "any"}},
+        "valve-position-favorite": {"keys": {"type": "any"}},
         "light-color": {"keys": {"type": "any", "controls": {"values": ["hue", "saturation", "hue_saturation"]}}},
         "light-color-temp": {"keys": {"type": "any"}},
         "alarm-modes": {
@@ -2006,6 +2032,13 @@
     "layout_options": "any",
     "grid_options": "any"
   },
+  "rowConfirmation": {
+    "about": "The entities rows whose button asks for the row's own `confirmation` in HA (EntityRowControls.confirmed), and what the checkers say on any other row. `asksTypes` are the same rows by `type`. A custom row may ask on its own, so only those in `customThatDont` get the note.",
+    "asks": ["button", "input_button", "lock", "scene", "script"],
+    "asksTypes": ["button-entity", "input-button-entity", "lock-entity", "scene-entity", "script-entity"],
+    "customThatDont": ["custom:slider-entity-row"],
+    "note": "Home Assistant doesn't ask for a `confirmation` on this row, so Vitro doesn't either. To be asked, use a `type: button` row with the confirmation in its `tap_action`."
+  },
   "ignored": {
     "about": "Keys nothing reads, though a config may hold them: a key a card's spec doesn't list passes when it's here, and the native card never sees a top-level one (NativeOptions.kt, vitroNativeOptions.ts and the audit script read this). Each has the file that proves it, at the version in `checkedAt`: tools/vitro-parity/test/ignored-options.test.mjs fails when a pin moves, so read the files again before moving it here. `[]` stands for any item of a list. A card_mod template that reads one still gets it: Vitro sends it the dashboard's own map (CardConfig.source). A card that sends its whole config with `hass-action` sends it to handleAction alone (src/state/action-mixin.ts:19-33), which reads its actions, `entity`, `camera_image` and `image_entity`.",
     "checkedAt": {
@@ -2040,7 +2073,9 @@
     },
     "cards": {
       "entities": {
-        "entities[].toggle": "no row reads it: src/panels/lovelace/components/hui-generic-entity-row.ts, entity-rows/, special-rows/"
+        "entities[].toggle": "no row reads it: src/panels/lovelace/components/hui-generic-entity-row.ts, entity-rows/, special-rows/",
+        "entities[].confirmation": "only the button, input-button, lock, scene and script rows read it (src/panels/lovelace/entity-rows/); a button row reads its actions' own (special-rows/hui-button-row.ts)",
+        "entities[].row.confirmation": "only the button, input-button, lock, scene and script rows read it (src/panels/lovelace/entity-rows/); a button row reads its actions' own (special-rows/hui-button-row.ts)"
       },
       "glance": {
         "entities[].show_name": "src/panels/lovelace/cards/hui-glance-card.ts:285-425 reads the card's `show_name` alone"
