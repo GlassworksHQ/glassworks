@@ -97,6 +97,17 @@ class CustomSoundTest {
         assertEquals("no parts left", listOf("wake.wav"), file.parentFile!!.list()!!.toList())
     }
 
+    @Test fun anythingADecoderThrowsEndsTheTryAndNotTheApp() {
+        val notASound = "The download isn't a sound the panel can play. Use a WAV, MP3 or FLAC file."
+        for (thrown in listOf(OutOfMemoryError("a test's"), RuntimeException("a vendor's"))) {
+            val s = CustomSound(::address, file, changed = {}, decode = { throw thrown })
+            assertEquals(notASound, s.setNow(at("beep.wav")))
+            assertEquals("Not changed. $notASound", s.line())
+            assertEquals("", address)
+            assertEquals("no parts left", emptyList<String>(), file.parentFile!!.list()!!.toList())
+        }
+    }
+
     @Test fun aNewerAddressWinsOverOneStillDownloading() {
         val s = make()
         s.set(at("slow.wav"))

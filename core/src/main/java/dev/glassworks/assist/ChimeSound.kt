@@ -33,6 +33,11 @@ object ChimeSounds {
     /** The longest sound taken. Decoded sounds stay in memory, and these are cues, not music. */
     const val MAX_SECONDS = 10
 
+    /** MP3 pads its ends, so a 10-second file decodes to a little more. */
+    private const val PADDING_MS = 500
+
+    /** The most decoded audio held at once: ten seconds of 192 kHz 16-bit stereo is under 8 MB. */
+    private const val MAX_DECODED_BYTES = 16 * 1024 * 1024
     private const val DECODE_TIMEOUT_MS = 20_000L
     private const val WAIT_US = 10_000L
     private val RATES = 4_000..192_000
@@ -100,7 +105,7 @@ object ChimeSounds {
         val frame = sample.width * channels
         val frames = (to - from) / frame
         if (frames <= 0) throw notAudio("no sound in it")
-        if (frames > rate.toLong() * MAX_SECONDS) throw tooLong()
+        if (frames > maxFrames(rate)) throw tooLong()
         val out = ByteBuffer.allocate(frames * 2).order(ByteOrder.LITTLE_ENDIAN)
         for (f in 0 until frames) {
             var sum = 0
@@ -179,16 +184,18 @@ object ChimeSounds {
                 out.write(bytes)
             }
             codec.releaseOutputBuffer(o, false)
-            if (rate > 0 && channels > 0 && out.size() > rate.toLong() * MAX_SECONDS * channels * bits / 8) throw tooLong()
+            if (rate > 0 && channels > 0 && out.size() > maxFrames(rate) * channels * bits / 8) throw tooLong()
+            if (out.size() > MAX_DECODED_BYTES) throw notAudio("${out.size()} bytes")
             if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
         }
         val pcm = ByteBuffer.wrap(out.toByteArray()).order(ByteOrder.LITTLE_ENDIAN)
         return mono(pcm, 0, pcm.capacity(), rate, channels, sample(if (float) FLOAT else PCM, bits))
     }
 
+    private fun maxFrames(rate: Int): Long = rate * (MAX_SECONDS * 1000L + PADDING_MS) / 1000
     private fun mime(f: MediaFormat): String = f.getString(MediaFormat.KEY_MIME).orEmpty()
     private fun tag(b: ByteArray, at: Int) = String(b, at, 4, Charsets.ISO_8859_1)
     private fun notAudio(why: String) = ChimeSoundException(why, ChimeSoundException.Kind.NOT_AUDIO)
-    private fun undecodable(e: Exception) = notAudio("Android can't decode it: $e")
+    private fun undecodable(e: Exception) = notAudio("no decoder took it: $e")
     private fun tooLong() = ChimeSoundException("longer than $MAX_SECONDS s", ChimeSoundException.Kind.TOO_LONG)
 }

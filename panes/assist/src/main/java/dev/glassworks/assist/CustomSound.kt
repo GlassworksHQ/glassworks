@@ -86,7 +86,16 @@ class CustomSound(
         before?.run { download.stop(); this.done(null) }
         changed()
         if (next == null) done(null)
-        else Thread({ run(next) }, "custom-sound").apply { isDaemon = true; start() }
+        else Thread({ run(next) }, "custom-sound").apply {
+            isDaemon = true
+            // Whatever else a vendor's decoder or a closed connection throws, running out of memory included, ends the try
+            // and not the panel.
+            setUncaughtExceptionHandler { _, e ->
+                VoiceLog.w("Custom sound ${file.name} failed", e)
+                end(next, assistText("assist.sounds.problem.notAudio"))
+            }
+            start()
+        }
     }
 
     private fun run(t: Try) {
@@ -107,6 +116,11 @@ class CustomSound(
         } finally {
             t.part.delete()
         }
+        end(t, why)
+    }
+
+    /** [t] is over: [why] it failed, or null. Nothing to say when a newer [set] took its place. */
+    private fun end(t: Try, why: String?) {
         synchronized(lock) {
             if (running !== t) return
             running = null
@@ -120,7 +134,8 @@ class CustomSound(
     /** Decodes the download and puts it in place, unless another [set] came first. */
     private fun keep(t: Try): String? {
         val decoded = decode(t.part)
-        t.part.writeBytes(decoded.toWav())
+        // On the disk before the address is saved: a power cut mustn't leave an address with half a sound.
+        t.part.outputStream().use { it.write(decoded.toWav()); it.fd.sync() }
         synchronized(lock) {
             if (running !== t) throw CancellationException()
             if (!t.part.renameTo(file)) throw IOException("cannot rename ${t.part.name}")

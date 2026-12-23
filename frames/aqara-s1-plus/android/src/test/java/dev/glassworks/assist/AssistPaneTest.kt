@@ -40,6 +40,7 @@ class AssistPaneTest {
     private val events = ArrayList<PanelEvent>()
     private val heard = ArrayList<VoiceEvent>()
     private var chimes = 0
+    private val wakeSounds = ArrayList<ChimeSound?>()
     /** What the core's player was asked to play, its last onDone, and its stops: AssistPane adapts it to the library's UrlPlayer. */
     private val played = ArrayList<List<String>>()
     private var playDone: ((Boolean) -> Unit)? = null
@@ -64,7 +65,7 @@ class AssistPaneTest {
         },
         speaker = speaker,
         resolveUrl = { it },
-        wakeChime = { chimes++ },
+        wakeChime = { chimes++; wakeSounds += it },
         onVoiceEvent = onVoiceEvent,
         createInput = { cfg, model, onModel -> created = Triple(cfg, model, onModel); input },
     )
@@ -322,6 +323,39 @@ class AssistPaneTest {
         p.timerChime(output)
         prefs.timerSound = true
         assertEquals(1, begun.size)
+    }
+
+    @Test
+    fun aRestartedPanelPlaysTheSoundsItKept() {
+        val kept = java.io.File(app.filesDir, "sounds").apply { mkdirs() }
+        java.io.File(kept, "wake.wav").writeBytes(ChimeSound(16_000, ByteArray(3_200)).toWav())
+        java.io.File(kept, "timer.wav").writeBytes(ChimeSound(22_050, ByteArray(4_410)).toWav())
+        prefs.wakeSoundUrl = "http://homeassistant.local/wake.wav"
+        prefs.timerSoundUrl = "http://homeassistant.local/timer.wav"
+        val p = started()
+        // Read in the background.
+        val until = System.currentTimeMillis() + 10_000
+        while ((p.wakeSound.sound == null || p.timerSound.sound == null) && System.currentTimeMillis() < until) Thread.sleep(10)
+
+        p.dispatch(VoiceEvent.WakeDetected)
+        assertEquals(listOf<Int?>(16_000), wakeSounds.map { it?.rate })
+        val rates = ArrayList<Int>()
+        p.timerChime(object : AudioOutput {
+            override fun begin(rate: Int, width: Int, channels: Int) { rates += rate }
+            override fun write(pcm: ByteArray) {}
+            override fun end(onDone: () -> Unit) {}
+            override fun cancel() {}
+        })
+        assertEquals(listOf(22_050), rates)
+
+        // Clearing one from Home Assistant leaves the other.
+        val e = p.entities().associateBy { it.objectId }
+        assertEquals("http://homeassistant.local/timer.wav", e.getValue("timer_sound_url").shownState())
+        e.getValue("wake_sound_url").command(ProtoMessage(ProtoWriter().string(2, "").toByteArray()))
+        assertNull(p.wakeSound.sound)
+        assertNotNull(p.timerSound.sound)
+        e.getValue("timer_sound_url").command(ProtoMessage(ProtoWriter().string(2, "").toByteArray()))
+        assertNull(p.timerSound.sound)
     }
 
     // ---- settings

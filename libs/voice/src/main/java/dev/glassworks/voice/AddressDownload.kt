@@ -31,6 +31,10 @@ public class AddressDownload(private val address: String, private val maxBytes: 
         } catch (_: IllegalArgumentException) {
             // What Android's HTTP client says of an address java.net.URL took.
             CustomFailure.Manifest(ManifestProblem.Address)
+        } catch (e: IllegalStateException) {
+            // Android's HTTP client can answer a connection closed under it with this. Not stopped, it is a real one.
+            if (!stopped) throw e
+            null
         }
         // Stopping closes the connection, which reads as a failed download: it is a stop.
         if (stopped) throw CancellationException()

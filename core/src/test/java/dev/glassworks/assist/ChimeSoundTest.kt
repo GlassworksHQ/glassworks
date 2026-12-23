@@ -65,6 +65,8 @@ class ChimeSoundTest {
     @Test fun aSongIsTooLong() {
         val ten = ChimeSounds.MAX_SECONDS * 8_000 * 2
         assertEquals(10_000L, ChimeSounds.wav(wav(1, 16, ByteArray(ten), rate = 8_000)).millis)
-        assertEquals(ChimeSoundException.Kind.TOO_LONG, refused(wav(1, 16, ByteArray(ten + 2), rate = 8_000)))
+        val padded = ten + 8_000 // half a second more, for an MP3's padding
+        assertEquals(10_500L, ChimeSounds.wav(wav(1, 16, ByteArray(padded), rate = 8_000)).millis)
+        assertEquals(ChimeSoundException.Kind.TOO_LONG, refused(wav(1, 16, ByteArray(padded + 2), rate = 8_000)))
     }
 }
