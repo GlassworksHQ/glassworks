@@ -17,6 +17,8 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.provider.Settings
+import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ScrollView
@@ -39,6 +41,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -267,7 +270,7 @@ class NotificationsMockups {
     /** Live activities (#3551) over [behind], with [cards] at the right, the [folded] ones' pill, or with the one titled [expand] expanded by a tap. */
     private fun liveShot(
         name: String, live: List<Entry>, cards: List<Entry> = emptyList(), folded: List<Entry> = emptyList(), expand: String? = null,
-        w: Int = Mockup.W, h: Int = Mockup.H, theme: String = "glassworks/dark", timers: Anchor? = null,
+        w: Int = Mockup.W, h: Int = Mockup.H, theme: String = "glassworks/dark", timers: Anchor? = null, hideTimers: Boolean = false,
         behind: (Context) -> View = { Dashboard(it, false) },
     ) {
         val root = Mockup.show(FrameLayout(Mockup.activity()))
@@ -294,6 +297,14 @@ class NotificationsMockups {
         }
         // A picture comes from a worker thread. Each idle is 2 s of the looper's time, and the card collapses after 15.
         repeat(5) { Thread.sleep(50); Mockup.idle() }
+        if (hideTimers) {
+            val dock = timer!!.getChildAt(1)
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                MotionEvent.obtain(0, 0, action, dock.width / 2f, dock.height / 2f, 0).also { dock.dispatchTouchEvent(it); it.recycle() }
+                Mockup.layout(root, w, h)
+            }
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300)) // it goes after 4 s
+        }
         Mockup.save(name, root, w, h)
         TimerBoard.reset()
     }
@@ -325,6 +336,7 @@ class NotificationsMockups {
             liveShot("notify-40-timer-above-$tag", listOf(cycle, car, delivery, live("Dishwasher")), theme = theme, timers = Anchor.TOP)
             liveShot("notify-41-expanded-$tag", listOf(cycle, car), theme = theme, expand = "Washing machine")
         }
+        liveShot("notify-47-hide-timers", listOf(cycle, car), timers = Anchor.TOP, hideTimers = true)
         liveShot("notify-42-timer-over-screensaver", listOf(cycle, car), timers = Anchor.TOP, behind = ::Photo)
         liveShot("notify-43-timer-over-screensaver-light", listOf(cycle, car), theme = "glassworks/light", timers = Anchor.TOP, behind = ::Photo)
     }

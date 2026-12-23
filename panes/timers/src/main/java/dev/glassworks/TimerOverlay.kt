@@ -103,7 +103,8 @@ class TimerOverlay(
 
     /**
      * Publishes the visible timer dock (or collapsed edge chip) rectangle in this view's coordinates whenever it moves,
-     * resizes, hides, or clears (null when nothing sits on the dashboard), so other bottom-edge UI can keep clearance.
+     * resizes, hides, or clears (null when nothing sits on the dashboard), so other UI can keep clearance. "Hide timers"
+     * is part of it while it is up.
      */
     var onDockBounds: ((RectF?) -> Unit)? = null
 
@@ -141,6 +142,7 @@ class TimerOverlay(
     /** uptimeMillis until which the group is animating (the ticks then leave its position alone). */
     private var settleAt = 0L
     private var lastPublishedBounds: RectF? = null
+    private var lastClear: RectF? = null
 
     private val tick = Runnable { refresh() }
     private val chipEnd = Runnable { showChip(false) }
@@ -525,7 +527,11 @@ class TimerOverlay(
         if (next != lastPublishedBounds) {
             lastPublishedBounds = next?.let { RectF(it) }
             edgeLights?.dockBounds = next
-            cb?.invoke(next)
+        }
+        val clear = next?.let { b -> RectF(b).apply { if (chip.visibility == View.VISIBLE) union(chip.x, chip.y, chip.x + chip.width, chip.y + chip.height) } }
+        if (clear != lastClear) {
+            lastClear = clear
+            cb?.invoke(clear)
         }
     }
 
@@ -533,7 +539,7 @@ class TimerOverlay(
         removeCallbacks(chipEnd)
         for (r in rings.values) r.highlighted = false
         for (pv in pills.values) pv.highlighted = false
-        if (!show || mode != DockState.Mode.EXPANDED) { chip.visibility = View.GONE; return }
+        if (!show || mode != DockState.Mode.EXPANDED) { chip.visibility = View.GONE; publishDockBounds(); return }
         chip.edge = activeEdge()
         chip.below = anchor.v < 0
         chip.visibility = View.VISIBLE
@@ -547,6 +553,7 @@ class TimerOverlay(
                 else -> bx + (dock.bodyW - chip.width) / 2f
             }
             chip.y = if (chip.below) by + dock.bodyH + gap else by - chip.height - gap
+            publishDockBounds()
             chip.animate().alpha(1f).setDuration(180).start()
         }
         postDelayed(chipEnd, CHIP_MS)
