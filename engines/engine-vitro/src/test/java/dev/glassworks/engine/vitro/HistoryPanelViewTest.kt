@@ -1731,8 +1731,8 @@ class HistoryPanelViewTest {
     fun aSeriesOfOnlyUnavailableStatesHasNoValueAxisAndTakesNoneFromAnother() {
         // #3759: the chart is there, with its unit and times, and no numbers beside it.
         store.putLocal(dev.glassworks.engine.vitro.data.EntityState(temp, "unavailable", mapOf("friendly_name" to "Office", "unit_of_measurement" to "°C", "device_class" to "temperature")))
-        // From 1:20 on: no time label at the very start, which would move the plot in for itself.
-        val later = range.replace("13%3A00", "13%3A20")
+        // From 1:22 on: between two time labels, as one at the very start would move the plot in for itself.
+        val later = range.replace("13%3A00", "13%3A22")
         val hall = "sensor.hall_temperature"
         store.putLocal(dev.glassworks.engine.vitro.data.EntityState(hall, "20", mapOf("friendly_name" to "Hall", "unit_of_measurement" to "°C", "device_class" to "temperature")))
         fun states(vararg steps: Pair<String, Long>) = JSONArray(steps.map { (s, ago) -> JSONObject().put("s", s).put("lu", (nowMs - ago) / 1000.0) })
@@ -1779,7 +1779,7 @@ class HistoryPanelViewTest {
         assertEquals("HA refuses a stream that names it", listOf(door), ids(subs.single().msg, "entity_ids"))
         assertEquals(listOf(door, solar), ids(statsAsked.single(), "statistic_ids"))
         assertEquals(listOf(solar), ids(metadataAsked.first(), "statistic_ids"))
-        assertEquals("it isn't an entity to follow", emptyList<String>(), watched)
+        assertEquals("it isn't an entity to follow", listOf(door), watched)
         subs[0].onEvent(doorStream("off" to nowMs - 3 * 3_600_000L, "on" to nowMs - 3_600_000L), true)
         statsCalls.removeAt(0)(true, solarStats(), null)
         idle()

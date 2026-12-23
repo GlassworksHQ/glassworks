@@ -150,7 +150,8 @@ object HaConfigErrors {
         if (entities != null && entities != false && entities != "") {
             return if (entities is JSONArray) processConfigEntities(entities) else "Entities need to be an array"
         }
-        if (target is JSONObject && target.has("entity_id")) {
+        // `config.target?.entity_id` when it's truthy: a null or empty one leaves the target to its other keys.
+        if (target is JSONObject && target.opt("entity_id").let { it != null && it != JSONObject.NULL && it != "" && it != false }) {
             val ids = when (val v = target.opt("entity_id")) {
                 is JSONArray -> v
                 else -> JSONArray().put(v)

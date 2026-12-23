@@ -928,11 +928,18 @@ function sectionPlan(cases, onlyWidth) {
  * type in backticks (`custom:auto-entities`, `picture-elements`: a community card, or a built-in one with a hyphen, never
  * a word that is also an option's name) that a case's card config holds. Empty when it names
  * none of them, or all of them (nothing to split out).
+ *
+ * Of a type Vitro draws natively and in islands (a Mushroom card with card-mod styles it can't draw), only the cases in
+ * islands (`islands`): an island that finds its card needs HA's own elements sends every island of that type to HA's
+ * frontend, and no native one. All of them then, too: each gets a screen of its own at once. A screen with six such
+ * cards of 27 was halved until its budget was spent, and two were never judged (#3815).
  */
 export function culprits(reason, cases) {
   const types = [...String(reason || '').matchAll(/`([a-z][a-z0-9_:-]*)`/g)].map((m) => m[1]).filter((t) => /^custom:|-/.test(t));
   if (!types.length) return [];
   const hit = cases.filter((c) => types.some((t) => JSON.stringify(c.card || c.view_config || {}).includes(`"type":"${t}"`)));
+  const inIsland = hit.filter((c) => c.islands);
+  if (inIsland.length && cases.length > 1) return inIsland.map((c) => c.id);
   return hit.length && hit.length < cases.length ? hit.map((c) => c.id) : [];
 }
 

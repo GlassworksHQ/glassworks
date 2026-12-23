@@ -185,23 +185,22 @@ class TransitionUpdatesTest {
         store.putLocal(EntityState("switch.heater", "on", mapOf("friendly_name" to "Heater")))
         val tile = TileCardView(ctx, card("""{"type": "tile", "entity": "switch.heater", "features": [{"type": "toggle"}]}"""))
         idle()
-        val halves = all(tile).filter { it.contentDescription == "On" || it.contentDescription == "Off" }
-        assertEquals(2, halves.size)
-        halves.first { it.contentDescription == "Off" }.performClick()
+        val bar = (all(tile).single { it.tag == "tile-feature:toggle" } as ViewGroup).getChildAt(0)
+        bar.performClick()
         assertEquals(listOf("switch.turn_off"), calls)
 
         calls.clear()
         store.putLocal(EntityState("switch.heater", "unavailable", mapOf("friendly_name" to "Heater")))
         idle()
         // ha-control-switch `disabled`: at half opacity, and a tap (even one already on its way) sends nothing.
-        assertEquals(0.5f, (halves.first().parent.parent as View).alpha)
-        halves.forEach { assertTrue("${it.contentDescription} is disabled", !it.isEnabled) }
-        halves.forEach { it.performClick() }
+        assertEquals(0.5f, bar.alpha)
+        assertTrue("switch is disabled", !bar.isEnabled)
+        bar.performClick()
         assertTrue("no call while unavailable: $calls", calls.isEmpty())
 
         store.putLocal(EntityState("switch.heater", "off", mapOf("friendly_name" to "Heater")))
         idle()
-        halves.first { it.contentDescription == "On" }.performClick()
+        bar.performClick()
         assertEquals(listOf("switch.turn_on"), calls)
     }
 

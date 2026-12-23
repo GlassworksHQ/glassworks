@@ -108,6 +108,10 @@ class VitroSession(
     val now: () -> Long = VitroClock::now,
     /** The dashboard's own URL (HA's page `location`), which relative links resolve against; null when unknown. */
     val pageUrl: () -> String? = { null },
+    /** `onChange` runs (on any thread) each time [pageUrl] changes, its `#hash` too, until the returned handle is called. */
+    val watchPage: (onChange: () -> Unit) -> () -> Unit = { { } },
+    /** card-mod's `panel` variable for the view being built ([dev.glassworks.engine.vitro.data.CardModPanel]). Main thread. */
+    val cardModPanel: (view: ViewBuildTag) -> JSONObject = { JSONObject() },
     /**
      * A web island looked up [entityId] at runtime: the entity subscription takes it in, so its changes reach the
      * island. Any thread. The default (tests, no engine) does nothing.
@@ -228,6 +232,11 @@ class VitroSession(
     /** [callServiceWithOutcome] with HA's error object when it refuses the call, for a dialog that shows it in place. */
     val callServiceWithError: (String, String, JSONObject?, JSONObject?, (ServiceCallOutcome, JSONObject?) -> Unit) -> Unit =
         { domain, service, data, target, done -> callServiceWithOutcome(domain, service, data, target) { done(it, null) } },
+    /**
+     * Follows entities the dashboard may not, until the returned handle is called ([HaDashboardClient.followWhile]): what a
+     * dialog shows while it's open. The default (tests, no engine) is [watchEntity] for each, which never ends.
+     */
+    val followWhile: (entityIds: Set<String>) -> () -> Unit = { ids -> ids.forEach(watchEntity); { } },
     val openAssist: (startListening: Boolean, pipelineId: String) -> Unit = { _, _ -> },
 ) {
     internal var cameraTalk: dev.glassworks.engine.vitro.camera.CameraTalkPage? = null
@@ -284,6 +293,8 @@ class VitroSession(
      */
     private fun withStates(ids: Set<String>, then: () -> Unit, late: () -> Unit): () -> Unit {
         fun waiting() = ids.any { store[it] == null && !store.isMissing(it) }
+        // Even those with a state: a dialog may have brought it, and takes it along when it closes.
+        ids.forEach(watchEntity)
         if (!waiting()) {
             then()
             return { }
@@ -307,7 +318,6 @@ class VitroSession(
         }
         handles += store.subscribeSnapshot { main.post { check(false) } }
         for (id in ids) handles += store.subscribe(id) { main.post { check(false) } }
-        ids.forEach(watchEntity)
         main.postDelayed({ check(true) }, STATES_WAIT_MS)
         main.post { check(false) }
         return ::end

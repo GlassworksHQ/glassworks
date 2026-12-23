@@ -399,13 +399,14 @@ internal object HaStateDisplay {
         return (HaDisplay.attributeLabel(s, attribute, text, HaRelease.has(HaChange.GROUP_ATTRIBUTE_VALUES, config)) ?: text) to ""
     }
 
-    /** HA's `formatDurationDigital` for whole hours, minutes and seconds: "1:02:03" or "2:03". */
+    /** HA's `formatDurationDigital` for whole hours, minutes and seconds: "1:02:03" or "02:03". */
     private fun durationDigital(v: Double): String {
         val h = floor(v / 3600).toLong()
         val m = floor((v % 3600) / 60).toLong()
         val s = v % 60
         val sec = HaFormat.formatNumber(s, HaLocale.current, HaFormat.NumberOptions(maximumFractionDigits = 0)).padStart(2, '0')
-        return if (h > 0) "$h:${m.toString().padStart(2, '0')}:$sec" else "$m:$sec"
+        val min = m.toString().padStart(2, '0')
+        return if (h > 0) "$h:$min:$sec" else "$min:$sec"
     }
 
     /** HA's `getWeatherUnit`. */

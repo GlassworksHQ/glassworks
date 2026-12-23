@@ -286,7 +286,7 @@ internal class RecorderFilterView(
             refresh()
         }
         fun watchMissing() {
-            for (id in HaDisplay.registry.keys) if (id.startsWith("person.") && ctx.store[id] == null) ctx.watchEntity(id)
+            for (id in HaDisplay.registry.keys) if (id.startsWith("person.")) ctx.watchEntity(id)
         }
         peopleWatches += ctx.store.subscribeAny { ids ->
             if (ids.any { it.startsWith("person.") }) ctx.main.post { if (gen == generation) update() }

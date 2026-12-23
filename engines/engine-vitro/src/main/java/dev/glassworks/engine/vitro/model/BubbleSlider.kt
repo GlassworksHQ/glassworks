@@ -99,6 +99,9 @@ internal class BubbleSlider(private val raw: JSONObject, private val entity: Str
         return BigDecimal(v.toString()).setScale(given ?: decimals, RoundingMode.HALF_UP) to unit.ifEmpty { if (whole) "%" else "" }
     }
 
+    /** A media player's volume as it is (`formatDisplayValueFromEntity`), whatever the slider's range. */
+    fun volume(s: EntityState): Pair<BigDecimal, String> = BigDecimal(rounded(100 * (s.number("volume_level") ?: 0.0)).toLong()) to "%"
+
     /** One service call: what it sends beside the entity. */
     class Call(val domain: String, val service: String, val data: JSONObject)
 

@@ -88,6 +88,8 @@ internal class HistoryPanelView(
      */
     private fun followTargets(ids: List<String>) {
         for (id in ids) {
+            // Asked for even with a state: a dialog may have brought it, and takes it along when it closes.
+            if (ctx.store[id] != null) ctx.watchEntity(id)
             if (ctx.store[id] != null || id in awaited) continue
             awaited[id] = ctx.store.subscribe(id) { st ->
                 ctx.main.post {
