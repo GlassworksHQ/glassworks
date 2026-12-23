@@ -1,0 +1,44 @@
+package dev.glassworks.assist
+
+import android.app.Application
+import androidx.media3.common.C
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/**
+ * #3445: an ExoPlayer starts a playback thread of its own. A test that built a device and ended while that thread was
+ * starting failed in Robolectric's clean-up, so a player that never plays anything builds none.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class ExoAudioPlayerTest {
+    private val player = ExoAudioPlayer(RuntimeEnvironment.getApplication(), "test", C.USAGE_MEDIA)
+
+    @Test fun aPlayerThatNeverPlaysBuildsNoExoPlayer() {
+        player.setVolume(0.5f)
+        player.pause()
+        player.resume()
+        player.stop()
+        player.releaseAndWait()
+        assertFalse(player.built)
+    }
+
+    @Test fun warmUpBuildsIt() {
+        player.warmUp()
+        player.releaseAndWait()
+        assertTrue(player.built)
+    }
+
+    /** The release is the thread's last task, so everything asked before it has run once the thread ends. */
+    private fun ExoAudioPlayer.releaseAndWait() {
+        val thread = Thread.getAllStackTraces().keys.single { it.name == "exo-test" }
+        release()
+        thread.join(10_000)
+        assertFalse(thread.isAlive)
+    }
+}
