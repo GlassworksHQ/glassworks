@@ -195,7 +195,7 @@ class ThemeDefaultsTest {
             // The card CSS parser and the graph's series colors have the same method name.
             "BarCard.kt/ButtonCardCss" to 2, "CustomButtonCard.kt/ButtonCardCss" to 1,
             "MiniGraphCompat.kt/ButtonCardCss" to 2, "MiniGraphCard.kt/ButtonCardCss" to 1,
-            "MoreInfoScrim.kt/ButtonCardCss" to 1, "MiniGraphCard.kt/colors" to 8,
+            "MoreInfoScrim.kt/ButtonCardCss" to 1,
         )
         assertEquals("Cover new indirect reads in everyColorVitroReadsHasADefault", known, calls)
     }

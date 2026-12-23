@@ -1277,10 +1277,14 @@ def mini_graph_card_reasons(card: dict) -> list[str]:
         hours = 24.0
     if math.isnan(hours) or (math.isfinite(hours) and not hours.is_integer()) or hours < 1:
         add("mini-graph-card `hours_to_show` that isn't a whole number of hours")
-    show = card.get("show") if isinstance(card.get("show"), dict) else {}
-    if (_opt_bool(show, "extrema") or _opt_bool(show, "average")) and hours > 24:
-        add("mini-graph-card `show.extrema` over more than 24 hours")
+    state_map = card.get("state_map") if isinstance(card.get("state_map"), list) else []
+    if any(m is None for m in state_map):
+        add("mini-graph-card with an empty `state_map` entry (the card shows an error)")
     if entities is not None:
+        ids = [e.get("entity") if isinstance(e, dict) else e for e in entities]
+        numeric = ("sensor", "input_number", "number", "counter")
+        if not state_map and any(isinstance(i, str) and i.split(".")[0] not in numeric for i in ids):
+            add("mini-graph-card graphs only numbers without a `state_map`")
         secondaries = sum(1 for e in entities[1:] if isinstance(e, dict) and _opt_bool(e, "show_state"))
         if secondaries > 1:
             add("mini-graph-card with `show_state` on more than one secondary entity")

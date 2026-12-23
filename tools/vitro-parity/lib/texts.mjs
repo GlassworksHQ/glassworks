@@ -285,7 +285,8 @@ export const slotTexts = (slot) => {
         // Across only: a text cut vertically keeps its position and says how many lines show (`shown`, #2987).
         let clipped = false;
         // Whether what cuts it across is an ellipsis (#3013). Chromium draws one only where the run's own block container
-        // clips it (overflow not visible) on a line that doesn't wrap: `text-overflow` isn't inherited, so neither an
+        // clips it (overflow not visible), on a line that may wrap too: a word wider than the line has nowhere to break
+        // (a state badge's "Temperat…"). `text-overflow` isn't inherited, so neither an
         // element that overflows visibly, nor a flex or grid container (its text sits in an anonymous item), nor a block
         // around the run's own block draws one.
         let ellipsis = false;
@@ -309,8 +310,7 @@ export const slotTexts = (slot) => {
           const inR = px(es.borderRightWidth) + (es.textOverflow === 'ellipsis' ? px(es.paddingRight) : 0);
           if (r.left < er.left + inL - 0.5 || r.right > er.right - inR + 0.5) {
             clipped = true;
-            ellipsis = holds && BLOCK_CONTAINER.test(es.display) && es.textOverflow === 'ellipsis' && es.overflowX !== 'visible'
-              && es.whiteSpace === 'nowrap';
+            ellipsis = holds && BLOCK_CONTAINER.test(es.display) && es.textOverflow === 'ellipsis' && es.overflowX !== 'visible';
           }
           if (e.localName === 'ha-card' || topLayer(e)) break;
         }
