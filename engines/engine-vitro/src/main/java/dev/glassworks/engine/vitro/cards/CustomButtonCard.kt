@@ -667,8 +667,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         // button-card's `entity_id: entity` in the data is the card's entity.
         copy.optJSONObject("data")?.let { if (it.optString("entity_id") == "entity") it.put("entity_id", entityId) }
         copy.optJSONObject("service_data")?.let { if (it.optString("entity_id") == "entity") it.put("entity_id", entityId) }
-        // `confirmation` on the action, else the card's.
-        if (!copy.has("confirmation") && raw.has("confirmation")) copy.put("confirmation", raw.opt("confirmation"))
+        // `!confirmation && config.confirmation`: the card's, unless the action has one that asks.
+        if (!truthy(copy.opt("confirmation")) && raw.has("confirmation")) copy.put("confirmation", raw.opt("confirmation"))
         // A toggle or more-info may name its own `entity`.
         val target = copy.optString("entity", "").ifEmpty { null }?.takeIf { type == "toggle" || type == "more-info" }
         return ActionConfig.parse(copy, "none") to (target ?: entityId)
