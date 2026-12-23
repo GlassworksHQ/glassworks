@@ -120,7 +120,14 @@ or none when nothing drawn changed (`vitro-parity-select`, [On a pull
 request](../tools/vitro-parity/README.md#on-a-pull-request)). A shared change on a PR also runs its directly
 affected cases and the smoke set unless the PR carries the `device-full` label, which draws the whole corpus (the
 nightly run always covers the whole corpus). When the web render cache for the branch's global hash is warm, pull
-requests cap the matrix at 16 shards to reduce startup and boot overhead. A shard fails on a card it couldn't compare and on a difference its known
+requests cap the matrix at 16 shards to reduce startup and boot overhead.
+
+A pull request's draw of 10 shards or more starts only once `app` is green (`vitro-parity-go`). When `app` isn't, that
+job is red and says the pictures weren't drawn. **Re-run failed jobs** runs the failed app test again and then starts
+the draw by itself. For a red that isn't the change's own, add the `device-draw-anyway` label, say so in the pull
+request, and re-run the failed jobs. Smaller draws, the nightly and manual runs start at once.
+
+A shard fails on a card it couldn't compare and on a difference its known
 list (`device-known.json`) doesn't hold. It runs on `main`, `exp/vitro` and nightly with the rest of `pr.yml`, always on
 the whole corpus. Nothing else starts an emulator outside this workflow
 (`tools/ci/test/test_changes.py`).

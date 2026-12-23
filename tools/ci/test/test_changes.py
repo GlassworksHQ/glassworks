@@ -391,7 +391,7 @@ class PrYmlFollowsTheTable(unittest.TestCase):
                     self.assertEqual(job_if, expected, job)
                     continue
                 # The device parity run also skips on draft PRs, pushes to main (PRs and nightly cover it), and when its case selection finds nothing drawn changed (affected.py).
-                more = " && github.event.pull_request.draft != true && (github.event_name != 'push' || github.ref != 'refs/heads/main') && needs.vitro-parity-select.outputs.mode != 'skip'" if job == 'vitro-parity' else ''
+                more = " && github.event.pull_request.draft != true && (github.event_name != 'push' || github.ref != 'refs/heads/main') && needs.vitro-parity-select.outputs.mode != 'skip' && (github.event_name != 'pull_request' || needs.vitro-parity-select.outputs.big == 'false')" if job == 'vitro-parity' else ''
                 self.assertEqual(job_if, f"${{{{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.{key} != 'false'){more} }}}}", job)
 
     def test_push_to_main_skips_device_parity(self):
@@ -415,8 +415,56 @@ class PrYmlFollowsTheTable(unittest.TestCase):
             body = self.jobs[job]
             self.assertNotIn('pull_request.draft', body, job)
             needs = re.findall(r'[a-z0-9-]+', re.search(r'^    needs: (.*)$', body, re.M).group(1))
-            for dev_job in ('vitro-parity-select', 'vitro-parity-apk', 'vitro-parity'):
+            for dev_job in ('vitro-parity-select', 'vitro-parity-apk', 'vitro-parity', 'vitro-parity-go', 'vitro-parity-big'):
                 self.assertNotIn(dev_job, needs, f'{job} must not depend on {dev_job}')
+
+    def test_a_pull_requests_big_draw_waits_for_the_app_tests(self):
+        def job_if(job):
+            return re.search(r'^    if: (.*)$', self.jobs[job], re.M).group(1)
+        small, go, big = job_if('vitro-parity'), job_if('vitro-parity-go'), self.jobs['vitro-parity-big']
+        # The two draws split every run between them: a big one on a pull request (also one the planner failed on, whose
+        # `big` is empty) goes through the gate, anything else starts at once.
+        either = " && (github.event_name != 'pull_request' || needs.vitro-parity-select.outputs.big == 'false') }}"
+        gated = " && github.event_name == 'pull_request' && needs.vitro-parity-select.outputs.big != 'false' }}"
+        self.assertTrue(small.endswith(either) and go.endswith(gated), (small, go))
+        self.assertEqual(small.removesuffix(either), go.removesuffix(gated))
+        self.assertIn('needs: [changes, vitro-parity-select, app]\n', self.jobs['vitro-parity-go'])
+        self.assertIn('needs: [changes, vitro-parity-select, vitro-parity-apk, vitro-parity-go]\n', big)
+        self.assertEqual(job_if('vitro-parity-big'), "${{ !cancelled() && needs.vitro-parity-go.result == 'success' }}")
+        # One copy of the draw.
+        for key, anchor in (('permissions', 'draw-permissions'), ('strategy', 'draw-shards'), ('env', 'draw-env'), ('steps', 'draw-steps')):
+            self.assertIn(f'    {key}: &{anchor}\n', self.jobs['vitro-parity'])
+            self.assertRegex(big, rf'(?m)^    {key}: \*{anchor}$')
+        self.assertEqual(re.search(r'^    name: .*$', big, re.M).group(), re.search(r'^    name: .*$', self.jobs['vitro-parity'], re.M).group())
+
+    def test_a_big_draw_that_doesnt_start_is_red(self):
+        script = os.path.join(ROOT, 'tools/vitro-parity/draw-go.sh')
+
+        def go(app, needed='true', labels='', count='12', gh=0, head='abc'):
+            with tempfile.TemporaryDirectory() as tmp:
+                stub = os.path.join(tmp, 'stub.bash')
+                with open(stub, 'w', encoding='utf-8') as f:
+                    f.write(f'gh() {{ case "$2" in */labels) printf "%s\\n" {labels!r} ;; *) echo {head} ;; esac; return {gh}; }}\n')
+                p = subprocess.run(['bash', script], capture_output=True, text=True, env={
+                    **os.environ, 'BASH_ENV': stub, 'APP': app, 'APP_NEEDED': needed, 'COUNT': count, 'HEAD_SHA': 'abc', 'PR': '1', 'REPO': 'o/r'})
+                return p.returncode, p.stdout
+        self.assertEqual(go('success')[0], 0)
+        self.assertEqual(go('skipped', needed='false')[0], 0)
+        for app, needed in (('failure', 'true'), ('cancelled', 'true'), ('skipped', 'true'), ('skipped', ''), ('', 'false'), ('failure', 'false')):
+            code, out = go(app, needed)
+            self.assertEqual(code, 1, (app, needed))
+            self.assertIn(f"::error title=Pictures not drawn::Gate: the app check is '{app}', so 12 shards didn't start", out)
+        self.assertEqual(go('failure', gh=1)[0], 1)  # labels it can't read are none
+        self.assertEqual(go('failure', labels='device-full')[0], 1)
+        code, out = go('failure', labels='device-draw-anyway', count='')
+        self.assertEqual(code, 0)
+        self.assertIn('drawing all shards anyway', out)
+        # A rerun of a head that's gone draws nothing, whatever the app tests and the label say.
+        for app in ('success', 'failure'):
+            code, out = go(app, labels='device-draw-anyway', head='def')
+            self.assertEqual(code, 1)
+            self.assertIn('a newer push', out)
+        self.assertEqual(go('success', gh=1)[0], 0)  # a head it can't read doesn't stop a green one
 
 
 class GeneratedParityShards(unittest.TestCase):
