@@ -1,5 +1,5 @@
 {
- "_comment": "Which part of the APK each file and dex class belongs to (tools/size/apksize.py, docs/size.md). Read from the module build files and the imports in each module's src/main (2026-11-13). The longest matching dex prefix wins; a class nothing matches is core. A library is counted in a pane's own total only when that pane alone uses it. A pane's `assets` are paths outside assets/panes/<id>/ that are its own (the radio bundle, which the app and release.yml expect at assets/radio-bundle/). A pane's `dex` lists its package and the classes elsewhere that only it uses (read 2026-11-13 from their users); its `files`, Java resources that are its own (its catalog, dev/glassworks/i18n/<pane>/).",
+ "_comment": "Which part of the APK each file and dex class belongs to (tools/size/apksize.py, docs/size.md). Read from the module build files and the imports in each module's src/main (2026-11-13). The longest matching dex prefix wins; a class nothing matches is core. A library is counted in a pane's own total only when that pane alone uses it. A pane's `assets` are paths outside assets/panes/<id>/ that are its own (the radio bundle, which the app and release.yml expect at assets/radio-bundle/). A pane's `dex` lists its package and the classes elsewhere that only it uses (read 2026-11-13 from their users); its `files`, Java resources that are its own (its catalog, dev/glassworks/i18n/<pane>/); its `frames`, the frames whose app ships it, when not every frame's does (a report notes a pane it finds no code for only on those).",
  "engine": {
   "_why": "GeckoView: its Java and native code, and omni.ja (Gecko's own JS, CSS and resources).",
   "dex": ["org.mozilla.", "org.webrtc."],
@@ -34,12 +34,12 @@
                      "dev.glassworks.voice.", "dev.glassworks.VoiceOverlay", "dev.glassworks.EdgeGlowOverlay"],
              "_why": "the pane, its engine library (libs/voice, #152: the Assist client, the wake word, the microphone) and its overlay. dev.glassworks.assist is shared with the core (ExoAudioPlayer, TtsPlayer, VoiceLog, OrbArt: #352), so the pane's classes are listed one by one; test_apksize checks the list against the sources"},
   "sendspin": {"dex": ["dev.glassworks.speaker.", "dev.glassworks.sendspin.", "dev.glassworks.syncedaudio.", "dev.glassworks.raop."], "_why": "the music pane and its engine libraries (libs/sendspin, #152; libs/raop, AirPlay; libs/synced-audio, the player both use). The library's WsClient also serves the core's HaThreadClient, and is counted here"},
-  "radio": {"dex": ["dev.glassworks.radio."], "assets": ["assets/radio-bundle/"],
+  "radio": {"frames": ["aqara-s1-plus", "sonoff-nspanel-pro-120", "sonoff-nspanel-pro-gen2"], "dex": ["dev.glassworks.radio."], "assets": ["assets/radio-bundle/"],
             "_why": "the signed radio bundle, which the release adds to armeabi-v7a (release.yml, RadioBundle.kt)"},
-  "wall-base": {"dex": ["dev.glassworks.s1.base."]},
+  "wall-base": {"frames": ["aqara-s1-plus"], "dex": ["dev.glassworks.s1.base."]},
   "timers": {"dex": ["dev.glassworks.timers.", "dev.glassworks.TimerBoard", "dev.glassworks.TimerOverlay"], "files": ["dev/glassworks/i18n/timers/"],
              "_why": "the pane, its overlay, and its texts' catalog (Java resources, docs/i18n.md)"},
-  "time-zone": {"dex": ["dev.glassworks.s1.frame.TimeZonePane", "dev.glassworks.s1.frame.TimeZoneKeeper"],
+  "time-zone": {"frames": ["aqara-s1-plus"], "dex": ["dev.glassworks.s1.frame.TimeZonePane", "dev.glassworks.s1.frame.TimeZoneKeeper"],
                 "_why": "TimeZoneKeeper is used only by TimeZonePane"},
   "diagnostics": {"dex": ["dev.glassworks.diagnostics."]},
   "bluetooth-proxy": {"dex": ["dev.glassworks.bluetoothproxy.", "dev.glassworks.esphome.bluetoothproxy."]},
@@ -47,9 +47,9 @@
   "video": {"dex": ["dev.glassworks.video.", "dev.glassworks.urlcast."], "_why": "the pane, its Media3 engine, its overlay and its FCast receiver (libs/urlcast)"},
   "camera": {"dex": ["dev.glassworks.camera."],
              "_why": "the camera pane (#117); CameraAdbActivity sets its settings from adb (the app's subclass at its old name, #22); the cards and the privacy dot are used by nothing else"},
-  "relay": {"dex": ["dev.glassworks.shellyxl.relay."],
-            "_why": "Shelly Wall Display XL relay, wall switch input, and bezel buttons pane"},
-  "climate": {"dex": ["dev.glassworks.shellyxl.frame.ClimateSensorsPane"],
+  "relay": {"frames": ["shelly-wall-display-x1i", "shelly-wall-display-xl"], "dex": ["dev.glassworks.shellyxl.relay."],
+            "_why": "the Shelly wall displays' relay, wall switch input and bezel buttons pane"},
+  "climate": {"frames": ["shelly-wall-display-xl"], "dex": ["dev.glassworks.shellyxl.frame.ClimateSensorsPane"],
               "_why": "Shelly Wall Display XL CHT8305 temperature and humidity sensors"}
  }
 }

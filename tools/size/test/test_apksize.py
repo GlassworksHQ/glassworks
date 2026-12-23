@@ -4,6 +4,7 @@ tools/size/apksize.py on small made-up APKs and apkanalyzer listings: who owns w
 to the file, the assets lint, the budgets (and a budget raised in the same PR), and the comment
 rendered from numbers only. No Android SDK needed."""
 import copy
+import glob
 import json
 import os
 import re
@@ -170,6 +171,39 @@ class Owners(unittest.TestCase):
     def test_a_pane_with_no_code_is_noted(self):
         self.assertIn("radio", self.b["panes_without_code"])
         self.assertNotIn("assist", self.b["panes_without_code"])
+
+    def test_a_report_notes_only_the_panes_its_frame_ships(self):
+        def without(frame):
+            rep = A.build_report(frame, {"armeabi-v7a": self.apk}, {}, PARTS, {"size": {}}, None, classes_of=lambda p: A.parse_classes(CLASSES),
+                                 base_missing={"armeabi-v7a": "not-built"})
+            return rep["abis"]["armeabi-v7a"]["panes_without_code"]
+        # The made-up APK has the time zone pane and no other pane of the S1's own.
+        s1 = without("aqara-s1-plus")
+        self.assertTrue({"radio", "wall-base", "camera"} <= set(s1), s1)
+        self.assertFalse({"relay", "climate"} & set(s1), s1)
+        self.assertTrue({"relay", "climate", "camera"} <= set(without("shelly-wall-display-xl")))
+        self.assertFalse({"radio", "wall-base", "relay", "climate"} & set(without("generic-android")))
+
+    def test_the_panes_frames_are_the_ones_whose_app_builds_them_in(self):
+        with open(os.path.join(ROOT, "settings.gradle.kts"), encoding="utf-8") as f:
+            modules = {path: name for name, path in re.findall(r'project\("(:[^"]+)"\)\.projectDir = file\("([^"]+)"\)', f.read())}
+        apps = {}
+        for frame in sorted(os.listdir(os.path.join(ROOT, "frames"))):
+            build = os.path.join(ROOT, "frames", frame, "android", "build.gradle.kts")
+            if os.path.isfile(build):
+                with open(build, encoding="utf-8") as f:
+                    apps[frame] = set(re.findall(r'^\s*(?:implementation|api)\(project\("(:[^"]+)"\)\)', f.read(), re.M))
+        self.assertGreaterEqual(len(apps), 6)
+        for pane, entry in PARTS["panes"].items():
+            package = entry["dex"][0].replace(".", "/")
+            homes = [m for m in modules if glob.glob(os.path.join(ROOT, m, "src/main/java", package + "*"))]
+            self.assertEqual(len(homes), 1, (pane, homes))
+            own = re.fullmatch(r"frames/([^/]+)/android", homes[0])  # in the app itself, not a module of its own
+            built = {own.group(1)} if own else {f for f, uses in apps.items() if modules[homes[0]] in uses}
+            if "frames" in entry:
+                self.assertEqual(sorted(built), entry["frames"], pane)
+            else:
+                self.assertLessEqual({"aqara-s1-plus", "generic-android"}, built, f"{pane}: some app has it not; list its frames")
 
 
 class AssetsLint(unittest.TestCase):
