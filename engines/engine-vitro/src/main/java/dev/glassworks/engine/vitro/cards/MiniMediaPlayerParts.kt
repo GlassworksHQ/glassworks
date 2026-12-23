@@ -295,12 +295,11 @@ internal class MmpProgressBar(private val ctx: VitroCardContext) : View(ctx.cont
         paint.color = TRACK
         canvas.drawRect(0f, bottom - h, w, bottom, paint)
         paint.color = fill
-        // Seeking, the bar shows the position under the finger, 4 px taller (`.progress-bar.seeking`).
+        // Seeking, the bar shows the position under the finger. It stays as tall: the card never puts `.seeking` on it (#3850).
         val at = seeking ?: fraction
-        val bh = if (seeking != null) h + 4f * ctx.dp else h
         val fw = w * at.coerceIn(0f, 1f)
-        if (pageRtl(this)) canvas.drawRect(w - fw, bottom - bh, w, bottom, paint)
-        else canvas.drawRect(0f, bottom - bh, fw, bottom, paint)
+        if (pageRtl(this)) canvas.drawRect(w - fw, bottom - h, w, bottom, paint)
+        else canvas.drawRect(0f, bottom - h, fw, bottom, paint)
         canvas.restore()
     }
 
@@ -312,7 +311,8 @@ internal class MmpProgressBar(private val ctx: VitroCardContext) : View(ctx.cont
 /**
  * The card's background art (main.ts:240-276, style.ts:136-231): the picture `background-size: cover` (or `contain`
  * on black for `full-cover-fit`) over the whole card, under `rgba(0,0,0,.5)` with `artwork: cover`, and for the
- * full-cover kinds the player's `linear-gradient(to top, rgba(0,0,0,.5) 25%, transparent)` behind its controls.
+ * full-cover kinds the player's `linear-gradient(to top, rgba(0,0,0,.5) 25%, transparent)` behind its controls. Without art to
+ * show, the card's `background` picture ([backdrop]) fills it, with neither.
  */
 internal class MmpArtView(private val ctx: VitroCardContext) : View(ctx.context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -322,6 +322,11 @@ internal class MmpArtView(private val ctx: VitroCardContext) : View(ctx.context)
     private val matrix = Matrix()
     var bitmap: Bitmap? = null
         set(v) { if (field !== v) { field = v; invalidate() } }
+    var backdrop: Bitmap? = null
+        set(v) { if (field !== v) { field = v; invalidate() } }
+    /** `.mmp__bg`'s opacity: the pictures' and the veil's, not the gradient's, which is the player's own. */
+    var opacity = 1f
+        set(v) { if (field != v) { field = v; invalidate() } }
     var mode = "cover"
     var radiusPx = 0f
     /** `--mmp-overlay-color` (the cover's veil, the full-cover gradient's color) and `--mmp-overlay-color-stop`. */
@@ -353,7 +358,8 @@ internal class MmpArtView(private val ctx: VitroCardContext) : View(ctx.context)
     var playerBottom = 0f
 
     override fun onDraw(canvas: Canvas) {
-        val bmp = bitmap ?: return
+        val art = bitmap
+        val bmp = art ?: backdrop ?: return
         if (bmp.isRecycled) return
         val w = width.toFloat()
         val h = height.toFloat()
@@ -363,7 +369,8 @@ internal class MmpArtView(private val ctx: VitroCardContext) : View(ctx.context)
         clip.addRoundRect(rect, radiusPx, radiusPx, Path.Direction.CW)
         canvas.save()
         canvas.clipPath(clip)
-        val contain = mode == "full-cover-fit"
+        val layer = if (opacity < 1f) canvas.saveLayerAlpha(rect, (opacity * 255).roundToInt()) else -1
+        val contain = art != null && mode == "full-cover-fit"
         if (contain) {
             fillPaint.shader = null
             fillPaint.color = Color.BLACK
@@ -376,12 +383,13 @@ internal class MmpArtView(private val ctx: VitroCardContext) : View(ctx.context)
         matrix.setScale(s, s)
         matrix.postTranslate((w - bmp.width * s) / 2f, (h - bmp.height * s) / 2f)
         canvas.drawBitmap(bmp, matrix, paint)
-        if (mode == "cover") {
+        if (art != null && mode == "cover") {
             fillPaint.shader = null
             fillPaint.color = overlay
             canvas.drawRect(rect, fillPaint)
         }
-        if (mode == "full-cover" || mode == "full-cover-fit") {
+        if (layer >= 0) canvas.restoreToCount(layer)
+        if (art != null && (mode == "full-cover" || mode == "full-cover-fit")) {
             // The player's box has the card's radius too (style.ts:98-102).
             val ph = playerBottom - playerTop
             val stop = if (overlayStopCss.isNaN() || ph <= 0f) overlayStop else (overlayStopCss * ctx.dp / ph).coerceAtMost(1f)
