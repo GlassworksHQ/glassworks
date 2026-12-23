@@ -72,14 +72,16 @@ class SliderScaleTest {
         var value = 1500.0
         val access = dev.glassworks.engine.vitro.ui.AdjustableAccess(
             min = { 0 }, max = { s.steps(value) }, step = { 1 }, value = { s.index(value) }, preview = { value = s.moved(value, it) }, commit = {},
-        )
+        ).apply { tenth = s::tenth }
         fun press(key: Int) = access.keyDown(key).also { access.keyUp(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, key)) }
         assertTrue(press(android.view.KeyEvent.KEYCODE_DPAD_RIGHT))
         assertEquals(1500.000001, value, 1e-9)
         assertTrue(press(android.view.KeyEvent.KEYCODE_DPAD_LEFT))
         assertEquals(1500.0, value, 1e-9)
         assertTrue(press(android.view.KeyEvent.KEYCODE_PAGE_UP))
-        assertTrue("up, not to an end: $value", value > 1500 && value < 3000)
+        assertEquals("a tenth of the whole range", 1800.0, value, 1e-6)
+        assertTrue(press(android.view.KeyEvent.KEYCODE_PAGE_DOWN))
+        assertEquals(1500.0, value, 1e-6)
         press(android.view.KeyEvent.KEYCODE_MOVE_END)
         assertEquals(3000.0, value, 0.0)
         press(android.view.KeyEvent.KEYCODE_PAGE_UP)

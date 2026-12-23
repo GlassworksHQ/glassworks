@@ -70,6 +70,27 @@ class MeteoconMotionTest {
         for (type in listOf("fill", "flat", "line", "monochrome")) for (name in ICONS) assertEquals("$type/$name", name != "not-available", MeteoconSvg.icon(type, name)!!.moves)
     }
 
+    /** The hail's third stone was gone at 300 ms, the moment the icons stood at before (#3615). */
+    @Test
+    fun everyPartOfEveryIconShowsWhereItStands() {
+        val icons = listOf("fill", "flat", "line", "monochrome").flatMap { type -> ICONS.map { name -> "$type/$name" to MeteoconSvg.icon(type, name)!! } }
+        for ((name, svg) in icons) assertTrue("$name: ${svg.faintest(MeteoconView.STILL_MS)}", svg.faintest(MeteoconView.STILL_MS) > 0.6f)
+        assertTrue("some parts do fade", icons.any { (_, svg) -> svg.faintest(300L) < 0.01f })
+    }
+
+    /** The list's icons are made again as the temperature changes: one made with nobody there doesn't move first. */
+    @Test
+    fun anIconMadeWithNobodyThereRestsAtOnce() {
+        AnimatorScale.reader = { 1f }
+        Attention.here()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(Attention.AWAY_MS + 1_000))
+        val (_, icon) = shown()
+        icon.set("line", "rain", animated = true)
+        assertFalse(icon.drawn())
+        Attention.here()
+        assertTrue("until somebody is back", icon.drawn())
+    }
+
     @Test
     fun aFrameWithNothingMovedIsTheStillIcon() {
         // Until its rays turn, the sun is the still set's: drawn from its cut parts as from the whole.

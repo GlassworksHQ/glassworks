@@ -21,8 +21,29 @@ const CORPUS = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', 'eng
 const opts = { top: '15', shards: '', 'max-island-area': String(MAX_ISLAND_AREA), 'max-islands': String(MAX_ISLANDS), cases: '' };
 const argv = process.argv.slice(2);
 // CI pipes the selector's mode and case IDs here. No fixture or path comes from stdin.
-if (argv.length === 1 && argv[0] === '--matrix') {
-  console.log(JSON.stringify(deviceMatrix(CORPUS, JSON.parse(readFileSync(0, 'utf8')))));
+// Optional `--max-shards N` caps the shard count (used on PRs when the web render cache is warm).
+if (argv[0] === '--matrix') {
+  let maxShards = null;
+  if (argv.length === 3 && argv[1] === '--max-shards') {
+    maxShards = Number(argv[2]);
+    if (!Number.isInteger(maxShards) || maxShards < 1) { console.error(`--max-shards ${argv[2]}: an integer above 0`); process.exit(2); }
+  } else if (argv.length !== 1) {
+    console.error('usage: plan-screens.mjs --matrix [--max-shards N]'); process.exit(2);
+  }
+  const selection = JSON.parse(readFileSync(0, 'utf8'));
+  const matrix = deviceMatrix(CORPUS, selection);
+  if (maxShards && matrix.sizes.length > maxShards) {
+    let selected = loadCases(CORPUS);
+    if (selection.mode === 'selected') {
+      const wanted = new Set(selection.cases);
+      selected = selected.filter((c) => wanted.has(c.id));
+    }
+    const { screens } = devicePlan(CORPUS, selected);
+    const { sizes, seconds } = shardPlan(screens, maxShards);
+    console.log(JSON.stringify({ sizes, seconds }));
+  } else {
+    console.log(JSON.stringify(matrix));
+  }
   process.exit(0);
 }
 for (let i = 0; i < argv.length; i += 2) {

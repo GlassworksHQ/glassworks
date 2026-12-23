@@ -1117,9 +1117,11 @@ object ParityGates {
     /**
      * The lowest SSIM over [SSIM_SQUARE] CSS px squares of [a] and [b] (same size, [w] x [h] px, [density] px per CSS
      * px) that hold ink on either side, with Vitro's square allowed [SSIM_SHIFT] CSS px away. Compared at two samples
-     * per CSS px: fine enough for a stroke, coarse enough that subpixel antialiasing doesn't count.
+     * per CSS px: fine enough for a stroke, coarse enough that subpixel antialiasing doesn't count. A square that fails
+     * and holds only a line's soft edge is judged once more a little further over, with the line in it ([SoftEdge]).
+     * [softEdges] off judges every square where it is (tests).
      */
-    fun worstSsim(a: IntArray, b: IntArray, w: Int, h: Int, density: Float, exclude: List<IntArray> = emptyList()): Shape {
+    fun worstSsim(a: IntArray, b: IntArray, w: Int, h: Int, density: Float, exclude: List<IntArray> = emptyList(), softEdges: Boolean = true): Shape {
         val scale = 2
         val sw = max(1, (w / density * scale).roundToInt()); val sh = max(1, (h / density * scale).roundToInt())
         val la = lumaGrid(a, w, h, sw, sh); val lb = lumaGrid(b, w, h, sw, sh)
@@ -1153,6 +1155,16 @@ object ParityGates {
             if (va < FLAT_VARIANCE && vb < FLAT_VARIANCE) return 1.0
             return ((2 * ma * mb + c1) * (2 * cov + c2)) / ((ma * ma + mb * mb + c1) * (va + vb + c2))
         }
+        fun score(x: Int, y: Int): Double {
+            var best = -1.0
+            for (dy in -shift..shift step scale) for (dx in -shift..shift step scale) {
+                val bx = x + dx; val by = y + dy
+                if (bx < 0 || by < 0 || bx > sw - side || by > sh - side) continue
+                best = max(best, ssim(x, y, bx, by))
+                if (best > 0.99) break
+            }
+            return best
+        }
         var worst = 1.0
         var at: IntArray? = null
         val step = 4 * scale
@@ -1161,14 +1173,13 @@ object ParityGates {
             var x = 0
             while (x <= sw - side) {
                 if (hasInk(x, y)) {
-                    var best = -1.0
-                    for (dy in -shift..shift step scale) for (dx in -shift..shift step scale) {
-                        val bx = x + dx; val by = y + dy
-                        if (bx < 0 || by < 0 || bx > sw - side || by > sh - side) continue
-                        best = max(best, ssim(x, y, bx, by))
-                        if (best > 0.99) break
+                    var best = score(x, y)
+                    var from = x to y
+                    // Only the soft edge of a line beside it: the square that holds the line says whether the shape differs.
+                    if (softEdges && best < MIN_SSIM) SoftEdge.move(la, lb, sw, sh, x, y, side, scale)?.let { (dx, dy) ->
+                        if (hasInk(x + dx, y + dy)) { best = score(x + dx, y + dy); from = x + dx to y + dy }
                     }
-                    if (best < worst) { worst = best; at = intArrayOf(x * w / sw, y * h / sh, side * w / sw) }
+                    if (best < worst) { worst = best; at = intArrayOf(from.first * w / sw, from.second * h / sh, side * w / sw) }
                 }
                 x += step
             }

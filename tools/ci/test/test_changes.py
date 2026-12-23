@@ -214,9 +214,19 @@ class PrTypes(unittest.TestCase):
         self.assertIn('perf_webrtc', running('engines/engine-gecko/src/main/assets/extension/content.js'))
 
     def test_workflows_and_shared_build_files_run_everything(self):
-        for f in ('.github/workflows/core-emulators.yml', 'settings.gradle.kts', 'build.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties',
+        for f in ('.github/workflows/pr.yml', 'settings.gradle.kts', 'build.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties',
                   'package.json', 'package-lock.json', 'tools/ci/changes.py', 'frames/lululemon-mirror/design/frame.json'):
             self.assertEqual(running(f), set(changes.RULES), f)
+
+    def test_non_pr_workflows_are_scoped(self):
+        for f in ('.github/workflows/core-emulators.yml', '.github/workflows/web-deploy.yml',
+                  '.github/workflows/discord-releases.yml', '.github/workflows/vitro-web-cache.yml'):
+            self.assertEqual(running(f), set(), f)
+        for f in ('.github/workflows/release.yml', '.github/workflows/test-build.yml'):
+            jobs = running(f)
+            self.assertTrue({'app', 'app_others'} <= jobs, (f, jobs))
+            self.assertNotIn('vitro_parity', jobs, f)
+            self.assertNotEqual(jobs, set(changes.RULES), f)
 
     def test_the_device_wide_readers_are_one_data_file(self):
         # The device comparison's readers live in tools/vitro-parity/device-wide.json, which affected.py reads through

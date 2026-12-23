@@ -3,9 +3,13 @@ set -eo pipefail
 plan() {
   # Publish the selection only with a complete matrix. A failed selection retries from scratch.
   local out="$RUNNER_TEMP/select.out" summary="$RUNNER_TEMP/select.md" matrix="$RUNNER_TEMP/matrix.json"
+  local -a matrix_args=(--matrix)
+  if [ "${WARM_CACHE:-0}" = 1 ]; then
+    matrix_args+=(--max-shards "${WARM_PR_MAX_SHARDS:-16}")
+  fi
   : > "$out" && : > "$summary" || return 1
   python3 tools/vitro-parity/affected.py "$@" --json --github-output "$out" --summary "$summary" |
-    timeout 60s node tools/vitro-parity/plan-screens.mjs --matrix > "$matrix" || return 1
+    timeout 60s node tools/vitro-parity/plan-screens.mjs "${matrix_args[@]}" > "$matrix" || return 1
   jq -esr --arg mode "$(sed -n 's/^mode=//p' "$out")" '
     select(length == 1) | .[0] |
     select((.sizes | type) == "array" and (.seconds | type) == "array") |
@@ -31,7 +35,19 @@ base=HEAD^1
 set --
 if [ "$EVENT" = pull_request ]; then
   labels=$(gh api "repos/$REPO/issues/$PR/labels" -q '.[].name' 2>/dev/null | paste -sd, - || true)
-  case ",${labels:-$LABELS}," in *,device-full,*) set -- --full-label ;; esac
+  case ",${labels:-$LABELS}," in
+    *,device-full,*) set -- --full-label ;;
+    *) set -- --pr-no-full ;;
+  esac
+  # Cap warm PR runs (e.g. device-full or large affected sets) to cut startup/boot overhead when the web render
+  # cache for this exact global hash exists; stay uncapped when cold so shards do not hit the 60-minute timeout.
+  cache_key="${WEB_CACHE_KEY:-$(node tools/vitro-parity/lib/webcache.mjs --global-hash 2>/dev/null || true)}"
+  if [ -n "$cache_key" ]; then
+    hits=$(gh api "repos/$REPO/actions/caches?key=vitro-parity-web-$cache_key-" -q '.total_count' 2>/dev/null || echo 0)
+    if [ "${hits:-0}" -gt 0 ] 2>/dev/null; then
+      WARM_CACHE=1
+    fi
+  fi
 elif [ "$EVENT" = push ]; then
   # On pushes to main/exp/vitro, draw only the cases changed since the last non-cancelled push run
   # (or BEFORE) instead of the whole corpus on every merge; the nightly schedule draws the full corpus.

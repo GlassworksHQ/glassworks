@@ -85,7 +85,7 @@ class EnergyDistributionCardView(ctx: VitroCardContext, private val config: Card
 
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
-        flow.follow()
+        flow.follow(back = !paused && !waitedOutOfSight)
     }
 
     override fun show(d: EnergyData) {
