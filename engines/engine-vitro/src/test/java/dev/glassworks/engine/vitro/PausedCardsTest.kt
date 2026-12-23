@@ -123,6 +123,95 @@ class PausedCardsTest {
             vv.dashboardShown = !hidden
         }
 
+    // ---- The panel's screensaver over the dashboard (#3942)
+
+    @Test
+    fun theScreensaverPausesTheCardsAndTheyCatchUpBeforeItGoes() =
+        pausesAndCatchesUp { vv, hidden -> vv.cover.set(hidden) }
+
+    @Test
+    fun aClockAndTheConditionsWaitUnderTheScreensaver() {
+        VitroClock.freeze(NOW)
+        val vv = vitroView(EntityStore(), """{"views": [{"title": "One", "path": "one", "cards": [{"type": "clock"},
+            {"type": "markdown", "content": "Morning", "visibility": [{"condition": "time", "before": "${hhmm(NOW + 60_000L)}"}]}]}]}""")
+        val clock = all(vv).filterIsInstance<ClockCardView>().single()
+        val markdown = all(vv).single { it is dev.glassworks.engine.vitro.cards.MarkdownCardView }
+        fun shown() = generateSequence(markdown) { it.parent as? View }.takeWhile { it !== vv }.all { it.visibility == View.VISIBLE }
+        val before = clock.renderedTime
+        assertTrue(shown())
+        vv.cover.set(true)
+        now = NOW + 61 * 60_000L
+        VitroClock.freeze(now)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(90))
+        assertEquals("no tick under the screensaver", before, clock.renderedTime)
+        vv.cover.set(false)
+        assertNotEquals("the time before anyone sees it", before, clock.renderedTime)
+        assertFalse("and what shows by the time", shown())
+    }
+
+    @Test
+    fun theCardsGoOnUnderTheScreensaverWhileMoreInfoIsOpen() {
+        val store = EntityStore()
+        put(store, "sensor.kitchen", "20.0")
+        val vv = vitroView(store, oneView)
+        val card = all(vv).filterIsInstance<EntitiesCardView>().single()
+        vv.openMoreInfo("sensor.kitchen")
+        idle()
+        val sheet = vv.openSheet
+        assertTrue("it's open", sheet != null)
+        vv.cover.set(true)
+        put(store, "sensor.kitchen", "21.0")
+        idle()
+        assertTrue("21.0" in texts(card))
+        assertTrue("the dialog stays", vv.openSheet === sheet)
+        vv.cover.set(false)
+        assertTrue(vv.openSheet === sheet)
+    }
+
+    /** It may be playing something, and a stopped page can show an empty frame as it comes back. */
+    @Test
+    fun aWebCardRunsOnUnderTheScreensaver() {
+        class Web(ctx: android.content.Context, override val islandConfig: dev.glassworks.engine.vitro.model.CardConfig) :
+            View(ctx), dev.glassworks.engine.vitro.cards.IslandCard {
+            val shown = ArrayList<Boolean>()
+            override fun holds(pages: Set<dev.glassworks.engine.Page>) = false
+            override fun setShown(shown: Boolean) { this.shown += shown }
+            override fun handOff(): dev.glassworks.engine.vitro.cards.WebIslandCardView.Island? = null
+            override fun release() = Unit
+        }
+        val store = EntityStore()
+        val vv = VitroView(activity, store, 0xFF000000.toInt())
+        vv.holdFirstBuildForStatesMs = 0
+        vv.useTestSession(accessToken = { FakeHaServer.TOKEN }, now = { now })
+        vv.testCards = { card, _ -> if (card.type == "markdown") Web(activity, card) else null }
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"cards": [{"type": "markdown", "content": "Radio"}]}]}""")), null)
+        activity.setContentView(vv)
+        idle()
+        val web = all(vv).filterIsInstance<Web>().single()
+        web.shown.clear()
+        vv.cover.set(true)
+        idle()
+        assertFalse(web.shown.toString(), false in web.shown)
+        vv.activityShown = false
+        assertEquals("the screen off does stop it", false, web.shown.last())
+    }
+
+    @Test
+    fun theScreenGoingOffAndOnUnderTheScreensaverLeavesTheCardsWaiting() {
+        val store = EntityStore()
+        put(store, "sensor.kitchen", "20.0")
+        val vv = vitroView(store, oneView)
+        val card = all(vv).filterIsInstance<EntitiesCardView>().single()
+        vv.cover.set(true)
+        vv.activityShown = false
+        vv.activityShown = true
+        put(store, "sensor.kitchen", "21.0")
+        idle()
+        assertFalse("21.0" in texts(card))
+        vv.cover.set(false)
+        assertTrue("21.0" in texts(card))
+    }
+
     @Test
     fun aCachedViewStaysPausedWhenTheActivityStartsAgain() {
         val store = EntityStore()

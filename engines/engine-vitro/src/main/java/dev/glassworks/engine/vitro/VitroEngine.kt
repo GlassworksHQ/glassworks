@@ -841,6 +841,7 @@ class VitroEngine(
             cameraTalk.setActive(active)
             assist.setActive(active)
         }
+        override fun setCovered(covered: Boolean) = vitroView.cover.set(covered)
 
         init {
             // HA's own theme variables, read off the main thread before the first view resolves its theme.

@@ -730,12 +730,12 @@ internal fun VitroView.removePeriodicCheck(check: PeriodicCheck) {
 }
 
 /**
- * The dashboard showed or stopped showing ([VitroView.dashboardShown], [VitroView.activityShown]): the `time` and
+ * The dashboard showed or stopped showing ([VitroView.nativeShown]): the `time` and
  * `user` checks stop while it's out of sight, and as it shows they run at once, before it draws (a card shown only
  * until 07:00 is gone on a wake at 07:30), then on the minute again.
  */
 internal fun VitroView.followPeriodicChecks() {
-    if (!dashboardShown || !activityShown) {
+    if (!nativeShown) {
         removeCallbacks(periodicTick)
         return
     }
@@ -773,7 +773,7 @@ internal fun VitroView.scheduleTick() {
     removeCallbacks(periodicTick)
     // Nobody sees the dashboard (HA's frontend in front, the activity behind, the screen off): no checks until it
     // shows again, when [followPeriodicChecks] runs them at once.
-    if (periodicChecks.isEmpty() || !dashboardShown || !activityShown) return
+    if (periodicChecks.isEmpty() || !nativeShown) return
     val now = VitroClock.now()
     var delay = PERIODIC_CHECK_MS - now % PERIODIC_CHECK_MS + 250L
     if (checkBoundaries.isNotEmpty()) {

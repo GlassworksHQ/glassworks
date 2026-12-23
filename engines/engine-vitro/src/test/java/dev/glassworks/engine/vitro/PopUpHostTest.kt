@@ -436,6 +436,17 @@ class PopUpHostTest {
         assertEquals("and goes on with the screen", listOf(false), tiles().map(::waits))
     }
 
+    @Test fun anOpenPopUpKeepsTheCardsGoingUnderTheScreensaver() {
+        show(dashboard(new(slow(0..2), tile("Late"))))
+        slowCards()
+        tapLink()
+        settle(1200)
+        vv.cover.set(true)
+        assertFalse("someone left it open", vv.cover.resting)
+        fun tiles() = ParityViews.all(sheet()).filterIsInstance<dev.glassworks.engine.vitro.cards.TileCardView>().toList()
+        assertEquals(listOf(false), tiles().map { org.robolectric.util.ReflectionHelpers.getField<Boolean>(it, "viewHidden") })
+    }
+
     @Test fun aLinkThatClosesItStopsTheRestToo() {
         realFrames()
         show(dashboard(new(slow(0..7))))
