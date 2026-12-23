@@ -180,11 +180,14 @@ internal open class TodoRow(context: Context) : MirrorLinearLayout(context) {
 
     protected open fun onCenterChanged() {}
 
+    /** The height of one of [text]'s lines, px: HA's 1.6. */
+    protected open fun linePx(text: TextView): Float = text.textSize * 1.6f
+
     // The span is relative to the rounded top of the text block, not its first baseline.
     protected fun snapLines(text: TextView, top: Float) {
         if (text.lineCount <= 1) return
         val split = above(text)
-        val run = CssLineBoxSpan.Run(0, 0, split, text.textSize * 1.6f - split)
+        val run = CssLineBoxSpan.Run(0, 0, split, linePx(text) - split)
         val first = top - top.roundToInt() + split
         val span = CssLineBoxSpan(emptyList(), run, cumulative = true, baselineAbove = first)
         fun put(s: Spannable) {
@@ -196,7 +199,7 @@ internal open class TodoRow(context: Context) : MirrorLinearLayout(context) {
 
     protected fun above(text: TextView): Float {
         val fm = text.paint.fontMetrics
-        return CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, text.textSize, text.textSize * 1.6f)
+        return CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, text.textSize, linePx(text))
     }
 }
 
@@ -223,13 +226,21 @@ internal class TodoHeaderRow(context: Context) : TodoRow(context) {
     }
 }
 
-internal class TodoItemRow(context: Context, completed: Boolean) : TodoRow(context) {
+/**
+ * An item's row. [oldLinePx]: before 2026.12 (`ha-check-list-item`), whose texts are all on mwc's 21 px lines, in px. Its
+ * rows keep their own strike and box, and aren't mirrored.
+ */
+internal class TodoItemRow(context: Context, completed: Boolean, private val oldLinePx: Float? = null) : TodoRow(context) {
+    override val mirrors: Boolean get() = oldLinePx == null && super.mirrors
+
+    override fun linePx(text: TextView): Float = oldLinePx ?: super.linePx(text)
+
     lateinit var summary: TextView
     var description: TodoDescription? = null
     var due: TextView? = null
     var clock: View? = null
     private val bounds = Rect()
-    private val strike = if (completed) Paint() else null
+    private val strike = if (completed && oldLinePx == null) Paint() else null
 
     // At 1.5x a 33.6 px summary and a 28.8 px due line may round in opposite directions
     // within the same 122.4 px row. Keep the column's exact top until placing each baseline.
@@ -242,12 +253,12 @@ internal class TodoItemRow(context: Context, completed: Boolean) : TodoRow(conte
         val under = (d?.bottomCss ?: 0f) * dp
         due?.let { column += it to under }
         var total = if (due == null) under else 0f
-        for ((text, gap) in column) total += gap + text.lineCount * text.textSize * 1.6f
+        for ((text, gap) in column) total += gap + text.lineCount * linePx(text)
         var y = middle - total / 2
         for ((text, gap) in column) {
             y += gap
             val top = y
-            y += text.lineCount * text.textSize * 1.6f
+            y += text.lineCount * linePx(text)
             visit(text, top)
         }
     }
@@ -261,15 +272,16 @@ internal class TodoItemRow(context: Context, completed: Boolean) : TodoRow(conte
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        val box = getChildAt(0) as HaCheckbox
-        val top = middle - box.height / 2f
-        box.offsetTopAndBottom(top.roundToInt() - box.top)
-        box.topRemainder = top - box.top
+        (getChildAt(0) as? HaCheckbox)?.let { box ->
+            val top = middle - box.height / 2f
+            box.offsetTopAndBottom(top.roundToInt() - box.top)
+            box.topRemainder = top - box.top
+        }
         lines { text, lineTop ->
             place(text, (lineTop + above(text)).roundToInt() - text.baseline)
             // Flex centers the clock on the entire time block, including any wrapped lines.
             if (text === due) clock?.let {
-                val timeHeight = text.lineCount * text.textSize * 1.6f
+                val timeHeight = text.lineCount * linePx(text)
                 place(it, (lineTop + (timeHeight - it.height) / 2f).roundToInt())
             }
         }
