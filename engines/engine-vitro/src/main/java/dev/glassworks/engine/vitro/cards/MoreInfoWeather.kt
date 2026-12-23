@@ -148,12 +148,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
             tv.gravity = tv.gravity or Gravity.CENTER_VERTICAL
             return
         }
-        val hebrew = hebrewLine(tv.text, tv.textSize)
-        val above = if (hebrew == null) robotoAbove else maxOf(robotoAbove, hebrew[0].toFloat())
-        val line = if (hebrew == null) roboto else above + maxOf(roboto - robotoAbove, hebrew[1].toFloat())
-        val text = android.text.SpannableString(tv.text)
-        text.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, line - above)), 0, text.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
-        tv.text = text
+        normalLines(tv, roboto, robotoAbove)
     }
 
     /**
