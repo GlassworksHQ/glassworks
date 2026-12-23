@@ -475,14 +475,17 @@ class ClimateRangeTest {
         assertTrue(texts.toString(), "20.0" in texts && "24.0" in texts)
         // Mushroom sends the end it moved with the other one as it is.
         card.byDescription("Increase upper target temperature").performClick()
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
         assertRange(calls.last(), 20.0, 24.5)
         card.byDescription("Decrease lower target temperature").performClick()
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
         assertRange(calls.last(), 19.5, 24.5)
         // The low end stops at the high one.
         st.putLocal(heatCool("target_temp_low" to 24.0, "target_temp_high" to 24.0))
         ShadowLooper.idleMainLooper()
         val before = calls.size
         card.byDescription("Increase lower target temperature").performClick()
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
         assertEquals(before, calls.size)
     }
 

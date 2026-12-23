@@ -1,0 +1,179 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.MushroomClimateCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
+
+/** − and + on Mushroom's climate card: its `mushroom-input-number`'s wait (#3674) and rounding (#3675). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class MushroomClimateStepsTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val calls = ArrayList<String>()
+    private val store = EntityStore()
+
+    private fun state(vararg extra: Pair<String, Any?>, state: String = "heat") = EntityState("climate.hall", state, mapOf(
+        "friendly_name" to "Hall", "hvac_modes" to listOf("off", "heat", "heat_cool"), "supported_features" to 3,
+        "min_temp" to 7, "max_temp" to 30, "target_temp_step" to 0.5, "current_temperature" to 19,
+    ) + extra)
+    private fun single(v: Any?, vararg extra: Pair<String, Any?>) = state("temperature" to v, *extra)
+    private fun range(low: Double, high: Double) = state("target_temp_low" to low, "target_temp_high" to high, state = "heat_cool")
+
+    private fun card(s: EntityState, more: String = ""): MushroomClimateCardView {
+        calls.clear()
+        store.putLocal(s)
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN },
+            callService = { domain, service, data, _ -> calls += "$domain.$service $data" },
+            navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            haConfig = { JSONObject().put("unit_system", JSONObject().put("temperature", "°C")) },
+        )
+        val raw = JSONObject("{type: 'custom:mushroom-climate-card', entity: 'climate.hall', show_temperature_control: true$more}")
+        return MushroomClimateCardView(ctx, CardConfig(raw.getString("type"), raw)).also {
+            activity.setContentView(FrameLayout(activity).apply { addView(it, FrameLayout.LayoutParams(400, ViewGroup.LayoutParams.WRAP_CONTENT)) })
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    private fun all(v: View): List<View> =
+        listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+    private fun tap(card: View, name: String) { all(card).single { it.contentDescription?.toString() == name }.performClick() }
+    private fun value(card: View, text: String) = all(card).filterIsInstance<TextView>().filter { it.isShown && it.text.toString() == text }.map { it.alpha }
+    private fun after(ms: Long) = ShadowLooper.idleMainLooper(ms, TimeUnit.MILLISECONDS)
+
+    private fun one(v: String) = """climate.set_temperature {"entity_id":"climate.hall","temperature":$v}"""
+    private fun both(low: String, high: String) = """climate.set_temperature {"entity_id":"climate.hall","target_temp_low":$low,"target_temp_high":$high}"""
+
+    @Test
+    fun fiveQuickPressesAreOneCallTwoSecondsAfterTheLast() {
+        val c = card(single(20.0))
+        repeat(5) { tap(c, "Increase"); after(300) }
+        assertEquals("shown at once, at half strength", listOf(0.5f), value(c, "22.5"))
+        after(1500)
+        assertEquals(emptyList<String>(), calls)
+        after(400)
+        assertEquals(listOf(one("22.5")), calls)
+        assertEquals(listOf(1f), value(c, "22.5"))
+        after(9000)
+        assertEquals("only once", 1, calls.size)
+    }
+
+    @Test
+    fun aPressRoundsAsMushroomDoes() {
+        for ((from, step, want) in listOf(Triple(20.3, 0.5, "20.8"), Triple(20.5, 1.0, "22"), Triple(20.04, 0.1, "20.1"), Triple(29.8, 0.5, "30"), Triple(20.0, 2.0, "22"))) {
+            val c = card(single(from, "target_temp_step" to step))
+            tap(c, "Increase")
+            after(2000)
+            assertEquals("$from and $step", listOf(one(want)), calls)
+        }
+        assertEquals("a step of 2 keeps a decimal", 1, value(card(single(20.0, "target_temp_step" to 2)), "20.0").size)
+        assertEquals("a step of 1 has none", 1, value(card(single(20.0, "target_temp_step" to 1)), "20").size)
+    }
+
+    @Test
+    fun eachEndOfARangeWaitsOnItsOwnAndKeepsTheOthers() {
+        val c = card(range(20.0, 24.0))
+        tap(c, "Increase lower target temperature")
+        after(1000)
+        tap(c, "Increase upper target temperature")
+        tap(c, "Increase upper target temperature")
+        assertEquals(emptyList<String>(), calls)
+        after(1000)
+        assertEquals(listOf(both("20.5", "24")), calls)
+        after(1000)
+        assertEquals("the second call has the first one's end", listOf(both("20.5", "24"), both("20.5", "25")), calls)
+        // The low one stops where the high one waits.
+        val near = card(range(20.0, 21.0))
+        tap(near, "Decrease upper target temperature")
+        repeat(3) { tap(near, "Increase lower target temperature") }
+        after(2000)
+        assertEquals(both("20.5", "20.5"), calls.last())
+    }
+
+    @Test
+    fun theThemeAndCardModSetTheWait() {
+        val style = ", card_mod: {style: ':host { --input-number-debounce: %s; }'}"
+        val now = card(single(20.0), style.format("0"))
+        tap(now, "Increase")
+        assertEquals("0 is at once", listOf(one("20.5")), calls)
+        val soon = card(single(20.0), style.format("500ms"))
+        tap(soon, "Increase")
+        after(300)
+        assertEquals("not within 500 ms", emptyList<String>(), calls)
+        after(300)
+        assertEquals("500ms is 500", listOf(one("20.5")), calls)
+        val none = card(single(20.0), style.format("soon"))
+        tap(none, "Increase")
+        after(1500)
+        assertEquals("no number is 2 s", emptyList<String>(), calls)
+        after(700)
+        assertEquals("and then it's sent", 1, calls.size)
+    }
+
+    @Test
+    fun aCardThatGoesAwaySendsOnce() {
+        val c = card(single(20.0))
+        tap(c, "Decrease")
+        (c.parent as ViewGroup).removeView(c)
+        after(5000)
+        assertEquals(listOf(one("19.5")), calls)
+    }
+
+    @Test
+    fun nothingIsSentToAThermostatThatCantTakeIt() {
+        for (next in listOf(state("temperature" to 20.0, state = "unavailable"), state(state = "off"), range(20.0, 24.0))) {
+            val c = card(single(20.0))
+            tap(c, "Increase")
+            store.putLocal(next)
+            after(5000)
+            assertEquals(next.state, emptyList<String>(), calls)
+        }
+        val c = card(range(20.0, 24.0))
+        tap(c, "Increase lower target temperature")
+        store.putLocal(single(22.0))
+        after(5000)
+        assertEquals("a range that became one target", emptyList<String>(), calls)
+    }
+
+    @Test
+    fun aReadingThatChangesLeavesThePress() {
+        val c = card(single(20.0))
+        tap(c, "Increase")
+        store.putLocal(single(20.0, "current_temperature" to 19.5))
+        after(100)
+        assertEquals(listOf(0.5f), value(c, "20.5"))
+        after(2000)
+        assertEquals(listOf(one("20.5")), calls)
+        // There and back is sent as well.
+        val d = card(single(20.0))
+        tap(d, "Increase")
+        tap(d, "Decrease")
+        after(2000)
+        assertEquals(listOf(one("20")), calls)
+    }
+}

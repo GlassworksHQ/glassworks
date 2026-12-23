@@ -56,15 +56,10 @@ internal data class ClimateTargets(val value: Double?, val low: Double?, val hig
             return maxOf(lo, minOf(hi, v))
         }
 
-        /**
-         * [handle] one step of [delta] from where it is: HA's `_handleButton`, then [bound]. Mushroom's input number also
-         * rounds to the step's decimals ([rounded]).
-         */
-        fun stepped(
-            handle: ClimateHandle, delta: Double, low: Double, high: Double, min: Double, max: Double, rounded: Boolean = false,
-        ): Pair<Double, Double> {
+        /** [handle] one step of [delta] from where it is: HA's `_handleButton`, then [bound]. */
+        fun stepped(handle: ClimateHandle, delta: Double, low: Double, high: Double, min: Double, max: Double): Pair<Double, Double> {
             val from = if (handle == ClimateHandle.LOW) low else high
-            val next = bound(handle, if (rounded) roundToStep(from + delta, delta) else plus(from, delta), low, high, min, max)
+            val next = bound(handle, plus(from, delta), low, high, min, max)
             return if (handle == ClimateHandle.LOW) next to high else low to next
         }
 
