@@ -230,7 +230,7 @@ internal object EntityRowControls {
     private fun confirmed(ctx: VitroCardContext, row: EntityRowConfig, label: String, press: () -> Unit) {
         val confirmation = row.confirmation
         if (confirmation == null || !ctx.asks(confirmation)) press()
-        else HaConfirmDialog.ask(ctx, HaConfirmDialog.words(confirmation, label), onConfirm = press)
+        else HaConfirmDialog.ask(ctx, HaConfirmDialog.words(confirmation, label), onConfirm = { ctx.guarded(press) })
     }
 
     /**
@@ -399,7 +399,9 @@ internal object EntityRowControls {
     /** hui-script-entity-row uses turn_on by entity id. It doesn't need the script's own action. */
     private fun runScript(ctx: VitroCardContext, row: EntityRowConfig) {
         val name = row.entity.substringAfter('.')
+        val home = HaConfirmDialog.home
         scriptServices(ctx, name) { services ->
+            if (home != HaConfirmDialog.home) return@scriptServices
             if (services == null || hasFields(action(services, name))) ctx.openMoreInfo(row.entity)
             else confirmed(ctx, row, row.actionName ?: HaText.ui("ui.card.script.run")) {
                 ctx.callService("script", "turn_on", JSONObject().put("entity_id", row.entity), null)
@@ -459,10 +461,14 @@ internal object EntityRowControls {
             if (s.attributes["code_format"] == null) {
                 send(null)
             } else {
+                val home = HaConfirmDialog.home
                 ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", row.entity)) { ok, result, _ ->
                     val defaultCode = if (ok) (result as? JSONObject)?.optJSONObject("options")?.optJSONObject("lock")
                         ?.optString("default_code", "")?.takeIf { it.isNotEmpty() } else null
-                    ctx.main.post { if (defaultCode != null) send(null) else askCode(ctx, service) { send(it) } }
+                    ctx.main.post {
+                        // Another Home Assistant or sign-in since: the press was for the last one's lock.
+                        if (home == HaConfirmDialog.home) { if (defaultCode != null) send(null) else askCode(ctx, service) { send(it) } }
+                    }
                 }
             }
         }

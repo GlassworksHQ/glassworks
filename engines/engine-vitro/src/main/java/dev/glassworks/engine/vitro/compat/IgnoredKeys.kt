@@ -47,11 +47,16 @@ internal class IgnoredKeys(private val list: JSONObject, private val type: Strin
          */
         fun confirmationNotes(card: JSONObject, out: MutableSet<String>) {
             val rule = NativeOptions.schema.getJSONObject("rowConfirmation")
-            val asks = rule.getJSONArray("asks")
+            fun lists(key: String, value: String) = rule.getJSONArray(key).let { a -> (0 until a.length()).any { a.getString(it) == value } }
             fun check(row: JSONObject, at: String) {
                 row.optJSONObject("row")?.let { if (row.text("type") == "conditional") check(it, "$at.row") }
-                val domain = row.text("entity").orEmpty().substringBefore('.')
-                if (row.text("type") == null && (0 until asks.length()).any { asks.getString(it) == domain }) return
+                val type = row.text("type")
+                val may = when {
+                    type == null -> lists("asks", row.text("entity").orEmpty().substringBefore('.'))
+                    type.startsWith("custom:") -> !lists("customThatDont", type)
+                    else -> lists("asksTypes", type)
+                }
+                if (may) return
                 if (ActionConfig.parseConfirmation(row) != null) out += "`$at`: " + rule.getString("note")
             }
             val rows = card.optJSONArray("entities") ?: return

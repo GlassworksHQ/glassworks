@@ -54,6 +54,10 @@ class RowConfirmationTest {
     private val calls = ArrayList<String>()
     private val moreInfo = ArrayList<String>()
     private var ws = JSONObject()
+    private var failing = false
+    /** While true, answers wait in [held], as on a slow link. */
+    private var holdWs = false
+    private val held = ArrayList<() -> Unit>()
     private var user = JSONObject().put("id", "user-wall")
 
     @Before fun forget() {
@@ -78,9 +82,9 @@ class RowConfirmationTest {
             context = activity, haBase = FakeHaServer.BASE, store = store,
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN },
-            callService = { d, s, data, _ -> calls += "$d.$s ${data?.optString("entity_id")}" + (data?.optString("code")?.ifEmpty { null }?.let { " $it" } ?: "") },
-            callWs = { _, done -> done(true, ws, null) },
-            haUser = { user },
+            callService = { d, s, data, _ -> if (failing) error("no service"); calls += "$d.$s ${data?.optString("entity_id")}" + (data?.optString("code")?.ifEmpty { null }?.let { " $it" } ?: "") },
+            callWs = { _, done -> if (holdWs) held += { done(true, ws, null) } else done(true, ws, null) },
+            haUser = { user }, knownUserId = { user.optString("id").ifEmpty { null } },
             navigate = {}, openMoreInfo = { moreInfo += it },
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         )
@@ -100,15 +104,17 @@ class RowConfirmationTest {
         idle()
     }
 
-    /** Two quick taps in the middle of [v]. */
-    private fun doubleTap(v: View) = repeat(2) {
+    /** One touch on the middle of [v], its finger moving [dx] px before it lifts. */
+    private fun touch(v: View, dx: Float = 0f) {
         val t = SystemClock.uptimeMillis()
-        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
-            val e = MotionEvent.obtain(t, t, action, v.width / 2f, v.height / 2f, 0)
-            v.dispatchTouchEvent(e)
-            e.recycle()
-        }
+        fun send(action: Int, x: Float) = MotionEvent.obtain(t, t, action, v.width / 2f + x, v.height / 2f, 0).let { v.dispatchTouchEvent(it); it.recycle() }
+        send(MotionEvent.ACTION_DOWN, 0f)
+        if (dx != 0f) send(MotionEvent.ACTION_MOVE, dx)
+        send(MotionEvent.ACTION_UP, dx)
     }
+
+    /** Two quick taps in the middle of [v]. */
+    private fun doubleTap(v: View) = repeat(2) { touch(v) }
 
     private fun dialog(): ConfirmView {
         assertTrue("it asks", HaConfirmDialog.lastShown?.isShowing == true)
@@ -237,6 +243,40 @@ class RowConfirmationTest {
         assertEquals(listOf("lock.unlock lock.front 1234"), calls)
     }
 
+    @Test fun aFingerThatMovesOnALocksButtonAsksNothingAndATapSendsOneCommand() {
+        val button = card("""{"entity": "lock.front", "confirmation": true}""").labeled("Unlock")
+        touch(button, dx = button.width / 2f - 1f)
+        idle()
+        assertNull("a moved finger isn't a tap", HaConfirmDialog.lastView)
+        touch(button)
+        idle()
+        assertTrue("nothing before OK", calls.isEmpty())
+        answer(ok = true)
+        assertEquals(listOf("lock.unlock lock.front"), calls)
+    }
+
+    @Test fun aCallThatThrowsOnOkDoesNotTakeThePageDown() {
+        card("""{"entity": "scene.movie", "confirmation": true}""").press("Activate")
+        failing = true
+        answer(ok = true)
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun aLocksLookupThatEndsUnderAnotherSignInSendsAndAsksNothing() {
+        put("lock.front", "locked", "code_format" to "^\\d{4}$")
+        for (answer in listOf("{}", """{"options": {"lock": {"default_code": "9999"}}}""")) {
+            ws = JSONObject(answer)
+            holdWs = true
+            card("""{"entity": "lock.front"}""").press("Unlock")
+            HaConfirmDialog.forgetServer(activity, FakeHaServer.BASE)
+            holdWs = false
+            while (held.isNotEmpty()) held.removeAt(0)()
+            idle()
+            assertNull(answer, HaCodeDialog.lastView)
+            assertTrue(answer, calls.isEmpty())
+        }
+    }
+
     @Test fun aScriptsCancelAndItsFieldsDontAsk() {
         put("script.goodnight", "on", "mode" to "single", "current" to 1)
         card("""{"entity": "script.goodnight", "confirmation": true}""").press("Cancel")
@@ -302,5 +342,12 @@ class RowConfirmationTest {
         assertTrue(notes("""{"type": "conditional", "conditions": [], "row": {"entity": "switch.pump", "confirmation": true}}""").single().startsWith("`entities[1].row`"))
         assertEquals(1, notes("""{"type": "button", "entity": "scene.movie", "confirmation": true}""").size)
         assertEquals(emptyList<String>(), notes("""{"entity": "switch.pump", "confirmation": false}"""))
+        // The same rows by their type ask too, and a custom row may ask on its own.
+        for (type in listOf("lock-entity", "script-entity", "scene-entity", "button-entity", "input-button-entity", "custom:acme-row")) {
+            assertEquals(type, emptyList<String>(), notes("""{"type": "$type", "entity": "lock.front", "confirmation": true}"""))
+        }
+        for (type in listOf("toggle-entity", "custom:slider-entity-row")) {
+            assertEquals(type, 1, notes("""{"type": "$type", "entity": "light.a", "confirmation": true}""").size)
+        }
     }
 }

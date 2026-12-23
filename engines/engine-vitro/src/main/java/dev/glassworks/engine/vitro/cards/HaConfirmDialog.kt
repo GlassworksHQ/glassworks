@@ -160,6 +160,21 @@ internal object HaConfirmDialog {
         shown?.get()?.let { d -> runCatching { if (d.isShowing) d.dismiss() } }
     }
 
+    /** Counts [forgetServer]s: what was pressed under one sign-in never goes to the next. Main thread. */
+    internal var home = 0
+        private set
+
+    /**
+     * [page] leaves the Home Assistant at [haBase], or its sign-in: a confirmation or a code still asked goes unanswered
+     * (its OK would act on the next one, a lock's too), and so do the names read there.
+     */
+    fun forgetServer(page: android.content.Context, haBase: String) {
+        home++
+        closeFor(page)
+        HaCodeDialog.closeFor(page)
+        ServiceNames.forget(haBase)
+    }
+
     /** The activity [context] is, or wraps (a card's font context wraps the page's). */
     private fun activityOf(context: android.content.Context): android.app.Activity? {
         var c: android.content.Context? = context

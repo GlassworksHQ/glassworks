@@ -72,6 +72,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         openIslandPage: ((url: String) -> Page?)? = null,
         subscribeForecast: (entityId: String, forecastType: String, onForecast: (List<ForecastDay>) -> Unit) -> () -> Unit = { _, _, _ -> {} },
         haUser: () -> JSONObject = { JSONObject() },
+        knownUserId: () -> String? = { null },
         cameraPlayers: CameraPlayers? = null,
         subscribeWs: (msg: JSONObject, onEvent: (JSONObject) -> Unit, onError: (JSONObject?) -> Unit) -> () -> Unit = { _, _, _ -> {} },
         subscribeWsFresh: (
@@ -129,6 +130,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             openIslandPage = openIslandPage,
             subscribeForecast = subscribeForecast,
             haUser = haUser,
+            knownUserId = knownUserId,
             cameraPlayers = cameraPlayers,
             subscribeWs = subscribeWs,
             subscribeWsFresh = subscribeWsFresh,
@@ -255,10 +257,15 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
      * a `confirmation` the signed-in user isn't exempt from, HA's confirmation dialog asks first
      * ([dev.glassworks.engine.vitro.cards.HaConfirmDialog]) and the action only runs on its OK.
      */
-    fun performAction(action: ActionConfig, defaultEntityId: String?) {
-        // A tap runs in its own message, outside the card's guards: a throw here is logged, the tap does nothing.
+    fun performAction(action: ActionConfig, defaultEntityId: String?) = guarded { performActionNow(action, defaultEntityId) }
+
+    /**
+     * Runs an action. A tap and a dialog's button run in their own messages, outside the card's guards: a throw here is
+     * logged, and the action does nothing.
+     */
+    fun guarded(run: () -> Unit) {
         try {
-            performActionNow(action, defaultEntityId)
+            run()
         } catch (e: Exception) {
             VitroFailures.report("action", null, e)
         }
@@ -271,14 +278,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         val prompt = action.confirmation
         // HA's handleAction: `exemptions` lists the users it never asks (`e.user === hass.user?.id`).
         if (prompt != null && action.action != "none" && asks(prompt)) {
-            // The dialog's button runs on its own message, outside [performAction]'s guard.
-            dev.glassworks.engine.vitro.cards.HaConfirmDialog.ask(this, action, prompt) {
-                try {
-                    runAction(action, defaultEntityId)
-                } catch (e: Exception) {
-                    VitroFailures.report("action", null, e)
-                }
-            }
+            dev.glassworks.engine.vitro.cards.HaConfirmDialog.ask(this, action, prompt) { guarded { runAction(action, defaultEntityId) } }
             return
         }
         runAction(action, defaultEntityId)

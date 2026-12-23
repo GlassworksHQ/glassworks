@@ -31,6 +31,9 @@ class AuditVitroDashboardTest(unittest.TestCase):
                                                        {"type": "button", "entity": "scene.a", "confirmation": True},
                                                        {"entity": "switch.pump", "confirmation": False}]})
         self.assertEqual([n.split(":")[0] for n in notes], ["`entities[1]`", "`entities[2].row`", "`entities[3]`"])
+        for kind in ("lock-entity", "script-entity", "scene-entity", "button-entity", "input-button-entity", "custom:acme-row"):
+            self.assertEqual(auditor.confirmation_notes({"entities": [{"type": kind, "entity": "lock.a", "confirmation": True}]}), [], kind)
+        self.assertEqual(len(auditor.confirmation_notes({"entities": [{"type": "custom:slider-entity-row", "entity": "light.a", "confirmation": True}]})), 1)
         warnings = []
         auditor.walk_card({"type": "entities", "entities": [{"entity": "switch.pump", "confirmation": sure}]}, "v/card[0]",
                         {"tier1": 0, "tier2": 0, "tier3": 0}, [], warnings)

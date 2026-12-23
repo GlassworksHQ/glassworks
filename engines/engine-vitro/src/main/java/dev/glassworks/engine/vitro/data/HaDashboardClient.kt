@@ -296,7 +296,7 @@ class HaDashboardClient(
     /** The signed-in HA user from `auth/current_user` (`id`, `name`, `is_admin`, ...); empty until it arrives. */
     val currentUser: JSONObject get() = metadata.currentUser
 
-    /** [currentUser]'s `id` once this connection has named the user; until then the last one's record may be stale. */
+    /** [currentUser]'s `id` while a connection that has named the user lasts; [currentUser] keeps the last one's record. */
     val knownUserId: String? get() = metadata.knownUserId
 
     /**

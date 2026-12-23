@@ -3797,6 +3797,14 @@
           "visibility": "@visibility"
         }
       },
+      "energyBadge": {
+        "keys": {
+          "type": "any",
+          "title": "text",
+          "collection_key": "@energyKey",
+          "visibility": "@visibility"
+        }
+      },
       "badge": {
         "anyOf": [
           {
@@ -6125,14 +6133,6 @@
           "margin": "@cssMarginBox",
           "padding": "@cssBox"
         }
-      },
-      "energyBadge": {
-        "keys": {
-          "type": "any",
-          "title": "text",
-          "collection_key": "@energyKey",
-          "visibility": "@visibility"
-        }
       }
     },
     "common": {
@@ -6145,13 +6145,23 @@
       "grid_options": "any"
     },
     "rowConfirmation": {
-      "about": "The entities rows whose button asks for the row's own `confirmation` in HA (EntityRowControls.confirmed), and what the checkers say on any other row.",
+      "about": "The entities rows whose button asks for the row's own `confirmation` in HA (EntityRowControls.confirmed), and what the checkers say on any other row. `asksTypes` are the same rows by `type`. A custom row may ask on its own, so only those in `customThatDont` get the note.",
       "asks": [
         "button",
         "input_button",
         "lock",
         "scene",
         "script"
+      ],
+      "asksTypes": [
+        "button-entity",
+        "input-button-entity",
+        "lock-entity",
+        "scene-entity",
+        "script-entity"
+      ],
+      "customThatDont": [
+        "custom:slider-entity-row"
       ],
       "note": "Home Assistant doesn't ask for a `confirmation` on this row, so Vitro doesn't either. To be asked, use a `type: button` row with the confirmation in its `tap_action`."
     },

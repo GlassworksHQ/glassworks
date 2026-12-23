@@ -1347,6 +1347,16 @@ class HaDashboardClientTest {
     }
 
     @Test
+    fun nobodyIsKnownOnceTheConnectionEnds() {
+        val c = started("wall-test")
+        awaitCondition("the user") { c.knownUserId != null }
+        server.refuseConnections = true
+        server.dropConnection()
+        awaitCondition("nobody known while it's down") { c.knownUserId == null }
+        assertTrue("the last record stays, for what may show it", c.currentUser.has("id"))
+    }
+
+    @Test
     fun aRefusedUserLookupAfterAnAdministratorsIsNoAdministrator() {
         val c = started("admin-only")
         awaitCondition("config") { listener.configs.isNotEmpty() }

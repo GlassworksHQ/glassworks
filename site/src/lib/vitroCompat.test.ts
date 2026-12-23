@@ -13,6 +13,7 @@ import {
   topLevelAtRules,
 } from "./vitroCompat";
 import { kotlin, kotlinCardModSheets, kotlinSet, kotlinSetMap, kotlinStringMap } from "./vitroSupportSource";
+import { confirmationNotes } from "./vitroNativeOptions";
 
 const repo = join(import.meta.dirname, "../../..");
 const python = readFileSync(join(repo, ".agents/skills/vitro-native-dashboard/scripts/audit_vitro_dashboard.py"), "utf8");
@@ -802,6 +803,9 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(rows({ type: "conditional", conditions: [], row: { entity: "switch.pump", confirmation: true } }).join()).toContain("`entities[0].row`");
     expect(rows({ type: "button", entity: "scene.a", confirmation: true })).toHaveLength(1);
     expect(rows({ entity: "switch.pump", confirmation: false })).toEqual([]);
+    expect(rows({ type: "custom:slider-entity-row", entity: "light.a", confirmation: true })).toHaveLength(1);
+    const noted = (type: string) => confirmationNotes(published.nativeOptions, { entities: [{ type, entity: "lock.a", confirmation: true }] });
+    for (const type of ["lock-entity", "script-entity", "scene-entity", "button-entity", "input-button-entity", "custom:acme-row"]) expect(noted(type), type).toEqual([]);
   });
 
   it("notes the known gaps of a native card without sending it to an island", () => {

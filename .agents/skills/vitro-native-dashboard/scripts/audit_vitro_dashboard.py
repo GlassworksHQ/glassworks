@@ -757,7 +757,12 @@ def confirmation_notes(card: dict) -> list[str]:
             check(row.get("row"), f"{at}.row")
         entity = row.get("entity")
         domain = entity.split(".")[0] if isinstance(entity, str) else ""
-        if not row.get("type") and domain in rule["asks"]:
+        kind = str(row.get("type") or "")
+        if kind.startswith("custom:"):
+            may = kind not in rule["customThatDont"]
+        else:
+            may = kind in rule["asksTypes"] if kind else domain in rule["asks"]
+        if may:
             return
         if js_truthy(row.get("confirmation")):
             notes.append(f"`{at}`: {rule['note']}")

@@ -78,7 +78,7 @@ class HaConfirmDialogTest {
             val answer = { val a = wsAnswer(msg); done(a != null, a, null) }
             if (holdWs) held += answer else answer()
         },
-        haUser = { user },
+        haUser = { user }, knownUserId = { user.optString("id").ifEmpty { null } },
         navigate = {}, openMoreInfo = {},
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
     )
@@ -292,6 +292,19 @@ class HaConfirmDialogTest {
             idle(400)
             HaConfirmDialog.forget()
         }
+    }
+
+    @Test
+    fun aSessionThatDoesntSayWhoIsKnownAsks() {
+        val session = dev.glassworks.engine.vitro.ui.VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
+            resources = emptyList(), accessToken = { null }, callService = { d, s, _, _ -> calls += "$d.$s" }, haUser = { user },
+            navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        )
+        session.performAction(ActionConfig.parse(JSONObject("""{"action": "toggle", "confirmation": {"exemptions": [{"user": "user-wall"}]}}""")), "switch.kettle")
+        idle()
+        assertTrue(HaConfirmDialog.lastShown!!.isShowing)
+        assertTrue(calls.isEmpty())
     }
 
     @Test

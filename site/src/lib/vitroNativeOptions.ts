@@ -19,7 +19,7 @@ export interface NativeOptionsSchema {
   cards: Record<string, Spec>;
   view: Spec;
   ignored: IgnoredOptions;
-  rowConfirmation: { asks: string[]; note: string };
+  rowConfirmation: { asks: string[]; asksTypes: string[]; customThatDont: string[]; note: string };
   [key: string]: unknown;
 }
 
@@ -245,13 +245,14 @@ function ignoredKeys(list: IgnoredOptions, type: string, card: Obj): (path: stri
 
 /** A note for each row of an entities card with a `confirmation` that HA doesn't ask for (IgnoredKeys.confirmationNotes). */
 export function confirmationNotes(schema: NativeOptionsSchema, card: Obj): string[] {
-  const { asks, note } = schema.rowConfirmation;
+  const { asks, asksTypes, customThatDont, note } = schema.rowConfirmation;
   const notes: string[] = [];
   const check = (row: unknown, at: string) => {
     if (!isObj(row)) return;
     if (row.type === "conditional") check(row.row, `${at}.row`);
     const domain = typeof row.entity === "string" ? row.entity.split(".")[0] : "";
-    if (!row.type && asks.includes(domain)) return;
+    const type = typeof row.type === "string" ? row.type : "";
+    if (type === "" ? asks.includes(domain) : type.startsWith("custom:") ? !customThatDont.includes(type) : asksTypes.includes(type)) return;
     if (row.confirmation) notes.push(`\`${at}\`: ${note}`);
   };
   if (Array.isArray(card.entities)) card.entities.forEach((row, i) => check(row, `entities[${i}]`));
