@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.cards.DeviceSlice
 import dev.glassworks.engine.vitro.cards.EnergyDevicesGraphCardView
 import dev.glassworks.engine.vitro.cards.EnergyGaugeCardView
 import dev.glassworks.engine.vitro.cards.EnergyGraphCardView
+import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.cards.EnergyTip
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -148,7 +149,14 @@ class EnergyChartsTest {
         return kinds[type]?.let { EnergyGraphCardView(ctx, config, it) } ?: EnergyDevicesGraphCardView(ctx, config)
     }
 
-    private fun idle() = repeat(4) { shadowOf(Looper.getMainLooper()).idle() }
+    /** The power chart is made on the graph thread and comes back here. */
+    private fun idle() {
+        do {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (GraphWork.pending.get() > 0) Thread.sleep(2)
+        } while (GraphWork.pending.get() > 0)
+        repeat(4) { shadowOf(Looper.getMainLooper()).idle() }
+    }
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString().replace('\u00A0', ' ').replace('\u202F', ' ') }
     private fun chart(v: View) = all(v).filterIsInstance<ChartView>().single()
@@ -599,6 +607,32 @@ class EnergyChartsTest {
         assertEquals("and build nothing", views, all(c))
         assertTrue("${texts(c)}", texts(c).containsAll(listOf("-200 W", "1 kW")))
         assertEquals("the reports ask for nothing", asked.size, calls.count { it.optJSONArray("types")?.optString(0) == "mean" })
+    }
+
+    /** A week of power stopped the main thread for a third of a second on an S1 (#3601): only the finished picture comes there. */
+    @Test
+    fun thePowerChartIsMadeAsideAndALegendTapDoesntStopNewData() {
+        sources = JSONArray().put(JSONObject().put("type", "grid").put("stat_energy_from", "sensor.in").put("stat_rate", "sensor.grid_power")).put(JSONObject().put("type", "solar").put("stat_energy_from", "sensor.sun").put("stat_rate", "sensor.sun_power"))
+        growth = growth + mapOf("sensor.grid_power" to listOf(0.4, 0.5), "sensor.sun_power" to listOf(1.0, 1.2))
+        put("sensor.grid_power", "Grid power", "400", "W")
+        put("sensor.sun_power", "Sun power", "1.2", "kW")
+        val c = show(card("power-sources-graph"))
+        val first = chart(c).builtScene
+        fun highest() = chart(c).builtScene!!.texts.mapNotNull { it.text.toDoubleOrNull() }.max()
+        assertTrue("up to 1.7 kW: ${highest()}", highest() < 5)
+        // The graph thread is busy as new data comes and somebody hides the sun.
+        val busy = java.util.concurrent.CountDownLatch(1)
+        GraphWork.run(ctx.main, { busy.await() }) {}
+        growth = growth + ("sensor.grid_power" to listOf(4.0, 9.0))
+        ctx.session.energyCollection("energy_lovelace").refresh()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("the last picture stays until the next is done", chart(c).builtScene === first)
+        entry(c, "Solar").performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        busy.countDown()
+        idle()
+        assertTrue("the new data is there: ${highest()}", highest() > 5)
+        assertTrue("and the sun is hidden", "sun" !in at(c, 1).orEmpty().lowercase() && "solar" !in at(c, 1).orEmpty().lowercase())
     }
 
     @Test

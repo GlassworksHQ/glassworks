@@ -59,8 +59,7 @@ internal class EnergyChart(
     class Stacked(val series: EnergySeries, val points: List<EnergyPoint>, val from: DoubleArray, val to: DoubleArray)
 
     val stacked: List<Stacked> = run {
-        // By stack: the running sum at each time, up and down (ECharts' `samesign`). On the main thread, for each tap on
-        // the legend too: a power chart has some 14,000 points.
+        // By stack: the running sum at each time, up and down (ECharts' `samesign`).
         val up = HashMap<String, HashMap<Long, Double>>()
         val down = HashMap<String, HashMap<Long, Double>>()
         series.map { s ->
@@ -106,7 +105,7 @@ internal class EnergyChart(
     }
 
     /** The chart where it's laid out: its grid and what's at each place, CSS px. */
-    inner class Layout(private val widthCss: Float, heightCss: Float) {
+    inner class Layout(val widthCss: Float, val heightCss: Float) {
         private val labels = if (empty) emptyList() else scale.ticks.map { HaChartFormat.number(it, if (it == 0.0) 0 else digits, digits) }
         private val minutes = floor((axis.max - axis.min) / 60_000.0)
         private val ticks = TimeAxis.timeTicks(
