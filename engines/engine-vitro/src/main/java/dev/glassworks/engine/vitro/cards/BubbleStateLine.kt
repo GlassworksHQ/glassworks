@@ -116,6 +116,8 @@ internal object BubbleStateLine {
         val v = s.attributes[item]
         if (missing(v)) return ""
         if (TIMESTAMP_DOMAIN_CONTENTS[s.domain]?.contains(item) == true) {
+            // Midnight in an input_datetime without a date, which `formatDateTime` takes for none.
+            if ((v as? Number)?.toDouble() == 0.0) return ""
             // An input_datetime's is in seconds.
             val ms = (v as? Number)?.let { if (item == "timestamp") (it.toDouble() * 1000).toLong() else it.toLong() } ?: dev.glassworks.engine.vitro.data.jsDateMs(v.toString()) ?: return ""
             return time(ms)

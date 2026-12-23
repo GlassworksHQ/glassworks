@@ -43,7 +43,7 @@ class BubbleSubLayoutTest {
             val pinned = subs.bottom.isNotEmpty()
             val least = if (separator) 0f else if (!config.optBoolean("show_icon", true)) 24f else if (config.optString("card_layout").startsWith("large")) 68f else 62f
             val grid = BubbleSubButtons.Grid.entries.firstOrNull { it.layout == config.optString("card_layout") }
-            val layout = BubbleSubLayout(subs, grid, config.optDouble("rows", if (separator) 0.8 else 1.0).toFloat(), ::natural)
+            val layout = BubbleSubLayout(subs, grid, config.optDouble("rows", if (separator) 0.8 else 1.0).toFloat(), natural = ::natural)
             layout.place(width, height, if (!pinned) null else if (separator) 0f else 10f, least)
             // What it leaves the card's own parts: the name ends 16 px before them, a separator's line 22.
             val free = width - layout.mainWidth
@@ -56,6 +56,16 @@ class BubbleSubLayoutTest {
                 val got = listOf(box.x, box.y, box.w, box.h)
                 for (i in 0..3) assertEquals("${c.getString("case")} at $width, ${index[b]}: $got, Bubble $want", want[i], got[i], 0.12f)
             }
+        }
+    }
+
+    /** `row-gap: calc(((var(--row-height,56px) - 36px) * var(--row-size,1) + var(--row-gap,8px) * (var(--row-size,1) - 1)) / (var(--row-size,1) + 1))`. */
+    @Test fun aGridsGapsFollowTheRowsOfItsView() {
+        val subs = BubbleSubButtons.of(JSONObject("""{"sub_button": [{"icon": "a"}, {"icon": "b"}, {"icon": "c"}, {"icon": "d"}]}"""))!!
+        for ((row, gap, first) in listOf(Triple(56f, 8f, 20.8f), Triple(48f, 8f, 14.4f), Triple(40f, 8f, 8f), Triple(56f, 16f, 25.6f))) {
+            val layout = BubbleSubLayout(subs, BubbleSubButtons.Grid.SUB_BUTTONS, 4f, row, gap) { 36f }
+            layout.place(300f, row * 4 + gap * 3, null, 0f)
+            layout.boxes.values.forEachIndexed { i, b -> assertEquals("$row, $gap: $i", first + i * (36f + first), b.y, 0.01f) }
         }
     }
 

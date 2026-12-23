@@ -148,6 +148,9 @@ class BubbleCardTest {
         assertEquals(75.2f * dp, laid("panel", button).exact(), 1e-2f)
         // A whole number of rows has no gap of its own to add: 2 rows are 64 * 2 + 12 = 140.
         assertEquals(140f * dp, laid("sections", button.replace("1.3", "2")).exact(), 1e-2f)
+        // Its sub-buttons' grid shares what its rows leave: ((64 - 36) * 2 + 12) / 3 = 22.67.
+        val grid = laid("sections", button.replace("\"large\", \"rows\": 1.3", "\"large-sub-buttons-grid\", \"rows\": 2, \"sub_button\": [{\"icon\": \"mdi:eye\"}, {\"icon\": \"mdi:cog\"}]"))
+        assertEquals(listOf(34, 122), grid.subLayer!!.views.values.map { it.top })
     }
 
     @Test
@@ -547,6 +550,8 @@ class BubbleCardTest {
         assertEquals("In 3 hours", of("sun.sun", "next_rising", iso(180)))
         assertEquals("20 minutes ago", of("calendar.home", "start_time", iso(-20)))
         assertEquals("In 2 days", of("input_datetime.trip", "timestamp", (NOW + 2 * 86_400_000L) / 1000))
+        // `formatDateTime` takes 0 for none: a time alone, set to midnight, says its state.
+        assertEquals("on", of("input_datetime.wake", "timestamp", 0))
         assertTrue(BubbleStateLine.ages(entity("sun.sun", "x"), listOf("next_rising")) && !BubbleStateLine.ages(entity("sensor.x", "x"), listOf("next_rising")))
     }
 

@@ -155,7 +155,7 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
      * start at the nearest.
      */
     private fun withSubButtons(row: View, rowParams: FrameLayout.LayoutParams, subs: BubbleSubButtons, subTop: Float?, ownEnd: Float, subEnd: Float, least: Float): FrameLayout {
-        val layer = BubbleSubButtonLayer(ctx, raw, subs, palette, subTop, least, spills = raw.opt("card_type") == "separator", wire, subGrid, if (large) rowSize(if (raw.opt("card_type") == "separator") BUBBLE_SEPARATOR_ROWS else 1f) else 1f).also { subLayer = it }
+        val layer = BubbleSubButtonLayer(ctx, raw, subs, palette, subTop, least, spills = raw.opt("card_type") == "separator", wire, subGrid, if (large) rowSize(if (raw.opt("card_type") == "separator") BUBBLE_SEPARATOR_ROWS else 1f) else 1f, rowHeightVar ?: 56f, rowGap).also { subLayer = it }
         // On a card narrower than they are, that room reaches past its own icon, which stays (`flex-shrink` has nothing to take there).
         (row as ViewGroup).clipToPadding = false
         return object : FrameLayout(ctx.context) {
@@ -253,7 +253,7 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         row.addView(line, LinearLayout.LayoutParams(0, dpx(6f), 1f).apply { if (pinned) topMargin = dpx(15f) })
         if (subs == null) return addBlock(row, height)
         // The sub-buttons 8 px from the end (`inset-inline-end`), 14 px from the line.
-        addBlock(withSubButtons(row, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT), subs, subTop = if (pinned) 0f else null, ownEnd = 14f, subEnd = if (subGrid == BubbleSubButtons.Grid.TWO_ROWS) 28f else 22f, least = (if (iconName.isEmpty()) 16f else 54f) + (if (name.isEmpty()) 0f else 30f) + 14f), height)
+        addBlock(withSubButtons(row, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT), subs, subTop = if (pinned) 0f else null, ownEnd = 14f, subEnd = if (subGrid == BubbleSubButtons.Grid.TWO_ROWS) 28f else 22f, least = (if (iconName.isEmpty()) 16f else 54f) + (if (name.isEmpty()) 0f else 30f) + if (subGrid == BubbleSubButtons.Grid.TWO_ROWS) 20f else 14f), height)
         followSubButtons { null }
     }
 

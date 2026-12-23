@@ -40,8 +40,8 @@ internal class BubbleSubButtonLayer(
     /** They show, and take a tap, where they run past the card (a separator's `overflow: visible`). */
     private val spills: Boolean,
     private val wire: BubbleSubButtonView.Wire,
-    /** The card's layout puts the ones at its end in a grid, [rowSize] rows of the card tall. */
-    grid: BubbleSubButtons.Grid?, rowSize: Float,
+    /** The card's layout puts the ones at its end in a grid, [rowSize] rows of the card tall, [rowHeight] each and [rowGap] apart. */
+    grid: BubbleSubButtons.Grid?, rowSize: Float, rowHeight: Float, rowGap: Float,
 ) : ViewGroup(ctx.context) {
     val views: Map<BubbleSubButtons.Button, BubbleSubButtonView> = subs.all.associateWith { b ->
         BubbleSubButtonView(ctx, card, b, colors, wire, inBottom = subs.bottom.any { b in it.buttons }, atStart = grid == BubbleSubButtons.Grid.TWO_ROWS).also(::addView)
@@ -102,7 +102,7 @@ internal class BubbleSubButtonLayer(
         super.onDetachedFromWindow()
     }
 
-    private val layout = BubbleSubLayout(subs, grid, rowSize) { b -> views.getValue(b).takeIf { it.visibility != GONE }?.naturalWidth() }
+    private val layout = BubbleSubLayout(subs, grid, rowSize, rowHeight, rowGap) { b -> views.getValue(b).takeIf { it.visibility != GONE }?.naturalWidth() }
 
     /** The width the buttons at the end take, CSS px. */
     fun endWidth(): Float = layout.mainWidth
@@ -230,8 +230,10 @@ internal class BubbleSubButtonView(
     private val ticking: (EntityState, Long) -> String? = { s, now -> if (content != null && BubbleStateLine.ages(s, content)) text(s, now) else null }
     private fun show(text: String) {
         if (line.wholeText.toString() == text) return
+        // A timer's next second is as wide as the one before, and only draws.
+        val width = line.naturalWidth()
         line.setLine(text)
-        requestLayout()
+        if (line.naturalWidth() != width) requestLayout()
     }
 
     /** `buildDisplayedState`: the name, then the state line's parts, its first letter a capital. */

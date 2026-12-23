@@ -10,10 +10,12 @@ import kotlin.math.floor
 /**
  * Where Bubble's stylesheet (components/sub-button/styles.css) puts a card's sub-buttons, in CSS px from the card's start
  * edge and top. [natural]: a button's own width (its text and icon with their padding), null while it is hidden. [grid]:
- * the card's layout puts the ones at its end in a grid, [rowSize] rows of the card tall (`--row-size`).
+ * the card's layout puts the ones at its end in a grid, [rowSize] rows of the card tall (`--row-size`), each [rowHeight]
+ * with [cardGap] between them (`--row-height` and `--row-gap`).
  */
 internal class BubbleSubLayout(
     private val subs: BubbleSubButtons, private val grid: BubbleSubButtons.Grid? = null, private val rowSize: Float = 1f,
+    private val rowHeight: Float = 56f, private val cardGap: Float = 8f,
     private val natural: (BubbleSubButtons.Button) -> Float?,
 ) {
     class Box(val x: Float, val y: Float, val w: Float, val h: Float)
@@ -87,7 +89,7 @@ internal class BubbleSubLayout(
         private val rows = if (two) maxOf(1, floor(2 * rowSize + 0.5f).toInt()) else if (rowSize >= 1f && rowSize == floor(rowSize)) rowSize.toInt() else 1
         private val columnGap = if (two) 4f else GAP
         /** Between the card's edges and the rows alike: what the buttons leave of its height, shared. */
-        private val rowGap = if (two) 4f else ((56f - 36f) * rowSize + 8f * (rowSize - 1f)) / (rowSize + 1f)
+        private val rowGap = if (two) 4f else ((rowHeight - 36f) * rowSize + cardGap * (rowSize - 1f)) / (rowSize + 1f)
         private val columns = if (alone) listOf(of) else of.chunked(rows)
         private fun w(c: Cell): Float = c.group?.let(::width) ?: basis(c.button, null, 0)
         private fun h(c: Cell): Float = c.group?.let(::height) ?: c.button.tall
