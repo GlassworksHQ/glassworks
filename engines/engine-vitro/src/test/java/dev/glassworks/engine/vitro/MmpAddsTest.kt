@@ -291,24 +291,36 @@ class MmpAddsTest {
         }
     }
 
-    /** The screen turning off hides the window's root; a card scrolled away isn't hidden. */
+    /**
+     * The screen turning off hides the window's root, which takes the focus off nothing in it; a card scrolled away isn't
+     * hidden. So the text stays, in a field that's being typed in and in one that was left.
+     */
     @Test
+    @Config(sdk = [23, 34])
     fun anUnsentTextStaysWhileTheScreenIsOffOrTheCardIsScrolledAway() {
         card(""""tts": {"platform": "alexa"}""")
+        val window = activity.window.decorView
         type("Dinner is ready")
         done()
         type(" at 8")
-        val window = activity.window.decorView
-        window.visibility = View.INVISIBLE
-        ShadowLooper.idleMainLooper()
-        window.visibility = View.VISIBLE
-        ShadowLooper.idleMainLooper()
-        assertEquals("Dinner is ready at 8", field.text.toString())
-        page.scrollTo(0, 2000)
-        ShadowLooper.idleMainLooper()
-        page.scrollTo(0, 0)
-        ShadowLooper.idleMainLooper()
-        assertEquals("Dinner is ready at 8", field.text.toString())
+        for (typing in listOf(true, false)) {
+            if (!typing) field.clearFocus()
+            ShadowLooper.idleMainLooper()
+            assertEquals(typing, field.isFocused)
+            window.visibility = View.INVISIBLE
+            ShadowLooper.idleMainLooper()
+            assertFalse(field.isShown)
+            assertEquals("the screen is off, still typing: $typing", "Dinner is ready at 8", field.text.toString())
+            window.visibility = View.VISIBLE
+            ShadowLooper.idleMainLooper()
+            assertEquals("the screen is on, still typing: $typing", "Dinner is ready at 8", field.text.toString())
+            assertEquals("the keyboard's field is still the one", typing, field.isFocused)
+            page.scrollTo(0, 2000)
+            ShadowLooper.idleMainLooper()
+            page.scrollTo(0, 0)
+            ShadowLooper.idleMainLooper()
+            assertEquals("scrolled away, still typing: $typing", "Dinner is ready at 8", field.text.toString())
+        }
         assertEquals(emptyList<String>(), calls)
     }
 
