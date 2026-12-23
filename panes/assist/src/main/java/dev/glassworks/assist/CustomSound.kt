@@ -38,6 +38,7 @@ class CustomSound(
 
     private val lock = Any()
     private var running: Try? = null
+    private var closed = false
 
     /** The sound to play, or null for the built-in one. */
     @Volatile var sound: ChimeSound? = null
@@ -49,6 +50,9 @@ class CustomSound(
 
     /** The address to show: the one being added, else the one that failed, else the sound's own, else "". */
     val url: String get() = synchronized(lock) { running?.url } ?: problem?.url ?: saved.get()
+
+    /** The address of the sound it has, or "": never one that was only tried, which can hold a password it was refused for. */
+    val keptUrl: String get() = saved.get()
 
     /** Reads the kept sound into memory, in the background, so the first one plays on time. Nothing to do without one. */
     fun load() {
@@ -68,12 +72,15 @@ class CustomSound(
 
     /**
      * Takes the sound at [address], or goes back to the built-in one for an empty one. [done] hears null once it is on the
-     * panel, else why it isn't. A new [set] stops one that is running, whose [done] then hears null.
+     * panel, else why it isn't. A new [set] stops one that is running, whose [done] then hears null. After [close]
+     * it changes nothing.
      */
     fun set(address: String, done: (String?) -> Unit = {}) {
         val text = address.trim()
-        val next: Try?
+        var next: Try? = null
+        var late = false
         val before = synchronized(lock) {
+            if (closed) { late = true; return@synchronized null }
             problem = null
             next = if (text.isEmpty()) null else Try(text, File("$file.${tries.incrementAndGet()}.part"), done)
             if (next == null) {
@@ -83,16 +90,17 @@ class CustomSound(
             }
             running.also { running = next }
         }
+        if (late) return done(null)
         before?.run { download.stop(); this.done(null) }
         changed()
-        if (next == null) done(null)
-        else Thread({ run(next) }, "custom-sound").apply {
+        val started = next ?: return done(null)
+        Thread({ run(started) }, "custom-sound").apply {
             isDaemon = true
             // Whatever else a vendor's decoder or a closed connection throws, running out of memory included, ends the try
             // and not the panel.
             setUncaughtExceptionHandler { _, e ->
                 VoiceLog.w("Custom sound ${file.name} failed", e)
-                end(next, assistText("assist.sounds.problem.notAudio"))
+                end(started, assistText("assist.sounds.problem.notAudio"))
             }
             start()
         }
@@ -100,7 +108,7 @@ class CustomSound(
 
     /** Stops a try that is running, for good: the device stops, and the one after it reads the same file and address. */
     fun close() {
-        val t = synchronized(lock) { running.also { running = null } } ?: return
+        val t = synchronized(lock) { closed = true; running.also { running = null } } ?: return
         t.download.stop()
         t.done(null)
     }

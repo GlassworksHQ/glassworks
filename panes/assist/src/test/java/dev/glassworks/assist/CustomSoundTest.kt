@@ -120,6 +120,24 @@ class CustomSoundTest {
         assertNull(s.sound)
         assertEquals("", address)
         assertFalse(file.exists())
+
+        // Nor does one asked for later, by a connection that is still open.
+        address = "http://homeassistant.local/next.wav"
+        for (late in listOf(at("beep.wav"), "")) {
+            assertNull(s.setNow(late))
+            Thread.sleep(100)
+            assertNull(s.sound)
+            assertEquals("the next device's", "http://homeassistant.local/next.wav", address)
+        }
+    }
+
+    @Test fun aRefusedAddressIsNotTheOneInUse() {
+        val s = make()
+        s.setNow(at("beep.wav"))
+        val secret = "http://user:example@127.0.0.1/beep.wav"
+        assertNotNull(s.setNow(secret))
+        assertEquals("to correct, on the page it was typed on", secret, s.url)
+        assertEquals("what Home Assistant reads", at("beep.wav"), s.keptUrl)
     }
 
     @Test fun aNewerAddressWinsOverOneStillDownloading() {

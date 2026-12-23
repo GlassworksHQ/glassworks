@@ -185,11 +185,11 @@ class AssistPane(
         soundUrl("timer_sound_url", name = "Timer sound URL", timerSound),
     )
 
-    /** A sound file's address (#3590), as `custom_wake_word_url` is a wake word's: setting it downloads the sound, clearing it brings the chime back. */
+    /** A sound file's address (#3590), as `custom_wake_word_url` is a wake word's: setting it downloads the sound, clearing it brings the chime back. It reads the address of the sound in use. */
     private fun soundUrl(id: String, name: String, sound: CustomSound) = TextEntity(
         id, name = name, icon = "mdi:music-note-outline", category = EntityCategory.CONFIG,
         disabledByDefault = true, maxLength = 255,
-        get = { sound.url.takeIf { it.length <= 255 } },
+        get = { sound.keptUrl.takeIf { it.length <= 255 } },
         set = { sound.set(it) },
     )
 
