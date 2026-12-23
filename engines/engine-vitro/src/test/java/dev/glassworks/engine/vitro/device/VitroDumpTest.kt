@@ -45,6 +45,22 @@ import org.robolectric.shadows.ShadowLooper
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class VitroDumpTest {
+    /** A card's box is its cell's when it runs out of it, as HA's element is, and its own else, a px of rounding included. */
+    @Test
+    fun aCardWiderThanItsCellReportsTheCellsWidth() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val grid = dev.glassworks.engine.vitro.ui.HaGridLayout(context, 2, 0, 0, stretch = false)
+        class Card(val over: Int) : android.view.View(context) {
+            override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w) + over, 40)
+        }
+        val cards = listOf(0, 1, 90).map { Card(it).also { c -> grid.addView(c, dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams(1)) } }
+        grid.measure(MeasureSpec.makeMeasureSpec(400, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        grid.layout(0, 0, 400, grid.measuredHeight)
+        assertEquals(listOf(200, 201, 290), cards.map { it.width })
+        assertEquals(listOf(200, 201, 200), cards.map(VitroDump::slotWidth))
+        assertEquals("outside a grid, its own", 290, VitroDump.slotWidth(cards[2].also { it.layoutParams = android.view.ViewGroup.LayoutParams(290, 40) }))
+    }
+
     private fun markdownRuns(content: String) = markdownDump(content).map {
         assertMetrics(it, 14, 400)
         it.getString("visible") to it.getString("color")

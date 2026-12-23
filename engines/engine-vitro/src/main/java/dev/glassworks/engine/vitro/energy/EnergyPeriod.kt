@@ -146,8 +146,10 @@ object EnergyPeriod {
     private fun sign(c: Int) = if (c < 0) -1 else if (c > 0) 1 else 0
 
     /** date-fns' `differenceInDays(later, earlier)` on the browser's `Date`s: whole days, the last one only when full. */
-    fun differenceInDays(later: Long, earlier: Long, local: ZoneId): Int {
-        val wall = Wall(local)
+    fun differenceInDays(later: Long, earlier: Long, local: ZoneId): Int = differenceInDays(later, earlier, Wall(local))
+
+    /** date-fns' `differenceInDays` on the dates [wall] gives (HA's `calcDateDifferenceProperty`). */
+    fun differenceInDays(later: Long, earlier: Long, wall: Wall): Int {
         val l = wall.local(later)
         val e = wall.local(earlier)
         val s = sign(l.compareTo(e))

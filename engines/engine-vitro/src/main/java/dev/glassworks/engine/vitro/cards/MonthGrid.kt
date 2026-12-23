@@ -48,7 +48,7 @@ internal fun pickerButton(ctx: VitroCardContext, icon: String, label: String, on
 
 /**
  * cally's `calendar-month` as HA's date pickers style it (`date-picker/styles.ts`): the weekdays' letters over up to six
- * weeks, 40 px by 42 px a day, without the days of the months beside it.
+ * weeks, 40 px by 42 px a day.
  */
 @SuppressLint("ViewConstructor")
 internal class MonthGrid(private val ctx: VitroCardContext, private val onTap: (LocalDate) -> Unit) : ViewGroup(ctx.context) {
@@ -67,26 +67,43 @@ internal class MonthGrid(private val ctx: VitroCardContext, private val onTap: (
         cells.forEach { addView(it) }
     }
 
-    /** Shows [month]'s [weeks] ([monthWeeks]) with [today] marked and [picked], when there's one, chosen. */
-    fun show(month: YearMonth, weeks: List<List<LocalDate>>, today: LocalDate, picked: LocalDate?) {
+    /**
+     * Shows [month]'s [weeks] ([monthWeeks]) with [today] marked and the days from [first] to [last], when there are any,
+     * chosen. The days of the months beside it are left out, or faded with [beside].
+     */
+    fun show(month: YearMonth, weeks: List<List<LocalDate>>, today: LocalDate, first: LocalDate?, last: LocalDate? = first, beside: Boolean = false) {
         val zone = HaLocale.timeZone()
         val narrow = HaIntl.of(HaLocale.current.language).dateFormat("weekdayNarrow")
         weeks[0].forEachIndexed { i, d -> letters[i].text = narrow?.format(noon(d), zone) ?: HaFormat.formatDateWeekdayShort(noon(d)).take(1) }
         val all = weeks.flatten()
+        val rtl = pageRtl(this)
         cells.forEachIndexed { i, cell ->
-            val day = all.getOrNull(i)?.takeIf { YearMonth.from(it) == month }
+            val inside = all.getOrNull(i)?.let { YearMonth.from(it) == month } == true
+            val day = all.getOrNull(i)?.takeIf { inside || beside }
             cell.visibility = if (day == null) INVISIBLE else VISIBLE
-            if (day != null) bind(cell, day, today = day == today, picked = day == picked)
+            if (day == null) return@forEachIndexed
+            val picked = first != null && last != null && !day.isBefore(first) && !day.isAfter(last)
+            cell.alpha = if (inside) 1f else 0.5f
+            cell.background = if (picked) bar(starts = day == first, ends = day == last, rtl) else null
+            bind(cell, day, today = day == today, picked, checked = inside && picked)
         }
     }
 
-    private fun bind(cell: TextView, day: LocalDate, today: Boolean, picked: Boolean) {
+    private fun bind(cell: TextView, day: LocalDate, today: Boolean, picked: Boolean, checked: Boolean) {
         cell.text = day.dayOfMonth.toString()
         cell.setTextColor(if (picked) theme.color("text-primary-color") else if (today) theme.primaryColor else theme.primaryTextColor)
-        cell.background = if (!picked) null else GradientDrawable().apply { cornerRadius = 20f * ctx.dp; setColor(theme.primaryColor) }
         applyHaRipple(cell, 20f * ctx.dp, theme.dark)
-        VitroAccess.role(cell, A11yRole.TOGGLE_BUTTON, HaFormat.formatDateWeekdayDay(noon(day)), checked = { picked })
+        VitroAccess.role(cell, A11yRole.TOGGLE_BUTTON, HaFormat.formatDateWeekdayDay(noon(day)), checked = { checked })
         cell.setGuardedClickListener { onTap(day) }
+    }
+
+    /** The chosen days are one bar, round where it [starts] and [ends]: a day alone is a circle. */
+    private fun bar(starts: Boolean, ends: Boolean, rtl: Boolean) = GradientDrawable().apply {
+        val round = 20f * ctx.dp
+        val left = if (if (rtl) ends else starts) round else 0f
+        val right = if (if (rtl) starts else ends) round else 0f
+        cornerRadii = floatArrayOf(left, left, right, right, right, right, left, left)
+        setColor(theme.primaryColor)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))

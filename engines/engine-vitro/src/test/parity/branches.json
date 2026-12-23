@@ -16772,6 +16772,547 @@
     }
    }
   },
+  "card:energy-carbon-consumed-gauge": {
+   "source": "frontend",
+   "type": "EnergyCarbonGaugeCardConfig",
+   "files": [
+    "src/panels/lovelace/cards/energy/hui-energy-carbon-consumed-gauge-card.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "collection_key": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-energy-carbon-consumed-gauge-card.ts:89",
+      "src/panels/lovelace/cards/energy/hui-energy-carbon-consumed-gauge-card.ts:90"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-carbon-consumed-gauge-card.ts:89 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-carbon-consumed-gauge-card.ts:90 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-carbon-consumed-gauge-card.ts:89 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-carbon-consumed-gauge-card.ts:90 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-carbon-consumed-gauge-card.ts:89 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-carbon-consumed-gauge-card.ts:90 read"
+       ]
+      }
+     ]
+    },
+    "title": {
+     "kind": "string",
+     "reads": [],
+     "arms": []
+    }
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/energy/hui-energy-carbon-consumed-gauge-card.ts:77 => config"
+   ]
+  },
+  "card:energy-compare": {
+   "source": "frontend",
+   "type": "EnergyCardBaseConfig",
+   "files": [
+    "src/panels/lovelace/cards/energy/hui-energy-compare-card.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "collection_key": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-energy-compare-card.ts:85",
+      "src/panels/lovelace/cards/energy/hui-energy-compare-card.ts:86"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-compare-card.ts:85 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-compare-card.ts:86 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-compare-card.ts:85 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-compare-card.ts:86 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-compare-card.ts:85 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-compare-card.ts:86 read"
+       ]
+      }
+     ]
+    }
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/energy/hui-energy-compare-card.ts:92 => config"
+   ]
+  },
+  "card:energy-date-selection": {
+   "source": "frontend",
+   "type": "EnergyDateSelectorCardConfig",
+   "files": [
+    "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "collection_key": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:46",
+      "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:47",
+      "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:71"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:46 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:47 read",
+        "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:71 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:46 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:47 read",
+        "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:71 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:46 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:47 read",
+        "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:71 read"
+       ]
+      }
+     ]
+    },
+    "disable_compare": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:74"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:74 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:74 truthiness",
+        "src/panels/lovelace/editor/config-elements/hui-energy-date-selection-card-editor.ts:99 editor-option"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:74 truthiness",
+        "src/panels/lovelace/editor/config-elements/hui-energy-date-selection-card-editor.ts:99 editor-option"
+       ]
+      }
+     ]
+    },
+    "opening_direction": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:63",
+      "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:65"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:65 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:65 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:63 compare",
+        "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:65 read"
+       ]
+      },
+      {
+       "value": "auto",
+       "from": [
+        "EnergyDateSelectorCardConfig.opening_direction: type",
+        "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:63 compare"
+       ]
+      },
+      {
+       "value": "center",
+       "from": [
+        "EnergyDateSelectorCardConfig.opening_direction: type"
+       ]
+      },
+      {
+       "value": "inline",
+       "from": [
+        "EnergyDateSelectorCardConfig.opening_direction: type"
+       ]
+      },
+      {
+       "value": "left",
+       "from": [
+        "EnergyDateSelectorCardConfig.opening_direction: type"
+       ]
+      },
+      {
+       "value": "right",
+       "from": [
+        "EnergyDateSelectorCardConfig.opening_direction: type"
+       ]
+      }
+     ]
+    },
+    "show_combine_sources": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:75"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:75 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:75 truthiness",
+        "src/panels/lovelace/editor/config-elements/hui-energy-date-selection-card-editor.ts:104 editor-option"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:75 truthiness",
+        "src/panels/lovelace/editor/config-elements/hui-energy-date-selection-card-editor.ts:104 editor-option"
+       ]
+      }
+     ]
+    },
+    "vertical_opening_direction": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:58",
+      "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:60"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:60 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:60 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:58 compare",
+        "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:60 read"
+       ]
+      },
+      {
+       "value": "auto",
+       "from": [
+        "EnergyDateSelectorCardConfig.vertical_opening_direction: type",
+        "src/panels/lovelace/cards/energy/hui-energy-date-selection-card.ts:58 compare"
+       ]
+      },
+      {
+       "value": "down",
+       "from": [
+        "EnergyDateSelectorCardConfig.vertical_opening_direction: type"
+       ]
+      },
+      {
+       "value": "up",
+       "from": [
+        "EnergyDateSelectorCardConfig.vertical_opening_direction: type"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "card:energy-distribution": {
+   "source": "frontend",
+   "type": "EnergyDistributionCardConfig",
+   "files": [
+    "src/panels/lovelace/cards/energy/hui-energy-distribution-card.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "collection_key": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-energy-distribution-card.ts:188",
+      "src/panels/lovelace/cards/energy/hui-energy-distribution-card.ts:189"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-distribution-card.ts:188 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-distribution-card.ts:189 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-distribution-card.ts:188 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-distribution-card.ts:189 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-distribution-card.ts:188 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-distribution-card.ts:189 read"
+       ]
+      }
+     ]
+    },
+    "link_dashboard": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-energy-distribution-card.ts:940"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-distribution-card.ts:940 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-distribution-card.ts:940 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-distribution-card.ts:940 truthiness"
+       ]
+      }
+     ]
+    },
+    "title": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-energy-distribution-card.ts:451"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-distribution-card.ts:451 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-distribution-card.ts:451 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-distribution-card.ts:451 read"
+       ]
+      }
+     ]
+    }
+   },
+   "untyped": {
+    "location_name": [
+     "src/panels/lovelace/cards/energy/hui-energy-distribution-card.ts:104"
+    ]
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/energy/hui-energy-distribution-card.ts:179 => config"
+   ]
+  },
+  "card:energy-grid-neutrality-gauge": {
+   "source": "frontend",
+   "type": "EnergyGridNeutralityGaugeCardConfig",
+   "files": [
+    "src/panels/lovelace/cards/energy/hui-energy-grid-neutrality-gauge-card.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "collection_key": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-energy-grid-neutrality-gauge-card.ts:70",
+      "src/panels/lovelace/cards/energy/hui-energy-grid-neutrality-gauge-card.ts:71"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-grid-neutrality-gauge-card.ts:70 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-grid-neutrality-gauge-card.ts:71 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-grid-neutrality-gauge-card.ts:70 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-grid-neutrality-gauge-card.ts:71 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-grid-neutrality-gauge-card.ts:70 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-grid-neutrality-gauge-card.ts:71 read"
+       ]
+      }
+     ]
+    },
+    "title": {
+     "kind": "string",
+     "reads": [],
+     "arms": []
+    }
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/energy/hui-energy-grid-neutrality-gauge-card.ts:58 => config"
+   ]
+  },
+  "card:energy-self-sufficiency-gauge": {
+   "source": "frontend",
+   "type": "EnergySelfSufficiencyGaugeCardConfig",
+   "files": [
+    "src/panels/lovelace/cards/energy/hui-energy-self-sufficiency-gauge-card.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "collection_key": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-energy-self-sufficiency-gauge-card.ts:73",
+      "src/panels/lovelace/cards/energy/hui-energy-self-sufficiency-gauge-card.ts:74"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-self-sufficiency-gauge-card.ts:73 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-self-sufficiency-gauge-card.ts:74 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-self-sufficiency-gauge-card.ts:73 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-self-sufficiency-gauge-card.ts:74 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-self-sufficiency-gauge-card.ts:73 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-self-sufficiency-gauge-card.ts:74 read"
+       ]
+      }
+     ]
+    },
+    "title": {
+     "kind": "string",
+     "reads": [],
+     "arms": []
+    }
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/energy/hui-energy-self-sufficiency-gauge-card.ts:61 => config"
+   ]
+  },
+  "card:energy-solar-consumed-gauge": {
+   "source": "frontend",
+   "type": "EnergySolarGaugeCardConfig",
+   "files": [
+    "src/panels/lovelace/cards/energy/hui-energy-solar-consumed-gauge-card.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "collection_key": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-energy-solar-consumed-gauge-card.ts:69",
+      "src/panels/lovelace/cards/energy/hui-energy-solar-consumed-gauge-card.ts:70"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-solar-consumed-gauge-card.ts:69 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-solar-consumed-gauge-card.ts:70 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-solar-consumed-gauge-card.ts:69 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-solar-consumed-gauge-card.ts:70 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-solar-consumed-gauge-card.ts:69 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-solar-consumed-gauge-card.ts:70 read"
+       ]
+      }
+     ]
+    },
+    "title": {
+     "kind": "string",
+     "reads": [],
+     "arms": []
+    }
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/energy/hui-energy-solar-consumed-gauge-card.ts:57 => config"
+   ]
+  },
   "card:entities": {
    "source": "frontend",
    "type": "EntitiesCardConfig",

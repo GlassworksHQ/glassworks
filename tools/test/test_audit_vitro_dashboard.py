@@ -212,7 +212,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
         self.assertTrue(any(c["card"].get("type") == "custom:mod-card" for c in cases))
         for case in cases:
             with self.subTest(what=case["what"]):
-                rc, out, err = run_audit({"views": [{"cards": [case["card"]]}]})
+                rc, out, err = run_audit({"button_card_templates": case.get("templates", {}), "views": [{"cards": [case["card"]]}]})
                 self.assertEqual(err, "")
                 self.assertEqual(rc, 0 if case["route"] == "native" else 1, out)
                 self.assertEqual("[HA FRONTEND]" in out, case["route"] == "frontend", out)

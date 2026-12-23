@@ -703,6 +703,7 @@ class VitroView(
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) Attention.here()
         val c = clarity ?: return super.dispatchTouchEvent(ev)
         val handled = super.dispatchTouchEvent(ev)
         c.touched(ev)
@@ -1202,6 +1203,16 @@ class VitroView(
         /** [card] or a card inside it (a stack, a grid) plays a camera live (`camera_view: live`). */
         internal fun playsLiveVideo(card: CardConfig): Boolean =
             card.raw.optString("camera_view") == "live" || card.childCards.any(::playsLiveVideo)
+
+        /**
+         * A card something moves in for as long as it shows (the energy distribution's dots), unless Android's animations
+         * are off. On a layer of its own the whole card would be drawn into it again for each frame: such a card keeps
+         * what stands still in it on a layer instead ([dev.glassworks.engine.vitro.cards.EnergyFlowView]).
+         */
+        internal fun keepsMoving(card: CardConfig, context: Context): Boolean =
+            movesInside(card) && dev.glassworks.engine.vitro.cards.AnimatorScale.animating(context)
+
+        private fun movesInside(card: CardConfig): Boolean = card.type == "energy-distribution" || card.childCards.any(::movesInside)
 
         /** Internal so VitroViewRouting.kt and VitroIslandHost.kt can reach it; VitroView owns it. */
         internal const val TAG = "Glassworks.Vitro"

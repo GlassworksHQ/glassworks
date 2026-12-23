@@ -330,6 +330,10 @@ def panels():
                       "url_path": "history", "require_admin": False, "config_panel_domain": None}
     out["logbook"] = {"component_name": "logbook", "icon": "mdi:format-list-bulleted", "title": "logbook", "config": None,
                       "url_path": "logbook", "require_admin": False, "config_panel_domain": None}
+    # HA's energy dashboard, in a home that has its energy set up (`energy-distribution`'s `link_dashboard` asks for it).
+    if fixture().get("energy_prefs") is not None:
+        out["energy"] = {"component_name": "energy", "icon": "mdi:lightning-bolt", "title": "energy", "config": None,
+                         "url_path": "energy", "require_admin": False, "config_panel_domain": None}
     return out
 
 
@@ -665,6 +669,7 @@ def _meta(eid):
         return None
     unit = a.get("unit_of_measurement")
     unit_class = {"temperature": "temperature", "pressure": "pressure", "energy": "energy", "power": "power",
+                  "gas": "volume", "water": "volume",
                   "humidity": None, "carbon_dioxide": None}.get(a.get("device_class"))
     has_mean = sc == "measurement"
     return {"statistic_id": eid, "display_unit_of_measurement": unit, "has_mean": has_mean, "mean_type": 1 if has_mean else 0,
@@ -728,6 +733,21 @@ def statistics(ids, start, end, period, types):
             b += step
         if rows:
             out[eid] = rows
+    return out
+
+
+def fossil_consumption(m):
+    """energy/fossil_energy_consumption (HA core's energy/websocket_api.py): the energy the meters took in each period
+    of the range, times the share of fossil fuel then (the CO2 signal's mean, in percent), by the period's start."""
+    args = (m.get("start_time"), m.get("end_time"), m.get("period") or "hour")
+    share = statistics([m.get("co2_statistic_id")], *args, ["mean"]).get(m.get("co2_statistic_id")) or []
+    share = {r["start"]: r["mean"] for r in share}
+    out = {}
+    for rows in statistics(m.get("energy_statistic_ids"), *args, ["change"]).values():
+        for r in rows:
+            if r["start"] in share:
+                key = datetime.datetime.fromtimestamp(r["start"] / 1000, datetime.timezone.utc).isoformat()
+                out[key] = round(out.get(key, 0.0) + r["change"] * share[r["start"]] / 100, 6)
     return out
 
 
@@ -1136,6 +1156,7 @@ HANDLERS = {
                                       else c.result(m["id"], None, success=False, error={"code": "not_found", "message": "No prefs"})),
     # The cost statistics Home Assistant made for priced sources: none in a made-up home without prices.
     "energy/info": _const(lambda: {"cost_sensors": {}, "solar_forecast_domains": []}),
+    "energy/fossil_energy_consumption": lambda c, m: c.result(m["id"], fossil_consumption(m)),
     "config_entries/flow/subscribe": lambda c, m: (c.result(m["id"]), c.event(m["id"], [
         {"type": None, "flow_id": f["flow_id"], "flow": f} for f in fixture().get("flows") or []])),
     # In the language the page asks for (the user's profile, user_data below), English filling the rest.

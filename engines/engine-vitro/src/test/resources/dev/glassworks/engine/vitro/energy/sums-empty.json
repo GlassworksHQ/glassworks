@@ -52,7 +52,14 @@
    }
   },
   "compare_consumption": null,
-  "formatted": "0 Wh"
+  "formatted": "0 Wh",
+  "solar_consumed": null,
+  "solar_consumed_no_battery": null,
+  "growth": null,
+  "home_circle": [
+   {},
+   {}
+  ]
  },
  "frontend": "20261125.5"
 }

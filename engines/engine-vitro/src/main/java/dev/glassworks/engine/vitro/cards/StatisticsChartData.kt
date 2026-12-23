@@ -2,6 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
+/*
+ * `lttbIndices` is ported to Kotlin from Apache ECharts 6.1.0 (https://github.com/apache/echarts), Copyright 2017-2026 The
+ * Apache Software Foundation, under the Apache License 2.0 (LICENSES/Apache-2.0.txt): `src/data/DataStore.ts`
+ * (`lttbDownSample`) and `src/processor/dataSample.ts`. Changed: it gives the kept points' indices, not a new store.
+ */
+
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Paint

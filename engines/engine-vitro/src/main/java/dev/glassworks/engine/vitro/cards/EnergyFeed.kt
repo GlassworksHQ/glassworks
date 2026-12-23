@@ -1,0 +1,119 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.view.View
+import dev.glassworks.engine.vitro.energy.EnergyCollection
+import dev.glassworks.engine.vitro.energy.EnergyData
+import dev.glassworks.engine.vitro.energy.EnergyPart
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.truthyText
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+
+/**
+ * A card's subscription to its energy collection, as HA's `EnergyCollectionController`: from [start] (the card is on a
+ * window) to [stop], once Home Assistant's config is known (the day's bounds are in its zone). Every card with the same
+ * key shares one collection and its requests; [parts] is what this card shows beyond the energy itself. Main thread.
+ */
+internal class EnergyFeed(
+    private val ctx: VitroCardContext,
+    private val key: String,
+    private val parts: Set<EnergyPart> = emptySet(),
+    /** Runs on the collection just before the card subscribes. */
+    private val before: (EnergyCollection) -> Unit = {},
+    private val onData: (EnergyData) -> Unit,
+) {
+    private var wanted = false
+    private var configWatch: (() -> Unit)? = null
+    private var subscription: (() -> Unit)? = null
+
+    /** The collection while the card follows it, for a card that changes its period. */
+    var collection: EnergyCollection? = null
+        private set
+
+    fun start() {
+        wanted = true
+        if (subscription != null) return
+        // The watcher first, then the check: a config that lands in between still starts it, once.
+        if (configWatch == null) {
+            configWatch = ctx.session.watchConfig { config -> ctx.main.post { if (wanted && config.has("time_zone")) subscribe() } }
+        }
+        if (ctx.haConfig().has("time_zone")) subscribe()
+    }
+
+    private fun subscribe() {
+        configWatch?.invoke()
+        configWatch = null
+        if (subscription != null) return
+        val collection = ctx.session.energyCollection(key) { EnergyPresets(ctx).get(key) }
+        this.collection = collection
+        before(collection)
+        subscription = collection.subscribe(parts, onData)
+    }
+
+    fun stop() {
+        wanted = false
+        configWatch?.invoke()
+        configWatch = null
+        subscription?.invoke()
+        subscription = null
+        collection = null
+    }
+
+    companion object {
+        private const val PREFIX = "energy_"
+
+        /** The card's `collection_key`, else its dashboard's own (`energy_<the panel's path>`, energy.ts). One that
+         *  doesn't start with `energy_` is an error in HA, whose frontend shows it (native-options.json). */
+        fun key(ctx: VitroCardContext, config: CardConfig): String =
+            config.raw.truthyText("collection_key") ?: (PREFIX + (ctx.session.pageUrl()?.let { LovelaceParser.parseRoute(it).first } ?: "lovelace"))
+    }
+}
+
+/**
+ * A card that shows its energy collection's data ([show]): it follows the collection while its view is shown, as HA's
+ * does while it's in the page. A cached view behind another one stays attached, hidden, and lets it go. Main thread.
+ */
+abstract class EnergyCardView internal constructor(ctx: VitroCardContext, config: CardConfig, parts: Set<EnergyPart> = emptySet()) : CardSurface(ctx) {
+    // A card that fails on its data mustn't keep the collection's other cards from theirs.
+    private val feed = EnergyFeed(ctx, EnergyFeed.key(ctx, config), parts) { d -> guarded("energy") { show(d) } }
+
+    internal abstract fun show(d: EnergyData)
+
+    /** The collection the card follows now, null while it follows none. */
+    internal val collection: EnergyCollection? get() = feed.collection
+
+    /** Whether the card is where it shows: a card that hides itself still follows its collection. */
+    protected open fun inView(): Boolean = isShown
+
+    /** Lets go what the card follows beside its collection. */
+    protected open fun stop() = feed.stop()
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        follow()
+    }
+
+    override fun onDetachedFromWindow() {
+        stop()
+        super.onDetachedFromWindow()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (isAttachedToWindow) follow()
+    }
+
+    override fun onCardFailed() {
+        stop()
+        super.onCardFailed()
+    }
+
+    private fun follow() {
+        if (failure == null && inView()) feed.start() else stop()
+    }
+}

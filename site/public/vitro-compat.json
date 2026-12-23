@@ -42,6 +42,13 @@
     "shortcut",
     "alert",
     "home-summary",
+    "energy-distribution",
+    "energy-grid-neutrality-gauge",
+    "energy-self-sufficiency-gauge",
+    "energy-solar-consumed-gauge",
+    "energy-carbon-consumed-gauge",
+    "energy-date-selection",
+    "energy-compare",
     "updates",
     "repairs",
     "discovered-devices",
@@ -845,6 +852,10 @@
       "configString": {
         "pattern": "^",
         "why": "HA reads it only when it's truthy, so a number or a boolean isn't read as Vitro would read it"
+      },
+      "energyKey": {
+        "pattern": "^(energy_|$)",
+        "why": "HA shows an error for an energy collection key that doesn't start with energy_"
       },
       "action": {
         "by": "action",
@@ -5092,16 +5103,16 @@
               0,
               null
             ],
-            "why": "a whole number of columns (0 is layout-card's default: 4, or 3 with the sidebar open)",
-            "integer": true
+            "integer": true,
+            "why": "a whole number of columns (0 is layout-card's default: 4, or 3 with the sidebar open)"
           },
           "min_height": {
             "range": [
               0,
               null
             ],
-            "why": "a whole number of card-size units (0 is layout-card's default, 5)",
-            "integer": true
+            "integer": true,
+            "why": "a whole number of card-size units (0 is layout-card's default, 5)"
           },
           "card_margin": "@cssBox",
           "margin": "@cssBox",
@@ -5561,7 +5572,8 @@
           "energy_date_selection": {
             "values": [
               false
-            ]
+            ],
+            "why": "the graph over a picked period isn't drawn"
           }
         }
       },
@@ -6042,9 +6054,11 @@
           },
           "energy_date_selection": {
             "values": [
+              true,
               false
             ]
-          }
+          },
+          "collection_key": "@energyKey"
         }
       },
       "picture": {
@@ -6334,6 +6348,76 @@
       },
       "starting": {
         "keys": {}
+      },
+      "energy-distribution": {
+        "keys": {
+          "title": "text",
+          "link_dashboard": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "collection_key": "@energyKey"
+        }
+      },
+      "energy-grid-neutrality-gauge": {
+        "keys": {
+          "collection_key": "@energyKey"
+        }
+      },
+      "energy-self-sufficiency-gauge": {
+        "keys": {
+          "collection_key": "@energyKey"
+        }
+      },
+      "energy-solar-consumed-gauge": {
+        "keys": {
+          "collection_key": "@energyKey"
+        }
+      },
+      "energy-carbon-consumed-gauge": {
+        "keys": {
+          "collection_key": "@energyKey"
+        }
+      },
+      "energy-date-selection": {
+        "keys": {
+          "collection_key": "@energyKey",
+          "disable_compare": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "show_combine_sources": {
+            "values": [
+              false
+            ],
+            "why": "the energy graphs, which it combines, aren't drawn yet"
+          },
+          "opening_direction": {
+            "values": [
+              "auto",
+              "right",
+              "left",
+              "center",
+              "inline"
+            ]
+          },
+          "vertical_opening_direction": {
+            "values": [
+              "auto",
+              "up",
+              "down"
+            ]
+          }
+        }
+      },
+      "energy-compare": {
+        "keys": {
+          "collection_key": "@energyKey"
+        }
       },
       "home-summary": {
         "keys": {
@@ -7652,6 +7736,12 @@
             ],
             "why": "Vitro groups by interval, date or hour"
           },
+          "bar_spacing": {
+            "range": [
+              0,
+              500
+            ]
+          },
           "line_width": {
             "range": [
               0,
@@ -7837,13 +7927,7 @@
             ],
             "note": "mini-graph-card runs no hold action, whatever it says"
           },
-          "double_tap_action": "@miniGraphAction",
-          "bar_spacing": {
-            "range": [
-              0,
-              500
-            ]
-          }
+          "double_tap_action": "@miniGraphAction"
         }
       },
       "custom:clock-weather-card": {
@@ -8565,6 +8649,14 @@
         "default": "(unset)",
         "why": "a layout Vitro doesn't draw",
         "cases": {
+          "(unset)": {
+            "keys": {
+              "cards": "any",
+              "layout": "any",
+              "layout_options": "any",
+              "column_width": "any"
+            }
+          },
           "grid-layout": {
             "keys": {
               "layout_type": "any",
@@ -8675,14 +8767,6 @@
               "layout_type": "any",
               "cards": "any",
               "layout": "@layoutCardColumns"
-            }
-          },
-          "(unset)": {
-            "keys": {
-              "cards": "any",
-              "layout": "any",
-              "layout_options": "any",
-              "column_width": "any"
             }
           }
         },
@@ -8900,6 +8984,17 @@
       }
     }
   },
+  "energyFollowers": {
+    "custom:energy-flow-card-plus": "energy_date_selection",
+    "custom:minmax-avg-bar-card": "listen_energy_date_selection",
+    "custom:energy-period-selector-plus": "",
+    "custom:fluvy-energy-period-card": "",
+    "custom:energy-distribution-ext": "",
+    "custom:energy-gauge-bundle-card": "",
+    "custom:energy-sankey-energy-elec-flow-card": "",
+    "custom:hui-energy-elec-flow-card": "",
+    "custom:energy-entity-row": ""
+  },
   "haReads": {
     "about": "Generated by tools/vitro-parity/branches.mjs from HA's frontend at its pin (branches.json): every key HA's own code reads from each built-in card's config, and from a view's. A key a card's native-options.json spec doesn't list and HA never reads passes, as HA ignores it (compat/NativeOptions.kt). A card that isn't listed has no such keys. `alsoRead`: keys counted as read on every card though HA doesn't read them, and why. Don't edit by hand.",
     "frontend": "20261125.5",
@@ -9056,6 +9151,25 @@
         "theme",
         "title",
         "type",
+        "view_index",
+        "view_layout",
+        "visibility"
+      ],
+      "energy-date-selection": [
+        "card_mod",
+        "collection_key",
+        "disable_compare",
+        "disabled",
+        "entity_id",
+        "grid_options",
+        "index",
+        "layout_options",
+        "opening_direction",
+        "show_combine_sources",
+        "style",
+        "theme",
+        "type",
+        "vertical_opening_direction",
         "view_index",
         "view_layout",
         "visibility"

@@ -1,0 +1,342 @@
+{
+ "title": "Energy distribution: a small battery flow in the unit of the large ones (#3380)",
+ "card": {
+  "type": "energy-distribution"
+ },
+ "fixture": {
+  "states": {
+   "sensor.grid_import": {
+    "state": "1208.70",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Grid import"
+    }
+   },
+   "sensor.grid_export": {
+    "state": "312.50",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Grid export"
+    }
+   },
+   "sensor.solar": {
+    "state": "2217.00",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Solar production"
+    }
+   },
+   "sensor.battery_charge": {
+    "state": "640.770",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Battery charge"
+    }
+   },
+   "sensor.battery_discharge": {
+    "state": "588.620",
+    "last_changed": -16680,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Battery discharge"
+    },
+    "last_updated": -2280
+   },
+   "sensor.battery_level": {
+    "state": "64",
+    "last_changed": 0,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "device_class": "battery",
+     "friendly_name": "Battery level"
+    }
+   }
+  },
+  "history": {
+   "sensor.grid_import": {
+    "points": [
+     [
+      "-20h",
+      "1204.00"
+     ],
+     [
+      "-578m",
+      "1204.60"
+     ],
+     [
+      "-518m",
+      "1205.15"
+     ],
+     [
+      "-458m",
+      "1205.65"
+     ],
+     [
+      "-398m",
+      "1206.15"
+     ],
+     [
+      "-338m",
+      "1206.75"
+     ],
+     [
+      "-278m",
+      "1207.55"
+     ],
+     [
+      "-218m",
+      "1208.25"
+     ],
+     [
+      "-158m",
+      "1208.55"
+     ],
+     [
+      "-98m",
+      "1208.65"
+     ],
+     [
+      "-38m",
+      "1208.70"
+     ]
+    ]
+   },
+   "sensor.grid_export": {
+    "points": [
+     [
+      "-20h",
+      "310.00"
+     ],
+     [
+      "-578m",
+      "310.00"
+     ],
+     [
+      "-518m",
+      "310.00"
+     ],
+     [
+      "-458m",
+      "310.00"
+     ],
+     [
+      "-398m",
+      "310.00"
+     ],
+     [
+      "-338m",
+      "310.00"
+     ],
+     [
+      "-278m",
+      "310.00"
+     ],
+     [
+      "-218m",
+      "310.00"
+     ],
+     [
+      "-158m",
+      "310.20"
+     ],
+     [
+      "-98m",
+      "311.10"
+     ],
+     [
+      "-38m",
+      "312.50"
+     ]
+    ]
+   },
+   "sensor.solar": {
+    "points": [
+     [
+      "-20h",
+      "2210.00"
+     ],
+     [
+      "-578m",
+      "2210.00"
+     ],
+     [
+      "-518m",
+      "2210.00"
+     ],
+     [
+      "-458m",
+      "2210.00"
+     ],
+     [
+      "-398m",
+      "2210.00"
+     ],
+     [
+      "-338m",
+      "2210.00"
+     ],
+     [
+      "-278m",
+      "2210.00"
+     ],
+     [
+      "-218m",
+      "2210.30"
+     ],
+     [
+      "-158m",
+      "2211.50"
+     ],
+     [
+      "-98m",
+      "2213.90"
+     ],
+     [
+      "-38m",
+      "2217.00"
+     ]
+    ]
+   },
+   "sensor.battery_charge": {
+    "points": [
+     [
+      "-20h",
+      "640.000"
+     ],
+     [
+      "-578m",
+      "640.000"
+     ],
+     [
+      "-518m",
+      "640.000"
+     ],
+     [
+      "-458m",
+      "640.000"
+     ],
+     [
+      "-398m",
+      "640.000"
+     ],
+     [
+      "-338m",
+      "640.000"
+     ],
+     [
+      "-278m",
+      "640.000"
+     ],
+     [
+      "-218m",
+      "640.000"
+     ],
+     [
+      "-158m",
+      "640.175"
+     ],
+     [
+      "-98m",
+      "640.455"
+     ],
+     [
+      "-38m",
+      "640.770"
+     ]
+    ]
+   },
+   "sensor.battery_discharge": {
+    "points": [
+     [
+      "-20h",
+      "588.000"
+     ],
+     [
+      "-578m",
+      "588.133"
+     ],
+     [
+      "-518m",
+      "588.266"
+     ],
+     [
+      "-458m",
+      "588.399"
+     ],
+     [
+      "-398m",
+      "588.487"
+     ],
+     [
+      "-338m",
+      "588.576"
+     ],
+     [
+      "-278m",
+      "588.620"
+     ],
+     [
+      "-218m",
+      "588.620"
+     ],
+     [
+      "-158m",
+      "588.620"
+     ],
+     [
+      "-98m",
+      "588.620"
+     ],
+     [
+      "-38m",
+      "588.620"
+     ]
+    ]
+   }
+  },
+  "energy_prefs": {
+   "energy_sources": [
+    {
+     "type": "grid",
+     "stat_energy_from": "sensor.grid_import",
+     "stat_energy_to": "sensor.grid_export",
+     "stat_cost": null,
+     "entity_energy_price": null,
+     "number_energy_price": null,
+     "stat_compensation": null,
+     "entity_energy_price_export": null,
+     "number_energy_price_export": null
+    },
+    {
+     "type": "solar",
+     "stat_energy_from": "sensor.solar",
+     "config_entry_solar_forecast": null
+    },
+    {
+     "type": "battery",
+     "stat_energy_from": "sensor.battery_discharge",
+     "stat_energy_to": "sensor.battery_charge",
+     "stat_soc": "sensor.battery_level"
+    }
+   ],
+   "device_consumption": [],
+   "device_consumption_water": [],
+   "device_consumption_gas": []
+  }
+ }
+}

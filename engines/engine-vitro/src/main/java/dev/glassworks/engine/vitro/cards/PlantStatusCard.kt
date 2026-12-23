@@ -272,15 +272,6 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
             "moisture" to "mdi:water-percent", "temperature" to "mdi:thermometer",
             "brightness" to "mdi:white-balance-sunny", "conductivity" to "mdi:sprout",
         )
-
-        /** HA's `batteryLevelIcon`. */
-        fun batteryLevelIcon(level: Any?): String {
-            val v = level?.toString()?.toDoubleOrNull()
-            if (v == null) return when (level?.toString()) { "off" -> "mdi:battery"; "on" -> "mdi:battery-alert"; else -> "mdi:battery-unknown" }
-            if (v <= 5) return "mdi:battery-alert-variant-outline"
-            val round = (Math.round(v / 10) * 10).toInt()
-            return if (round >= 100) "mdi:battery" else "mdi:battery-$round"
-        }
     }
 }
 

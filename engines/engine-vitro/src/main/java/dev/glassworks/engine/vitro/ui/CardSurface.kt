@@ -382,6 +382,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         if (failure == null) {
             try {
                 measureCard(widthMeasureSpec, heightMeasureSpec)
+                runPastCell(widthMeasureSpec)
                 return
             } catch (e: Throwable) {
                 VitroFailures.containOrThrow(e)
@@ -394,6 +395,23 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             setMeasuredDimension(resolveSize(suggestedMinimumWidth, widthMeasureSpec), resolveSize(ctx.px(ERROR_CARD_MIN_DP), heightMeasureSpec))
         }
     }
+
+    /**
+     * A card wider than its cell (an `ha-card` with a `min-width`) starts where the cell does and runs out at the other
+     * side: on a right-to-left page it ends at the cell's right edge and runs out at the left. Whatever holds the cards
+     * places each at its cell's left edge, so the card moves itself.
+     */
+    private fun runPastCell(widthMeasureSpec: Int) {
+        val past = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) 0 else (measuredWidth - MeasureSpec.getSize(widthMeasureSpec)).coerceAtLeast(0)
+        val by = if (past > 0 && pageRtl(this)) past else 0
+        if (by == cellShift) return
+        translationX += cellShift - by
+        cellShift = by
+    }
+
+    /** How far left of its place the card moved itself ([runPastCell]), px. */
+    internal var cellShift = 0
+        private set
 
     /**
      * The card failed and is HA's error card now: end what it runs outside [observe], [renewing] and [track] (its own
