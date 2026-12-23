@@ -441,7 +441,9 @@ views:
       for (const type of ["tile", "heading", "entities"]) {
         const report = auditDashboard(JSON.stringify({ views: [{ cards: [{ type, ...(type === "entities" ? { entities: ["light.a"] } : type === "tile" ? { entity: "light.a" } : { heading: "A" }), card_mod: { style } }] }] }));
         expect(report.triggers, `${type}: ${style}`).toEqual([]);
-        expect(report.warnings, `${type}: ${style}`).toEqual([]);
+        // Only the card that reads a variable goes without the note about it.
+        const reader = style.includes("--ha-tile-info-") ? "tile" : style.includes("--ha-heading-card-") ? "heading" : type;
+        expect(report.warnings.length, `${type}: ${style}`).toBe(type === reader ? 0 : 1);
       }
     }
   });
