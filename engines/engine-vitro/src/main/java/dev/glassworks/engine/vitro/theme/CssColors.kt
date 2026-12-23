@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT
  *
- * Ported from button-card: custom-cards/button-card, tag v7.0.1. Copyright (c) 2018, Alexandre Garcia.
+ * Ported from button-card: custom-cards/button-card, tag v7.1.1. Copyright (c) 2018, Alexandre Garcia.
  * The licence text is in THIRD-PARTY-NOTICES.md and LICENSES/MIT.txt.
  * Changes: shared the CSS named color table across Vitro's CSS readers. */
 

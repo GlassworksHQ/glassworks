@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
@@ -424,6 +425,59 @@ class MoreInfoCoverTest {
         assertFalse(pill.isEnabled)
         pill.performClick()
         assertTrue(calls.isEmpty())
+    }
+
+    private fun MoreInfoSheet.legacyButton(icon: String): View =
+        all(this).single { it.isShown && it is MdiIconView && it.icon == icon }.parent as View
+
+    /** The calls the older dialog's three buttons send when each is tapped, for [s] (#3651). */
+    private fun legacyTaps(s: EntityState, version: String = "2026.11.3"): List<String> {
+        val sheet = sheet(s, ctx(version))
+        // The buttons' mode, where the slider shows first.
+        all(sheet).firstOrNull { it.contentDescription == "Buttons" }?.performClick()
+        calls.clear()
+        for (icon in listOf("mdi:arrow-up", "mdi:stop", "mdi:arrow-down")) {
+            val button = sheet.legacyButton(icon)
+            val now = android.os.SystemClock.uptimeMillis()
+            for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+                val e = android.view.MotionEvent.obtain(now, now, action, button.width / 2f, button.height / 2f, 0)
+                button.dispatchTouchEvent(e)
+                e.recycle()
+            }
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        }
+        return calls.map { it.first }
+    }
+
+    @Test fun legacyButtonsAreDisabledWhenTheCoverCantGoThatWay() {
+        val open = "cover.open_cover"
+        val stop = "cover.stop_cover"
+        val close = "cover.close_cover"
+        // `isFullyOpen` before 2026.12: without a position, the state `open` is fully open.
+        assertEquals(listOf(stop, close), legacyTaps(cover("open", 11)))
+        assertEquals(listOf(open, stop), legacyTaps(cover("closed", 11)))
+        assertEquals(listOf(stop, close), legacyTaps(cover("opening", 11)))
+        assertEquals(listOf(open, stop), legacyTaps(cover("closing", 11)))
+        assertEquals(listOf(open, stop, close), legacyTaps(cover("unknown", 11), "2026.10.4"))
+        assertEquals(emptyList<String>(), legacyTaps(cover("unavailable", 11)))
+        assertEquals(listOf(open, stop, close), legacyTaps(cover("open", 11, "assumed_state" to true)))
+        // With a position, that alone says fully open or closed.
+        assertEquals(listOf(open, stop, close), legacyTaps(cover("open", 15, "current_position" to 60)))
+        assertEquals(listOf(stop, close), legacyTaps(cover("open", 15, "current_position" to 100)))
+        assertEquals(listOf(open, stop), legacyTaps(cover("closed", 15, "current_position" to 0)))
+        assertEquals(listOf(open, stop, close), legacyTaps(cover("opening", 15, "current_position" to 100, "assumed_state" to true)))
+        assertEquals(emptyList<String>(), legacyTaps(cover("unavailable", 15, "current_position" to 60)))
+    }
+
+    @Test fun legacyButtonsFollowTheCoverWhileTheDialogIsOpen() {
+        val s = sheet(cover("closed", 11), ctx("2026.11.3"))
+        fun on(icon: String) = s.legacyButton(icon).isEnabled
+        assertTrue(on("mdi:arrow-up"))
+        assertFalse(on("mdi:arrow-down"))
+        store.putLocal(cover("open", 11))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertFalse(on("mdi:arrow-up"))
+        assertTrue(on("mdi:arrow-down"))
     }
 
     @Test fun legacyButtonsWithoutPositionNeverOfferOrFetchFavorites() {

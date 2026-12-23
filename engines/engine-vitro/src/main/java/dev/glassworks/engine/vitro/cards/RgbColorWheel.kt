@@ -15,7 +15,6 @@ import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
-import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import dev.glassworks.engine.vitro.data.LightColor
@@ -38,42 +37,21 @@ internal class RgbColorWheelView(context: Context) : View(context) {
     private var hue = 0f
     private var sat = 0f
 
+    /** `_cursorPosition`: whether there's a color to mark. A light that's off has none. */
+    var marked = false
+        private set
+
     var dragging = false
         private set
     var onRelease: ((Int) -> Unit)? = null
     var onPreview: ((Int) -> Unit)? = null
-    private var downX = 0f
-    private var downY = 0f
-    private var lastPreview: Long? = null
-    private var queued = false
-    private val preview = Runnable {
-        queued = false
-        if (dragging && isEnabled) {
-            lastPreview = SystemClock.uptimeMillis()
-            onPreview?.invoke(color)
-        }
-    }
-
     // light-color-rgb-picker throttles cursor-moved on both edges. The trailing pick uses the
     // latest coordinates, and value-changed cancels it before sending the release immediately.
-    private fun pan(x: Float, y: Float) {
-        if (onPreview == null) return
-        // Hammer Pan starts once the pointer travels more than 10 CSS pixels.
-        val last = lastPreview
-        if (last == null && kotlin.math.hypot(x - downX, y - downY) <= 10f * resources.displayMetrics.density) return
-        val wait = if (last == null) 0L else last + 500L - SystemClock.uptimeMillis()
-        if (wait <= 0) {
-            removeCallbacks(preview)
-            preview.run()
-        } else if (!queued) {
-            queued = postDelayed(preview, wait)
-        }
-    }
+    private val pan = PanStart(this)
+    private val live = LivePick(this) { if (dragging && isEnabled) onPreview?.invoke(color) }
 
     private fun endDrag() {
-        removeCallbacks(preview)
-        queued = false
-        lastPreview = null
+        live.end()
         dragging = false
         parent?.requestDisallowInterceptTouchEvent(false)
     }
@@ -81,7 +59,7 @@ internal class RgbColorWheelView(context: Context) : View(context) {
     fun cancelDrag() {
         if (!dragging) return
         endDrag()
-        bound?.let { setColor(it) }
+        setColor(bound)
     }
 
     override fun onDetachedFromWindow() {
@@ -95,14 +73,25 @@ internal class RgbColorWheelView(context: Context) : View(context) {
 
     /** The color bound last, kept during a drag so a cancelled one goes back to it. */
     private var bound: Int? = null
-    val inputColor: Int get() = bound ?: color
 
-    fun setColor(argb: Int) {
+    /** What the color input starts from: black without a color, as `<input type="color">` does with an empty value. */
+    val inputColor: Int get() = bound ?: Color.BLACK
+
+    /** Marks [argb], or nothing (null). */
+    fun setColor(argb: Int?) {
         bound = argb
         if (dragging) return
+        if (argb == null) {
+            if (marked) { marked = false; invalidate() }
+            return
+        }
         val (h, s) = LightColor.argbToHueSat(argb)
-        if (h != hue || s != sat) { hue = h; sat = s; invalidate() }
+        if (!marked || h != hue || s != sat) { marked = true; hue = h; sat = s; invalidate() }
     }
+
+    /** The color's brightness and the whites mixed in, for a light that has them. The spectrum is drawn again when it changes. */
+    var tint = LightTint()
+        set(v) { if (field != v) { field = v; spectrum.shader = null; invalidate() } }
 
     // ha-hs-color-picker draws overlapping two-degree wedges on a transparent 400 CSS px
     // canvas. Their antialiased tips let the surface show through at the center. Cache only
@@ -114,8 +103,7 @@ internal class RgbColorWheelView(context: Context) : View(context) {
         val circle = RectF(0f, 0f, size.toFloat(), size.toFloat())
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         for (angle in 0 until 360) {
-            val edge = LightColor.hsvToArgb(angle.toFloat(), 1f, 1f)
-            paint.shader = RadialGradient(radius, radius, radius, Color.WHITE, edge, Shader.TileMode.CLAMP)
+            paint.shader = RadialGradient(radius, radius, radius, tint.at(angle.toDouble(), 0.0), tint.at(angle.toDouble(), 1.0), Shader.TileMode.CLAMP)
             canvas.drawArc(circle, angle - 0.5f, 2f, true, paint)
         }
         return BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
@@ -136,11 +124,12 @@ internal class RgbColorWheelView(context: Context) : View(context) {
         transform.postTranslate(cx - r, cy - r)
         shader.setLocalMatrix(transform)
         canvas.drawCircle(cx, cy, r, spectrum)
+        if (!marked) return
         val (dx, dy) = offsetOf(hue, sat, r)
         // ha-hs-color-picker.ts draws r=16 with a 2-unit white stroke on a 400-unit view box.
         val scale = 2f * r / 400f
         val tr = 16f * scale
-        thumbFill.color = color
+        thumbFill.color = tint.at(hue.toDouble(), sat.toDouble(), marker = true)
         if (dev.glassworks.platform.Platform.hasHardwareShapeShadows || !canvas.isHardwareAccelerated) {
             thumbFill.setShadowLayer(4f * scale, 0f, scale, 0x66000000)
         }
@@ -156,13 +145,13 @@ internal class RgbColorWheelView(context: Context) : View(context) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
                 dragging = true
-                downX = event.x
-                downY = event.y
+                live.end()
+                pan.begin(event.x, event.y)
                 track(event.x, event.y)
             }
             MotionEvent.ACTION_MOVE -> if (dragging) {
                 track(event.x, event.y)
-                pan(event.x, event.y)
+                if (pan.drags(event.x, event.y)) live.changed()
             }
             MotionEvent.ACTION_UP -> if (dragging) {
                 track(event.x, event.y)
@@ -181,6 +170,7 @@ internal class RgbColorWheelView(context: Context) : View(context) {
         val (h, s) = hueSatAt(x - width / 2f, y - height / 2f, radius())
         hue = h
         sat = s
+        marked = true
         invalidate()
     }
 

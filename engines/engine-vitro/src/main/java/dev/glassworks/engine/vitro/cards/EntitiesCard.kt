@@ -406,7 +406,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             rowVisible += (rowFilter == null)
             val tap = rowCfg.tapAction ?: ActionConfig("more-info")
             row.setGuardedClickListener { ctx.performAction(tap, rowCfg.entity) }
-            row.bindHoldAction(ctx, rowCfg.holdAction ?: ActionConfig("more-info"), rowCfg.entity)
+            row.bindHoldAction(ctx, rowCfg.holdAction ?: ActionConfig("none"), rowCfg.entity)
             row.bindDoubleTapAction(ctx, rowCfg.doubleTapAction, rowCfg.entity)
             switchView?.apply {
                 isClickable = true
@@ -555,7 +555,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             } else {
                 val tap = rowCfg.tapAction ?: ActionConfig("more-info")
                 row.setGuardedClickListener { ctx.performAction(tap, rowCfg.entity) }
-                row.bindHoldAction(ctx, rowCfg.holdAction ?: ActionConfig("more-info"), rowCfg.entity)
+                row.bindHoldAction(ctx, rowCfg.holdAction ?: ActionConfig("none"), rowCfg.entity)
                 row.bindDoubleTapAction(ctx, rowCfg.doubleTapAction, rowCfg.entity)
             }
             switchView?.apply {
