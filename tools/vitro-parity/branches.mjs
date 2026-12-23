@@ -177,7 +177,7 @@ export const UNTYPED_FIELDS = {
 };
 /** A pure-JS card's files whose config reads are its fields: Bubble Card's pop-up, drawn natively (#3362). */
 const JS_CARD_FILES = {
-  "custom:bubble-card": /^src\/cards\/pop-up\//,
+  "custom:bubble-card": /^src\/(cards\/pop-up|components\/slider)\//,
 };
 /** Cards whose file doesn't follow hui-<type>-card.ts. */
 const CARD_FILES = {

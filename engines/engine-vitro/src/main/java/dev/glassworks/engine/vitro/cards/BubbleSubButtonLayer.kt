@@ -158,6 +158,8 @@ internal class BubbleSubButtonView(
         conditions.forEach { it.referencedEntities(this) }
     }
 
+    /** A press held on it does something of its own. */
+    val holds = wire.action(raw.optJSONObject("hold_action"), "none", entity).action != "none"
     private val showsIcon = raw.optBoolean("show_icon", true)
     private val content: List<String>? = BubbleStateLine.subContent(raw)
     private val scrolls = (raw.opt("scrolling_effect") ?: card.opt("scrolling_effect")) != false

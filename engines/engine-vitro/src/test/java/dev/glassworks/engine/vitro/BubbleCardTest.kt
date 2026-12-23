@@ -214,13 +214,17 @@ class BubbleCardTest {
                 "tap_action": {"action": "navigate", "navigation_path": "/home/scenes"}}""",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "use_accent_color": true,
                 "button_action": {"tap_action": {"action": "more-info"}, "hold_action": {"action": "toggle"}}}""",
+            """{"type": "custom:bubble-card", "card_type": "button", "button_type": "slider", "entity": "light.desk", "min_value": 10, "max_value": "80", "step": 5,
+                "tap_to_slide": true, "slider_live_update": true, "slider_fill_orientation": "top", "slider_value_position": "hidden", "light_slider_type": "hue"}""",
             // A double tap, on the icon or the button, timed as Bubble's own handler times it.
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "double_tap_action": {"action": "toggle"},
                 "button_action": {"double_tap_action": {"action": "more-info"}}}""",
         )) assertEquals(json, CardRoute.NATIVE, route(json).route)
 
         for ((json, why) in listOf(
-            """{"type": "custom:bubble-card", "card_type": "button", "button_type": "slider", "entity": "light.desk"}""" to "button_type",
+            """{"type": "custom:bubble-card", "card_type": "button", "button_type": "slider", "entity": "climate.hall"}""" to "entity",
+            """{"type": "custom:bubble-card", "card_type": "button", "button_type": "slider", "entity": "light.desk", "max_value": "{{ 80 }}"}""" to "max_value",
+            """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "slider_live_update": true}""" to "slider_live_update",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "sub_button": [{"entity": "switch.fan", "sub_button_type": "slider"}]}""" to "sub_button_type",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "styles": ".bubble-icon { color: red; }"}""" to "styles",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "card_layout": "large-2-rows"}""" to "card_layout",
@@ -252,8 +256,8 @@ class BubbleCardTest {
         // Without Bubble's script the island couldn't draw it: it stays native.
         assertFalse(c.inIsland(IslandScripts.of(LovelaceResourceList(emptyList(), bubbleModules = true))))
         // A config the island takes anyway still goes there.
-        val slider = card("""{"type": "custom:bubble-card", "card_type": "button", "button_type": "slider", "entity": "light.desk"}""")
-        assertTrue(slider.inIsland(IslandScripts.of(LovelaceResourceList(bubble, bubbleModules = false))))
+        val styled = card("""{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "styles": ".bubble-icon { color: red; }"}""")
+        assertTrue(styled.inIsland(IslandScripts.of(LovelaceResourceList(bubble, bubbleModules = false))))
         // Other cards don't care about Bubble's modules.
         assertFalse(card("""{"type": "tile", "entity": "light.desk"}""").inIsland(withModules))
     }

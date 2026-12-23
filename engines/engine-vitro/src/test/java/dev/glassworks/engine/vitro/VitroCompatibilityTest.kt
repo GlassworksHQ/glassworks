@@ -33,11 +33,11 @@ class VitroCompatibilityTest {
     }
 
     @Test fun bubbleRequiresItsScriptAndAnAmbiguousModuleCheckStaysUnknown() {
-        val slider = """{"cards":[{"type":"custom:bubble-card","card_type":"button","button_type":"slider","entity":"light.desk"}]}"""
+        val styled = """{"cards":[{"type":"custom:bubble-card","card_type":"button","entity":"light.desk","styles":".bubble-icon { color: red; }"}]}"""
         val script = """[{"url":"/local/bubble-card.js?v=1","type":"module"}]"""
-        assertEquals(-1, check(slider))
-        assertEquals(1, check(slider, resources = script))
-        assertEquals(-1, check(slider, resources = """[{"url":"/local/bubble-card.js","type":"css"}]"""))
+        assertEquals(-1, check(styled))
+        assertEquals(1, check(styled, resources = script))
+        assertEquals(-1, check(styled, resources = """[{"url":"/local/bubble-card.js","type":"css"}]"""))
         assertNull(check("""{"cards":[{"type":"custom:bubble-card","card_type":"button","entity":"light.desk"}]}""", resources = script))
     }
 

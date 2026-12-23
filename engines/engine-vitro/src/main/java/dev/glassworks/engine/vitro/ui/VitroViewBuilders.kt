@@ -333,7 +333,8 @@ internal fun VitroView.sectionContentHidden(section: SectionConfig, grid: HaGrid
  * until its chunk, and change the view's columns mid-build. So until something in the section is sure to show (a card
  * built and shown, a pinned card's slot, the placeholder of a card shown now that can't hide itself), such a card is
  * built in the first pass. A section of cards that all hide themselves is built whole, as a build of every card in
- * one pass makes it. A card hidden by its conditions still waits: its placeholder is hidden too.
+ * one pass makes it. A card hidden by its conditions still waits: its placeholder is hidden too. [alwaysShows]: what
+ * holds these cards stays whatever they do (a pop-up), so none is built for that answer.
  */
 internal fun VitroView.buildSection(
     section: SectionConfig,
@@ -343,6 +344,7 @@ internal fun VitroView.buildSection(
     slices: SectionSlices? = null,
     steps: MutableList<Pair<Int, CardStep>>? = null,
     outerVisibility: List<VisibilityCondition> = emptyList(),
+    alwaysShows: Boolean = false,
 ): HaGridLayout {
     // What hides the section from outside it (the sidebar's own `visibility`) hides it as its own conditions do.
     val sectionVisibility = outerVisibility + section.visibility
@@ -447,7 +449,7 @@ internal fun VitroView.buildSection(
 
     // Whether something in the section is sure to show: only then may a card that could hide itself wait. A section with
     // a title always shows, and one whose own conditions fail is hidden whatever its cards do.
-    var oneShows = section.title != null || !conditionsHoldNow(sectionVisibility, ctx)
+    var oneShows = alwaysShows || section.title != null || !conditionsHoldNow(sectionVisibility, ctx)
     // The card before was built early (it could hide itself) and shares a grid row with this one: this one comes too.
     var forcedRow = false
     for ((k, card) in section.cards.withIndex()) {

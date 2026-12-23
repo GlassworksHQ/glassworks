@@ -1306,6 +1306,56 @@
         "modules": "any"
       }
     },
+    "bubbleSlider": {
+      "note": "BubbleSliderFrame and BubbleSlider, from components/slider (create.js, changes.js, helpers.js, styles.css)",
+      "keys": {
+        "light_slider_type": {"values": ["brightness", "hue", "saturation", "white_temp"]},
+        "cover_slider_type": {"values": ["position", "tilt_position"]},
+        "min_value": {"range": [null, null], "why": "Vitro reads a slider's numbers as numbers"},
+        "max_value": {"range": [null, null], "why": "Vitro reads a slider's numbers as numbers"},
+        "min_volume": {"range": [null, null], "why": "Vitro reads a slider's numbers as numbers"},
+        "max_volume": {"range": [null, null], "why": "Vitro reads a slider's numbers as numbers"},
+        "hue_force_saturation_value": {"range": [null, null], "why": "Vitro reads a slider's numbers as numbers"},
+        "step": {"range": [0, null], "exclusive": ["min"]},
+        "light_transition_time": {"range": [0, null]},
+        "tap_to_slide": "@bool",
+        "relative_slide": "@bool",
+        "read_only_slider": "@bool",
+        "slider_live_update": "@bool",
+        "allow_light_slider_to_0": "@bool",
+        "light_transition": "@bool",
+        "invert_slider_value": "@bool",
+        "hue_force_saturation": "@bool",
+        "slider_fill_orientation": {"values": ["left", "right", "top", "bottom"]},
+        "slider_value_position": {"values": ["right", "left", "center", "hidden", "inline-end", "inline-start"]},
+        "sub_button": "@bubbleSubButtons",
+        "card_type": "any",
+        "button_type": "any",
+        "entity": "@bubbleEntity",
+        "name": "@bubbleText",
+        "icon": "@bubbleIcon",
+        "force_icon": "@bool",
+        "show_name": "@bool",
+        "show_icon": "@bool",
+        "show_state": "@bool",
+        "show_attribute": "@bool",
+        "attribute": "@bubbleAttribute",
+        "show_last_changed": "@bool",
+        "show_last_updated": "@bool",
+        "use_accent_color": "@bool",
+        "scrolling_effect": "@bool",
+        "card_layout": "@bubbleLayout",
+        "rows": "@bubbleRows",
+        "grid_options": "@bubbleGridOptions",
+        "tap_action": "@action",
+        "hold_action": "@action",
+        "double_tap_action": "@action",
+        "button_action": {
+          "keys": {"tap_action": "@action", "hold_action": "@action", "double_tap_action": "@action"}
+        },
+        "modules": "any"
+      }
+    },
     "mushroomRgbColor": {
       "why": "Vitro reads Mushroom's color names and #hex only",
       "anyOf": [
@@ -2641,14 +2691,15 @@
       "by": "card_type",
       "default": "button",
       "why": "a Bubble Card type Vitro doesn't draw as Bubble Card 3.4.3 does",
-      "note": "BubbleCardView (cards/BubbleCard.kt) draws the separator and the switch, state and name buttons from Bubble 3.4.3's own stylesheets and rules; parity cases bubble-card-* and m-bubble-*. Sub-buttons are drawn unless one is a menu or a slider. Styles, a card's own state_content, the slider and every other card type go to the island. On a Home Assistant with Bubble Card modules every Bubble card goes there (data/BubbleModules.kt), so `modules` is accepted here.",
+      "note": "BubbleCardView (cards/BubbleCard.kt) draws the separator and the switch, slider, state and name buttons from Bubble 3.4.3's own stylesheets and rules; parity cases bubble-card-* and m-bubble-*. Sub-buttons are drawn unless one is a menu or a slider. Styles, a card's own state_content and every other card type go to the island. On a Home Assistant with Bubble Card modules every Bubble card goes there (data/BubbleModules.kt), so `modules` is accepted here.",
       "cases": {
         "button": {
           "by": "button_type",
           "default": "switch",
-          "why": "Vitro draws Bubble's switch, state and name buttons, not its slider",
+          "why": "Vitro draws Bubble's switch, slider, state and name buttons",
           "cases": {
             "switch": "@bubbleButton",
+            "slider": "@bubbleSlider",
             "state": "@bubbleButton",
             "name": "@bubbleButton"
           }
