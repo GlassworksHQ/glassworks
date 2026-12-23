@@ -60,6 +60,9 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     private val renderLock = Any()
     private val renderQueue = ArrayList<Subscription>()
     private var renderPosted = false
+
+    /** The render pass posted may wait for the page's other numbers ([StateDraws]). Guarded by [renderLock]. */
+    private var renderWaits = false
     private val renderQueued = Runnable { renderQueued() }
 
     /**
@@ -879,13 +882,26 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         bindDoubleTapAction(ctx, action, entityId)
     }
 
-    protected fun observe(entityId: String, onState: (EntityState?) -> Unit) {
+    protected fun observe(entityId: String, onState: (EntityState?) -> Unit) = observe(entityId, { false }, onState)
+
+    /**
+     * [observe], where [numbersWait] says that all [onState] does with a sensor's new number is show it: it may wait
+     * ([StateDraws]). Asked for each change, on the store's thread.
+     */
+    protected fun observe(entityId: String, numbersWait: () -> Boolean, onState: (EntityState?) -> Unit) {
         // Subscribed before the first read, so a change between the two isn't missed; each render reads the store
         // then, not the value a dispatch carried, so dispatches posted out of order never leave an older one on screen.
         // A change queues the card's render pass ([requestRender]): every change before it runs renders once.
         lateinit var sub: Subscription
+        var heard = ctx.store[entityId]
         sub = Subscription(
-            subscribe = { ctx.store.subscribe(entityId) { _ -> requestRender(sub) } },
+            subscribe = {
+                ctx.store.subscribe(entityId) { s ->
+                    val before = heard
+                    heard = s
+                    requestRender(sub, mayWait = StateDraws.mayWait(before, s) && numbersWait())
+                }
+            },
             renewable = !isAttachedToWindow,
             catchUp = { rendersRun++; guarded("update") { onState(ctx.store[entityId]) } },
         )
@@ -910,9 +926,10 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     /**
      * [s]'s entity changed (any thread): its render is queued, and the card posts one pass for everything queued
-     * before it runs. Hidden in a cached view, nothing is posted: the render waits for the view to show.
+     * before it runs. Hidden in a cached view, nothing is posted: the render waits for the view to show. [mayWait]: the
+     * pass may be drawn with other cards' ([StateDraws]); one change that may not wait takes the whole pass along.
      */
-    private fun requestRender(s: Subscription) {
+    private fun requestRender(s: Subscription, mayWait: Boolean = false) {
         synchronized(renderLock) {
             if (viewHidden) {
                 s.stale = true
@@ -922,10 +939,11 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
                 s.queued = true
                 renderQueue += s
             }
-            if (renderPosted) return
+            if (renderPosted && (mayWait || !renderWaits)) return
             renderPosted = true
+            renderWaits = mayWait
         }
-        ctx.main.post(renderQueued)
+        ctx.session.stateDraws.draw(renderQueued, mayWait)
     }
 
     private fun renderQueued() {

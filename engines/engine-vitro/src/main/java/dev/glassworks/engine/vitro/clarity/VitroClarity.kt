@@ -651,13 +651,15 @@ class VitroClarity internal constructor(
      */
     private fun onDelivered(id: String, context: String?) {
         if (stopped) return
-        main.post {
-            val ch = live.byKey.remove("$id|$context") ?: return@post
+        val drawn = Runnable {
+            val ch = live.byKey.remove("$id|$context") ?: return@Runnable
             if (ch.dom == null) {
                 ch.dom = now()
                 live.pending += ch
             }
         }
+        // A sensor's number may wait for others ([dev.glassworks.engine.vitro.ui.StateDraws]): its time counts until it's drawn.
+        view.session?.stateDraws?.afterDraw(drawn) ?: main.post(drawn)
     }
 
     /** Main thread, each frame while ticking: a change whose card has rendered is drawn in this frame. */

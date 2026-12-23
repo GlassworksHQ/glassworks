@@ -844,7 +844,8 @@ class EntityRowViewTest {
         root.requests = 0
         for ((v, shown) in listOf("12345" to "12,345\u00A0W", "7" to "7\u00A0W")) {
             put("sensor.power", v, "friendly_name" to "Desk power", "unit_of_measurement" to "W")
-            idle()
+            // The second number comes right after the first: it may wait for others ([dev.glassworks.engine.vitro.ui.StateDraws]).
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(dev.glassworks.engine.vitro.ui.StateDraws.WINDOW_MS))
             assertEquals(shown, row.stateText.toString())
             assertEquals("no layout asked above the row for $v", 0, root.requests)
             assertFalse(root.isLayoutRequested)

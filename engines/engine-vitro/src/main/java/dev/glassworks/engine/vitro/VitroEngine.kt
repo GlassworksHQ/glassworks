@@ -1335,6 +1335,7 @@ class VitroEngine(
 
         /** With no client the request could never be sent. Report it immediately with HA's toast. */
         private fun callService(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome) -> Unit) {
+            vitroView.session?.stateDraws?.acted() // TalkBack and a web card act without a touch: what comes next may be the answer
             client?.let { return it.callServiceWithOutcome(domain, service, data, target, done) }
             done(ServiceCallOutcome.REFUSED)
             if (!disposed) vitroView.showToast(dev.glassworks.engine.vitro.ui.HaToast(ServiceCallFailure.message(domain, service, null, null), durationMs = ServiceCallFailure.TOAST_MS))
