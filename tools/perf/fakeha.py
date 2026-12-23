@@ -297,7 +297,7 @@ class Hub:
                     "codec": f.get("codec"), "idle_s": round(now - f["last"], 2)} for t, f in self.hls_fetches.items()]
             sent, fetched = dict(self.mjpeg_sent), dict(self.hls_fetched)
         w = self.webrtc
-        rtc = [{"session": sid, "camera": s.get("entity_id"), "sent": s.get("sent", 0)}
+        rtc = [{"session": sid, "camera": s.get("entity_id"), "sent": s.get("sent", 0), "sound": s.get("sound", 0)}
                for sid, s in list(w.sessions.items())] if w else []
         return {"mjpeg": mjpeg, "mjpeg_sent": sent, "hls": hls, "hls_fetched": fetched, "webrtc": rtc,
                 "webrtc_available": w is not None}
@@ -820,7 +820,8 @@ def _webrtc(error_code):
 @_webrtc("webrtc_get_client_config_failed")
 def _webrtc_client_config(c, m):
     w = c.hub.webrtc
-    c.result(m["id"], webrtc.client_config(c.hub.turn_port, w.transport if w else "adb", w.addr if w else None))
+    c.result(m["id"], webrtc.client_config(c.hub.turn_port, w.transport if w else "adb", w.addr if w else None,
+                                           channel=getattr(D, "WEBRTC_DOORBELLS", {}).get(m["entity_id"])))
 
 
 @_webrtc("webrtc_offer_failed")
@@ -1326,6 +1327,7 @@ def serve(port, log_path=None, harness=True, turn_port=None, transport="adb", ho
                                    camera.FPS, record=hub.record, transport=transport,
                                    preload=sorted(set(D.CAMERA_PROFILES.values())))
         hub.turn_port = hub.webrtc.turn_port
+        hub.webrtc.doorbells = set(getattr(D, "WEBRTC_DOORBELLS", {}))
         hub.record({"t": time.time(), "webrtc_transport": transport, "media": hub.webrtc.addr})
     # The frontend fetches dozens of modules at once; the default backlog (5) resets connections.
     ThreadingHTTPServer.request_queue_size = 256

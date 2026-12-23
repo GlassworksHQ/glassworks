@@ -868,16 +868,27 @@ test('referencedEntities keeps the zones a person or device tracker is drawn aga
 });
 
 test("a logbook card's target of an area keeps the entities HA asked for, with the labels the target names", async () => {
-  const { targetEntities, withTargetLabels } = await import('../lib/display.mjs');
+  const { buildDisplay, targetEntities, targetNames } = await import('../lib/display.mjs');
   const { keepCall } = await import('../lib/wsdata.mjs');
   const calls = [{ request: { type: 'logbook/event_stream', entity_ids: ['light.a', 'light.b'] } }, { request: { type: 'history/stream', entity_ids: ['light.c'] } }];
   const card = (target) => ({ type: 'vertical-stack', cards: [{ type: 'logbook', target }] });
   assert.deepEqual(targetEntities(card({ area_id: 'hall' }), calls), ['light.a', 'light.b']);
   assert.deepEqual(targetEntities(card({ entity_id: ['light.a'], label_id: [] }), calls), [], 'a target of entities names them itself');
-  const display = { entities: [{ ei: 'light.a' }, { ei: 'light.b' }] };
-  const registry = { entities: [{ ei: 'light.a', lb: ['x', 'private'] }, { ei: 'light.b', lb: [] }] };
-  assert.deepEqual(withTargetLabels(display, registry, card({ label_id: 'x' })).entities, [{ ei: 'light.a', lb: ['x'] }, { ei: 'light.b' }]);
-  assert.equal(withTargetLabels(display, registry, card({ area_id: 'hall' })), display);
+  const registry = { entities: [{ ei: 'light.a', lb: ['x', 'private'], di: 'lamp' }, { ei: 'light.b', lb: [], di: 'old-1', ai: 'hall' }] };
+  const devices = [{ id: 'lamp', labels: ['private', 'x'] }, { id: 'old-1', name: 'Plug', labels: ['private'] }, { id: 'hub' }];
+  const areas = [{ area_id: 'hall', name: 'Hall', labels: ['x', 'private'] }];
+  const display = (target, answered = []) => buildDisplay(new Set(['light.a', 'light.b']), registry, devices, () => undefined, () => undefined, {}, areas, [], [],
+    targetNames(card(target), answered));
+  const labeled = display({ label_id: 'x' });
+  assert.deepEqual(labeled.entities, [{ ei: 'light.a', di: 'device-1', lb: ['x'] }, { ei: 'light.b', di: 'device-2', ai: 'hall' }]);
+  assert.deepEqual(labeled.devices, [{ id: 'device-1', labels: ['x'] }, { id: 'device-2', name: 'Plug' }], "a device's labels too, by its new id");
+  assert.deepEqual(labeled.areas, [{ area_id: 'hall', name: 'Hall', labels: ['x'] }], "and an area's");
+  assert.ok(!JSON.stringify(display({ area_id: 'hall' })).includes('"x"'), 'none that no target names');
+  const byDevice = display({ device_id: ['lamp', 'hub'] });
+  assert.deepEqual(byDevice.entities.map((e) => e.di), ['lamp', 'device-1'], "a device the config names keeps the config's id");
+  assert.deepEqual(byDevice.devices.map((d) => d.id), ['lamp', 'device-1', 'hub'], 'also one without an entity shown');
+  const wasSplit = [{ request: { type: 'config/device_registry/list_composite_splits' }, result: { both: { split_ids: ['lamp', 'old-1'] }, other: { split_ids: ['secret'] } } }];
+  assert.deepEqual(display({ device_id: 'both' }, wasSplit).devices.map((d) => d.id), ['lamp', 'old-1'], 'and the ones it was split into');
   const splits = { request: { type: 'config/device_registry/list_composite_splits' }, result: {} };
   assert.deepEqual([keepCall(splits, true, card({})), keepCall(splits, false, card({})), keepCall(splits, true, { type: 'tile' })], [true, false, false]);
 });

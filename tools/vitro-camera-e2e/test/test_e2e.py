@@ -59,7 +59,7 @@ class Home(unittest.TestCase):
 
     def test_one_panel_view_per_transport_each_with_one_live_camera_card(self):
         views = {v["path"]: v for v in home.lovelace(home.DASHBOARD)["views"]}
-        self.assertEqual(set(views), {"webrtc", "hls", "mjpeg", "none"})
+        self.assertEqual(set(views), {"webrtc", "hls", "mjpeg", "doorbell", "none"})
         for name, (cam, _) in e2e.TRANSPORTS.items():
             self.assertEqual(views[name]["type"], "panel")
             self.assertEqual(views[name]["cards"], [{"type": "picture-entity", "entity": cam, "camera_view": "live",
@@ -361,6 +361,32 @@ class Pause(unittest.TestCase):
                 "hls": [{"token": "t", "camera": "camera.y", "playlists": 1, "segments": 0, "idle_s": 1.0},
                         {"token": "u", "camera": "camera.z", "playlists": 9, "segments": 8, "idle_s": 40.0}]}
         self.assertEqual(e2e.live_streams(cams), [("hls", "camera.y"), ("webrtc", "camera.x")])
+
+
+class Silent(unittest.TestCase):
+    """check_silent: a dashboard camera opens no audio, whatever the camera sends."""
+    CAM = "camera.vitro_e2e_doorbell"
+    FOCUS = "Audio Focus stack entries (last is top of stack):\n{}\n\n Notify on duck: true\n"
+
+    def check(self, name="doorbell", threads=("main", "worker_thread"), focus="", sound=50):
+        return e2e.check_silent(name, threads, self.FOCUS.format(focus), {"webrtc": [{"camera": self.CAM, "sound": sound}]}, self.CAM)
+
+    def test_silent(self):
+        self.assertEqual(self.check(), {"sound_frames_sent": 50, "focus_read": True})
+
+    def test_an_audio_output_or_a_microphone_fails(self):
+        for thread in ("AudioTrackJavaT", "AudioRecordJava"):
+            with self.assertRaisesRegex(e2e.Fail, thread):
+                self.check(threads=("main", thread))
+
+    def test_the_audio_focus_fails(self):
+        with self.assertRaisesRegex(e2e.Fail, "focus"):
+            self.check(focus=f"  source:android.os.BinderProxy@1 -- pack: {e2e.PKG} -- client: x")
+
+    def test_a_doorbell_without_a_sound_shows_nothing(self):
+        with self.assertRaisesRegex(e2e.Fail, "no sound"):
+            self.check(sound=0)
+        self.check(name="webrtc", sound=0)
 
 
 if __name__ == "__main__":

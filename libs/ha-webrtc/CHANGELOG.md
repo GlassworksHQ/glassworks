@@ -25,6 +25,9 @@ publish the matching section below as the release notes.
   new size, the first frame and errors are still reported, and a listener without it hears of every frame.
 
 ### Changed
+- **Cameras that need audio in the offer play.** A player always asks for audio before video, as Home Assistant's
+  frontend does. Google Nest cameras refuse an offer without it. `HaWebRtcStream.Options.audio` now says only whether
+  the sound is played: without it, no audio output is opened.
 - **Video drawn without garbage.** Frames from the hardware decoder are drawn with nothing allocated per frame.
   libwebrtc's own drawer makes a `Matrix` (with a native peer) and two arrays for every frame it draws, which with a
   few cameras playing adds up to dozens of short-lived objects a second.

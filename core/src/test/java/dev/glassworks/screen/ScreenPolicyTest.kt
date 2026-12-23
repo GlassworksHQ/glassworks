@@ -13,6 +13,7 @@ import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.provider.Settings as AndroidSettings
 import dev.glassworks.frame.SleepMode
+import dev.glassworks.platform.WindowBrightness
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -1414,7 +1415,123 @@ class ScreenPolicyTest {
         screen.stop()
     }
 
-    /** Every other frame keeps its system value and manual values as they were. */
+    private fun screenGoes(on: Boolean) {
+        shadowOf(context.getSystemService(PowerManager::class.java)).setIsInteractive(on)
+        context.sendBroadcast(Intent(if (on) Intent.ACTION_SCREEN_ON else Intent.ACTION_SCREEN_OFF))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
+
+    /** Android drops the window's value while the screen is off, and a still page gets it back only when asked again (#3912). */
+    @Test fun theBrightnessIsAskedForAgainAsTheScreenComesOn() {
+        val screen = policy(settings = Settings(autoBrightness = false, manualBrightness = 0.2f))
+        screen.start(context)
+        val brightness = mutableListOf<Float>()
+        screen.onBrightness = { brightness += it }
+        brightness.clear()
+        screenGoes(on = false)
+        assertEquals("nothing to light with the screen off", emptyList<Float>(), brightness)
+        screenGoes(on = true)
+        assertEquals(listOf(0.2f), brightness)
+        advance(5_000)
+        assertEquals("once", listOf(0.2f), brightness)
+        screen.stop()
+    }
+
+    @Test fun whatIsAskedForOnAWakeIsTheNewestValue() {
+        val light = FakeSource()
+        val settings = Settings(autoBrightness = true)
+        val screen = policy(light = light, settings = settings)
+        screen.start(context)
+        val brightness = mutableListOf<Float>()
+        screen.onBrightness = { brightness += it }
+        light.lux!!(0f)
+        assertEquals(0.1f, brightness.last(), 0.001f)
+        screenGoes(on = false)
+        // Set from Home Assistant with the screen off: that's the one the wake asks for, not the one before it.
+        screen.setManualBrightness(0.7f)
+        brightness.clear()
+        screenGoes(on = true)
+        assertEquals(listOf(0.7f), brightness)
+
+        // A change with the screen on is the last word: nothing sent for the wake comes after it.
+        screen.setManualBrightness(0.3f)
+        advance(5_000)
+        assertEquals(listOf(0.7f, 0.3f), brightness)
+        screen.stop()
+    }
+
+    @Test fun aLightChangeRightAfterAWakeWins() {
+        val light = FakeSource()
+        val screen = policy(light = light)
+        screen.start(context)
+        val brightness = mutableListOf<Float>()
+        screen.onBrightness = { brightness += it }
+        light.lux!!(0f)
+        screenGoes(on = false)
+        brightness.clear()
+        screenGoes(on = true)
+        light.lux!!(1000f)
+        val brighter = brightness.last()
+        assertTrue("dim first, then the new light: $brightness", brightness.first() < 0.11f && brighter > 0.3f)
+        advance(5_000)
+        assertEquals("nothing older comes after it", brighter, brightness.last(), 0f)
+        screen.stop()
+    }
+
+    /** Someone holding the screen on (an alert at full brightness) while it wakes, and letting go after. */
+    @Test fun aHoldsFullBrightnessIsAskedForOnAWakeAndEndsAsBefore() {
+        val light = FakeSource()
+        val screen = policy(light = light, settings = Settings().apply { maxBrightness = 0.4f })
+        screen.start(context)
+        val brightness = mutableListOf<Float>()
+        screen.onBrightness = { brightness += it }
+        light.lux!!(1000f)
+        assertEquals(0.4f, brightness.last(), 0.001f)
+        screenGoes(on = false)
+        screen.hold("alert")
+        screenGoes(on = true)
+        assertEquals(1f, brightness.last(), 0.001f)
+        screen.release("alert")
+        assertEquals(0.4f, brightness.last(), 0.001f)
+        screen.stop()
+    }
+
+    /**
+     * Android 11 and later ignore a window brightness below the device's minimum and light the screen at the system's
+     * setting: 1 to 3% on a Shelly Wall Display XL came out brighter, not darker (#3912).
+     */
+    @Config(sdk = [30, 34])
+    @Test fun aValueBelowTheDevicesMinimumIsLiftedToIt() {
+        // Android's own default, and the XL's: 10 of 255.
+        val least = 9 / 254f
+        val screen = policy(settings = Settings(autoBrightness = false, manualBrightness = 0.6f))
+        screen.start(context)
+        val brightness = mutableListOf<Float>()
+        screen.onBrightness = { brightness += it }
+        for (b in listOf(0.01f, 0.02f, 0.03f)) {
+            screen.setManualBrightness(b)
+            assertTrue("$b is asked for as ${brightness.last()}", brightness.last() >= least && brightness.last() < least + 0.001f)
+        }
+        screen.setManualBrightness(0.04f)
+        assertEquals("above it, as asked", 0.04f, brightness.last(), 0f)
+        screen.stop()
+    }
+
+    /** A device's float minimum counts only beside a float maximum and default, as Android itself reads them. */
+    @Test fun theDevicesMinimumIsReadAsAndroidReadsIt() {
+        fun least(min: Float?, max: Float?, default: Float?, integer: Int? = 10) = WindowBrightness.least(min, max, default, integer)
+        val fromInteger = 9 / 254f + 0.0005f
+        assertEquals("none set, as on the Shelly XL", fromInteger, least(-2f, -2f, -2f), 1e-6f)
+        assertEquals("all set", 0.0125f, least(0.012f, 1f, 0.4f), 1e-6f)
+        assertEquals("only the minimum: not taken", fromInteger, least(0.012f, -2f, -2f), 1e-6f)
+        assertEquals("one missing", fromInteger, least(0.012f, 1f, null), 1e-6f)
+        assertEquals("the default not set", fromInteger, least(0.012f, 1f, -2f), 1e-6f)
+        assertEquals("a device that says nothing", 0f, least(null, null, null, integer = null), 0f)
+        assertEquals("1 of 255 is all the way down", 0.0005f, least(-2f, -2f, -2f, integer = 1), 1e-6f)
+    }
+
+    /** Older versions raise a low value themselves, and "follow the system" stays that. */
+    @Config(sdk = [29])
     @Test fun lockFramesHaveNoFloor() {
         AndroidSettings.System.putInt(context.contentResolver, AndroidSettings.System.SCREEN_BRIGHTNESS, 0)
         val screen = policy(settings = Settings(autoBrightness = false, manualBrightness = -1f))

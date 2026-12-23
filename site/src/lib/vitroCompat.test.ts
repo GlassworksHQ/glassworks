@@ -13,6 +13,7 @@ import {
   topLevelAtRules,
 } from "./vitroCompat";
 import { kotlin, kotlinCardModSheets, kotlinSet, kotlinSetMap, kotlinStringMap } from "./vitroSupportSource";
+import { confirmationNotes } from "./vitroNativeOptions";
 
 const repo = join(import.meta.dirname, "../../..");
 const python = readFileSync(join(repo, ".agents/skills/vitro-native-dashboard/scripts/audit_vitro_dashboard.py"), "utf8");
@@ -805,6 +806,21 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     const styled = (styles: string) => native({ type: "custom:bubble-card", card_type: "separator", name: "Den", styles });
     expect(styled(".bubble-line { background: VAR(--my-panel) }").join()).toMatch(/colors from your theme: check on the panel$/);
     expect(styled(".bubble-line { background: red }")).toEqual([]);
+  });
+
+  it("says which rows of an entities card don't ask for their confirmation", () => {
+    const rows = (...entities: unknown[]) => native({ type: "entities", entities });
+    const sure = { text: "Sure?" };
+    expect(rows(...["script.a", "scene.a", "button.a", "input_button.a", "lock.a"].map((entity) => ({ entity, confirmation: sure })))).toEqual([]);
+    const [note, ...more] = rows("sun.sun", { entity: "switch.pump", confirmation: sure });
+    expect(note).toMatch(/`entities\[1\]`: Home Assistant doesn't ask for a `confirmation` on this row, so Vitro doesn't either\./);
+    expect(more).toEqual([]);
+    expect(rows({ type: "conditional", conditions: [], row: { entity: "switch.pump", confirmation: true } }).join()).toContain("`entities[0].row`");
+    expect(rows({ type: "button", entity: "scene.a", confirmation: true })).toHaveLength(1);
+    expect(rows({ entity: "switch.pump", confirmation: false })).toEqual([]);
+    expect(rows({ type: "custom:slider-entity-row", entity: "light.a", confirmation: true })).toHaveLength(1);
+    const noted = (type: string) => confirmationNotes(published.nativeOptions, { entities: [{ type, entity: "lock.a", confirmation: true }] });
+    for (const type of ["lock-entity", "script-entity", "scene-entity", "button-entity", "input-button-entity", "custom:acme-row"]) expect(noted(type), type).toEqual([]);
   });
 
   it("notes the known gaps of a native card without sending it to an island", () => {

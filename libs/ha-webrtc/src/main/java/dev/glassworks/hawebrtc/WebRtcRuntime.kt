@@ -131,6 +131,8 @@ internal object WebRtcRuntime {
 
     private val recorder = AtomicReference<Recorder?>()
 
+    val playout = Playout()
+
     private fun recordingError() {
         recorder.get()?.events?.onRecordingError()
     }
@@ -139,6 +141,27 @@ internal object WebRtcRuntime {
         p.factory.dispose()
         p.audio.release()
         p.egl.release()
+    }
+}
+
+/**
+ * The device's sound, which libwebrtc turns on and off for its whole factory, so for every player at once: on while a
+ * player that is to be heard is there. Off, it opens no audio output for the silent ones. Any thread.
+ */
+internal class Playout {
+    private var heard = 0
+
+    /** A player comes; [set] is its connection's switch. A new factory starts switched on, so each player says. */
+    @Synchronized
+    fun join(audible: Boolean, set: (Boolean) -> Unit) {
+        set(heard > 0 || audible)
+        if (audible) heard++
+    }
+
+    /** It goes, while its connection still works. */
+    @Synchronized
+    fun leave(audible: Boolean, set: (Boolean) -> Unit) {
+        if (audible && --heard == 0) set(false)
     }
 }
 
