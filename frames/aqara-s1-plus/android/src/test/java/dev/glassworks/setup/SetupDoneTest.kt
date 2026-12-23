@@ -65,7 +65,7 @@ class SetupDoneTest {
         assertEquals(1, closed)
     }
 
-    /** The relays tab (#3524) stays away while the panel is being set up, not when a set-up panel only lost its Wi-Fi. */
+    /** The relays (#3524) stay away while the panel is being set up, not when a set-up panel only lost its Wi-Fi. */
     @Test
     fun aLostWifiOnASetUpPanelIsNotSettingUp() {
         val a = Mockup.activity()

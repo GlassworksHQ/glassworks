@@ -96,10 +96,41 @@ class WallBasePaneTest {
             listOf(
                 "block_aqara_cloud", "aqara_cloud", "base", "base_firmware", "base_relay_1", "base_relay_2",
                 "base_power", "base_energy", "base_protection", "base_button_1", "base_button_2",
+                "base_relay_1_name", "base_relay_2_name",
             ),
             shellList().map { it.objectId },
         )
         assertEquals(twoChannels, BaseLayout.decode(prefs.layout))
+    }
+
+    @Test fun aRelaysNameComesFromHomeAssistantOrTheSettingsAndStaysOnThePanel() {
+        pane.baseListener.onLayout(twoChannels)
+        pane.tracker.apply(mapOf(BaseRes.DOCK_CLASS to 0x0100F110, BaseRes.CHANNEL_COUNT to 2, BaseRes.RELAY_MASK to 3), 0)
+        val entity = shellList().single { it.objectId == "base_relay_1_name" }
+        fun fromHomeAssistant(name: String) = entity.command(dev.glassworks.esphome.ProtoMessage(
+            dev.glassworks.esphome.ProtoWriter().fixed32(1, entity.key, true).string(2, name).toByteArray()))
+        fun names(p: WallBasePane = pane) = p.localRelays.map { it.name() }
+        try {
+            assertEquals(listOf(null, null), names())
+            fromHomeAssistant(" Kitchen\n lights ")
+            assertEquals(listOf("Kitchen lights", null), names())
+            assertEquals("Kitchen lights", entity.shownState())
+            assertTrue("the entity Home Assistant knows keeps its name", shellList().any { it.name == "Base relay 1" })
+
+            val section = WallBaseDefinition(PanePrefs(app).paneFile("wall-base")).settings(pane).single()
+            val (_, field) = dev.glassworks.pane.SettingsChange.changeable(section).single { it.first == "Relay names/Relay 2" }
+            (field as dev.glassworks.pane.SettingsItem.Text).save("Hall") { assertEquals(null, it) }
+            assertEquals(listOf("Kitchen lights", "Hall"), names())
+
+            val restarted = newPane()
+            restarted.tracker.apply(mapOf(BaseRes.DOCK_CLASS to 0x0100F110, BaseRes.CHANNEL_COUNT to 2, BaseRes.RELAY_MASK to 3), 0)
+            try { assertEquals("after a restart, with nobody to ask", listOf("Kitchen lights", "Hall"), names(restarted)) } finally { restarted.stop() }
+
+            fromHomeAssistant("")
+            assertEquals("blank is its number again", listOf(null, "Hall"), names())
+        } finally {
+            (1..2).forEach { prefs.setRelayName(it, "") }
+        }
     }
 
     @Test fun aButtonPressFiresTheEventEntityHomeAssistantHas() {

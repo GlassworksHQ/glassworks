@@ -148,6 +148,11 @@ class PrefsPinTest {
         panes.camera.use = dev.glassworks.camera.CameraUse.PRESENCE_AND_SNAPSHOTS
         panes.camera.signIn = "pin-user" to "pin-pass"
         panes.camera.signIn = null
+        for (ch in 1..3) { // the wall base's relays, named and back to their numbers
+            panes.wallBase.setRelayName(ch, "pin relay")
+            panes.wallBase.relayName(ch)
+            panes.wallBase.setRelayName(ch, "")
+        }
         // A listener reads no key and writes none.
         panes.camera.onPrivacyChanged {}
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> }
@@ -269,7 +274,7 @@ class PrefsPinTest {
 
         /** Methods with arguments that [exerciseComposite] calls by hand, by class suffix and name. */
         val COMPOSITE = setOf(
-            "KioskPrefs.setHaUrl", "KioskPrefs.setUpdateChannel", "KioskPrefs.setScreenRotation", "KioskPrefs.shownHost", "KioskPrefs.route", "KioskPrefs.setAuth", "KioskPrefs.remoteDebugging", "PanePrefs.paneFile", "KioskPrefs.registerListener", "KioskPrefs.unregisterListener",
+            "WallBasePrefs.relayName", "WallBasePrefs.setRelayName", "KioskPrefs.setHaUrl", "KioskPrefs.setUpdateChannel", "KioskPrefs.setScreenRotation", "KioskPrefs.shownHost", "KioskPrefs.route", "KioskPrefs.setAuth", "KioskPrefs.remoteDebugging", "PanePrefs.paneFile", "KioskPrefs.registerListener", "KioskPrefs.unregisterListener",
             ".save", "PrefsSsStore.putRecord", "PrefsSsStore.touchRecord", "PrefsSsStore.removeRecord",
             "CameraPrefs.setUse", "CameraPrefs.setSignIn", "CameraPrefs.onPrivacyChanged", "KioskPrefs.carryOverRefreshToken", "KioskPrefs.carryOverApiKey", "KioskPrefs.markSetupUpAtRestart",
             "KioskPrefs.checkCornerHint",

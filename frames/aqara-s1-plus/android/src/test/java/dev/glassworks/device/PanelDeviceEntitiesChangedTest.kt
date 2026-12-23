@@ -46,6 +46,7 @@ class PanelDeviceEntitiesChangedTest {
             val added = listOf(
                 "base_firmware", "base_relay_1", "base_relay_2", "base_power", "base_energy", "base_protection",
                 "base_button_1", "base_button_2",
+                "base_relay_1_name", "base_relay_2_name",
             )
             assertEquals((before + added).sorted(), device.entityList().map { it.objectId }.sorted())
         } finally {

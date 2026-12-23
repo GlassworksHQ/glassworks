@@ -64,7 +64,16 @@ class WallBasePane(
     /** A switch base's channels; none on another base or without one. */
     override val localRelays: List<LocalRelay>
         get() = base.tracker.current()?.takeIf { it.kind == BaseKind.SWITCH }?.channels.orEmpty()
-            .map { ch -> LocalRelay(ch, on = { base.tracker.relay(ch) }, set = { setRelay(ch, it) }) }
+            .map { ch -> LocalRelay(ch, on = { base.tracker.relay(ch) }, set = { setRelay(ch, it) }, name = { relayName(ch) }) }
+
+    /** What the person calls relay [ch], or null. Any thread. */
+    fun relayName(ch: Int): String? = prefs.relayName(ch)
+
+    /** Names relay [ch], from the settings page or Home Assistant's text entity; blank for its number again. */
+    fun nameRelay(ch: Int, name: String) {
+        prefs.setRelayName(ch, name)
+        ctx.publishStates()
+    }
 
     private val cloudEntities = listOf(
         SwitchEntity(
@@ -82,7 +91,7 @@ class WallBasePane(
     @Synchronized private fun baseEntities(): List<ApiEntity> {
         val l = layout
         built?.let { (b, list) -> if (b == l) return list }
-        return BaseEntities.build(l, base.tracker, base::setRelay).also { built = l to it }
+        return BaseEntities.build(l, base.tracker, ::relayName, ::nameRelay, base::setRelay).also { built = l to it }
     }
 
     /** esphome-main. UART: ha_master stops before the link opens the port. */

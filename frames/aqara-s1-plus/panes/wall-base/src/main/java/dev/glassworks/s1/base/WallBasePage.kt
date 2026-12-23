@@ -78,6 +78,8 @@ object WallBasePage {
 
     val RELAYS: String get() = T("wallbase.relays")
 
+    /** Its English title: the same key on every panel. */
+    private fun relayKey(ch: Int) = "Relay $ch"
     fun relayTitle(ch: Int) = T("wallbase.relay", "ch" to ch.toString())
     fun buttonTitle(ch: Int) = T("wallbase.button", "ch" to ch.toString())
 
@@ -86,14 +88,24 @@ object WallBasePage {
      * panel's toggle does ([set]) and then shows what the base reports ([relay]), and each button's last
      * press ([press]). Copying settings leaves the relays out: it would switch what is wired to this panel (#3524).
      */
-    fun relays(channels: List<Int>, relay: (Int) -> Boolean?, press: (Int) -> Pair<String, Long>?, set: (Int, Boolean) -> Unit): List<SettingsItem> =
+    fun relays(channels: List<Int>, relay: (Int) -> Boolean?, press: (Int) -> Pair<String, Long>?, name: (Int) -> String? = { null }, set: (Int, Boolean) -> Unit): List<SettingsItem> =
         // Keyed by their English titles: a relay has the same key on every panel, whatever its language.
         listOf(SettingsItem.Group(RELAYS, channels.flatMap { ch ->
             listOf(
-                SettingsItem.Switch(relayTitle(ch), "", { relay(ch) == true }, perPanel = true) { on, done -> set(ch, on); done(null) }.keyed("Relay $ch"),
+                SettingsItem.Switch(relayTitle(ch), name(ch).orEmpty(), { relay(ch) == true }, perPanel = true) { on, done -> set(ch, on); done(null) }.keyed(relayKey(ch)),
                 SettingsItem.Info({ buttonTitle(ch) }, { press(press(ch), System.currentTimeMillis()) }),
             )
         }).keyed("Relays and buttons"))
+
+    /**
+     * A name per relay, for the panel's own screens. The relay's number stays its title here and on the Manage page:
+     * two relays may get the same name, and a switch must never be taken for the other's.
+     */
+    fun names(channels: List<Int>, name: (Int) -> String?, save: (Int, String) -> Unit): SettingsItem =
+        SettingsItem.Group(T("wallbase.names"), channels.map { ch ->
+            SettingsItem.Text(relayTitle(ch), T("wallbase.names.hint"), SettingsItem.TextKind.PLAIN, { name(ch).orEmpty() }, perPanel = true) { v, done -> save(ch, v); done(null) }
+                .keyed(relayKey(ch))
+        }).keyed("relay-names")
 
     /** "Mount the panel on a wall base" as a typed item (#269). */
     fun noBase(): List<SettingsItem> = listOf(SettingsItem.Info({ NO_BASE_TITLE }, { NO_BASE_TEXT }))

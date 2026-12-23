@@ -5,7 +5,6 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.widget.FrameLayout
-import dev.glassworks.edge.EdgeLights
 import dev.glassworks.pane.LocalRelay
 import dev.glassworks.pane.LocalRelays
 import java.util.concurrent.Executor
@@ -13,7 +12,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
- * Watches whether Home Assistant answers, on a panel with relays of its own ([LocalRelays]), and shows [RelaysOverlay]
+ * Watches whether Home Assistant answers, on a panel with relays of its own ([LocalRelays]), and shows [OfflineRelayScreen]
  * while it doesn't (#3524). A panel without relays checks nothing and adds no view. Main thread.
  */
 class OfflineRelays(
@@ -22,7 +21,9 @@ class OfflineRelays(
     private val panes: () -> List<LocalRelays>,
     /** The Home Assistant to ask, or null while there is none to miss (the panel is being set up, a test's dashboard). */
     private val homeAssistant: () -> String?,
-    /** Setup's Wi-Fi step covers the screen, on a panel that lost its network: the tab comes without its name. */
+    /** What the screen says about Home Assistant, and its one button. */
+    private val status: () -> OfflineStatus,
+    /** Setup's Wi-Fi step covers the screen, on a panel that lost its network: the relays go over it. */
     private val overSetup: () -> Boolean = { false },
     private val answers: (String) -> Boolean = { HomeAssistantReach.answers(it) },
     private val clock: () -> Long = SystemClock::elapsedRealtime,
@@ -43,13 +44,19 @@ class OfflineRelays(
     private var told: List<LocalRelays> = emptyList()
     private var away = false
 
-    private val overlay by lazy {
-        RelaysOverlay(root.context, clock) { relay, on ->
+    private val screen by lazy {
+        OfflineRelayScreen(root.context, clock, status) { relay, on, done ->
             Log.i(TAG, "Relay ${relay.number} -> ${if (on) "on" else "off"} on the panel")
-            this.switching.execute { runCatching { relay.set(on) }.onFailure { Log.w(TAG, "relay ${relay.number} failed", it) } }
+            this.switching.execute {
+                val took = runCatching { relay.set(on) }.onFailure { Log.w(TAG, "relay ${relay.number} failed", it) }.isSuccess
+                main.post { if (!destroyed) done(took) }
+            }
         }.also { root.addView(it, FrameLayout.LayoutParams(-1, -1)) }
     }
     private var added = false
+
+    /** The relays cover the screen. */
+    val showing: Boolean get() = added && screen.covers
 
     private fun thread(name: String) =
         Executors.newSingleThreadExecutor { r -> Thread(r, name).apply { isDaemon = true } }.also { owned += it }
@@ -64,8 +71,20 @@ class OfflineRelays(
             // A lost network counts at once: a check still waiting on it (a name lookup has no timeout) can't hold that up.
             if (!hasNetwork) reach.checked(false) else if (!checking) check(base)
         }
+        if (!screenOn && added) screen.front()
+        sync(switchers, relays)
+    }
+
+    private fun sync(switchers: List<LocalRelays> = panes(), relays: List<LocalRelay> = switchers.flatMap { it.localRelays }) {
         tell(switchers, asked != null && reach.unreachable)
-        render(relays, screenOn)
+        render(relays)
+    }
+
+    /** The dashboard didn't load, on a panel with a network: asks Home Assistant now rather than at the next check. */
+    fun pageFailed() {
+        val base = asked ?: return
+        reach.pageFailed()
+        if (!checking) check(base)
     }
 
     private fun tell(switchers: List<LocalRelays>, away: Boolean) {
@@ -81,25 +100,24 @@ class OfflineRelays(
             val ok = runCatching { answers(base) }.getOrDefault(false)
             main.post {
                 checking = false
-                if (!destroyed && base == asked) reach.checked(ok)
+                if (destroyed || base != asked) return@post
+                val was = reach.unreachable
+                reach.checked(ok)
+                if (reach.unreachable != was) sync() // now, not at the next tick
             }
         }
     }
 
-    private fun render(relays: List<LocalRelay>, screenOn: Boolean) {
+    private fun render(relays: List<LocalRelay>) {
         val due = asked != null && reach.unreachable
         if (due != shown) { shown = due; Log.i(TAG, "Home Assistant ${if (due) "is unreachable: the panel's relays are on screen" else "answers again"}") }
         if (!due && !added) return
         added = true
-        if (!screenOn) overlay.close(animate = false)
-        overlay.show(due, relays, dock(), quiet = overSetup())
+        screen.show(due, relays, overSetup())
     }
 
-    /** Where the timers sit, which the pane's layer in [root] knows. */
-    private fun dock() = (0 until root.childCount).firstNotNullOfOrNull { root.getChildAt(it) as? EdgeLights }?.dockBounds
-
-    /** Back was pressed: closes the panel, or false when it isn't open. */
-    fun back(): Boolean = added && overlay.close()
+    /** Back was pressed: true while the relays cover the screen ([OfflineRelayScreen.back]). */
+    fun back(): Boolean = added && screen.back()
 
     fun destroy() {
         destroyed = true

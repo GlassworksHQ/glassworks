@@ -113,7 +113,7 @@ class BaseTrackerTest {
         assertEquals(listOf("base", "base_firmware"), BaseEntities.objectIds(BaseLayout(BaseKind.ETHERNET)))
         assertEquals(
             listOf("base", "base_firmware", "base_relay_1", "base_relay_2", "base_power", "base_energy",
-                "base_protection", "base_button_1", "base_button_2"),
+                "base_protection", "base_button_1", "base_button_2", "base_relay_1_name", "base_relay_2_name"),
             BaseEntities.objectIds(BaseLayout(BaseKind.SWITCH, listOf(1, 2))),
         )
         val t = BaseTracker(BaseLayout.NONE)

@@ -56,6 +56,7 @@ import dev.glassworks.settings.S1Settings
 import dev.glassworks.settings.SettingsMenu
 import dev.glassworks.setup.Backdrop
 import dev.glassworks.setup.LoadingBar
+import dev.glassworks.relays.OfflineStatus
 import dev.glassworks.setup.LoadingOverlay
 import dev.glassworks.setup.PageHold
 import dev.glassworks.setup.OfflineText
@@ -252,7 +253,21 @@ open class MainActivity : Activity() {
     private val offlineRelays by lazy {
         dev.glassworks.relays.OfflineRelays(root, { glassworks.panes.runningRelayPanes(panes) },
             homeAssistant = { prefs.haBase.takeIf { touchScreen && !setupPreview && !setupOverlay.settingUp && glassworks.screen.testDashboard == null } },
-            overSetup = { setupOverlay.isShowing })
+            status = ::offlineStatus, overSetup = { setupOverlay.isShowing })
+    }
+
+    /** What the relays' screen says for the one under it, and that one's way on: they cover its text and its button. */
+    private fun offlineStatus(): OfflineStatus {
+        val unreachable = LoadingOverlay.UNREACHABLE
+        if (setupOverlay.isShowing) return OfflineStatus(unreachable, OfflineStatus.Action(OfflineText.SETUP_ACTION, aside = true))
+        val s = loadingOverlay.state.takeIf { loadingOverlay.isShowing }
+            ?: return OfflineStatus(unreachable, OfflineStatus.Action(T("panel.relays.dashboard"), aside = true))
+        return when (s) {
+            is LoadingOverlay.State.Unreachable -> OfflineStatus(LoadingOverlay.lineOf(s.copy(host = "")),
+                OfflineStatus.Action(T("panel.relays.retry")) { handler.removeCallbacks(retryLoad); retryLoad.run() })
+            is LoadingOverlay.State.Offline -> OfflineStatus(LoadingOverlay.lineOf(s), s.action?.let { OfflineStatus.Action(it, run = ::openWifiSettings) })
+            is LoadingOverlay.State.Connecting -> OfflineStatus(LoadingOverlay.lineOf(s))
+        }
     }
 
     private val presenceSensor by lazy { glassworks.presence.ownSensor(this) }
@@ -359,7 +374,7 @@ open class MainActivity : Activity() {
                     screenOn = (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive,
                     windowFocus = this@MainActivity.hasWindowFocus(),
                     panelLayer = setupOverlay.isShowing || settingsOverlay.isShowing ||
-                        threadJoinOverlay.isShowing || loadingOverlay.isShowing ||
+                        threadJoinOverlay.isShowing || loadingOverlay.isShowing || offlineRelays.showing ||
                         overlays.any { (it.view as? IdleInterruption)?.interruptsIdle == true },
                 )
             }, hideMenu = {
@@ -1395,7 +1410,7 @@ open class MainActivity : Activity() {
         val armed = touchScreen && prefs.cornerHintArmed
         if (!armed && !cornerHintAdded) return
         val covered = setupOverlay.isShowing || loadingOverlay.isShowing || settingsOverlay.isShowing ||
-            threadJoinOverlay.isShowing || glassworks.screen.testDashboard != null
+            threadJoinOverlay.isShowing || offlineRelays.showing || glassworks.screen.testDashboard != null
         val due = CornerHint.due(touch = touchScreen, armed = armed, covered = covered)
         if (due && !cornerHintAdded) { root.addView(cornerHint, android.widget.FrameLayout.LayoutParams(-1, -1)); cornerHintAdded = true }
         if (due != cornerHint.isShowing) Log.i(TAG, "Corner hint: ${if (due) "shown" else "hidden"}")
@@ -1539,9 +1554,9 @@ open class MainActivity : Activity() {
     override fun onBackPressed() {
         // The topmost layer only. Give pane layers and setup first refusal before the shard layer.
         if (::settingsOverlay.isInitialized && settingsOverlay.isShowing) { settingsOverlay.back(); return }
-        if (::root.isInitialized && offlineRelays.back()) return
         if (overlays.asReversed().any { it.back() }) return
         if (setupPreview) { closeSetupPreview(); return }
+        if (::root.isInitialized && offlineRelays.back()) return
         if (::root.isInitialized && !setupOverlay.isShowing && !threadJoinOverlay.isShowing && extensionLayer?.back() == true) return
         page?.goBack()
     }
@@ -1773,6 +1788,7 @@ open class MainActivity : Activity() {
                 if (hasNetwork()) {
                     offlineShown = false
                     showLoadingScreen(LoadingOverlay.State.Unreachable(dashboardHost(), SystemClock.elapsedRealtime() + RETRY_MS))
+                    offlineRelays.pageFailed()
                     if (prefs.loadsFoundAddress) glassworks.discovery?.findAgain() // DHCP may have moved Home Assistant (#449)
                 } else {
                     showOffline() // "Connecting to Wi-Fi…" after a reboot, the setup hint when there's nothing to wait for

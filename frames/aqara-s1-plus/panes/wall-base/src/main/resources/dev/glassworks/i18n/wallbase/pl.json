@@ -30,6 +30,8 @@
   "wallbase.press.min_ago": "{min} min temu",
   "wallbase.press.line": "{press} · {when}",
   "wallbase.relays": "Przekaźniki i przyciski",
+  "wallbase.names": "Nazwy przekaźników",
+  "wallbase.names.hint": "Panel pokazuje numer",
   "wallbase.relay": "Przekaźnik {ch}",
   "wallbase.button": "Przycisk {ch}",
   "wallbase.channels": "{n, plural, one {# kanał} few {# kanały} many {# kanałów} other {# kanału}}",

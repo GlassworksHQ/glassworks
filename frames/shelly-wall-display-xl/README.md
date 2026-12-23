@@ -163,10 +163,10 @@ All entities stay registered regardless of mode so changing a button or wall swi
 in Home Assistant. The relay keeps its state over a restart of the app or the panel, and Glassworks never switches
 it on its own at boot or during updates.
 
-If Home Assistant stops answering, a small **Relay** tab appears on the panel's right edge within about 25 seconds. Pull it
-out or tap it to switch the relay right there. The relay page in the panel's settings and on the Manage page has the same toggle at any time.
+If Home Assistant stops answering, the relay fills the panel's screen within about 25 seconds, as one large card. Tap it
+to switch the relay. The relay page in the panel's settings and on the Manage page has the same toggle at any time.
 
-While that tab is there, the **top bezel button** switches the relay too, and its LED shows whether the relay is on. This
+While Home Assistant is away, the **top bezel button** switches the relay too, and its LED shows whether the relay is on. This
 works in Button and Switch mode, and Home Assistant doesn't get those presses. When Home Assistant is back, the button and its LED
 go back to how they were. The button keeps its own job if another button is in Relay mode, or if the wall switch isn't
 linked to the relay (a relay with smart bulbs behind it should stay on).
