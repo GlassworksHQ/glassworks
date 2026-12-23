@@ -157,6 +157,7 @@
  "ui.card.update.installing": "Установка",
  "ui.card.update.installing_with_progress": "Установка ({progress}%)",
  "ui.card.update.preparing": "Подготовка",
+ "ui.card.update.up_to_date": "Нет обновлений",
  "ui.card.updates.count_updates": "{count} {count, plural,\n one {обновление доступно}\n few {обновления доступны}\n many {обновлений доступно}\n other {обновления доступно}\n}",
  "ui.card.updates.no_updates": "Обновлений нет",
  "ui.card.updates.title": "Обновления",
