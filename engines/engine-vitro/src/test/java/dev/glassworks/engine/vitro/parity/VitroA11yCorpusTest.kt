@@ -46,13 +46,23 @@ class VitroA11yCorpusTest {
         val (root, shared, frame) = A11yWalk.setUp()
         val cases = A11yWalk.corpus(root, frame)
         val problems = LinkedHashSet<String>()
+        val missing = ArrayList<String>()
         val locale = Locale.getDefault()
         try {
             Locale.setDefault(Locale.US)
             RuntimeEnvironment.setQualifiers(frame.qualifiers)
-            for (case in cases) problems += A11yWalk.case(root, frame, shared, case).problems
+            for (case in cases) {
+                val walked = A11yWalk.case(root, frame, shared, case)
+                problems += walked.problems
+                missing += walked.picturesMissing.map { "${case.id}: $it" }
+            }
         } finally {
             Locale.setDefault(locale)
+        }
+        // As in VitroParityHarnessTest: a picture Vitro asks for and the corpus doesn't have is a gap in the inputs. The
+        // walk also opens every More Info sheet, whose pictures nothing else asks for.
+        if (missing.isNotEmpty()) {
+            fail("${missing.size} picture(s) Vitro asked for, on a card or in a More Info sheet, that the corpus doesn't have:\n" + missing.joinToString("\n"))
         }
         // Known problems, each with its issue (a11y-open.json): reported, never a failure until they're fixed, when
         // the line must go.
@@ -75,7 +85,7 @@ class VitroA11yCorpusTest {
 internal object A11yWalk {
     /**
      * A case walked: the [problems] found, named by the case, its view, which nothing should keep ([view]), and the
-     * pictures its own server was asked for and didn't have ([picturesMissing]).
+     * pictures its own server was asked for and didn't have, less those HA couldn't load either ([picturesMissing]).
      */
     class Walked(val problems: List<String>, val view: WeakReference<View>, val picturesMissing: List<String>)
 
@@ -154,7 +164,8 @@ internal object A11yWalk {
             }
         } finally {
             // Only now: the sheets above ask it for their pictures too.
-            picturesMissing += renderer.stopServing()
+            val asked = renderer.stopServing()
+            picturesMissing += ParityReference.find(root, frame, case)?.let { ParityInputs.missingImages(asked, it).first } ?: asked.distinct().sorted()
             // Whatever the case did, even a throw: Robolectric's AccessibilityManager keeps every event sent while
             // TalkBack is on (sentAccessibilityEvents, static), and each event its view's whole tree, every case's for
             // the whole run (#1943). Its reset lets this case's go; the next case's activity turns TalkBack on again.
