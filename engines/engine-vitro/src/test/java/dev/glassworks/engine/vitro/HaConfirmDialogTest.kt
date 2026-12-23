@@ -278,6 +278,40 @@ class HaConfirmDialogTest {
     }
 
     @Test
+    fun aUserVitroDoesntKnowYetIsAlwaysAsked() {
+        user = JSONObject()
+        // HA's page always knows its user, so an exemption that names nobody never matches there.
+        for (exemptions in listOf("""[{}]""", """[{"user": null}]""", """[{"user": ""}]""", """[null]""", """[{"user": "user-wall"}]""")) {
+            act("""{"action": "toggle", "confirmation": {"exemptions": $exemptions}}""")
+            assertTrue(exemptions, calls.isEmpty())
+            shown().dismissButton.performClick()
+            idle(400)
+            HaConfirmDialog.forget()
+        }
+    }
+
+    @Test
+    fun anotherPersonWhoSignsInIsAsked() {
+        val protectedToggle = """{"action": "toggle", "confirmation": {"exemptions": [{"user": "user-wall"}]}}"""
+        act(protectedToggle)
+        assertNull("the exempt user isn't asked", HaConfirmDialog.lastView)
+        calls.clear()
+        user = JSONObject().put("id", "user-guest").put("name", "Guest")
+        act(protectedToggle)
+        assertTrue(HaConfirmDialog.lastShown!!.isShowing)
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test
+    fun aDoubleTapOnOkRunsTheActionOnce() {
+        act("""{"action": "toggle", "confirmation": true}""")
+        val ok = shown().confirmButton
+        repeat(2) { ok.performClick() }
+        idle(400)
+        assertEquals(listOf("switch.turn_on switch.kettle"), calls)
+    }
+
+    @Test
     fun aPerformActionIsNamedByItsIntegrationAndService() {
         wsAnswer = { msg ->
             when {

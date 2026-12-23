@@ -296,6 +296,9 @@ class HaDashboardClient(
     /** The signed-in HA user from `auth/current_user` (`id`, `name`, `is_admin`, ...); empty until it arrives. */
     val currentUser: JSONObject get() = metadata.currentUser
 
+    /** [currentUser]'s `id` once this connection has named the user; until then the last one's record may be stale. */
+    val knownUserId: String? get() = metadata.knownUserId
+
     /**
      * `lovelace/dashboards/list` as Home Assistant last answered it on this connection, for the panel's Dashboard select
      * ([Listener.onDashboards]); null until it has, or when it refused. Who may open which is [mayOpen]'s.

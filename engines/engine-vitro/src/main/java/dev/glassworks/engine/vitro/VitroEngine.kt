@@ -737,7 +737,7 @@ class VitroEngine(
             accessToken = { tokenFor(haBase) },
             haConfig = { client?.haConfig ?: JSONObject() },
             pageUrl = { lastNativeUrl ?: currentUrl },
-            haUser = { client?.currentUser ?: JSONObject() },
+            haUser = { client?.currentUser ?: JSONObject() }, knownUserId = { client?.knownUserId },
             callService = { domain, service, data, target -> callService(domain, service, data, target) {} },
             watchEntity = { id -> main.post { watchRuntimeEntity(id) } }, loadDisplay = { ids -> client?.loadDisplayFor(ids) ?: false },
             // The walk and the view are the build's: a walk reported after a new config, or for a view not on screen, is

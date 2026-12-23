@@ -266,8 +266,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     private fun performActionNow(action: ActionConfig, defaultEntityId: String?) {
         val prompt = action.confirmation
         // HA's handleAction: `exemptions` lists the users it never asks (`e.user === hass.user?.id`).
-        val userId = haUser().optString("id", "").ifEmpty { null }
-        if (prompt != null && action.action != "none" && !prompt.exempts(userId)) {
+        if (prompt != null && action.action != "none" && !prompt.exempts(session.knownUserId())) {
             // The dialog's button runs on its own message, outside [performAction]'s guard.
             dev.glassworks.engine.vitro.cards.HaConfirmDialog.ask(this, action, prompt) {
                 try {

@@ -113,6 +113,9 @@ internal class HaBootstrapMetadata(
      */
     @Volatile private var userKnown = false
 
+    /** [currentUser]'s `id` once this connection has answered with it, else null (#3885). */
+    val knownUserId: String? get() = if (userKnown) currentUser.optString("id", "").ifEmpty { null } else null
+
     /**
      * `lovelace/dashboards/list` as Home Assistant last answered it on this connection, for the panel's Dashboard select
      * ([HaDashboardClient.Listener.onDashboards]); null until it has, or when it refused. Who may open which is

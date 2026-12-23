@@ -64,6 +64,8 @@ class VitroSession(
     val subscribeForecast: (entityId: String, forecastType: String, onForecast: (List<ForecastDay>) -> Unit) -> () -> Unit = { _, _, _ -> {} },
     /** HA's `auth/current_user` result (`id`, `name`, `is_admin`, `is_owner`), empty until it arrives. */
     val haUser: () -> JSONObject = { JSONObject() },
+    /** The `id` of the user this connection has named, for what only some users may skip; null until it has. */
+    val knownUserId: () -> String? = { haUser().optString("id", "").ifEmpty { null } },
     /**
      * The players a live camera can use ([CameraPlayers]: HLS and MJPEG, and WebRTC once its player registers).
      * Null (tests, no engine): no player, so live cameras poll snapshots.

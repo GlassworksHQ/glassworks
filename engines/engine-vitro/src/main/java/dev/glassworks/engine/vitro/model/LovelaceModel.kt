@@ -398,9 +398,10 @@ data class ActionConfirmation(
 ) {
     /**
      * Whether [userId] (the signed-in user, null while unknown) is exempt: HA's `exemptions.some((e) => e.user ===
-     * hass.user?.id)`. An exemption without a user matches while no user is known, as it does in HA.
+     * hass.user?.id)`. HA's page always knows its user, so an exemption without a user matches nobody there. Vitro asks
+     * whoever it doesn't know yet (#3885).
      */
-    fun exempts(userId: String?): Boolean = exemptions?.any { it == userId } == true
+    fun exempts(userId: String?): Boolean = userId != null && exemptions?.contains(userId) == true
 }
 
 sealed class VisibilityCondition {
