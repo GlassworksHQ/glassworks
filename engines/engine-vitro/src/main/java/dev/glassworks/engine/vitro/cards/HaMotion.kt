@@ -33,12 +33,27 @@ internal object HaMotion {
 
     fun lerp(from: Float, to: Float, t: Float): Float = from + (to - from) * t
 
+    /** Cards are catching up with what changed while they were hidden ([settled]). Main thread. */
+    var settling = false
+        private set
+
+    /**
+     * Runs [catchUp], in which nothing moves: a state that changed while nobody saw the card shows as it is now. It's no
+     * change someone could have watched, and on the S1 the frames of a fade as the screen comes on use up the window's
+     * buffers while the display still powers on, which can cost the window its surface (#3917).
+     */
+    fun settled(catchUp: () -> Unit) {
+        val outer = settling
+        settling = true
+        try { catchUp() } finally { settling = outer }
+    }
+
     /**
      * Runs [onFrame] with 0 → 1 over [durationMs] and returns the animator, or calls `onFrame(1f)` straight away
-     * (and returns null) when [view] isn't on screen, so binds before attach never animate.
+     * (and returns null) when [view] isn't on screen or its card catches up ([settled]), so binds before attach never animate.
      */
     fun run(view: View, durationMs: Long, onFrame: (Float) -> Unit): ValueAnimator? {
-        if (!view.isAttachedToWindow) {
+        if (!view.isAttachedToWindow || settling) {
             onFrame(1f)
             return null
         }

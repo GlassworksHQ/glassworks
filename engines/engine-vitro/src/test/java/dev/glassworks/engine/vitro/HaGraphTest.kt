@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Application
 import dev.glassworks.engine.vitro.cards.ECharts
+import dev.glassworks.engine.vitro.cards.TimeAxis
 import dev.glassworks.engine.vitro.cards.GraphFooterView
 import dev.glassworks.engine.vitro.cards.StatisticsGraphCardView
 import dev.glassworks.engine.vitro.cards.historyPath
@@ -163,7 +164,7 @@ class HaGraphTest {
         // 2026-11-23 18:08 to 2026-11-24 18:08 UTC: every 4 hours from midnight, midnight the most important.
         val start = 1_795_457_280_000L
         val end = start + 24 * 3_600_000L
-        val ticks = ECharts.timeTicks(start, end)
+        val ticks = TimeAxis.timeTicks(start, end)
         val nice = ticks.filter { !it.notNice }
         assertEquals(6, nice.size)
         assertTrue(ticks.first().notNice && ticks.last().notNice)
@@ -172,7 +173,7 @@ class HaGraphTest {
         assertEquals("Nov 24" to true, HaChartFormat.timeLabel(midnight.value, 1440.0))
         assertEquals("8:00 PM" to false, HaChartFormat.timeLabel(nice.first().value, 1440.0))
         // A week, a day at least: one tick a day, labelled with the date past seven days.
-        val week = ECharts.timeTicks(start, start + 7 * 86_400_000L + 3_600_000L, minInterval = 86_400_000L).filter { !it.notNice }
+        val week = TimeAxis.timeTicks(start, start + 7 * 86_400_000L + 3_600_000L, minInterval = 86_400_000L).filter { !it.notNice }
         assertEquals(7, week.size)
         assertEquals("Nov 30" to false, HaChartFormat.timeLabel(week.last().value, 7.05 * 1440))
     }

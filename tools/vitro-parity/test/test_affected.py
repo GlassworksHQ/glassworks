@@ -13,7 +13,11 @@ from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(HERE, "..", ".."))
 import affected as A  # noqa: E402
+import scratch_git  # noqa: E402
+
+scratch_git.leave_the_real_one()
 
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 
@@ -249,7 +253,9 @@ class KotlinTest(unittest.TestCase):
                                                "MushroomAlarmControlPanelCard.kt:MushroomAlarmControlPanelCardView",
                                                "TileCardModeFeatures.kt:buildAlarmModesFeature",
                                                "TileCardModeFeatures.kt:buildLockCommandsFeature", "VitroEngine.kt:VitroEngine"},
-        ("HaConfirmDialog.kt", "HaConfirmDialog"): {"TodoItemEditDialog.kt:TodoItemEditDialog",
+        ("HaConfirmDialog.kt", "HaConfirmDialog"): {"EntityRowControls.kt:EntityRowControls",
+                                                     "MushroomAlarmControlPanelCard.kt:MushroomAlarmControlPanelCardView",
+                                                     "TodoItemEditDialog.kt:TodoItemEditDialog",
                                                      "TodoListCard.kt:TodoListCardView",
                                                      "VitroCardContext.kt:VitroCardContext", "VitroEngine.kt:VitroEngine"},
     }
@@ -504,6 +510,49 @@ class ChooseTest(unittest.TestCase):
             with patch.object(sys, "stdout", new_callable=io.StringIO) as out:
                 A.main(["--base", "HEAD", "--pr-no-full", "--json"])
                 self.assertEqual(json.loads(out.getvalue()), {"mode": "selected", "cases": list(A.SMOKE)})
+
+    def test_a_shared_change_keeps_the_cards_the_rest_of_the_change_reaches(self):
+        # #3949: a chart's change drew no chart once the same pull request also changed the card list or pr.yml.
+        m = module()
+
+        def lines(path, name):
+            return next([(x, y)] for n, x, y, _ in m.decls[path] if n == name)
+        dial = {CARDS + "Gauge.kt": lines(CARDS + "Gauge.kt", "DialView")}  # the gauge, and the More Info sheet
+        listed = {A.SPECS_FILE: lines(A.SPECS_FILE, "CardSpecs")}
+        margin = {CARDS + "Gauge.kt": dial[CARDS + "Gauge.kt"] + lines(CARDS + "Gauge.kt", "SharedLayout")}
+        gauges = ["mi-tile", "stack-a"]
+        for shared, ranges in (((), dial), ((), {**dial, **listed}), ((), margin), ((".github/workflows/pr.yml",), dial)):
+            sel = self.choose(*shared, *ranges, kotlin=lambda r=ranges: ((m, m), {p: (x, x) for p, x in r.items()}), pr_no_full=True)
+            plan = A.plan(sel, self.cases, pr_no_full=True)
+            self.assertEqual((plan["mode"], plan["affected_cases"]), ("selected", gauges), (shared, list(ranges)))
+            self.assertEqual(sel.full is None, not shared and ranges is dial)
+        # A declaration more cases than the limit draw with is shared too: the smoke set checks it.
+        with patch.object(A, "SHARED_CASES", 1):
+            sel = self.choose(*dial, kotlin=lambda: ((m, m), {p: (x, x) for p, x in dial.items()}), pr_no_full=True)
+        self.assertIn("`DialView`, which 2 cases draw with", sel.full)
+        self.assertEqual(A.plan(sel, self.cases, pr_no_full=True)["cases"], list(A.SMOKE))
+        summary = "\n".join(A.plan(sel, self.cases, pr_no_full=True)["summary"])
+        self.assertIn("**1 changed declaration(s) left out as shared.**", summary)
+        self.assertIn("- `Gauge.kt`, `DialView`: 2 cases, not drawn", summary)
+        # Anywhere else, one shared change still draws everything.
+        ranges = {**dial, **listed}
+        sel = self.choose(*ranges, kotlin=lambda: ((m, m), {p: (x, x) for p, x in ranges.items()}))
+        self.assertEqual(A.plan(sel, self.cases)["mode"], "full")
+
+    def test_the_summary_names_every_declaration_left_out(self):
+        # #3949: what isn't drawn on the pull request is said, so its author can ask for the full draw.
+        def lines(left_out):
+            sel = A.Selection()
+            sel.everything("shared")
+            sel.left_out = left_out
+            return [x for x in A.plan(sel, self.cases, pr_no_full=True)["summary"] if "not drawn" in x or " more, " in x]
+        self.assertEqual(lines([]), [])
+        few = [((CARDS + "Few.kt", "few"), 151, "w"), ((CARDS + "Chart.kt", "ChartView"), 949, "w"), ((A.VIEW_FILE, "VitroView"), None, "w")]
+        self.assertEqual(lines(few), ["- `VitroView.kt`, `VitroView`: every case, not drawn",
+                                      "- `Chart.kt`, `ChartView`: 949 cases, not drawn", "- `Few.kt`, `few`: 151 cases, not drawn"])
+        many = lines([((CARDS + "Many.kt", f"d{n}"), n, "w") for n in range(200, 225)])
+        self.assertEqual((len(many), many[0], many[19], many[20]), (21, "- `Many.kt`, `d224`: 224 cases, not drawn",
+                         "- `Many.kt`, `d205`: 205 cases, not drawn", "- … and 5 more, 25 in all"))
 
     def test_what_the_device_comparison_scores_with_draws_everything(self):
         # DeviceParityReportTest, the comparison the device job runs, and every object of the harness's test tree it

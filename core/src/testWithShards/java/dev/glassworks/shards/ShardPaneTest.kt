@@ -146,6 +146,60 @@ class ShardPaneTest {
         p.stop()
     }
 
+    @Test fun `the page rests only while the screensaver covers it and is awake before that goes`() {
+        val root = android.widget.FrameLayout(app)
+        val told = ArrayList<String>()
+        var fails = false
+        val p = pane(object : TestShard() {
+            override fun start(context: ShardContext) {
+                super.start(context)
+                context.screensaver.register(object : Screensaver {
+                    override fun create(context: Context, media: HomeAssistantMedia): View {
+                        if (fails) error("no photos")
+                        return View(context)
+                    }
+                    override fun onHidden() { told += "hidden" }
+                })
+            }
+        })
+        p.start()
+        var covered = true
+        var now = 60_000L
+        // What the page hears, and whether the screensaver is over it as it does.
+        val display = IdleDisplay(root, { p.screensaver }, 60_000, { covered }, { now }) { told += "covered=$it over=${root.childCount}" }
+        // A running timer, a call's card or a dialog's window keeps the screensaver away, so the page never rests.
+        display.idle(60_000)
+        assertTrue(told.toString(), told.isEmpty())
+        covered = false
+        display.idle(60_000)
+        now += 60_000
+        display.idle(60_000)
+        display.idle(61_000)
+        assertEquals("once", listOf("covered=true over=1"), told)
+        told.clear()
+        display.dismiss()
+        assertEquals("awake first, then it goes", listOf("covered=false over=1", "hidden"), told)
+        assertEquals(0, root.childCount)
+        display.dismiss()
+        // Something comes in front, before it draws.
+        now += 60_000
+        display.idle(60_000)
+        told.clear()
+        covered = true
+        display.onPreDraw()
+        assertEquals(listOf("covered=false over=1", "hidden"), told)
+        // One that can't be made leaves the page awake.
+        covered = false
+        display.idle(60_000)
+        now += 60_000
+        fails = true
+        told.clear()
+        display.idle(60_000)
+        assertEquals(0, root.childCount)
+        assertFalse(told.toString(), told.any { "covered=true" in it })
+        p.stop()
+    }
+
     @Test fun `only the chosen idle view runs and interruptions and stop dispose it once`() {
         var created = 0
         var hidden = 0

@@ -367,6 +367,25 @@ class EntitiesColumnTest {
         assertEquals(listOf(45.5f, 45.5f), halves.map { it.exactBox })
     }
 
+    @Test fun aTextRowKeepsTheLetterThatFitsItsLastHalfPixel() {
+        // Half the widths give a half px more than the view has: some letters fit only there (#3882).
+        val c = card("""{"type": "entities", "entities": [{"type": "text", "name": "Washing machine door", "text": "Upstairs Guest Bedroom Reading Nook"}]}""")
+        var wider = 0
+        for (width in 150..360) {
+            layout(c, width)
+            for (t in all(c).filterIsInstance<dev.glassworks.engine.vitro.ui.GeckoCutText>()) {
+                val box = t.exactBox!!
+                if (box > t.width) wider++
+                val keep = dev.glassworks.engine.vitro.ui.NativeCut.keep(t.text, t.paint, box)
+                val fits = if (keep == dev.glassworks.engine.vitro.ui.GeckoTextCut.WHOLE) t.text.toString() else t.text.take(keep).toString()
+                val line = t.layout.text.toString()
+                val shown = if (t.layout.getEllipsisCount(0) > 0) line.take(t.layout.getEllipsisStart(0)) else line
+                assertEquals("$width px, box $box", fits, shown.filter { it.isLetter() || it == ' ' })
+            }
+        }
+        assertTrue("$wider", wider > 50)
+    }
+
     @Test fun anIconsLineBoxIsTheStrutAboveAndTheIconBelowInRobotoAndInInter() {
         // The device run's rows: 60.25 device px in Roboto (`entities-special-rows`), 60.58 in the glass theme's Inter
         // (`entities-special-rows-theme-primary`), each the 16 px of padding (24 device px) and the line box.
