@@ -13,7 +13,6 @@
  "expect": {
   "humidifier.humidifier_on": "on"
  },
- "route": "frontend",
  "card": {
   "type": "humidifier",
   "entity": "humidifier.humidifier_on",

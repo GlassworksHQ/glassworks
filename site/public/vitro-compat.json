@@ -2316,6 +2316,54 @@
               }
             }
           },
+          "target-humidity": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "slider",
+                  "buttons"
+                ]
+              }
+            }
+          },
+          "humidifier-toggle": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "humidifier-modes": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "dropdown",
+                  "icons"
+                ]
+              },
+              "modes": {
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on modes that aren't a list"
+              }
+            }
+          },
+          "water-heater-operation-modes": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "icons",
+                  "dropdown"
+                ]
+              },
+              "operation_modes": {
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on modes that aren't a list"
+              }
+            }
+          },
           "cover-position": {
             "keys": {
               "type": "any"
@@ -6494,6 +6542,7 @@
           "name": "@name",
           "show_current_as_primary": {
             "values": [
+              true,
               false
             ]
           },
@@ -6513,6 +6562,7 @@
           "name": "@name",
           "show_current_as_primary": {
             "values": [
+              true,
               false
             ]
           },

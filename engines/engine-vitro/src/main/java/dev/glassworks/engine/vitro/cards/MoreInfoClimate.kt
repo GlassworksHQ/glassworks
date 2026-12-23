@@ -262,6 +262,8 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
                 ctx.callOptimistic(ClimateTargets.withRange(s, lo, hi), "climate", "set_temperature", ClimateTargets.rangeData(entityId, lo, hi))
             }
         }
+        temperature.refresh = { ctx.store[entityId]?.let(::bindTemperatureDial) }
+        humidity.refresh = { ctx.store[entityId]?.let(::bindHumidityDial) }
         temperature.onSelect = { styleTemperatureSteps(ctx.store[entityId]) }
         humidity.onCommit = commit@{ target ->
             val s = ctx.store[entityId] ?: return@commit
@@ -324,7 +326,7 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
         bindMenus(s, unavailable)
     }
 
-    private fun bindTemperature(s: EntityState) {
+    private fun bindTemperatureDial(s: EntityState): ClimateTargets {
         val attrs = s.attributes
         val targets = ClimateTargets.of(s.temperatureControl().attributes)
         temperature.bind(
@@ -340,8 +342,13 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
             high = targets.high,
             hvacModes = MoreInfoSheetLists.list(s, "hvac_modes"),
         )
+        return targets
+    }
+
+    private fun bindTemperature(s: EntityState) {
+        val targets = bindTemperatureDial(s)
         // `_renderLabel`: unavailable, the action while it runs (off aside), else the state beside a target.
-        val action = attrs["hvac_action"]?.toString()
+        val action = s.attributes["hvac_action"]?.toString()
         val targetShown = targets.value != null || targets.isRange
         temperature.label = when {
             s.state == "unavailable" -> HaStateDisplay.formatEntityState(s)
@@ -370,7 +377,8 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
         }
     }
 
-    private fun bindHumidity(s: EntityState) {
+    /** The dial's target, if it has one. */
+    private fun bindHumidityDial(s: EntityState): Double? {
         val attrs = s.attributes
         fun num(key: String) = (attrs[key] as? Number)?.toDouble()
         val unavailable = s.state == "unavailable"
@@ -386,8 +394,13 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
             action = null,
             stateLabel = HaStateDisplay.formatEntityState(s),
         )
+        return target
+    }
+
+    private fun bindHumidity(s: EntityState) {
+        val target = bindHumidityDial(s)
         humidity.label = when {
-            unavailable -> HaStateDisplay.formatEntityState(s)
+            s.state == "unavailable" -> HaStateDisplay.formatEntityState(s)
             target == null -> HaStateDisplay.formatEntityState(s)
             else -> HaText.ui("ui.card.climate.humidity_target")
         }
