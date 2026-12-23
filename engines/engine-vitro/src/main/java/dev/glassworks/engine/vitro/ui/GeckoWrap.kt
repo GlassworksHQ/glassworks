@@ -13,6 +13,7 @@ import android.text.TextPaint
 import android.text.TextUtils
 import android.text.style.AlignmentSpan
 import android.widget.TextView
+import dev.glassworks.platform.Platform
 import kotlin.math.max
 import kotlin.math.min
 
@@ -204,28 +205,8 @@ internal object GeckoWrap {
      */
     fun breaksBetweenChars(text: CharSequence): Boolean = text.any { it.code in 0x0E00..0x0EFF || it.code in 0x2E80..0xFAFF || it.code in 0xFF00..0xFFEF }
 
-    /**
-     * Where [text]'s line-break opportunities end each run: ICU's line breaker (Unicode's rules, as Android lays text
-     * out) from Android 7, java.text's below it for the legacy build. On a device both are ICU; only a JVM test
-     * host's java.text differs (it keeps "µS/cm" whole).
-     */
-    fun lineBreaks(text: String): List<Int> {
-        val out = ArrayList<Int>()
-        if (dev.glassworks.platform.Platform.hasIcuBreakIterator) {
-            val it = android.icu.text.BreakIterator.getLineInstance()
-            it.setText(text)
-            it.first()
-            var end = it.next()
-            while (end != android.icu.text.BreakIterator.DONE) { out += end; end = it.next() }
-        } else {
-            val it = java.text.BreakIterator.getLineInstance()
-            it.setText(text)
-            it.first()
-            var end = it.next()
-            while (end != java.text.BreakIterator.DONE) { out += end; end = it.next() }
-        }
-        return out
-    }
+    /** Where [text]'s line-break opportunities end each run, by Unicode's rules, as Android lays text out ([Platform.lineBreaks]). */
+    fun lineBreaks(text: String): List<Int> = Platform.lineBreaks(text)
 
     /** The whole-text spans of [source] (a line box, a font), to carry over to a text built from its lines. */
     fun wholeSpans(source: CharSequence): List<Any> {

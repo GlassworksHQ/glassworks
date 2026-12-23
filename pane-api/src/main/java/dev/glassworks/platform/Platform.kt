@@ -545,10 +545,33 @@ open class PlatformApi(
     fun deviceProtectedContext(context: Context): Context =
         if (apiLevel >= 24) context.createDeviceProtectedStorageContext() else context
 
+    /**
+     * Where a line of [text] may end, as offsets, its own end the last: by Unicode's rules ([hasIcuBreakIterator]). A
+     * device's `java.text` is ICU too; only a JVM test's has rules of its own (it keeps "µS/cm" whole).
+     */
+    fun lineBreaks(text: String): List<Int> {
+        if (hasIcuBreakIterator) Api24.lineBreaks(text)?.let { return it }
+        val breaks = java.text.BreakIterator.getLineInstance()
+        breaks.setText(text)
+        breaks.first()
+        return generateSequence { breaks.next().takeIf { it != java.text.BreakIterator.DONE } }.toList()
+    }
+
     // The calls above Android 10, each in a class of its own and reached only behind its query. Android 10's verifier
     // can't find them, and one it can't find in PlatformApi itself would have it verify PlatformApi, Platform and
     // everything that extends them again at every start (docs/research/art-start-path.md, StartPathVerifyTest).
     // Their arguments and results are types Android 10 has.
+
+    private object Api24 {
+        fun lineBreaks(text: String): List<Int>? {
+            // The SDK check next to the calls, so the legacy NewApi lint sees it.
+            if (Build.VERSION.SDK_INT < 24) return null
+            val breaks = android.icu.text.BreakIterator.getLineInstance()
+            breaks.setText(text)
+            breaks.first()
+            return generateSequence { breaks.next().takeIf { it != android.icu.text.BreakIterator.DONE } }.toList()
+        }
+    }
 
     private object Api28 {
         fun withFallbackSpacing(builder: StaticLayout.Builder): StaticLayout.Builder =
