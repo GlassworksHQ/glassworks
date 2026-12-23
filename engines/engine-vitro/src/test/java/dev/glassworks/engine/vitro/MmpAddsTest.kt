@@ -235,31 +235,140 @@ class MmpAddsTest {
         assertEquals(0, moreInfo)
     }
 
-    /** Send alone sends: not the keyboard's Done, not leaving the field, not the card going off screen, which drops the text. */
+    private val field get() = all(page).filterIsInstance<EditText>().single()
+
+    /** Types on, as a keyboard does: at the end of what's there. */
+    private fun type(words: String) {
+        field.requestFocus()
+        field.append(words)
+    }
+
+    private fun done() {
+        field.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE)
+        ShadowLooper.idleMainLooper()
+    }
+
+    /** Send alone sends: not the keyboard's Done, nor leaving the field. Both keep the text, and so does typing on after them. */
     @Test
     fun onlySendSendsTheText() {
         val c = card(""""tts": {"platform": "alexa"}""")
-        val field = all(c).filterIsInstance<EditText>().single()
-        field.requestFocus()
-        field.setText("Dinner is ready")
-        field.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE)
-        ShadowLooper.idleMainLooper()
+        type("Dinner is ready")
+        done()
         assertEquals("Done keeps it", "Dinner is ready", field.text.toString())
-        field.requestFocus()
+        type(" at 8")
         field.clearFocus()
         ShadowLooper.idleMainLooper()
-        assertEquals("so does leaving the field", "Dinner is ready", field.text.toString())
+        assertEquals("so does leaving the field", "Dinner is ready at 8", field.text.toString())
         assertEquals(emptyList<String>(), calls)
-        field.requestFocus()
-        field.setText("Never mind")
-        val parent = c.parent as ViewGroup
-        parent.removeView(c)
-        ShadowLooper.idleMainLooper()
-        parent.addView(c, 0)
-        ShadowLooper.idleMainLooper()
-        assertEquals("gone with the card", "", field.text.toString())
         tap(named(c, "Send"))
-        assertEquals("and nothing was sent", emptyList<String>(), calls)
+        assertEquals("Dinner is ready at 8", JSONObject(calls.single().substringAfter(' ')).getString("message"))
+    }
+
+    /** What hides the card takes an unsent text with it, one that Done or leaving the field had kept too. */
+    @Test
+    fun anUnsentTextGoesWithTheCardAndNoOlderOneComesBack() {
+        val c = card(""""tts": {"platform": "alexa"}""")
+        val view = c.parent as View
+        fun hideAndShow(what: View) = { what.visibility = View.GONE; ShadowLooper.idleMainLooper(); what.visibility = View.VISIBLE }
+        val off = {
+            val parent = c.parent as ViewGroup
+            parent.removeView(c)
+            ShadowLooper.idleMainLooper()
+            parent.addView(c, 0)
+        }
+        for ((how, go) in listOf("another view" to hideAndShow(view), "a condition" to hideAndShow(c), "Home Assistant's page" to hideAndShow(page), "off the window" to off)) {
+            // Still typing after a Done; then left alone after one.
+            for (typing in listOf(true, false)) {
+                type("Dinner is ready")
+                done()
+                if (typing) type(" at 8, not 7")
+                go()
+                ShadowLooper.idleMainLooper()
+                assertEquals("$how, still typing: $typing", "", field.text.toString())
+                tap(named(c, "Send"))
+                assertEquals("$how: nothing to send", emptyList<String>(), calls)
+            }
+        }
+    }
+
+    /** The screen turning off hides the window's root; a card scrolled away isn't hidden. */
+    @Test
+    fun anUnsentTextStaysWhileTheScreenIsOffOrTheCardIsScrolledAway() {
+        card(""""tts": {"platform": "alexa"}""")
+        type("Dinner is ready")
+        done()
+        type(" at 8")
+        val window = activity.window.decorView
+        window.visibility = View.INVISIBLE
+        ShadowLooper.idleMainLooper()
+        window.visibility = View.VISIBLE
+        ShadowLooper.idleMainLooper()
+        assertEquals("Dinner is ready at 8", field.text.toString())
+        page.scrollTo(0, 2000)
+        ShadowLooper.idleMainLooper()
+        page.scrollTo(0, 0)
+        ShadowLooper.idleMainLooper()
+        assertEquals("Dinner is ready at 8", field.text.toString())
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test
+    fun aPastedLineBreakIsTakenOut() {
+        val c = card(""""tts": {"platform": "alexa"}""")
+        val clips = activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clips.setPrimaryClip(android.content.ClipData.newPlainText("text", "Dinner\r\nis ready\n"))
+        field.requestFocus()
+        field.onTextContextMenuItem(android.R.id.paste)
+        assertEquals("as a browser's one-line input does", "Dinneris ready", field.text.toString())
+        tap(named(c, "Send"))
+        assertEquals("Dinneris ready", JSONObject(calls.single().substringAfter(' ')).getString("message"))
+    }
+
+    /** `hide_when_off` takes the shortcuts away while a finger is on one: letting go sends nothing. */
+    @Test
+    fun aShortcutThatGoesUnderTheFingerSendsNothing() {
+        val hiding = lock.replace("{\"buttons\"", "{\"hide_when_off\": true, \"list\": [{\"type\": \"music\", \"id\": \"b\", \"name\": \"Later\"}], \"buttons\"")
+        for (state in listOf("off", "unavailable")) for (name in listOf("Front door", "Shortcuts...")) {
+            player("playing")
+            val c = card(hiding)
+            val v = named(c, name)
+            val (x, y) = middle(v)
+            val down = SystemClock.uptimeMillis()
+            MotionEvent.obtain(down, down, MotionEvent.ACTION_DOWN, x, y, 0).also { page.dispatchTouchEvent(it); it.recycle() }
+            player(state)
+            ShadowLooper.idleMainLooper()
+            assertFalse(v.isShown)
+            MotionEvent.obtain(down, down + 40, MotionEvent.ACTION_UP, x, y, 0).also { page.dispatchTouchEvent(it); it.recycle() }
+            ShadowLooper.idleMainLooper()
+            // And with the new state there but not drawn yet.
+            player("playing")
+            ShadowLooper.idleMainLooper()
+            store.putLocal(EntityState(den, state, mapOf("friendly_name" to "Den")))
+            v.performClick()
+            ShadowLooper.idleMainLooper()
+            assertEquals("$name, $state", emptyList<String>(), calls)
+            assertTrue("no menu", org.robolectric.Shadows.shadowOf(activity.application).latestPopupWindow?.isShowing != true)
+        }
+    }
+
+    /** The player moves on while the menu is open: what's current is what it is at the pick (dropdown.js:29-31). */
+    @Test
+    fun theListsCurrentEntryIsTheOneAtThePick() {
+        fun on(source: String) { store.putLocal(EntityState(den, "playing", mapOf("friendly_name" to "Den", "source" to source))); ShadowLooper.idleMainLooper() }
+        on("TV")
+        val c = card(""""shortcuts": {"attribute": "source", "list": [{"type": "source", "id": "TV", "name": "Television"}, {"type": "source", "id": "Radio", "name": "Radio"}]}""")
+        tap(named(c, "TV"))
+        val menu = activity.shownDropdown().dropdownRows()
+        on("Radio")
+        assertEquals("the button says so to TalkBack", "Radio", named(c, "Radio").contentDescription)
+        menu[0].performClick()
+        assertEquals("back to what it was", listOf("""media_player.select_source {"entity_id":"$den","source":"TV"}"""), calls)
+        calls.clear()
+        tap(named(c, "Radio"))
+        val again = activity.shownDropdown().dropdownRows()
+        on("TV")
+        again[0].performClick()
+        assertEquals("it's there already", emptyList<String>(), calls)
     }
 
     /** In a 150 px card a browser breaks between words only, and keeps the field at its `<input>`'s width. */

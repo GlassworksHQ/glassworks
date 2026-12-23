@@ -47,7 +47,7 @@ internal class MmpAddsView(
     private val buttons = c.shortcuts?.buttons.orEmpty().map { item -> MmpButton(ctx, unit, font, raised = true).apply { show(item, c.shortcuts!!) } }
     private val list = c.shortcuts?.list?.let { MmpDropdownButton(ctx, unit, font) }
     private val menu = HaDropdownPopup()
-    private val field = c.tts?.let { HaInputField(ctx, rejectUnknown = false) }
+    private val field = c.tts?.let { HaInputField(ctx, draft = true) }
     private val say = c.tts?.let { MmpButton(ctx, unit, font, raised = false) }
     private val title = if (!c.hasGroupList) null else label(500)
     private val rows = c.speakers.map { (id, name) -> Row(id, name) }
@@ -100,7 +100,7 @@ internal class MmpAddsView(
             isClickable = true
             addView(switch)
             addView(text)
-            setGuardedClickListener { now()?.second?.toggle(this@Row.id)?.let(send) }
+            onTap { now()?.second?.toggle(this@Row.id)?.let(send) }
         }
 
         fun height(width: Float): Float = max(SWITCH_H, lines(text, width - SWITCH_W - font) * line) + 1.2f * font
@@ -109,7 +109,7 @@ internal class MmpAddsView(
     private fun groupButton(key: String, call: (MmpGroup) -> MmpCall?) = MmpButton(ctx, unit, font, raised = true).apply {
         show(mmpLabel(key).uppercase(Locale.forLanguageTag(HaLocale.current.language)), wraps = true)
         contentDescription = mmpLabel(key)
-        setGuardedClickListener { now()?.second?.let(call)?.let(send) }
+        onTap { now()?.second?.let(call)?.let(send) }
     }
 
     init {
@@ -117,11 +117,12 @@ internal class MmpAddsView(
         clipToPadding = false
         buttons.forEachIndexed { i, b ->
             val item = c.shortcuts!!.buttons[i]
-            b.setGuardedClickListener { now()?.let { send(item.call(it.first.id)) } }
+            b.onTap { now()?.first?.takeIf(::shows)?.let { send(item.call(it.id)) } }
         }
-        list?.setGuardedClickListener { openList() }
+        list?.let { VitroAccess.role(it, A11yRole.BUTTON) }
+        list?.onTap { openList() }
         say?.show(mmpLabel("send"), wraps = false)
-        say?.setGuardedClickListener { sayIt() }
+        say?.onTap { sayIt() }
         field?.bind("", "", name = mmpLabel("tts"), disabled = false, hint = mmpLabel("tts") + "...")
         title?.text = mmpLabel("speaker_management").uppercase(Locale.forLanguageTag(HaLocale.current.language))
         title?.setCssLetterSpacing(0.1f)
@@ -133,12 +134,20 @@ internal class MmpAddsView(
 
     fun toggleGroup() { groupOpen = !groupOpen }
 
+    /** A tap on what's still there: a press goes on in a view that's hidden under the finger, and the page has removed it. */
+    private fun View.onTap(run: () -> Unit) = setGuardedClickListener { if (isShown) run() }
+
+    /** Whether [p] has the shortcuts shown (`hide_when_off`, shortcuts.js:25-27). */
+    private fun shows(p: MmpPlayer): Boolean = c.shortcuts?.hideWhenOff != true || p.isActive
+
     /** The list's picks (dropdown.js): the current one again sends nothing. */
     private fun openList() {
         val items = c.shortcuts?.list ?: return
-        val current = now()?.first?.let(::selected).let { at -> items.firstOrNull { it.isAt(at) } }
-        menu.options(list!!, ctx.theme, items.map { it to it.name.orEmpty() }, current, HaDropdown.Placement.MiniSource(unit), icon = { it.icon }) { pick ->
-            if (pick !== current) now()?.let { send(pick.call(it.first.id)) }
+        fun current() = now()?.first?.let(::selected).let { at -> items.firstOrNull { it.isAt(at) } }
+        if (now()?.first?.let(::shows) != true) return
+        menu.options(list!!, ctx.theme, items.map { it to it.name.orEmpty() }, current(), HaDropdown.Placement.MiniSource(unit), icon = { it.icon }) { pick ->
+            // The current one as it is at the pick (dropdown.js:29-31): the player can have moved on since the menu opened.
+            if (pick !== current()) now()?.first?.takeIf(::shows)?.let { send(pick.call(it.id)) }
         }
     }
 
@@ -162,7 +171,7 @@ internal class MmpAddsView(
     fun bind(p: MmpPlayer, g: MmpGroup, colors: MmpColors, underControls: Boolean) {
         fieldTop = if (underControls) 8f else 0f
         visibility = VISIBLE
-        val shortcuts = c.shortcuts?.takeIf { !it.hideWhenOff || p.isActive }
+        val shortcuts = c.shortcuts?.takeIf { shows(p) }
         val current = selected(p)
         buttons.forEachIndexed { i, b ->
             b.visibility = if (shortcuts != null) VISIBLE else GONE
@@ -170,7 +179,9 @@ internal class MmpAddsView(
         }
         list?.let {
             it.visibility = if (shortcuts != null) VISIBLE else GONE
-            it.show(MmpPlayer.jsString(current)?.ifEmpty { null } ?: c.shortcuts!!.label, colors.text)
+            val said = MmpPlayer.jsString(current)?.ifEmpty { null } ?: c.shortcuts!!.label
+            it.show(said, colors.text)
+            it.contentDescription = said
         }
         hidden = shortcuts == null
         if (hidden) menu.dismiss()
@@ -331,10 +342,14 @@ internal class MmpAddsView(
         boxes((r - l) / ctx.dp) { v, box -> v.layout(x(box.x), y(box.y), x(box.right), y(box.bottom)) }
     }
 
-    /** An unsent text goes with the card, as Home Assistant's page drops it with its view. */
-    override fun onDetachedFromWindow() {
-        super.onDetachedFromWindow()
-        field?.clear()
+    /**
+     * An unsent text goes with the card, as Home Assistant's page drops it with its view: another view of the dashboard,
+     * a condition, Home Assistant's own page or another screen in the dashboard's place. The screen turning off hides
+     * the window's root alone, and a card scrolled away isn't hidden: it stays then. Off the window, the field drops it itself.
+     */
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (visibility != VISIBLE && changedView !== rootView) field?.clear()
     }
 
     /** The card goes, or fails: no menu of its stays open. */

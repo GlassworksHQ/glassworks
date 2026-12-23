@@ -165,6 +165,12 @@ internal class FieldLeave(private val field: View, private val left: () -> Unit,
     }
 }
 
+/** A one-line `<input>` takes the line breaks out of what's pasted; Android's would keep them behind a space. */
+private val ONE_LINE = InputFilter { source, start, end, _, _, _ ->
+    val part = source.subSequence(start, end)
+    if (part.any { it == '\n' || it == '\r' }) part.filterNot { it == '\n' || it == '\r' } else null
+}
+
 /** The value of a read-only `<input>`: like an `EditText`'s, no text of its own to the device parity run (`VitroDump`). */
 internal class InputValueText(context: Context) : TextView(context)
 
@@ -183,6 +189,11 @@ internal class HaInputField(
     private val multiline: Boolean = false,
     /** Whether HA's entity-text rule (`input_text`) reverts `"unknown"` / `"unavailable"` on commit. */
     private val rejectUnknown: Boolean = true,
+    /**
+     * A text of its own, no entity's value: it stays as typed through Done and leaving the field, until what holds the
+     * field reads it ([typedText]) or the field goes, and nothing older ever comes back.
+     */
+    private val draft: Boolean = false,
     private val fieldWidth: (Int) -> Int = { it },
 ) : ViewGroup(ctx.context) {
     private val look = HaInputLook(ctx)
@@ -282,7 +293,7 @@ internal class HaInputField(
             t.maxLines = 6
         }
         t.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f) // a password's input type sets a face of its own
-        t.filters = rules.max?.let { arrayOf(InputFilter.LengthFilter(it)) } ?: emptyArray()
+        t.filters = listOfNotNull(rules.max?.let { InputFilter.LengthFilter(it) }, ONE_LINE.takeIf { draft }).toTypedArray()
     }
 
     /** How far right of its view, a fraction of a px, the text is drawn: where GeckoView has it. */
@@ -344,7 +355,7 @@ internal class HaInputField(
 
     /** `_valueChanged`: what was typed goes out once; "unavailable" and "unknown" are no values, and go back. */
     private fun commit() {
-        if (typed == null) return
+        if (typed == null || draft) return
         if (disabled) return drop()
         if (!edited) {
             // Left as it was, or already sent (Done, then the focus goes): the entity's value, checked all the same
