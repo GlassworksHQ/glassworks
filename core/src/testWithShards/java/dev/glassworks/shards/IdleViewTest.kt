@@ -114,6 +114,29 @@ class IdleViewTest {
         open.close()
     }
 
+    /** As the panel closes it: the screensaver's layer leaves the screen first. A timer left then holds the view, or opens one nobody closes. */
+    @Test fun `closed after its layer has gone, nothing of it runs on`() {
+        prefs.saverDashboard = "panels"
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val root = FrameLayout(activity)
+        activity.setContentView(root)
+        val main = shadowOf(Looper.getMainLooper())
+        for (problem in listOf(null, ViewProblem.OFFLINE)) {
+            root.addView(layer)
+            main.idle()
+            val asked = page.asked.size
+            val open = open()!!
+            page.answer(View(app).takeIf { problem == null }, problem)
+            root.removeView(layer)
+            open.close()
+            main.idle()
+            assertEquals("no timer left after ${problem ?: "a view"}", Duration.ZERO, main.nextScheduledTaskTime)
+            main.idleFor(Duration.ofMillis(3 * maxOf(IdleView.RETRY_MS, IdleView.DRIFT_MS)))
+            assertEquals("and none asked for", asked + 1, page.asked.size)
+            assertEquals("each one closed", page.asked.size, page.closes)
+        }
+    }
+
     /** Bright text that never moves can stay on some screens as a shadow. */
     @Test fun `the view moves a little each minute, within the room round its cards`() {
         prefs.saverDashboard = "panels"

@@ -4,6 +4,8 @@
 
 package dev.glassworks.shards
 
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -27,6 +29,9 @@ internal class IdleView(private val prefs: KioskPrefs, private val page: PanelEx
         val at = prefs.saverViewAt
         return object : AutoCloseable {
             private var closed = false
+
+            /** Its own: a view's [View.removeCallbacks] reaches nothing once the view is off the screen, as [layer] is by the time this closes. */
+            private val later = Handler(Looper.getMainLooper())
             private var opened: AutoCloseable? = null
             private var shown: View? = null
             private val retry = Runnable { ask() }
@@ -35,20 +40,22 @@ internal class IdleView(private val prefs: KioskPrefs, private val page: PanelEx
 
             /** Bright text in one place all night can stay on some screens as a shadow, so the view never stands long in one. */
             private fun move() {
+                if (closed) return
                 val (x, y) = DRIFT[step++ % DRIFT.size]
                 shown?.apply { translationX = x * dp; translationY = y * dp }
-                layer.postDelayed(drift, DRIFT_MS)
+                later.postDelayed(drift, DRIFT_MS)
             }
 
             fun ask() {
-                layer.removeCallbacks(retry)
+                if (closed) return
+                later.removeCallbacks(retry)
                 opened?.close()
                 opened = page.openBlock(block) { view, problem ->
                     if (closed) return@openBlock
                     if (problem != SaverView.problem) Log.i(TAG, "The view over the screensaver: ${problem ?: "shown"}")
                     SaverView.problem = problem
-                    layer.removeCallbacks(retry)
-                    layer.removeCallbacks(drift)
+                    later.removeCallbacks(retry)
+                    later.removeCallbacks(drift)
                     shown?.let(layer::removeView)
                     shown = null
                     if (view != null) {
@@ -61,15 +68,15 @@ internal class IdleView(private val prefs: KioskPrefs, private val page: PanelEx
                         move()
                     } else if (problem == ViewProblem.OFFLINE) {
                         // Home Assistant may be starting again.
-                        layer.postDelayed(retry, RETRY_MS)
+                        later.postDelayed(retry, RETRY_MS)
                     }
                 }
             }
 
             override fun close() {
                 closed = true
-                layer.removeCallbacks(retry)
-                layer.removeCallbacks(drift)
+                later.removeCallbacks(retry)
+                later.removeCallbacks(drift)
                 shown?.let(layer::removeView)
                 opened?.close()
             }
