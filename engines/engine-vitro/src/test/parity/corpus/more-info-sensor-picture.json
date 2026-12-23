@@ -1,0 +1,35 @@
+{
+ "title": "A sensor with a picture (#3699): the picture in place of the icon",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "markdown",
+  "content": "Hallway"
+ },
+ "more_info": "sensor.now_playing",
+ "text_rows": true,
+ "expect": {
+  "sensor.now_playing": "Morning News"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "sensor.now_playing": {
+    "state": "Morning News",
+    "last_changed": -1500,
+    "attributes": {
+     "friendly_name": "Now playing",
+     "entity_picture": "/local/vitro-harness-fixtures/images/album.png"
+    }
+   }
+  }
+ },
+ "device_viewports": [
+  "narrow",
+  "compact",
+  "wide"
+ ]
+}
