@@ -82,6 +82,10 @@ NATIVE_CORE_TYPES = {
     "energy-grid-balance",
     "energy-sankey",
     "power-sankey",
+    "water-sankey",
+    "gas-sankey",
+    "water-flow-sankey",
+    "gas-flow-sankey",
     "updates",
     "repairs",
     "discovered-devices",
@@ -488,8 +492,10 @@ def _named(what: str, text: str) -> str:
 class _Walk:
     """One check against the declaration (NativeOptions.Walk): the reasons it found, worded for `subject`."""
 
-    def __init__(self, subject: str, read=None):
+    def __init__(self, subject: str, read=None, ignores=None):
         self.subject = subject
+        # Whether nothing reads a key of the object at a path (`ignored`), or None when no card is checked.
+        self.ignores = ignores
         # The keys HA reads from the config's top level, or None when that isn't known.
         self.read = read
         self.reasons: list[str] = []
@@ -588,6 +594,8 @@ class _Walk:
                 # A top-level key HA never reads: HA ignores it, and so does Vitro.
                 if sub is None and not path and self.read is not None and k not in self.read:
                     continue
+                if sub is None and self.ignores is not None and self.ignores(path, k):
+                    continue
                 if sub is None:
                     self.fail(at if isinstance(k, str) and SAFE.match(k) else _join(path, "an option"), why=why)
                 else:
@@ -605,7 +613,7 @@ class _Walk:
         elif "anyOf" in spec:
             tries = []
             for option in spec["anyOf"]:
-                w = _Walk(self.subject, self.read)
+                w = _Walk(self.subject, self.read, self.ignores)
                 w.check(value, option, path, extra)
                 tries.append(w)
             if any(not w.reasons for w in tries):
@@ -707,6 +715,36 @@ class _Inner(dict):
         self.written = set(written)
 
 
+# A template that names `config`, or runs another that may: one it includes or extends gets the context, an import on request.
+CONFIG_READER = re.compile(r"config|include|extends|with\s+context")
+
+
+def _reads_config(template) -> bool:
+    return isinstance(template, str) and bool(CONFIG_READER.search(template))
+
+
+def _ignored_keys(ctype: str, card: dict):
+    """Whether nothing reads a key of a card's config at a path in it, by `ignored` (IgnoredKeys.kt)."""
+    listed = NATIVE_OPTIONS["ignored"]
+    own = listed["cards"].get(ctype, {})
+
+    def markdown(key) -> bool:
+        # A markdown card's template is given its whole config, and its actions the entity keys handleAction reads.
+        actions = ("tap_action", "hold_action", "double_tap_action")
+        return "*" in own and not _reads_config(card.get("content")) and (
+            key not in ("entity", "camera_image", "image_entity") or not any(a in card for a in actions))
+
+    def ignores(path: str, key) -> bool:
+        parent = re.sub(r"\[\d+\]", "[]", path)
+        if (f"{parent}.{key}" if parent else key) in own:
+            return True
+        if not parent:
+            return (key in listed["anyCard"] and ctype not in listed["anyCardExcept"]) or markdown(key)
+        return not ctype.startswith("custom:") and parent.endswith("_action") and key in listed["haActions"]
+
+    return ignores
+
+
 def native_option_reasons(card: dict, ctype: str) -> list[str]:
     """What a native card's config holds that it doesn't draw as HA does (NativeOptions.cardReasons)."""
     spec = NATIVE_OPTIONS["cards"].get(ctype)
@@ -715,7 +753,7 @@ def native_option_reasons(card: dict, ctype: str) -> list[str]:
     if isinstance(card, _Inner):
         card = {k: v for k, v in card.items() if k not in card.written}
     reads = HA_READS["cards"].get(ctype)
-    w = _Walk(f"`{ctype}`", set(reads) if reads is not None else None)
+    w = _Walk(f"`{ctype}`", set(reads) if reads is not None else None, _ignored_keys(ctype, card))
     w.check(card, spec, "", NATIVE_OPTIONS["common"])
     return w.reasons
 
@@ -892,12 +930,20 @@ def button_card_reason(card: dict, templates: dict) -> str | None:
     variables = cfg.get("variables") if isinstance(cfg.get("variables"), dict) else {}
     if any(isinstance(v, dict) and v.get("force_eval") is True for v in variables.values()):
         return "variables with force_eval"
-    fields = cfg.get("custom_fields") if isinstance(cfg.get("custom_fields"), dict) else {}
-    if any(isinstance(v, dict) and "card" in v for v in fields.values()):
-        return "a card in custom_fields"
     if cfg.get("state") is not None and not isinstance(cfg.get("state"), list):
         return "a state: that isn't a list"
     texts = [cfg] + [st for st in (cfg.get("state") or []) if isinstance(st, dict)]
+    # ButtonCardCompat.checkCustomFields: the card's own and each state's.
+    for fields in (t["custom_fields"] for t in texts if isinstance(t.get("custom_fields"), dict)):
+        for name, v in fields.items():
+            if isinstance(v, dict) and "card" in v:
+                return "a card in custom_fields"
+            if isinstance(v, (dict, list)):
+                return "custom_fields that aren't text"
+            if isinstance(v, str) and _is_html(v):
+                return "HTML in custom_fields"
+            if not re.fullmatch(r"[a-zA-Z_][\w-]*", name, re.A):
+                return "a custom field whose name isn't a grid area name"
     if any(isinstance(t.get(k), str) and _is_html(t[k]) for t in texts for k in ("name", "label", "state_display")):
         return "HTML in its texts"
     # The name picker's `text` parts (one, or a list) go into the same HTML.
@@ -1562,6 +1608,11 @@ def card_mod_reason(card: dict, card_type: str):
         unsupported = isinstance(style, str) and unsupported_sheet(style, card_type, True)
     if unsupported:
         return "card_mod uses an unsupported selector, at-rule or declaration"
+    # card-mod's ID for each browser, which only its own script has (CardModTemplate.named).
+    texts = style.values() if isinstance(style, dict) else [style]
+    jinja = [m[0] for t in texts if isinstance(t, str) if (m := re.search(r"\{[{%].*[}%]\}", t, re.S))]
+    if any(re.search(r"\bbrowser\b", block) for block in jinja):
+        return "card_mod names `browser` in a template"
     return None
 
 

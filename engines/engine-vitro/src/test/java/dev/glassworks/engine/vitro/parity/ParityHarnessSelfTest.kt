@@ -13,6 +13,8 @@ import dev.glassworks.engine.vitro.useTestSession
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -852,6 +854,16 @@ class ParityHarnessSelfTest {
             assertEquals(404, get(http, "/api/history/period/2026-11-12T10:08:00.000Z$query").first)
             assertEquals(listOf("/api/history/period/2026-11-12T10:08:00.000Z"), http.missing.toList())
         }
+    }
+
+    @Test
+    fun aLogbooksEntitiesAreASetAndAHistorysAreNot() {
+        fun msg(type: String, vararg ids: String) = JSONObject().put("type", type).put("entity_ids", org.json.JSONArray(ids.toList()))
+        fun ws(type: String) = ParityWs(org.json.JSONArray().put(JSONObject().put("request", msg(type, "light.b", "light.a"))))
+        assertNotNull(ws("logbook/event_stream").find(msg("logbook/event_stream", "light.a", "light.b")))
+        assertNull("another entity", ws("logbook/event_stream").find(msg("logbook/event_stream", "light.a", "light.c")))
+        assertNull("one more", ws("logbook/event_stream").find(msg("logbook/event_stream", "light.a", "light.b", "light.c")))
+        assertNull(ws("history/stream").find(msg("history/stream", "light.a", "light.b")))
     }
 
     @Test

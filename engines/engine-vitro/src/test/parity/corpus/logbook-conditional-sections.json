@@ -1,0 +1,178 @@
+{
+ "title": "Logbook in a conditional card in a sections view: its list is 385 px tall, as no layout reaches it, next to one in the same grid that fills its rows",
+ "frames": [
+  "s1"
+ ],
+ "view_config": {
+  "title": "Home",
+  "type": "sections",
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "conditional",
+      "conditions": [
+       {
+        "condition": "state",
+        "entity": "light.lounge",
+        "state_not": "gone"
+       }
+      ],
+      "card": {
+       "type": "logbook",
+       "target": {
+        "entity_id": [
+         "light.lounge"
+        ]
+       },
+       "hours_to_show": 24,
+       "title": "In a condition"
+      },
+      "grid_options": {
+       "columns": 12,
+       "rows": 7
+      }
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "logbook",
+      "target": {
+       "entity_id": [
+        "light.lounge"
+       ]
+      },
+      "hours_to_show": 24,
+      "title": "Lounge",
+      "grid_options": {
+       "columns": 12,
+       "rows": 5
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.lounge": {
+    "state": "on",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Ceiling",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.lounge",
+    "en": "Ceiling",
+    "ai": "lounge"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "Hall",
+    "floor_id": null
+   },
+   {
+    "area_id": "bedroom",
+    "name": "Bedroom",
+    "floor_id": null
+   },
+   {
+    "area_id": "lounge",
+    "name": "Lounge",
+    "floor_id": null
+   }
+  ],
+  "logbook": [
+   {
+    "when": "-600m",
+    "entity_id": "light.lounge",
+    "state": "off"
+   },
+   {
+    "when": "-560m",
+    "entity_id": "light.lounge",
+    "state": "on"
+   },
+   {
+    "when": "-520m",
+    "entity_id": "light.lounge",
+    "state": "off"
+   },
+   {
+    "when": "-480m",
+    "entity_id": "light.lounge",
+    "state": "on"
+   },
+   {
+    "when": "-440m",
+    "entity_id": "light.lounge",
+    "state": "off"
+   },
+   {
+    "when": "-400m",
+    "entity_id": "light.lounge",
+    "state": "on"
+   },
+   {
+    "when": "-360m",
+    "entity_id": "light.lounge",
+    "state": "off"
+   },
+   {
+    "when": "-320m",
+    "entity_id": "light.lounge",
+    "state": "on"
+   },
+   {
+    "when": "-280m",
+    "entity_id": "light.lounge",
+    "state": "off"
+   },
+   {
+    "when": "-240m",
+    "entity_id": "light.lounge",
+    "state": "on"
+   },
+   {
+    "when": "-200m",
+    "entity_id": "light.lounge",
+    "state": "off"
+   },
+   {
+    "when": "-160m",
+    "entity_id": "light.lounge",
+    "state": "on"
+   },
+   {
+    "when": "-120m",
+    "entity_id": "light.lounge",
+    "state": "off"
+   },
+   {
+    "when": "-80m",
+    "entity_id": "light.lounge",
+    "state": "on"
+   },
+   {
+    "when": "-40m",
+    "entity_id": "light.lounge",
+    "state": "off"
+   }
+  ]
+ }
+}

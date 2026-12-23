@@ -85,6 +85,21 @@ class MushroomCoverTiltTest {
         assertTrue(NativeOptions.cardReasons("custom:mushroom-cover-card", vertical).joinToString().contains("show_tilt_position_control"))
     }
 
+    /** cover-card.ts draws its controls whatever the state: `collapsible_controls` is other cards' (#3726). */
+    @Test
+    fun aClosedCoverKeepsItsControls() {
+        for (state in listOf("closed", "closing", "open")) {
+            val st = EntityStore().apply { putLocal(cover(state, 15, "current_position" to 0)) }
+            val card = MushroomCoverCardView(context(st), LovelaceParser.parseCard(JSONObject(all3).put("collapsible_controls", true)))
+            idle()
+            var v: View? = card.all().single { it.contentDescription == "Open" }
+            while (v != null && v !== card) {
+                assertEquals("$state: ${v.javaClass.simpleName}", View.VISIBLE, v.visibility)
+                v = v.parent as? View
+            }
+        }
+    }
+
     @Test
     fun oneButtonMovesThroughTheControlsInMushroomsOrder() {
         // SET_TILT_POSITION 128 with open, close, stop and set position (15).

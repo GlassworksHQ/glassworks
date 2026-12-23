@@ -1,0 +1,38 @@
+{
+ "title": "German profile: an entity card's money, its currency after the number (#3661)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entity",
+  "entity": "sensor.stromkosten"
+ },
+ "fixture": {
+  "user_data": {
+   "language": {
+    "language": "de",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "sensor.stromkosten": {
+    "state": "1234.5",
+    "last_changed": "-40m",
+    "attributes": {
+     "state_class": "total",
+     "unit_of_measurement": "EUR",
+     "device_class": "monetary",
+     "friendly_name": "Stromkosten"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.stromkosten",
+    "pl": "template",
+    "en": "Stromkosten"
+   }
+  ]
+ }
+}

@@ -1166,6 +1166,8 @@ HANDLERS = {
     # An admin's page reads HA's HTTP settings (a banner about a proxy); the fake has no proxy and no pending change.
     "http/config": _const(lambda: {"config": {}, "pending_config": None}),
     "config/device_registry/list": _const(devices),
+    # The devices Home Assistant split into one per integration: the fixture's, by the old id ({"split_ids": [...]}).
+    "config/device_registry/list_composite_splits": _const(lambda: fixture().get("composite_splits") or {}),
     "config/area_registry/list": _const(areas),
     "config/floor_registry/list": _const(lambda: fixture().get("floors") or []),
     "config/label_registry/list": _const(labels),

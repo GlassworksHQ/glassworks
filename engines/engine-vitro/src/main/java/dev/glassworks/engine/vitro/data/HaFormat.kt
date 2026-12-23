@@ -65,34 +65,46 @@ object HaFormat {
         return if (unit.isNullOrEmpty()) n else "$n${blankBeforeUnit(unit, locale)}$unit"
     }
 
-    /** `formatNumber(value, locale, {style: "currency", currency})`: two decimals at most; null for a code that isn't one. */
-    fun formatCurrency(value: Double, code: String, locale: FrontendLocale = HaLocale.current): String? = runCatching {
-        // `none`: en-US without grouping.
-        val none = locale.numberFormat == "none"
-        val format = java.text.NumberFormat.getCurrencyInstance(java.util.Locale.forLanguageTag(if (none) "en-US" else numberLocale(locale) ?: systemTag()))
-        val currency = java.util.Currency.getInstance(code.uppercase(java.util.Locale.ROOT))
-        format.currency = currency
-        if (none) format.isGroupingUsed = false
-        // Intl rounds half away from zero.
-        format.roundingMode = java.math.RoundingMode.HALF_UP
-        format.minimumFractionDigits = currency.defaultFractionDigits.coerceIn(0, 2)
-        format.maximumFractionDigits = 2
-        // `Intl` keeps the sign of -0, which a decimal has none of.
-        val text = if (value == 0.0) format.format(value) else format.format(BigDecimal(value.toString()))
-        if (format is java.text.DecimalFormat && locale.language == "he") hebrewMoney(text) else text
-    }.getOrNull()
-
     /**
-     * An amount as browsers write it in Hebrew, with a mark before the sign and one before the currency: Android's own data
-     * leaves the second out before CLDR 42's, and the space then falls on the other side of the number.
+     * A monetary state as HA's `computeStateToParts` writes it: `formatNumberToParts` with `style: "currency"`, two
+     * decimals unless [options] say otherwise, in the user's number format ("$12.50", "12,50 €"). A state that isn't a
+     * number is shown alone. Null where `Intl` throws and HA writes the number and unit instead: [unit] isn't a currency
+     * code, or [options] hold fewer decimals than the two (a whole state with a whole `step`).
      */
-    private fun hebrewMoney(text: String): String {
-        val m = HEBREW_MONEY.matchEntire(text) ?: return text
-        val (minus, number, currency) = m.destructured
-        return "\u200F" + (if (minus.isEmpty()) "" else "\u200E-") + number + "\u00A0\u200F" + currency
+    fun moneyParts(state: String, unit: String?, options: NumberOptions? = null, locale: FrontendLocale = HaLocale.current): StateParts? {
+        val value = jsNumber(state)
+        if (value == null || (locale.numberFormat == "none" && state.isEmpty())) return StateParts(state)
+        return money(value, state, unit ?: return null, options?.minimumFractionDigits ?: 2, options?.maximumFractionDigits ?: 2, locale)
     }
 
-    private val HEBREW_MONEY = Regex("[\u200E\u200F]*(-?)[\u200E\u200F]*([0-9.,]+)[\\s\u00A0\u200E\u200F]*(.+)")
+    /**
+     * `formatNumber(value, locale, {style: "currency", currency})`: at most two decimals, and as few as the currency has
+     * ("¥1,234", "$1,234.00"). Null for a [code] that isn't a currency code, where `Intl` throws.
+     */
+    fun formatCurrency(value: Double, code: String, locale: FrontendLocale = HaLocale.current): String? =
+        money(value, value, code, if (HaIntl.source.wholeCurrency(code.uppercase(java.util.Locale.ROOT))) 0 else 2, 2, locale, infinity = "∞")?.text
+
+    /** Money as the locale tables write it: [num] is [value] as it came. Infinity's digits are [infinity]: a state has none. */
+    private fun money(value: Double, num: Any, code: String, min: Int, max: Int, locale: FrontendLocale, infinity: String = ""): StateParts? {
+        if (!isCurrencyCode(code) || min > max || value.isNaN()) return null
+        val none = locale.numberFormat == "none"
+        val data = if (none) HaIntl.of("en-US") else numberData(locale)
+        val negative = value < 0 || (value == 0.0 && 1.0 / value < 0)
+        val money = data.currency(code.uppercase(java.util.Locale.ROOT), negative) ?: return null
+        val amount = if (value.isInfinite()) infinity else data.formatAmount(decimalOf(num, value), min, max, grouping = !none)
+        val p = money.pattern
+        val first = if (p.symbolFirst) money.symbol else amount
+        val second = if (p.symbolFirst) amount else money.symbol
+        return StateParts(
+            value = jsTrim(if (p.symbolFirst) p.before + p.between + amount + p.after else p.before + amount + p.between + p.after),
+            unit = money.symbol,
+            unitFirst = p.symbolFirst,
+            text = p.before + first + p.between + second + p.after,
+        )
+    }
+
+    /** `Intl`'s test of a currency code: three ASCII letters of either case. */
+    private fun isCurrencyCode(s: String): Boolean = s.length == 3 && s.all { it in 'a'..'z' || it in 'A'..'Z' }
 
     /** HA's `getDefaultFormatOptions` and `Intl.NumberFormat`'s format. */
     private fun format(data: HaIntl.Data, num: Any?, value: Double, options: NumberOptions?): String {

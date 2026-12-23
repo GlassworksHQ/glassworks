@@ -1,0 +1,91 @@
+{
+ "title": "Bubble Card media player: its cover in the icon and blurred behind the card, light (#3362)",
+ "dark": false,
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.art",
+    "show_state": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.art",
+    "show_state": true,
+    "cover_background": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.art",
+    "show_state": true,
+    "cover_background": true,
+    "card_layout": "normal"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.art",
+    "show_state": true,
+    "cover_background": true,
+    "icon": "mdi:speaker"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.art",
+    "show_state": true,
+    "cover_background": true,
+    "force_icon": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.art_off",
+    "show_state": true,
+    "cover_background": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.art",
+    "show_state": true,
+    "cover_background": true,
+    "show_icon": false,
+    "rows": 2
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "media_player.art": {
+    "state": "playing",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Kitchen speaker",
+     "supported_features": 20925,
+     "volume_level": 0.4,
+     "is_volume_muted": false,
+     "media_content_type": "music",
+     "media_title": "Feeling Good",
+     "media_artist": "Nina Simone",
+     "entity_picture": "/local/vitro-harness-fixtures/images/album.png"
+    }
+   },
+   "media_player.art_off": {
+    "state": "off",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Bedroom speaker",
+     "supported_features": 20925,
+     "volume_level": 0.4,
+     "is_volume_muted": false,
+     "entity_picture": "/local/vitro-harness-fixtures/images/album.png"
+    }
+   }
+  }
+ }
+}

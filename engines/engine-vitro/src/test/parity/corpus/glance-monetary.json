@@ -1,0 +1,93 @@
+{
+ "title": "glance: money in three currencies, and a price per kWh that isn't one (#3661)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "glance",
+  "entities": [
+   {
+    "entity": "sensor.account_balance",
+    "name": "Balance"
+   },
+   {
+    "entity": "sensor.electricity_cost",
+    "name": "Cost"
+   },
+   {
+    "entity": "sensor.fuel_price",
+    "name": "Price"
+   },
+   {
+    "entity": "sensor.tariff",
+    "name": "Tariff"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.account_balance": {
+    "state": "-1234.5",
+    "last_changed": "-40m",
+    "attributes": {
+     "state_class": "total",
+     "unit_of_measurement": "USD",
+     "device_class": "monetary",
+     "friendly_name": "Account balance"
+    }
+   },
+   "sensor.electricity_cost": {
+    "state": "12.5",
+    "last_changed": "-40m",
+    "attributes": {
+     "state_class": "total",
+     "unit_of_measurement": "EUR",
+     "device_class": "monetary",
+     "friendly_name": "Electricity cost"
+    }
+   },
+   "sensor.fuel_price": {
+    "state": "1.789",
+    "last_changed": "-40m",
+    "attributes": {
+     "state_class": "total",
+     "unit_of_measurement": "CHF",
+     "device_class": "monetary",
+     "friendly_name": "Fuel price"
+    }
+   },
+   "sensor.tariff": {
+    "state": "0.31",
+    "last_changed": "-40m",
+    "attributes": {
+     "state_class": "total",
+     "unit_of_measurement": "EUR/kWh",
+     "device_class": "monetary",
+     "friendly_name": "Tariff"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.account_balance",
+    "pl": "template",
+    "en": "Account balance"
+   },
+   {
+    "ei": "sensor.electricity_cost",
+    "pl": "template",
+    "en": "Electricity cost"
+   },
+   {
+    "ei": "sensor.fuel_price",
+    "pl": "template",
+    "en": "Fuel price"
+   },
+   {
+    "ei": "sensor.tariff",
+    "pl": "template",
+    "en": "Tariff"
+   }
+  ]
+ }
+}

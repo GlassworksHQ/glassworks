@@ -93,7 +93,7 @@ class RangeControlsA11yTest {
 
     @Test
     fun aHeldKeyAgainstTheOtherEndKeepsWhatItAskedFor() {
-        val sent = ArrayList<Triple<ClimateHandle, Double, Double>>()
+        val sent = ArrayList<Triple<ClimateHandle?, Double, Double>>()
         val dial = ThermostatDialView(context(), "°C").apply { onRangeCommit = { h, lo, hi -> sent += Triple(h, lo, hi) } }
         dial.bind(10.0, 30.0, 0.5, 22.0, null, "heat_cool", "idle", "Heat/Cool", low = 23.5, high = 24.0)
         attach(dial, 320, 320)
@@ -116,6 +116,7 @@ class RangeControlsA11yTest {
         attach(dial, 320, 320)
         val events = events(dial)
         assertTrue(dial.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
         assertEquals(listOf(21.5), sent)
         assertTrue(events.toString(), AccessibilityEvent.TYPE_VIEW_SELECTED in events)
         // A key edit: TalkBack hears each step, HA gets one call when the key comes up.
@@ -396,6 +397,7 @@ class RangeControlsA11yTest {
         }
         assertFalse(thermostat.node().has(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS))
         thermostat.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
         assertEquals(listOf(21.5), temps)
     }
 

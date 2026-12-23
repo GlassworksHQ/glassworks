@@ -1,0 +1,266 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.SystemClock
+import android.text.Spanned
+import android.text.style.UnderlineSpan
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.MdTypefaceSpan
+import dev.glassworks.engine.vitro.cards.TodoItem
+import dev.glassworks.engine.vitro.cards.TodoListCardView
+import dev.glassworks.engine.vitro.cards.TodoMarkdown
+import dev.glassworks.engine.vitro.cards.TodoText
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper.idleMainLooper
+import java.util.concurrent.TimeUnit
+
+/** A to-do item's description as Markdown, cut at three lines (#3692). */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
+class TodoDescriptionTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore()
+    private val navigated = mutableListOf<String>()
+
+    private fun ctx(version: String) = testContext(activity, store, session = testSession(
+        store, haConfig = { JSONObject().put("version", version) }, navigate = { navigated += it }))
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+
+    private fun card(description: String?, version: String = "2026.12.0", features: Int = 4): TodoListCardView {
+        store.putLocal(EntityState("todo.chores", "1", mapOf("supported_features" to features)))
+        val card = TodoListCardView(ctx(version), LovelaceParser.parseCard(JSONObject("""{"type": "todo-list", "entity": "todo.chores"}""")))
+        activity.setContentView(card)
+        card.setItemsForTest(listOf(TodoItem("a", "Filters", false, description = description)))
+        idleMainLooper(100, TimeUnit.MILLISECONDS)
+        return card
+    }
+
+    private fun shown(card: View) = all(card).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { it.layout.text.toString() }.let { it.drop(it.indexOf("Filters") + 1) }
+
+    private fun blocks(md: String) = TodoMarkdown(ctx("2026.12.0")).blocks(md).let { (b, last) -> b.map { it.text.toString() to it.gapCss } to last }
+
+    @Test
+    fun theTextPartsAreKeptAndTheRestIsLeftOut() {
+        assertEquals(listOf("Ask for the F7 ones, see the sheet" to 0f) to 0f, blocks("Ask for the **F7** ones,\nsee the [sheet](https://example.com)"))
+        assertEquals("a list has a line's margin around it", listOf("Bring" to 0f, "Towels" to 12f, "Games" to 0f, "Then go" to 12f) to 0f, blocks("Bring\n\n- Towels\n- *Games*\n\nThen go"))
+        assertEquals(listOf("One" to 12f, "Two" to 0f) to 12f, blocks("1. One\n2. Two"))
+        assertEquals("a table is left out", listOf("Shops" to 0f, "North first" to 0f) to 0f, blocks("# Shops\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nNorth first"))
+        assertEquals("a picture too", listOf("the blue one" to 0f) to 0f, blocks("![tile](/local/tile.png) the blue one"))
+        assertEquals("nothing to show", emptyList<Pair<String, Float>>() to 0f, blocks("![tile](/local/tile.png)"))
+    }
+
+    @Test
+    fun plainTextSkipsTheParser() {
+        for (s in listOf("About the kitchen tap, mornings only", "Call at 10.30", "It's 5 o'clock", "a - b")) assertTrue(s, TodoMarkdown.isPlain(s))
+        for (s in listOf("**now**", "- a", "1. a", "2) b", "a\nb", "see https://x.example", "www.x.example", "me@x.example", "a & b", "`x`")) assertFalse(s, TodoMarkdown.isPlain(s))
+    }
+
+    @Test
+    fun threeLinesAreShownAndTheThirdEndsInDotsWhenMoreFollows() {
+        for (version in listOf("2026.12.0", "2026.11.0")) {
+            assertEquals(version, listOf("One", "Two", "Three…"), shown(card("One\n\nTwo\n\nThree\n\nFour", version)))
+            assertEquals(version, listOf("One", "Two", "Three"), shown(card("One\n\nTwo\n\nThree", version)))
+            assertEquals("$version: nothing but a picture", emptyList<String>(), shown(card("![x](/local/x.png)", version)))
+        }
+        val long = "word ".repeat(120)
+        val both = card("First\n\n$long\n\nLast")
+        val views = all(both).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.takeLast(2)
+        assertEquals("one line, then two of the long one", listOf(1, 2), views.map { it.lineCount })
+        assertTrue(views.last().layout.text.endsWith("word…"))
+        assertEquals("a list too", listOf("One", "Two", "Three…"), shown(card("- One\n- Two\n- *Three*\n- Four")))
+    }
+
+    /** [md]'s lines as they're drawn, in a card [css] px wide. */
+    private fun lines(md: String?, css: Int, features: Int = 4, version: String = "2026.12.0"): List<String> {
+        val card = card(md, version, features)
+        card.layoutParams = card.layoutParams.apply { width = (css * activity.resources.displayMetrics.density).toInt() }
+        idleMainLooper(100, TimeUnit.MILLISECONDS)
+        return all(card).filterIsInstance<TodoText>().filter { it.isShown }.flatMap { v ->
+            (0 until v.lineCount).map { v.layout.text.subSequence(v.layout.getLineStart(it), v.layout.getLineEnd(it)).toString().trimEnd() }
+        }
+    }
+
+    @Test
+    fun a202611RowHasMaterialsLetterSpacing() {
+        fun spacing(version: String) = all(card("Text", version)).filterIsInstance<TextView>()
+            .filter { it.text.toString() in listOf("Filters", "Text") }.map { it.letterSpacing * it.textSize / activity.resources.displayMetrics.density }
+        assertEquals(2, spacing("2026.11.0").size)
+        for (css in spacing("2026.11.0")) assertEquals(0.13f, css, 0.005f)
+        assertEquals(listOf(0f, 0f), spacing("2026.12.0"))
+    }
+
+    /** Android 10 lays a text with spans out another way. */
+    @Test
+    @Config(sdk = [29, 34])
+    fun aCutTextOfSeveralLinesIsLaidOutOnOldAndroidsToo() {
+        for (md in listOf("Ask for the **F7** ones, see the [spec sheet](/lovelace/filters)", "word ".repeat(120))) {
+            for (version in listOf("2026.12.0", "2026.11.0")) {
+                val lines = lines(md, 120, version = version).takeLast(3)
+                assertTrue("$version: $lines", lines.size == 3 && lines.last().endsWith("…"))
+            }
+        }
+    }
+
+    @Test
+    fun aNarrowRowBreaksBetweenWordsOnlyAndTheCutEndsTheLineItWasOn() {
+        assertEquals(listOf("Filters", "Ask for the", "F7 ones,", "see the…"), lines("Ask for the **F7** ones, see the [spec sheet](/lovelace/filters)", 150))
+        assertEquals("words wider than the row stay whole", listOf("Filters", "Towels", "Sunscreen"), lines("- Towels\n- Sunscreen", 150))
+        // A delete button leaves the text next to nothing.
+        assertEquals(listOf("Filters", "Order", "some"), lines("Order some", 150, features = 2))
+        val cut = lines("one two three four five six seven eight nine ten", 150)
+        assertEquals("a cut line gives up letters only for the dots", 4, cut.size)
+        assertTrue(cut.toString(), cut.last().endsWith("…") && !cut.last().endsWith(" …"))
+    }
+
+    @Test
+    fun aListKeepsItsMarginUnderItAndItsBulletsRoom() {
+        for (version in listOf("2026.12.0", "2026.11.0")) {
+            fun tops(md: String): List<Int> {
+                val card = card(md, version)
+                val at = IntArray(2)
+                val texts = all(card).filterIsInstance<TodoText>().filter { it.isShown }
+                // The texts' column, in its row.
+                return texts.map { v -> v.getLocationInWindow(at); at[1] + v.baseline } + (texts.last().parent.parent as View).height
+            }
+            val plain = tops("One\n\nTwo\n\nThree")
+            val list = tops("- One\n- Two\n- Three")
+            fun steps(t: List<Int>) = t.zipWithNext { a, b -> b - a }.takeLast(3).take(2)
+            // At 1.5x a bullet lifts its line by a device px, and the list has 18 px above and below it.
+            assertEquals(version, steps(plain).map { it + 1 }, steps(list))
+            assertEquals("$version: the height", (3 + 36).toFloat(), (list.last() - plain.last()).toFloat(), 1f)
+        }
+    }
+
+    @Test
+    fun whatIsCutIsStillReadOut() {
+        val card = card("One two\n\nTwo\n\nThree\n\nFour")
+        val last = all(card).filterIsInstance<TodoText>().last { it.isShown }
+        assertEquals("Three…" to "Three", last.layout.text.toString() to last.contentDescription?.toString())
+        assertNull(all(card).filterIsInstance<TodoText>().first { it.text.toString() == "Two" }.contentDescription)
+    }
+
+    private fun tap(card: View, v: TextView, word: String, dy: Float = 0f) {
+        val i = v.text.toString().indexOf(word) + 1
+        val at = IntArray(2).also { v.getLocationInWindow(it) }
+        val x = at[0] + v.totalPaddingLeft + v.layout.getPrimaryHorizontal(i) + 1
+        val y = at[1] + v.height / 2f
+        val t = SystemClock.uptimeMillis()
+        for ((a, d) in listOf(MotionEvent.ACTION_DOWN to 0f, MotionEvent.ACTION_UP to dy)) {
+            val e = MotionEvent.obtain(t, t + 40, a, x, y + d, 0)
+            card.rootView.dispatchTouchEvent(e)
+            e.recycle()
+        }
+        idleMainLooper(400, TimeUnit.MILLISECONDS)
+    }
+
+    @Test
+    fun aLinkOpensFromATapOnItsWordsAndTheRestOfTheRowOpensTheItem() {
+        val card = card("See the [spec sheet](/lovelace/filters) first")
+        val text = all(card).filterIsInstance<TextView>().first { it.text.startsWith("See the") }
+        tap(card, text, "spec")
+        assertEquals(listOf("/lovelace/filters"), navigated)
+        assertNull("the item stays closed", card.editDialog)
+        navigated.clear()
+        tap(card, text, "sheet", dy = 80f)
+        assertEquals("a finger lifted elsewhere", emptyList<String>(), navigated)
+        assertNull(card.editDialog)
+        tap(card, text, "first")
+        assertEquals(emptyList<String>(), navigated)
+        assertNotNull("the item opens", card.editDialog)
+    }
+
+    @Test
+    fun aLinkOutOfHomeAssistantIsTextThatLooksLikeOne() {
+        for (href in listOf("https://example.com/filters", "//example.com/filters", "javascript:alert(1)", "mailto:a@example.com", "filters")) {
+            // Raw HTML too: Markdown drops some of these by itself.
+            for (md in listOf("See the [spec sheet]($href) first", "See the <a href=\"$href\">spec sheet</a> first")) {
+                val card = card(md)
+                val text = all(card).filterIsInstance<TextView>().first { it.text.startsWith("See the") }
+                tap(card, text, "spec")
+                assertEquals(md, emptyList<String>(), navigated)
+                assertNotNull("$md: the row's tap", card.editDialog)
+                card.editDialog!!.close()
+                idleMainLooper(400, TimeUnit.MILLISECONDS)
+            }
+        }
+        val blocks = TodoMarkdown(ctx("2026.12.0")).blocks("the [sheet](https://example.com)").first
+        assertEquals(1, (blocks.single().text as Spanned).getSpans(0, 9, UnderlineSpan::class.java).size)
+    }
+
+    @Test
+    fun theCutFollowsTheCardsWidth() {
+        val long = "word ".repeat(120)
+        for (md in listOf("First\n\n$long\n\nLast", "One two three four five six\n\nTwo\n\nThree\n\nFour")) {
+            val resized = card(md)
+            for (width in listOf(500, 180, 640, 500, 160, 700)) {
+                fun lines(c: TodoListCardView): List<Any> {
+                    c.layoutParams = c.layoutParams.apply { this.width = width }
+                    idleMainLooper(100, TimeUnit.MILLISECONDS)
+                    return all(c).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }
+                        .map { listOf(it.layout.text.toString(), it.lineCount, it.height) } + c.height
+                }
+                val after = lines(resized)
+                val fresh = card(md).let { lines(it) }
+                activity.setContentView(resized)
+                assertEquals("$width", fresh, after)
+            }
+        }
+    }
+
+    @Test
+    fun aDescriptionIsParsedOnceAndOnlyItsStart() {
+        val page = "**a** ".repeat(50_000)
+        assertTrue(blocks(page).first.single().first.length <= 4_000)
+        assertTrue(blocks("a".repeat(50_000)).first.single().first.length <= 4_000)
+        val card = card("the **blue** one")
+        fun span() = all(card).filterIsInstance<TextView>().first { it.text.startsWith("the blue") }
+            .let { (it.text as Spanned).getSpans(0, it.text.length, MdTypefaceSpan::class.java).single() }
+        val before = span()
+        card.setItemsForTest(listOf(TodoItem("a", "Filters", true, description = "the **blue** one"), TodoItem("b", "More", false)))
+        idleMainLooper(100, TimeUnit.MILLISECONDS)
+        assertSame(before, span())
+    }
+
+    @Test
+    fun theDeleteIconIsDrawnOnEveryRelease() {
+        for (version in listOf("2026.12.0", "2026.11.0")) {
+            val card = card(null, version, features = 2)
+            val button = all(card).single { it.contentDescription == HaText.ui("ui.panel.lovelace.cards.todo-list.delete_item") }
+            val bitmap = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888).also { card.draw(Canvas(it)) }
+            val icon = (button as ViewGroup).getChildAt(0)
+            val a = IntArray(2).also { icon.getLocationInWindow(it) }
+            val c = IntArray(2).also { card.getLocationInWindow(it) }
+            val y = a[1] - c[1] + icon.height / 2
+            val row = (0 until icon.width).map { bitmap.getPixel((a[0] - c[0] + it).coerceAtMost(card.width - 1), y) }
+            assertTrue("$version: ink in the icon's middle row", row.distinct().size > 1)
+        }
+    }
+}

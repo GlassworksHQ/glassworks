@@ -83,6 +83,7 @@ class CardClickGuardTest {
         val store = EntityStore().also { it.putLocal(heat(attrs("min_temp" to 30.0, "max_temp" to 10.0))) }
         val card = climate(store)
         assertNull("the click reached the main looper", click(card.byDescription("Increase")))
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
         assertNull("the card stays", card.failure)
         val sent = calls.single().getDouble("temperature")
         assertTrue("$sent", sent.isFinite())
@@ -93,8 +94,10 @@ class CardClickGuardTest {
         val store = EntityStore().also { it.putLocal(heat(attrs("target_temp_step" to 0.0))) }
         val card = climate(store)
         assertNull(click(card.byDescription("Increase")))
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
         assertEquals(20.5, calls.single().getDouble("temperature"), 1e-9)
         assertNull(click(card.byDescription("Decrease")))
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
         // Optimistic: the second press steps from the first one's value.
         assertEquals(20.0, calls.last().getDouble("temperature"), 1e-9)
     }
@@ -105,6 +108,7 @@ class CardClickGuardTest {
             val store = EntityStore().also { it.putLocal(heat(attrs("target_temp_step" to step))) }
             val card = climate(store)
             assertNull("step $step", click(card.byDescription("Increase")))
+            ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
             assertEquals("step $step", 20.5, calls.single().getDouble("temperature"), 1e-9)
         }
     }

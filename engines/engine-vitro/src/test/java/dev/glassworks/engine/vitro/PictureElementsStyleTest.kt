@@ -124,7 +124,7 @@ class PictureElementsStyleTest {
     fun anElementCentredPastTheCardSitsThere() {
         store.putLocal(EntityState("sensor.t", "21", mapOf("unit_of_measurement" to "°C")))
         val card = card("""{"type": "state-label", "entity": "sensor.t", "style": {"left": "-10px", "top": "110%"}}""")
-        val label = all(card).filterIsInstance<TextView>().single()
+        val label = all(card).filterIsInstance<TextView>().single().parent as View
         val floor = label.parent as View
         assertEquals(-10f * dp, label.left + label.width / 2f, 1f)
         assertEquals(1.1f * floor.height, label.top + label.height / 2f, 1f)
@@ -171,7 +171,7 @@ class PictureElementsStyleTest {
     fun anElementSitsOnItsPxPositionAndTakesItsOpacity() {
         store.putLocal(EntityState("sensor.t", "21", mapOf("unit_of_measurement" to "°C")))
         val card = card("""{"type": "state-label", "entity": "sensor.t", "style": {"left": "120px", "top": "40px", "opacity": 0.5}}""")
-        val label = all(card).filterIsInstance<TextView>().single()
+        val label = all(card).filterIsInstance<TextView>().single().parent as View
         assertEquals(120f * dp, label.left + label.width / 2f, 1f)
         assertEquals(40f * dp, label.top + label.height / 2f, 1f)
         assertEquals(0.5f, label.alpha, 1e-3f)
@@ -185,11 +185,12 @@ class PictureElementsStyleTest {
         val prefix = "A label much wider than the card it sits on, ".repeat(4)
         val card = card("""{"type": "state-label", "entity": "sensor.t", "prefix": "$prefix", "style": {"left": "50%", "top": "50%"}}""")
         val label = all(card).filterIsInstance<TextView>().single()
-        val box = label.parent as View
+        val element = label.parent as View
+        val box = element.parent as View
         val line = label.paint.measureText(label.text.toString()) + label.paddingLeft + label.paddingRight
         assertTrue("wider than the card: ${label.width} vs ${box.width}", label.width > box.width)
         assertEquals(line, label.width.toFloat(), 2f)
-        assertEquals(box.width / 2f, label.left + label.width / 2f, 1f)
+        assertEquals(box.width / 2f, element.left + element.width / 2f, 1f)
     }
 
     @Test
@@ -475,13 +476,15 @@ class PictureElementsStyleTest {
         }
         assertTrue("width: 100% label takes taps on its text", tap(20f, 25f))
         assertFalse("width: 100% label ignores taps outside its text", tap(250f, 25f))
-        assertTrue("narrow label takes taps on overflowing text even under a pass-through image", tap(80f, 85f))
+        assertFalse("an image over the label holds the tap, though it has no action (HA's _resolveGesture)", tap(80f, 85f))
+        floor.removeViewAt(3)
+        assertTrue("narrow label takes taps on overflowing text", tap(80f, 85f))
 
         // TalkBack one-stop check: ElementBox around a sized label or service-button has no duplicate contentDescription.
         val labelBox = floor.getChildAt(1) as ViewGroup
         assertNull("sized state-label ElementBox has no duplicate contentDescription", labelBox.contentDescription)
         assertEquals("Percent", labelBox.getChildAt(0).contentDescription)
-        val btnBox = floor.getChildAt(4) as ViewGroup
+        val btnBox = floor.getChildAt(3) as ViewGroup
         assertNull("sized service-button ElementBox has no duplicate contentDescription", btnBox.contentDescription)
     }
 

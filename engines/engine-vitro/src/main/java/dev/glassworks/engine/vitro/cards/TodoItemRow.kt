@@ -8,6 +8,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
+import android.text.Spannable
 import android.text.SpannableString
 import android.text.Spanned
 import android.view.View
@@ -29,6 +30,8 @@ import kotlin.math.roundToInt
 
 /** One item of a `todo.*` list, as `todo/item/subscribe` sends it. */
 /** [pending]: added here and not yet listed by Home Assistant (its [uid] is made up; a real one can look alike). */
+/** [noStatus]: its `status` is null, neither done nor to do. */
+/** [uid] is empty when the list gave none: Home Assistant would look the item up by name, so it takes no change. */
 /** [due]: a date (`2026-11-26`) or a date and time; [description] and [completedTime] as HA keeps them. */
 data class TodoItem(
     val uid: String,
@@ -38,7 +41,14 @@ data class TodoItem(
     val due: String? = null,
     val description: String? = null,
     val completedTime: String? = null,
-)
+    val noStatus: Boolean = false,
+) {
+    /** `needs_action`. */
+    val active: Boolean get() = !completed && !noStatus
+
+    /** Whether a change can name this very item: two can be called "Milk". */
+    val named: Boolean get() = uid.isNotEmpty() && !pending
+}
 
 /**
  * HA's `_getDueDate` (`hui-todo-list-card.ts:713-719`): a date-only string is due at the end of that day in the device
@@ -60,21 +70,25 @@ internal fun todoDueMs(raw: String?): Long? {
     }
 }
 
-/**
- * HA's due line: "Today" for a date due today, else the relative time ("In 2 days", "Last week"), and whether
- * it's past. A date is due at the end of its day; a date and time at that instant.
- */
-internal fun todoDueText(item: TodoItem, now: Long): Pair<String, Boolean>? {
-    val raw = item.due ?: return null
-    val dueMs = todoDueMs(raw) ?: return null
-    val tz = HaLocale.deviceTimeZone()
-    val today = 'T' !in raw && Calendar.getInstance(tz).run {
+/** Whether [item] is due on a date, and that date is today. */
+internal fun todoDueToday(item: TodoItem, now: Long): Boolean {
+    val dueMs = todoDueMs(item.due) ?: return false
+    return 'T' !in item.due.orEmpty() && Calendar.getInstance(HaLocale.deviceTimeZone()).run {
         timeInMillis = now
         val d = get(Calendar.YEAR) * 400 + get(Calendar.DAY_OF_YEAR)
         timeInMillis = dueMs
         d == get(Calendar.YEAR) * 400 + get(Calendar.DAY_OF_YEAR)
     }
-    val label = if (today) HaText.ui("ui.panel.lovelace.cards.todo-list.today")
+}
+
+/**
+ * HA's due line: "Today" for a date due today, else the relative time ("In 2 days", "Last week"), and whether
+ * it's past. A date is due at the end of its day; a date and time at that instant.
+ */
+internal fun todoDueText(item: TodoItem, now: Long): Pair<String, Boolean>? {
+    val dueMs = todoDueMs(item.due) ?: return null
+    val tz = HaLocale.deviceTimeZone()
+    val label = if (todoDueToday(item, now)) HaText.ui("ui.panel.lovelace.cards.todo-list.today")
     else HaFormat.capitalize(HaFormat.relativeTime(dueMs, now, zone = tz))
     return label to (dueMs < now)
 }
@@ -161,9 +175,11 @@ internal open class TodoRow(context: Context) : MirrorLinearLayout(context) {
         val run = CssLineBoxSpan.Run(0, 0, split, text.textSize * 1.6f - split)
         val first = top - top.roundToInt() + split
         val span = CssLineBoxSpan(emptyList(), run, cumulative = true, baselineAbove = first)
-        text.text = SpannableString(text.text.toString()).apply {
-            setSpan(span, 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        fun put(s: Spannable) {
+            s.getSpans(0, s.length, CssLineBoxSpan::class.java).forEach(s::removeSpan)
+            s.setSpan(span, 0, s.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
         }
+        if (text is TodoText) text.restyle(::put) else text.text = SpannableString(text.text).also(::put)
     }
 
     protected fun above(text: TextView): Float {
@@ -197,7 +213,7 @@ internal class TodoHeaderRow(context: Context) : TodoRow(context) {
 
 internal class TodoItemRow(context: Context, completed: Boolean) : TodoRow(context) {
     lateinit var summary: TextView
-    var description: TextView? = null
+    var description: TodoDescription? = null
     var due: TextView? = null
     var clock: View? = null
     private val bounds = Rect()
@@ -206,11 +222,18 @@ internal class TodoItemRow(context: Context, completed: Boolean) : TodoRow(conte
     // At 1.5x a 33.6 px summary and a 28.8 px due line may round in opposite directions
     // within the same 122.4 px row. Keep the column's exact top until placing each baseline.
     private inline fun lines(visit: (TextView, Float) -> Unit) {
-        val column = listOfNotNull(summary, description, due)
-        var total = 0f
-        for (text in column) total += text.lineCount * text.textSize * 1.6f
+        val dp = resources.displayMetrics.density
+        val column = ArrayList<Pair<TextView, Float>>(3)
+        column += summary to 0f
+        val d = description
+        d?.visible?.forEach { column += d.views[it] to d.gapCss(it) * dp }
+        val under = (d?.bottomCss ?: 0f) * dp
+        due?.let { column += it to under }
+        var total = if (due == null) under else 0f
+        for ((text, gap) in column) total += gap + text.lineCount * text.textSize * 1.6f
         var y = middle - total / 2
-        for (text in column) {
+        for ((text, gap) in column) {
+            y += gap
             val top = y
             y += text.lineCount * text.textSize * 1.6f
             visit(text, top)

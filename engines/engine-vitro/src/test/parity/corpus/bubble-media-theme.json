@@ -1,0 +1,63 @@
+{
+ "title": "Bubble Card media player: a theme with every color and corner of its own (#3362)",
+ "theme_vars": {
+  "bubble-media-player-border-radius": "12px",
+  "bubble-media-player-main-background-color": "#102a43",
+  "bubble-media-player-buttons-border-radius": "8px",
+  "bubble-media-player-button-background-color": "rgba(255, 255, 255, .12)",
+  "bubble-media-player-icon-background-color": "#243b53",
+  "bubble-media-player-play-pause-icon-color": "#ffeb3b",
+  "bubble-accent-color": "#c2185b"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.kitchen",
+    "show_state": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.off",
+    "show_state": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.kitchen",
+    "show_state": true,
+    "card_layout": "normal"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "media_player.kitchen": {
+    "state": "playing",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Kitchen speaker",
+     "supported_features": 20925,
+     "volume_level": 0.4,
+     "is_volume_muted": false,
+     "media_content_type": "music",
+     "media_title": "Feeling Good",
+     "media_artist": "Nina Simone"
+    }
+   },
+   "media_player.off": {
+    "state": "off",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Bedroom speaker",
+     "supported_features": 20925,
+     "volume_level": 0.4,
+     "is_volume_muted": false
+    }
+   }
+  }
+ }
+}
