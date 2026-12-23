@@ -260,7 +260,7 @@
   "limited": null
  },
  "grade": {
-  "rubric_version": 2,
+  "rubric_version": 3,
   "grade": "A",
   "meaning": "a good wall panel even for large dashboards",
   "capped_by_start": false,
@@ -9107,6 +9107,6 @@
    "Memory isn't the limit (320 of 979 MB)."
   ],
   "text": "Heavy dashboards feel good: taps, live updates, opening a view, more-info dialogs and the cameras are quick, and scrolling is smooth. Memory isn't the limit (320 of 979 MB).",
-  "rubric": 2
+  "rubric": 3
  }
 }

@@ -411,8 +411,8 @@ class SettingsOverlayTest {
         val o = open()
         o.previewSection("dashboard")
         Mockup.idle()
-        for (t in listOf("Panel", "Panes", "System", "Voice", "Music", "Log", "About")) assertTrue(t, shown(o, t))
-        assertFalse("no Overview without its source", shown(o, "Overview"))
+        for (t in listOf("Panel", "Panes", "System", "Voice", "Music", "About")) assertTrue(t, shown(o, t))
+        for (t in listOf("Overview", "Log")) assertFalse("no $t without its source", shown(o, t))
     }
 
     /** The menu with the Manage page's Overview, as MainActivity opens it. */
@@ -500,7 +500,7 @@ class SettingsOverlayTest {
         val o = open(radioRunning = false)
         o.previewSection("radio")
         Mockup.idle()
-        Mockup.label(o, "IP addresses or ranges, or any").let { (it.parent.parent as View).performClick() }
+        Mockup.label(o, "Allowed addresses").let { (it.parent.parent as View).performClick() }
         Mockup.idle()
         assertEquals(null, editor(o))
     }

@@ -39,6 +39,9 @@ class OverviewPage(context: Context, columns: Int) : LinearLayout(context) {
 
     var onPane: ((String) -> Unit)? = null
 
+    /** What the page ends with: what only the Manage page can do ([ManageOnlyCard]). */
+    var foot: View? = null
+
     private val g = Glass(context)
     private var actions: PanelActions? = null
     /** What the page was drawn from: drawn again when it changes. */
@@ -65,6 +68,7 @@ class OverviewPage(context: Context, columns: Int) : LinearLayout(context) {
         addView(hero(s, a), LayoutParams(-1, -2))
         addView(tiles(s.tiles), LayoutParams(-1, -2).apply { topMargin = g.px(GAP) })
         if (s.panes.isNotEmpty()) addView(panes(s), LayoutParams(-1, -2).apply { topMargin = g.px(GAP) })
+        foot?.let { addView(it, LayoutParams(-1, -2).apply { topMargin = g.px(GAP) }) }
     }
 
     private fun card() = LinearLayout(context).apply {
