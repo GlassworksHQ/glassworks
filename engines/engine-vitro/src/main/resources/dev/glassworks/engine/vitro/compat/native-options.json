@@ -2974,6 +2974,8 @@
       }
     },
     "custom:mushroom-empty-card": {"keys": {}},
+    "custom:gap-card": {"keys": {"height": {"range": [0, null]}, "size": {"range": [0, null]}}},
+    "custom:layout-break": {"keys": {}},
     "custom:bubble-card": {
       "by": "card_type",
       "default": "button",

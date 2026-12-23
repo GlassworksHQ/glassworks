@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Color
+import dev.glassworks.engine.vitro.ui.VitroCardContext
 
 // Mushroom 5.3.0's `--default-<name>` channels (`src/utils/colors.ts`), what its `--rgb-<name>` falls back to when no
 // theme sets `--mush-rgb-<name>`. The person, lock and humidifier cards read their state colors through these
@@ -30,3 +31,25 @@ internal val MUSH_PURPLE = Color.rgb(146, 107, 199)
 
 /** `--default-indigo`: 63, 81, 181 (`--rgb-state-media-player`). */
 internal val MUSH_INDIGO = Color.rgb(63, 81, 181)
+
+/** `--default-teal`: 0, 150, 136. */
+internal val MUSH_TEAL = Color.rgb(0, 150, 136)
+
+/** `--rgb-state-entity`: the entity and select cards while active. */
+internal fun mushroomEntityColor(ctx: VitroCardContext): Int = mushroomRgb(ctx, listOf("mush-rgb-state-entity", "mush-rgb-blue"), MUSH_BLUE)
+
+/** `--rgb-state-fan`. */
+internal fun mushroomFanColor(ctx: VitroCardContext): Int = mushroomRgb(ctx, listOf("mush-rgb-state-fan", "mush-rgb-green"), MUSH_GREEN)
+
+/** `--rgb-state-vacuum`. */
+internal fun mushroomVacuumColor(ctx: VitroCardContext): Int = mushroomRgb(ctx, listOf("mush-rgb-state-vacuum", "mush-rgb-teal"), MUSH_TEAL)
+
+/** `--rgb-state-number`. */
+internal fun mushroomNumberColor(ctx: VitroCardContext): Int = mushroomRgb(ctx, listOf("mush-rgb-state-number", "mush-rgb-blue"), MUSH_BLUE)
+
+/** The cover card's `getStateColor` for [state]: `--rgb-state-cover-open`, `--rgb-state-cover-closed`, else `--rgb-disabled`. */
+internal fun mushroomCoverColor(ctx: VitroCardContext, state: String?): Int = when (state) {
+    "open", "opening" -> mushroomRgb(ctx, listOf("mush-rgb-state-cover-open", "mush-rgb-blue"), MUSH_BLUE)
+    "closed", "closing" -> mushroomRgb(ctx, listOf("mush-rgb-state-cover-closed"), mushroomDisabledColor(ctx))
+    else -> mushroomDisabledColor(ctx)
+}

@@ -174,11 +174,11 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     }
 
     override fun render(s: EntityState?) {
-        // `--rgb-state-entity`: Mushroom's blue. The state shows under the name as well as in the dropdown.
+        // `--rgb-state-entity`. The state shows under the name as well as in the dropdown.
         val icon = MdiIcons.resolveIconName(null, s).takeIf { s != null } ?: "mdi:format-list-bulleted"
         // select-card.ts `renderIcon`: `.disabled=${!isActive(stateObj)}` (unavailable, unknown or off).
         val active = s != null && !s.isUnavailable && s.state != "off"
-        setShape(icon, BLUE, active)
+        setShape(icon, mushroomEntityColor(ctx), active)
         // `icon_color` styles mushroom-shape-icon inline (`--icon-color`, `--shape-color`): the icon in the color, its
         // disc at 20 %. A color `rgb(...)` can't read drops both: the icon inherits the text color, and the disc is
         // clear. `.shape.disabled` reads `--icon-color-disabled` and `--shape-color-disabled`, which it doesn't set.
@@ -199,7 +199,6 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
 
     private companion object {
         const val VALUE_INSET_DP = 20f
-        val BLUE = 0xFF2196F3.toInt()
     }
 }
 
