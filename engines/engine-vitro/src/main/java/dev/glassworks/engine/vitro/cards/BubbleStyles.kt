@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.LayerDrawable
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -18,7 +17,6 @@ import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import java.util.Locale
-import kotlin.math.floor
 
 /**
  * A Bubble button's or separator's own CSS (`styles`, #3545), of the selectors, properties and values `bubbleStyles` in
@@ -33,9 +31,6 @@ internal class BubbleStyles private constructor(private val won: Map<String, Map
     fun declaration(selector: String, property: String): CssSheet.Declaration? = won[selector]?.get(property)
 
     fun all(selector: String): Map<String, CssSheet.Declaration> = won[selector].orEmpty()
-
-    /** Whether a color in it names a variable, whose value the theme and the cards around it have a say in. */
-    val variables: Boolean = won.values.any { element -> element.values.any { "var(" in it.value.lowercase(Locale.ROOT) } }
 
     /** Each color read once, however many cards and themes ask: null for one that isn't read. A border's is its color. */
     private val paints = java.util.concurrent.ConcurrentHashMap<CssSheet.Declaration, Paint>()
@@ -172,9 +167,9 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
     fun radius(selector: String, inline: Boolean = false): Float? =
         if (given(selector, "border-radius", inline)?.value == "50%") ROUND else number(selector, "border-radius", inline)
 
-    /** The container's border, or null with none: one whose color is unset isn't there at all. */
-    fun border(): Border? {
-        val d = given(BubbleStyles.CONTAINER, "border", inline = false) ?: return null
+    /** The container's border, or null with none: one whose color is unset isn't there at all. [theme]: the theme's, where the card says nothing. */
+    fun border(theme: Border? = null): Border? {
+        val d = given(BubbleStyles.CONTAINER, "border", inline = false) ?: return theme
         val width = styles?.paint("border", d)?.width?.takeIf { it > 0f } ?: return null
         return (outcomes[d] as? CssPaint.Outcome.Color)?.let { Border(width, it.argb) }
     }
@@ -345,13 +340,11 @@ internal fun bubbleBox(content: FrameLayout, corner: Float, fill: Int, border: B
         content.clipToOutline = true
         return content
     }
-    // As a browser rounds a border: down to whole device px, and never away.
-    val width = floor(border.width * dp).toInt().coerceAtLeast(1)
-    val line = shape(corner, 0).apply { setStroke(width, border.color) }
+    val width = border.widthPx(dp)
     content.background = shape((corner - width).coerceAtLeast(0f), 0)
     content.clipToOutline = true
     return FrameLayout(content.context).apply {
-        background = LayerDrawable(arrayOf(shape(corner, fill), line))
+        background = border.over(shape(corner, fill), dp) { cornerRadius = corner }
         setPadding(width, width, width, width)
         addView(content, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }

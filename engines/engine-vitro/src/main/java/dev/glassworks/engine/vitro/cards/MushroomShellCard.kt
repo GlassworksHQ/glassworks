@@ -136,7 +136,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
      * icon and no info), whose actions alone fill it with `--spacing` all around.
      */
     protected val controlHeight = if (horizontal || appearance.noContent) 36f else 42f
-    /** `--control-spacing`, the gap between the controls: `--spacing` where [controlHeight] is the icon's. */
+    /** `--control-spacing`, the gap between the controls: 12 px, or `--spacing` where [controlHeight] is the icon's. */
     protected val controlGap = if (horizontal || appearance.noContent) 10f else 12f
     /** The control rows, stacked under the header. */
     protected val controls = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }

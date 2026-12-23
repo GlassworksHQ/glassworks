@@ -92,12 +92,5 @@ internal fun mediaProgressFraction(s: EntityState?, nowMs: Long = VitroClock.now
     return (pos / duration).toFloat().coerceIn(0f, 1f)
 }
 
-/** translations.ts `state.idle` / `state.unavailable` in the user's language, else English. */
-internal fun mmpStateLabel(key: String): String {
-    val lang = dev.glassworks.engine.vitro.data.HaLocale.current.language
-    val t = MMP_STATE_LABELS[lang] ?: MMP_STATE_LABELS[lang.substringBefore('-')] ?: MMP_STATE_LABELS.getValue("en")
-    return if (key == "idle") t.first else t.second
-}
-
 /** progress.js:140-143 calcProgress: [f] of [d], kept in 0.1..duration (min/max: no throw under 0.1 s). */
 internal fun mmpSeekPosition(f: Float, d: Double): Double = kotlin.math.min(kotlin.math.max((f * d).toDouble(), 0.1), d)

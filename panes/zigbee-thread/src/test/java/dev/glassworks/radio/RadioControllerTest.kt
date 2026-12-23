@@ -170,6 +170,24 @@ class RadioControllerTest {
         assertEquals("ok Off: Aqara radio services stopped, radio idle", c.statusText())
     }
 
+    /** Only a running radio whose helper predates the firewall lets anyone in; one that hasn't reported yet doesn't. */
+    @Test
+    fun aMissingFirewallIsOnlyAnOldHelpersWithTheRadioOn() {
+        fun lacks(version: Int, status: String): Boolean {
+            val init = FakeInit(helper = true, helperVersion = version)
+            val c = controller(init, initial = "off")
+            init.props[RadioHelper.PROP_STATUS] = status
+            c.refresh()
+            return c.lacksFirewall()
+        }
+        assertTrue(lacks(2, "ok zigbee_tcp: listening on :6638"))
+        assertFalse("not reported yet", lacks(3, "ok zigbee_tcp: listening on :6638"))
+        assertFalse(lacks(2, "ok off: Aqara radio services stopped, radio idle"))
+        assertTrue("its REST API is on the network", lacks(2, "ok thread: leader"))
+        assertFalse("a repeater listens on nothing", lacks(2, "ok zigbee_router: joined"))
+        assertFalse("a repeater listens on nothing", lacks(2, "ok thread_router: router"))
+    }
+
     @Test
     fun allowListIsNotWrittenWithoutAHelper() {
         val init = FakeInit(helper = false)

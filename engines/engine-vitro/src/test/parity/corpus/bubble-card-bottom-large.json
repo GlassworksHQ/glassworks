@@ -1,0 +1,79 @@
+{
+ "title": "Bubble Card: sub-buttons along the bottom choose the large layout (#3795)",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.hall",
+    "rows": 1.7,
+    "card_layout": "normal",
+    "sub_button": {
+     "main": [],
+     "bottom": [
+      {
+       "entity": "switch.fan",
+       "show_name": true
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.hall",
+    "rows": 1.7,
+    "sub_button": {
+     "main": [],
+     "bottom": [
+      {
+       "entity": "switch.fan",
+       "show_name": true
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.hall",
+    "card_layout": "normal",
+    "sub_button": [
+     {
+      "entity": "switch.fan",
+      "icon": "mdi:fan"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall",
+     "brightness": 128,
+     "rgb_color": [
+      255,
+      120,
+      40
+     ],
+     "color_mode": "rgb",
+     "supported_color_modes": [
+      "rgb"
+     ]
+    }
+   },
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   }
+  }
+ }
+}

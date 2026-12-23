@@ -41,8 +41,10 @@ internal class MmpConfig(private val raw: JSONObject) {
     val jumpAmount: Double = number(raw.opt("jump_amount"))?.takeIf { it != 0.0 && !it.isNaN() } ?: 10.0
     /** config.ts:33: `toggle_power: true` unless the config says otherwise. */
     val togglePower: Boolean = if (raw.has("toggle_power")) truthy(raw.opt("toggle_power")) else true
-    /** The card's own scale: `--mmp-unit` is `40 * scale` px (main.ts:349-352); 1 without one. */
-    val scale: Double = number(raw.opt("scale"))?.takeIf { it > 0.0 } ?: 1.0
+    /** The card's own scale: `--mmp-unit` is `40 * scale` px (main.ts:349-352); null without one: the theme's ([MmpTheme.scale]). */
+    val scale: Double? = number(raw.opt("scale"))?.takeIf { it > 0.0 }
+    /** The picture behind the card (main.ts:271-277 renderBackground). */
+    val background: String? = text(raw.opt("background"))
     val tapAction: JSONObject = raw.optJSONObject("tap_action") ?: JSONObject().put("action", "more-info")
     private val hideRaw: JSONObject = raw.optJSONObject("hide") ?: JSONObject()
     private val idleView: JSONObject? = raw.optJSONObject("idle_view")
