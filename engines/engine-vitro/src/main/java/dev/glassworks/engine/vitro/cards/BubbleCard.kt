@@ -149,7 +149,9 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
      * start at the nearest.
      */
     private fun withSubButtons(row: View, rowParams: FrameLayout.LayoutParams, subs: BubbleSubButtons, subTop: Float?, ownEnd: Float, subEnd: Float, least: Float): FrameLayout {
-        val layer = BubbleSubButtonLayer(ctx, raw, subs, palette, subTop, least, wire).also { subLayer = it }
+        val layer = BubbleSubButtonLayer(ctx, raw, subs, palette, subTop, least, spills = raw.opt("card_type") == "separator", wire).also { subLayer = it }
+        // On a card narrower than they are, that room reaches past its own icon, which stays (`flex-shrink` has nothing to take there).
+        (row as ViewGroup).clipToPadding = false
         return object : FrameLayout(ctx.context) {
             override fun onMeasure(w: Int, h: Int) {
                 val end = layer.endWidth()

@@ -6,8 +6,12 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.view.MotionEvent
 import android.view.View
+import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.BubbleCardView
 import dev.glassworks.engine.vitro.cards.BubbleSubButtonView
 import dev.glassworks.engine.vitro.cards.BubbleTextLine
@@ -69,6 +73,52 @@ class BubbleSubButtonTest {
         activity.setContentView(v)
         lay(v)
         return v
+    }
+
+    /** [v] at [width] px in a wider page: what it draws at each px, and beside it. */
+    private fun drawn(v: BubbleCardView, width: Int): Bitmap {
+        val page = FrameLayout(activity).apply { clipChildren = false; setBackgroundColor(Color.BLACK) }
+        activity.setContentView(page)
+        page.addView(v, FrameLayout.LayoutParams(width, FrameLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = 20 })
+        ShadowLooper.idleMainLooper()
+        page.measure(View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY))
+        page.layout(0, 0, 500, 200)
+        return Bitmap.createBitmap(500, 200, Bitmap.Config.ARGB_8888).also { page.draw(Canvas(it)) }
+    }
+    /** How many px [of] draws in columns [x]. */
+    private fun Bitmap.ink(x: IntRange, y: IntRange = 0..199): Int = x.sumOf { i -> y.count { j -> getPixel(i, j) != Color.BLACK } }
+
+    /**
+     * A card too narrow for its sub-buttons (x-census-bubble-separator-large-sub-buttons at 150 px): its own icon stays, the
+     * name gives up its room, and they run out of the end. A separator is `overflow: visible`: they show there, and take
+     * a tap. A button clips them.
+     */
+    @Test fun aNarrowCardKeepsItsIconAndASeparatorShowsWhatRunsOut() {
+        val sub = """[{"entity": "sensor.power", "show_state": true, "show_background": false}, {"entity": "switch.fan", "tap_action": {"action": "more-info"}}, {"icon": "mdi:eye", "entity": "switch.fan"}]"""
+        for (type in listOf("separator", "button")) for (large in listOf("", """"card_layout": "large", """)) {
+            val v = BubbleCardView(ctx(), LovelaceParser.parseCard(JSONObject(json(sub, type, """"icon": "mdi:sofa", $large"""))))
+            val what = "$type $large"
+            val picture = drawn(v, 150)
+            assertTrue("$what: its icon", picture.ink(if (type == "button") 14..38 else 8..31) > 60)
+            assertTrue("$what: one runs out: ${v.subs().map { it.left to it.right }}", v.subs()[2].left >= 150)
+            assertEquals("$what: beside the card", type == "separator", picture.ink(151..499) > 0)
+            if (type == "separator") {
+                did.clear()
+                val fan = v.subs()[1]
+                val at = IntArray(2).also(fan::getLocationInWindow)
+                val page = v.parent as View
+                val from = IntArray(2).also(page::getLocationInWindow)
+                for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) MotionEvent.obtain(0, 0, a, at[0] - from[0] + 18f, at[1] - from[1] + 18f, 0).let { page.dispatchTouchEvent(it); it.recycle() }
+                ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS)
+                assertEquals("$what: a tap there", listOf("info switch.fan"), did)
+            }
+        }
+        // With room again, it clips as any card does.
+        val v = BubbleCardView(ctx(), LovelaceParser.parseCard(JSONObject(json(sub, "separator"))))
+        drawn(v, 150)
+        assertTrue(v.contentSpills)
+        v.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        assertFalse(v.contentSpills)
     }
 
     private fun lay(v: View) {

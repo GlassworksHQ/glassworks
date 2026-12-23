@@ -17,6 +17,8 @@ import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.CardSpill
+import dev.glassworks.engine.vitro.ui.SpillTouch
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.windowWidthDp
@@ -35,6 +37,8 @@ internal class BubbleSubButtonLayer(
     private val top: Float?,
     /** The nearest they come to the card's start, CSS px: past that they run out of its end. */
     private val least: Float,
+    /** They show, and take a tap, where they run past the card (a separator's `overflow: visible`). */
+    private val spills: Boolean,
     private val wire: BubbleSubButtonView.Wire,
 ) : ViewGroup(ctx.context) {
     val views: Map<BubbleSubButtons.Button, BubbleSubButtonView> = subs.all.associateWith { b ->
@@ -76,9 +80,21 @@ internal class BubbleSubButtonLayer(
         // The signed-in user's record comes after the dashboard's first build.
         if (checksUser && unwatchUser == null) unwatchUser = ctx.watchToken { ctx.main.post { checkAgain() } }
         if (checksScreen || checksUser) checkAgain()
+        // Measured before it was here, it knew only the boxes round it then.
+        spillTouch.stop()
+        updateSpill()
+    }
+
+    private val spill = CardSpill(this)
+    private val spillTouch = SpillTouch(this)
+    private var runsOut = false
+    private fun updateSpill() {
+        if (runsOut) { spill.spill(); spillTouch.start() } else { spill.unspill(); spillTouch.stop() }
     }
 
     override fun onDetachedFromWindow() {
+        spill.unspill()
+        spillTouch.stop()
         unwatchUser?.invoke()
         unwatchUser = null
         super.onDetachedFromWindow()
@@ -98,6 +114,9 @@ internal class BubbleSubButtonLayer(
             v.exact(box)
             v.measure(exactly(snap(box.x + box.w) - snap(box.x)), exactly(snap(box.y + box.h) - snap(box.y)))
         }
+        if (!spills) return
+        runsOut = layout.boxes.values.any { snap(it.x) < 0 || snap(it.y) < 0 || snap(it.x + it.w) > w || snap(it.y + it.h) > h }
+        updateSpill()
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
