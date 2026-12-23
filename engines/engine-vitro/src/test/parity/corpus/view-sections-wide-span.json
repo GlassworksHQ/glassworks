@@ -1,0 +1,86 @@
+{
+ "title": "Sections view: section spanning 5 of 6 columns and heading with literal template braces (#3357)",
+ "frames": [
+  "tablet"
+ ],
+ "view_config": {
+  "type": "sections",
+  "max_columns": 6,
+  "sections": [
+   {
+    "type": "grid",
+    "column_span": 5,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "{{ states('sensor.room') }}",
+      "heading_style": "title"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "grid_options": {
+       "columns": "full"
+      }
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 1,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Side",
+      "heading_style": "title"
+     },
+     {
+      "type": "tile",
+      "entity": "light.desk_lamp",
+      "grid_options": {
+       "columns": "full"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.room": {
+    "state": "21",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Room",
+     "unit_of_measurement": "°C"
+    }
+   },
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 180,
+     "friendly_name": "Hall lamp",
+     "supported_features": 40
+    }
+   },
+   "light.desk_lamp": {
+    "state": "off",
+    "last_changed": "-90m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": null,
+     "brightness": null,
+     "friendly_name": "Desk lamp",
+     "supported_features": 40
+    }
+   }
+  }
+ }
+}

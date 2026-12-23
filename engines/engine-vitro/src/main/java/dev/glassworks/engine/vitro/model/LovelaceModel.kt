@@ -1285,7 +1285,7 @@ object LovelaceParser {
     private fun parseSection(raw: JSONObject, titleCard: CardConfig? = sectionTitleCard(raw)): SectionConfig = SectionConfig(
         type = raw.optString("type", "grid"),
         title = if (titleCard != null) null else raw.text("title"),
-        columnSpan = raw.optInt("column_span", 1).coerceIn(1, 4),
+        columnSpan = raw.optInt("column_span", 1).coerceAtLeast(1),
         cards = titleCard?.let { listOf(it) + parseCards(raw.optJSONArray("cards")) } ?: parseCards(raw.optJSONArray("cards")),
         visibility = VisibilityCondition.parseList(raw.optJSONArray("visibility")),
         strategy = hasStrategy(raw),

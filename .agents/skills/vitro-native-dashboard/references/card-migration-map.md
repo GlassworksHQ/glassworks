@@ -67,7 +67,7 @@ Two cases need extra care.
 
 `max_columns` (whole numbers from 1 to 2,147,483,647)
 
-**Section `column_span`** — `1`, `2`, `3`, `4`
+**Section `column_span` (whole numbers from 1 to 2,147,483,647)**
 
 **Condition types** — `and`, `not`, `numeric_state`, `or`, `screen`, `state`, `time`, `user`, `view_columns`
 
@@ -390,7 +390,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.pictureElement.cases.conditional.keys.conditions.why` | HA's conditional element throws on conditions that aren't a list |
 | `defs.pictureElement.cases.conditional.keys.elements.why` | HA's conditional element throws on elements that aren't a list |
 | `defs.stateEntity.why` | a domain whose state HA may show differently |
-| `defs.section.keys.column_span.why` | Vitro clamps a section to 4 columns |
 | `defs.bubbleText.why` | Bubble renders templates (Jinja or its JavaScript) itself |
 | `defs.bubbleIcon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
 | `defs.bubbleLayout.why` | Vitro draws a pop-up's header in Bubble's normal and large layouts |

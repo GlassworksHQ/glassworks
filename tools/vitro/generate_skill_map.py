@@ -115,7 +115,7 @@ def support(rules):
     yield "## Views and conditions"
     yield f"**View types** — {names(view['type']['values'])}"
     yield option("max_columns", resolve(defs, view["max_columns"]))
-    yield f"**Section `column_span`** — {names(defs['section']['keys']['column_span']['values'])}"
+    yield f"**Section {option('column_span', resolve(defs, defs['section']['keys']['column_span']))}**"
     yield f"**Condition types** — {names(supported(defs['condition']['cases']))}"
 
 

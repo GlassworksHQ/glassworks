@@ -3644,15 +3644,7 @@
             ]
           },
           "cards": "any",
-          "column_span": {
-            "values": [
-              1,
-              2,
-              3,
-              4
-            ],
-            "why": "Vitro clamps a section to 4 columns"
-          },
+          "column_span": "@columnCount",
           "title": "text",
           "visibility": "@visibility"
         }
