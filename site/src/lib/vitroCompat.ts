@@ -7,7 +7,7 @@
 import manifest from "../../public/vitro-compat.json";
 import { buttonCardReasons, expandTemplates } from "./vitroButtonCard";
 import { stripCssComments } from "./vitroCss";
-import { type HaReads, type NativeOptionsSchema, cardOptionReasons, gapReason, viewOptionReasons } from "./vitroNativeOptions";
+import { type HaReads, type NativeOptionsSchema, cardOptionReasons, confirmationNotes, gapReason, viewOptionReasons } from "./vitroNativeOptions";
 
 export { stripCssComments };
 
@@ -859,6 +859,7 @@ function verdict(card: Obj): Verdict {
     for (const r of options) reasons.add(r);
   }
   checkOptions(card, type, reasons);
+  if (type === "entities") for (const note of confirmationNotes(NATIVE_OPTIONS, card)) notes.add(note);
   checkCardMod(card, type, reasons, notes);
   // The island runs a custom card's own code but has no HA frontend, so a built-in card there would be a plain
   // summary. A built-in card stays native for its card_mod, and so does a custom card Vitro draws with a built-in card

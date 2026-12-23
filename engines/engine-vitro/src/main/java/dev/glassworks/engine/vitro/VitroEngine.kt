@@ -764,7 +764,7 @@ class VitroEngine(
             pageUrl = { lastNativeUrl ?: currentUrl },
             watchPage = { onChange -> pageWatchers += onChange; ({ pageWatchers -= onChange }) },
             cardModPanel = { view -> cardModPanel(view.viewIndex) },
-            haUser = { client?.currentUser ?: JSONObject() },
+            haUser = { client?.currentUser ?: JSONObject() }, knownUserId = { client?.knownUserId },
             callService = { domain, service, data, target -> callService(domain, service, data, target) {} },
             watchEntity = { id -> main.post { watchRuntimeEntity(id) } }, loadDisplay = { ids -> client?.loadDisplayFor(ids) ?: false },
             // The walk and the view are the build's: a walk reported after a new config, or for a view not on screen, is
@@ -1329,7 +1329,7 @@ class VitroEngine(
         /** Nothing of the last Home Assistant or sign-in carries over; its client closes first, so the clears stick. */
         private fun forgetServer() {
             if (currentOrigin != null) { vitroView.resetForServer(); dev.glassworks.engine.vitro.data.HaDisplay.reset() }
-            currentOrigin?.let { dev.glassworks.engine.vitro.cards.HaConfirmDialog.ServiceNames.forget(it) }
+            currentOrigin?.let { dev.glassworks.engine.vitro.cards.HaConfirmDialog.forgetServer(activity, it) }
             client?.close()
             cachedToken = null; cachedSession = null
             islandSurfaces.forget() // the last server's islands' surfaces: theirs, not to be kept or shown again

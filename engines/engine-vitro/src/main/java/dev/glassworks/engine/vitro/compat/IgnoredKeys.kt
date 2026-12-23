@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.compat
 
+import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.text
 import org.json.JSONObject
 
@@ -39,6 +40,28 @@ internal class IgnoredKeys(private val list: JSONObject, private val type: Strin
 
         /** Whether [template] may read a key of the config: it names `config`, or runs another template that may. */
         private fun readsConfig(template: String) = "config" in template || HANDS_ON.containsMatchIn(template)
+
+        /**
+         * [out] gets a note for each row of an entities [card] with a `confirmation` that HA doesn't ask for: the
+         * person who wrote it may think the row is protected (native-options.json's `rowConfirmation`).
+         */
+        fun confirmationNotes(card: JSONObject, out: MutableSet<String>) {
+            val rule = NativeOptions.schema.getJSONObject("rowConfirmation")
+            fun lists(key: String, value: String) = rule.getJSONArray(key).let { a -> (0 until a.length()).any { a.getString(it) == value } }
+            fun check(row: JSONObject, at: String) {
+                row.optJSONObject("row")?.let { if (row.text("type") == "conditional") check(it, "$at.row") }
+                val type = row.text("type")
+                val may = when {
+                    type == null -> lists("asks", row.text("entity").orEmpty().substringBefore('.'))
+                    type.startsWith("custom:") -> !lists("customThatDont", type)
+                    else -> lists("asksTypes", type)
+                }
+                if (may) return
+                if (ActionConfig.parseConfirmation(row) != null) out += "`$at`: " + rule.getString("note")
+            }
+            val rows = card.optJSONArray("entities") ?: return
+            for (i in 0 until rows.length()) rows.optJSONObject(i)?.let { check(it, "entities[" + i + "]") }
+        }
 
         private val ITEM = Regex("""\[\d+]""")
         private val ENTITIES = setOf("entity", "camera_image", "image_entity")

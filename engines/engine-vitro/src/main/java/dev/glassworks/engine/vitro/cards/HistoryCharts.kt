@@ -79,7 +79,7 @@ private fun theme(ctx: VitroCardContext) = ctx.theme
  * move, where the estimate stands.
  */
 internal fun timeLabels(
-    ticks: List<ECharts.TimeTick>, xOf: (Long) -> Double, minutes: Double, y: Float, color: Int,
+    ticks: List<TimeAxis.TimeTick>, xOf: (Long) -> Double, minutes: Double, y: Float, color: Int,
     estimateXOf: ((Long) -> Double)? = null, period: String? = null,
 ): List<ChartScene.Text> = timeLabelTexts(timeLabelLayout(ticks, xOf, minutes, estimateXOf, period), y, color)
 
@@ -89,7 +89,7 @@ internal fun timeLabelTexts(labels: List<TimeLabel>, y: Float, color: Int): List
 }
 
 /** A time label ECharts draws: its tick, text, text width (CSS px, unrounded) and center. */
-internal class TimeLabel(val tick: ECharts.TimeTick, val text: String, val bold: Boolean, val w: Float) {
+internal class TimeLabel(val tick: TimeAxis.TimeTick, val text: String, val bold: Boolean, val w: Float) {
     var x = 0.0
     /** Its box: the text plus axisLabel's textMargin, 3 px on each side. */
     val left get() = x - w / 2 - ChartText.LABEL_PAD_X
@@ -98,7 +98,7 @@ internal class TimeLabel(val tick: ECharts.TimeTick, val text: String, val bold:
 
 /** [timeLabels]' labels, in order along the axis. */
 internal fun timeLabelLayout(
-    ticks: List<ECharts.TimeTick>, xOf: (Long) -> Double, minutes: Double,
+    ticks: List<TimeAxis.TimeTick>, xOf: (Long) -> Double, minutes: Double,
     estimateXOf: ((Long) -> Double)? = null, period: String? = null,
 ): List<TimeLabel> {
     val labels = ticks.map {
@@ -186,6 +186,7 @@ class LineChartSpec(
     val maxYAxis: Double? = null,
     /** The y-axis width shared by the charts of one card (`paddingYAxis`). */
     val paddingYAxis: Float = 0f,
+    /** The axis' own `minInterval` (a monthly period's), when it isn't `ha-chart-base`'s for its span ([TimeAxis.minInterval]). */
     val minInterval: Long? = null,
     /** The span the time labels are formatted for (`_minutesDifference`), when it isn't the axis' own. */
     val labelMinutes: Double? = null,
@@ -270,8 +271,8 @@ object HaLineChart {
         val xMin = if (spec.xMin == spec.xMax) spec.xMin - ECharts.DAY else spec.xMin
         val xMax = if (spec.xMin == spec.xMax) spec.xMax + ECharts.DAY else spec.xMax
         val span = (xMax - xMin).toDouble().coerceAtLeast(1.0)
-        val ticks = ECharts.timeTicks(xMin, xMax, minInterval = spec.minInterval)
         val labelMinutes = spec.labelMinutes ?: floor(span / 60000.0)
+        val ticks = TimeAxis.timeTicks(xMin, xMax, minInterval = spec.minInterval ?: TimeAxis.minInterval(labelMinutes))
         // The grid as configured, before the outer bounds fit it to the labels: `statistics-chart`'s 15/1/1/0 and
         // `state-history-chart-line`'s 15/yWidth/1/20 (swapped left/right in RTL). The time labels' first layout pass runs over it.
         val rawLeft = if (spec.containLabel || rtl) 1f else rawPad
@@ -531,8 +532,8 @@ object HaTimelineChart {
         // ECharts' outer bounds: the widest name's box (5 px from the grid, as cut for labelW) stays inside the chart.
         val widest = if (sideNames) rows.maxOfOrNull { r -> ChartView.width(truncated(names[r.entityId] ?: r.name, labelW)) } ?: 0f else 0f
         val span = (end - start).toDouble().coerceAtLeast(1.0)
-        val ticks = ECharts.timeTicks(start, end)
         val minutes = floor(span / 60000.0)
+        val ticks = TimeAxis.timeTicks(start, end, minInterval = TimeAxis.minInterval(minutes))
         // A time label the estimate (the grid as configured: labelW to 1 px from the end, swapped in RTL) draws past the chart's
         // edges takes the grid in on that side by its overflow over its share of the axis (fillMarginOnOneDimension and
         // applyProportion), as in the line chart: a label the final pass hides still counts if the estimate drew it.

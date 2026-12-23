@@ -28,10 +28,14 @@ internal class LogbookTargets(private val ctx: VitroCardContext, private val tar
     private var read: HaTarget.Registries? = null
 
     /**
-     * `list_composite_splits`: asked for once, when a device is missing; empty where Home Assistant has no such list. Null
-     * while it isn't known, after a call the connection lost too: that one is made again once the registries come.
+     * `list_composite_splits`: asked for when a device is missing, and again when another one is that it doesn't explain;
+     * empty where Home Assistant has no such list. Null while it isn't known, after a call the connection lost too: that one
+     * is made again once the registries come.
      */
     private var splits: JSONObject? = null
+
+    /** The missing devices the splits were asked for, then those left without an answer: they're gone. */
+    private var gone: Set<String> = emptySet()
     private var asking = false
     private val again = Runnable { find() }
 
@@ -61,13 +65,18 @@ internal class LogbookTargets(private val ctx: VitroCardContext, private val tar
         // Names, icons and translations come the same way: nothing to find again for those.
         if (r.same(read) && found != null) return
         val known = splits
-        if (known == null && target.missingDevices(r).isNotEmpty()) return askSplits()
+        val missing = if (known == null) target.missingDevices(r) else emptyList()
+        if (missing.isNotEmpty()) return askSplits(missing)
         val gen = generation
         GraphWork.run(ctx.main, {
             val now = if (known == null) target else target.withSplits(known, r)
-            Found(now, now.resolve(r), now.missingDevices(r).size)
-        }) { next ->
+            val left = now.missingDevices(r)
+            Found(now, now.resolve(r), left.size) to left
+        }) { (next, left) ->
             if (gen != generation) return@run
+            // Split since the answer (#3892)?
+            if (known != null && !gone.containsAll(left)) return@run askSplits(left)
+            gone = left.toSet()
             read = r
             val was = found
             found = next
@@ -75,9 +84,11 @@ internal class LogbookTargets(private val ctx: VitroCardContext, private val tar
         }
     }
 
-    private fun askSplits() {
+    private fun askSplits(missing: List<String>) {
         if (asking) return
         asking = true
+        splits = null
+        gone = missing.toSet()
         val gen = generation
         ctx.callWs(JSONObject().put("type", "config/device_registry/list_composite_splits")) { ok, result, error ->
             ctx.main.post {

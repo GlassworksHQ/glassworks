@@ -30,6 +30,9 @@ internal class LogbookWindow(
     private val waiting = ArrayDeque<Chunk>()
     private var live = true
 
+    /** The messages that wait (tests). */
+    internal val held: Int get() = waiting.size
+
     /** [events]' newest rows, no more of them made than the card keeps. Any thread. */
     fun read(events: JSONArray?): Chunk {
         if (events != null && states != null) return read(events, states)
@@ -68,6 +71,8 @@ internal class LogbookWindow(
             add(chunk, nowSec)
             return true
         }
+        // An update without a row for the card only says that the first one came in: one that waits does that (#3891).
+        if (chunk.rows.isEmpty() && (rows != null || waiting.isNotEmpty())) return false
         waiting += chunk
         // As many as the card keeps push out all it has, and any that waited longer.
         while (waiting.size > 1 && waiting.sumOf { it.rows.size } - waiting.first().rows.size >= limit) waiting.removeFirst()
