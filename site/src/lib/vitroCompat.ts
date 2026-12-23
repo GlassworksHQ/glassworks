@@ -1826,7 +1826,8 @@ function placementRank(selector: string, card: Obj, type: string): number {
 
 function surfaceClasses(card: Obj, type: string, host: Set<string>): Set<string> {
   const names = new Set<string>();
-  const enabled = (key: string, fallback = false) => isObj(card[key]) ? card[key].action !== "none" : fallback;
+  const enabled = (key: string, fallback = false) =>
+    isObj(card[key]) ? card[key].action !== "none" : typeof card[key] === "string" && card[key] !== "" ? true : fallback;
   const action = (tap = true) => enabled("tap_action", tap) || enabled("hold_action") || enabled("double_tap_action");
   if (type === "custom:button-card") {
     for (const name of host) names.add(name);

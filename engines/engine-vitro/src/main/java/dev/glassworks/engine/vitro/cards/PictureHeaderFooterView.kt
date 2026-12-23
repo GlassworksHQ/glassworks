@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHaActions
+import dev.glassworks.engine.vitro.ui.hasConfiguredAction
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
@@ -32,7 +33,7 @@ class PictureHeaderFooterView(private val ctx: VitroCardContext, config: JSONObj
         bindHaActions(ctx, config, null, defaultTap = "more-info", defaultHold = "none")
         // HA's `hasAnyAction` (no `tap_action`, or any `tap_action`, `hold_action` or `double_tap_action` but `none`,
         // `{}` included) gives the img its `tabindex`; without one it takes no press and no focus. An image either way.
-        fun has(k: String) = config.optJSONObject(k)?.let { it.optString("action") != "none" } ?: false
+        fun has(k: String) = hasConfiguredAction(config, k)
         val clickable = config.actionOf("tap_action") == null || has("tap_action") || has("hold_action") || has("double_tap_action")
         VitroAccess.role(this, A11yRole.IMAGE)
         // The img's `alt`: `alt_text`, and an empty one is decorative and names nothing. With no `alt_text` the img has

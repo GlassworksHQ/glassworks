@@ -18,7 +18,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
-import dev.glassworks.engine.vitro.model.actionOf
+import dev.glassworks.engine.vitro.model.actionOr
 import java.time.Duration
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -112,15 +112,37 @@ class ActionTextTest {
 
     @Test
     fun onlyAMissingActionTakesTheDefault() {
-        fun raw(json: String) = JSONObject(json).actionOf("tap_action")
-        for (none in listOf("{}", """{"tap_action": null}""", """{"tap_action": ""}""")) {
-            assertNull(none, raw(none))
-            assertEquals("toggle", ActionConfig.parse(raw(none), "toggle").action)
-        }
+        fun action(json: String) = JSONObject(json).actionOr("tap_action", "toggle").action
+        assertEquals("toggle", action("{}"))
+        // The config is spread over the default: a blank key wins, and handleAction opens More Info for it (#3756).
+        for (blank in listOf("""{"tap_action": null}""", """{"tap_action": ""}""")) assertEquals(blank, "more-info", action(blank))
         for (empty in listOf("""{"tap_action": {}}""", """{"tap_action": "toggle"}""", """{"tap_action": {"action": null}}""")) {
-            assertEquals(empty, "", ActionConfig.parse(raw(empty), "toggle").action)
+            assertEquals(empty, "", action(empty))
         }
         assertEquals("a text is a double tap that waits and runs nothing", "", ActionConfig.doubleTap(JSONObject("""{"double_tap_action": "toggle"}"""))?.action)
+    }
+
+    @Test
+    fun aBlankTapNeverToggles() {
+        for (card in listOf(
+            """"type": "light", "entity": "light.a", "tap_action": null""",
+            """"type": "button", "entity": "light.a", "tap_action": null""",
+            """"type": "entities", "entities": [{"type": "button", "entity": "light.a", "name": "Lamp", "tap_action": null}]""",
+            """"type": "picture-glance", "image": "/local/a.png", "entities": [{"entity": "light.a", "tap_action": null}]""",
+        )) {
+            val ran = pressed("{$card}")
+            assertTrue("$card ran $ran", "more-info" in ran && ran.none { it.startsWith("light.") || it.startsWith("homeassistant.") })
+        }
+    }
+
+    @Test
+    fun aBubbleActionWithNothingToRunRunsNothing() {
+        // Bubble 3.4.3 hands its actions to HA (tap-actions.js:249-279), which runs nothing for one without an `action`.
+        for (action in listOf("{}", """{"action": null}""")) {
+            val ran = pressed("""{"type": "custom:bubble-card", "card_type": "button", "button_type": "switch", "entity": "light.a",
+                "tap_action": $action, "hold_action": $action, "button_action": {"tap_action": $action, "hold_action": $action}}""")
+            assertEquals(action, emptyList<String>(), ran)
+        }
     }
 
     @Test
@@ -130,5 +152,20 @@ class ActionTextTest {
         assertNull(gauge.title)
         assertFalse(gauge.raw.has("title"))
         assertEquals(1, gauge.raw.getInt("min"))
+    }
+
+    @Test
+    fun aCardModTemplateThatReadsConfigKeepsEveryKey() {
+        // card-mod gives its templates the card's whole config (src/patch/ha-card.ts:25-31).
+        fun card(style: String) = LovelaceParser.parseCard(JSONObject().put("type", "gauge").put("entity", "sensor.a").put("title", "Old")
+            .put("card_mod", JSONObject().put("style", style)))
+        val plain = card("ha-card { color: red }")
+        assertFalse(plain.raw.has("title"))
+        assertEquals("the dashboard's own map keeps it", "Old", plain.source.getString("title"))
+        assertEquals(emptyList<String>(), plain.unsupportedOptions)
+        for (style in listOf("ha-card { color: {{ config.title }} }", "{% include 'a.jinja' %}", "{% import 'a.jinja' as a with context %}")) {
+            assertEquals(style, "Old", card(style).raw.getString("title"))
+            assertEquals(style, listOf("`gauge` `title` isn't drawn natively"), card(style).unsupportedOptions)
+        }
     }
 }

@@ -5828,7 +5828,7 @@
       "grid_options": "any"
     },
     "ignored": {
-      "about": "Keys nothing reads, though a config may hold them: a key a card's spec doesn't list passes when it's here, and the native card never sees a top-level one (NativeOptions.kt, vitroNativeOptions.ts and the audit script read this). Each has the file that proves it, at the version in `checkedAt`: tools/vitro-parity/test/ignored-options.test.mjs fails when a pin moves, so read the files again before moving it here. `[]` stands for any item of a list. A card that sends its whole config with `hass-action` sends it to handleAction alone (src/state/action-mixin.ts:19-33), which reads its actions, `entity`, `camera_image` and `image_entity`.",
+      "about": "Keys nothing reads, though a config may hold them: a key a card's spec doesn't list passes when it's here, and the native card never sees a top-level one (NativeOptions.kt, vitroNativeOptions.ts and the audit script read this). Each has the file that proves it, at the version in `checkedAt`: tools/vitro-parity/test/ignored-options.test.mjs fails when a pin moves, so read the files again before moving it here. `[]` stands for any item of a list. No key is ignored on a card whose card_mod says one of those words: card-mod gives its templates the whole config too. A card that sends its whole config with `hass-action` sends it to handleAction alone (src/state/action-mixin.ts:19-33), which reads its actions, `entity`, `camera_image` and `image_entity`.",
       "checkedAt": {
         "frontend": "20261125.5",
         "lovelace-card-mod": "v4.2.1",
@@ -5905,7 +5905,7 @@
           "entities[].statistics_type": "nothing in the frontend reads it; the card's `stat_types` picks them (src/panels/lovelace/cards/hui-statistics-graph-card.ts:187-192)"
         },
         "markdown": {
-          "*": "src/panels/lovelace/cards/hui-markdown-card.ts:106-330 reads the keys above and hands the whole config to the template as `config` (:292), so any other key counts only when `content` says `config`; and `entity`, `camera_image` and `image_entity` count for its actions (common/handle-action.ts:109-115, 167)"
+          "*": "src/panels/lovelace/cards/hui-markdown-card.ts:106-330 reads the keys above and hands the whole config to the template as `config` (:292), so any other key counts only when `content` says `config`, or `include` or `with context` (a template it runs may); and `entity`, `camera_image` and `image_entity` count for its actions (common/handle-action.ts:109-115, 167)"
         },
         "custom:mini-media-player": {
           "power_color": "nothing in src/ of mini-media-player 1.16.12 reads it (an option of its older versions; `hide:` now)",

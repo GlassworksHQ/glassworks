@@ -359,16 +359,15 @@ data class ActionConfig(
             return parse(o, "none")
         }
 
-        /** [raw] ([actionOf]), or [defaultAction] without one. A map with no `action` is [empty]: HA runs nothing for it. */
-        fun parse(raw: JSONObject?, defaultAction: String = "more-info", empty: String = ""): ActionConfig {
+        /** [raw] ([actionOf]), or [defaultAction] without one. A map with no `action` is "": HA runs nothing for it. */
+        fun parse(raw: JSONObject?, defaultAction: String = "more-info"): ActionConfig {
             if (raw == null) return ActionConfig(defaultAction)
-            val action = raw.text("action") ?: empty
             // `perform_action || service`, `if (navigation_path)`, `if (url_path)`: a key left empty (JSON null) is none,
             // never the text "null" (#1659).
             val service = raw.text("perform_action") ?: raw.text("service")
             val data = raw.optJSONObject("data") ?: raw.optJSONObject("service_data")
             return ActionConfig(
-                action = action,
+                action = raw.text("action").orEmpty(),
                 navigationPath = raw.text("navigation_path"),
                 service = service,
                 serviceData = data,
@@ -836,6 +835,7 @@ data class CardConfig(
     val theme: String? = raw.text("theme"),
     val visibility: List<VisibilityCondition> = visibilityOf(raw),
     val childCards: List<CardConfig> = emptyList(),
+    val source: JSONObject = raw, // the dashboard's own map, with the keys nothing reads: what card-mod calls `config`
 ) {
     val entity: String? get() = raw.text("entity")
     val title: String? get() = raw.text("title")
@@ -1336,7 +1336,7 @@ object LovelaceParser {
             "conditional", "custom:mod-card" -> listOfNotNull(raw.optJSONObject("card")?.let(::parseCard))
             else -> emptyList()
         }
-        return CardConfig(type = type, raw = raw, childCards = children)
+        return CardConfig(type = type, raw = raw, childCards = children, source = json)
     }
 
     private fun parseBadges(arr: JSONArray?): List<CardConfig> {

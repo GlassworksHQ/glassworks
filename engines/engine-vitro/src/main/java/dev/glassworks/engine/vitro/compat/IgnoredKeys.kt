@@ -31,11 +31,22 @@ internal class IgnoredKeys(private val list: JSONObject, private val type: Strin
 
     /** A markdown card's template is given its whole config, and its actions the entity keys handleAction reads. */
     private fun markdownIgnores(key: String): Boolean =
-        !card.text("content").orEmpty().contains("config") && (key !in ENTITIES || ACTIONS.none { card.has(it) })
+        !readsConfig(card.text("content").orEmpty()) && (key !in ENTITIES || ACTIONS.none { card.has(it) })
 
-    private companion object {
-        val ITEM = Regex("""\[\d+]""")
-        val ENTITIES = setOf("entity", "camera_image", "image_entity")
-        val ACTIONS = listOf("tap_action", "hold_action", "double_tap_action")
+    companion object {
+        /** A template that names `config`, or runs another that may: an include is given the context, an import on request. */
+        private val CONFIG_READER = Regex("config|include|with context")
+
+        private fun readsConfig(template: String) = CONFIG_READER.containsMatchIn(template)
+
+        /**
+         * Whether [card]'s card_mod templates may read any of its keys: card-mod hands them its whole config
+         * (src/patch/ha-card.ts:25-31). Then no key of the card is one nothing reads, HA's or anyone's.
+         */
+        fun cardModReadsConfig(card: JSONObject): Boolean = card.opt("card_mod")?.let { readsConfig(it.toString()) } == true
+
+        private val ITEM = Regex("""\[\d+]""")
+        private val ENTITIES = setOf("entity", "camera_image", "image_entity")
+        private val ACTIONS = listOf("tap_action", "hold_action", "double_tap_action")
     }
 }

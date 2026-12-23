@@ -532,6 +532,10 @@ class _Inner(dict):
         self.written = set(written)
 
 
+# A template that names `config`, or runs another that may: an include is given the context, an import on request.
+CONFIG_READER = re.compile(r"config|include|with context")
+
+
 def _ignored_keys(ctype: str, card: dict):
     """Whether nothing reads a key of a card's config at a path in it, by `ignored` (IgnoredKeys.kt)."""
     listed = NATIVE_OPTIONS["ignored"]
@@ -540,7 +544,7 @@ def _ignored_keys(ctype: str, card: dict):
     def markdown(key) -> bool:
         # A markdown card's template is given its whole config, and its actions the entity keys handleAction reads.
         actions = ("tap_action", "hold_action", "double_tap_action")
-        return "*" in own and "config" not in str(card.get("content") or "") and (
+        return "*" in own and not CONFIG_READER.search(str(card.get("content") or "")) and (
             key not in ("entity", "camera_image", "image_entity") or not any(a in card for a in actions))
 
     def ignores(path: str, key) -> bool:
@@ -561,8 +565,11 @@ def native_option_reasons(card: dict, ctype: str) -> list[str]:
         return []
     if isinstance(card, _Inner):
         card = {k: v for k, v in card.items() if k not in card.written}
-    reads = HA_READS["cards"].get(ctype)
-    w = _Walk(f"`{ctype}`", set(reads) if reads is not None else None, _ignored_keys(ctype, card))
+    # card-mod hands its templates the card's whole config: one that may read it leaves no key nothing reads.
+    card_mod = card.get("card_mod")
+    is_open = isinstance(card_mod, dict) and bool(CONFIG_READER.search(json.dumps(card_mod, default=str)))
+    reads = None if is_open else HA_READS["cards"].get(ctype)
+    w = _Walk(f"`{ctype}`", set(reads) if reads is not None else None, None if is_open else _ignored_keys(ctype, card))
     w.check(card, spec, "", NATIVE_OPTIONS["common"])
     return w.reasons
 

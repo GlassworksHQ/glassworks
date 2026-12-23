@@ -29,7 +29,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
-import dev.glassworks.engine.vitro.model.actionOf
+import dev.glassworks.engine.vitro.model.actionOr
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -136,12 +136,12 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
 
         // hui-light-card: the center button runs `tap_action` (toggle unless configured); the name and brightness
         // under it take no taps (the ⋮ button opens More Info).
-        val tap = ActionConfig.parse(config.raw.actionOf("tap_action"), "toggle")
+        val tap = config.raw.actionOr("tap_action", "toggle")
         if (eid != null) {
             dial.onToggle = { ctx.performAction(tap, eid) }
             // The same button's hold (`hold_action`, more-info unless configured) and double tap, timed by the dial as
             // HA's action handler times them: the dial reads its own touch, for the brightness ring around it.
-            val hold = ActionConfig.parse(config.raw.actionOf("hold_action"), "more-info")
+            val hold = config.raw.actionOr("hold_action", "more-info")
             dial.onHold = if (hold.action == "none") null else ({ ctx.performAction(hold, eid) })
             dial.onDoubleTap = ActionConfig.doubleTap(config.raw)?.let { d -> { ctx.performAction(d, eid) } }
             dial.onBrightness = { pct -> setBrightness(eid, pct) }

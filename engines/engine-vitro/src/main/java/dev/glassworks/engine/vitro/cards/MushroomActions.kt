@@ -17,23 +17,21 @@ import org.json.JSONObject
  * template card, which reads its own.
  */
 internal class MushroomActions private constructor(raw: JSONObject, defaultTap: String, defaultHold: String) {
-    val tap: ActionConfig = read(raw, "tap_action", defaultTap, empty = NONE)
-    val hold: ActionConfig = read(raw, "hold_action", defaultHold, empty = NOTHING)
+    val tap: ActionConfig = read(raw, "tap_action", defaultTap)
+    val hold: ActionConfig = read(raw, "hold_action", defaultHold)
     val doubleTap: ActionConfig? = ActionConfig.doubleTap(raw)
 
     companion object {
         private const val MORE_INFO = "more-info"
         private const val NONE = "none"
         private const val TOGGLE = "toggle"
-        /** Runs nothing, as [NONE] does, but it's an action: a hold with it is bound. */
-        private const val NOTHING = ""
 
         /** The cards whose own `setConfig` sets `tap_action: toggle` over MushroomBaseCard's `more-info` (`utils/base-card.ts`). */
         private val TOGGLE_CARDS = setOf("light", "fan", "cover", "climate", "humidifier").map { "custom:mushroom-$it-card" }.toSet()
 
-        private fun read(raw: JSONObject, key: String, default: String, empty: String): ActionConfig = when {
+        private fun read(raw: JSONObject, key: String, default: String): ActionConfig = when {
             !raw.has(key) -> ActionConfig(default)
-            else -> raw.optJSONObject(key)?.let { ActionConfig.parse(it, empty = empty) } ?: ActionConfig(MORE_INFO)
+            else -> raw.optJSONObject(key)?.let { ActionConfig.parse(it) } ?: ActionConfig(MORE_INFO)
         }
 
         /** A card built on MushroomBaseCard, of [type]: every one holds to More Info. */

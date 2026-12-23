@@ -514,7 +514,7 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         bubbleAction(raw, default, eid).takeIf { it.action != "none" }
 
     private fun bubbleAction(raw: JSONObject?, default: String, eid: String?): ActionConfig {
-        val action = ActionConfig.parse(raw, default, empty = default)
+        val action = ActionConfig.parse(raw, default)
         val target = action.target
         if (eid == null || action.service == null || target?.opt("entity_id") != "entity") return action
         return action.copy(target = JSONObject(target.toString()).put("entity_id", eid))

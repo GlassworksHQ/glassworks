@@ -417,7 +417,7 @@ abstract class WebIslandBridge internal constructor(
                 val raw = msg.optJSONObject("action") ?: return
                 val action = sanitizeIslandAction(raw, ctx.islandServer) ?: return
                 val entity = msg.optString("entity", "").ifEmpty { null }
-                ctx.main.post { ctx.performAction(ActionConfig.parse(action, empty = "more-info"), entity) }
+                ctx.main.post { ctx.performAction(ActionConfig.parse(action), entity) }
             }
             "navigate" -> {
                 // A card's `navigate` action / `history.pushState` + `location-changed` / pop-up anchor inside the island:
