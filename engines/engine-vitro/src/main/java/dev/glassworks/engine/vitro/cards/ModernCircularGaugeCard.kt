@@ -217,13 +217,13 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
         setActions(eid, true)
         val name = nameOf(eid, s)
         if (s.state == "unavailable") {
-            warn(name, HaText.ui("state.default.unavailable"), MdiIcons.resolveIconName(config.icon, s))
+            warn(name, HaText.ui("state.default.unavailable"), iconOf(s))
             return
         }
         // A countdown's seconds (`secondsUntil`, l. 297-311), NaN for a state that isn't a date.
         val value = if (counts) McgCountdown.remaining(s, ctx.now()) else HaFormat.jsNumber(s.state)
         if (value == null || value.isNaN()) {
-            warn(name, "NaN", MdiIcons.resolveIconName(config.icon, s))
+            warn(name, "NaN", iconOf(s))
             return
         }
         frame(warning = false)
@@ -238,7 +238,7 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
         val unit = if (config.raw.has("unit") && !config.raw.isNull("unit")) config.raw.opt("unit").toString() else s.unit.orEmpty()
         val color = segmentColor(segments, value) ?: HaStateColor.property(ctx, "light-blue-color") ?: ctx.theme.color("light-blue-color")
         // The icon in the middle without the state (`iconCenter`, l. 320), else under it (position 2, no secondary).
-        val icon = if (showIcon) MdiIcons.resolveIconName(config.icon, s) else null
+        val icon = if (showIcon) iconOf(s) else null
         dial.show(
             fraction = McgDialView.Arc.of(value, minVal, end(s), startFromZero, shape),
             color = color,
@@ -249,6 +249,15 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
             iconColor = ctx.theme.stateIconColor,
         )
     }
+
+    /**
+     * The entity's icon as the card shows it. It takes the drawing out of ha-state-icon's `ha-icon`
+     * (components/modern-circular-gauge-icon.ts l. 67-84), and HA draws the icons it falls back to for a domain that has none
+     * in core as an `ha-svg-icon`: a timer, a counter and the inputs show none unless one is set.
+     */
+    private fun iconOf(s: EntityState): String? =
+        if (config.icon.isNullOrBlank() && s.icon == null && s.domain in WITHOUT_ICON && HaDisplay.icon(s) == null) null
+        else MdiIcons.resolveIconName(config.icon, s)
 
     /** `_renderWarning`: [name] and [text] with the unavailable color's [icon], and the header whatever `show_header` says. */
     private fun warn(name: String, text: String, icon: String?) {
@@ -309,6 +318,9 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
         const val NAME_PX = 14f
         const val NAME_LINE = 20f
         private val TEMPLATES = arrayOf("name", "min", "max")
+
+        /** The card's domains with an icon in the frontend's `FALLBACK_DOMAIN_ICONS` alone. */
+        private val WITHOUT_ICON = setOf("timer", "counter", "input_number", "input_button")
     }
 }
 

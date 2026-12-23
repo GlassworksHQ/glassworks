@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.view.View
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.McgCountdown
@@ -27,12 +29,14 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.TimeUnit
 
 /** modern-circular-gauge 0.15.0's half and full gauges, countdowns and templates (#3366). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class McgTypesTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
@@ -135,6 +139,25 @@ class McgTypesTest {
         assertTrue(gauge(", hold_action: {action: 'more-info'}", sensor("40")).isLongClickable)
         gauge("", sensor("40")).performClick()
         assertEquals("a tap opens it", listOf("sensor.a"), opened)
+    }
+
+    /** The card shows an icon HA has in its icon data or one that's set, not the frontend's own for a domain without. */
+    @Test
+    fun aTimerACounterAndTheInputsHaveNoIconOfTheirOwn() {
+        fun colored(config: String, s: EntityState): Boolean {
+            val d = gauge(", show_state: false$config", s).dial
+            val b = Bitmap.createBitmap(d.width, d.height, Bitmap.Config.ARGB_8888)
+            d.draw(Canvas(b))
+            // An icon alone is in the middle of the ring.
+            return (-40..40 step 2).any { x -> (-40..40 step 2).any { y -> b.getPixel(d.width / 2 + x, d.height / 2 + y) ushr 24 != 0 } }
+        }
+        for (id in listOf("timer.tea", "counter.a", "input_number.a", "input_button.a")) {
+            val s = EntityState(id, if ("button" in id) "2026-11-12T10:00:00+00:00" else if ("timer" in id) "idle" else "4", emptyMap())
+            assertFalse(id, colored("", s))
+            assertTrue("$id, one that's set", colored(", icon: 'mdi:heart'", s))
+            assertTrue("$id, its own", colored("", s.copy(attributes = mapOf("icon" to "mdi:heart"))))
+        }
+        assertTrue(colored("", sensor("4")))
     }
 
     @Test
