@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -20,7 +21,10 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.BoxShadow
 import dev.glassworks.engine.vitro.ui.BoxShadows
+import dev.glassworks.engine.vitro.ui.ExactTextClip
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.GeckoTextCentre
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.A11yRole
@@ -51,19 +55,46 @@ internal fun mmpSpeakerName(ctx: VitroCardContext, name: String, master: Boolean
     return out
 }
 
+/** A button's words, drawn where the page centers them, to a fraction of a px ([centreOn]). */
+internal class MmpWord(context: Context) : GeckoCutText(context), ExactTextClip {
+    override var textShiftPx = 0f
+        private set(v) { if (field != v) { field = v; invalidate() } }
+    override val clipRightPx: Float? get() = null
+
+    override fun onDraw(canvas: Canvas) {
+        canvas.save()
+        canvas.translate(textShiftPx, 0f)
+        super.onDraw(canvas)
+        canvas.restore()
+    }
+
+    /** Once laid out: its lines' middle is [x], px from its left. The widest line says how far Android's own place is off. */
+    fun centreOn(x: Float) {
+        val l = layout ?: return
+        val au = GeckoTextCut.appUnitsPerDevPx(resources.displayMetrics.density)
+        val at = (0 until l.lineCount).maxByOrNull { l.getLineMax(it) } ?: return
+        val line = l.text.subSequence(l.getLineStart(at), l.getLineVisibleEnd(at))
+        val start = x - GeckoTextCut.advances(line, paint, au).sum().toFloat() / au / 2f
+        textShiftPx = start - compoundPaddingLeft - GeckoTextCentre.androidCentredLeft(l, l.width, paint, at)
+    }
+}
+
 /**
  * `mmp-button` (button.ts) with a shortcut's icon, picture and name, or a word: 4 px corners, its content between 8 px
  * margins, and, [raised], a fill and a shadow. [unit] is the card's `--mmp-unit`, [font] its text size, both CSS px.
  */
 @SuppressLint("ViewConstructor")
 internal class MmpButton(private val ctx: VitroCardContext, private val unit: Float, private val font: Float, private val raised: Boolean) : ViewGroup(ctx.context) {
-    val label: TextView = mmpText(ctx, font, 500, GeckoCutText(ctx.context).apply { pageParagraph = true })
+    val label: TextView = mmpText(ctx, font, 500, MmpWord(ctx.context).apply { pageParagraph = true })
     private var icon: MdiIconView? = null
     private var image: Bitmap? = null
     private var hasImage = false
     private var cover: Bitmap? = null
     private var align = "center"
     private var wraps = false
+
+    /** Words and nothing else, never cut with a "…": the group's buttons and Send ([MmpWord.centreOn]). */
+    private var words = false
 
     /** From its edge to its content, CSS px: the slot's 8 px margin, and Send's own `padding: 0 .4em`. */
     private val side = 8f + if (raised) 0f else 0.4f * font
@@ -80,8 +111,10 @@ internal class MmpButton(private val ctx: VitroCardContext, private val unit: Fl
     /** Its exact width, CSS px, where the layout knows it better than whole px. */
     var cssWidth = 0f
 
-    /** Where its exact middle is, device px from its top ([middle]). */
+    /** Where its exact middle is, device px from its top and from its left. */
     var centreY = Float.NaN
+        set(v) { if (field != v) { field = v; forceLayout() } }
+    var centreX = Float.NaN
         set(v) { if (field != v) { field = v; forceLayout() } }
 
     /** What's in it (`.container`), cut at its edges (`overflow: hidden`); the shadow is outside them. */
@@ -103,15 +136,11 @@ internal class MmpButton(private val ctx: VitroCardContext, private val unit: Fl
     /** A word alone: it wraps in a narrow button ([wraps]) where it has no `ellipsis`. */
     fun show(text: String, wraps: Boolean) {
         this.wraps = wraps
+        words = true
         label.text = text
-        centre()
+        label.gravity = Gravity.CENTER
         if (!wraps) label.maxLines = 1 else lineBox(ctx, label, font / ctx.theme.fontScale, 1.6f, cumulative = true, gecko = true)
         VitroAccess.role(this, A11yRole.BUTTON, text)
-    }
-
-    private fun centre() {
-        label.gravity = Gravity.CENTER
-        (label as GeckoCutText).centreExactly = true
     }
 
     /** One of [of]'s buttons (shortcuts.js:55-69). */
@@ -121,7 +150,10 @@ internal class MmpButton(private val ctx: VitroCardContext, private val unit: Fl
         label.ellipsize = TextUtils.TruncateAt.END
         label.text = item.name.orEmpty()
         label.visibility = if (item.name == null) GONE else VISIBLE
-        if (align == "center" && item.icon == null && item.image == null) centre()
+        if (align == "center" && item.icon == null && item.image == null) {
+            label.gravity = Gravity.CENTER
+            (label as GeckoCutText).centreExactly = true
+        }
         item.icon?.let { name -> icon = MdiIconView(ctx.context).also { it.setIcon(name); it.glyphPx = unit * 0.6f * ctx.dp; content.addView(it, 0) } }
         item.image?.let { url -> hasImage = true; ctx.loadImage(url, this, fullColor = true) { image = it; requestLayout(); invalidate() } }
         coverUrl = item.cover
@@ -192,7 +224,12 @@ internal class MmpButton(private val ctx: VitroCardContext, private val unit: Fl
         }
         icon?.let { i -> i.layoutGlyph(place(i.measuredWidth) + i.measuredWidth / 2f, middle) }
         if (hasImage) { val at = place(iw); val y = (middle - IMAGE_H / 2f * ctx.dp).roundToInt(); imageBox.set(at.toFloat(), y.toFloat(), (at + iw).toFloat(), (y + px(IMAGE_H)).toFloat()) }
-        if (label.visibility != GONE) { val at = place(label.measuredWidth); val y = (middle - labelHeight() / 2f).roundToInt(); label.layout(at, y, at + label.measuredWidth, y + label.measuredHeight) }
+        if (label.visibility == GONE) return
+        val y = (middle - labelHeight() / 2f).roundToInt()
+        val centre = if (centreX.isNaN()) w / 2f else centreX
+        val at = if (words) (centre - label.measuredWidth / 2f).roundToInt() else place(label.measuredWidth)
+        label.layout(at, y, at + label.measuredWidth, y + label.measuredHeight)
+        if (words) (label as MmpWord).centreOn(centre - at)
     }
 
     /** Its lines' exact height where they're line boxes, else the text's own. */

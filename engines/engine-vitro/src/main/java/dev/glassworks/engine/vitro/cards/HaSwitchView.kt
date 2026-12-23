@@ -56,6 +56,19 @@ internal class HaSwitchView(
     private val thumb = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val rect = RectF()
     private var on = false
+    private var restX = 0f
+    private var restY = 0f
+
+    /**
+     * How far right and down of its whole px its exact box starts, device px, where its row knows it. GeckoView puts the
+     * track and the thumb each on the px nearest its own exact place, so the room between them can be a px more or less.
+     */
+    fun placedAt(restX: Float, restY: Float) {
+        if (this.restX == restX && this.restY == restY) return
+        this.restX = restX
+        this.restY = restY
+        invalidate()
+    }
 
     /** 0 = off, 1 = on; animated between them as `ha-switch` slides its thumb. */
     private var progress = 0f
@@ -146,7 +159,7 @@ internal class HaSwitchView(
         }
         val thumbR = ctx.dp * if (full) 9f else 7f
         val room = (h - 2f * thumbR) / 2f
-        val top = room
+        val top = room + restY
         val snapped = p <= 0f || p >= 1f
         // Web Awesome's thumb runs to the inline end: the left in a right-to-left page ([pageRtl]).
         val rtl = pageRtl(this)
@@ -157,7 +170,7 @@ internal class HaSwitchView(
             val fromEnd = endTrimPx + (if (p >= 1f) 3f else 21f) * ctx.dp
             if (rtl) fromEnd else w - fromEnd - 2f * thumbR
         } else {
-            HaMotion.lerp(room, w - room - 2f * thumbR, if (rtl) 1f - p else p)
+            HaMotion.lerp(room, w - room - 2f * thumbR, if (rtl) 1f - p else p) + restX
         }
         val cx = (if (snapped) floor(left + 0.5f) else left) + thumbR
         val cy = (if (snapped) floor(top + 0.5f) else top) + thumbR

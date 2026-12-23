@@ -58,13 +58,16 @@ internal class MmpAddsView(
     /** Whether the speaker list is open (`speaker_group.expanded` as the card starts). */
     var groupOpen: Boolean = c.groupExpanded
         private set
-    private val line = font * 1.6f
+    private val line = laidOut(font * 1.6f)
 
     /** The text field's `margin-top`: none as the second of the card's parts (`.mmp-player__adds > *:nth-child(2)`). */
     private var fieldTop = 8f
 
     /** `hide_when_off`, and the player is off, unavailable or idle. */
     private var hidden = false
+
+    /** [css] as the page lays it out: in 60ths of a px, which adds up over the rows of a list. */
+    private fun laidOut(css: Float): Float = (css * 60f).roundToInt() / 60f
 
     private fun label(weight: Int): TextView = mmpText(ctx, font, weight)
 
@@ -75,6 +78,10 @@ internal class MmpAddsView(
 
         /** Where its exact middle is, device px from its top: what's in it goes to the device px nearest its exact place. */
         var centreY = 0f
+            set(v) { if (field != v) { field = v; view.forceLayout() } }
+
+        /** How far right of its whole px the side its switch is at is, device px. */
+        var restX = 0f
             set(v) { if (field != v) { field = v; view.forceLayout() } }
         val view = object : ViewGroup(ctx.context) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -89,8 +96,10 @@ internal class MmpAddsView(
                 val rtl = pageRtl(this)
                 val sw = switch.measuredWidth
                 val sx = if (rtl) w - sw else 0
-                val sy = (centreY - SWITCH_H / 2f * ctx.dp).roundToInt()
+                val exact = centreY - SWITCH_H / 2f * ctx.dp
+                val sy = nearest(exact)
                 switch.layout(sx, sy, sx + sw, sy + switch.measuredHeight)
+                switch.placedAt(restX, exact - sy)
                 // `span { margin-left: 1em }` is on its left on every page: a right-to-left name touches its switch.
                 val tx = if (rtl) sx - text.measuredWidth else sw + px(font)
                 val ty = (centreY - text.lineCount * line * ctx.dp / 2f).roundToInt()
@@ -103,7 +112,7 @@ internal class MmpAddsView(
             onTap { now()?.second?.toggle(this@Row.id)?.let(send) }
         }
 
-        fun height(width: Float): Float = max(SWITCH_H, lines(text, width - SWITCH_W - font) * line) + 1.2f * font
+        fun height(width: Float): Float = max(SWITCH_H, lines(text, width - SWITCH_W - font) * line) + 2f * laidOut(0.6f * font)
     }
 
     private fun groupButton(key: String, call: (MmpGroup) -> MmpCall?) = MmpButton(ctx, unit, font, raised = true).apply {
@@ -320,6 +329,9 @@ internal class MmpAddsView(
         forceLayout()
     }
 
+    /** The device px nearest [px]; a half goes up, also one the sums before it left a hair short. */
+    private fun nearest(px: Float): Int = (px + 0.01f).roundToInt()
+
     private fun x(css: Float) = px(originX + css) - px(originX)
     private fun y(css: Float) = px(originY + css) - px(originY)
 
@@ -329,9 +341,13 @@ internal class MmpAddsView(
             val top = y(b.y)
             val middle = (originY + b.y + b.h / 2f) * ctx.dp - px(originY) - top
             when (v) {
-                is MmpButton -> v.centreY = middle
+                is MmpButton -> { v.centreY = middle; v.centreX = (originX + b.x + b.w / 2f) * ctx.dp - px(originX) - x(b.x) }
                 is MmpDropdownButton -> v.centreY = middle
-                else -> rows.firstOrNull { it.view === v }?.centreY = middle
+                else -> rows.firstOrNull { it.view === v }?.let {
+                    val side = if (pageRtl(this)) b.right else b.x
+                    it.centreY = middle
+                    it.restX = (originX + side) * ctx.dp - px(originX) - x(side)
+                }
             }
             v.measure(exactly(x(b.right) - x(b.x)), exactly(y(b.bottom) - top))
         }
