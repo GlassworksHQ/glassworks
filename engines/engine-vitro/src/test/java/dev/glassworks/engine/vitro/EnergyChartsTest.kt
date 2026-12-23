@@ -336,6 +336,23 @@ class EnergyChartsTest {
         chips(200f).let { (a, b) -> assertTrue("one over the other", a.second < b.second); assertEquals("at the header's end", a.first, b.first) }
     }
 
+    /** A legend's entries follow each other by their texts' own widths, as the browser's row does: whole px each put the later ones 1 px on. */
+    @Test
+    fun theLegendsEntriesAddUpToTheirOwnWidths() {
+        sources = JSONArray().put(JSONObject().put("type", "grid").put("stat_energy_from", "sensor.in").put("stat_rate", "sensor.grid_power")).put(JSONObject().put("type", "solar").put("stat_energy_from", "sensor.sun").put("stat_rate", "sensor.sun_power"))
+        growth = growth + mapOf("sensor.grid_power" to listOf(0.4, 0.5), "sensor.sun_power" to listOf(1.0, 1.2))
+        put("sensor.grid_power", "Grid power", "400", "W")
+        put("sensor.sun_power", "Sun power", "1.2", "kW")
+        val legend = all(show(card("power-sources-graph"), 700f)).filterIsInstance<ChartLegendView>().single()
+        fun left(v: View): Float { var x = 0f; var p: View = v; while (p !== legend) { x += p.x; p = p.parent as View }; return x }
+        val texts = all(legend).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.sortedBy(::left)
+        assertTrue("one row with values: ${texts.map { it.text }}", texts.size >= 4 && texts.map { (it.parent as View).top }.distinct().size == 1)
+        fun own(v: TextView) = android.text.Layout.getDesiredWidth(v.text, v.paint)
+        for ((name, value) in texts.chunked(2)) assertEquals("${value.text} after ${name.text}", left(name) + own(name) + ctx.px(4f), left(value), 0.01f)
+        val gaps = texts.chunked(2).zipWithNext { (_, value), (next, _) -> left(next) - left(value) - own(value) }
+        for (g in gaps) assertEquals("$gaps", gaps[0], g, 0.01f)
+    }
+
     // ------------------------------------------------------------------ the devices' bars and donut
 
     @Test

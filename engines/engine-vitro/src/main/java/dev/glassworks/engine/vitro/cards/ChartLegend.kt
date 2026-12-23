@@ -338,7 +338,7 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
         val rtl = dev.glassworks.engine.vitro.ui.pageRtl(this)
         val from = origin()
         for (row in rows(w)) {
-            val total = row.sumOf { it.measuredWidth } + gap * (row.size - 1)
+            val total = row.sumOf { exactWidth(it).toDouble() }.toFloat() + gap * (row.size - 1)
             val rowH = row.maxOf { it.measuredHeight }
             var x = (w - total) / 2f
             for (c in if (rtl) row.asReversed() else row) {
@@ -346,9 +346,33 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
                 val top = ExactOrigin.roundHalfUp(exact.toDouble())
                 c.layout(Math.round(x), top, Math.round(x) + c.measuredWidth, top + c.measuredHeight)
                 centerIn(c as ViewGroup, exact, top)
-                x += c.measuredWidth + gap
+                placeTexts(c, x)
+                x += exactWidth(c) + gap
             }
             y += rowH + rowGap
+        }
+    }
+
+    /** A text's own width, unless it's cut: its view is that rounded up to whole px. */
+    private fun textWidth(v: View): Float = if (v is TextView) min(CssFlex.width(v), v.measuredWidth.toFloat()) else v.measuredWidth.toFloat()
+
+    /**
+     * What an [entry] with a value takes in its row, px: the browser adds up its name's and its value's own widths, and with
+     * each rounded up the entries after it stood a px further on. One without a value keeps its view's.
+     */
+    private fun exactWidth(entry: View): Float {
+        if (shrinks.none { it.value != null && it.label.parent === entry }) return entry.measuredWidth.toFloat()
+        return entry.measuredWidth - (0 until (entry as ViewGroup).childCount).sumOf { entry.getChildAt(it).let { v -> (v.measuredWidth - textWidth(v)).toDouble() } }.toFloat()
+    }
+
+    /** The texts of an [entry] with a value where their own widths put them, in an entry that starts at [x]. */
+    private fun placeTexts(entry: ViewGroup, x: Float) {
+        if (shrinks.none { it.value != null && it.label.parent === entry }) return
+        val views = (0 until entry.childCount).map(entry::getChildAt).sortedBy { it.left }
+        var at = x + views[0].left
+        for ((i, v) in views.withIndex()) {
+            if (v is TextView) v.translationX = at - (entry.left + v.left)
+            at += textWidth(v) + ((views.getOrNull(i + 1)?.left ?: 0) - v.right)
         }
     }
 
