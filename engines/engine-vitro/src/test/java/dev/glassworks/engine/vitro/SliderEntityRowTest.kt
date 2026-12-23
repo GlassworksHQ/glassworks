@@ -47,7 +47,7 @@ class SliderEntityRowTest {
     private val store = EntityStore()
 
     private fun put(id: String, state: String, vararg attrs: Pair<String, Any?>) =
-        store.putLocal(EntityState(id, state, mapOf("friendly_name" to "Desk", *attrs), lastChanged = now / 1000.0))
+        store.putLocal(EntityState(id, state, mapOf<String, Any?>("friendly_name" to "Desk") + attrs, lastChanged = now / 1000.0))
     private fun light(level: Int?) = put("light.desk", if (level == null) "off" else "on", "brightness" to level, "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness")
 
     private fun ctx() = VitroCardContext(
@@ -216,13 +216,17 @@ class SliderEntityRowTest {
     // ---- each domain, by the card's own controllers
 
     private fun model(id: String, more: String = "") = SliderRowModel(JSONObject("""{"entity": "$id"$more}"""), id)
-    private fun reads(id: String, state: String, more: String = "", vararg attrs: Pair<String, Any?>): String {
-        val s = EntityState(id, state, mapOf(*attrs), lastChanged = now / 1000.0)
+    private fun reads(id: String, state: String, more: String = "", vararg attrs: Pair<String, Any?>): String = reads(id, state, more, attrs.toMap())
+
+    private fun reads(id: String, state: String, more: String, attrs: Map<String, Any?>): String {
+        val s = EntityState(id, state, attrs, lastChanged = now / 1000.0)
         val r = model(id, more).read(s, now, "°C")
         return "${r.value} of ${r.min}-${r.max} by ${r.step}: ${r.text}" + (if (r.off) ", off" else "") + if (r.slides) "" else ", no slider"
     }
-    private fun sends(id: String, v: Double, more: String = "", vararg attrs: Pair<String, Any?>): List<String> =
-        model(id, more).calls(EntityState(id, "on", mapOf(*attrs)), v).map { c -> "${c.service} " + c.data.keys().asSequence().filter { it != "entity_id" }.joinToString { "$it=${c.data.get(it)}" } }.map { it.trim() }
+    private fun sends(id: String, v: Double, more: String = "", vararg attrs: Pair<String, Any?>): List<String> = sends(id, v, more, attrs.toMap())
+
+    private fun sends(id: String, v: Double, more: String, attrs: Map<String, Any?>): List<String> =
+        model(id, more).calls(EntityState(id, "on", attrs), v).map { c -> "${c.service} " + c.data.keys().asSequence().filter { it != "entity_id" }.joinToString { "$it=${c.data.get(it)}" } }.map { it.trim() }
 
     @Test fun eachDomainReadsAsTheCardDoes() {
         assertEquals("70.0 of 0.0-100.0 by 5.0: 70 %", reads("light.a", "on", "", "brightness" to 180))
@@ -251,7 +255,7 @@ class SliderEntityRowTest {
     }
 
     @Test fun eachOfALightsAttributesReadsAndSends() {
-        val of = arrayOf<Pair<String, Any?>>(
+        val of = mapOf<String, Any?>(
             "color_mode" to "rgbww", "rgb_color" to listOf(64, 160, 255), "rgbww_color" to listOf(64, 160, 255, 90, 180), "hs_color" to listOf(210, 75), "color_temp_kelvin" to 3201,
             "min_color_temp_kelvin" to 2000, "max_color_temp_kelvin" to 6500, "effect" to "Fire", "effect_list" to listOf("None", "Rainbow", "Fire"), "supported_color_modes" to listOf("rgbww", "color_temp"),
         )
@@ -268,12 +272,12 @@ class SliderEntityRowTest {
             Triple("effect", "2.0 of 0.0-2.0 by 1.0: Fire", null),
             Triple("brightness", "0.0 of 0.0-255.0 by 5.0: 0", "turn_on brightness=100"),
         )) {
-            assertEquals(name, read, reads("light.a", "on", a(name), *of))
-            assertEquals(name, listOfNotNull(send), sends("light.a", 100.0, a(name), *of))
+            assertEquals(name, read, reads("light.a", "on", a(name), of))
+            assertEquals(name, listOfNotNull(send), sends("light.a", 100.0, a(name), of))
         }
-        assertEquals(listOf("turn_on effect=Rainbow"), sends("light.a", 1.0, a("effect"), *of))
+        assertEquals(listOf("turn_on effect=Rainbow"), sends("light.a", 1.0, a("effect"), of))
         assertEquals("in its own mode", listOf("turn_on rgb_color=[64,100,0]"), sends("light.a", 100.0, a("green"), "color_mode" to "rgb", "rgb_color" to listOf(64, 0, 0)))
-        assertEquals(listOf("turn_off"), sends("light.a", 0.0, a("brightness"), *of))
+        assertEquals(listOf("turn_off"), sends("light.a", 0.0, a("brightness"), of))
     }
 
     @Test fun eachDomainSendsAsTheCardDoes() {
