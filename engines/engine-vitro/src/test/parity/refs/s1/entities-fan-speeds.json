@@ -2,7 +2,7 @@
  "case": "entities-fan-speeds",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "64505d4efb4ba76d40ecb6d89e718fabb352a949b36102dd6ed4530cb2c08019",
+ "pngSha256": "89fac90496059fe09a43437e069705acbe7b545dfbca77d3457bdad55d238197",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -18,18 +18,18 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 485
+  "height": 437
  },
  "docSize": {
   "width": 960,
-  "height": 516
+  "height": 480
  },
  "slots": [
   {
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 468.36,
+   "h": 420.36,
    "type": "hui-entities-card"
   }
  ],
@@ -154,35 +154,9 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "Cellar",
-   "x": 73,
-   "y": 269.59,
-   "w": 35.69,
-   "h": 16,
-   "size": 14,
-   "weight": 400,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": true,
-   "text": "Unavailable",
-   "x": 431.64,
-   "y": 269.59,
-   "w": 71.7,
-   "h": 16,
-   "size": 14,
-   "weight": 400,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
    "text": "Ceiling",
    "x": 73,
-   "y": 317.59,
+   "y": 269.59,
    "w": 42.31,
    "h": 16,
    "size": 14,
@@ -195,7 +169,7 @@
    "clipped": false,
    "text": "Vent",
    "x": 73,
-   "y": 356.8,
+   "y": 308.8,
    "w": 28.33,
    "h": 16,
    "size": 14,
@@ -208,7 +182,7 @@
    "clipped": false,
    "text": "35 minutes ago",
    "x": 73,
-   "y": 379.19,
+   "y": 331.19,
    "w": 96.44,
    "h": 16,
    "size": 14,
@@ -221,7 +195,7 @@
    "clipped": false,
    "text": "On",
    "x": 465.64,
-   "y": 367.98,
+   "y": 319.98,
    "w": 17.36,
    "h": 16,
    "size": 14,
@@ -234,7 +208,7 @@
    "clipped": false,
    "text": "Bath",
    "x": 73,
-   "y": 409.58,
+   "y": 361.58,
    "w": 28.63,
    "h": 16,
    "size": 14,
@@ -247,7 +221,7 @@
    "clipped": false,
    "text": "35 minutes ago",
    "x": 73,
-   "y": 431.97,
+   "y": 383.97,
    "w": 96.44,
    "h": 16,
    "size": 14,
@@ -260,7 +234,7 @@
    "clipped": false,
    "text": "On",
    "x": 465.64,
-   "y": 420.77,
+   "y": 372.77,
    "w": 17.36,
    "h": 16,
    "size": 14,
@@ -312,15 +286,6 @@
    "lc": 1794497580,
    "lu": 1794497580
   },
-  "fan.gone": {
-   "s": "unavailable",
-   "a": {
-    "friendly_name": "Cellar",
-    "supported_features": 1
-   },
-   "lc": 1794497580,
-   "lu": 1794497580
-  },
   "fan.vent": {
    "s": "on",
    "a": {
@@ -355,11 +320,6 @@
     "ei": "fan.duct",
     "pl": "demo",
     "en": "Duct"
-   },
-   {
-    "ei": "fan.gone",
-    "pl": "demo",
-    "en": "Cellar"
    },
    {
     "ei": "fan.vent",

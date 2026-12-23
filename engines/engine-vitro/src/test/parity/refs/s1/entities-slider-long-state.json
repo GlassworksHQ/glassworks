@@ -2,7 +2,7 @@
  "case": "entities-slider-long-state",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "1d7e99b6991dc39da2411684de427e3a43e2aad5b61819345ac26ddc9eef5ecb",
+ "pngSha256": "3c40397eb47047e07c7bd7b076f3d208e353f2a9245e0ee1d009069982565100",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -18,7 +18,7 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 234
+  "height": 266
  },
  "docSize": {
   "width": 960,
@@ -29,7 +29,7 @@
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 218,
+   "h": 249.95,
    "type": "hui-entities-card"
   }
  ],
@@ -49,11 +49,11 @@
   },
   {
    "slot": 0,
-   "clipped": true,
-   "text": "Unavailable",
-   "x": 431.64,
+   "clipped": false,
+   "text": "—",
+   "x": 472.06,
    "y": 28.8,
-   "w": 71.7,
+   "w": 10.94,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -65,7 +65,7 @@
    "clipped": false,
    "text": "Flow",
    "x": 73,
-   "y": 76.8,
+   "y": 90.39,
    "w": 29.64,
    "h": 16,
    "size": 14,
@@ -75,23 +75,28 @@
   },
   {
    "slot": 0,
-   "clipped": true,
-   "text": "81,250 m³",
-   "x": 436.77,
-   "y": 76.8,
-   "w": 62.94,
-   "h": 16,
+   "clipped": false,
+   "text": "81,250 cubic meters each hour past the main valve",
+   "x": 356.75,
+   "y": 68,
+   "w": 126.25,
+   "h": 60.78,
    "size": 14,
    "weight": 400,
    "color": "rgb(225, 225, 225)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    20,
+    39
+   ],
+   "lh": 22.4
   },
   {
    "slot": 0,
    "clipped": false,
    "text": "Power",
    "x": 73,
-   "y": 124.8,
+   "y": 154.36,
    "w": 39.41,
    "h": 16,
    "size": 14,
@@ -102,22 +107,26 @@
   {
    "slot": 0,
    "clipped": true,
-   "text": "11,250 W",
-   "x": 438,
-   "y": 124.8,
-   "w": 57.95,
-   "h": 16,
+   "text": "11,250 Watt der Donaudampfschifffahrtsgesellschaft",
+   "x": 321.95,
+   "y": 143.17,
+   "w": 229.17,
+   "h": 38.39,
    "size": 14,
    "weight": 400,
    "color": "rgb(225, 225, 225)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    16
+   ],
+   "lh": 22.4
   },
   {
    "slot": 0,
    "clipped": false,
    "text": "Level",
    "x": 73,
-   "y": 172.8,
+   "y": 204.75,
    "w": 32.38,
    "h": 16,
    "size": 14,
@@ -130,7 +139,7 @@
    "clipped": false,
    "text": "35%",
    "x": 457.02,
-   "y": 172.8,
+   "y": 204.75,
    "w": 25.98,
    "h": 16,
    "size": 14,
@@ -148,19 +157,7 @@
     "max": 100000,
     "step": 10,
     "mode": "slider",
-    "unit_of_measurement": "m³"
-   },
-   "lc": 1794497580,
-   "lu": 1794497580
-  },
-  "input_number.gone": {
-   "s": "unavailable",
-   "a": {
-    "friendly_name": "Boiler",
-    "min": 0,
-    "max": 100,
-    "step": 1,
-    "mode": "slider"
+    "unit_of_measurement": "cubic meters each hour past the main valve"
    },
    "lc": 1794497580,
    "lu": 1794497580
@@ -178,6 +175,18 @@
    "lc": 1794497580,
    "lu": 1794497580
   },
+  "number.gone": {
+   "s": "unavailable",
+   "a": {
+    "friendly_name": "Boiler",
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "mode": "slider"
+   },
+   "lc": 1794497580,
+   "lu": 1794497580
+  },
   "number.power": {
    "s": "11250",
    "a": {
@@ -186,7 +195,7 @@
     "max": 20000,
     "step": 100,
     "mode": "slider",
-    "unit_of_measurement": "W"
+    "unit_of_measurement": "Watt der Donaudampfschifffahrtsgesellschaft"
    },
    "lc": 1794497580,
    "lu": 1794497580
@@ -201,14 +210,14 @@
     "en": "Flow"
    },
    {
-    "ei": "input_number.gone",
-    "pl": "demo",
-    "en": "Boiler"
-   },
-   {
     "ei": "input_number.level",
     "pl": "demo",
     "en": "Level"
+   },
+   {
+    "ei": "number.gone",
+    "pl": "demo",
+    "en": "Boiler"
    },
    {
     "ei": "number.power",

@@ -1,5 +1,5 @@
 {
- "title": "Entities rows of fans that can't be turned on or off: a slider and the state past 6 speeds (on, off, unavailable), the state alone for fewer or none, beside a fan with a switch (#3753)",
+ "title": "Entities rows of fans that can't be turned on or off: a slider and the state past 6 speeds (on, off), the state alone for fewer or none, beside a fan with a switch (#3753)",
  "frames": [
   "s1"
  ],
@@ -11,7 +11,6 @@
    "fan.attic",
    "fan.duct",
    "fan.bath",
-   "fan.gone",
    "fan.ceiling",
    {
     "entity": "fan.vent",
@@ -63,14 +62,6 @@
      "supported_features": 0
     }
    },
-   "fan.gone": {
-    "state": "unavailable",
-    "last_changed": "-35m",
-    "attributes": {
-     "friendly_name": "Cellar",
-     "supported_features": 1
-    }
-   },
    "fan.ceiling": {
     "state": "on",
     "last_changed": "-35m",
@@ -102,11 +93,6 @@
     "ei": "fan.bath",
     "pl": "demo",
     "en": "Bath"
-   },
-   {
-    "ei": "fan.gone",
-    "pl": "demo",
-    "en": "Cellar"
    },
    {
     "ei": "fan.ceiling",

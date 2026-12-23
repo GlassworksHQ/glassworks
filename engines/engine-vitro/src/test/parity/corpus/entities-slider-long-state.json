@@ -1,12 +1,12 @@
 {
- "title": "Entities rows with a number slider whose state is wider than its 45 px: the two shrink together and the card cuts the text (#3768)",
+ "title": "Entities rows with a number slider and a state the row has no room for at any of the widths: the two shrink together, the text wraps where it can, and a word too wide is cut at the row's end; one without a value (#3768). A state with room shows whole in Vitro, on purpose: EntityRowControlsTest",
  "frames": [
   "s1"
  ],
  "card": {
   "type": "entities",
   "entities": [
-   "input_number.gone",
+   "number.gone",
    "input_number.flow",
    "number.power",
    "input_number.level"
@@ -14,7 +14,7 @@
  },
  "fixture": {
   "states": {
-   "input_number.gone": {
+   "number.gone": {
     "state": "unavailable",
     "last_changed": "-35m",
     "attributes": {
@@ -34,7 +34,7 @@
      "max": 100000,
      "step": 10,
      "mode": "slider",
-     "unit_of_measurement": "m³"
+     "unit_of_measurement": "cubic meters each hour past the main valve"
     }
    },
    "number.power": {
@@ -46,7 +46,7 @@
      "max": 20000,
      "step": 100,
      "mode": "slider",
-     "unit_of_measurement": "W"
+     "unit_of_measurement": "Watt der Donaudampfschifffahrtsgesellschaft"
     }
    },
    "input_number.level": {
@@ -64,7 +64,7 @@
   },
   "entities": [
    {
-    "ei": "input_number.gone",
+    "ei": "number.gone",
     "pl": "demo",
     "en": "Boiler"
    },

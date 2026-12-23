@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.GeckoWrap
 import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.directionMark
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.rtlByHand
@@ -28,11 +29,14 @@ import kotlin.math.roundToInt
 
 /**
  * The slider and the state (`.flex`: `flex-grow: 2`) after the name (`.info`: `flex: 1 1 30%`, 16 + 8 px padding),
- * laid out as Chrome lays out that flex row: the slider's basis is its 100 px `min-width` plus its 8 px margins, the
+ * laid out as a browser lays out that flex row: the slider's basis is its 100 px `min-width` plus its 8 px margins, the
  * state's its width (at least 45 px), and the space left over goes one third to the name and two thirds here. The slider
- * takes what the state leaves, up to 200 px, at the end. A state wider than 45 px ("Unavailable") and the slider's
- * `width: 100%` then shrink together: its text wraps where it can, and a word too wide runs past to where the card cuts
- * it. HA hides the state when the row is 300 px or narrower.
+ * takes what the state leaves, up to 200 px, at the end.
+ *
+ * Not as HA does, on purpose (#3768): a state wider than 45 px ("Unavailable") shows whole while the row has room for it
+ * beside the slider's 100 px. HA's slider asks for the whole width there, so the two shrink together and the card cuts
+ * "Unavaila". Only a state with no room is laid out so: its text wraps where it can, and a word too wide runs past to where
+ * the card cuts it. HA hides the state when the row is 300 px or narrower.
  */
 @SuppressLint("ViewConstructor")
 internal class SliderAndState(
@@ -72,10 +76,9 @@ internal class SliderAndState(
         val info = 0.3f * w + 24f
         val free = w - 40f - info - basis
         // The state card's `.flex` takes what `state-info` leaves; the slider's 100 px minimum still holds.
-        val flexW = stateCardFlex?.invoke()?.coerceAtLeast(basis) ?: if (free > 0f) basis + free * 2f / 3f else basis
-        // `flex-shrink`: what the two are over by, each gives by its width. A slider at its 200 px leaves the state the rest.
-        val stateW = if (stateCardFlex != null || wide <= 45f) wide
-            else maxOf(45f, wide - (16f + wide) * wide / (flexW + wide), min(wide, flexW - 216f))
+        val flexW = stateCardFlex?.invoke()?.coerceAtLeast(basis) ?: if (free > 0f) basis + free * 2f / 3f else if (wide <= 45f) basis
+            else shrunkFlex(basis, free, 0.3f * w)
+        val stateW = if (stateCardFlex != null || wide <= 45f || free >= 0f) wide else shrunkState(flexW, wide)
         stateBox = stateW
         // The box ends where the row does, which is where the card cuts it.
         if (stateW > 0f) state.measure(MeasureSpec.makeMeasureSpec((stateW * ctx.dp).roundToInt(), MeasureSpec.EXACTLY), unspecified)
@@ -85,6 +88,17 @@ internal class SliderAndState(
         )
         setMeasuredDimension((flexW * ctx.dp).roundToInt(), max(ctx.px(32f), state.measuredHeight))
     }
+
+    /**
+     * `.flex` in a row that's [free] px too narrow for it at [basis]: it and the name's [info] px each give by their width,
+     * and it no more than leaves the slider its 100 px and the state its longest word (or 45 px).
+     */
+    private fun shrunkFlex(basis: Float, free: Float, info: Float): Float =
+        max(116f + max(45f, state.longestWordPx() / ctx.dp), basis + free * basis / (basis + info))
+
+    /** What a state [wide] px wide gets of [flexW]: the slider asks for all of it, so they shrink together, it to 100 to 200 px. */
+    private fun shrunkState(flexW: Float, wide: Float): Float =
+        max(45f, flexW - 16f - (flexW * (flexW - 16f) / (flexW + wide)).coerceIn(100f, 200f))
 
     /** The slider view: the track (flex width less the state and the margins, at most 200 px) and 8 px each side for the thumb. */
     private fun sliderWidthPx(flexW: Float, stateW: Float): Int {
@@ -162,6 +176,21 @@ private class StateBox(private val ctx: VitroCardContext) : ViewGroup(ctx.contex
         setMeasuredDimension(box, height)
     }
 
+    /** The widest part of the text no line may end in, px: its min-content width. */
+    fun longestWordPx(): Float {
+        val au = GeckoTextCut.appUnitsPerDevPx(resources.displayMetrics.density)
+        val text = GeckoWrap.collapse(whole, preLine = false)
+        val adv = GeckoTextCut.advances(text, line.paint, au)
+        var from = 0
+        var widest = 0L
+        for (to in GeckoWrap.lineBreaks(text)) {
+            val end = text.substring(0, to).trimEnd(' ').length
+            widest = max(widest, (from until end).sumOf { adv[it].toLong() })
+            from = to
+        }
+        return widest / au.toFloat()
+    }
+
     private fun lineHeightPx() = 22.4f * ctx.dp * ctx.theme.fontScale
 
     /** Lays the text out on the lines GeckoView breaks it into in [box] px, and says how many. */
@@ -178,11 +207,13 @@ private class StateBox(private val ctx: VitroCardContext) : ViewGroup(ctx.contex
         for ((i, l) in lines.withIndex()) {
             if (i > 0) built.append('\n')
             val from = built.length
+            // Each line is a paragraph to Android, and in CSS all of them have the page's direction.
+            directionMark(this, pageRtl(this), text, l.first, l.second)?.let { built.append(it) }
             built.append(text, l.first, l.second)
             val width = ceil(Layout.getDesiredWidth(built, from, built.length, paint)).toInt()
             widest = maxOf(widest, width + 1)
-            // `text-align: end` for one that fits: from the start, by the room it leaves.
-            if (width < box) built.setSpan(LeadingMarginSpan.Standard(box - width), from, built.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            // `text-align: end` for one that fits: from the start, by the room it leaves. The next line is no part of it.
+            if (width < box) built.setSpan(LeadingMarginSpan.Standard(box - width), from, built.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         wrapped = true
         line.maxLines = lines.size
