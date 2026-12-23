@@ -230,6 +230,9 @@ class PopUpHostTest {
         val cases = mapOf(
             new(tile("Inside")) to true, old(tile("Inside")) to true, new(island) to true,
             new(tile("Inside"), options = """"popup_mode": "centered",""") to false,
+            // Sub-buttons at the header's end are drawn, along its bottom not: an empty list there is none.
+            new(tile("Inside"), options = """"sub_button": {"main": [{"icon": "mdi:fan"}], "bottom": []},""") to true,
+            new(tile("Inside"), options = """"sub_button": {"main": [], "bottom": [{"icon": "mdi:fan"}]},""") to false,
             new(tile("Inside"), options = """"button_type": "slider", "entity": "light.desk",""") to false,
             new("""{"type": "map", "entities": []}""") to false,
             new(List(20) { island }.joinToString()) to false,
@@ -327,6 +330,15 @@ class PopUpHostTest {
         assertTrue(vv.goBack())
         settle()
         assertSame(on, vv.findFocus())
+    }
+
+    @Test fun aHeaderWithOnlySubButtonsShowsThem() {
+        for ((sub, header) in listOf("""[{"icon": "mdi:fan"}]""" to true, "[]" to false, """{"main": [], "bottom": []}""" to false)) {
+            show(dashboard("""{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#kitchen", "sub_button": $sub, "cards": [${tile("Inside")}]}"""))
+            follow("#kitchen")
+            assertEquals(sub, header, sheet().header != null)
+            follow("#kitchen")
+        }
     }
 
     /** `slide_to_close: header`: the header's drag was put back, and the next press is outside. */

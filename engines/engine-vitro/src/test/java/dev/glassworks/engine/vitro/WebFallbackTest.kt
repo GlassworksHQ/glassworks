@@ -870,7 +870,7 @@ class WebFallbackTest {
 
     private val bubbleSubButtons = """{"title": "Bubble", "path": "bubble", "cards": [
         {"type": "vertical-stack", "cards": [{"type": "custom:bubble-card", "card_type": "button", "entity": "light.lounge_lamp",
-          "sub_button": [{"entity": "light.lounge_lamp", "tap_action": {"action": "toggle"}}]}]}]}"""
+          "sub_button": [{"entity": "light.lounge_lamp", "sub_button_type": "slider"}]}]}]}"""
     private val bubblePlain = """{"title": "Plain", "path": "plain", "cards": [
         {"type": "custom:bubble-card", "card_type": "button", "entity": "light.lounge_lamp"}]}"""
 
@@ -1023,7 +1023,7 @@ class WebFallbackTest {
 
     @Test fun bubbleFallbackFollowsTheIslandsScriptsAndBubblesModules() {
         fun view(card: String) = LovelaceParser.parseView(0, JSONObject("""{"cards": [$card]}"""))
-        val sub = view("""{"type": "custom:bubble-card", "entity": "switch.fan", "sub_button": [{"entity": "switch.fan"}]}""")
+        val sub = view("""{"type": "custom:bubble-card", "entity": "switch.fan", "sub_button": [{"entity": "switch.fan", "sub_button_type": "slider"}]}""")
         val plain = view("""{"type": "custom:bubble-card", "entity": "switch.fan"}""")
         fun scripts(bubble: Boolean, modules: Boolean) = IslandScripts.of(LovelaceResourceList(
             if (bubble) listOf(LovelaceResource("/hacsfiles/Bubble-Card/bubble-card.js?hacstag=343", "module")) else emptyList(), modules,

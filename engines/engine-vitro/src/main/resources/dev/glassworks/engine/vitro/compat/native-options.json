@@ -1170,8 +1170,115 @@
       "anyOf": [{"pattern": "^\\s*-?([0-9]+(\\.[0-9]+)?|\\.[0-9]+)(px|vh|vw)\\s*$"}, {"values": [0, "0"]}],
       "why": "Vitro reads px, vh and vw here"
     },
+    "bubblePlainSubButton": {
+      "note": "handleDefaultSubButton (components/sub-button/types/default). With a select or input_select entity Bubble makes it a menu; one that takes its card's select entity is checked by BubbleSubButtons.menuReason",
+      "keys": {
+        "sub_button_type": "any",
+        "entity": {
+          "entity": [
+            "alarm_control_panel", "automation", "binary_sensor", "button", "calendar", "camera", "climate", "counter", "cover",
+            "date", "datetime", "device_tracker", "event", "fan", "group", "humidifier", "image", "input_boolean", "input_button",
+            "input_datetime", "input_number", "input_text", "lawn_mower", "light", "lock", "media_player", "number", "person",
+            "remote", "scene", "schedule", "script", "sensor", "siren", "sun", "switch", "text", "time", "todo", "update",
+            "vacuum", "valve", "water_heater", "weather", "zone"
+          ],
+          "why": "Bubble makes a select entity's sub-button a menu, and counts a timer down its own way"
+        },
+        "name": "@bubbleText",
+        "icon": "@bubbleIcon",
+        "force_icon": "@bool",
+        "show_name": "@bool",
+        "show_icon": "@bool",
+        "show_state": "@bool",
+        "show_attribute": "@bool",
+        "attribute": "@bubbleSubAttribute",
+        "show_last_changed": "@bool",
+        "show_last_updated": "@bool",
+        "state_content": {"list": "@bubbleSubContent"},
+        "show_background": "@bool",
+        "state_background": "@bool",
+        "light_background": "@bool",
+        "show_arrow": "any",
+        "scrolling_effect": "@bool",
+        "content_layout": {"values": ["icon-left", "icon-right", "icon-top", "icon-bottom"]},
+        "fill_width": "@bool",
+        "width": {"range": [0, null], "exclusive": ["min"], "why": "Vitro reads a sub-button's width as a number"},
+        "custom_height": {"range": [0, null], "exclusive": ["min"]},
+        "hide_when_parent_unavailable": "@bool",
+        "visibility": {"list": "@bubbleSubCondition"},
+        "css_class": "any",
+        "tap_action": "@action",
+        "hold_action": "@action",
+        "double_tap_action": "@action"
+      }
+    },
+    "bubbleSubAttribute": {
+      "pattern": "^(?![\\s\\S]*forecast)(?!(fan_modes|start_time|end_time|timestamp|next_dawn|next_dusk|next_midnight|next_noon|next_rising|next_setting)$)[A-Za-z0-9_]+$",
+      "why": "Bubble formats a forecast, a nested attribute or a time (a calendar's, an input_datetime's or the sun's) its own way"
+    },
+    "bubbleSubContent": {
+      "anyOf": [
+        {"values": ["last-changed", "last-updated", "last-triggered"]},
+        {"pattern": "^\\s*(?![\\s\\S]*forecast)(?!(fan_modes|device_name|area_name|floor_name|start_time|end_time|timestamp|next_dawn|next_dusk|next_midnight|next_noon|next_rising|next_setting)\\s*$)[A-Za-z0-9_]+\\s*$"}
+      ],
+      "why": "Bubble writes a template, a nested attribute, a forecast, a time or a device's, area's or floor's name its own way"
+    },
+    "bubbleSubConditions": {"list": "@bubbleSubCondition"},
+    "bubbleSubCondition": {
+      "by": "condition",
+      "default": "state",
+      "why": "a visibility condition Vitro doesn't check on a Bubble Card sub-button",
+      "note": "validate-condition.js follows HA's own for these; its time, location and template conditions, and `enabled`, aren't followed here",
+      "cases": {
+        "state": {"keys": {"condition": "any", "entity": "any", "entity_id": "any", "state": "any", "state_not": "any", "attribute": "any"}},
+        "numeric_state": {"keys": {"condition": "any", "entity": "text", "entity_id": "text", "above": "any", "below": "any", "attribute": "any"}},
+        "screen": {"keys": {"condition": "any", "media_query": {"pattern": "^\\s*((screen|all)\\s+and\\s+)?\\(\\s*(min|max)-width\\s*:\\s*[0-9]+(\\.[0-9]+)?px\\s*\\)(\\s+and\\s+\\(\\s*(min|max)-width\\s*:\\s*[0-9]+(\\.[0-9]+)?px\\s*\\))*\\s*$", "why": "Vitro reads a minimum and a maximum width in px here"}}},
+        "view_columns": {"keys": {"condition": "any", "min": {"range": [null, null]}, "max": {"range": [null, null]}}},
+        "user": {"keys": {"condition": "any", "users": "any"}},
+        "and": {"keys": {"condition": "any", "conditions": "@bubbleSubConditions"}},
+        "or": {"keys": {"condition": "any", "conditions": "@bubbleSubConditions"}},
+        "not": {"keys": {"condition": "any", "conditions": "@bubbleSubConditions"}}
+      }
+    },
+    "bubbleSubButton": {
+      "by": "sub_button_type",
+      "default": "default",
+      "why": "Vitro draws Bubble's plain sub-buttons, not its menus and sliders",
+      "cases": {"default": "@bubblePlainSubButton"}
+    },
+    "bubbleSubItem": {
+      "anyOf": [
+        "@bubbleSubButton",
+        {
+          "keys": {
+            "group": {"list": "@bubbleSubButton", "array": true},
+            "name": "any",
+            "buttons_layout": {"values": ["inline", "column"]},
+            "justify_content": "text"
+          },
+          "required": ["group"]
+        }
+      ]
+    },
+    "bubbleSubMenu": {"gap": "a sub-button on a select entity, which opens a menu"},
+    "bubbleSubLayout": {"values": ["inline", "rows"]},
+    "bubbleSubButtons": {
+      "note": "BubbleSubButtons and BubbleSubLayout, from components/sub-button (create.js, changes.js, styles.css)",
+      "anyOf": [
+        {"list": "@bubbleSubButton", "array": true},
+        {
+          "keys": {
+            "main": {"list": "@bubbleSubItem", "array": true},
+            "bottom": {"list": "@bubbleSubItem", "array": true},
+            "main_layout": "@bubbleSubLayout",
+            "bottom_layout": "@bubbleSubLayout"
+          }
+        }
+      ]
+    },
     "bubbleButton": {
       "keys": {
+        "sub_button": "@bubbleSubButtons",
         "card_type": "any",
         "button_type": "any",
         "entity": "@bubbleEntity",
@@ -2534,7 +2641,7 @@
       "by": "card_type",
       "default": "button",
       "why": "a Bubble Card type Vitro doesn't draw as Bubble Card 3.4.3 does",
-      "note": "BubbleCardView (cards/BubbleCard.kt) draws the separator and the switch, state and name buttons from Bubble 3.4.3's own stylesheets and rules; parity cases bubble-card-* and m-bubble-*. Sub-buttons, styles, state_content, the slider and every other card type go to the island. On a Home Assistant with Bubble Card modules every Bubble card goes there (data/BubbleModules.kt), so `modules` is accepted here.",
+      "note": "BubbleCardView (cards/BubbleCard.kt) draws the separator and the switch, state and name buttons from Bubble 3.4.3's own stylesheets and rules; parity cases bubble-card-* and m-bubble-*. Sub-buttons are drawn unless one is a menu or a slider. Styles, a card's own state_content, the slider and every other card type go to the island. On a Home Assistant with Bubble Card modules every Bubble card goes there (data/BubbleModules.kt), so `modules` is accepted here.",
       "cases": {
         "button": {
           "by": "button_type",
@@ -2549,6 +2656,7 @@
         "separator": {
           "keys": {
             "card_type": "any",
+            "sub_button": "@bubbleSubButtons",
             "name": "@bubbleText",
             "icon": "@bubbleIcon",
             "card_layout": "@bubbleLayout",
@@ -2558,10 +2666,16 @@
           }
         },
         "pop-up": {
-          "note": "BubblePopUpSheet and BubblePopUpShape, measured on 3.4.3. Not here: popup_mode, popup_style, triggers, auto_close, open and close actions, the previous button, sub-buttons and styles. Its `cards` are checked as it opens (PopUpHost)",
+          "note": "BubblePopUpSheet and BubblePopUpShape, measured on 3.4.3. Not here: popup_mode, popup_style, triggers, auto_close, open and close actions, the previous button, sub-buttons along the bottom and styles. Its `cards` are checked as it opens (PopUpHost)",
           "keys": {
             "card_type": "any",
             "button_type": {"values": ["switch", "state", "name"]},
+            "sub_button": {
+              "anyOf": [
+                {"list": "@bubbleSubButton", "array": true},
+                {"keys": {"main": {"list": "@bubbleSubItem", "array": true}, "bottom": {"list": {"values": [], "why": "Vitro draws a pop-up header's sub-buttons at its end only"}, "array": true}, "main_layout": "@bubbleSubLayout", "bottom_layout": "any"}}
+              ]
+            },
             "entity": "@bubbleEntity",
             "name": "@bubbleText",
             "icon": "@bubbleIcon",

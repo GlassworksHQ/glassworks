@@ -221,13 +221,13 @@ class BubbleCardTest {
 
         for ((json, why) in listOf(
             """{"type": "custom:bubble-card", "card_type": "button", "button_type": "slider", "entity": "light.desk"}""" to "button_type",
-            """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "sub_button": [{"entity": "switch.fan"}]}""" to "sub_button",
+            """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "sub_button": [{"entity": "switch.fan", "sub_button_type": "slider"}]}""" to "sub_button_type",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "styles": ".bubble-icon { color: red; }"}""" to "styles",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "card_layout": "large-2-rows"}""" to "card_layout",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "name": "{{ states('sensor.x') }}"}""" to "name",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "state_content": ["state"]}""" to "state_content",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "weather.home", "show_attribute": true, "attribute": "forecast"}""" to "attribute",
-            """{"type": "custom:bubble-card", "card_type": "separator", "name": "Lights", "sub_button": [{"icon": "mdi:cog"}]}""" to "sub_button",
+            """{"type": "custom:bubble-card", "card_type": "separator", "name": "Lights", "sub_button": [{"entity": "select.mode"}]}""" to "sub_button",
             """{"type": "custom:bubble-card", "card_type": "button", "button_type": "state", "entity": "climate.hall"}""" to "entity",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "timer.tea"}""" to "entity",
             """{"type": "custom:bubble-card", "card_type": "media-player"}""" to "card_type",

@@ -92,6 +92,9 @@ object NativeOptions {
         return Walk("`$type`", cardReads(type)).apply { check(raw, spec, "", common) }.reasons.toList()
     }
 
+    /** Why [key] of a [type] card isn't drawn, as `defs.`[def] (a `gap`) says it: for a rule the declaration can't express. */
+    fun gapReason(type: String, key: String, def: String): String = Walk("`$type`").apply { check("", "@$def", key, null) }.reasons.first()
+
     /**
      * [raw], a `type` card's config, without the top-level keys HA never reads for that card type (`ha-reads.json`):
      * HA ignores them, so the native card mustn't draw them either (a heading's `title`, a tile's `layout`). A copy, or

@@ -4,14 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.graphics.Canvas
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
-import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
-import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -22,23 +15,17 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
-import dev.glassworks.engine.vitro.data.HaFormat
-import dev.glassworks.engine.vitro.data.HaIntl
-import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
+import dev.glassworks.engine.vitro.model.BubbleSubButtons
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
-import dev.glassworks.engine.vitro.ui.ExactTextClip
 import dev.glassworks.engine.vitro.ui.GeckoCutText
-import dev.glassworks.engine.vitro.ui.GeckoWrapText
-import dev.glassworks.engine.vitro.ui.HoldsStill
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
-import dev.glassworks.engine.vitro.ui.OnScreenWatch
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -47,9 +34,6 @@ import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
-import kotlin.math.abs
-import kotlin.math.floor
-import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssTypeface
@@ -57,7 +41,8 @@ import dev.glassworks.engine.vitro.model.text
 
 /**
  * Bubble Card 3.4.3 (Clooos/Bubble-Card, MIT), the configs Vitro draws as Bubble does (`compat/native-options.json`):
- * the `separator` and the `button` card types `switch`, `state` and `name`, without sub-buttons, styles or a slider.
+ * the `separator` and the `button` card types `switch`, `state` and `name` with their plain sub-buttons
+ * ([BubbleSubButtonLayer]), without styles or a slider.
  * Every size, color and rule here is Bubble's own, from its source at v3.4.3: `components/base-card` (structure,
  * `styles.css`, `changes.js`), `cards/button` and `cards/separator`, `tools/icon.js` (`getIconColor`), `tools/utils.js`
  * (`isStateOn`, `getStateSurfaceColor`, `setLayout`, `formatDateTime`), `tools/state-content.js` and
@@ -154,6 +139,50 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
     private var iconView: View? = null
     private var picture: ImageView? = null
 
+    private val subs = BubbleSubButtons.of(raw)
+    internal var subLayer: BubbleSubButtonLayer? = null
+        private set
+
+    /**
+     * [row], the card's own parts, with its sub-buttons over it: the row leaves the end free for the ones there, and
+     * [ownEnd] CSS px more (with any, [subEnd]). Those start [subTop] CSS px down, else they're centered, and [least] px from the
+     * start at the nearest.
+     */
+    private fun withSubButtons(row: View, rowParams: FrameLayout.LayoutParams, subs: BubbleSubButtons, subTop: Float?, ownEnd: Float, subEnd: Float, least: Float): FrameLayout {
+        val layer = BubbleSubButtonLayer(ctx, raw, subs, palette, subTop, least, spills = raw.opt("card_type") == "separator", wire).also { subLayer = it }
+        // On a card narrower than they are, that room reaches past its own icon, which stays (`flex-shrink` has nothing to take there).
+        (row as ViewGroup).clipToPadding = false
+        return object : FrameLayout(ctx.context) {
+            override fun onMeasure(w: Int, h: Int) {
+                val end = layer.endWidth()
+                row.setPaddingRelative(row.paddingStart, row.paddingTop, ((if (end > 0f) end + subEnd else ownEnd) * ctx.dp).roundToInt(), row.paddingBottom)
+                super.onMeasure(w, h)
+            }
+        }.apply {
+            addView(row, rowParams)
+            addView(layer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
+    }
+
+    /** `.fixed-top` and `.with-bottom-buttons`: with sub-buttons along the bottom, the card's own parts keep to the top. */
+    private val pinned = subs?.bottom?.isNotEmpty() == true
+
+    private val wire = object : BubbleSubButtonView.Wire {
+        override fun act(view: View, tap: ActionConfig, hold: ActionConfig, double: ActionConfig?, entity: String?, radius: Float, label: () -> CharSequence?) =
+            wireActions(view, tap, hold, double, entity, oval = false, radius, label)
+        override fun action(raw: JSONObject?, default: String, entity: String?) = bubbleAction(raw, default, entity)
+        override fun loadPicture(url: String, view: View, done: (android.graphics.Bitmap?) -> Unit) = ctx.loadImage(url, view, done = done)
+    }
+
+    /** Renders the sub-buttons now and as anything they show changes. */
+    private fun followSubButtons(cardColor: () -> Int?) {
+        val layer = subLayer ?: return
+        var built = false // each observer runs once as it's added: they render together below
+        (layer.entities + listOfNotNull(config.entity)).forEach { id -> observe(id) { if (built) layer.changed(id, cardColor()) } }
+        layer.render(cardColor())
+        built = true
+    }
+
     // Declared after every property it reads: Kotlin runs initializers in order.
     init {
         // `ha-card { background: none }`: Bubble draws its own container.
@@ -184,11 +213,13 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         }
         val iconName = raw.text("icon").orEmpty().trim()
         val icon = MdiIconView(ctx.context).apply { setIcon(iconName.ifEmpty { "mdi:blank" }, ctx.theme.primaryTextColor) }
+        // `.with-bottom-buttons`: the icon and the name each on a 36 px line at the top, the line 15 px down.
+        if (pinned) row.gravity = Gravity.TOP
         // No icon: `margin: 0px 8px; width: 0px`.
         if (iconName.isEmpty()) {
             row.addView(View(ctx.context), LinearLayout.LayoutParams(0, 0).apply { marginStart = dpx(8f); marginEnd = dpx(8f) })
         } else {
-            row.addView(icon, LinearLayout.LayoutParams(dpx(24f), dpx(24f)).apply { marginStart = dpx(8f); marginEnd = dpx(22f) })
+            row.addView(icon, LinearLayout.LayoutParams(dpx(24f), dpx(24f)).apply { marginStart = dpx(8f); marginEnd = dpx(22f); if (pinned) topMargin = dpx(6f) })
         }
         val name = raw.text("name").orEmpty()
         if (name.isNotEmpty()) {
@@ -198,9 +229,10 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             // line at the h4's box ("Today and to" at 150 px, x-census-bubble-separator-name). `:empty` hides it.
             val title = (bubbleText(ctx, 16f, 600, ctx.theme.primaryTextColor) as GeckoCutText).apply {
                 maxLines = 1
-                clip = true
+                clip = !pinned // `display: initial` there: a block again, which cuts with "…"
+                if (pinned) ellipsize = android.text.TextUtils.TruncateAt.END
                 text = name
-                lineBox(ctx, this, 16f, 1.6f)
+                geckoLineBox(ctx, this, 16f, if (pinned) 36f / 16f else 1.6f)
             }
             row.addView(title, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dpx(30f) })
         }
@@ -212,8 +244,11 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             }
             alpha = 0.6f
         }
-        row.addView(line, LinearLayout.LayoutParams(0, dpx(6f), 1f))
-        addBlock(row, height)
+        row.addView(line, LinearLayout.LayoutParams(0, dpx(6f), 1f).apply { if (pinned) topMargin = dpx(15f) })
+        if (subs == null) return addBlock(row, height)
+        // The sub-buttons 8 px from the end (`inset-inline-end`), 14 px from the line.
+        addBlock(withSubButtons(row, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT), subs, subTop = if (pinned) 0f else null, ownEnd = 14f, subEnd = 22f, least = (if (iconName.isEmpty()) 16f else 54f) + (if (name.isEmpty()) 0f else 30f) + 14f), height)
+        followSubButtons { null }
     }
 
     // ---- button (components/base-card, cards/button)
@@ -288,7 +323,10 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             marginStart = dpx(if (showIcon) 4f else 16f)
             marginEnd = dpx(16f)
         })
-        container.addView(row, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        // `.fixed-top`: the icon and the text centered in 54 px, 1 px down, the sub-buttons at the end 10 px down.
+        val rowParams = if (pinned) FrameLayout.LayoutParams(MATCH_PARENT, (56f * ctx.dp).roundToInt() - 2 * dpx(1f)).apply { topMargin = dpx(1f) } else FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+        if (subs == null) container.addView(row, rowParams)
+        else container.addView(withSubButtons(row, rowParams, subs, subTop = if (pinned) 10f else null, ownEnd = 0f, subEnd = 0f, least = (if (!showIcon) 16f else if (large) 60f else 54f) + 8f), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addBlock(container, height)
 
         // Actions (`createStructure`): the icon runs the card's own tap/hold, the background `button_action`, each
@@ -368,6 +406,11 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             }
         }
         if (eid != null) observe(eid) { s -> render(s) } else render(null)
+        // `--bubble-button-background-color`, which a button card's sub-buttons step away from: a transparent black while it's off.
+        followSubButtons {
+            if (raw.optString("card_type", "button") != "button") null
+            else palette.buttonBackground(buttonType, eid?.let { ctx.store[it] }, raw).first
+        }
     }
 
     /** Gives [view] Bubble's tap and hold actions (`addActions`), when either does something; false when neither does. */
@@ -487,542 +530,12 @@ internal const val BUBBLE_MIN_ROWS = 1f
 internal const val BUBBLE_MIN_ROWS_SEPARATOR = 0.8f
 
 /** How long a Bubble picture that failed to load waits before an update asks for it again. */
-private const val PICTURE_RETRY_MS = 30_000L
-
-/**
- * Bubble's state line (`resolveStateContent` and `renderStateLine` with `capitalizeTimes`): the legacy keys
- * (`show_state`, `show_attribute` with `attribute`, `show_last_changed`, `show_last_updated`), or a `state` button's
- * domain default, each part as HA formats it, joined by " • ".
- */
-internal object BubbleStateLine {
-    private val DEFAULT_CONTENT = mapOf(
-        "climate" to listOf("state", "current_temperature"),
-        "cover" to listOf("state", "current_position"),
-        "fan" to listOf("percentage"),
-        "humidifier" to listOf("state", "current_humidity"),
-        "light" to listOf("brightness"),
-        "timer" to listOf("remaining_time"),
-        "update" to listOf("install_status"),
-        "valve" to listOf("state", "current_position"),
-    )
-    private val HIDDEN_ZERO = mapOf(
-        "valve" to setOf("current_position"), "cover" to setOf("current_position"),
-        "fan" to setOf("percentage"), "light" to setOf("brightness"),
-    )
-    val TIMESTAMP_CONTENTS = setOf("last_changed", "last_updated", "last_triggered")
-    private val LEGACY_KEYS = listOf("show_state", "show_attribute", "attribute", "show_last_changed", "show_last_updated")
-    const val SEPARATOR = " • "
-
-    fun content(raw: JSONObject, buttonType: String, eid: String?): List<String>? {
-        val stateButton = buttonType == "state"
-        if (LEGACY_KEYS.any { raw.has(it) }) {
-            val showState = if (raw.has("show_state")) raw.optBoolean("show_state") else stateButton
-            val showAttribute = if (raw.has("show_attribute")) raw.optBoolean("show_attribute") else stateButton
-            val showLastChanged = raw.optBoolean("show_last_changed", false)
-            val showLastUpdated = raw.optBoolean("show_last_updated", false)
-            if (!showState && !showAttribute && !showLastChanged && !showLastUpdated) return null
-            val out = ArrayList<String>()
-            if (showState) out += "state"
-            val attribute = raw.optString("attribute").trim()
-            if (showAttribute && attribute.isNotEmpty()) out += attribute
-            if (showLastChanged) out += "last_changed"
-            if (showLastUpdated) out += "last_updated"
-            return out
-        }
-        if (!stateButton) return null
-        return DEFAULT_CONTENT[eid?.substringBefore('.', "")] ?: listOf("state")
-    }
-
-    fun render(s: EntityState, content: List<String>, now: Long, haConfig: JSONObject): String {
-        val parts = content.mapNotNull { item(s, it, now, haConfig).takeIf { t -> t.isNotEmpty() } }
-        if (parts.isNotEmpty()) return parts.joinToString(SEPARATOR)
-        return if (s.domain == "timer") HaStateDisplay.timerDisplay(s, now) {} else HaStateDisplay.formatEntityState(s)
-    }
-
-    private fun missing(v: Any?): Boolean = v == null || v == JSONObject.NULL || v == "" || v == "unknown" || v == "unavailable"
-
-    private fun item(s: EntityState, item: String, now: Long, haConfig: JSONObject): String {
-        if (item == "state") return if (s.domain == "timer") HaStateDisplay.timerDisplay(s, now) {} else HaStateDisplay.formatEntityState(s)
-        if (item == "remaining_time" && s.domain == "timer") return HaStateDisplay.timerDisplay(s, now) {}
-        if (item == "install_status") return HaStateDisplay.formatEntityState(s)
-        if (item == "last_changed" || item == "last_updated") {
-            val sec = if (item == "last_changed") s.lastChanged else s.lastUpdated
-            return if (sec > 0.0) HaFormat.capitalize(relativeTime((sec * 1000).toLong(), now)) else ""
-        }
-        if (item == "last_triggered") {
-            val v = s.attributes["last_triggered"]
-            if (missing(v)) return ""
-            val ms = dev.glassworks.engine.vitro.data.jsDateMs(v.toString()) ?: return ""
-            return HaFormat.capitalize(relativeTime(ms, now))
-        }
-        val v = s.attributes[item]
-        if (missing(v)) return ""
-        if (HIDDEN_ZERO[s.domain]?.contains(item) == true && (v as? Number)?.toDouble() == 0.0) return ""
-        return HaStateDisplay.attributeValue(s, item, v!!, haConfig)
-    }
-
-    /**
-     * Bubble's `formatDateTime`: seconds up to a minute (one more than elapsed), then minutes, hours, days, weeks,
-     * 30-day months and 365-day years, each rounded, through `Intl.RelativeTimeFormat` with `numeric: "auto"`.
-     */
-    fun relativeTime(ms: Long, now: Long): String {
-        val diff = floor((now - ms) / 1000.0).toLong()
-        val future = diff < 0
-        val age = abs(diff)
-        val (unit, value) = when {
-            age < 60 -> "second" to age + 1
-            age < 3_600 -> "minute" to jsRound(age / 60.0)
-            age < 86_400 -> "hour" to jsRound(age / 3_600.0)
-            age < 7 * 86_400 -> "day" to jsRound(age / 86_400.0)
-            age < 30 * 86_400 -> "week" to jsRound(age / (7 * 86_400.0))
-            age < 365 * 86_400 -> "month" to jsRound(age / (30 * 86_400.0))
-            else -> "year" to jsRound(age / (365 * 86_400.0))
-        }
-        val signed = if (future) -value else value
-        return HaIntl.of(HaLocale.current.language).relativeTime(-signed, unit)
-    }
-
-    private fun jsRound(v: Double): Long = floor(v + 0.5).toLong()
-}
-
-/** Bubble's colors and radii, from the theme's variables (or a card's own) and Bubble's defaults. */
-internal class BubbleColors(private val ctx: VitroCardContext) {
-    private fun v(name: String): String? = (ctx.cardVars[name] ?: ctx.theme.vars[name])?.trim()?.takeIf { it.isNotEmpty() }
-    private fun color(name: String): Int? = ThemeResolver.parseColor(v(name))
-    private fun firstColor(vararg names: String): Int? = names.firstNotNullOfOrNull { color(it) }
-    private fun px(name: String): Float? = v(name)?.removeSuffix("px")?.trim()?.toFloatOrNull()
-
-    private val primaryText: Int get() = ctx.theme.primaryTextColor
-    private val textLight: Boolean get() = luminance(primaryText) > 0.5
-
-    /** `--bubble-button-main-background-color`, `--bubble-main-background-color`, `--background-color-2`, `--secondary-background-color`. */
-    fun mainBackground(): Int = firstColor("bubble-button-main-background-color", "bubble-main-background-color", "background-color-2")
-        ?: ctx.theme.secondaryBackgroundColor
-
-    /** `--bubble-button-icon-background-color` … `--card-background-color`, `--ha-card-background`. */
-    fun iconBackground(): Int = firstColor(
-        "bubble-button-icon-background-color", "bubble-icon-background-color", "bubble-secondary-background-color",
-        "card-background-color", "ha-card-background",
-    ) ?: ctx.theme.cardBackgroundColor
-
-    /** The separator's line: `--bubble-line-background-color`, `--ha-card-background-color`, `--secondary-background-color`. */
-    fun lineColor(): Int = firstColor("bubble-line-background-color", "ha-card-background-color") ?: ctx.theme.secondaryBackgroundColor
-
-    fun buttonRadius(rowHeight: Float): Float = px("bubble-button-border-radius") ?: px("bubble-border-radius") ?: rowHeight / 2f
-
-    /** The icon container's corners in px, or null for Bubble's default 50% (a circle). */
-    fun iconRadius(): Float? = px("bubble-button-icon-border-radius") ?: px("bubble-icon-border-radius") ?: px("bubble-border-radius")
-
-    /** `createBubbleDefaultColor`: Bubble's blue (0, 145, 255) mixed 70/30 with `--primary-background-color`. */
-    private fun defaultColor(): Int {
-        val bg = color("primary-background-color") ?: ctx.theme.backgroundColor
-        fun mix(c: Int, b: Int) = jsRound(c * 0.7 + b * 0.3).toInt()
-        return rgb(mix(0, r(bg)), mix(145, g(bg)), mix(255, b(bg)))
-    }
-
-    /** `var(--bubble-accent-color, var(--bubble-default-color))` (with the button's own first on its background). */
-    private fun accent(button: Boolean): Int =
-        (if (button) color("bubble-button-accent-color") else null) ?: color("bubble-accent-color") ?: defaultColor()
-
-    /** `isStateOn`. */
-    fun isStateOn(s: EntityState): Boolean {
-        val state = s.state.lowercase()
-        if (s.domain == "water_heater") return state != "" && state != "off" && state != "unknown" && state != "unavailable"
-        if (state in ACTIVE) return true
-        val n = jsNumber(state)
-        return (n != null && n != 0.0) || s.unit?.contains('°') == true
-    }
-
-    /**
-     * The icon's color while on (`changeIcon`): `var(--bubble-icon-color, getIconColor)`. `getIconColor`: no entity, a
-     * degree unit or a digit in the state gives `var(--bubble-icon-color)`, unset by default, so the text color;
-     * a light its own color (Bubble's warm white without one), scaled down a step on a light theme; anything else
-     * the accent color.
-     */
-    fun iconColor(s: EntityState, raw: JSONObject): Int {
-        color("bubble-icon-color")?.let { return it }
-        return baseIconColor(s, raw) ?: primaryText
-    }
-
-    /** `getIconColor` resolved, or null for its `var(--bubble-icon-color)` (unset). */
-    private fun baseIconColor(s: EntityState, raw: JSONObject): Int? {
-        if (s.unit?.contains('°') == true || DIGIT.containsMatchIn(s.state)) return null
-        val useAccent = raw.optBoolean("use_accent_color", false)
-        if (s.domain != "light" || useAccent) return accent(false)
-        val themeLight = luminance(iconBackground()) > 0.5
-        val brightness = if (themeLight) 0.8 else 1.0
-        val white = adjust(rgb(225, 225, 210), brightness)
-        val lightWhite = color("bubble-light-color") ?: color("bubble-light-white-color") ?: white
-        val rgb = rgbColor(s) ?: return lightWhite
-        return if (closeToWhite(rgb)) lightWhite else (color("bubble-light-color") ?: adjust(rgb, brightness))
-    }
-
-    /** `changeButton`: the background's color and opacity. Only a `switch` that is on is colored. */
-    fun buttonBackground(buttonType: String, s: EntityState?, raw: JSONObject): Pair<Int, Float> {
-        if (buttonType != "switch" || s == null || !isStateOn(s)) return 0 to 0.5f
-        val state = s.state.lowercase()
-        if (state == "unlocked" || state == "error") {
-            return (color("red-color") ?: ctx.theme.color("red-color")) to 1f
-        }
-        val useAccent = raw.optBoolean("use_accent_color", false)
-        if (s.domain == "light" && !useAccent) {
-            // `getStateSurfaceColor`: the light's color, a step darker under a light text (lighter under a dark one).
-            val base = baseIconColor(s, raw) ?: accent(false)
-            return adjust(base, if (textLight) 0.84 else 1.16) to 0.7f
-        }
-        return accent(true) to 1f
-    }
-
-    private fun rgbColor(s: EntityState): Int? {
-        val a = s.attributes["rgb_color"] ?: return null
-        val list = when (a) {
-            is org.json.JSONArray -> (0 until a.length()).map { a.opt(it) }
-            is List<*> -> a
-            else -> return null
-        }
-        if (list.size != 3) return null
-        val c = list.map { (it as? Number)?.toDouble() ?: return null }
-        return rgb(c[0].roundToInt(), c[1].roundToInt(), c[2].roundToInt())
-    }
-
-    private fun closeToWhite(c: Int): Boolean = listOf(r(c), g(c), b(c)).all { abs(it - 255) <= 40 }
-
-    companion object {
-        private val ACTIVE = setOf(
-            "on", "open", "opening", "closing", "cleaning", "true", "home", "playing", "locked", "unlocked", "occupied",
-            "available", "running", "active", "connected", "online", "mowing", "edgecut", "starting", "heat", "cool", "dry",
-            "heat_cool", "fan_only", "auto", "alarm", "error",
-        )
-        private val DIGIT = Regex("\\d+")
-
-        fun r(c: Int) = (c shr 16) and 0xFF
-        fun g(c: Int) = (c shr 8) and 0xFF
-        fun b(c: Int) = c and 0xFF
-        fun rgb(r: Int, g: Int, b: Int): Int = (0xFF shl 24) or (r.coerceIn(0, 255) shl 16) or (g.coerceIn(0, 255) shl 8) or b.coerceIn(0, 255)
-
-        /** Bubble's `calculateLuminance` (gamma kept): (0.2126 R + 0.7152 G + 0.0722 B) / 255. */
-        fun luminance(c: Int): Double = (0.2126 * r(c) + 0.7152 * g(c) + 0.0722 * b(c)) / 255.0
-
-        /** `adjustColor`: each channel times [k], rounded, capped at 255. */
-        fun adjust(c: Int, k: Double): Int = rgb(min(255L, jsRound(r(c) * k)).toInt(), min(255L, jsRound(g(c) * k)).toInt(), min(255L, jsRound(b(c) * k)).toInt())
-
-        private fun jsRound(v: Double): Long = floor(v + 0.5).toLong()
-
-        /** JavaScript's `Number(text)` for a state: null for NaN. */
-        fun jsNumber(text: String): Double? {
-            val t = text.trim()
-            if (t.isEmpty()) return 0.0
-            return t.toDoubleOrNull()?.takeIf { !it.isNaN() && !t.endsWith("f", true) && !t.endsWith("d", true) }
-        }
-    }
-}
-
-/**
- * One of Bubble's text lines (`.bubble-name`, `.bubble-state`) on its 18 px line. A text wider than its box scrolls as
- * Bubble's marquee (`text-scrolling.js`): the text, a 30% " | " (8 px before, 6 px after), the text again and another
- * separator, moving left by half its width every `width / 16` seconds, faded over 8 px at both edges. With
- * `scrolling_effect: false` it wraps onto two lines and ends with an ellipsis instead (`text-scrolling.js`'s
- * `applyNonScrollingLayout`: `white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; text-overflow:
- * ellipsis`), laid out as GeckoView does ([GeckoWrapText]): the lines break at spaces, and the "…" goes after the second
- * line's own words ("Upstairs / Guest…" in a 150 px card), not after as many characters as fill it ("Guest Bed…",
- * which Android's END ellipsis gave: parity case m-bubble-state-wrap-sensor-long-name, #1311).
- */
-internal class BubbleTextLine(
-    private val ctx: VitroCardContext,
-    size: Float,
-    private val weight: Int,
-    private val scrolling: Boolean,
-) : GeckoWrapText(ctx.context), HoldsStill, ExactTextClip {
-    private var cssSize = size
-    private val fadePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
-    private val sepPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private var startedAt = -1L
-
-    /** The marquee held at its start ([holdStill]): no frame moves it, and none is asked for. */
-    private var held = false
-
-    init {
-        setTextColor(ctx.theme.primaryTextColor)
-        includeFontPadding = false
-        gravity = Gravity.CENTER_VERTICAL
-        setSize(size)
-        if (scrolling) {
-            maxLines = 1
-            setHorizontallyScrolling(true)
-            gecko = false
-        } else {
-            maxLines = 2
-            clampLines = 2
-        }
-    }
-
-    /** False hides the line whatever it says (`show_name: false`, a state line with no content). */
-    var shown: Boolean = true
-        set(v) { field = v; updateVisibility() }
-
-    fun setSize(size: Float) {
-        cssSize = size
-        val scaled = ctx.scaledSp(size)
-        textSize = scaled
-        cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
-        wholeText.toString().let { if (it.isNotEmpty()) geckoLineBox(ctx, this, cssSize, 18f / cssSize) }
-    }
-
-    fun setLine(value: String) {
-        if (wholeText.toString() == value) return
-        text = value
-        // Each line of text on an 18 px line box; an empty line has no box at all (a flex item with no content).
-        if (value.isNotEmpty()) geckoLineBox(ctx, this, cssSize, 18f / cssSize)
-        updateVisibility()
-        startedAt = -1L
-        invalidate()
-    }
-
-    private fun updateVisibility() {
-        visibility = if (shown && wholeText.isNotEmpty()) VISIBLE else GONE
-    }
-
-    /** Keeps a relative time current each second while shown. */
-    fun tickWith(ctx: VitroCardContext, s: EntityState, relative: (EntityState, Long) -> String?) {
-        TimestampTextBridge.show(ctx, this, s, relative)
-    }
-
-    /** The text's width (and [SEP]'s, in [sepPx]), measured again only as the text, size or face change, not each frame. */
-    private fun textWidth(): Float {
-        val t = text
-        val p = paint
-        if (t !== widthOf || p.textSize != widthSize || p.typeface !== widthFace) {
-            widthPx = p.measureText(t?.toString().orEmpty())
-            sepPx = p.measureText(SEP)
-            widthOf = t; widthSize = p.textSize; widthFace = p.typeface
-        }
-        return widthPx
-    }
-
-    private var widthOf: CharSequence? = null
-    private var widthSize = 0f
-    private var widthFace: android.graphics.Typeface? = null
-    private var widthPx = 0f
-    private var sepPx = 0f
-
-    /** `content > available + 0.5`: the text is wider than its box. */
-    private fun overflows(): Boolean = scrolling && textWidth() > (width - paddingLeft - paddingRight) + 0.5f * ctx.dp
-
-    /**
-     * The marquee's scroll port in GeckoView: Bubble's `.scrolling-container` is `width: 100%` with `border-inline: 1px
-     * solid transparent` and `margin-inline: -1px`, and Gecko draws that border at whole device px
-     * ([ExactTextClip.hairlineShift]). At density 1.5 its content box, which clips the text and where the text starts,
-     * sits half a device px left of the name's box: a 150 px card's name shows from 59.67 to 133.67 CSS px of the card,
-     * where its box is 60 to 134 (device parity run, m-bubble-state-light-off at w150, 2026-12-02). The "d" of "Kitchen
-     * Pendant", its middle at 133.68, is then out on HA's page, and Vitro drew it in.
-     */
-    private val portShift: Float get() = ExactTextClip.hairlineShift(ctx.dp)
-
-    override val textShiftPx: Float get() = if (overflows()) -portShift else 0f
-
-    override val clipRightPx: Float? get() = if (overflows()) width - paddingRight - portShift else null
-
-    /** Where the marquee draws the char at [offset] ([drawnSpan]'s start edge), or where the line ends. */
-    override fun drawnX(offset: Int): Float? {
-        if (!overflows()) return null
-        return charEdges(text?.toString().orEmpty(), offset)?.first
-    }
-
-    /** The char at [offset]'s left and right edges where the marquee draws it, from the port (device dump). */
-    override fun drawnSpan(offset: Int): Pair<Float, Float>? {
-        if (!overflows()) return null
-        val t = text?.toString().orEmpty()
-        if (offset !in t.indices) return null
-        val (start, end) = charEdges(t, offset) ?: return null
-        return min(start, end) to max(start, end)
-    }
-
-    /**
-     * The char at [offset]'s start and end edges, as `drawText` orders the line: its bidi runs in visual order, the
-     * first strong char setting the direction, each run measured on the whole text. A right-to-left char starts at its
-     * right edge; the text's length, where the line ends. Only the device dump asks, never a draw.
-     */
-    private fun charEdges(t: String, offset: Int): Pair<Float, Float>? {
-        if (offset !in 0..t.length) return null
-        val bidi = java.text.Bidi(t, java.text.Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT)
-        val count = bidi.runCount
-        val levels = ByteArray(count) { bidi.getRunLevel(it).toByte() }
-        val order = Array<Any>(count) { it }
-        java.text.Bidi.reorderVisually(levels, 0, order, 0, count)
-        val p = paint
-        var x = drawnShift - portShift
-        for (o in order) {
-            val r = o as Int
-            val s = bidi.getRunStart(r)
-            val e = bidi.getRunLimit(r)
-            val rtl = bidi.getRunLevel(r) % 2 == 1
-            val w = p.getRunAdvance(t, s, e, 0, t.length, rtl, e)
-            if (offset in s until e) {
-                val a = p.getRunAdvance(t, s, e, 0, t.length, rtl, offset)
-                val b = p.getRunAdvance(t, s, e, 0, t.length, rtl, offset + 1)
-                return if (rtl) (x + w - a) to (x + w - b) else (x + a) to (x + b)
-            }
-            x += w
-        }
-        // The line's end: its right in a left-to-right line, its left in a right-to-left one.
-        val end = if (bidi.baseIsLeftToRight()) x else drawnShift - portShift
-        return end to end
-    }
-
-    /** The marquee's offset at its last draw, device px (0 while held). */
-    private var drawnShift = 0f
-
-    override fun onDraw(canvas: Canvas) {
-        if (!overflows()) {
-            super.onDraw(canvas)
-            return
-        }
-        val t = text?.toString().orEmpty()
-        val p = paint
-        p.color = currentTextColor
-        sepPaint.set(p)
-        sepPaint.alpha = (0.3f * 255).roundToInt()
-        val textWidth = widthPx // measured when overflows() just read it
-        val sepAdvance = sepPx
-        val sepWidth = 8f * ctx.dp + sepAdvance + 6f * ctx.dp
-        val half = textWidth + sepWidth
-        val now = android.os.SystemClock.uptimeMillis()
-        if (startedAt < 0) startedAt = now
-        val durationMs = max(1.0, (half / ctx.dp) / 16.0) * 1000.0
-        val shift = if (held) 0f else -(((now - startedAt) % durationMs.toLong()) / durationMs * half).toFloat()
-        drawnShift = shift
-        val w = width.toFloat()
-        val h = height.toFloat()
-        // The scroll port ([portShift]): the text from its left edge, clipped at its right one; the name column's own
-        // `overflow: hidden` clips its left at the view's.
-        val port = portShift
-        val clipped = canvas.save()
-        canvas.clipRect(0f, 0f, w - port, h)
-        val save = canvas.saveLayer(0f, 0f, w, h, null)
-        val fm = metrics.also { p.getFontMetrics(it) }
-        val baseline = h / 2f - (fm.ascent + fm.descent) / 2f
-        var x = shift - port
-        repeat(2) {
-            canvas.drawText(t, x, baseline, p)
-            x += textWidth + 8f * ctx.dp
-            canvas.drawText(SEP, x, baseline, sepPaint)
-            x += sepAdvance + 6f * ctx.dp
-        }
-        // `mask-image: linear-gradient(to right, transparent 1px, black 9px, black calc(100% - 9px), transparent calc(100% - 1px))`,
-        // over the scroll container's border box: from 1 CSS px left of the view (its -1px margin) to its port's right
-        // edge plus its whole-device-px border.
-        val one = ctx.dp
-        val nine = 9f * ctx.dp
-        val left = -ctx.dp
-        val right = w - port + (ctx.dp - port)
-        val span = right - left
-        if (span > 2 * nine) {
-            // Made again only when the box's edges move.
-            if (left != fadeLeft || right != fadeRight) {
-                fadePaint.shader = LinearGradient(
-                    left, 0f, right, 0f,
-                    intArrayOf(0, -0x1000000, -0x1000000, 0),
-                    floatArrayOf(one / span, nine / span, (span - nine) / span, (span - one) / span),
-                    Shader.TileMode.CLAMP,
-                )
-                fadeLeft = left; fadeRight = right
-            }
-            canvas.drawRect(0f, 0f, w, h, fadePaint)
-        }
-        canvas.restoreToCount(save)
-        canvas.restoreToCount(clipped)
-        // Out of sight ([onScreen]), it asks for no next frame.
-        if (isAttachedToWindow && !held && onScreen.showsAtDraw()) postInvalidateOnAnimation()
-    }
-
-    private val metrics = Paint.FontMetrics()
-    private var fadeLeft = Float.NaN
-    private var fadeRight = Float.NaN
-
-    /** Whether any of the line is in its window: back in view, the marquee runs on from its clock. */
-    private val onScreen = OnScreenWatch(this) { invalidate() }
-
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        if (scrolling) onScreen.attach()
-    }
-
-    override fun onDetachedFromWindow() {
-        if (scrolling) onScreen.detach()
-        super.onDetachedFromWindow()
-    }
-
-    override fun onVisibilityChanged(changedView: View, visibility: Int) {
-        super.onVisibilityChanged(changedView, visibility)
-        if (scrolling && isAttachedToWindow) onScreen.follow()
-    }
-
-    /**
-     * Bubble's marquee is an endless CSS animation (`bubble-scroll`) on the line's span: cancelled, as the device
-     * parity run's web probe cancels it, the span stands at its start, the text from the box's left edge.
-     */
-    override fun holdStill() {
-        if (held) return
-        held = true
-        invalidate()
-    }
-}
-
-/** The marquee's separator between the text and its copy. */
-private const val SEP = " | "
-
-/**
- * [lineBox] with GeckoView's split of the line ([CssLineBoxSpan.geckoAbove]): Bubble's 13 px name on its 18 px line
- * sits where the device draws it, a px lower than Blink's split put it (device parity run: m-bubble-state-sensor-power,
- * m-bubble-switch-switch-off). The 12 px state line lands where it did.
- */
-private fun geckoLineBox(ctx: VitroCardContext, tv: TextView, sizeCss: Float, lineHeight: Float) {
-    val fm = tv.paint.fontMetrics
-    val total = lineHeight * sizeCss * ctx.dp * ctx.theme.fontScale
-    val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, total)
-    val text = android.text.SpannableString((tv as? GeckoWrapText)?.wholeText ?: tv.text)
-    text.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, total - above)), 0, text.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
-    tv.text = text
-}
-
-/**
- * Bubble's button row (`.bubble-content-container`, `align-items: center`), with its icon circle ([iconBox]) and glyph
- * ([glyph]) placed as GeckoView places them: at their exact CSS offsets, each edge snapped to the nearest device px, half
- * up. Android's gravity floors each centred offset instead, so in the 84 px row at density 1.5 the 63 px circle sat at
- * 10 (GeckoView: 10.5, drawn from 11) and its 36 px glyph a px up and left (13 into the circle, where GeckoView's
- * 10.5 + 13.5 is 24, and 12 + 13.5 is 25.5, drawn at 26).
- */
-internal class BubbleRow(context: android.content.Context) : LinearLayout(context) {
-    var iconBox: View? = null
-    var glyph: View? = null
-
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        super.onLayout(changed, l, t, r, b)
-        val box = iconBox?.takeIf { it.parent === this && it.visibility != GONE } ?: return
-        val lp = box.layoutParams as LayoutParams
-        val inner = height - paddingTop - paddingBottom
-        val top = paddingTop + lp.topMargin + (inner - lp.topMargin - lp.bottomMargin - box.measuredHeight) / 2f
-        val boxTop = snap(top)
-        box.offsetTopAndBottom(boxTop - box.top)
-        val g = glyph?.takeIf { it.parent === box && it.visibility != GONE } ?: return
-        val x = snap(box.left + (box.width - g.measuredWidth) / 2f) - box.left
-        val y = snap(top + (box.height - g.measuredHeight) / 2f) - boxTop
-        g.layout(x, y, x + g.measuredWidth, y + g.measuredHeight)
-    }
-
-    private fun snap(v: Float): Int = floor(v + 0.5f).toInt()
-}
-
-/** [dev.glassworks.engine.vitro.ui.TimestampText] for a Bubble line: the card's own relative form, ticking each second. */
-internal object TimestampTextBridge {
-    fun show(ctx: VitroCardContext, view: TextView, s: EntityState, relative: (EntityState, Long) -> String?) {
-        dev.glassworks.engine.vitro.ui.TimestampText.show(view, s, view.text?.toString().orEmpty(), ctx.now, { ctx.store[it] }, ctx.main, relative)
-    }
-}
+internal const val PICTURE_RETRY_MS = 30_000L
 
 internal object BubbleCardSpec : CardSpec(
     type = "custom:bubble-card",
     build = { BubbleCardView(ctx, card) },
+    optionCheck = { BubbleSubButtons.menuReason(raw)?.let { reasons += it } },
     // Bubble Card 3.4.3 (its messages are translated; these are its English ones).
     configError = {
         when {

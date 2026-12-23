@@ -1,0 +1,342 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.Shader
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.ui.ExactTextClip
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
+import dev.glassworks.engine.vitro.ui.GeckoWrapText
+import dev.glassworks.engine.vitro.ui.HoldsStill
+import dev.glassworks.engine.vitro.ui.OnScreenWatch
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.cssTypeface
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * One of Bubble's text lines (`.bubble-name`, `.bubble-state`) on its 18 px line. A text wider than its box scrolls as
+ * Bubble's marquee (`text-scrolling.js`): the text, a 30% " | " (8 px before, 6 px after), the text again and another
+ * separator, moving left by half its width every `width / 16` seconds, faded over 8 px at both edges. With
+ * `scrolling_effect: false` it wraps onto two lines and ends with an ellipsis instead (`text-scrolling.js`'s
+ * `applyNonScrollingLayout`: `white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; text-overflow:
+ * ellipsis`), laid out as GeckoView does ([GeckoWrapText]): the lines break at spaces, and the "…" goes after the second
+ * line's own words ("Upstairs / Guest…" in a 150 px card), not after as many characters as fill it ("Guest Bed…",
+ * which Android's END ellipsis gave: parity case m-bubble-state-wrap-sensor-long-name, #1311).
+ */
+internal class BubbleTextLine(
+    private val ctx: VitroCardContext,
+    size: Float,
+    private val weight: Int,
+    private val scrolling: Boolean,
+    /** Its line's height, CSS px. */
+    private val lineHeight: Float = 18f,
+) : GeckoWrapText(ctx.context), HoldsStill, ExactTextClip {
+    private var cssSize = size
+    private val fadePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+    private val sepPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var startedAt = -1L
+
+    /** The marquee held at its start ([holdStill]): no frame moves it, and none is asked for. */
+    private var held = false
+
+    init {
+        setTextColor(ctx.theme.primaryTextColor)
+        includeFontPadding = false
+        gravity = Gravity.CENTER_VERTICAL
+        setSize(size)
+        if (scrolling) {
+            maxLines = 1
+            setHorizontallyScrolling(true)
+            gecko = false
+        } else {
+            maxLines = 2
+            clampLines = 2
+        }
+    }
+
+    /** False hides the line whatever it says (`show_name: false`, a state line with no content). */
+    var shown: Boolean = true
+        set(v) { field = v; updateVisibility() }
+
+    fun setSize(size: Float) {
+        cssSize = size
+        val scaled = ctx.scaledSp(size)
+        textSize = scaled
+        cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
+        wholeText.toString().let { if (it.isNotEmpty()) geckoLineBox(ctx, this, cssSize, lineHeight / cssSize) }
+    }
+
+    fun setLine(value: String) {
+        if (wholeText.toString() == value) return
+        text = value
+        // Each line of text on a line box of its own; an empty line has no box at all (a flex item with no content).
+        if (value.isNotEmpty()) geckoLineBox(ctx, this, cssSize, lineHeight / cssSize)
+        updateVisibility()
+        startedAt = -1L
+        invalidate()
+    }
+
+    private fun updateVisibility() {
+        visibility = if (shown && wholeText.isNotEmpty()) VISIBLE else GONE
+    }
+
+    /** Its text's width on one line as GeckoView measures it, px (its `max-content` width). */
+    fun naturalWidth(): Float {
+        val au = GeckoTextCut.appUnitsPerDevPx(ctx.dp)
+        return GeckoTextCut.cachedAdvances(wholeText.toString(), paint, au).sum() / au.toFloat()
+    }
+
+    /** How far down its line box the baseline is, px, before GeckoView snaps it to the screen. */
+    fun exactBaseline(): Float = paint.fontMetrics.let { CssLineBoxSpan.geckoAbove(-it.ascent, it.descent, lineHeight * ctx.dp * ctx.theme.fontScale) }
+
+    /** Keeps a relative time current each second while shown. */
+    fun tickWith(ctx: VitroCardContext, s: EntityState, relative: (EntityState, Long) -> String?) {
+        TimestampTextBridge.show(ctx, this, s, relative)
+    }
+
+    /** The text's width (and [SEP]'s, in [sepPx]), measured again only as the text, size or face change, not each frame. */
+    private fun textWidth(): Float {
+        val t = text
+        val p = paint
+        if (t !== widthOf || p.textSize != widthSize || p.typeface !== widthFace) {
+            widthPx = p.measureText(t?.toString().orEmpty())
+            sepPx = p.measureText(SEP)
+            widthOf = t; widthSize = p.textSize; widthFace = p.typeface
+        }
+        return widthPx
+    }
+
+    private var widthOf: CharSequence? = null
+    private var widthSize = 0f
+    private var widthFace: android.graphics.Typeface? = null
+    private var widthPx = 0f
+    private var sepPx = 0f
+
+    /** `content > available + 0.5`: the text is wider than its box. */
+    private fun overflows(): Boolean = scrolling && textWidth() > (width - paddingLeft - paddingRight) + 0.5f * ctx.dp
+
+    /**
+     * The marquee's scroll port in GeckoView: Bubble's `.scrolling-container` is `width: 100%` with `border-inline: 1px
+     * solid transparent` and `margin-inline: -1px`, and Gecko draws that border at whole device px
+     * ([ExactTextClip.hairlineShift]). At density 1.5 its content box, which clips the text and where the text starts,
+     * sits half a device px left of the name's box: a 150 px card's name shows from 59.67 to 133.67 CSS px of the card,
+     * where its box is 60 to 134 (device parity run, m-bubble-state-light-off at w150, 2026-12-02). The "d" of "Kitchen
+     * Pendant", its middle at 133.68, is then out on HA's page, and Vitro drew it in.
+     */
+    private val portShift: Float get() = ExactTextClip.hairlineShift(ctx.dp)
+
+    override val textShiftPx: Float get() = if (overflows()) -portShift else 0f
+
+    override val clipRightPx: Float? get() = if (overflows()) width - paddingRight - portShift else null
+
+    /** Where the marquee draws the char at [offset] ([drawnSpan]'s start edge), or where the line ends. */
+    override fun drawnX(offset: Int): Float? {
+        if (!overflows()) return null
+        return charEdges(text?.toString().orEmpty(), offset)?.first
+    }
+
+    /** The char at [offset]'s left and right edges where the marquee draws it, from the port (device dump). */
+    override fun drawnSpan(offset: Int): Pair<Float, Float>? {
+        if (!overflows()) return null
+        val t = text?.toString().orEmpty()
+        if (offset !in t.indices) return null
+        val (start, end) = charEdges(t, offset) ?: return null
+        return min(start, end) to max(start, end)
+    }
+
+    /**
+     * The char at [offset]'s start and end edges, as `drawText` orders the line: its bidi runs in visual order, the
+     * first strong char setting the direction, each run measured on the whole text. A right-to-left char starts at its
+     * right edge; the text's length, where the line ends. Only the device dump asks, never a draw.
+     */
+    private fun charEdges(t: String, offset: Int): Pair<Float, Float>? {
+        if (offset !in 0..t.length) return null
+        val bidi = java.text.Bidi(t, java.text.Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT)
+        val count = bidi.runCount
+        val levels = ByteArray(count) { bidi.getRunLevel(it).toByte() }
+        val order = Array<Any>(count) { it }
+        java.text.Bidi.reorderVisually(levels, 0, order, 0, count)
+        val p = paint
+        var x = drawnShift - portShift
+        for (o in order) {
+            val r = o as Int
+            val s = bidi.getRunStart(r)
+            val e = bidi.getRunLimit(r)
+            val rtl = bidi.getRunLevel(r) % 2 == 1
+            val w = p.getRunAdvance(t, s, e, 0, t.length, rtl, e)
+            if (offset in s until e) {
+                val a = p.getRunAdvance(t, s, e, 0, t.length, rtl, offset)
+                val b = p.getRunAdvance(t, s, e, 0, t.length, rtl, offset + 1)
+                return if (rtl) (x + w - a) to (x + w - b) else (x + a) to (x + b)
+            }
+            x += w
+        }
+        // The line's end: its right in a left-to-right line, its left in a right-to-left one.
+        val end = if (bidi.baseIsLeftToRight()) x else drawnShift - portShift
+        return end to end
+    }
+
+    /** The marquee's offset at its last draw, device px (0 while held). */
+    private var drawnShift = 0f
+
+    override fun onDraw(canvas: Canvas) {
+        if (!overflows()) {
+            super.onDraw(canvas)
+            return
+        }
+        val t = text?.toString().orEmpty()
+        val p = paint
+        p.color = currentTextColor
+        sepPaint.set(p)
+        sepPaint.alpha = (0.3f * 255).roundToInt()
+        val textWidth = widthPx // measured when overflows() just read it
+        val sepAdvance = sepPx
+        val sepWidth = 8f * ctx.dp + sepAdvance + 6f * ctx.dp
+        val half = textWidth + sepWidth
+        val now = android.os.SystemClock.uptimeMillis()
+        if (startedAt < 0) startedAt = now
+        val durationMs = max(1.0, (half / ctx.dp) / 16.0) * 1000.0
+        val shift = if (held) 0f else -(((now - startedAt) % durationMs.toLong()) / durationMs * half).toFloat()
+        drawnShift = shift
+        val w = width.toFloat()
+        val h = height.toFloat()
+        // The scroll port ([portShift]): the text from its left edge, clipped at its right one; the name column's own
+        // `overflow: hidden` clips its left at the view's.
+        val port = portShift
+        val clipped = canvas.save()
+        canvas.clipRect(0f, 0f, w - port, h)
+        val save = canvas.saveLayer(0f, 0f, w, h, null)
+        // The line's own, where it stands when it doesn't scroll.
+        val baseline = getBaseline().toFloat()
+        var x = shift - port
+        repeat(2) {
+            canvas.drawText(t, x, baseline, p)
+            x += textWidth + 8f * ctx.dp
+            canvas.drawText(SEP, x, baseline, sepPaint)
+            x += sepAdvance + 6f * ctx.dp
+        }
+        // `mask-image: linear-gradient(to right, transparent 1px, black 9px, black calc(100% - 9px), transparent calc(100% - 1px))`,
+        // over the scroll container's border box: from 1 CSS px left of the view (its -1px margin) to its port's right
+        // edge plus its whole-device-px border.
+        val one = ctx.dp
+        val nine = 9f * ctx.dp
+        val left = -ctx.dp
+        val right = w - port + (ctx.dp - port)
+        val span = right - left
+        if (span > 2 * nine) {
+            // Made again only when the box's edges move.
+            if (left != fadeLeft || right != fadeRight) {
+                fadePaint.shader = LinearGradient(
+                    left, 0f, right, 0f,
+                    intArrayOf(0, -0x1000000, -0x1000000, 0),
+                    floatArrayOf(one / span, nine / span, (span - nine) / span, (span - one) / span),
+                    Shader.TileMode.CLAMP,
+                )
+                fadeLeft = left; fadeRight = right
+            }
+            canvas.drawRect(0f, 0f, w, h, fadePaint)
+        }
+        canvas.restoreToCount(save)
+        canvas.restoreToCount(clipped)
+        // Out of sight ([onScreen]), it asks for no next frame.
+        if (isAttachedToWindow && !held && onScreen.showsAtDraw()) postInvalidateOnAnimation()
+    }
+
+    private var fadeLeft = Float.NaN
+    private var fadeRight = Float.NaN
+
+    /** Whether any of the line is in its window: back in view, the marquee runs on from its clock. */
+    private val onScreen = OnScreenWatch(this) { invalidate() }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (scrolling) onScreen.attach()
+    }
+
+    override fun onDetachedFromWindow() {
+        if (scrolling) onScreen.detach()
+        super.onDetachedFromWindow()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (scrolling && isAttachedToWindow) onScreen.follow()
+    }
+
+    /**
+     * Bubble's marquee is an endless CSS animation (`bubble-scroll`) on the line's span: cancelled, as the device
+     * parity run's web probe cancels it, the span stands at its start, the text from the box's left edge.
+     */
+    override fun holdStill() {
+        if (held) return
+        held = true
+        invalidate()
+    }
+}
+
+/** The marquee's separator between the text and its copy. */
+private const val SEP = " | "
+
+/**
+ * [lineBox] with GeckoView's split of the line ([CssLineBoxSpan.geckoAbove]): Bubble's 13 px name on its 18 px line
+ * sits where the device draws it, a px lower than Blink's split put it (device parity run: m-bubble-state-sensor-power,
+ * m-bubble-switch-switch-off). The 12 px state line lands where it did.
+ */
+internal fun geckoLineBox(ctx: VitroCardContext, tv: TextView, sizeCss: Float, lineHeight: Float) {
+    val fm = tv.paint.fontMetrics
+    val total = lineHeight * sizeCss * ctx.dp * ctx.theme.fontScale
+    val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, total)
+    val text = android.text.SpannableString((tv as? GeckoWrapText)?.wholeText ?: tv.text)
+    text.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, total - above)), 0, text.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+    tv.text = text
+}
+
+/**
+ * Bubble's button row (`.bubble-content-container`, `align-items: center`), with its icon circle ([iconBox]) and glyph
+ * ([glyph]) placed as GeckoView places them: at their exact CSS offsets, each edge snapped to the nearest device px, half
+ * up. Android's gravity floors each centred offset instead, so in the 84 px row at density 1.5 the 63 px circle sat at
+ * 10 (GeckoView: 10.5, drawn from 11) and its 36 px glyph a px up and left (13 into the circle, where GeckoView's
+ * 10.5 + 13.5 is 24, and 12 + 13.5 is 25.5, drawn at 26).
+ */
+internal class BubbleRow(context: android.content.Context) : LinearLayout(context) {
+    var iconBox: View? = null
+    var glyph: View? = null
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        val box = iconBox?.takeIf { it.parent === this && it.visibility != GONE } ?: return
+        val lp = box.layoutParams as LayoutParams
+        val inner = height - paddingTop - paddingBottom
+        val top = paddingTop + lp.topMargin + (inner - lp.topMargin - lp.bottomMargin - box.measuredHeight) / 2f
+        val boxTop = snap(top)
+        box.offsetTopAndBottom(boxTop - box.top)
+        val g = glyph?.takeIf { it.parent === box && it.visibility != GONE } ?: return
+        val x = snap(box.left + (box.width - g.measuredWidth) / 2f) - box.left
+        val y = snap(top + (box.height - g.measuredHeight) / 2f) - boxTop
+        g.layout(x, y, x + g.measuredWidth, y + g.measuredHeight)
+    }
+
+    private fun snap(v: Float): Int = floor(v + 0.5f).toInt()
+}
+
+/** [dev.glassworks.engine.vitro.ui.TimestampText] for a Bubble line: the card's own relative form, ticking each second. */
+internal object TimestampTextBridge {
+    fun show(ctx: VitroCardContext, view: TextView, s: EntityState, relative: (EntityState, Long) -> String?) {
+        dev.glassworks.engine.vitro.ui.TimestampText.show(view, s, view.text?.toString().orEmpty(), ctx.now, { ctx.store[it] }, ctx.main, relative)
+    }
+}
