@@ -119,4 +119,15 @@ class HaPageStorageTest {
         assertTrue(HaPageStorage.secret("hassTokens"))
         assertFalse(HaPageStorage.of(app).put(ha, "not json"))
     }
+
+    @Test
+    fun theCopyIsParsedOnceUntilItChanges() {
+        val s = HaPageStorage.of(app)
+        s.put(ha, """{"n":"1"}""")
+        val first = s.items(ha)!!
+        assertTrue("the same object", first === HaPageStorage.of(app).items(ha))
+        s.put(ha, """{"n":"2"}""")
+        assertEquals("2", s.items(ha)!!.getString("n"))
+        assertEquals("1", first.getString("n"))
+    }
 }

@@ -478,7 +478,7 @@ class EnergyDateSelectionTest {
             assertEquals("not a period", null, choices.period("energy_b"))
         }
         assertTrue("moved: ${old.all}", old.all.isEmpty())
-        assertEquals(setOf("$base/period/energy_a", "$base/combine/energy_a", "$base/shape"), prefs().all.keys)
+        assertEquals(setOf("$base/period/energy_a", "$base/combine/energy_a", "$base/shape").flatMapTo(HashSet()) { listOf(it, "$it/then") }, prefs().all.keys)
         // The app went after the new one was written and before the old one was removed: what's been chosen since stays.
         EnergyChoices(ctx).setPeriod("energy_a", EnergyRanges.Preset.TODAY)
         old.edit().putString("kept:$base/energy-default-period-_energy_a", "this_week").commit()
@@ -533,6 +533,38 @@ class EnergyDateSelectionTest {
         assertNull(EnergyChoices(ctx).period("energy_none"))
         tap(open(card), "Yesterday")
         assertEquals("yesterday", EnergyChoices(ctx).period("energy_lovelace"))
+    }
+
+    /** Home Assistant has one storage, so its last pick is the only one: here the last of the two places wins (#3595). */
+    @Test
+    fun thePickMadeLastWinsWhereverItWasMade() {
+        fun web(vararg items: Pair<String, String>) { webStorage = JSONObject(items.toMap()) }
+        fun period() = EnergyChoices(ctx).period("energy_a")
+        val key = "energy-default-period-_energy_a"
+        web(key to "today")
+        EnergyChoices(ctx).setPeriod("energy_a", EnergyRanges.Preset.THIS_WEEK)
+        repeat(2) { assertEquals("picked here after", "this_week", period()) }
+        web(key to "this_year")
+        repeat(2) { assertEquals("then there", "this_year", period()) }
+        web(key to "today")
+        assertEquals("and there again, back to what it was", "today", period())
+        EnergyChoices(ctx).setPeriod("energy_a", EnergyRanges.Preset.YESTERDAY)
+        assertEquals("then here", "yesterday", period())
+        // Storage that's gone, or that can't be read, or holds no period, isn't a pick.
+        web(); assertEquals("yesterday", period())
+        web(key to "today"); assertEquals("cleared and picked again", "today", period())
+        EnergyChoices(ctx).setPeriod("energy_a", EnergyRanges.Preset.THIS_MONTH)
+        webStorage = null; assertEquals("this_month", period())
+        web(key to "never"); assertEquals("this_month", period())
+        // Kept before the web UI's was noted beside it: it stays, and the next pick there wins.
+        prefs().edit().clear().putString("${dev.glassworks.auth.OAuth.origin(FakeHaServer.BASE)}/period/energy_a", "this_week").commit()
+        web(key to "today"); assertEquals("this_week", period())
+        web(key to "this_year"); assertEquals("this_year", period())
+        // The others follow the same rule.
+        val choices = EnergyChoices(ctx)
+        choices.setCombine("energy_a", true); choices.shape = "pie"; choices.hiddenInPie = setOf("sensor.car")
+        web("energy-combine-sources-_energy_a" to "false", "energy-devices-graph-chart-type" to "\"bar\"", "energy-devices-pie-hidden-stats" to "[\"sensor.tv\"]")
+        assertEquals(listOf<Any?>(false, "bar", setOf("sensor.tv")), listOf(choices.combine("energy_a"), choices.shape, choices.hiddenInPie))
     }
 
     @Test

@@ -43,14 +43,20 @@ class HaPageStorage(private val prefs: SharedPreferences) {
      */
     fun clear(): Boolean {
         closed = true
+        read = null
         return runCatching { writes.submit<Boolean> { prefs.edit().clear().commit() }.get(5, java.util.concurrent.TimeUnit.SECONDS) }
             .getOrDefault(false)
     }
 
-    /** The copy for [url]'s origin, or null when the panel has none for it (it never ran HA's web UI there). */
+    /**
+     * The copy for [url]'s origin, or null when the panel has none for it (it never ran HA's web UI there). To read only: the
+     * same object is given out until the page's storage changes.
+     */
     fun items(url: String?): JSONObject? {
         val origin = url?.let(OAuth::origin) ?: return null
-        val copy = prefs.getString(KEY_COPY, null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return null
+        val text = prefs.getString(KEY_COPY, null) ?: return null
+        val copy = read?.takeIf { it.first == text }?.second
+            ?: runCatching { JSONObject(text) }.getOrNull()?.also { read = text to it } ?: return null
         if (copy.optString("origin") != origin) return null
         return copy.optJSONObject("items")
     }
@@ -69,6 +75,10 @@ class HaPageStorage(private val prefs: SharedPreferences) {
         private const val PREFS = "ha_page_storage"
         private const val KEY_COPY = "copy"
         private const val KEY_KEPT = "kept:"
+
+        /** The copy last read, by its text: a card asks for it on every energy update, and it can be [MAX_TOTAL] long. */
+        @Volatile
+        private var read: Pair<String, JSONObject>? = null
 
         /** One writer for every report, so copies are kept in the order the page sent them. */
         private val writes = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
