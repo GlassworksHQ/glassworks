@@ -86,6 +86,7 @@ internal class SheetSwipeRecognizer(private val density: Float) {
  * | `ha-control-circular-slider` | [ThermostatDialView] |
  * | `ha-state-control-cover` | [VerticalCoverSliderView] |
  * | `ha-hs-color-picker` | [RgbColorWheelView] |
+ * | `ha-control-slider` on a card | tagged ([SliderAccess.lockSheet]) |
  * | `ha-chart-base` | [ChartView] |
  * | `ha-more-info-control-select-container`, and anything else tagged `vitro_sheet_swipe_locked` | [selectContainer] |
  */

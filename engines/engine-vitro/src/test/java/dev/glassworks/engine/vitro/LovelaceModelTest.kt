@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.model.EntityFilterConfig
 import dev.glassworks.engine.vitro.model.CardTier
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.VisibilityCondition
+import dev.glassworks.engine.vitro.model.visibilityOf
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -604,7 +605,7 @@ class LovelaceModelTest {
                 VisibilityCondition.Or(emptyList()),
                 VisibilityCondition.Not(listOf(VisibilityCondition.Screen("(max-width: 400px)"))),
                 VisibilityCondition.User(listOf("abc")),
-                VisibilityCondition.Unknown("state"), // no entity: kept, and it hides the card
+                VisibilityCondition.Unknown("state"), // no entity, nor a card or badge to take one from: kept, and it hides the card
                 VisibilityCondition.Unknown("junk"), // not an object
             ),
             parsed,
@@ -1106,9 +1107,9 @@ class LovelaceModelTest {
             """{"condition": "sun", "after": "sunset"}""",
             """{"condition": "template", "value_template": "{{ true }}"}""",
             """{"condition": "made_up_by_a_hacs_card"}""",
-            """{"condition": "state", "state": "on"}""", // malformed: no entity
+            """{"condition": "state", "state": "on"}""", // no entity, and on nothing that has one
             """{"condition": "state", "entity": "light.a"}""", // malformed: nothing to compare
-            """{"condition": "numeric_state", "above": 3}""", // malformed: no entity
+            """{"condition": "numeric_state", "above": 3}""", // the same
             """{"condition": "time", "after": "25:99"}""", // malformed time
             """{"condition": "time", "weekdays": ["mon", "funday"]}""", // malformed weekday
         )) {
@@ -1137,6 +1138,56 @@ class LovelaceModelTest {
         assertFalse(VisibilityCondition.Not(listOf(sun)).evaluate(anyState))
         assertFalse(VisibilityCondition.Not(listOf(lampOn, sun)).evaluate(anyState))
         assertTrue(VisibilityCondition.Not(listOf(VisibilityCondition.State("light.a", "off", null), sun)).evaluate(anyState))
+    }
+
+    /** Which of [raw]'s own conditions let it show, by the entities' states. */
+    private fun shown(raw: String, vararg states: Pair<String, String>): Boolean =
+        visibilityOf(JSONObject(raw)).all { it.evaluate(states(*states)) }
+
+    /** `addEntityToCondition`: a card's or badge's condition that names no entity reads the card's own. */
+    @Test
+    fun aConditionWithoutAnEntityReadsItsCardsOwn() {
+        fun tile(visibility: String) = """{"type": "tile", "entity": "light.a", "visibility": $visibility}"""
+        for ((visibility, state) in listOf(
+            """[{"condition": "state", "state": "on"}]""" to "on",
+            """[{"state": "on"}]""" to "on",
+            """[{"condition": "state", "entity": "", "state": "on"}]""" to "on",
+            """[{"condition": "state", "state_not": "off"}]""" to "on",
+            """[{"condition": "numeric_state", "above": 20}]""" to "21",
+            """[{"condition": "or", "conditions": [{"condition": "state", "state": "on"}, {"condition": "numeric_state", "above": 20}]}]""" to "on",
+            """[{"condition": "not", "conditions": [{"condition": "and", "conditions": {"condition": "state", "state": "off"}}]}]""" to "on",
+        )) {
+            assertTrue(visibility, shown(tile(visibility), "light.a" to state))
+            assertFalse(visibility, shown(tile(visibility), "light.a" to "off"))
+            assertEquals("the page follows it", setOf("light.a"), LinkedHashSet<String>().also { out -> card(tile(visibility)).visibility.forEach { it.referencedEntities(out) } })
+        }
+        // One that names an entity keeps it, `entity_id` too, even one left blank (HA core refuses that).
+        val other = tile("""[{"condition": "state", "entity": "light.b", "state": "on"}]""")
+        assertFalse(shown(other, "light.a" to "on", "light.b" to "off"))
+        assertFalse(shown(tile("""[{"condition": "state", "entity_id": "light.b", "state": "on"}]"""), "light.a" to "on", "light.b" to "off"))
+        assertFalse(shown(tile("""[{"condition": "state", "entity_id": "", "state": "on"}]"""), "light.a" to "on"))
+        // Nothing to take one from: a card with no entity, or one that isn't text. A conditional's own conditions aren't
+        // about its card's entity either.
+        assertFalse(shown("""{"type": "markdown", "visibility": [{"condition": "state", "state": "on"}]}""", "light.a" to "on"))
+        assertFalse(shown("""{"type": "tile", "entity": ["light.a"], "visibility": [{"condition": "state", "state": "on"}]}""", "light.a" to "on"))
+        val conditional = card("""{"type": "conditional", "entity": "light.a", "conditions": [{"condition": "state", "state": "on"}], "card": {"type": "tile", "entity": "light.a"}}""")
+        assertFalse(conditional.conditionalConditions().all { it.evaluate(states("light.a" to "on")) })
+    }
+
+    /** `dropInvalidConditions` (HA 2026.12): one condition as a mapping is a list of it, wherever `visibility` is read. */
+    @Test
+    fun oneConditionAsAMappingIsAListOfIt() {
+        val on = """{"condition": "state", "entity": "light.a", "state": "on"}"""
+        for (raw in listOf("""{"type": "tile", "entity": "light.a", "visibility": $on}""", """{"type": "entity", "entity": "light.a", "visibility": {"state": "on"}}""")) {
+            assertTrue(raw, shown(raw, "light.a" to "on"))
+            assertFalse(raw, shown(raw, "light.a" to "off"))
+        }
+        val view = LovelaceParser.parseDashboard(JSONObject("""{"views": [{"type": "sections", "badges": [{"type": "entity", "entity": "light.a", "visibility": {"state": "on"}}],
+            "sidebar": {"visibility": $on, "sections": []}, "sections": [{"type": "grid", "visibility": $on, "cards": []}]}]}""")).views.single()
+        val read = listOf(VisibilityCondition.State("light.a", "on", null))
+        assertEquals(listOf(read, read, read), listOf(view.badges.single().visibility, view.sidebar!!.visibility, view.sections.single().visibility))
+        // What isn't a condition at all hides nothing, as in HA.
+        assertTrue(shown("""{"type": "tile", "entity": "light.a", "visibility": "on"}""", "light.a" to "off"))
     }
 
     @Test

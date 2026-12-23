@@ -165,7 +165,7 @@ class EnergyDistributionCardView(ctx: VitroCardContext, private val config: Card
         return EnergyFlowStill.Words(
             lowCarbon = e.lowCarbon?.let { word("low_carbon") to kwh(it) },
             solar = e.solar?.let { word("solar") to kwh(it) },
-            gas = e.gas?.let { word("gas") to EnergySums.formatConsumptionShort(locale, it, d.gasUnit.orEmpty(), displayPrecision = gasPrecision(d)) },
+            gas = e.gas?.let { word("gas") to EnergySums.formatConsumptionShort(locale, it, d.gasUnit.orEmpty(), displayPrecision = gasPrecision(ctx, d)) },
             water = e.water?.let { word("water") to EnergySums.formatConsumptionShort(locale, it, d.waterUnit.orEmpty()) },
             grid = if (e.hasGrid) word("grid") to kwh(e.fromGrid) else null,
             returned = e.returned?.let(::kwh),
@@ -177,15 +177,15 @@ class EnergyDistributionCardView(ctx: VitroCardContext, private val config: Card
         )
     }
 
-    /** The most decimals any gas meter in the shown unit is displayed with, null when none says. */
-    private fun gasPrecision(d: EnergyData): Int? = d.prefs.sources.filter { it.type == "gas" }.mapNotNull { it.stat("stat_energy_from") }
-        .filter { ctx.store[it]?.attributes?.get("unit_of_measurement") == d.gasUnit }
-        .mapNotNull { dev.glassworks.engine.vitro.data.HaDisplay.registry[it]?.displayPrecision }.maxOrNull()
-
     private companion object {
         const val MIN_WIDTH = 210f
     }
 }
+
+/** The most decimals any gas meter in the shown unit is displayed with, null when none says. */
+internal fun gasPrecision(ctx: VitroCardContext, d: EnergyData): Int? = d.prefs.sources.filter { it.type == "gas" }.mapNotNull { it.stat("stat_energy_from") }
+    .filter { ctx.store[it]?.attributes?.get("unit_of_measurement") == d.gasUnit }
+    .mapNotNull { dev.glassworks.engine.vitro.data.HaDisplay.registry[it]?.displayPrecision }.maxOrNull()
 
 /** Words that stand alone in an energy card: 14 px on HA's 1.6 line. */
 internal fun energyMessage(ctx: VitroCardContext, words: String): GeckoWrapText = object : GeckoWrapText(ctx.context) {

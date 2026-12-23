@@ -1,0 +1,150 @@
+{
+ "title": "Solar production: two arrays as one, as the panel's energy date picker has it",
+ "storage": {
+  "energy-combine-sources-_energy_kept": "true"
+ },
+ "card": {
+  "type": "energy-solar-graph",
+  "collection_key": "energy_kept"
+ },
+ "fixture": {
+  "states": {
+   "sensor.roof": {
+    "state": "2218.50",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Roof solar"
+    }
+   },
+   "sensor.garage": {
+    "state": "843.40",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Garage solar"
+    }
+   }
+  },
+  "history": {
+   "sensor.roof": {
+    "points": [
+     [
+      "-20h",
+      "2210.00"
+     ],
+     [
+      "-578m",
+      "2210.00"
+     ],
+     [
+      "-518m",
+      "2210.00"
+     ],
+     [
+      "-458m",
+      "2210.00"
+     ],
+     [
+      "-398m",
+      "2210.10"
+     ],
+     [
+      "-338m",
+      "2210.70"
+     ],
+     [
+      "-278m",
+      "2212.00"
+     ],
+     [
+      "-218m",
+      "2214.00"
+     ],
+     [
+      "-158m",
+      "2216.20"
+     ],
+     [
+      "-98m",
+      "2217.80"
+     ],
+     [
+      "-38m",
+      "2218.50"
+     ]
+    ]
+   },
+   "sensor.garage": {
+    "points": [
+     [
+      "-20h",
+      "840.00"
+     ],
+     [
+      "-578m",
+      "840.00"
+     ],
+     [
+      "-518m",
+      "840.00"
+     ],
+     [
+      "-458m",
+      "840.00"
+     ],
+     [
+      "-398m",
+      "840.04"
+     ],
+     [
+      "-338m",
+      "840.28"
+     ],
+     [
+      "-278m",
+      "840.80"
+     ],
+     [
+      "-218m",
+      "841.60"
+     ],
+     [
+      "-158m",
+      "842.48"
+     ],
+     [
+      "-98m",
+      "843.12"
+     ],
+     [
+      "-38m",
+      "843.40"
+     ]
+    ]
+   }
+  },
+  "energy_prefs": {
+   "energy_sources": [
+    {
+     "type": "solar",
+     "stat_energy_from": "sensor.roof",
+     "config_entry_solar_forecast": null
+    },
+    {
+     "type": "solar",
+     "stat_energy_from": "sensor.garage",
+     "config_entry_solar_forecast": null,
+     "name": "Garage"
+    }
+   ],
+   "device_consumption": [],
+   "device_consumption_water": [],
+   "device_consumption_gas": []
+  }
+ }
+}

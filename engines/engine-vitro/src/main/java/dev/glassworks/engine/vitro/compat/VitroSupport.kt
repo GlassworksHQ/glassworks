@@ -56,6 +56,8 @@ object VitroSupport {
         // HA's energy cards that stand on their own, on the same collection.
         "energy-distribution", "energy-grid-neutrality-gauge", "energy-self-sufficiency-gauge", "energy-solar-consumed-gauge",
         "energy-carbon-consumed-gauge", "energy-date-selection", "energy-compare",
+        "energy-usage-graph", "energy-solar-graph", "energy-gas-graph", "energy-water-graph", "energy-devices-detail-graph",
+        "energy-devices-graph", "power-sources-graph",
         // HA's Home dashboard's administrator tiles and placeholders (`recovery-mode`, with HA's error log, isn't).
         "updates", "repairs", "discovered-devices", "empty-state", "starting",
         // Its page in a browser island of its own, the way HA's iframe shows it.

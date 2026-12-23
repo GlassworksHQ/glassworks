@@ -191,7 +191,7 @@ class ThemeDefaultsTest {
         val known = mapOf(
             "CameraStreamInfo.kt/theme" to 1, "CardSurfaceStyling.kt/theme" to 1, "ErrorCard.kt/theme" to 1,
             "HaButton.kt/theme" to 1, "HaHistory.kt/theme" to 1, "HaSwitchView.kt/theme" to 1,
-            "HomeAdminCards.kt/theme" to 1, "ThemeResolver.kt/ThemeDefaults" to 2,
+            "EnergyChart.kt/theme" to 1, "HomeAdminCards.kt/theme" to 1, "ThemeResolver.kt/ThemeDefaults" to 2,
             // The card CSS parser and the graph's series colors have the same method name.
             "BarCard.kt/ButtonCardCss" to 2, "CustomButtonCard.kt/ButtonCardCss" to 1,
             "MiniGraphCompat.kt/ButtonCardCss" to 2, "MiniGraphCard.kt/ButtonCardCss" to 1,
@@ -204,13 +204,15 @@ class ThemeDefaultsTest {
     fun everyColorVitroReadsHasADefault() {
         // Literal calls, including activeColor's bare calls in ThemeResolver, and the names that reach
         // `color()` through a variable (#3093): HaSwitchView's `pick(var, token)`, HaButton's `v(name)`, the history
-        // card's `ModeConfig` colors, the admin cards' `Kind` and the error card's `HaErrorSeverity` colors.
+        // card's `ModeConfig` colors, the energy charts' `EnergyColor` and their sources' colors, the admin cards' `Kind` and the error card's `HaErrorSeverity` colors.
         val reads = listOf(
             Regex("""\.\s*color\s*\(\s*"([a-z0-9_-]+)"\s*[,)]"""),
             Regex("""\bcolorOf\("([a-z0-9_-]+)"\)"""),
             Regex("""\bpick\("[a-z0-9_-]+",\s*"([a-z0-9_-]+)"\)"""),
             Regex("""\bModeConfig\("[^"]*",\s*"[^"]*",\s*"([a-z0-9_-]+)""""),
             Regex("""^\s*[A-Z_]+\("[^"]*",\s*"mdi:[^"]*",\s*"([a-z0-9_-]+-color)"""", RegexOption.MULTILINE),
+            Regex("""\bEnergyColor\("--([a-z0-9_-]+)""""),
+            Regex("""\b[A-Z_]+\("[a-z_]+",\s*"--([a-z0-9_-]+)""""),
             Regex("""^\s*[A-Z_]+\("mdi:[^"]*",\s*"([a-z0-9_-]+-color)"\)""", RegexOption.MULTILINE),
         )
         // A bare `color("…")` is the theme's only where these files define it so (BubbleCard's reads the card's own).
@@ -225,7 +227,7 @@ class ThemeDefaultsTest {
                 all.asSequence().flatMap { r -> r.findAll(text).map { it.groupValues[1] } }
             }
             .toSortedSet()
-        for (indirect in listOf("ha-color-fill-disabled-quiet-resting", "state-climate-heat-color", "info-color", "error-color", "card-background-color", "state-person-home-color")) {
+        for (indirect in listOf("ha-color-fill-disabled-quiet-resting", "state-climate-heat-color", "info-color", "error-color", "card-background-color", "state-person-home-color", "energy-battery-in-color", "history-unknown-color")) {
             assertTrue("the scan finds $indirect", indirect in names)
         }
         assertTrue("the scan finds the reads", names.size > 40)

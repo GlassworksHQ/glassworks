@@ -2066,7 +2066,8 @@
         "hide_legend": {"values": [true, false]},
         "expand_legend": {"values": [true, false]},
         "logarithmic_scale": {"values": [false]},
-        "energy_date_selection": {"values": [false], "why": "the graph over a picked period isn't drawn"}
+        "energy_date_selection": {"values": [true, false]},
+        "collection_key": "@energyKey"
       }
     },
     "gauge": {
@@ -2389,12 +2390,19 @@
       "keys": {
         "collection_key": "@energyKey",
         "disable_compare": {"values": [true, false]},
-        "show_combine_sources": {"values": [false], "why": "the energy graphs, which it combines, aren't drawn yet"},
+        "show_combine_sources": {"values": [true, false]},
         "opening_direction": {"values": ["auto", "right", "left", "center", "inline"]},
         "vertical_opening_direction": {"values": ["auto", "up", "down"]}
       }
     },
     "energy-compare": {"keys": {"collection_key": "@energyKey"}},
+    "energy-usage-graph": {"keys": {"show_legend": {"values": [true, false]}, "expand_legend": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
+    "energy-solar-graph": {"keys": {"combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
+    "energy-gas-graph": {"keys": {"combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
+    "energy-water-graph": {"keys": {"combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
+    "energy-devices-detail-graph": {"keys": {"expand_legend": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "title": "text", "collection_key": "@energyKey"}},
+    "energy-devices-graph": {"keys": {"modes": {"list": {"values": ["bar", "pie"]}}, "hide_compound_stats": {"values": [true, false]}, "expand_legend": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "title": "text", "collection_key": "@energyKey"}},
+    "power-sources-graph": {"keys": {"show_legend": {"values": [true, false]}, "expand_legend": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
     "home-summary": {
       "keys": {
         "summary": {"values": ["alerts", "light", "climate", "security", "media_players", "maintenance", "energy", "persons"]},

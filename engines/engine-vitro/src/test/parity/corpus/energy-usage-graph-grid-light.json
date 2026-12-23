@@ -1,0 +1,90 @@
+{
+ "title": "Energy usage from the grid alone, without a legend, on the light theme",
+ "dark": false,
+ "card": {
+  "type": "energy-usage-graph",
+  "show_legend": false
+ },
+ "fixture": {
+  "states": {
+   "sensor.grid_high": {
+    "state": "2111.50",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Grid high tariff"
+    }
+   }
+  },
+  "history": {
+   "sensor.grid_high": {
+    "points": [
+     [
+      "-20h",
+      "2110.00"
+     ],
+     [
+      "-578m",
+      "2110.00"
+     ],
+     [
+      "-518m",
+      "2110.00"
+     ],
+     [
+      "-458m",
+      "2110.00"
+     ],
+     [
+      "-398m",
+      "2110.30"
+     ],
+     [
+      "-338m",
+      "2110.80"
+     ],
+     [
+      "-278m",
+      "2111.00"
+     ],
+     [
+      "-218m",
+      "2111.00"
+     ],
+     [
+      "-158m",
+      "2111.00"
+     ],
+     [
+      "-98m",
+      "2111.10"
+     ],
+     [
+      "-38m",
+      "2111.50"
+     ]
+    ]
+   }
+  },
+  "energy_prefs": {
+   "energy_sources": [
+    {
+     "type": "grid",
+     "stat_energy_from": "sensor.grid_high",
+     "stat_energy_to": null,
+     "stat_cost": null,
+     "entity_energy_price": null,
+     "number_energy_price": null,
+     "stat_compensation": null,
+     "entity_energy_price_export": null,
+     "number_energy_price_export": null
+    }
+   ],
+   "device_consumption": [],
+   "device_consumption_water": [],
+   "device_consumption_gas": []
+  }
+ }
+}

@@ -144,10 +144,10 @@ object EnergyRanges {
     }
 
     /** date-fns' `addMonths`: the same day and time [n] months on, or the month's last day when it has fewer. */
-    private fun addMonths(at: Long, n: Int, wall: Wall): Long = if (n == 0) at else wall.at(wall.local(at).plusMonths(n.toLong()))
+    internal fun addMonths(at: Long, n: Int, wall: Wall): Long = if (n == 0) at else wall.at(wall.local(at).plusMonths(n.toLong()))
 
     /** date-fns' `differenceInMonths(later, earlier)`: whole months, a last day of a month counting as its end. */
-    private fun monthsBetween(later: Long, earlier: Long, wall: Wall): Int {
+    internal fun monthsBetween(later: Long, earlier: Long, wall: Wall): Int {
         val l = wall.local(later)
         val e = wall.local(earlier)
         val sign = Integer.signum(l.compareTo(e))

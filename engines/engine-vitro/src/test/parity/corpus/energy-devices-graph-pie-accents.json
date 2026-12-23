@@ -1,0 +1,279 @@
+{
+ "title": "Devices with long names in other letters than ASCII's, which wrap in what their widest line took",
+ "card": {
+  "type": "energy-devices-graph",
+  "modes": [
+   "pie"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.grid_high": {
+    "state": "2111.50",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Grid high tariff"
+    }
+   },
+   "sensor.kitchen": {
+    "state": "904.32",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Kitchen circuit"
+    }
+   },
+   "sensor.heat_pump": {
+    "state": "5122.35",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Heat pump energy"
+    }
+   },
+   "sensor.car_charger": {
+    "state": "3304.10",
+    "last_changed": -5880,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Car charger energy"
+    },
+    "last_updated": -2280
+   }
+  },
+  "history": {
+   "sensor.grid_high": {
+    "points": [
+     [
+      "-20h",
+      "2110.00"
+     ],
+     [
+      "-578m",
+      "2110.00"
+     ],
+     [
+      "-518m",
+      "2110.00"
+     ],
+     [
+      "-458m",
+      "2110.00"
+     ],
+     [
+      "-398m",
+      "2110.30"
+     ],
+     [
+      "-338m",
+      "2110.80"
+     ],
+     [
+      "-278m",
+      "2111.00"
+     ],
+     [
+      "-218m",
+      "2111.00"
+     ],
+     [
+      "-158m",
+      "2111.00"
+     ],
+     [
+      "-98m",
+      "2111.10"
+     ],
+     [
+      "-38m",
+      "2111.50"
+     ]
+    ]
+   },
+   "sensor.kitchen": {
+    "points": [
+     [
+      "-20h",
+      "901.00"
+     ],
+     [
+      "-578m",
+      "901.12"
+     ],
+     [
+      "-518m",
+      "901.22"
+     ],
+     [
+      "-458m",
+      "901.32"
+     ],
+     [
+      "-398m",
+      "901.62"
+     ],
+     [
+      "-338m",
+      "902.22"
+     ],
+     [
+      "-278m",
+      "902.62"
+     ],
+     [
+      "-218m",
+      "902.82"
+     ],
+     [
+      "-158m",
+      "903.52"
+     ],
+     [
+      "-98m",
+      "904.02"
+     ],
+     [
+      "-38m",
+      "904.32"
+     ]
+    ]
+   },
+   "sensor.heat_pump": {
+    "points": [
+     [
+      "-20h",
+      "5120.00"
+     ],
+     [
+      "-578m",
+      "5120.40"
+     ],
+     [
+      "-518m",
+      "5120.80"
+     ],
+     [
+      "-458m",
+      "5121.15"
+     ],
+     [
+      "-398m",
+      "5121.55"
+     ],
+     [
+      "-338m",
+      "5121.85"
+     ],
+     [
+      "-278m",
+      "5121.95"
+     ],
+     [
+      "-218m",
+      "5121.95"
+     ],
+     [
+      "-158m",
+      "5121.95"
+     ],
+     [
+      "-98m",
+      "5122.05"
+     ],
+     [
+      "-38m",
+      "5122.35"
+     ]
+    ]
+   },
+   "sensor.car_charger": {
+    "points": [
+     [
+      "-20h",
+      "3301.00"
+     ],
+     [
+      "-578m",
+      "3301.00"
+     ],
+     [
+      "-518m",
+      "3301.00"
+     ],
+     [
+      "-458m",
+      "3301.00"
+     ],
+     [
+      "-398m",
+      "3301.00"
+     ],
+     [
+      "-338m",
+      "3301.00"
+     ],
+     [
+      "-278m",
+      "3301.80"
+     ],
+     [
+      "-218m",
+      "3303.00"
+     ],
+     [
+      "-158m",
+      "3303.90"
+     ],
+     [
+      "-98m",
+      "3304.10"
+     ],
+     [
+      "-38m",
+      "3304.10"
+     ]
+    ]
+   }
+  },
+  "energy_prefs": {
+   "energy_sources": [
+    {
+     "type": "grid",
+     "stat_energy_from": "sensor.grid_high",
+     "stat_energy_to": null,
+     "stat_cost": null,
+     "entity_energy_price": null,
+     "number_energy_price": null,
+     "stat_compensation": null,
+     "entity_energy_price_export": null,
+     "number_energy_price_export": null
+    }
+   ],
+   "device_consumption": [
+    {
+     "stat_consumption": "sensor.kitchen",
+     "name": "Стиральная машина в подвале"
+    },
+    {
+     "stat_consumption": "sensor.heat_pump",
+     "name": "Geschirrspüler Küche Erdgeschoß"
+    },
+    {
+     "stat_consumption": "sensor.car_charger",
+     "name": "Sèche-linge à évacuation étanche"
+    }
+   ],
+   "device_consumption_water": [],
+   "device_consumption_gas": []
+  }
+ }
+}

@@ -913,6 +913,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     islandServer = islandServer,
                     openIslandPage = if (islands) ({ _ -> ParityIslands.page(activity) }) else null,
                     haConfig = { haConfig },
+                    pageStorage = { case.storage },
                     // HA's registries, which an island's card reads as `hass.entities` and `hass.devices` (Bubble Card's
                     // state at the entity's display precision, Mushroom's names): what HA's page had for the case's
                     // entities (the reference's display block), as VitroEngine feeds them to an island on a panel.
@@ -1017,6 +1018,14 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             var h = frame.pxHeight
             layout(view, w, h)
             settle(view, ref, w, h)
+            // A comparison (`energy_compare`), as the energy date picker's menu asks the card's collection for one.
+            case.energyCompare?.let { mode ->
+                view.session!!.energyCollection(case.card!!.getString("collection_key")).apply {
+                    setCompare(if (mode == "yoy") dev.glassworks.engine.vitro.energy.CompareMode.YOY else dev.glassworks.engine.vitro.energy.CompareMode.PREVIOUS)
+                    refresh()
+                }
+                settle(view, ref, w, h)
+            }
             // A transition case whose reference recorded the states HA's page drew first (`statesBefore`): the
             // entities change as HA's subscription tells it, an entity HA no longer has removed, and the view draws again.
             if (before != null) {
