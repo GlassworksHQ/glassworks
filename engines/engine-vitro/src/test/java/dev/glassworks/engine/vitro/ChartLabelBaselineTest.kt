@@ -49,4 +49,18 @@ class ChartLabelBaselineTest {
         val y = ChartView.baselineY(52.8f, 12f, 1.5f)
         assertEquals(85f, y * 1.5f, 1e-3f)
     }
+
+    /**
+     * A flow's names shrink to fit: GeckoView has their rows where a font of whole CSS px has them. Each here was a row off
+     * with its own size on the emulator (w498/gas-flow-sankey and its Hebrew twin, 2026-12-23).
+     */
+    @Test
+    fun aNamesRowGoesByItsSizeInWholePixels() {
+        fun row(cy: Float, size: Float) = Math.round(ChartView.baselineY(cy, size, 1.5f) * 1.5f)
+        assertEquals("2.6 m\u00B3", 228, row(149.33334f, 7.875f))
+        assertEquals("0.4 m\u00B3", 94, row(60f, 7.875f))
+        assertEquals("0.22 m\u00B3", 38, row(23.6f, 7.11328f))
+        assertEquals("one that was right stays", 37, row(22.5f, 7.11328f))
+        assertEquals("the same as at 8 px", row(60f, 8f), row(60f, 7.875f))
+    }
 }

@@ -60,6 +60,10 @@
     "energy-grid-balance",
     "energy-sankey",
     "power-sankey",
+    "water-sankey",
+    "gas-sankey",
+    "water-flow-sankey",
+    "gas-flow-sankey",
     "updates",
     "repairs",
     "discovered-devices",
@@ -7775,6 +7779,178 @@
         }
       },
       "power-sankey": {
+        "keys": {
+          "layout": {
+            "values": [
+              "auto",
+              "vertical",
+              "horizontal"
+            ]
+          },
+          "group_by_floor": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "group_by_area": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "max_devices": {
+            "range": [
+              1,
+              null
+            ]
+          },
+          "show_values": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "combine_sources": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        }
+      },
+      "water-sankey": {
+        "keys": {
+          "layout": {
+            "values": [
+              "auto",
+              "vertical",
+              "horizontal"
+            ]
+          },
+          "group_by_floor": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "group_by_area": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "max_devices": {
+            "range": [
+              1,
+              null
+            ]
+          },
+          "show_values": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "combine_sources": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        }
+      },
+      "gas-sankey": {
+        "keys": {
+          "layout": {
+            "values": [
+              "auto",
+              "vertical",
+              "horizontal"
+            ]
+          },
+          "group_by_floor": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "group_by_area": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "max_devices": {
+            "range": [
+              1,
+              null
+            ]
+          },
+          "show_values": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "combine_sources": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        }
+      },
+      "water-flow-sankey": {
+        "keys": {
+          "layout": {
+            "values": [
+              "auto",
+              "vertical",
+              "horizontal"
+            ]
+          },
+          "group_by_floor": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "group_by_area": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "max_devices": {
+            "range": [
+              1,
+              null
+            ]
+          },
+          "show_values": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "combine_sources": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        }
+      },
+      "gas-flow-sankey": {
         "keys": {
           "layout": {
             "values": [

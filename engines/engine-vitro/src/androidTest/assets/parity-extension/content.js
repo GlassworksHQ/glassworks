@@ -35,8 +35,8 @@
   if (!location.pathname.includes("/__vitro/island/")) inject(recordDialogMounts());
   // Hold the chart window and the marquee before Lit first updates, on both pages.
   inject(holdAtAttach());
-  // A dashboard HA generates from a strategy, generated once HA has its lovelace strings (holdStrategyConfig, below).
-  if (!location.pathname.includes("/__vitro/island/")) inject(holdStrategyConfig());
+  // HA's dashboard, given to its page once the page has the texts its cards keep (holdDashboardConfig, below).
+  if (!location.pathname.includes("/__vitro/island/")) inject(holdDashboardConfig());
   // A Vitro island's page (VitroIslandServer's /__vitro/island/, a GeckoView page of its own inside Vitro): its endless
   // animations cancelled and its others finished, as the run's web probe does on HA's page before each capture
   // (`freeze` in tools/vitro-parity/lib/devicepage.mjs, the same steps). The probe never reaches an island's page, so a
@@ -519,8 +519,13 @@
   }
 
   /**
-   * HA's answer to `lovelace/config` held back, when the dashboard it gives has a strategy (on the dashboard or a view),
-   * until HA's page has its `lovelace` strings (the translation fragment HA fetches for the panel), at most 5 s (#1871).
+   * HA's answer to `lovelace/config` held back until HA's page has the texts its cards keep, at most 5 s: its `lovelace`
+   * strings (the translation fragment HA fetches for the panel, #1871), and, for a dashboard with no strategy, the
+   * backend's words for the entities' states (#3777).
+   *
+   * Some cards make a text once, when their data arrives, and keep it: an energy chart's legend ("Solar" stayed empty,
+   * and the grid's names were the entities' own, CI run 51315299057) and a history graph's timeline ("on" for "On").
+   * HA's page draws no card before the entities' states are in, so those are never late.
    *
    * HA generates a strategy view once, from the `hass.localize` it has when it starts (frontend 20261125.1:
    * `generateDefaultViewConfig`'s `const { localize } = hass`), and again only when a registry changes, never when a
@@ -533,24 +538,28 @@
    * generation never has and Vitro models (OriginalStatesStrategy.Inputs.titlesInHass). Having HA generate the view
    * again afterwards gave it the titles too, the view of a later generation, which isn't what HA shows on a fresh load.
    *
-   * Nothing else waits: another answer on the socket goes on at once, and a dashboard with no strategy isn't held. The
-   * page keeps how long it waited in `window.__gwConfigHold` (the probe's `configHold`). The `lovelace` fragment is in
+   * So a strategy dashboard waits for the fragment alone. Nothing else waits: another answer on the socket goes on at
+   * once. The page keeps how long it waited in `window.__gwConfigHold` (the probe's `configHold`). The `lovelace` fragment is in
    * once `hass.localize` gives the helpers title: HA's own `__loadedFragmentTranslations` isn't enough, since
    * `_loadFragmentTranslations` adds the fragment there in a `.finally` even when `_updateResources` gave up for a newer
    * load, with none of its strings in `hass` yet.
    */
-  function holdStrategyConfig() {
+  function holdDashboardConfig() {
     return `(() => {
     const WS = window.WebSocket;
     if (!WS || !WS.prototype || WS.prototype.__gwStrategyHold) return;
     WS.prototype.__gwStrategyHold = true;
     const LIMIT_MS = 5000;
     const asked = new WeakMap();
+    // HA's requests for the backend's state words ("On", an integration's own), by id: null until answered, then one key of
+    // the answer ('' for an empty one).
+    const words = new Map();
     const items = (data) => { try { const m = JSON.parse(data); return Array.isArray(m) ? m : [m]; } catch (e) { return null; } };
     const send = WS.prototype.send;
     WS.prototype.send = function (data) {
-      if (typeof data === 'string' && data.includes('lovelace/config')) {
+      if (typeof data === 'string' && (data.includes('lovelace/config') || data.includes('frontend/get_translations'))) {
         for (const m of items(data) || []) {
+          if (m && m.type === 'frontend/get_translations' && (m.category === 'entity_component' || m.category === 'entity')) words.set(m.id, null);
           if (m && m.type === 'lovelace/config') { if (!asked.has(this)) asked.set(this, new Set()); asked.get(this).add(m.id); }
         }
       }
@@ -561,24 +570,31 @@
     // Why the last check couldn't run on a page whose \`home-assistant\` has its hass (a frontend that moved what it
     // reads: hass.localize missing or throwing), else null.
     let broken = null;
-    const ready = () => {
+    const ready = (config) => {
       const ha = document.querySelector('home-assistant');
       broken = null;
       // No element, or one with no hass yet: HA still booting (its index.html has a static home-assistant from the first
       // paint, and core.ts preloads lovelace/config before app.js upgrades it and sets hass), not a broken check.
       if (!ha || !ha.hass || typeof ha.hass !== 'object') return false;
       if (typeof ha.hass.localize !== 'function') { broken = 'home-assistant has no hass.localize'; return false; }
-      try { return !!ha.hass.localize(KEY); } catch (e) { broken = 'hass.localize threw: ' + String((e && e.message) || e).slice(0, 200); return false; }
+      try {
+        if (!ha.hass.localize(KEY)) return false;
+        return strategic(config) || [...words.values()].every((key) => key !== null && (!key || !!ha.hass.localize(key)));
+      } catch (e) { broken = 'hass.localize threw: ' + String((e && e.message) || e).slice(0, 200); return false; }
     };
     const wrapped = new WeakMap();
     // HA's handler is one function per connection, kept across a reconnect's new socket: the socket is the one calling.
     const wrap = (fn) => function (ev) {
       const ids = asked.get(this);
-      const all = ids && ids.size && typeof ev.data === 'string' ? items(ev.data) : null;
-      const answers = all ? all.filter((m) => m && m.type === 'result' && ids.has(m.id)) : [];
+      const waits = (ids && ids.size) || [...words.values()].includes(null);
+      const all = waits && typeof ev.data === 'string' ? items(ev.data) : null;
+      for (const m of all || []) {
+        if (m && m.type === 'result' && words.get(m.id) === null) words.set(m.id, Object.keys((m.result && m.result.resources) || {})[0] || '');
+      }
+      const answers = all ? all.filter((m) => m && m.type === 'result' && ids && ids.has(m.id)) : [];
       // An answer ends its request, held or not: a page that asked once isn't read twice for the rest of its life.
       for (const m of answers) ids.delete(m.id);
-      const held = answers.filter((m) => m.success && strategic(m.result) && !ready());
+      const held = answers.filter((m) => !ready(m.result));
       if (!held.length) return fn.call(this, ev);
       const rest = all.filter((m) => !held.includes(m));
       if (rest.length) fn.call(this, { data: JSON.stringify(rest.length === 1 ? rest[0] : rest), target: ev.target });
@@ -586,10 +602,10 @@
       const t0 = performance.now();
       const tick = () => {
         const waited = Math.round(performance.now() - t0);
-        const ok = ready();
+        const ok = held.every((m) => ready(m.result));
         if (!ok && waited < LIMIT_MS) { setTimeout(tick, 20); return; }
         // Timed out only when the check at the deadline isn't ready either: strings in by then went with the config.
-        // Out of time with a check that couldn't run, the hook is broken, and every strategy dashboard waits 5 s for
+        // Out of time with a check that couldn't run, the hook is broken, and every dashboard waits 5 s for
         // nothing; the device run fails on it (tools/vitro-parity/lib/confighold.mjs, #1874).
         window.__gwConfigHold = { ms: waited, timedOut: !ok, ...(!ok && broken ? { broken } : {}) };
         for (const m of held) fn.call(this, { data: JSON.stringify(m), target: ev.target });
