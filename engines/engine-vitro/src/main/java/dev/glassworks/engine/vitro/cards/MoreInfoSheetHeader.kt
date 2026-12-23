@@ -147,8 +147,14 @@ internal class MoreInfoSheetHeader(
         closeButton.contentDescription = HaText.ui("ui.dialogs.more_info_control.back_to_info")
     }
 
-    /** Header bar for the main dialog view: Close (`×`). */
-    fun showClose() {
+    /** Header bar for the main dialog view: Close (`×`), or the way back to the entity this one was opened from ([toParent]). */
+    fun showClose(toParent: Boolean) {
+        if (toParent) {
+            val history = historyButton.visibility
+            showBack(pageRtl(bar))
+            historyButton.visibility = history
+            return
+        }
         closeIcon.setIcon("mdi:close", theme.primaryTextColor)
         closeButton.contentDescription = HaText.ui("ui.common.close")
     }

@@ -19,6 +19,9 @@ object FlowRates {
         "gal/h" to LITERS_PER_GALLON / 60, IMPERIAL to LITERS_PER_GALLON, "gal/d" to LITERS_PER_GALLON / 1440, "mL/s" to 60.0 / 1000,
     )
 
+    /** How many liters a minute one of [unit] is; null for a unit HA doesn't know. */
+    internal fun litersPerMinute(unit: String): Double? = TO_LITERS_PER_MINUTE[unit]
+
     /**
      * `getFlowRateInUnit` (and `getFlowRateFromState` without [into], liters a minute): a sensor's rate, or null for a state
      * that isn't a number. A unit HA doesn't know is taken as it is.
