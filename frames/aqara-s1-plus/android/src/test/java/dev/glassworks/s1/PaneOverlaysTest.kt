@@ -69,6 +69,7 @@ class PaneOverlaysTest {
 
     @Suppress("DEPRECATION")
     @Test fun backClosesAnOpenNotificationViewBeforeThePageGoesBack() = GeckoPinHarness(prefs = { it.urlSetting = dash }).use { h ->
+        h.navigation.onLocationChange(h.session, dash, mutableListOf(), false)
         val (hub, c) = center(h)
         try {
             c.handle("Someone is at the door", "Doorbell", """{"url":"/dashboard-door/0"}""")
@@ -76,6 +77,22 @@ class PaneOverlaysTest {
             assertNotNull("the view is open", hub.state.page)
             h.navigation.onCanGoBack(h.session, true)
             assertEquals("the page doesn't go back", emptyList<String>(), h.eventsDuring { h.activity.onBackPressed() })
+            assertNull("the view closed", hub.state.page)
+        } finally {
+            hub.detach(c)
+        }
+    }
+
+    /** A view opened before the new activity's first page is up (#3551): closing it must not leave the panel on that view. */
+    @Suppress("DEPRECATION")
+    @Test fun backFromAViewOpenedBeforeAnyPageLoadedGoesToTheDashboard() = GeckoPinHarness(prefs = { it.urlSetting = dash }).use { h ->
+        val (hub, c) = center(h)
+        try {
+            c.handle("Someone is at the door", "Doorbell", """{"url":"/dashboard-door/0"}""")
+            h.idle()
+            assertNotNull("the view is open", hub.state.page)
+            h.navigation.onCanGoBack(h.session, true)
+            assertEquals("the dashboard loads", listOf("s1.load $dash"), h.eventsDuring { h.activity.onBackPressed() })
             assertNull("the view closed", hub.state.page)
         } finally {
             hub.detach(c)
