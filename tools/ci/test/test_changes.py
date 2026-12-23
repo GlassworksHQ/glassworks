@@ -838,7 +838,10 @@ esac
 class AptInstall(unittest.TestCase):
     """.github/actions/apt-install/install.sh with a fake apt-get: its order, its time limits and what it says (#3673)."""
 
-    def install(self, cached=False, **fakes):
+    MIRRORS = ('http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\n'
+               'https://archive.ubuntu.com/ubuntu/\tpriority:2\nhttps://security.ubuntu.com/ubuntu/\tpriority:3\n')
+
+    def install(self, cached=False, mirrors=MIRRORS, **fakes):
         """Runs install.sh. Returns (exit code, output, the commands that ran in order, how long it took)."""
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
@@ -852,14 +855,17 @@ class AptInstall(unittest.TestCase):
                 (archives / 'ffmpeg_7_amd64.deb').touch()
             log = tmp / 'log'
             log.touch()
+            if mirrors is not None:
+                (tmp / 'mirrors').write_text(mirrors)
             env = {**os.environ, 'PATH': f"{tmp / 'bin'}:{os.environ['PATH']}", 'HOME': str(tmp), 'LOG': str(log),
                    'PACKAGES': 'ffmpeg ninja-build', 'APT_DOWNLOAD_LIMIT': '1', 'APT_UPDATE_LIMIT': '1',
-                   'APT_SECOND_DOWNLOAD_LIMIT': '1', 'APT_INSTALL_LIMIT': '1',
+                   'APT_SECOND_DOWNLOAD_LIMIT': '1', 'APT_INSTALL_LIMIT': '1', 'APT_MIRRORS': str(tmp / 'mirrors'),
                    **{f'FAKE_{k}': v for k, v in fakes.items()}}
             start = time.monotonic()
             done = subprocess.run(['bash', str(APT_INSTALL / 'install.sh')], env=env, stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT, text=True, timeout=25)
             self.calls = log.read_text().splitlines()
+            self.mirrors = (tmp / 'mirrors').read_text() if mirrors is not None else None
             return done.returncode, done.stdout, [c.split()[0] for c in self.calls], time.monotonic() - start
 
     def rerun_reason(self, output):
@@ -889,6 +895,19 @@ class AptInstall(unittest.TestCase):
         self.assertIn('apt-install: downloading ffmpeg ninja-build timed out after 1 s', out)
         self.assertIn('installed from updated package lists', out)
         self.assertLess(took, 15)
+
+    def test_the_second_try_after_a_slow_one_asks_the_next_mirror(self):
+        code, out, _, _ = self.install(download1='hang')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.mirrors, self.MIRRORS.replace('priority:1', 'priority:4'))
+        self.assertIn('the first mirror was too slow', out)
+        # A mirror that answers, if only with an error, stays: apt leaves it by itself, and a version that's gone is gone on all.
+        code, out, _, _ = self.install(download1='100')
+        self.assertEqual((code, self.mirrors), (0, self.MIRRORS), out)
+        # No list of mirrors, or one with nothing to move on to: as before.
+        for mirrors in (None, 'http://archive.ubuntu.com/ubuntu/\n', 'http://archive.ubuntu.com/ubuntu/\tpriority:1\n'):
+            code, out, calls, _ = self.install(download1='hang', mirrors=mirrors)
+            self.assertEqual((code, calls, self.mirrors), (0, ['download', 'update', 'download', 'install'], mirrors), out)
 
     def test_a_hung_update_still_leaves_the_second_download(self):
         code, out, calls, _ = self.install(download1='100', update1='hang')
