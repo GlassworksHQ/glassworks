@@ -127,10 +127,11 @@ class IdleBlockGuardTest {
     fun aSecondFingerOnATileDoesNothing() {
         val over = Over()
         val tile = all(over.shown!!).filterIsInstance<TileCardView>().single()
-        val at = IntArray(2).also(tile::getLocationInWindow)
-        val x = at[0] + tile.width / 2f
-        val y = at[1] + tile.height / 2f
-        assertTrue("laid out", tile.width > 50 && tile.height > 20)
+        // Where the tile is in [root], which gets the touches below; the window has a title bar above it.
+        val at = android.graphics.Rect(0, 0, tile.width, tile.height).also { root.offsetDescendantRectToMyCoords(tile, it) }
+        val x = at.exactCenterX()
+        val y = at.exactCenterY()
+        assertTrue("laid out: $at", tile.width > 50 && tile.height > 20 && at.left in 0..root.width && at.bottom in 1..root.height)
         fun props(id: Int) = MotionEvent.PointerProperties().apply { this.id = id; toolType = MotionEvent.TOOL_TYPE_FINGER }
         fun coords(x: Float, y: Float) = MotionEvent.PointerCoords().apply { this.x = x; this.y = y; pressure = 1f; size = 1f }
         fun send(action: Int, vararg at: Pair<Float, Float>) {
@@ -140,7 +141,11 @@ class IdleBlockGuardTest {
             root.dispatchTouchEvent(MotionEvent.obtain(now, now, action, at.size, p, c, 0, 0, 1f, 1f, 0, 0, 0, 0))
             later(30)
         }
-        val first = 900f to 470f
+        // Something on the dashboard that takes the first finger, as a card does: without it Android drops the whole gesture.
+        root.addView(View(activity).apply { isClickable = true }, 0, FrameLayout.LayoutParams(60, 60, android.view.Gravity.BOTTOM or android.view.Gravity.RIGHT))
+        root.getChildAt(0).bringToFront()
+        later(100)
+        val first = root.width - 20f to root.height - 20f
         send(MotionEvent.ACTION_DOWN, first)
         send(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), first, x to y)
         send(MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), first, x to y)
@@ -161,11 +166,16 @@ class IdleBlockGuardTest {
     }
 
     @Test
-    fun talkBackHearsWhatItIsAndCantUseIt() {
-        val over = Over()
-        val block = over.shown!!
+    fun talkBackHearsWhatItIsAndNothingInside() {
+        val block = Over().shown!!
         assertEquals("Idle", block.contentDescription?.toString())
         assertTrue("nothing inside it", all(block).drop(1).any { it.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS })
+    }
+
+    /** TalkBack's double tap comes as an action on the view itself, past every touch and key. */
+    @Test
+    fun anAccessibilityClickDoesNothing() {
+        val block = Over().shown!!
         for (v in all(block)) if (v.isClickable || v.hasOnClickListeners()) v.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null)
         later(1_000)
         assertEquals(emptyList<JSONObject>(), calls())
