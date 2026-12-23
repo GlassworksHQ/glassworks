@@ -803,7 +803,11 @@ object ParityGates {
                 }
                 return TextPair(wr, vitro[inside], emptyList())
             }
-            val d = described.firstOrNull { norm(it).contains(wv) }
+            // Not for a run Vitro draws too, the same but for a char on the clip's edge: that one is compared with it below.
+            // A row's description holds its whole name, so it stood for the web's "t" of "RF socket", and Vitro's "et" of
+            // the same row was left over as extra text (#3822).
+            val drawn = vitro.indices.any { k -> left[k] == shown[k] && norm(vitro[k].text) == norm(wr.text) && sameButEdge(wr, vitro[k]) }
+            val d = if (drawn) null else described.firstOrNull { norm(it).contains(wv) }
             if (d != null) return TextPair(wr, Run(d, d, wr.lines, null, wr.size, wr.weight), emptyList())
             val wt = norm(wr.text)
             // Cut text: Android's TextUtils.ellipsize keeps only what it shows, so the other side's full text is gone.
