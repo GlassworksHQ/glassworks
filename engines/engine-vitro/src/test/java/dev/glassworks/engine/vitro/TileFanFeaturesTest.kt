@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.Application
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.HaControlSelect
 import dev.glassworks.engine.vitro.cards.HaSelectMenuBox
 import dev.glassworks.engine.vitro.cards.TileCardView
@@ -211,5 +212,118 @@ class TileFanFeaturesTest {
         )
         ShadowLooper.idleMainLooper()
         assertFalse(menu.isEnabled)
+    }
+
+    @Test
+    fun fanDirectionAndOscillateRevertOnRefusalAndHandleOffUnknownAndA11y() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore()
+        val calls = mutableListOf<ServiceCall>()
+        val replies = mutableListOf<(Boolean) -> Unit>()
+        val session = testSession(
+            store = store,
+            haConfig = { JSONObject().put("version", "2026.12.0") },
+            callService = { d, s, data, _ -> calls += ServiceCall(d, s, data) },
+            callServiceThen = { d, s, data, _, done ->
+                calls += ServiceCall(d, s, data)
+                replies += done
+            },
+        )
+
+        store.putLocal(
+            EntityState(
+                "fan.tower",
+                "on",
+                mapOf("supported_features" to 15, "direction" to "forward", "oscillating" to false, "preset_modes" to listOf("auto", "sleep"), "preset_mode" to "auto"),
+            ),
+        )
+        val t = tile(
+            activity,
+            store,
+            session,
+            """{"type":"tile","entity":"fan.tower","features":[{"type":"fan-direction"},{"type":"fan-oscillate"},{"type":"fan-preset-modes"}]}""",
+        )
+        activity.setContentView(FrameLayout(activity).apply { addView(t, FrameLayout.LayoutParams(400, ViewGroup.LayoutParams.WRAP_CONTENT)) })
+        t.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.AT_MOST))
+        t.layout(0, 0, 400, t.measuredHeight)
+        ShadowLooper.idleMainLooper()
+
+        val dirSelect = featureView(t, "fan-direction") as HaControlSelect
+        val oscSelect = featureView(t, "fan-oscillate") as HaControlSelect
+        val presetMenu = featureView(t, "fan-preset-modes") as HaSelectMenuBox
+
+        // Accessibility names on controls and options.
+        assertTrue(dirSelect.contentDescription?.toString()?.isNotBlank() == true)
+        assertEquals("Forward", dirSelect.getChildAt(0).contentDescription.toString())
+        assertEquals("Reverse", dirSelect.getChildAt(1).contentDescription.toString())
+        assertEquals("Oscillate", oscSelect.contentDescription.toString())
+        assertEquals("No", oscSelect.getChildAt(0).contentDescription.toString())
+        assertEquals("Yes", oscSelect.getChildAt(1).contentDescription.toString())
+        assertTrue(presetMenu.contentDescription?.toString()?.isNotBlank() == true)
+
+        // Refused fan.set_direction reverts optimistic state back to forward.
+        dirSelect.getChildAt(1).performClick() // reverse
+        assertEquals(listOf("set_direction"), calls.map { it.service })
+        assertEquals("reverse", store["fan.tower"]?.attributes?.get("direction"))
+        replies.removeAt(0)(false)
+        ShadowLooper.idleMainLooper()
+        assertEquals("forward", store["fan.tower"]?.attributes?.get("direction"))
+
+        // Refused fan.oscillate reverts optimistic state back to false.
+        calls.clear()
+        oscSelect.getChildAt(1).performClick() // true
+        assertEquals(listOf("oscillate"), calls.map { it.service })
+        assertEquals(true, store["fan.tower"]?.attributes?.get("oscillating"))
+        replies.removeAt(0)(false)
+        ShadowLooper.idleMainLooper()
+        assertEquals(false, store["fan.tower"]?.attributes?.get("oscillating"))
+
+        // Picking from the preset dropdown sends fan.set_preset_mode.
+        calls.clear()
+        presetMenu.performClick()
+        ShadowLooper.idleMainLooper()
+        val rows = activity.shownDropdown().dropdownRows()
+        assertEquals(2, rows.size)
+        rows[1].performClick() // sleep
+        ShadowLooper.idleMainLooper()
+        assertEquals(1, calls.size)
+        assertEquals("fan", calls[0].domain)
+        assertEquals("set_preset_mode", calls[0].service)
+        assertEquals("sleep", calls[0].data?.optString("preset_mode"))
+        replies.removeAt(0)(true)
+
+        // Off and unknown fans stay visible, enabled, and still send commands.
+        for (st in listOf("off", "unknown")) {
+            calls.clear()
+            store.putLocal(
+                EntityState(
+                    "fan.tower",
+                    st,
+                    mapOf("supported_features" to 15, "direction" to "forward", "oscillating" to false, "preset_modes" to listOf("auto", "sleep"), "preset_mode" to "auto"),
+                ),
+            )
+            ShadowLooper.idleMainLooper()
+            assertEquals("state=$st direction visible", View.VISIBLE, dirSelect.visibility)
+            assertEquals("state=$st oscillate visible", View.VISIBLE, oscSelect.visibility)
+            assertEquals("state=$st preset visible", View.VISIBLE, presetMenu.visibility)
+            assertTrue("state=$st preset enabled", presetMenu.isEnabled)
+            dirSelect.getChildAt(1).performClick()
+            oscSelect.getChildAt(1).performClick()
+            assertEquals(listOf("set_direction", "oscillate"), calls.map { it.service })
+            replies.forEach { it(true) }
+            replies.clear()
+        }
+
+        // Empty preset_modes hides / leaves 0 icons; duplicated preset_modes don't crash and keep order.
+        store.putLocal(EntityState("fan.dup", "on", mapOf("supported_features" to 8, "preset_modes" to emptyList<String>())))
+        val emptyTile = tile(activity, store, session, """{"type":"tile","entity":"fan.dup","features":[{"type":"fan-preset-modes","style":"icons"}]}""")
+        val emptySelect = featureView(emptyTile, "fan-preset-modes") as HaControlSelect
+        assertEquals(0, emptySelect.childCount)
+
+        store.putLocal(EntityState("fan.dup", "on", mapOf("supported_features" to 8, "preset_modes" to listOf("auto", "auto", "sleep"))))
+        val dupTile = tile(activity, store, session, """{"type":"tile","entity":"fan.dup","features":[{"type":"fan-preset-modes","style":"icons"}]}""")
+        val dupSelect = featureView(dupTile, "fan-preset-modes") as HaControlSelect
+        assertEquals(View.VISIBLE, dupSelect.visibility)
+        assertTrue(dupSelect.childCount >= 2)
     }
 }

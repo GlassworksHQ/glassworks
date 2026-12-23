@@ -8,7 +8,9 @@ import android.view.View
 import android.view.View.GONE
 import android.view.View.VISIBLE
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import org.json.JSONObject
 
@@ -47,8 +49,9 @@ internal fun TileCardView.buildFanDirectionFeature(entityId: String): View {
         val supported = s != null && s.domain == "fan" && s.supports(FAN_DIRECTION_BIT)
         select.visibility = if (supported) VISIBLE else GONE
         if (s != null && supported) {
+            val groupAttr = HaRelease.has(HaChange.GROUP_ATTRIBUTE_VALUES, ctx.haConfig())
             val options = FAN_DIRECTIONS.map { dir ->
-                Triple(dir, HaDisplay.attributeIcon(s, "direction", dir), directionLabel(dir))
+                Triple(dir, HaDisplay.attributeIcon(s, "direction", dir, groupAttr), directionLabel(dir))
             }
             if (options != shownOptions) {
                 shownOptions = options
