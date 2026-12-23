@@ -44,6 +44,7 @@
  "ui.card.alarm_control_panel.modes.armed_vacation": "Vacation",
  "ui.card.alarm_control_panel.modes.disarmed": "Disarmed",
  "ui.card.alarm_control_panel.modes_label": "Modes",
+ "ui.card.area.area_not_found": "Area not found.",
  "ui.card.automation.last_triggered": "Last triggered",
  "ui.card.automation.trigger": "Run actions",
  "ui.card.button.press": "Press",

@@ -44,6 +44,7 @@
  "ui.card.alarm_control_panel.modes.armed_vacation": "חופשה",
  "ui.card.alarm_control_panel.modes.disarmed": "לא דרוך",
  "ui.card.alarm_control_panel.modes_label": "מצבים",
+ "ui.card.area.area_not_found": "מרחב לא נמצא.",
  "ui.card.automation.last_triggered": "הפעלה אחרונה",
  "ui.card.automation.trigger": "הרץ פעולות",
  "ui.card.button.press": "לחיצה",

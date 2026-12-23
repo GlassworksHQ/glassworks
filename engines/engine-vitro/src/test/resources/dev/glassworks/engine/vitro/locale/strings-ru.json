@@ -44,6 +44,7 @@
  "ui.card.alarm_control_panel.modes.armed_vacation": "Отпуск",
  "ui.card.alarm_control_panel.modes.disarmed": "Без охраны",
  "ui.card.alarm_control_panel.modes_label": "Режимы",
+ "ui.card.area.area_not_found": "Пространство не найдено.",
  "ui.card.automation.last_triggered": "Последний запуск",
  "ui.card.automation.trigger": "Запустить действия",
  "ui.card.button.press": "Нажать",

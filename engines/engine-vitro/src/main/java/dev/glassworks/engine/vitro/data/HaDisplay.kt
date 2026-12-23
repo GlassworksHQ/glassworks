@@ -123,6 +123,7 @@ object HaDisplay {
         deviceParents = emptyMap()
         devicesNamingParent = emptySet()
         areas = emptyMap()
+        areasIn = false
         floors = emptyMap()
         floorEntries = emptyMap()
         componentIcons.clear(); platformIcons.clear(); stateLabels.clear()
@@ -198,6 +199,10 @@ object HaDisplay {
         devicesNamingParent = namingParent
     }
 
+    /** Whether this Home Assistant's area list has arrived: an area it lacks doesn't exist, where before nothing is known. */
+    @Volatile var areasIn: Boolean = false
+        private set
+
     /** Reads `config/area_registry/list`'s result, in its order (`hass.areas`', which a vacuum's areas follow). */
     fun applyAreas(result: org.json.JSONArray) {
         val out = LinkedHashMap<String, Area>(result.length() * 2)
@@ -211,6 +216,7 @@ object HaDisplay {
             )
         }
         areas = out
+        areasIn = true
     }
 
     /** Reads `config/floor_registry/list`'s result, keeping each floor's name, icon and level, in its order. */
