@@ -171,7 +171,7 @@ class McgTypesTest {
         val dial = c.dial
         val bottom = generateSequence(dial as View) { it.parent as? View }.takeWhile { it !== c }.sumOf { it.top } + dial.height
         val left = 250 - Math.round(47 * dial.height / 50f)
-        assertEquals("the box is as low as it gets", 140, dial.height)
+        assertEquals("200 less the border, the padding and the room around a half ring", 138, dial.height)
         assertTrue("the ring's end is there", b.getPixel(left, bottom - 4) != b.getPixel(250, bottom - 4))
         assertTrue("and goes on below", b.getPixel(left, bottom + 4) != b.getPixel(250, bottom + 4))
     }
