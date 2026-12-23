@@ -1558,6 +1558,92 @@
               },
               "row": "@rowConfig"
             }
+          },
+          "custom:slider-entity-row": "@sliderRow"
+        }
+      },
+      "sliderRow": {
+        "note": "slider-entity-row 17.5.0 (SliderEntityRow). A `dir` does nothing: ha-slider takes the page's own as it connects. `group` and `icon_color` aren't its options.",
+        "keys": {
+          "type": "any",
+          "entity": {
+            "entity": [
+              "light",
+              "media_player",
+              "climate",
+              "water_heater",
+              "cover",
+              "fan",
+              "input_number",
+              "input_select",
+              "number",
+              "humidifier",
+              "timer"
+            ],
+            "why": "slider-entity-row takes no other domain"
+          },
+          "name": "@name",
+          "icon": "@icon",
+          "secondary_info": "@rowSecondaryInfo",
+          "time_format": "@rowTimeFormat",
+          "tap_action": "@action",
+          "hold_action": "@action",
+          "double_tap_action": "@action",
+          "state_color": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "color": "@badgeColor",
+          "toggle": "@bool",
+          "hide_state": "@bool",
+          "hide_when_off": "@bool",
+          "full_row": "@bool",
+          "grow": "@bool",
+          "colorize": "@bool",
+          "show_icon": "@bool",
+          "min": {
+            "range": [
+              null,
+              null
+            ]
+          },
+          "max": {
+            "range": [
+              null,
+              null
+            ]
+          },
+          "step": {
+            "range": [
+              0,
+              null
+            ],
+            "exclusive": [
+              "min"
+            ]
+          },
+          "dir": "any",
+          "group": "any",
+          "attribute": {
+            "values": [
+              "brightness_pct",
+              "brightness",
+              "color_temp",
+              "hue",
+              "saturation",
+              "red",
+              "green",
+              "blue",
+              "effect",
+              "white",
+              "cold_white",
+              "warm_white",
+              "position",
+              "tilt"
+            ],
+            "why": "an attribute slider-entity-row doesn't slide"
           }
         }
       },
@@ -5841,6 +5927,7 @@
       "entities": {
         "keys": {
           "title": "text",
+          "icon": "@icon",
           "entities": {
             "list": "@entityRow"
           },

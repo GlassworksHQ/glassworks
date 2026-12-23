@@ -237,6 +237,10 @@ carry it.
   2019 Bram Kragten. Ported from https://github.com/bramkragten/weather-card at tag `v1.5.0` in
   `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/LegacyWeatherCard.kt`. The card's icons are
   not in the app: Vitro loads them from the address the card names, as the browser does.
+- **slider-entity-row** (what it reads and sends for each kind of entity, for Vitro's native
+  `custom:slider-entity-row`). MIT, Copyright (c) 2019 Thomas Lovén. Ported from
+  https://github.com/thomasloven/lovelace-slider-entity-row at tag `v17.5.0` in
+  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/SliderRowModel.kt`, which stays under MIT.
 - **swipe-card** and the **Swiper** pagination it shows (the pager's sizing and its bullets, for Vitro's native
   `custom:swipe-card`). swipe-card: MIT (its `package.json`), Bram Kragten, https://github.com/bramkragten/swipe-card at
   tag `v5.0.0`. Swiper 6: MIT, Copyright (c) Vladimir Kharlampidi, https://github.com/nolimits4web/swiper. Ported in

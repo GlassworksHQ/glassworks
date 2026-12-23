@@ -41,10 +41,15 @@
    "repo": "kalkih/mini-media-player",
    "ref": "v1.16.12",
    "commit": "cb3d71023926552edee8630c4d23eb09dfe2b7bc"
+  },
+  "slider-entity-row": {
+   "repo": "thomasloven/lovelace-slider-entity-row",
+   "ref": "v17.5.0",
+   "commit": "f178fb2da8f9404cd2f9b035f8c33929f80ed9e2"
   }
  },
  "inputs": {
-  "cards.json": "330212ed50b639ec5429eeffbd27391caadb248dc6fe2d36316a3a7792dcf771"
+  "cards.json": "4cdf083b929be62221171e668c3a60781d5b3e95e6b3ab0f201edc0ee8981c35"
  },
  "targets": {
   "card:alarm-panel": {
@@ -31426,6 +31431,397 @@
      "src/panels/lovelace/special-rows/hui-conditional-row.ts:23"
     ]
    }
+  },
+  "row:custom:slider-entity-row": {
+   "source": "slider-entity-row",
+   "type": "ControllerConfig",
+   "files": [
+    "src/controllers/climate-controller.ts",
+    "src/controllers/controller.ts",
+    "src/controllers/cover-controller.ts",
+    "src/controllers/fan-controller.ts",
+    "src/controllers/get-controller.ts",
+    "src/controllers/humidifier-controller.ts",
+    "src/controllers/input-number-controller.ts",
+    "src/controllers/input-select-controller.ts",
+    "src/controllers/light-controller.ts",
+    "src/controllers/media-player-controller.ts",
+    "src/controllers/number-controller.ts",
+    "src/controllers/timer-controller.ts",
+    "src/controllers/water-heater-controller.ts",
+    "src/main.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "attribute": {
+     "kind": "string",
+     "reads": [
+      "src/controllers/cover-controller.ts:11",
+      "src/controllers/light-controller.ts:30",
+      "src/main.ts:20"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/controllers/cover-controller.ts:11 default",
+        "src/controllers/light-controller.ts:30 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/controllers/cover-controller.ts:11 default",
+        "src/controllers/light-controller.ts:30 default",
+        "src/main.ts:20 compare"
+       ]
+      },
+      {
+       "value": "brightness_pct",
+       "from": [
+        "src/controllers/light-controller.ts:30 default"
+       ]
+      },
+      {
+       "value": "color_temp_mired",
+       "from": [
+        "src/main.ts:20 compare"
+       ]
+      },
+      {
+       "value": "position",
+       "from": [
+        "src/controllers/cover-controller.ts:11 default"
+       ]
+      }
+     ]
+    },
+    "colorize": {
+     "kind": "boolean",
+     "reads": [
+      "src/main.ts:106"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/main.ts:106 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/main.ts:106 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/main.ts:106 truthiness"
+       ]
+      }
+     ]
+    },
+    "dir": {
+     "kind": "string",
+     "reads": [
+      "src/controllers/controller.ts:92"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/controllers/controller.ts:92 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/controllers/controller.ts:92 default"
+       ]
+      }
+     ]
+    },
+    "entity": {
+     "kind": "string",
+     "required": true,
+     "reads": [
+      "src/controllers/controller.ts:37",
+      "src/main.ts:24",
+      "src/main.ts:25",
+      "src/main.ts:75"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/main.ts:24 truthiness"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/controllers/controller.ts:37 read",
+        "src/main.ts:24 truthiness",
+        "src/main.ts:25 read(.split)",
+        "src/main.ts:75 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/controllers/controller.ts:37 read",
+        "src/main.ts:24 truthiness",
+        "src/main.ts:25 read(.split)",
+        "src/main.ts:75 read"
+       ]
+      }
+     ]
+    },
+    "full_row": {
+     "kind": "boolean",
+     "reads": [
+      "src/main.ts:39",
+      "src/main.ts:136",
+      "src/main.ts:154"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/main.ts:39 truthiness",
+        "src/main.ts:136 default",
+        "src/main.ts:154 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/main.ts:39 truthiness",
+        "src/main.ts:154 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/main.ts:39 truthiness",
+        "src/main.ts:136 default",
+        "src/main.ts:154 truthiness"
+       ]
+      }
+     ]
+    },
+    "grow": {
+     "kind": "boolean",
+     "reads": [
+      "src/main.ts:136"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/main.ts:136 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/main.ts:136 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/main.ts:136 truthiness"
+       ]
+      }
+     ]
+    },
+    "hide_state": {
+     "kind": "boolean",
+     "reads": [
+      "src/main.ts:94",
+      "src/main.ts:96"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/main.ts:94 compare",
+        "src/main.ts:96 default"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/main.ts:94 compare"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/main.ts:96 default"
+       ]
+      }
+     ]
+    },
+    "hide_when_off": {
+     "kind": "boolean",
+     "reads": [
+      "src/main.ts:90",
+      "src/main.ts:98",
+      "src/main.ts:155"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/main.ts:90 truthiness",
+        "src/main.ts:98 truthiness",
+        "src/main.ts:155 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/main.ts:90 truthiness",
+        "src/main.ts:98 truthiness",
+        "src/main.ts:155 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/main.ts:90 truthiness",
+        "src/main.ts:98 truthiness",
+        "src/main.ts:155 truthiness"
+       ]
+      }
+     ]
+    },
+    "max": {
+     "kind": "number",
+     "reads": [
+      "src/controllers/controller.ts:86"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/controllers/controller.ts:86 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/controllers/controller.ts:86 default"
+       ]
+      }
+     ]
+    },
+    "min": {
+     "kind": "number",
+     "reads": [
+      "src/controllers/controller.ts:83"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/controllers/controller.ts:83 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/controllers/controller.ts:83 default"
+       ]
+      }
+     ]
+    },
+    "show_icon": {
+     "kind": "boolean",
+     "reads": [
+      "src/main.ts:156"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/main.ts:156 compare"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/main.ts:156 compare"
+       ]
+      }
+     ]
+    },
+    "step": {
+     "kind": "number",
+     "reads": [
+      "src/controllers/controller.ts:89"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/controllers/controller.ts:89 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/controllers/controller.ts:89 default"
+       ]
+      }
+     ]
+    },
+    "toggle": {
+     "kind": "boolean",
+     "reads": [
+      "src/main.ts:91"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/main.ts:91 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/main.ts:91 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/main.ts:91 truthiness"
+       ]
+      }
+     ]
+    }
+   },
+   "untyped": {
+    "icon": [
+     "src/main.ts:163"
+    ],
+    "image": [
+     "src/main.ts:164"
+    ],
+    "state_color": [
+     "src/main.ts:165"
+    ]
+   },
+   "escapes": [
+    "src/controllers/timer-controller.ts:8 super(config)",
+    "src/main.ts:28 new ctrlClass(config)",
+    "src/main.ts:175 <hui-generic-entity-row> ${config}"
+   ]
   },
   "row:divider": {
    "source": "frontend",

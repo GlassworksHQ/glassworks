@@ -230,6 +230,7 @@ def bases():
         "row:buttons": ({"type": "buttons", "entities": [E(*LIGHT), E(*SWITCH)]}, [LIGHT, SWITCH]),
         "row:conditional": ({"type": "conditional", "conditions": [{"entity": E(*SWITCH), "state": "on"}], "row": {"entity": E(*LIGHT)}}, [LIGHT, SWITCH]),
         "row:divider": ({"type": "divider"}, []),
+        "row:custom:slider-entity-row": ({"type": "custom:slider-entity-row", "entity": E(*LIGHT)}, [LIGHT]),
     }
     for target, (row, pairs) in rows.items():
         b[target] = mat({"type": "entities", "entities": [row]}, *pairs)

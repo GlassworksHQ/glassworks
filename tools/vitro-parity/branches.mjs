@@ -73,12 +73,15 @@ const CUSTOM = {
   "custom:mini-media-player": "mini-media-player",
 };
 
+/** Custom entities rows Vitro draws, by the cards.json name of their source. */
+const CUSTOM_ROWS = { "custom:slider-entity-row": "slider-entity-row" };
+
 export function sources() {
   const out = {
     frontend: { repo: "home-assistant/frontend", ref: frontendPin(), sparse: ["src/panels/lovelace/", "src/data/", "src/common/"] },
     mushroom: cardPin("lovelace-mushroom"),
   };
-  for (const name of Object.values(CUSTOM)) out[name] = cardPin(name);
+  for (const name of [...Object.values(CUSTOM), ...Object.values(CUSTOM_ROWS)]) out[name] = cardPin(name);
   return out;
 }
 
@@ -240,6 +243,7 @@ export function targets() {
   for (const [row, files] of Object.entries(ROW_FILES)) {
     out[`row:${row}`] = { source: "frontend", files };
   }
+  for (const [row, source] of Object.entries(CUSTOM_ROWS)) out[`row:${row}`] = { source, files: "src" };
   for (const f of TILE_FEATURES) {
     const files = [`${FE}/card-features/hui-${f}-card-feature.ts`, ...(MODE_SELECT_FEATURES.has(f) ? [`${FE}/card-features/hui-mode-select-card-feature-base.ts`] : [])];
     out[`feature:${f}`] = { source: "frontend", files, editors: [`${FE}/editor/config-elements/hui-${f}-card-feature-editor.ts`] };

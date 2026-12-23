@@ -289,6 +289,7 @@
  "ui.components.date-range-picker.select": "Select",
  "ui.components.date-range-picker.select_date_range": "Select time period",
  "ui.components.device-picker.unnamed_device": "Unnamed device",
+ "ui.components.entity.entity-toggle.toggle": "Toggle {name}",
  "ui.components.entity.entity-toggle.turn_off": "Turn {name} off",
  "ui.components.entity.entity-toggle.turn_on": "Turn {name} on",
  "ui.components.filter-entity-types.caption": "Type",
@@ -619,6 +620,7 @@
  "ui.panel.lovelace.views.unnamed_view": "Unnamed view",
  "ui.panel.lovelace.warning.attribute_not_numeric": "Attribute {attribute} is non-numeric",
  "ui.panel.lovelace.warning.entity_non_numeric": "Entity is non-numeric: {entity}",
+ "ui.panel.lovelace.warning.entity_not_found": "Entity not available: {entity}",
  "ui.panel.lovelace.warning.entity_unavailable": "Entity is currently unavailable: {entity}",
  "ui.sidebar.edit_sidebar": "Edit sidebar",
  "ui.sidebar.sidebar_toggle": "Sidebar toggle"

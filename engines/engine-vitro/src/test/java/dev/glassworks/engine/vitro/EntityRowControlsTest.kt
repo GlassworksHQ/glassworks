@@ -17,6 +17,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaCodeDialog
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityRowControls
+import dev.glassworks.engine.vitro.cards.HaRowSlider
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -117,7 +118,7 @@ class EntityRowControlsTest {
         val c = entities("\"input_number.volume\"")
         layout(c, 500)
         assertEquals(listOf("Volume", "35"), texts(c))
-        val slider = all(c).filterIsInstance<EntityRowControls.HaRowSlider>().single { shown(it, c) }
+        val slider = all(c).filterIsInstance<HaRowSlider>().single { shown(it, c) }
         val inset = 8 * activity.resources.displayMetrics.density
         // 62 % of the track: 60 in steps of 5.
         val x = inset + (slider.width - 2 * inset) * 0.62f
@@ -139,7 +140,7 @@ class EntityRowControlsTest {
             put("input_number.volume", "35", "min" to 0, "max" to 100, "step" to 5, "mode" to "slider")
             val card = entities("\"input_number.volume\"")
             layout(card, 500)
-            val slider = all(card).filterIsInstance<EntityRowControls.HaRowSlider>().single { shown(it, card) }
+            val slider = all(card).filterIsInstance<HaRowSlider>().single { shown(it, card) }
             val inset = 8 * activity.resources.displayMetrics.density
             val quarter = (slider.width - 2 * inset) / 4
             touch(slider, MotionEvent.ACTION_DOWN, inset + 3 * quarter)
@@ -161,7 +162,7 @@ class EntityRowControlsTest {
         val c = entities("\"number.offset\"", "\"number.gone\"")
         layout(c, 500)
         assertEquals(listOf("Offset", "0.5", "Gone", "—"), texts(c))
-        val slider = all(c).filterIsInstance<EntityRowControls.HaRowSlider>().first()
+        val slider = all(c).filterIsInstance<HaRowSlider>().first()
         val inset = 8 * activity.resources.displayMetrics.density
         touch(slider, MotionEvent.ACTION_DOWN, inset)
         touch(slider, MotionEvent.ACTION_UP, inset + (slider.width - 2 * inset) * 0.13f)
@@ -174,7 +175,7 @@ class EntityRowControlsTest {
         put("input_number.half", "1.5", "min" to 0.5, "max" to 3.5, "step" to 1, "mode" to "slider", "friendly_name" to "Half")
         val c = entities("\"input_number.half\"")
         layout(c, 500)
-        val slider = all(c).filterIsInstance<EntityRowControls.HaRowSlider>().single { shown(it, c) }
+        val slider = all(c).filterIsInstance<HaRowSlider>().single { shown(it, c) }
         val inset = 8 * activity.resources.displayMetrics.density
         touch(slider, MotionEvent.ACTION_DOWN, inset)
         touch(slider, MotionEvent.ACTION_UP, inset)
@@ -209,7 +210,7 @@ class EntityRowControlsTest {
         // The case's card_mod border (4 px on the left) leaves the rows 113 px: a 147 px card with the theme's 1 px border.
         layout(c, 147)
         val dp = activity.resources.displayMetrics.density
-        val slider = all(c).filterIsInstance<EntityRowControls.HaRowSlider>().single { shown(it, c) }
+        val slider = all(c).filterIsInstance<HaRowSlider>().single { shown(it, c) }
         val sliderSlot = slider.parent.parent as ViewGroup
         val sliderRow = sliderSlot.parent as ViewGroup
         val content = sliderRow.width - sliderRow.paddingLeft - sliderRow.paddingRight

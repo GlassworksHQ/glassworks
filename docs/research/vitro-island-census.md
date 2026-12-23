@@ -95,7 +95,8 @@ select), `bubble-card`, `mini-graph-card`, `mini-media-player`, `clock-weather-c
 
    Not cards, so not counted: `custom-brand-icons`, `kiosk-mode`, `Helios` and other themes, entity-row plugins
    (`multiple-entity-row`, `slider-entity-row`, `fold-entity-row`) and strategies (`mushroom-strategy`). Entity rows
-   live inside `entities` cards, which Vitro draws, but a custom row type inside one is a separate question (untested).
+   live inside `entities` cards, which Vitro draws. Since #861 it draws `slider-entity-row` too; the others still send
+   their view to HA's frontend.
 
 3. **Community dashboards** (2026-11-24, verified)
    ```
@@ -253,7 +254,10 @@ python3 tools/vitro-census/census.py --per-dir --min-cards 5 --verdicts verdicts
 - **Native isn't faithful.** A card routed natively can still fall back (#795: unsupported `card_mod` paths, unknown
   CSS, JS templates in Markdown). The census counts routing, not fidelity, so the real island share is higher.
 - **Custom entity rows** inside `entities` cards (`multiple-entity-row`, `slider-entity-row`, `fold-entity-row`) are
-  not counted here, and may be a larger gap than any card on this list (untested).
+  not counted here. Counted on 2026-12-22 (verified): the same sample has 86 `slider-entity-row` rows in 34 cards of 7
+  dashboards, 78 for lights and 8 for covers, and `multiple-entity-row` in 2 dashboards. Vitro draws all 86 rows since
+  #861, but only 6 of the 34 cards have nothing else it doesn't draw: 9 have an `icon` in the card's header, and most
+  of the rest a `custom:rgb-light-card` or `custom:hui-element` row, or an option on a plain row that HA ignores.
 - **`button-card` subset.** Answered below: 7% of the sample's button-cards use JavaScript; most of what keeps the rest
   in an island is background images and templates the sample doesn't have.
 - **Background images on button-card** (`styles.card: background: url(…)`, 35 cards in one dashboard) are the largest
