@@ -473,6 +473,12 @@ class HaDashboardClient(
     fun fetchHistoryUntil(entityIds: List<String>, hours: Int, endMs: Long, onPoints: (Map<String, List<HistoryPoint>>) -> Unit) =
         history.fetch(entityIds, endMs - hours.coerceAtLeast(1) * 3_600_000L, endMs, onPoints)
 
+    /** [fetchHistory], or [fetchHistoryUntil] with an [endMs], of one entity whose states [value] reads ([HistoryReads.fetchStates]). */
+    fun fetchStateHistory(entityId: String, hours: Int, endMs: Long?, value: (String) -> Double?, onPoints: (List<HistoryPoint>) -> Unit) {
+        val end = endMs ?: VitroClock.now()
+        history.fetchStates(entityId, end - hours.coerceAtLeast(1) * 3_600_000L, endMs ?: (end + 60_000L), value, onPoints)
+    }
+
     /**
      * The forecast of weather [entityId] (`weather/subscribe_forecast`), held open as HA's weather card holds it: every
      * list the integration pushes reaches [onForecast], on the socket's thread, until the returned handle is called. It

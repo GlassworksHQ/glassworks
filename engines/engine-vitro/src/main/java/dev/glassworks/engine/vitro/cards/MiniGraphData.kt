@@ -18,7 +18,8 @@ internal object MiniGraphData {
     fun graphs(mg: MiniGraphConfig): List<MiniGraphGraph> = mg.entities.map { e ->
         MiniGraphGraph(
             mg.hours, mg.pointsPerHour, e.aggregate ?: mg.aggregate,
-            e.smoothing ?: mg.smoothing ?: !e.entity.startsWith("binary_sensor."),
+            // `!binary_sensor` comes third there, but the config's own default is true already (buildConfig.js:128).
+            e.smoothing ?: mg.smoothing ?: true,
             if (mg.showFill) 0.0 else mg.lineWidth, mg.lineWidth, mg.height,
         )
     }

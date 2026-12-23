@@ -8313,23 +8313,15 @@
               "anyOf": [
                 {
                   "entity": [
-                    "sensor",
-                    "input_number",
-                    "number",
-                    "counter"
-                  ],
-                  "why": "the card graphs numeric states only"
+                    "*"
+                  ]
                 },
                 {
                   "keys": {
                     "entity": {
                       "entity": [
-                        "sensor",
-                        "input_number",
-                        "number",
-                        "counter"
-                      ],
-                      "why": "the card graphs numeric states only"
+                        "*"
+                      ]
                     },
                     "name": "text",
                     "color": "text",
@@ -8541,6 +8533,30 @@
               "smooth",
               "hard"
             ]
+          },
+          "state_map": {
+            "list": {
+              "anyOf": [
+                {
+                  "pattern": ""
+                },
+                {
+                  "keys": {
+                    "value": {
+                      "pattern": ""
+                    },
+                    "label": {
+                      "pattern": ""
+                    }
+                  },
+                  "required": [
+                    "value"
+                  ]
+                }
+              ]
+            },
+            "array": true,
+            "why": "a state and its label are text"
           },
           "cache": "any",
           "compress": "any",

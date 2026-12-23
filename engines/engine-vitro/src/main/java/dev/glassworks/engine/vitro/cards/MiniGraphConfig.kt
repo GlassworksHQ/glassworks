@@ -53,6 +53,20 @@ internal class MiniGraphConfig(raw: JSONObject) {
         }
     }.orEmpty()
 
+    /** One `state_map` entry: a state and the text it shows as, a state given alone being both (`buildConfig.js:143-148`). */
+    class Mapped(val value: String, val label: String)
+
+    /** `state_map`: a state's place in it is its number on the graph. */
+    val stateMap: List<Mapped> = raw.optJSONArray("state_map")?.let { arr ->
+        (0 until arr.length()).mapNotNull { i ->
+            when (val m = arr.opt(i)) {
+                is String -> Mapped(m, m)
+                is JSONObject -> m.nullishText("value").orEmpty().let { Mapped(it, m.text("label").orEmpty().ifEmpty { it }) }
+                else -> null
+            }
+        }
+    }.orEmpty()
+
     val name: String? = raw.text("name")
     val icon: String? = raw.text("icon")
     val unit: String? = if (raw.has("unit") && !raw.isNull("unit")) raw.optString("unit") else null
@@ -113,12 +127,15 @@ internal class MiniGraphConfig(raw: JSONObject) {
     val showFill: Boolean = truthy(fill, true)
     val fade: Boolean = fill == "fade"
 
-    /** `points` and `labels` are true, false or "hover": hover-only ones stay hidden on a panel (`style.js:25-40`). */
+    /** `points` and `labels` are true, false or "hover": those show while the card is touched (`style.js:25-40`). */
     val pointsDrawn: Boolean = truthy(show.opt("points") ?: "hover", true)
     val pointsVisible: Boolean = pointsDrawn && show.opt("points") != "hover" && show.has("points")
     val labelsVisible: Boolean = truthy(show.opt("labels") ?: "hover", true) && show.opt("labels") != "hover" && show.has("labels")
     val labelsSecondaryVisible: Boolean =
         truthy(show.opt("labels_secondary") ?: "hover", true) && show.opt("labels_secondary") != "hover" && show.has("labels_secondary")
+
+    val labelsDrawn: Boolean = truthy(show.opt("labels") ?: "hover", true)
+    val labelsSecondaryDrawn: Boolean = truthy(show.opt("labels_secondary") ?: "hover", true)
 
     /** `tap_action` (default `more-info`, `buildConfig.js:132-134`), which handleClick.js runs. */
     val tapAction: JSONObject = raw.optJSONObject("tap_action") ?: JSONObject().put("action", "more-info")

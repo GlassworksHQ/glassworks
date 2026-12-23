@@ -32,6 +32,9 @@ internal class MiniGraphColors(
         return (lc.getOrNull(i)?.let(resolve) ?: lc.firstOrNull()?.let(resolve)) ?: 0xFF000000.toInt()
     }
 
+    /** [color] for a value on the graph. */
+    fun color(value: Double, i: Int): Int = color(value.toString(), i)
+
     /** The threshold part of `computeColor` for a numeric state (`Number(inState) || 0`). */
     fun thresholdColor(value: Double): Int? {
         val th = config.thresholds
@@ -118,7 +121,7 @@ internal class MiniGraphColors(
         private val PREFIX = Regex("""^[+-]?(Infinity|(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)""")
 
         /**
-         * `computeState(inState)` (`main.js:726-763`) without a `state_map` or `value_factor`: the value rounded to
+         * `computeState(inState)` (`main.js:726-763`) of a number no `state_map` names, without a `value_factor`: the value rounded to
          * [decimals] (or to 2 places, shown with up to 3), as `Intl.NumberFormat(language)` writes it. A state that
          * isn't a number comes out as "NaN", as the card shows it.
          */
