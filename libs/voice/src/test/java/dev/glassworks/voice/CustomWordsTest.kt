@@ -22,6 +22,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 private const val MANIFEST = """{
   "type": "micro", "wake_word": "Hey Computer", "author": "Someone", "model": "hey_computer.tflite",
@@ -488,20 +489,61 @@ class CustomWordsTest {
     }
 
     @Test fun stoppingClosesTheDownloadThatIsWaiting() {
+        val reading = CountDownLatch(1)
         val closed = CountDownLatch(1)
+        val worker = AtomicReference<Thread>()
         val w = CustomWords(dir, prefs, fetch = { u, _ ->
-            if (u.path.endsWith(".json")) Fetch(ByteArrayInputStream(MANIFEST.toByteArray()), -1, u)
-            // A server that sends nothing more: only closing the connection ends the read.
-            else Fetch(object : java.io.InputStream() {
-                override fun read(): Int = throw IOException(if (closed.await(10, TimeUnit.SECONDS)) "Socket closed" else "timed out")
-            }, -1, u) { closed.countDown() }
+            if (u.path.endsWith(".json")) {
+                worker.set(Thread.currentThread())
+                Fetch(ByteArrayInputStream(MANIFEST.toByteArray()), -1, u)
+            } else {
+                // A server that sends nothing more: only closing the connection ends the read.
+                Fetch(object : java.io.InputStream() {
+                    override fun read(): Int {
+                        reading.countDown()
+                        throw IOException(if (closed.await(10, TimeUnit.SECONDS)) "Socket closed" else "timed out")
+                    }
+                }, -1, u) { closed.countDown() }
+            }
         }, validate = { _, _ -> })
         w.add(url)
-        val until = System.currentTimeMillis() + 5_000
-        while (w.progress?.stage != CustomProgress.Stage.Model && System.currentTimeMillis() < until) Thread.sleep(5)
+        assertTrue("the download starts reading", reading.await(5, TimeUnit.SECONDS))
         w.remove()
         assertTrue("the connection is closed at once", closed.await(1, TimeUnit.SECONDS))
-        Thread.sleep(100)
+        val thread = worker.get()!!
+        thread.join(5_000)
+        assertFalse("the worker exits", thread.isAlive)
+        assertNull(w.progress)
+        assertNull("a stopped try isn't a failure", w.problem)
+    }
+
+    @Test fun stoppingBeforeTheModelOpensFetchesNothing() {
+        val stopped = CountDownLatch(1)
+        val modelFetched = AtomicBoolean(false)
+        val worker = AtomicReference<Thread>()
+        lateinit var w: CustomWords
+        w = CustomWords(dir, prefs, fetch = { u, _ ->
+            if (u.path.endsWith(".json")) {
+                worker.set(Thread.currentThread())
+                Fetch(ByteArrayInputStream(MANIFEST.toByteArray()), -1, u)
+            } else {
+                modelFetched.set(true)
+                throw IOException("model must not be fetched after remove")
+            }
+        }, validate = { _, _ -> })
+        // download publishes Stage.Model before opened checks ensureCurrent: removing there skips the fetch.
+        w.onChanged = {
+            if (w.progress?.stage == CustomProgress.Stage.Model) {
+                w.remove()
+                stopped.countDown()
+            }
+        }
+        w.add(url)
+        assertTrue("Stage.Model was published and stopped", stopped.await(5, TimeUnit.SECONDS))
+        val thread = worker.get()!!
+        thread.join(5_000)
+        assertFalse("the worker exits", thread.isAlive)
+        assertFalse("the model is never fetched", modelFetched.get())
         assertNull(w.progress)
         assertNull("a stopped try isn't a failure", w.problem)
     }
