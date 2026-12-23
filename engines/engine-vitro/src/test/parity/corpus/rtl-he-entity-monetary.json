@@ -1,0 +1,39 @@
+{
+ "title": "Hebrew profile (right to left): an entity card's money (#3661)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entity",
+  "entity": "sensor.electricity_cost",
+  "name": "עלות חשמל"
+ },
+ "fixture": {
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "sensor.electricity_cost": {
+    "state": "1234.5",
+    "last_changed": "-40m",
+    "attributes": {
+     "state_class": "total",
+     "unit_of_measurement": "ILS",
+     "device_class": "monetary",
+     "friendly_name": "Electricity cost"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.electricity_cost",
+    "pl": "template",
+    "en": "Electricity cost"
+   }
+  ]
+ }
+}

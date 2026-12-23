@@ -18,11 +18,11 @@ export function parseFirefoxVersion(output) {
 }
 
 /** Ensures `firefox --version` matches [expectedMajor], refusing any other major version. */
-export function assertFirefoxMajor(versionOutput, expectedMajor) {
+export function assertFirefoxMajor(versionOutput, expectedMajor, flag = '--ranges-firefox') {
   const version = parseFirefoxVersion(versionOutput);
   const major = Number(version.split('.')[0]);
   if (major !== expectedMajor) {
-    throw new Error(`--ranges-firefox: Firefox ${version} (major ${major}) does not match pinned GeckoView major ${expectedMajor}; set FIREFOX=<path> to a Firefox ${expectedMajor}.x release`);
+    throw new Error(`${flag}: Firefox ${version} (major ${major}) does not match pinned GeckoView major ${expectedMajor}; set FIREFOX=<path> to a Firefox ${expectedMajor}.x release`);
   }
   return version;
 }
