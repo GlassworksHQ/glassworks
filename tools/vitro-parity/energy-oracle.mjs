@@ -10,7 +10,9 @@
 //   - `period-*.json`: the energy collection's day period (`getEnergyLiveDayPeriod`, `getNextEnergyPeriodStart`, …),
 //     `getSuggestedPeriod` and `shiftToServerTimeZone`, in a fixture's time zones;
 //   - `graph-*.json`: what each of HA's energy charts draws of a home's statistics: its series, their colors and bars with
-//     the ends they round off, the legend and the totals.
+//     the ends they round off, the legend and the totals;
+//   - `sankey-*.json`: what HA's energy and power flow cards make of a home, its nodes and links, and where HA's layout of
+//     them puts each in a box.
 //
 // HA's TypeScript is transpiled as it loads (it has `const enum`s, which node's type stripping refuses), with
 // `tools/vitro-parity`'s own `typescript`. `date-fns` and `@date-fns/tz` are the versions HA's package.json pins, from
@@ -94,7 +96,11 @@ const STUBS = {
   // The fixtures' colors are six hex digits, which these leave as they are.
   "culori": "const no = () => { throw new Error('culori is not stood in for'); }; export const parse = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? c : no()); export const formatHex = (c) => c.toLowerCase(); export const wcagLuminance = no; export const wcagContrast = no; export const oklch = no;",
   "color-name": "export default {};",
-  "lit": "export const html = () => null; export const css = () => null; export const nothing = null; export class LitElement {} export class ReactiveElement {}",
+  "sankey/install": "export default {};",
+  "fit-label-font-size": "export const fitLabelFontSize = () => { throw new Error('fitLabelFontSize is not stood in for'); };",
+  // The box a chart is laid out in, given by the fixture.
+  "echarts/lib/util/layout": "export const createBoxLayoutReference = (series) => ({ refContainer: series.box });",
+  "lit": "export const html = (_, ...values) => { globalThis.__vitroHtml?.(values); return null; }; export const css = () => null; export const nothing = null; export class LitElement {} export class ReactiveElement {}",
 };
 
 register(`data:text/javascript,${encodeURIComponent(`
@@ -104,7 +110,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 const ts = createRequire(NM)("typescript");
-const UI = /^echarts|^lit\\/|^@lit|^@mdi|context|decorators|components\\/ha-|collection-controller|tooltip-formatter|chart\\/ha-|mixins|util\\/|resources\\/(?!echarts\\/)|types$/;
+const UI = /^echarts|^lit\\/|^@lit|^@mdi|data\\/context|decorators|components\\/ha-|collection-controller|tooltip-formatter|chart\\/ha-(?!sankey)|mixins|util\\/|resources\\/(?!echarts\\/)|types$/;
 export async function resolve(spec, ctx, next) {
   for (const [k, v] of Object.entries(STUBS)) {
     if (spec === k || spec.endsWith("/" + k)) return { url: "data:text/javascript," + encodeURIComponent(v), shortCircuit: true };
@@ -130,7 +136,7 @@ export async function load(url, ctx, next) {
       compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, experimentalDecorators: true, useDefineForClassFields: false },
     });
     // A card's own file is run for what it works out, never drawn: what it draws with stands in as one empty function.
-    const card = /\\/cards\\/energy\\//.test(url);
+    const card = /\\/cards\\/energy\\/|\\/ha-sankey-chart/.test(url);
     const source = !card ? out.outputText : out.outputText
       .replace(/^import (?:type )?\\{([^}]*)\\} from "([^"]*)";/gm, (whole, names, from) => UI.test(from)
         ? "const {" + names.replace(/ as /g, ": ") + "} = globalThis.__vitroUi;" : whole)
@@ -140,8 +146,13 @@ export async function load(url, ctx, next) {
   return next(url, ctx);
 }`)}`);
 
-// `@decorator(…)` and `new Controller(…)` alike: called, it gives a function that does nothing. A mixin gives its class back.
-globalThis.__vitroUi = new Proxy({}, { get: () => function stub(what) { return typeof what === "function" ? what : () => undefined; } });
+// `@decorator(…)` and `new Controller(…)` alike: called, it gives a function that does nothing. A mixin gives its class back,
+// and `@customElement(…)` keeps the ones that HA doesn't export.
+globalThis.__vitroCards = {};
+globalThis.__vitroUi = new Proxy({}, { get: (_, name) => function stub(what) {
+  if (name === "customElement") return (Card) => { globalThis.__vitroCards[what] = Card; };
+  return typeof what === "function" ? what : () => undefined;
+} });
 globalThis.customElements = { get: () => undefined, define: () => {}, whenDefined: async () => {} };
 
 const energy = await import(pathToFileURL(path.join(SRC, "src/data/energy.ts")).href);
@@ -383,10 +394,63 @@ async function graph() {
   }
 }
 
+/** HA's flow cards on the fixture's home, each way its configs ask for, and HA's layout of them in the fixture's boxes. */
+async function sankey() {
+  const at = (p) => import(pathToFileURL(path.join(SRC, "src", p)).href);
+  await at("panels/lovelace/cards/energy/hui-energy-sankey-card.ts");
+  await at("panels/lovelace/cards/energy/hui-power-sankey-card.ts");
+  const { HaSankeyChart } = await at("components/chart/ha-sankey-chart.ts");
+  const { default: layout } = await at("resources/echarts/components/sankey/sankey-layout.ts");
+  const words = "ui.panel.lovelace.cards.energy.";
+  const localize = (key, args) => key.replace(words, "") + (args ? JSON.stringify(args) : "");
+  globalThis.getComputedStyle = () => ({ getPropertyValue: (name) => fx.theme[name] ?? "" });
+  // An entity's friendly name, its whole name (device and entity) or its device's alone.
+  const formatEntityName = (s, type) => (!type ? s.attributes.friendly_name ?? "" : type.some((part) => part.type === "entity") ? s.name : s.device ?? "");
+  const place = (data, vertical, [width, height]) => {
+    const chart = Object.assign(new HaSankeyChart(), { data, vertical });
+    const option = chart._computeData(data, width);
+    const hostGraph = { data: { getRawDataItem: (i) => option.nodes[i] }, edgeData: { getRawDataItem: (i) => option.links[i] } };
+    const thing = (more) => { const own = {}; return { hostGraph, getLayout: () => own, setLayout: (l) => Object.assign(own, l), ...more }; };
+    const nodes = option.nodes.map((n, dataIndex) => thing({ id: n.id, dataIndex, inEdges: [], outEdges: [] }));
+    const edges = option.links.map((l, dataIndex) => {
+      const edge = thing({ dataIndex, node1: nodes.find((n) => n.id === l.source), node2: nodes.find((n) => n.id === l.target) });
+      edge.node1.outEdges.push(edge);
+      edge.node2.inEdges.push(edge);
+      return edge;
+    });
+    // What ECharts' own layout, which runs before HA's, leaves for it (`computeNodeValues`, `computeNodeBreadths`).
+    const sum = (all) => all.reduce((total, e) => total + option.links[e.dataIndex].value, 0);
+    nodes.forEach((n) => n.setLayout({ value: Math.max(sum(n.outEdges), sum(n.inEdges), option.nodes[n.dataIndex].value), depth: option.nodes[n.dataIndex].depth }));
+    const series = { box: { width, height }, get: (key) => (key === "nodeAlign" ? "justify" : option[key]), getGraph: () => ({ nodes, edges }) };
+    layout({ eachSeriesByType: (_, run) => run(series) }, undefined);
+    const by = (key) => (a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0);
+    return {
+      boxes: nodes.map((n) => { const l = n.getLayout(); return [n.id, l.x, l.y, l.dx, l.dy]; }).sort(by((b) => b[0])),
+      bands: edges.map((e) => { const l = e.getLayout(); return [`${e.node1.id} > ${e.node2.id}`, vertical ? l.dx : l.dy, l.x, l.y, ...l.targets.flatMap((p) => [p.x, p.y, p.type === "line" ? 0 : 1])]; }).sort(by((b) => b[0])),
+    };
+  };
+  const draw = (Card, config) => {
+    let data = null;
+    globalThis.__vitroHtml = (values) => { data = values.find((v) => v?.nodes) ?? data; };
+    Object.assign(new Card(), {
+      _config: { group_by_floor: true, group_by_area: true, ...config }, _i18n: { localize, locale: fx.locale }, _states: fx.states, _registries: fx.registries, _darkMode: fx.dark,
+      _formatEntityName: formatEntityName, _hassConfig: { location_name: "Home" },
+      _data: { prefs: fx.prefs, stats: fx.stats, statsMetadata: fx.metadata },
+    }).render();
+    if (!data) return null;
+    return {
+      nodes: data.nodes.map((n) => ({ id: n.id, label: n.label, value: n.value, color: n.color, index: n.index, opens: n.entityId ?? null, group: n.group ?? null })),
+      links: data.links.map((l) => [l.source, l.target, l.value ?? null]),
+      wide: place(data, false, fx.boxes[0]), tall: place(data, true, fx.boxes[1]),
+    };
+  };
+  return fx.configs.map((config) => ({ energy: draw(globalThis.__vitroCards["hui-energy-sankey-card"], config), power: draw(globalThis.__vitroCards["hui-power-sankey-card"], config) }));
+}
+
 const kind = one.split("-")[0];
-const expected = kind === "sums" ? sums() : kind === "format" ? format() : kind === "period" ? period() : kind === "ranges" ? await ranges() : kind === "graph" ? await graph() : null;
+const expected = kind === "sums" ? sums() : kind === "format" ? format() : kind === "period" ? period() : kind === "ranges" ? await ranges() : kind === "graph" ? await graph() : kind === "sankey" ? await sankey() : null;
 if (expected === null) {
-  console.error(`${one}: a fixture's name starts with sums-, format-, period-, ranges- or graph-`);
+  console.error(`${one}: a fixture's name starts with sums-, format-, period-, ranges-, graph- or sankey-`);
   process.exit(3);
 }
 const json = JSON.parse(JSON.stringify(expected));
@@ -407,5 +471,5 @@ const text = (v, at = "") => {
   const lines = Object.entries(v).map(([k, x]) => `${at} ${list ? "" : JSON.stringify(k) + ": "}${text(x, at + " ")}`);
   return `${list ? "[" : "{"}\n${lines.join(",\n")}\n${at}${list ? "]" : "}"}`;
 };
-fs.writeFileSync(file, (kind === "graph" ? text(fx) : JSON.stringify(fx, null, 1)) + "\n");
+fs.writeFileSync(file, (kind === "graph" || kind === "sankey" ? text(fx) : JSON.stringify(fx, null, 1)) + "\n");
 console.log(`${one}: written (TZ ${process.env.TZ})`);

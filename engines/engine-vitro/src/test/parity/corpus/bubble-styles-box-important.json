@@ -1,0 +1,56 @@
+{
+ "title": "Bubble Card styles: the container and the layer over it, !important (#3545)",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "show_state": true,
+    "card_layout": "normal",
+    "styles": ".bubble-button-card-container { background: #37474f !important; border: 2px solid rgba(255, 255, 255, .4); border-radius: 12px !important }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "show_state": true,
+    "card_layout": "large",
+    "styles": ".bubble-button-card-container { background: #37474f !important; border: 2px solid rgba(255, 255, 255, .4); border-radius: 12px !important }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "show_state": true,
+    "styles": ".bubble-button-background { background: #7b1fa2 !important; opacity: .3 !important }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.pump",
+    "show_state": true,
+    "styles": ".bubble-button-background { background: #7b1fa2 !important; opacity: .3 !important }"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "switch.pump": {
+    "state": "off",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Pump"
+    }
+   }
+  }
+ }
+}
