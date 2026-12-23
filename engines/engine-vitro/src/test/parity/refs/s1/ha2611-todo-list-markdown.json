@@ -1,0 +1,361 @@
+{
+ "case": "ha2611-todo-list-markdown",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "57fd618483b5acb29addd424f78f5d8a0356c638fa06f47376fbd7238ee13987",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.11.3",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 436
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 419.22,
+   "type": "hui-todo-list-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Active",
+   "x": 17,
+   "y": 30.61,
+   "w": 40.02,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Order filters",
+   "x": 49,
+   "y": 71.22,
+   "w": 75.06,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Ask for the",
+   "x": 49,
+   "y": 93.22,
+   "w": 59.45,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "F7",
+   "x": 111.55,
+   "y": 93.22,
+   "w": 13.73,
+   "h": 14,
+   "size": 12,
+   "weight": 700,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "ones, see the",
+   "x": 128.38,
+   "y": 93.22,
+   "w": 71.81,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "spec sheet",
+   "x": 203.3,
+   "y": 93.22,
+   "w": 59.28,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(0, 154, 199)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Pack for the lake",
+   "x": 49,
+   "y": 129.22,
+   "w": 106.11,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Towels",
+   "x": 89,
+   "y": 163.22,
+   "w": 38.69,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Sunscreen",
+   "x": 89,
+   "y": 184.22,
+   "w": 57.3,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Board games",
+   "x": 89,
+   "y": 205.22,
+   "w": 70.83,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Paint the shed",
+   "x": 49,
+   "y": 241.22,
+   "w": 90.78,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "First coat on Saturday.",
+   "x": 49,
+   "y": 263.22,
+   "w": 122.23,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Second coat on Sunday, if it's dry.",
+   "x": 49,
+   "y": 284.22,
+   "w": 181.28,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Then the door.",
+   "x": 49,
+   "y": 305.22,
+   "w": 78.38,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "In 3 days",
+   "x": 67,
+   "y": 326.22,
+   "w": 48.83,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Call the plumber",
+   "x": 49,
+   "y": 362.22,
+   "w": 103.52,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "About the kitchen tap, mornings only",
+   "x": 49,
+   "y": 384.22,
+   "w": 199.28,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "todo.chores": {
+   "s": "4",
+   "a": {
+    "friendly_name": "Chores",
+    "supported_features": 4
+   },
+   "lc": 1794498480,
+   "lu": 1794498480
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "todo.chores",
+    "pl": "local_todo",
+    "en": "Chores"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "todo"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "todo": {
+     "_": {
+      "default": "mdi:clipboard-list"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "todo/item/subscribe",
+    "entity_id": "todo.chores"
+   },
+   "events": [
+    {
+     "items": [
+      {
+       "summary": "Order filters",
+       "uid": "item-1",
+       "status": "needs_action",
+       "due": null,
+       "description": "Ask for the **F7** ones, see the [spec sheet](https://example.com/filters)"
+      },
+      {
+       "summary": "Pack for the lake",
+       "uid": "item-2",
+       "status": "needs_action",
+       "due": null,
+       "description": "- Towels\n- Sunscreen\n- *Board games*\n- Kettle"
+      },
+      {
+       "summary": "Paint the shed",
+       "uid": "item-3",
+       "status": "needs_action",
+       "due": "2026-11-15",
+       "description": "First coat on Saturday.\n\nSecond coat on Sunday, if it's dry.\n\nThen the door.\n\nAnd the hinges."
+      },
+      {
+       "summary": "Call the plumber",
+       "uid": "item-4",
+       "status": "needs_action",
+       "due": null,
+       "description": "About the kitchen tap, mornings only"
+      }
+     ]
+    }
+   ],
+   "result": null
+  }
+ ]
+}

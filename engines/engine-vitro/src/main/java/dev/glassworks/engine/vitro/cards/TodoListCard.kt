@@ -620,19 +620,15 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     }
 
     /**
-     * Each wrapping row's height from the lines its texts take at the card's width, as HA's rows grow with their wrapped
-     * lines: 24 + 16 px around a 22.4 px line per summary line and 19.2 px per description or due line. Run after a
-     * measure, when the texts have their layouts; true when a row's height changed (the card measures again).
+     * Each multiline row's height from the lines its texts take at the card's width ([TodoRows.wrappedHeightCss]). Run after
+     * a measure, when the texts have their layouts; true when a row's height changed (the card measures again).
      */
     private fun wrapRows(): Boolean {
-        if (!modern) return false
-        fun lines(tv: TextView?): Int = if (tv == null) 0 else (tv.layout?.lineCount ?: 1).coerceAtLeast(1)
         fun update(box: LinearLayout, css: FloatArray): Boolean {
             var changed = false
             for (i in css.indices) {
-                val row = box.getChildAt(i) as? TodoItemRow ?: continue
-                if (row.summary.maxLines == 1) continue
-                val h = rows.multilineHeight(lines(row.summary), lines(row.description) + lines(row.due))
+                val row = box.getChildAt(i)
+                val h = rows.wrappedHeightCss(row) ?: continue
                 if (abs(css[i] - h) <= 0.01f) continue
                 css[i] = h
                 changed = true
@@ -645,13 +641,18 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         val a = update(activeBox, activeRowsCss)
         val n = update(noStatusBox, noStatusRowsCss)
         val d = update(completedBox, doneRowsCss)
-        val headers = listOf(activeHeader, noStatusHeader, completedHeader).map { (it as TodoHeaderRow).updateLines() }
+        val headers = listOf(activeHeader, noStatusHeader, completedHeader).map { (it as? TodoHeaderRow)?.updateLines() == true }
         if (!a && !n && !d && headers.none { it }) return false
         snapList()
         return true
     }
 
+    /** The width the descriptions were cut at. */
+    private var wrappedAt = 0
+
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        if (width != wrappedAt) { wrappedAt = width; rows.unclamp() }
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
         if (wrapRows()) super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }

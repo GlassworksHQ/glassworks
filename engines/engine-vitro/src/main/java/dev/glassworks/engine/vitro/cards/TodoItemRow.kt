@@ -170,7 +170,8 @@ internal open class TodoRow(context: Context) : MirrorLinearLayout(context) {
         val run = CssLineBoxSpan.Run(0, 0, split, text.textSize * 1.6f - split)
         val first = top - top.roundToInt() + split
         val span = CssLineBoxSpan(emptyList(), run, cumulative = true, baselineAbove = first)
-        text.text = SpannableString(text.text.toString()).apply {
+        text.text = SpannableString(text.text).apply {
+            getSpans(0, length, CssLineBoxSpan::class.java).forEach { removeSpan(it) }
             setSpan(span, 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
         }
     }
@@ -206,7 +207,7 @@ internal class TodoHeaderRow(context: Context) : TodoRow(context) {
 
 internal class TodoItemRow(context: Context, completed: Boolean) : TodoRow(context) {
     lateinit var summary: TextView
-    var description: TextView? = null
+    var description: TodoDescription? = null
     var due: TextView? = null
     var clock: View? = null
     private val bounds = Rect()
@@ -215,11 +216,18 @@ internal class TodoItemRow(context: Context, completed: Boolean) : TodoRow(conte
     // At 1.5x a 33.6 px summary and a 28.8 px due line may round in opposite directions
     // within the same 122.4 px row. Keep the column's exact top until placing each baseline.
     private inline fun lines(visit: (TextView, Float) -> Unit) {
-        val column = listOfNotNull(summary, description, due)
-        var total = 0f
-        for (text in column) total += text.lineCount * text.textSize * 1.6f
+        val dp = resources.displayMetrics.density
+        val column = ArrayList<Pair<TextView, Float>>(3)
+        column += summary to 0f
+        val d = description
+        d?.visible?.forEach { column += d.views[it] to d.gapCss(it) * dp }
+        val under = (d?.bottomCss ?: 0f) * dp
+        due?.let { column += it to under }
+        var total = if (due == null) under else 0f
+        for ((text, gap) in column) total += gap + text.lineCount * text.textSize * 1.6f
         var y = middle - total / 2
-        for (text in column) {
+        for ((text, gap) in column) {
+            y += gap
             val top = y
             y += text.lineCount * text.textSize * 1.6f
             visit(text, top)

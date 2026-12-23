@@ -1,0 +1,139 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.TodoItem
+import dev.glassworks.engine.vitro.cards.TodoListCardView
+import dev.glassworks.engine.vitro.cards.TodoMarkdown
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper.idleMainLooper
+import java.util.concurrent.TimeUnit
+
+/** A to-do item's description as Markdown, cut at three lines (#3692). */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
+class TodoDescriptionTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore()
+    private val navigated = mutableListOf<String>()
+
+    private fun ctx(version: String) = testContext(activity, store, session = testSession(
+        store, haConfig = { JSONObject().put("version", version) }, navigate = { navigated += it }))
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+
+    private fun card(description: String?, version: String = "2026.12.0", features: Int = 4): TodoListCardView {
+        store.putLocal(EntityState("todo.chores", "1", mapOf("supported_features" to features)))
+        val card = TodoListCardView(ctx(version), LovelaceParser.parseCard(JSONObject("""{"type": "todo-list", "entity": "todo.chores"}""")))
+        activity.setContentView(card)
+        card.setItemsForTest(listOf(TodoItem("a", "Filters", false, description = description)))
+        idleMainLooper(100, TimeUnit.MILLISECONDS)
+        return card
+    }
+
+    private fun shown(card: View) = all(card).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString() }.let { it.drop(it.indexOf("Filters") + 1) }
+
+    private fun blocks(md: String) = TodoMarkdown(ctx("2026.12.0")).blocks(md).let { (b, last) -> b.map { it.text.toString() to it.gapCss } to last }
+
+    @Test
+    fun theTextPartsAreKeptAndTheRestIsLeftOut() {
+        assertEquals(listOf("Ask for the F7 ones, see the sheet" to 0f) to 0f, blocks("Ask for the **F7** ones,\nsee the [sheet](https://example.com)"))
+        assertEquals("a list has a line's margin around it", listOf("Bring" to 0f, "Towels" to 12f, "Games" to 0f, "Then go" to 12f) to 0f, blocks("Bring\n\n- Towels\n- *Games*\n\nThen go"))
+        assertEquals(listOf("One" to 12f, "Two" to 0f) to 12f, blocks("1. One\n2. Two"))
+        assertEquals("a table is left out", listOf("Shops" to 0f, "North first" to 0f) to 0f, blocks("# Shops\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nNorth first"))
+        assertEquals("a picture too", listOf("the blue one" to 0f) to 0f, blocks("![tile](/local/tile.png) the blue one"))
+        assertEquals("nothing to show", emptyList<Pair<String, Float>>() to 0f, blocks("![tile](/local/tile.png)"))
+    }
+
+    @Test
+    fun plainTextSkipsTheParser() {
+        for (s in listOf("About the kitchen tap, mornings only", "Call at 10.30", "It's 5 o'clock", "a - b")) assertTrue(s, TodoMarkdown.isPlain(s))
+        for (s in listOf("**now**", "- a", "1. a", "2) b", "a\nb", "see https://x.example", "www.x.example", "me@x.example", "a & b", "`x`")) assertFalse(s, TodoMarkdown.isPlain(s))
+    }
+
+    @Test
+    fun threeLinesAreShownAndTheThirdEndsInDotsWhenMoreFollows() {
+        for (version in listOf("2026.12.0", "2026.11.0")) {
+            assertEquals(version, listOf("One", "Two", "Three…"), shown(card("One\n\nTwo\n\nThree\n\nFour", version)))
+            assertEquals(version, listOf("One", "Two", "Three"), shown(card("One\n\nTwo\n\nThree", version)))
+            assertEquals("$version: nothing but a picture", emptyList<String>(), shown(card("![x](/local/x.png)", version)))
+        }
+        val long = "word ".repeat(120)
+        val both = card("First\n\n$long\n\nLast")
+        val views = all(both).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.takeLast(2)
+        assertEquals("one line, then two of the long one", listOf(1, 2), views.map { it.lineCount })
+        assertTrue(views.last().layout.getEllipsisCount(1) > 0)
+    }
+
+    private fun tap(card: View, v: TextView, word: String, dy: Float = 0f) {
+        val i = v.text.toString().indexOf(word) + 1
+        val at = IntArray(2).also { v.getLocationInWindow(it) }
+        val x = at[0] + v.totalPaddingLeft + v.layout.getPrimaryHorizontal(i) + 1
+        val y = at[1] + v.height / 2f
+        val t = SystemClock.uptimeMillis()
+        for ((a, d) in listOf(MotionEvent.ACTION_DOWN to 0f, MotionEvent.ACTION_UP to dy)) {
+            val e = MotionEvent.obtain(t, t + 40, a, x, y + d, 0)
+            card.rootView.dispatchTouchEvent(e)
+            e.recycle()
+        }
+        idleMainLooper(400, TimeUnit.MILLISECONDS)
+    }
+
+    @Test
+    fun aLinkOpensFromATapOnItsWordsAndTheRestOfTheRowOpensTheItem() {
+        val card = card("See the [spec sheet](https://example.com/filters) first")
+        val text = all(card).filterIsInstance<TextView>().first { it.text.startsWith("See the") }
+        tap(card, text, "spec")
+        assertEquals(listOf("https://example.com/filters"), navigated)
+        assertNull("the item stays closed", card.editDialog)
+        navigated.clear()
+        tap(card, text, "sheet", dy = 80f)
+        assertEquals("a finger lifted elsewhere", emptyList<String>(), navigated)
+        assertNull(card.editDialog)
+        tap(card, text, "first")
+        assertEquals(emptyList<String>(), navigated)
+        assertNotNull("the item opens", card.editDialog)
+    }
+
+    @Test
+    fun theDeleteIconIsDrawnOnEveryRelease() {
+        for (version in listOf("2026.12.0", "2026.11.0")) {
+            val card = card(null, version, features = 2)
+            val button = all(card).single { it.contentDescription == HaText.ui("ui.panel.lovelace.cards.todo-list.delete_item") }
+            val bitmap = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888).also { card.draw(Canvas(it)) }
+            val icon = (button as ViewGroup).getChildAt(0)
+            val a = IntArray(2).also { icon.getLocationInWindow(it) }
+            val c = IntArray(2).also { card.getLocationInWindow(it) }
+            val y = a[1] - c[1] + icon.height / 2
+            val row = (0 until icon.width).map { bitmap.getPixel((a[0] - c[0] + it).coerceAtMost(card.width - 1), y) }
+            assertTrue("$version: ink in the icon's middle row", row.distinct().size > 1)
+        }
+    }
+}

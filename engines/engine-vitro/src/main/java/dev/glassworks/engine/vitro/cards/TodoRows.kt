@@ -60,7 +60,10 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
     /** The due lines of the rows built since [clear]. */
     val dueLines = ArrayList<DueLine>()
 
-    fun clear() = dueLines.clear()
+    fun clear() {
+        dueLines.clear()
+        built.clear()
+    }
 
     private fun dueColor(item: TodoItem, overdue: Boolean): Int =
         if (overdue && !item.completed) ctx.theme.color("warning-color") else ctx.theme.secondaryTextColor
@@ -197,16 +200,10 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         fun lineLp() = LinearLayout.LayoutParams(MATCH_PARENT, if (wraps) WRAP_CONTENT else ctx.px(21f))
         val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
         column.addView(text, lineLp())
-        var descView: TextView? = null
-        item.description?.let { d ->
-            descView = todoLabel(12f, ctx.theme.secondaryTextColor).apply {
-                this.text = d
-                maxLines = if (wraps) 3 else 1
-                ellipsize = TextUtils.TruncateAt.END
-                gravity = Gravity.CENTER_VERTICAL
-                if (wraps) lineBox(ctx, this, 12f, 1.6f, cumulative = true)
-            }
-            column.addView(descView, lineLp())
+        // The description wraps in both (`white-space: initial`), its lines 21 px before 2026.12.
+        val description = item.description?.let { description(it) }
+        description?.views?.forEachIndexed { i, v ->
+            column.addView(v, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(description.gapCss(i)) })
         }
         var dueView: TextView? = null
         todoDueText(item, ctx.now())?.let { (label, overdue) ->
@@ -239,10 +236,44 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         row.addView(column, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         if (deletes) row.addView(deleteButton(item))
         if (row is TodoItemRow) {
-            row.description = descView
+            row.description = description
             row.due = dueView
         }
+        built[row] = Built(text, description, dueView)
         return row
+    }
+
+    private fun description(markdown: String): TodoDescription? {
+        val (blocks, last) = TodoMarkdown(ctx).blocks(markdown)
+        if (blocks.isEmpty()) return null
+        val line = if (modern) 12f * 1.6f else 21f
+        val d = TodoDescription(blocks, last, line) { todoLabel(12f, ctx.theme.secondaryTextColor).apply { cssWrap() } }
+        d.write = { i, t ->
+            d.views[i].text = t
+            lineBox(ctx, d.views[i], 12f, line / 12f, cumulative = true)
+        }
+        blocks.take(d.views.size).forEachIndexed { i, b -> d.write(i, b.text) }
+        return d
+    }
+
+    /** A multiline row's texts, whose lines are its height. */
+    private class Built(val summary: TextView, val description: TodoDescription?, val due: TextView?)
+    private val built = HashMap<View, Built>()
+
+    /** Before the rows are measured at another width: the descriptions whole again. */
+    fun unclamp() = built.values.forEach { it.description?.reset() }
+
+    /**
+     * A multiline [row]'s height by the lines its texts just took, CSS px, or null for a row of one line: 24 + 16 px around a
+     * 22.4 px line per summary line and 19.2 px per description or due line, or before 2026.12 16 px around 21 px lines, of
+     * which only the description's wrap.
+     */
+    fun wrappedHeightCss(row: View): Float? {
+        val b = built[row] ?: return null
+        fun lines(tv: TextView?): Int = if (tv == null) 0 else (tv.layout?.lineCount ?: 1).coerceAtLeast(1)
+        b.description?.clamp()
+        val text = b.description?.heightCss(if (modern) ctx.theme.fontScale else 1f) ?: 0f
+        return text + if (modern) multilineHeight(lines(b.summary), lines(b.due)) else 16f + 21f * (1 + if (b.due != null) 1 else 0)
     }
 
     private fun isMultiline(item: TodoItem) = item.due != null || item.description != null
