@@ -3185,6 +3185,7 @@
                   "show_legend": {"values": [true, false]},
                   "smoothing": {"values": [true, false]},
                   "fixed_value": {"values": [true, false]},
+                  "show": { "anyOf": ["any"], "note": "mini-graph-card reads no `show` of an entity" },
                   "aggregate_func": "@miniGraphAggregate"
                 },
                 "required": ["entity"]

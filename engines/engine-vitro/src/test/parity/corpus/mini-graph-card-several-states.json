@@ -1,0 +1,320 @@
+{
+ "title": "mini-graph-card: six entities with their states in their colors, five of them small and under each other",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:mini-graph-card",
+  "name": "Rooms",
+  "entities": [
+   {
+    "entity": "sensor.kitchen_temperature",
+    "show_state": true,
+    "state_adaptive_color": true
+   },
+   {
+    "entity": "sensor.hall_temperature",
+    "show_state": true,
+    "state_adaptive_color": true
+   },
+   {
+    "entity": "sensor.attic_temperature",
+    "show_state": true,
+    "state_adaptive_color": true
+   },
+   {
+    "entity": "sensor.bathroom_temperature",
+    "show_state": true,
+    "state_adaptive_color": true
+   },
+   {
+    "entity": "sensor.garage_temperature",
+    "show_state": true,
+    "state_adaptive_color": true
+   },
+   {
+    "entity": "sensor.cellar_temperature",
+    "show_state": true,
+    "state_adaptive_color": true
+   }
+  ],
+  "show": {
+   "labels": false,
+   "legend": false
+  }
+ },
+ "fixture": {
+  "states": {
+   "sensor.kitchen_temperature": {
+    "state": "21.4",
+    "last_changed": -1800,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Kitchen"
+    }
+   },
+   "sensor.hall_temperature": {
+    "state": "19.8",
+    "last_changed": -1800,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Hall"
+    }
+   },
+   "sensor.attic_temperature": {
+    "state": "23.1",
+    "last_changed": -1800,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Attic"
+    }
+   },
+   "sensor.bathroom_temperature": {
+    "state": "22.6",
+    "last_changed": -1800,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Bathroom"
+    }
+   },
+   "sensor.garage_temperature": {
+    "state": "14.2",
+    "last_changed": -1800,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Garage"
+    }
+   },
+   "sensor.cellar_temperature": {
+    "state": "12.9",
+    "last_changed": -1800,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Cellar"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.kitchen_temperature",
+    "pl": "demo",
+    "di": "dev-kitchen",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.hall_temperature",
+    "pl": "demo",
+    "di": "dev-hall",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.attic_temperature",
+    "pl": "demo",
+    "di": "dev-attic",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.bathroom_temperature",
+    "pl": "demo",
+    "di": "dev-bathroom",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.garage_temperature",
+    "pl": "demo",
+    "di": "dev-garage",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.cellar_temperature",
+    "pl": "demo",
+    "di": "dev-cellar",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-kitchen",
+    "name": "Kitchen"
+   },
+   {
+    "id": "dev-hall",
+    "name": "Hall"
+   },
+   {
+    "id": "dev-attic",
+    "name": "Attic"
+   },
+   {
+    "id": "dev-bathroom",
+    "name": "Bathroom"
+   },
+   {
+    "id": "dev-garage",
+    "name": "Garage"
+   },
+   {
+    "id": "dev-cellar",
+    "name": "Cellar"
+   }
+  ],
+  "history": {
+   "sensor.kitchen_temperature": {
+    "steps": [
+     [
+      "-26h",
+      "19.0"
+     ],
+     [
+      "-17h",
+      "20.8"
+     ],
+     [
+      "-9h",
+      "22.7"
+     ],
+     [
+      "-4h",
+      "21.8"
+     ],
+     [
+      "-30m",
+      "21.4"
+     ]
+    ]
+   },
+   "sensor.hall_temperature": {
+    "steps": [
+     [
+      "-26h",
+      "17.4"
+     ],
+     [
+      "-17h",
+      "19.2"
+     ],
+     [
+      "-9h",
+      "21.1"
+     ],
+     [
+      "-4h",
+      "20.2"
+     ],
+     [
+      "-30m",
+      "19.8"
+     ]
+    ]
+   },
+   "sensor.attic_temperature": {
+    "steps": [
+     [
+      "-26h",
+      "20.7"
+     ],
+     [
+      "-17h",
+      "22.5"
+     ],
+     [
+      "-9h",
+      "24.4"
+     ],
+     [
+      "-4h",
+      "23.5"
+     ],
+     [
+      "-30m",
+      "23.1"
+     ]
+    ]
+   },
+   "sensor.bathroom_temperature": {
+    "steps": [
+     [
+      "-26h",
+      "20.2"
+     ],
+     [
+      "-17h",
+      "22.0"
+     ],
+     [
+      "-9h",
+      "23.9"
+     ],
+     [
+      "-4h",
+      "23.0"
+     ],
+     [
+      "-30m",
+      "22.6"
+     ]
+    ]
+   },
+   "sensor.garage_temperature": {
+    "steps": [
+     [
+      "-26h",
+      "11.8"
+     ],
+     [
+      "-17h",
+      "13.6"
+     ],
+     [
+      "-9h",
+      "15.5"
+     ],
+     [
+      "-4h",
+      "14.6"
+     ],
+     [
+      "-30m",
+      "14.2"
+     ]
+    ]
+   },
+   "sensor.cellar_temperature": {
+    "steps": [
+     [
+      "-26h",
+      "10.5"
+     ],
+     [
+      "-17h",
+      "12.3"
+     ],
+     [
+      "-9h",
+      "14.2"
+     ],
+     [
+      "-4h",
+      "13.3"
+     ],
+     [
+      "-30m",
+      "12.9"
+     ]
+    ]
+   }
+  }
+ }
+}

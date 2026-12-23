@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cardTap, tapPoint } from '../lib/cardtap.mjs';
 import { planBatches, screenExtras } from '../lib/batches.mjs';
+import { cardTapState } from '../lib/devicepage.mjs';
 
 const card = { type: 'custom:mini-graph-card', entities: ['sensor.a'] };
 
@@ -15,6 +16,10 @@ test('a tap is two shares, on a card alone', () => {
   for (const more of [{ more_info: 'light.a' }, { popup: '#a' }, { route: 'island' }, { card: undefined }]) {
     assert.throws(() => cardTap({ id: 'a', card, card_tap: { x: 0, y: 0 }, ...more }), /nothing else opened/, JSON.stringify(more));
   }
+});
+
+test('only a card whose page says that it was touched takes one', () => {
+  assert.throws(() => cardTap({ id: 'a', card: { type: 'tile' }, card_tap: { x: 0, y: 0 } }), /knows only mini-graph-card/);
 });
 
 test('it lands at its share of the height, or as many widths over the bottom', () => {
@@ -32,4 +37,50 @@ test('a tapped card is alone on a screen at each width, and the screen says wher
   assert.deepEqual(own[0].card_tap, { x: 0.5, up: 0.1 });
   assert.equal(plan.find((b) => b.cases.includes('a')).card_tap, undefined);
   assert.deepEqual(screenExtras(tapped).card_tap, { x: 0.5, up: 0.1 });
+});
+
+// The three taps CI's page missed (#3950): the card's height with its spinner, then with its graph, as the dumps had it.
+const box = (x, y, width, height) => ({ x, y, width, height, right: x + width, bottom: y + height });
+const el = (localName, cls, rect, more = {}) => ({ localName, getAttribute: () => cls, getBoundingClientRect: () => rect, querySelector: () => null, ...more });
+function page({ height, targets = [], under, time = null, dialog = false }) {
+  const card = el('mini-graph-card', '', box(100, 24, 672, height), {
+    shadowRoot: {
+      querySelectorAll: (q) => (q === '*' ? [] : targets),
+      querySelector: (q) => (q === '.state__time' ? time : null),
+      elementFromPoint: () => under,
+    },
+  });
+  globalThis.document = { querySelectorAll: () => [card, ...(dialog ? [el('ha-more-info-dialog', '', null)] : [])] };
+}
+
+test("the page's tap waits for the bar: the point moves down as the graph comes", (t) => {
+  const was = globalThis.document;
+  t.after(() => { globalThis.document = was; });
+  const tap = { x: 0.438, up: 0.1 };
+  page({ height: 191.1, under: el('ha-spinner', null, null) });
+  const early = cardTapState(tap);
+  assert.deepEqual([Math.round(early.at.y - 24), early.aimed, early.on, early.touched], [124, false, 'ha-spinner.', false]);
+  const bar = el('rect', 'bar', box(380, 180, 25, 130));
+  page({ height: 289.5, targets: [bar], under: bar });
+  const drawn = cardTapState(tap);
+  assert.deepEqual([Math.round(drawn.at.y - 24), drawn.aimed, drawn.on, drawn.dialog], [222, true, 'rect.bar', false]);
+  // Between two bars, nearer than a finger's width, and too far from any.
+  page({ height: 289.5, targets: [el('rect', 'bar', box(398, 180, 25, 130))], under: null });
+  assert.equal(cardTapState(tap).aimed, true);
+  page({ height: 289.5, targets: [el('rect', 'bar', box(420, 180, 25, 130))], under: null });
+  assert.equal(cardTapState(tap).aimed, false);
+});
+
+test("touched is a bar's or a point's times, not a legend name's, and no dialog", (t) => {
+  const was = globalThis.document;
+  t.after(() => { globalThis.document = was; });
+  const tap = { x: 0.5, y: 0.5 };
+  page({ height: 200, under: null });
+  assert.equal(cardTapState(tap).touched, false);
+  page({ height: 200, under: null, time: { querySelector: () => null } });
+  assert.deepEqual([cardTapState(tap).touched, cardTapState(tap).dialog], [true, false]);
+  page({ height: 200, under: null, time: { querySelector: () => ({}) }, dialog: true });
+  assert.deepEqual([cardTapState(tap).touched, cardTapState(tap).dialog], [false, true]);
+  globalThis.document = { querySelectorAll: () => [] };
+  assert.deepEqual(cardTapState(tap), { at: null, aimed: false, on: null, touched: false, dialog: false });
 });
