@@ -124,12 +124,15 @@ object ChimeSounds {
             codec.configure(format, null, null, 0)
             codec.start()
             return drain(extractor, codec)
-        } catch (e: ChimeSoundException) {
-            throw e
-        } catch (e: Exception) {
-            // An extractor that doesn't know the file throws an IOException, a decoder that gives up a CodecException, and
-            // vendors' add their own: whatever it was, Android can't play this file.
-            throw notAudio("Android can't decode it: $e")
+        } catch (e: IOException) {
+            // The extractor doesn't know the file, or there is no decoder for it.
+            throw undecodable(e)
+        } catch (e: IllegalStateException) {
+            // The decoder gave up: a CodecException is one.
+            throw undecodable(e)
+        } catch (e: IllegalArgumentException) {
+            // The decoder doesn't take the track's format.
+            throw undecodable(e)
         } finally {
             codec?.release()
             extractor.release()
@@ -147,7 +150,7 @@ object ChimeSounds {
             if (!fed) {
                 val i = codec.dequeueInputBuffer(WAIT_US)
                 if (i >= 0) {
-                    val n = extractor.readSampleData(codec.getInputBuffer(i)!!, 0)
+                    val n = extractor.readSampleData(codec.getInputBuffer(i) ?: throw notAudio("no input buffer"), 0)
                     if (n < 0) {
                         codec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                         fed = true
@@ -160,15 +163,16 @@ object ChimeSounds {
             val o = codec.dequeueOutputBuffer(info, WAIT_US)
             if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                 val f = codec.outputFormat
-                rate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-                channels = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                // Left at 0 when the decoder doesn't say, which mono() turns down.
+                if (f.containsKey(MediaFormat.KEY_SAMPLE_RATE)) rate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                if (f.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) channels = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
                 // KEY_PCM_ENCODING, from API 24: 16-bit when it isn't there.
                 float = f.containsKey("pcm-encoding") && f.getInteger("pcm-encoding") == android.media.AudioFormat.ENCODING_PCM_FLOAT
                 bits = if (float) 32 else 16
             }
             if (o < 0) continue
             if (info.size > 0) {
-                val buf = codec.getOutputBuffer(o)!!
+                val buf = codec.getOutputBuffer(o) ?: throw notAudio("no output buffer")
                 val bytes = ByteArray(info.size)
                 buf.position(info.offset)
                 buf.get(bytes)
@@ -185,5 +189,6 @@ object ChimeSounds {
     private fun mime(f: MediaFormat): String = f.getString(MediaFormat.KEY_MIME).orEmpty()
     private fun tag(b: ByteArray, at: Int) = String(b, at, 4, Charsets.ISO_8859_1)
     private fun notAudio(why: String) = ChimeSoundException(why, ChimeSoundException.Kind.NOT_AUDIO)
+    private fun undecodable(e: Exception) = notAudio("Android can't decode it: $e")
     private fun tooLong() = ChimeSoundException("longer than $MAX_SECONDS s", ChimeSoundException.Kind.TOO_LONG)
 }
