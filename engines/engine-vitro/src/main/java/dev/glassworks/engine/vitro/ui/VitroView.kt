@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.fonts.WebFonts
 import dev.glassworks.engine.vitro.clarity.BuildSplit
 import dev.glassworks.engine.vitro.clarity.VitroClarity
@@ -1214,6 +1215,7 @@ class VitroView(
             movesInside(card, context) && dev.glassworks.engine.vitro.cards.AnimatorScale.animating(context)
 
         private fun movesInside(card: CardConfig, context: Context): Boolean = card.type == "energy-distribution" ||
+            (card.type == "clock" && card.raw.text("clock_style") == "analog" && card.raw.optBoolean("show_seconds", false)) ||
             (card.type == "custom:clock-weather-card" && dev.glassworks.engine.vitro.cards.ClockWeatherCardModel.moves(card.raw, dev.glassworks.engine.vitro.cards.MeteoconView.allMove(context))) ||
             card.childCards.any { movesInside(it, context) }
 

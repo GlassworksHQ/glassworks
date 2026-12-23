@@ -2685,9 +2685,26 @@
           "separator-dash",
           "separator-slash",
           "separator-dot",
+          "separator-comma",
           "separator-new-line"
-        ],
-        "why": "HA 2026.12's presets and separator-comma aren't drawn yet"
+        ]
+      },
+      "clockDateFormat": {
+        "anyOf": [
+          {
+            "values": [
+              "short",
+              "medium",
+              "long",
+              "full",
+              "iso"
+            ]
+          },
+          {
+            "list": "@clockDatePart",
+            "array": true
+          }
+        ]
       },
       "todoOptions": {
         "keys": {
@@ -6411,52 +6428,118 @@
         }
       },
       "clock": {
-        "keys": {
-          "title": "text",
-          "clock_style": {
-            "values": [
-              "digital"
-            ],
-            "why": "the analog clock isn't drawn"
+        "by": "clock_style",
+        "default": "digital",
+        "cases": {
+          "digital": {
+            "keys": {
+              "title": "text",
+              "clock_style": "any",
+              "clock_size": {
+                "values": [
+                  "small",
+                  "medium",
+                  "large"
+                ]
+              },
+              "show_seconds": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "time_format": {
+                "values": [
+                  "language",
+                  "system",
+                  "12",
+                  "24"
+                ]
+              },
+              "time_zone": {
+                "pattern": "^(UTC|GMT|[A-Z][A-Za-z_-]+(/[A-Za-z0-9_+-]+){1,2})$",
+                "why": "HA passes the zone to Intl as it is (no local/server)"
+              },
+              "no_background": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "date_format": "@clockDateFormat",
+              "seconds_motion": "any",
+              "border": "any",
+              "ticks": "any",
+              "face_style": "any"
+            }
           },
-          "clock_size": {
-            "values": [
-              "small",
-              "medium",
-              "large"
-            ]
-          },
-          "show_seconds": {
-            "values": [
-              true,
-              false
-            ]
-          },
-          "time_format": {
-            "values": [
-              "language",
-              "system",
-              "12",
-              "24"
-            ]
-          },
-          "time_zone": {
-            "pattern": "^(UTC|GMT|[A-Z][A-Za-z_-]+(/[A-Za-z0-9_+-]+){1,2})$",
-            "why": "HA passes the zone to Intl as it is (no local/server)"
-          },
-          "no_background": {
-            "values": [
-              true,
-              false
-            ]
-          },
-          "date_format": {
-            "list": "@clockDatePart"
-          },
-          "seconds_motion": "any",
-          "border": "any",
-          "ticks": "any",
-          "face_style": "any"
+          "analog": {
+            "keys": {
+              "title": "text",
+              "clock_style": "any",
+              "clock_size": {
+                "values": [
+                  "small",
+                  "medium",
+                  "large"
+                ]
+              },
+              "show_seconds": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "time_format": {
+                "values": [
+                  "language",
+                  "system",
+                  "12",
+                  "24"
+                ]
+              },
+              "time_zone": {
+                "pattern": "^(UTC|GMT|[A-Z][A-Za-z_-]+(/[A-Za-z0-9_+-]+){1,2})$",
+                "why": "HA passes the zone to Intl as it is (no local/server)"
+              },
+              "no_background": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "date_format": "@clockDateFormat",
+              "seconds_motion": {
+                "values": [
+                  "continuous",
+                  "tick"
+                ]
+              },
+              "border": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "ticks": {
+                "values": [
+                  "none",
+                  "quarter",
+                  "hour",
+                  "minute"
+                ]
+              },
+              "face_style": {
+                "values": [
+                  "markers",
+                  "numbers",
+                  "numbers_upright",
+                  "roman",
+                  "roman_upright"
+                ]
+              }
+            }
+          }
         }
       },
       "date": {
@@ -6469,9 +6552,7 @@
               "large"
             ]
           },
-          "date_format": {
-            "list": "@clockDatePart"
-          },
+          "date_format": "@clockDateFormat",
           "time_zone": "text",
           "no_background": {
             "values": [

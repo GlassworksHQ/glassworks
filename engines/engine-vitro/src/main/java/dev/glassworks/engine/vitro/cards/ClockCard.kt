@@ -6,9 +6,11 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaIntl
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.HaRelease
 import android.content.Context
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -19,6 +21,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -65,7 +68,7 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     private var ampmView: TextView? = null
 
     /** HA's `date_format`: a preset, or the parts of the date line ([ClockDate]); null when the card shows no date. */
-    private val dateFormat: ClockDate? = ClockDate.of(raw.opt("date_format"))
+    private val dateFormat: ClockDate? = ClockDate.of(raw.opt("date_format"), HaRelease.has(HaChange.CLOCK_DATE_PRESETS, ctx.haConfig()))
     private val dateLines = ArrayList<DateLine>()
     private var appliedZone: String? = null
     /**
@@ -525,7 +528,7 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             return if (fits) 0 else (tw - w).coerceAtLeast(0)
         }
 
-        private companion object {
+        internal companion object {
             /** `speed="10"`: CSS px a second. */
             const val SPEED = 10f
 
@@ -954,9 +957,9 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         }
     }
 
-    private companion object {
+    internal companion object {
         /** A one-line text view's width as GeckoView lays its text out, device px ([GeckoTextCut.advances]). */
-        fun geckoWidthOf(v: View): Float {
+        private fun geckoWidthOf(v: View): Float {
             val tv = v as? TextView ?: return v.measuredWidth.toFloat()
             val text = tv.text
             if (text.isNullOrEmpty()) return 0f
@@ -970,13 +973,13 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
          * nsLayoutUtils::GetSnappedBaselineY). Taken in app units first, as GeckoView lays out in them, so a float's
          * 114.49999 is the 114.5 it stands for (HA's medium clock's digits, drawn on 115).
          */
-        fun geckoSnap(v: Float, density: Float): Int {
+        private fun geckoSnap(v: Float, density: Float): Int {
             val au = GeckoTextCut.appUnitsPerDevPx(density)
             return Math.floorDiv(Math.round(v * au) + au / 2, au)
         }
 
         /** Lays [c] out at its measured size from the whole px at or left of ([x], [y]), moved right the fraction left. */
-        fun placeAt(c: View, x: Float, y: Float) {
+        private fun placeAt(c: View, x: Float, y: Float) {
             val ix = floor(x).toInt()
             val iy = y.toInt()
             c.layout(ix, iy, ix + c.measuredWidth, iy + c.measuredHeight)
@@ -984,13 +987,13 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             if (c.translationX != fx) c.translationX = fx
         }
 
-        val START_KEYWORDS = setOf("start", "flex-start", "self-start", "left", "baseline", "first baseline")
-        val END_KEYWORDS = setOf("end", "flex-end", "self-end", "right", "last baseline")
+        private val START_KEYWORDS = setOf("start", "flex-start", "self-start", "left", "baseline", "first baseline")
+        private val END_KEYWORDS = setOf("end", "flex-end", "self-end", "right", "last baseline")
 
-        val HOST = MdSheet.parse("ha-card { color: var(--primary-text-color); display: block }")
+        internal val HOST = MdSheet.parse("ha-card { color: var(--primary-text-color); display: block }")
 
         /** `hui-clock-card`'s styles. */
-        val CARD_STYLES = MdSheet.parse(
+        internal val CARD_STYLES = MdSheet.parse(
             """
             .no-background { background: none; border: none }
             .time-wrapper { display: flex; align-items: center; justify-content: center; padding: 6px 8px }
@@ -1003,7 +1006,7 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         )
 
         /** `hui-clock-card-digital`'s styles. */
-        val DIGITAL_STYLES = MdSheet.parse(
+        private val DIGITAL_STYLES = MdSheet.parse(
             """
             .clock-container { display: flex; justify-content: center }
             .time-parts { align-items: center; font-size: var(--ha-clock-card-digital-font-size-small, var(--ha-font-size-2xl)); font-weight: var(--ha-font-weight-medium); line-height: 0.8 }
@@ -1023,107 +1026,25 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     }
 }
 
-/**
- * HA's clock `date_format` (`clock-date-format.ts`): a preset (`short`, `medium`, `long`, `full`: the locale's date
- * styles; `iso`: YYYY-MM-DD), or a list of parts. Value parts are the locale's field forms, separator parts are written
- * as they are (`separator-new-line` starts a line), and adjacent values get one space between them.
- */
-internal class ClockDate private constructor(private val preset: String?, private val parts: List<String>) {
-    /** How many lines the date has (one per `separator-new-line`, plus one). */
-    val lineCount: Int get() = if (preset != null) 1 else parts.count { it == "separator-new-line" } + 1
-
-    // Formatters for the last locale and zone, and the last minute's text: the clock ticks every few seconds and the
-    // date only changes with the minute (HA formats it once per minute too).
-    private var formatsFor: Pair<String, TimeZone>? = null
-    private var formats: List<((Date) -> String)?> = emptyList()
-    private var lastMinute = Long.MIN_VALUE
-    private var last = ""
-
-    /** The date line for [date] in [language]'s forms, in [zone]. */
-    fun format(date: Date, language: String, zone: TimeZone): String {
-        val locale = language
-        val minute = date.time / 60_000L
-        if (formatsFor == locale to zone && minute == lastMinute) return last
-        if (formatsFor != locale to zone) {
-            formatsFor = locale to zone
-            formats = if (preset != null) listOf(presetFormat(preset, locale, zone)) else parts.map { p ->
-                PATTERNS[p]?.let { name ->
-                    val t = HaIntl.of(locale).dateFormat(name) ?: HaIntl.of("en").dateFormat(name)
-                    t?.let { f -> { d: Date -> f.format(d.time, zone) } }
-                }
-            }
-        }
-        lastMinute = minute
-        last = if (preset != null) formats[0]!!(date) else buildString {
-            var lastWasValue = false
-            parts.forEachIndexed { i, part ->
-                val separator = SEPARATORS[part]
-                if (separator != null) {
-                    append(separator)
-                    lastWasValue = false
-                } else {
-                    val value = formats[i]?.invoke(date).orEmpty()
-                    if (value.isNotEmpty()) {
-                        if (lastWasValue) append(' ')
-                        append(value)
-                        lastWasValue = true
-                    }
-                }
-            }
-        }
-        return last
-    }
-
-    /**
-     * A preset (an older card's `date_format` string; HA 2026.11 reads only a list of parts): the date styles of the
-     * user's language, or ISO.
-     */
-    private fun presetFormat(preset: String, language: String, zone: TimeZone): (Date) -> String {
-        val f = if (preset == "iso") SimpleDateFormat("yyyy-MM-dd", Locale.ROOT) else {
-            val style = when (preset) {
-                "short" -> java.text.DateFormat.SHORT
-                "medium" -> java.text.DateFormat.MEDIUM
-                "long" -> java.text.DateFormat.LONG
-                else -> java.text.DateFormat.FULL
-            }
-            java.text.DateFormat.getDateInstance(style, Locale.forLanguageTag(language))
-        }
-        f.timeZone = zone
-        return { d -> f.format(d) }
-    }
-
-    companion object {
-        private val PRESETS = setOf("short", "medium", "long", "full", "iso")
-        /** Each part's own `Intl.DateTimeFormat` options, by the name of their captured template ([HaIntl]). */
-        private val PATTERNS = mapOf(
-            "weekday-short" to "weekdayShort", "weekday-long" to "weekday",
-            "day-numeric" to "dayNumeric", "day-2-digit" to "day2",
-            "month-short" to "monthShort", "month-long" to "month", "month-numeric" to "monthNumeric", "month-2-digit" to "month2",
-            "year-2-digit" to "year2", "year-numeric" to "year",
-        )
-        private val SEPARATORS = mapOf(
-            "separator-dash" to "-", "separator-slash" to "/", "separator-dot" to ".",
-            "separator-comma" to ", ", "separator-new-line" to "\n",
-        )
-
-        /** The card's `date_format`, or null when it shows no date (none, an empty list, an unknown value). */
-        fun of(value: Any?): ClockDate? = when (value) {
-            is String -> if (value in PRESETS) ClockDate(value, emptyList()) else null
-            is org.json.JSONArray -> (0 until value.length()).map { value.optString(it) }
-                .filter { it in PATTERNS || it in SEPARATORS }
-                .takeIf { it.isNotEmpty() }?.let { ClockDate(null, it) }
-            else -> null
-        }
-    }
-}
-
 internal object ClockCardSpec : CardSpec(
     type = "clock",
-    build = { ClockCardView(ctx, card) },
-    masonry = MasonrySize.Static { if (raw.optString("clock_size") == "small") 1 else 2 },
+    build = { if (card.raw.text("clock_style") == "analog") AnalogClockCardView(ctx, card) else ClockCardView(ctx, card) },
+    masonry = MasonrySize.Static { if (raw.text("clock_size") == "small") 1 else 2 },
+    gridMinimums = {
+        if (raw.text("clock_style") == "analog") {
+            val hasTitle = raw.truthyText("title") != null
+            when (raw.text("clock_size")) {
+                "medium" -> HaGridSize(5, if (hasTitle) 4 else 3)
+                "large" -> HaGridSize(6, if (hasTitle) 5 else 4)
+                else -> HaGridSize(2, if (hasTitle) 3 else 2)
+            }
+        } else {
+            HaGridSize(null, null)
+        }
+    },
     gridDefaults = {
-        val size = raw.optString("clock_size", "small")
-        if (raw.optString("clock_style") == "analog") {
+        val size = raw.text("clock_size") ?: "small"
+        if (raw.text("clock_style") == "analog") {
             HaGridSize(6, when (size) { "medium" -> 3; "large" -> 4; else -> 2 })
         } else {
             HaGridSize(6, when (size) { "medium", "large" -> 2; else -> 1 })

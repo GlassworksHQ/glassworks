@@ -1,0 +1,22 @@
+{
+ "title": "Analog clock: large, roman_upright, hour ticks, border, tick seconds, medium date",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "clock",
+  "clock_style": "analog",
+  "clock_size": "large",
+  "face_style": "roman_upright",
+  "ticks": "hour",
+  "border": true,
+  "show_seconds": true,
+  "seconds_motion": "tick",
+  "date_format": "medium",
+  "time_zone": "UTC"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

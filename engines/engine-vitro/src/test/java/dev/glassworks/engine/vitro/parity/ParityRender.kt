@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.cards.HaStateControlToggle
 import dev.glassworks.engine.vitro.testSession
 import dev.glassworks.engine.vitro.useTestSession
 import com.sun.net.httpserver.HttpServer
+import dev.glassworks.engine.vitro.cards.AnalogClockCardView
 import dev.glassworks.engine.vitro.cards.ClockCardView
 import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -1376,8 +1377,16 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         // real async work (images, web fonts, graphs, sliced builds) is polled below.
         repeat(8) { step(view, if (hasPendingWork(view)) 10L else 0L) }
         drainPending(view, settleTimeoutMs)
-        // The clock shows the instant HA's page was frozen at (refs/*.json "now").
-        ref?.let { r -> ParityViews.all(view).filterIsInstance<ClockCardView>().forEach { it.renderAt(Date(r.now)) } }
+        // The clock shows the instant HA's page was frozen at (refs/*.json "now"); an analog clock also holds its
+        // hands at 0 deg as capture.mjs's FREEZE_JS cancels HA's infinite `ha-clock-rotate` CSS animation.
+        ref?.let { r ->
+            val allViews = ParityViews.all(view)
+            allViews.filterIsInstance<ClockCardView>().forEach { it.renderAt(Date(r.now)) }
+            allViews.filterIsInstance<AnalogClockCardView>().forEach {
+                it.renderAt(Date(r.now))
+                it.holdStill()
+            }
+        }
         shadowOf(Looper.getMainLooper()).idle()
         layout(view, w, h)
     }
