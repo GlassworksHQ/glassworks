@@ -660,8 +660,8 @@ internal fun VitroView.wrapConditions(
 /**
  * Shows or hides a conditional card. Detached (first bind, tests) it flips at once; on screen it fades its
  * opacity over [durationMs] (`card_mod` `transition: opacity …`, else 300 ms) and only goes GONE at the end.
- * A condition is heard with the screen off or the screensaver up too: then it flips at once, as a fade counts from its first frame, which may
- * be the one that wakes the panel (#3917).
+ * A condition is heard with the screen off or the screensaver up too: then it flips at once, as a fade counts from its
+ * first frame, which may be the one that wakes the panel (#3917).
  */
 internal fun VitroView.crossfade(view: View, show: Boolean, durationMs: Long) {
     view.animate().cancel()
