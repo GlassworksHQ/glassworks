@@ -610,16 +610,19 @@ internal object EntityRowControls {
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             val start = ctx.px(16f)
-            // HA's label line (13 px) starts 9.55 px down, the value's (16 px) 27.64 px: centered on 16.05 and 35.64.
-            // A label on two lines grows the centered block by one 16.1 px line: its lines center on 8 and 24.1, the
-            // value on 43.69 (entities-select at 150 px against 324).
-            val extra = (label.lineCount.coerceAtLeast(1) - 1) * LABEL_LINE / 2f
-            fun place(v: View, top: Int) = v.layout(start, top, start + v.measuredWidth, top + v.measuredHeight)
-            // The label by its first line's middle (the line spacing below a last line differs by Android version).
-            val fm = label.paint.fontMetrics
-            val firstMiddle = label.paddingTop + (label.layout?.getLineBaseline(0) ?: -fm.ascent.roundToInt()) + (fm.ascent + fm.descent) / 2f
-            place(label, ((16.05f - extra) * ctx.dp - firstMiddle).roundToInt())
-            place(value, ((35.64f + extra) * ctx.dp - value.measuredHeight / 2f).roundToInt())
+            // ha-combo-box-item's `.content`: the label's 16.1 px lines over the value's 22.4 px one, centered together in
+            // the field, each baseline snapped to a device px (#4005).
+            val dp = ctx.dp
+            val line = GeckoSnap.au(LABEL_LINE * dp, dp)
+            val labelH = if (label.text.isNullOrEmpty()) 0 else line * label.lineCount.coerceAtLeast(1)
+            val valueH = GeckoSnap.lineAu(value.paint, dp)
+            val from = (GeckoSnap.au(height.toFloat(), dp) - labelH - valueH) / 2
+            fun place(v: TextView, lineTop: Int, lineAu: Int) {
+                val top = GeckoSnap.snap(lineTop + GeckoSnap.baselineInLine(v.paint, lineAu, dp), dp) - v.baseline.coerceAtLeast(0)
+                v.layout(start, top, start + v.measuredWidth, top + v.measuredHeight)
+            }
+            place(label, from, line)
+            place(value, from + labelH, valueH)
             val iconSize = arrow.measuredWidth
             val boxEnd = width - ctx.px(8f)
             val left = boxEnd - ctx.px(32f) + (ctx.px(32f) - iconSize) / 2

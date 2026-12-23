@@ -14,6 +14,7 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.HaCodeDialog
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityRowControls
@@ -375,6 +376,21 @@ class EntityRowControlsTest {
     }
 
     // ---- dropdowns ----
+
+    /** ha-combo-box-item centers a 16.1 px label line over a 22.4 px value line in the 56 px field, at 1.5x (#4005). */
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "hdpi")
+    fun aDropdownsLabelAndValueSitOnTheirLines() {
+        put("input_select.mode", "Evening", "options" to listOf("Day", "Evening"), "friendly_name" to "House mode")
+        val c = entities("\"input_select.mode\"")
+        activity.setContentView(c)
+        layout(c, 324)
+        /** The top of the text's own box in the field: its ascent over the baseline. */
+        fun top(text: String) = (button(c, text)).let { t ->
+            t.top + t.baseline - CssLineBoxSpan.geckoAscentDescent(-t.paint.fontMetrics.ascent, t.paint.fontMetrics.descent, t.textSize).first
+        }
+        assertEquals("the label, 13.1 px down on a 24.2 px line", 16, top("House mode"))
+        assertEquals("the value, on the 33.6 px line under it", 41, top("Evening"))
+    }
 
     @Test fun aDropdownSelectsAnotherOptionOnTheEntitysDomain() {
         put("input_select.mode", "Evening", "options" to listOf("Day", "Evening", "Night"), "friendly_name" to "House mode")
