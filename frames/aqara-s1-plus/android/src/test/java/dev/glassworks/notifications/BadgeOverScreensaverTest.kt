@@ -1,0 +1,122 @@
+package dev.glassworks.notifications
+
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import dev.glassworks.MainActivity
+import dev.glassworks.KioskPrefs
+import dev.glassworks.PanelExtensions
+import dev.glassworks.engine.gecko.GeckoPinHarness
+import dev.glassworks.engine.gecko.GeckoShadows
+import dev.glassworks.glassworks
+import dev.glassworks.s1.KioskApp
+import dev.glassworks.screen.ScreenPolicy
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** The real MainActivity with a screensaver up: a touch on a live badge is the badge's, and any other wakes the dashboard. */
+@RunWith(RobolectricTestRunner::class)
+@Config(
+    sdk = [34],
+    application = KioskApp::class,
+    qualifiers = "w960dp-h480dp-land-hdpi",
+    instrumentedPackages = ["org.mozilla.geckoview"],
+    shadows = [
+        GeckoShadows.ShadowRuntime::class, GeckoShadows.ShadowExtensionController::class,
+        GeckoShadows.ShadowSessionController::class, GeckoShadows.ShadowSession::class, GeckoShadows.ShadowView::class,
+        GeckoShadows.ShadowStorageController::class,
+    ],
+)
+class BadgeOverScreensaverTest {
+    /** The shards' layer as MainActivity sees it, with a screensaver that a touch or activity dismisses. */
+    private class Saver : PanelExtensions.Layer {
+        override var screensaverShowing = true
+        private var consuming = false
+        override fun consume(action: Int): Boolean {
+            if (action == MotionEvent.ACTION_DOWN) consuming = screensaverShowing.also { screensaverShowing = false }
+            return consuming
+        }
+        override fun dismiss() { screensaverShowing = false }
+        override fun bindIdle(prefs: KioskPrefs) {}
+        override fun pause() {}
+        override fun back() = false
+        override fun languageChanged() {}
+        override fun detach() {}
+    }
+
+    private fun touch(h: GeckoPinHarness, x: Float, y: Float) = listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP).forEach { action ->
+        val e = MotionEvent.obtain(0, 0, action, x, y, 0)
+        h.activity.dispatchTouchEvent(e)
+        e.recycle()
+    }
+
+    private fun views(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
+
+    @Test
+    fun aTouchOnABadgeKeepsTheScreensaverAndOneElsewhereDismissesIt() = GeckoPinHarness(prefs = { it.urlSetting = "http://192.0.2.10:8123/lovelace/0" }).use { h ->
+        val saver = Saver()
+        MainActivity::class.java.getDeclaredField("extensionLayer").apply { isAccessible = true }.set(h.activity, saver)
+        // What the shards' layer installs: activity resets the idle count, and that dismisses the screensaver.
+        ScreenPolicy::class.java.getDeclaredField("onIdle").apply { isAccessible = true }
+            .set(h.activity.glassworks.screen, { ms: Long -> if (ms == 0L) saver.dismiss() })
+        saver.screensaverShowing = true
+        val overlay = h.rootChildren().filterIsInstance<NotificationOverlay>().single()
+        val washer = NotificationStore({ 0L }).post(Notification("Washer", "Rinsing", tag = "washer", live = Live()), false).entry
+        val hub = NotificationOverlay::class.java.getDeclaredField("hub").apply { isAccessible = true }.get(overlay) as NotificationsHub
+        hub.publish(NotificationsHub.State(list = listOf(washer)))
+        h.idle()
+        val at = IntArray(2)
+        val badge = views(overlay).single { it.contentDescription == "Washer" }.also { it.getLocationInWindow(at) }
+        assertTrue("laid out", badge.width > 0)
+
+        touch(h, at[0] + badge.width / 2f, at[1] + badge.height / 2f)
+        assertTrue("the badge took it", saver.screensaverShowing)
+        assertTrue("and expanded", views(overlay).any { (it as? android.widget.TextView)?.text?.toString() == "Rinsing" })
+        touch(h, 700f, 500f)
+        assertFalse("anywhere else wakes the dashboard", saver.screensaverShowing)
+    }
+
+    @Test
+    fun aPageOpenedFromABadgeIsActivityAndOneThatComesLaterIsNot() = GeckoPinHarness(prefs = { it.urlSetting = "http://192.0.2.10:8123/lovelace/0" }).use { h ->
+        val hub = NotificationsHub()
+        val center = NotificationCenter(
+            NotificationStore({ 0L }), object : NotificationOutputs {
+                override fun render(cards: List<NotificationStore.Entry>, page: NotificationStore.Entry?, list: List<NotificationStore.Entry>) =
+                    hub.publish(NotificationsHub.State(cards, page, list))
+                override fun wake(overNight: Boolean) {}
+                override fun play(sound: Sound, critical: Boolean) {}
+            }, {}, { false }, { "http://192.0.2.10:8123" }, { 0L }, { _, _ -> java.util.concurrent.CompletableFuture<Unit>() },
+        )
+        hub.attach(center)
+        // The app's own overlay, on a hub of this test.
+        val overlay = h.rootChildren().filterIsInstance<NotificationOverlay>().single()
+        NotificationOverlay::class.java.getDeclaredField("hub").apply { isAccessible = true }.set(overlay, hub)
+        hub.addListener { overlay.update(it) }
+        val saver = Saver()
+        MainActivity::class.java.getDeclaredField("extensionLayer").apply { isAccessible = true }.set(h.activity, saver)
+        ScreenPolicy::class.java.getDeclaredField("onIdle").apply { isAccessible = true }
+            .set(h.activity.glassworks.screen, { ms: Long -> if (ms == 0L) saver.dismiss() })
+        fun tap(what: String) {
+            h.idle()
+            val at = IntArray(2)
+            val v = views(overlay).first { it.isShown && (it.contentDescription == what || (it as? android.widget.TextView)?.text?.toString() == what) }
+            v.getLocationInWindow(at)
+            touch(h, at[0] + v.width / 2f, at[1] + v.height / 2f)
+            h.idle()
+        }
+
+        center.handle("Rinsing", "Washer", """{"live_update":true,"tag":"w","url":"/lovelace/laundry"}""")
+        tap("Washer")
+        assertTrue("expanding it is no activity", saver.screensaverShowing)
+        center.handle("m", "Door", """{"tag":"door","url":"/lovelace/door"}""")
+        h.idle()
+        assertTrue("nor is a view Home Assistant sends after it", saver.screensaverShowing)
+        center.handle("clear_notification", "", """{"tag":"door"}""")
+        tap("Rinsing") // the card is still open
+        assertFalse("its page is", saver.screensaverShowing)
+    }
+}

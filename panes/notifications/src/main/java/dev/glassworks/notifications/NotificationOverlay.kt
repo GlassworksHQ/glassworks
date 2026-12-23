@@ -68,17 +68,20 @@ import kotlin.math.ceil
  *
  * It draws what [NotificationsHub] holds ([update]) and sends taps back to it. Which cards are in view
  * is [Folds]'. Pictures come from [images] on a worker thread. Above the timers (12 dp) and under
- * the voice overlay (16 dp). Main thread only.
+ * the voice overlay (16 dp). Live activities (#3551) are badges at the top centre, drawn by [LiveActivities]; they are
+ * over the screensaver (6 dp) without interrupting it. Main thread only.
  */
 class NotificationOverlay(
     context: Context,
-    private val hub: NotificationsHub,
+    internal val hub: NotificationsHub,
     private val images: NotificationImages?,
-    private val now: () -> Long = SystemClock::elapsedRealtime,
+    internal val now: () -> Long = SystemClock::elapsedRealtime,
     /** The orb layers the critical alert shares with the timer-done stage. */
     orbs: OrbBakes = OrbBakes(),
 ) : FrameLayout(context), dev.glassworks.IdleInterruption {
     override val interruptsIdle: Boolean get() = listOpen || state.page != null || state.cards.isNotEmpty()
+
+    override fun takesTouchOverIdle(x: Float, y: Float) = live.hits(x, y)
 
     /** Whether the screen is on: a card's fold time counts only then. */
     var screenOn: () -> Boolean = { true }
@@ -101,14 +104,37 @@ class NotificationOverlay(
      */
     var input: Input = Input.TOUCH
 
-    private val touch: Boolean get() = input == Input.TOUCH
+    /** More Info of an entity opens: a live activity's hold, or a tap on its card. */
+    var onMoreInfo: ((entityId: String) -> Unit)? = null
 
-    private val g = Glass(context)
+    /** A tap opened a page. Over the screensaver a touch on a badge isn't activity ([takesTouchOverIdle]); this is. */
+    var onActivity: (() -> Unit)? = null
+
+    /**
+     * Where the timers' dock is, in this overlay's own coordinates (the same full screen), or null: the live
+     * activities sit below it when they would overlap it (`TimerOverlay.onDockBounds`).
+     */
+    var keepClear: RectF? = null
+        set(v) {
+            if (v == field) return
+            field = v
+            live.place()
+        }
+
+    internal val touch: Boolean get() = input == Input.TOUCH
+
+    internal val g = Glass(context)
     private val dp = g.dp
-    private fun px(v: Float) = g.px(v)
+    internal fun px(v: Float) = g.px(v)
     private val main = Handler(Looper.getMainLooper())
     private val folds = Folds()
     private var state = NotificationsHub.State()
+    /** What [render] last drew it with: [update] draws only the live activities while nothing else changed. */
+    private var drawnScreenOn = false
+    private var cardsInView = 0
+    /** A finger is down on something here. The list waits for it to lift ([listStale]), so a change can't cancel a tap. */
+    private var touching = false
+    private var listStale = false
     private var shownPage: Long? = null
     /** The open view is drawn as a half dialog, and the page sits in it. */
     private var shownHalf = false
@@ -142,6 +168,7 @@ class NotificationOverlay(
     /** The stage's text and buttons, rebuilt on each change. */
     private val stageContent = FrameLayout(context)
     private val sheetLayer = FrameLayout(context)
+    private val live = LiveActivities(this)
 
     /** A picture loaded for an entry, or why not. */
     private class Picture(val bitmap: Bitmap?, val reason: (() -> String)?)
@@ -156,6 +183,7 @@ class NotificationOverlay(
         // Reserve the list pill's height before limiting the front card.
         column.addView(stack, LinearLayout.LayoutParams(-1, -2, 1f))
         column.addView(pill, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(12f) })
+        addView(live, LayoutParams(-1, -1))
         addView(pageBar, LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = px(MARGIN_DP) })
         addView(stage, LayoutParams(-1, -1))
         stage.addView(View(context).apply { background = Backdrop(); alpha = 0.97f }, LayoutParams(-1, -1))
@@ -168,11 +196,26 @@ class NotificationOverlay(
         render()
     }
 
-    /** What to draw changed. */
+    /**
+     * What to draw changed. A live activity can change every few seconds: when only those did, the cards, the critical
+     * alert and the view's bar stay as they are, so a finger on one of their buttons still presses it.
+     */
     fun update(s: NotificationsHub.State) {
+        val before = state
         state = s
         pictures.keys.retainAll(s.list.map { it.id }.toSet())
-        render()
+        val onlyLive = before != s && drawnScreenOn == screenOn() && before.page == s.page && before.cards == s.cards &&
+            before.doNotDisturb == s.doNotDisturb && before.list.filter { !it.isLive } == s.list.filter { !it.isLive }
+        if (onlyLive) renderLive() else render()
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val ends = ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL
+        if (ends) touching = false
+        val handled = super.dispatchTouchEvent(ev)
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) touching = handled
+        if (ends && listStale) post { if (listStale) renderList() }
+        return handled
     }
 
     val listOpen: Boolean get() = sheetLayer.childCount > 0
@@ -208,13 +251,19 @@ class NotificationOverlay(
         Language.addListener(languageChanged)
         detached = false
         windowShown = windowVisibility == VISIBLE
+        // A new activity's overlay has heard nothing yet of what the pane already shows.
+        post { if (!detached && hub.running && hub.state != state) update(hub.state) }
     }
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
         windowShown = visibility == VISIBLE
         if (windowShown) armDeadline() else main.removeCallbacks(captureDeadline)
+        live.scheduleTick()
     }
+
+    /** Whether the live clocks tick: the screen is on and the window is shown. */
+    internal fun canTick() = !detached && windowShown && screenOn()
 
     override fun onDetachedFromWindow() {
         Language.removeListener(languageChanged)
@@ -234,20 +283,53 @@ class NotificationOverlay(
 
     private fun render() {
         main.removeCallbacks(refold)
-        criticalOrb.screenOn = screenOn()
+        drawnScreenOn = screenOn()
+        criticalOrb.screenOn = drawnScreenOn
         // The critical alert is never folded, and covers the cards while it is up.
         val critical = state.cards.firstOrNull { it.notification.priority == Priority.CRITICAL }
-        val view = folds.update(state.cards.filter { it !== critical }, screenOn(), now(), covered = critical != null)
+        val view = folds.update(state.cards.filter { it !== critical }, drawnScreenOn, now(), covered = critical != null)
         view.nextFoldAt?.takeIf { !detached }?.let { main.postDelayed(refold, (it - now()).coerceAtLeast(0) + 50) }
         if (state.page?.id != shownPage) switchPage(state.page)
 
         val cards = view.cards
+        cardsInView = cards.size
         renderStack(cards.take(Folds.IN_VIEW))
-        renderPill(cards.size)
         renderStage(critical)
         renderPage(state.page)
-        if (listOpen) (sheetLayer.getChildAt(1) as? LinearLayout)?.let { fillSheet(it) }
+        renderLive()
+    }
+
+    /** The live activities, and what counts or lists them. */
+    private fun renderLive() {
+        renderPill(cardsInView)
+        live.update(state.live)
+        renderList()
         visibility = if (state.list.isEmpty() && state.page == null && !state.doNotDisturb && !listOpen) View.GONE else View.VISIBLE
+    }
+
+    private fun renderList() {
+        listStale = listOpen && touching
+        if (!listStale) (sheetLayer.getChildAt(1) as? LinearLayout)?.let { fillSheet(it) }
+    }
+
+    /**
+     * Where the live badges, or the [expanded] activity's card, may go: how far (px) from the screen's sides and top.
+     * Null while there is no place: a view, the critical alert or the list is up, or the cards leave too little.
+     */
+    internal fun liveSpace(expanded: Boolean): Rect? {
+        val margin = px(MARGIN_DP)
+        if (state.page != null || stage.visibility == View.VISIBLE || listOpen) return null
+        if (stack.visibility == View.VISIBLE) {
+            val right = px(CARD_DP) + margin
+            return Rect(0, margin, right, 0).takeIf { screenW() - right >= px(LIVE_MIN_DP) }
+        }
+        if (pill.visibility != View.VISIBLE) return Rect(0, margin, 0, 0)
+        // The pill alone, for as long as the list isn't cleared: centred beside it, or under it on a narrow screen.
+        pill.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+        val side = pill.measuredWidth + margin
+        val need = if (expanded) px(CARD_DP) + 2 * margin else px(LIVE_MIN_DP)
+        return if (screenW() - 2 * side >= need) Rect(side, margin, side, 0)
+        else Rect(0, margin + pill.measuredHeight + px(8f), 0, 0)
     }
 
     private fun renderStack(cards: List<Entry>) {
@@ -273,7 +355,7 @@ class NotificationOverlay(
     private fun renderPill(inView: Int) {
         val held = state.list.count { it.held }
         // The open view and the ones waiting behind it have their own bar: they aren't more to show.
-        val count = state.list.count { it.id != state.page?.id && !it.queued }
+        val count = state.list.count { it.id != state.page?.id && !it.queued && !it.isLive }
         val text = when {
             // Held ones wait in a list a screen without touch can't open: Do not disturb's pill says only that it is on.
             state.doNotDisturb && !touch -> notificationText("notifications.dnd") to ""
@@ -354,7 +436,7 @@ class NotificationOverlay(
      * The stage's buttons in one centred row, as on the S1. When they don't fit (a narrow portrait screen, or many
      * actions), they go on as many centred rows as it takes, in the same order, so Dismiss keeps its natural width.
      */
-    private class ButtonRows(context: Context, private val gap: Int, private val equalWhenPossible: Boolean = false) : ViewGroup(context) {
+    internal class ButtonRows(context: Context, private val gap: Int, private val equalWhenPossible: Boolean = false) : ViewGroup(context) {
         private fun rows(max: Int): List<List<View>> {
             val rows = mutableListOf<MutableList<View>>()
             var x = 0
@@ -493,13 +575,13 @@ class NotificationOverlay(
     }
 
     /** The overlay's size, or the screen's before its first layout. */
-    private fun screenW() = width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
-    private fun screenH() = height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
+    internal fun screenW() = width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+    internal fun screenH() = height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         // The half dialog and the stage's text column follow the screen's size.
-        if (shownHalf || stage.visibility == View.VISIBLE) post { if (shownHalf || stage.visibility == View.VISIBLE) render() }
+        if (shownHalf || stage.visibility == View.VISIBLE || state.live.isNotEmpty()) post { render() }
     }
 
     private fun renderPage(e: Entry?) {
@@ -676,12 +758,17 @@ class NotificationOverlay(
         }
     }
 
-    private fun tap(e: Entry, actionId: String, uri: String?) {
+    internal fun tap(e: Entry, actionId: String, uri: String?) {
         hub.tapAction(e.id, actionId)
-        uri?.let { hub.openPage(e.notification.title.ifEmpty { "Home Assistant" }, it, e.notification.size) }
+        uri?.let { openPage(e, it) }
     }
 
-    private fun picture(e: Entry): View {
+    internal fun openPage(e: Entry, url: String) {
+        onActivity?.invoke()
+        hub.openPage(e.notification.title.ifEmpty { "Home Assistant" }, url, e.notification.size)
+    }
+
+    internal fun picture(e: Entry): View {
         val p = pictures[e.id]
         if (p?.bitmap != null) return Rounded(context, p.bitmap)
         if (p == null) load(e)
@@ -705,7 +792,7 @@ class NotificationOverlay(
             }
             main.post {
                 loading.remove(e.id)
-                if (!detached && state.list.any { it.id == e.id }) { pictures[e.id] = p; render() }
+                if (!detached && state.list.any { it.id == e.id }) { pictures[e.id] = p; if (e.isLive) renderLive() else render() }
             }
         }
     }
@@ -733,7 +820,8 @@ class NotificationOverlay(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(g.heading(28f).apply { text = notificationText("notifications.title") }, LinearLayout.LayoutParams(0, -2, 1f))
-            if (state.list.isNotEmpty()) addView(g.plain(notificationText("notifications.clear")).apply { setPadding(px(10f), px(8f), px(10f), px(8f)); setOnClickListener { hub.clearAll() } })
+            // A live activity stays through Clear all: only Home Assistant ends it.
+            if (state.list.any { !it.isLive }) addView(g.plain(notificationText("notifications.clear")).apply { setPadding(px(10f), px(8f), px(10f), px(8f)); setOnClickListener { hub.clearAll() } })
         })
         s.addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -771,8 +859,12 @@ class NotificationOverlay(
         background = g.surface(18f)
         setPadding(px(16f), px(12f), px(14f), px(12f))
         setOnClickListener {
-            folds.pin(e.id)
-            hub.show(e.id)
+            // An update of a live activity that came while the finger was down has another id.
+            val id = hub.state.list.firstOrNull { it.activity == e.activity }?.id ?: e.id
+            // Another activity's card would stay in front of the badge this brings back.
+            if (e.isLive) live.collapse()
+            folds.pin(id)
+            hub.show(id)
             closeList()
         }
         addView(LinearLayout(context).apply {
@@ -786,11 +878,12 @@ class NotificationOverlay(
             if (n.title.isNotEmpty() && n.message.isNotEmpty()) addView(g.text(14.5f, MU).apply { text = n.message; setSingleLine(); ellipsize = TextUtils.TruncateAt.END },
                 LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(4f) })
             val critical = n.priority == Priority.CRITICAL
-            if (e.held || n.url != null || critical) addView(LinearLayout(context).apply {
+            if (e.held || n.url != null || critical || e.isLive) addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
+                if (e.isLive) addView(g.label(notificationText("notifications.live")).apply { setTextColor(SKY) }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(12f) })
                 if (critical) addView(g.label(notificationText("notifications.critical")).apply { setTextColor(ROSE) }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(12f) })
-                if (e.held && n.url == null) addView(g.label(if (state.doNotDisturb) notificationText("notifications.heldDnd") else notificationText("notifications.held")), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(12f) })
-                if (n.url != null) addView(g.text(13.5f, TX, Inter.MEDIUM).apply { text = notificationText("notifications.openPage") })
+                if (e.held && (n.url == null || e.isLive)) addView(g.label(if (state.doNotDisturb) notificationText("notifications.heldDnd") else notificationText("notifications.held")), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(12f) })
+                if (n.url != null && !e.isLive) addView(g.text(13.5f, TX, Inter.MEDIUM).apply { text = notificationText("notifications.openPage") })
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8f) })
         }, LinearLayout.LayoutParams(0, -2, 1f))
         pictures[e.id]?.bitmap?.let { addView(Rounded(context, it), LinearLayout.LayoutParams(px(84f), px(56f)).apply { marginStart = px(12f) }) }
@@ -798,7 +891,7 @@ class NotificationOverlay(
 
     // ------------------------------------------------------------------ pieces
 
-    private fun glassBg(r: Float) = GradientDrawable().apply {
+    internal fun glassBg(r: Float) = GradientDrawable().apply {
         cornerRadius = r * dp
         // Opaque night glass: it reads the same on a light dashboard and a dark one.
         setColor(CARD)
@@ -816,7 +909,7 @@ class NotificationOverlay(
         addView(g.text(14.5f, MU))
     }
 
-    private fun smallPill(label: String, white: Boolean = false) = g.text(15f, if (white) Glass.BG else TX, Inter.MEDIUM).apply {
+    internal fun smallPill(label: String, white: Boolean = false) = g.text(15f, if (white) Glass.BG else TX, Inter.MEDIUM).apply {
         text = label
         gravity = Gravity.CENTER
         setSingleLine()
@@ -958,6 +1051,8 @@ class NotificationOverlay(
         const val CARD_DP = 400f
         const val SHEET_DP = 460f
         const val MARGIN_DP = 16f
+        /** Less than this free beside the cards, and the live badges wait until they go. */
+        const val LIVE_MIN_DP = 240f
         /** The critical alert's layout: the text starts under the orb, the buttons end 28 dp above the bottom. */
         const val STAGE_TEXT_TOP_DP = 236f
         const val STAGE_BUTTONS_BOTTOM_DP = 28f
@@ -981,7 +1076,7 @@ class NotificationOverlay(
 
         fun clock(ms: Long): String {
             val s = (ms + 999) / 1000
-            return "%d:%02d".format(s / 60, s % 60)
+            return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s % 3600 / 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
         }
 
         /** Decodes [bytes] at no more than about [width] px wide, so a camera's full frame doesn't cost the S1's RAM. */
