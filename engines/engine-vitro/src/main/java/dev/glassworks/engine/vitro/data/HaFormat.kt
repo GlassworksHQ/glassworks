@@ -77,8 +77,22 @@ object HaFormat {
         format.roundingMode = java.math.RoundingMode.HALF_UP
         format.minimumFractionDigits = currency.defaultFractionDigits.coerceIn(0, 2)
         format.maximumFractionDigits = 2
-        format.format(BigDecimal(value.toString()))
+        // `Intl` keeps the sign of -0, which a decimal has none of.
+        val text = if (value == 0.0) format.format(value) else format.format(BigDecimal(value.toString()))
+        if (format is java.text.DecimalFormat && locale.language == "he") hebrewMoney(text) else text
     }.getOrNull()
+
+    /**
+     * An amount as browsers write it in Hebrew, with a mark before the sign and one before the currency: Android's own data
+     * leaves the second out before CLDR 42's, and the space then falls on the other side of the number.
+     */
+    private fun hebrewMoney(text: String): String {
+        val m = HEBREW_MONEY.matchEntire(text) ?: return text
+        val (minus, number, currency) = m.destructured
+        return "\u200F" + (if (minus.isEmpty()) "" else "\u200E-") + number + "\u00A0\u200F" + currency
+    }
+
+    private val HEBREW_MONEY = Regex("[\u200E\u200F]*(-?)[\u200E\u200F]*([0-9.,]+)[\\s\u00A0\u200E\u200F]*(.+)")
 
     /** HA's `getDefaultFormatOptions` and `Intl.NumberFormat`'s format. */
     private fun format(data: HaIntl.Data, num: Any?, value: Double, options: NumberOptions?): String {
@@ -100,12 +114,39 @@ object HaFormat {
     private fun decimalOf(num: Any?, value: Double): BigDecimal {
         if (num is String) {
             val t = jsTrim(num)
-            if (PLAIN_DECIMAL.matches(t)) runCatching { return BigDecimal(t).abs() }
+            if (isPlainDecimal(t)) runCatching { return BigDecimal(t).abs() }
         }
         return BigDecimal(value.toString()).abs()
     }
 
-    private val PLAIN_DECIMAL = Regex("""[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?""")
+    /**
+     * [t] is a decimal as JavaScript writes one: `[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?`, read by hand. Every number
+     * shown asks this several times, and as a regular expression it was 12% of the S1's main thread with states coming in.
+     */
+    internal fun isPlainDecimal(t: String): Boolean {
+        var i = if (t.isNotEmpty() && (t[0] == '+' || t[0] == '-')) 1 else 0
+        val whole = digitsEnd(t, i)
+        var digits = whole - i
+        i = whole
+        if (i < t.length && t[i] == '.') {
+            val end = digitsEnd(t, i + 1)
+            digits += end - i - 1
+            i = end
+        }
+        if (digits == 0) return false
+        if (i == t.length) return true
+        if (t[i] != 'e' && t[i] != 'E') return false
+        i++
+        if (i < t.length && (t[i] == '+' || t[i] == '-')) i++
+        return i < t.length && digitsEnd(t, i) == t.length
+    }
+
+    /** Where the ASCII digits of [t] from [from] on end. */
+    private fun digitsEnd(t: String, from: Int): Int {
+        var i = from
+        while (i < t.length && t[i] in '0'..'9') i++
+        return i
+    }
 
     /** ECMAScript `StrWhiteSpace`: WhiteSpace (including BOM, NBSP, Space_Separator) and LineTerminator, not ASCII controls. */
     private fun isJsWhitespace(c: Char): Boolean = when (c) {
@@ -127,7 +168,7 @@ object HaFormat {
             // would read the sign and Character.digit any Unicode digit.
             if (radix != 0) return t.substring(2).takeIf { d -> d.all { asciiDigit(it) in 0 until radix } }?.toBigIntegerOrNull(radix)?.toDouble()
         }
-        if (!PLAIN_DECIMAL.matches(t)) return null
+        if (!isPlainDecimal(t)) return null
         return t.toDoubleOrNull()
     }
 

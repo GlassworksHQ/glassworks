@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.cards.DeviceBars
 import dev.glassworks.engine.vitro.cards.DevicePie
 import dev.glassworks.engine.vitro.cards.DeviceSlice
 import dev.glassworks.engine.vitro.cards.EnergyDevicesGraphCardView
+import dev.glassworks.engine.vitro.cards.EnergyGaugeCardView
 import dev.glassworks.engine.vitro.cards.EnergyGraphCardView
 import dev.glassworks.engine.vitro.cards.EnergyTip
 import dev.glassworks.engine.vitro.data.EntityState
@@ -43,6 +44,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -116,7 +118,7 @@ class EnergyChartsTest {
     }
 
     private val zone = java.util.TimeZone.getDefault()
-    private val kept get() = RuntimeEnvironment.getApplication().getSharedPreferences("ha_page_storage", Context.MODE_PRIVATE)
+    private val kept get() = RuntimeEnvironment.getApplication().getSharedPreferences("vitro_energy", Context.MODE_PRIVATE)
 
     @Before
     fun anotherPanel() {
@@ -210,7 +212,7 @@ class EnergyChartsTest {
         val c = show(card("energy-usage-graph"))
         val zero = HaFormat.formatNumber(0.0)
         assertTrue("Bengali has its own: $zero", zero != "0")
-        val rows = generateSequence(0f) { it + 4f }.takeWhile { it < chart(c).width / ctx.dp }.mapNotNull { x -> tap(c, x, 60f); ChartTips.showing }.flatMap { t -> t.parts.flatMap { p -> p.rows } }.map { it.name to it.value }.toSet()
+        val rows = generateSequence(0f) { it + 4f }.takeWhile { it < chart(c).width / ctx.dp }.mapNotNull { x -> tap(c, x, 60f); ChartTips.showing }.flatMap { t -> t.parts.flatMap { p -> p.rows } }.map { it.name to it.value.orEmpty() }.toSet()
         assertEquals("one source an hour: $rows", 2, rows.size)
         assertTrue("$rows", rows.none { it.second.startsWith("$zero ") || it.second.startsWith("$zero\u00A0") })
         val told = chart(c)
@@ -245,6 +247,12 @@ class EnergyChartsTest {
         (c.parent as ViewGroup).removeView(c)
         idle()
         assertTrue("another card's", EnergyTip.showing)
+        val gauge = EnergyGaugeCardView(ctx, LovelaceParser.parseCard(JSONObject("{type:'energy-solar-consumed-gauge'}")), EnergyGaugeCardView.Kind.SOLAR)
+        (other.parent as ViewGroup).addView(gauge, LinearLayout.LayoutParams(ctx.px(240f), ctx.px(240f)))
+        idle()
+        (gauge.parent as ViewGroup).removeView(gauge)
+        idle()
+        assertTrue("a gauge that goes away closes only its own (#3678)", EnergyTip.showing)
         EnergyTip.close()
     }
 
@@ -263,6 +271,43 @@ class EnergyChartsTest {
         }
         assertEquals("nothing's cut where there's room", "$long · Laundry room: 12.34 kWh", box(long, "Laundry room", 2_000f).drawnRows.first())
         assertTrue("TalkBack reads it whole", long in box(long, null, 304f).contentDescription)
+    }
+
+    /** Two periods of ten devices are taller than a 480 px screen: the lists give way, never the titles and the totals (#3678). */
+    @Test
+    fun aLongListKeepsItsTotalsOnTheScreen() {
+        fun part(name: String, n: Int) = ChartTip.Part(name, (1..n).map { ChartTip.Row(0, "Device $it", "$it kWh") }, "Total $name")
+        val tip = ChartTip(listOf(part("today", 10), part("yesterday", 10)))
+        assertTrue("taller without that", ChartTips.Box(ctx, tip, 1_000f).heightCss > 464f)
+        for (most in listOf(464f, 300f, 220f)) {
+            val box = ChartTips.Box(ctx, tip, 1_000f, most)
+            assertTrue("$most: ${box.heightCss}", box.heightCss <= most && box.heightCss > most - 40f)
+            assertEquals("$most: ${box.drawnRows}", if (most > 400f) 1 else 2, box.drawnRows.count { it == "\u2026" })
+            assertTrue("$most: the first ones stay", box.drawnRows.first() == "Device 1: 1 kWh")
+            assertTrue("TalkBack reads them all", "Device 10: 10 kWh" in box.contentDescription && "Total yesterday" in box.contentDescription)
+        }
+        val fits = ChartTip(listOf(part("today", 3)))
+        assertSame("nothing goes where all of it fits", fits, fits.within(5))
+        // The longer list gives way first.
+        assertEquals(listOf(4, 2), ChartTip(listOf(part("today", 9), part("yesterday", 2))).within(4 + 1 + 6).parts.map { it.rows.size })
+    }
+
+    /** A touch the page took over to scroll isn't where TalkBack's next tap is (#3678). */
+    @Test
+    fun aCancelledTouchIsNoPlaceForTheNextTap() {
+        val c = show(card("energy-usage-graph"))
+        val chart = chart(c)
+        fun send(action: Int) = MotionEvent.obtain(0, 0, action, 4f, 60f, 0).also { chart.dispatchTouchEvent(it); it.recycle() }
+        chart.performClick()
+        idle()
+        val nowhere = tip()
+        assertTrue("$nowhere", nowhere != null)
+        ChartTips.close()
+        send(MotionEvent.ACTION_DOWN)
+        send(MotionEvent.ACTION_CANCEL)
+        chart.performClick()
+        idle()
+        assertEquals(nowhere, tip())
     }
 
     @Test

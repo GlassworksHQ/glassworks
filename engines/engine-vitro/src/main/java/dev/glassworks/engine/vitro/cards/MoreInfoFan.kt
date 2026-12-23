@@ -61,15 +61,23 @@ internal class MoreInfoFanView(private val host: MoreInfoHost, private val entit
         HaStateControlToggle(host, entityId, "mdi:fan", "mdi:fan-off")
     }
     private val slider = VerticalSliderPillView(ctx.context, ctx.theme.activeColor("fan")).apply {
+        bubble = SliderBubble(ctx, this)
+        // `round-value`: the step the finger is nearest, as a whole number.
+        says = { pct -> HaFormat.formatNumberWithUnit(Math.round(stepped(pct)), "%") }
         // `_valueChanged`: `set_percentage` with the slider's value, `steppedValue` (snapped to `percentage_step`, then
         // within 0–100) and not rounded: `round-value` rounds only what the slider shows, so a step of 100 / 7 sends
         // 42.85714285714286.
         onRelease = {
-            val step = step(ctx.store[entityId])
-            val value = (Math.round(releasedValue / step) * step).coerceIn(0.0, 100.0)
+            val value = stepped(releasedValue)
             val sent: Number = if (value == Math.floor(value)) value.toInt() else value
             ctx.callService("fan", "set_percentage", JSONObject().put("entity_id", entityId).put("percentage", sent), null)
         }
+    }
+
+    /** `steppedValue`: [pct] at the nearest `percentage_step`, within 0–100. */
+    private fun stepped(pct: Float): Double {
+        val step = step(ctx.store[entityId])
+        return (Math.round(pct / step) * step).coerceIn(0.0, 100.0)
     }
     private val speeds = FanSpeedSelect(ctx) { speed ->
         val s = ctx.store[entityId] ?: return@FanSpeedSelect
