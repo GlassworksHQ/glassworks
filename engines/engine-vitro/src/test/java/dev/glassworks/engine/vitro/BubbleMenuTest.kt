@@ -290,6 +290,7 @@ class BubbleMenuTest {
         put("input_select.mode", "quiet_night", "options" to modes)
         val dp = 1.5f
         activity.resources.displayMetrics.density = dp
+        activity.resources.displayMetrics.scaledDensity = dp
         var scrolling = 0
         for (width in 70..100) {
             val v = show("""[{"entity": "input_select.mode", "show_state": true, "width": $width}]""")
@@ -313,6 +314,7 @@ class BubbleMenuTest {
     @Test fun aNarrowButtonsTextEndsWhereHomeAssistantsDoes() {
         put("input_select.mode", "quiet_night", "options" to modes)
         activity.resources.displayMetrics.density = 1.5f
+        activity.resources.displayMetrics.scaledDensity = 1.5f // its text's own
         val v = show("""[{"entity": "input_select.mode", "show_state": true, "width": 84}]""")
         val line = ParityViews.all(v.sub()).filterIsInstance<BubbleTextLine>().single()
         fun x(view: View) = IntArray(2).also(view::getLocationInWindow)[0]
