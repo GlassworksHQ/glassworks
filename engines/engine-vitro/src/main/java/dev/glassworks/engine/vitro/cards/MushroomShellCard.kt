@@ -575,6 +575,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         HaHorizontalSliderView(ctx, color, onCommit = onCommit).apply {
             mushroom = true
             inactiveColor = mushroomDisabled
+            slideAfter = { mushroomSlideAfter(ctx, config.raw) }
         }
 
     /** A new horizontal control row in [controls]. */

@@ -1,0 +1,1531 @@
+{
+ "about": "Seven days across a clock change, compared with the seven before, with half the periods missing.",
+ "local_time_zone": "America/Chicago",
+ "locale": {"language":"en","number_format":"language","time_format":"language","date_format":"language","first_weekday":"language","time_zone":"local"},
+ "dark": true,
+ "theme": {"--energy-solar-color":"#ff9800","--energy-grid-consumption-color":"#488fc2","--energy-grid-consumption-color-1":"#123456","--energy-grid-return-color":"#8353d1","--energy-battery-in-color":"#f06292","--energy-battery-out-color":"#4db6ac","--energy-gas-color":"#8e021b","--energy-water-color":"#00bcd4","--primary-color":"#009ac7","--primary-text-color":"#e1e1e1","--secondary-text-color":"#9b9b9b","--history-unknown-color":"#606060","--color-1":"#4269d0","--color-2":"#f4bd4a","--color-3":"#ff725c","--color-4":"#6cc5b0","--color-5":"#a463f2","--color-6":"#ff8ab7","--color-7":"#9c6b4e","--color-8":"#97bbf5"},
+ "now": "2026-11-20T16:08:00.000Z",
+ "start": "2026-10-29T05:00:00.000Z",
+ "end": "2026-11-05T05:59:59.999Z",
+ "prefs": {
+  "energy_sources": [
+   {"type":"grid","stat_energy_from":"sensor.grid_low","stat_energy_to":"sensor.export_low","name":"Low tariff","stat_cost":"sensor.grid_low_cost","stat_compensation":null,"stat_rate":"sensor.grid_power"},
+   {
+    "type": "solar",
+    "stat_energy_from": "sensor.roof",
+    "config_entry_solar_forecast": ["roof_east","roof_west"],
+    "stat_rate": "sensor.roof_power"
+   },
+   {"type":"battery","stat_energy_from":"sensor.batt_out","stat_energy_to":"sensor.batt_in","stat_rate":"sensor.batt_power"},
+   {"type":"solar","stat_energy_from":"sensor.garage","name":"Garage","config_entry_solar_forecast":null,"stat_rate":"sensor.garage_power"}
+  ],
+  "device_consumption": [
+   {"stat_consumption":"sensor.oven"},
+   {"stat_consumption":"sensor.kitchen","included_in_stat":null},
+   {"stat_consumption":"sensor.fridge","included_in_stat":"sensor.kitchen","name":"Fridge"}
+  ],
+  "device_consumption_water": [],
+  "device_consumption_gas": []
+ },
+ "info": {
+  "cost_sensors": {"sensor.grid_high":"sensor.grid_low_cost"},
+  "solar_forecast_domains": []
+ },
+ "gas_unit": "m³",
+ "water_unit": "L",
+ "metadata": {
+  "ext:gas": {"statistic_id":"ext:gas","name":"Imported gas"},
+  "ext:pump": {"statistic_id":"ext:pump","name":""}
+ },
+ "states": {
+  "sensor.grid_low": {
+   "state": "1",
+   "name": "Grid low",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.export_low": {
+   "state": "1",
+   "name": "Export low",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.roof": {
+   "state": "1",
+   "name": "Roof",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.garage": {
+   "state": "1",
+   "name": "Garage meter",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.batt_out": {
+   "state": "1",
+   "name": "Battery out",
+   "device": "Battery",
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.batt_in": {
+   "state": "1",
+   "name": "Battery in",
+   "device": "Battery",
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.oven": {
+   "state": "1",
+   "name": "Oven energy",
+   "device": "Oven",
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.kitchen": {
+   "state": "1",
+   "name": "Kitchen circuit",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.fridge": {
+   "state": "1",
+   "name": "Cooler energy",
+   "device": "Cooler",
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.grid_power": {
+   "state": "-1520.4",
+   "name": "Grid power",
+   "device": null,
+   "attributes": {"unit_of_measurement":"W"}
+  },
+  "sensor.roof_power": {
+   "state": "2.35",
+   "name": "Roof power",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kW"}
+  },
+  "sensor.garage_power": {
+   "state": "unavailable",
+   "name": "Garage power",
+   "device": null,
+   "attributes": {"unit_of_measurement":"W"}
+  },
+  "sensor.batt_power": {
+   "state": "310",
+   "name": "Battery power",
+   "device": null,
+   "attributes": {"unit_of_measurement":"W"}
+  }
+ },
+ "stats": {
+  "sensor.grid_low": [
+   {"start":1793250000000,"end":1793336400000,"change":1.233},
+   {"start":1793250000000,"end":1793336400000,"change":1.233},
+   {"start":1793599200000,"end":1793685600000,"change":0.705},
+   {"start":1793685600000,"end":1793772000000,"change":null},
+   {"start":1793772000000,"end":1793858400000,"change":0.409}
+  ],
+  "sensor.export_low": [
+   {"start":1793250000000,"end":1793336400000,"change":0.438},
+   {"start":1793250000000,"end":1793336400000,"change":0.438},
+   {"start":1793422800000,"end":1793509200000,"change":0},
+   {"start":1793509200000,"end":1793599200000,"change":null},
+   {"start":1793599200000,"end":1793685600000,"change":0},
+   {"start":1793685600000,"end":1793772000000,"change":0.159},
+   {"start":1793772000000,"end":1793858400000,"change":0.411}
+  ],
+  "sensor.grid_low_cost": [
+   {"start":1793250000000,"end":1793336400000,"change":0.134},
+   {"start":1793422800000,"end":1793509200000,"change":0.322},
+   {"start":1793772000000,"end":1793858400000,"change":0.116}
+  ],
+  "sensor.roof": [
+   {"start":1793250000000,"end":1793336400000,"change":0.706},
+   {"start":1793250000000,"end":1793336400000,"change":0.706},
+   {"start":1793422800000,"end":1793509200000,"change":0.432},
+   {"start":1793509200000,"end":1793599200000,"change":null},
+   {"start":1793599200000,"end":1793685600000,"change":0},
+   {"start":1793685600000,"end":1793772000000,"change":0.837},
+   {"start":1793772000000,"end":1793858400000,"change":1.172}
+  ],
+  "sensor.garage": [
+   {"start":1793422800000,"end":1793509200000,"change":0.152},
+   {"start":1793509200000,"end":1793599200000,"change":0},
+   {"start":1793685600000,"end":1793772000000,"change":0.263}
+  ],
+  "sensor.batt_out": [
+   {"start":1793250000000,"end":1793336400000,"change":0.187},
+   {"start":1793685600000,"end":1793772000000,"change":0.419}
+  ],
+  "sensor.batt_in": [
+   {"start":1793250000000,"end":1793336400000,"change":0.012},
+   {"start":1793422800000,"end":1793509200000,"change":0.434}
+  ],
+  "sensor.oven": [
+   {"start":1793250000000,"end":1793336400000,"change":0.027},
+   {"start":1793250000000,"end":1793336400000,"change":0.027},
+   {"start":1793422800000,"end":1793509200000,"change":0.199},
+   {"start":1793509200000,"end":1793599200000,"change":null},
+   {"start":1793599200000,"end":1793685600000,"change":0.446},
+   {"start":1793685600000,"end":1793772000000,"change":0.445}
+  ],
+  "sensor.kitchen": [
+   {"start":1793250000000,"end":1793336400000,"change":0.876},
+   {"start":1793250000000,"end":1793336400000,"change":0.876},
+   {"start":1793336400000,"end":1793422800000,"change":0},
+   {"start":1793509200000,"end":1793599200000,"change":null},
+   {"start":1793685600000,"end":1793772000000,"change":0.292}
+  ],
+  "sensor.fridge": [
+   {"start":1793250000000,"end":1793336400000,"change":0.052},
+   {"start":1793509200000,"end":1793599200000,"change":0}
+  ]
+ },
+ "start_compare": "2026-10-22T05:00:00.000Z",
+ "end_compare": "2026-10-29T04:59:59.999Z",
+ "stats_compare": {
+  "sensor.grid_low": [
+   {"start":1792645200000,"end":1792731600000,"change":0.382},
+   {"start":1792818000000,"end":1792904400000,"change":0.918}
+  ],
+  "sensor.export_low": [
+   {"start":1792818000000,"end":1792904400000,"change":0.194},
+   {"start":1792818000000,"end":1792904400000,"change":0.194},
+   {"start":1792904400000,"end":1792990800000,"change":0.582},
+   {"start":1792990800000,"end":1793077200000,"change":null},
+   {"start":1793077200000,"end":1793163600000,"change":0.192}
+  ],
+  "sensor.grid_low_cost": [
+   {"start":1792731600000,"end":1792818000000,"change":0.375}
+  ],
+  "sensor.roof": [
+   {"start":1792645200000,"end":1792731600000,"change":0.135},
+   {"start":1792645200000,"end":1792731600000,"change":0.135},
+   {"start":1792731600000,"end":1792818000000,"change":0.434},
+   {"start":1792818000000,"end":1792904400000,"change":null},
+   {"start":1793077200000,"end":1793163600000,"change":0.736}
+  ],
+  "sensor.garage": [
+   {"start":1792645200000,"end":1792731600000,"change":0.407},
+   {"start":1793163600000,"end":1793250000000,"change":0.303}
+  ],
+  "sensor.batt_out": [
+   {"start":1792731600000,"end":1792818000000,"change":0.058},
+   {"start":1792731600000,"end":1792818000000,"change":0.058},
+   {"start":1792904400000,"end":1792990800000,"change":0.278},
+   {"start":1792990800000,"end":1793077200000,"change":null},
+   {"start":1793077200000,"end":1793163600000,"change":0.076},
+   {"start":1793163600000,"end":1793250000000,"change":0.05}
+  ],
+  "sensor.batt_in": [
+   {"start":1792645200000,"end":1792731600000,"change":0.638},
+   {"start":1792645200000,"end":1792731600000,"change":0.638},
+   {"start":1792731600000,"end":1792818000000,"change":0.625},
+   {"start":1792904400000,"end":1792990800000,"change":null},
+   {"start":1793077200000,"end":1793163600000,"change":0.636}
+  ],
+  "sensor.oven": [
+   {"start":1792645200000,"end":1792731600000,"change":0.224},
+   {"start":1792645200000,"end":1792731600000,"change":0.224},
+   {"start":1792818000000,"end":1792904400000,"change":0.032},
+   {"start":1792904400000,"end":1792990800000,"change":null},
+   {"start":1793077200000,"end":1793163600000,"change":0.042},
+   {"start":1793163600000,"end":1793250000000,"change":0.14}
+  ],
+  "sensor.kitchen": [
+   {"start":1792645200000,"end":1792731600000,"change":0.474},
+   {"start":1792645200000,"end":1792731600000,"change":0.474},
+   {"start":1792731600000,"end":1792818000000,"change":0.035},
+   {"start":1792904400000,"end":1792990800000,"change":null},
+   {"start":1792990800000,"end":1793077200000,"change":0}
+  ],
+  "sensor.fridge": [
+   {"start":1792818000000,"end":1792904400000,"change":0.23},
+   {"start":1792904400000,"end":1792990800000,"change":0.21},
+   {"start":1793163600000,"end":1793250000000,"change":0.034}
+  ]
+ },
+ "expected": {
+  "apart": {
+   "solar": {
+    "series": [
+     {
+      "id": "compare-sensor.roof",
+      "name": "energy_solar_graph.production{\"name\":\"Roof\"}",
+      "stack": "compare",
+      "type": "bar",
+      "color": "#ff98007F",
+      "z": null,
+      "data": [
+       [1793250000000,0.135,1792645200000,""],
+       [1793336400000,0.434,1792731600000,"top"],
+       [1793422800000,0,null,"flat"],
+       [1793509200000,0,null,"flat"],
+       [1793599200000,0,null,"flat"],
+       [1793685600000,0.736,1793077200000,"top"],
+       [1793772000000,0,null,"flat"]
+      ]
+     },
+     {
+      "id": "compare-sensor.garage",
+      "name": "energy_solar_graph.production{\"name\":\"Garage\"}",
+      "stack": "compare",
+      "type": "bar",
+      "color": "#ffc9477F",
+      "z": null,
+      "data": [
+       [1793250000000,0.407,1792645200000,"top"],
+       [1793336400000,0,null,"flat"],
+       [1793422800000,0,null,"flat"],
+       [1793509200000,0,null,"flat"],
+       [1793599200000,0,null,"flat"],
+       [1793685600000,0,null,"flat"],
+       [1793772000000,0.303,1793163600000,"top"]
+      ]
+     },
+     {
+      "id": "sensor.roof",
+      "name": "energy_solar_graph.production{\"name\":\"Roof\"}",
+      "stack": "solar",
+      "type": "bar",
+      "color": "#ff9800",
+      "z": null,
+      "data": [
+       [1793250000000,0.706,1793250000000,"top"],
+       [1793336400000,0,null,"flat"],
+       [1793422800000,0.432,1793422800000,""],
+       [1793509200000,0,null,"flat"],
+       [1793599200000,0,null,"flat"],
+       [1793685600000,0.837,1793685600000,""],
+       [1793772000000,1.172,1793772000000,"top"]
+      ]
+     },
+     {
+      "id": "sensor.garage",
+      "name": "energy_solar_graph.production{\"name\":\"Garage\"}",
+      "stack": "solar",
+      "type": "bar",
+      "color": "#ffc947",
+      "z": null,
+      "data": [
+       [1793250000000,0,null,"flat"],
+       [1793336400000,0,null,"flat"],
+       [1793422800000,0.152,1793422800000,"top"],
+       [1793509200000,0,null,"flat"],
+       [1793599200000,0,null,"flat"],
+       [1793685600000,0.263,1793685600000,"top"],
+       [1793772000000,0,null,"flat"]
+      ]
+     }
+    ],
+    "total": 4.268
+   },
+   "gas": {
+    "series": [],
+    "total": 0
+   },
+   "water": {
+    "series": [],
+    "total": 0
+   },
+   "usage": {
+    "series": [
+     {
+      "id": "compare-placeholder",
+      "name": "",
+      "stack": "compare",
+      "type": "bar",
+      "color": null,
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "compare-sensor.batt_in-to_battery",
+      "name": "Battery in",
+      "stack": "compare",
+      "type": "bar",
+      "color": "#f062927F",
+      "z": null,
+      "data": [
+       [1793250000000,-0.638,1792645200000,"bottom"],
+       [1793336400000,-0.625,1792731600000,"bottom"],
+       [1793422800000,0,1792818000000,"flat"],
+       [1793509200000,0,1792904400000,"flat"],
+       [1793599200000,0,null,"flat"],
+       [1793685600000,-0.636,1793077200000,""],
+       [1793772000000,0,1793163600000,"flat"]
+      ]
+     },
+     {
+      "id": "sensor.batt_in-to_battery",
+      "name": "Battery in",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#f06292",
+      "z": null,
+      "data": [
+       [1793250000000,-0.012,1793250000000,""],
+       [1793336400000,0,null,"flat"],
+       [1793422800000,-0.434,1793422800000,"bottom"],
+       [1793509200000,0,1793509200000,"flat"],
+       [1793599200000,0,1793599200000,"flat"],
+       [1793685600000,0,1793685600000,"flat"],
+       [1793772000000,0,1793772000000,"flat"]
+      ]
+     },
+     {
+      "id": "compare-sensor.export_low-to_grid",
+      "name": "energy_usage_graph.named_grid_exported{\"name\":\"Low tariff\"}",
+      "stack": "compare",
+      "type": "bar",
+      "color": "#8353d17F",
+      "z": null,
+      "data": [
+       [1793250000000,0,1792645200000,"flat"],
+       [1793336400000,0,1792731600000,"flat"],
+       [1793422800000,-0.194,1792818000000,"bottom"],
+       [1793509200000,-0.582,1792904400000,"bottom"],
+       [1793599200000,0,null,"flat"],
+       [1793685600000,-0.192,1793077200000,"bottom"],
+       [1793772000000,0,1793163600000,"flat"]
+      ]
+     },
+     {
+      "id": "sensor.export_low-to_grid",
+      "name": "energy_usage_graph.named_grid_exported{\"name\":\"Low tariff\"}",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#8353d1",
+      "z": null,
+      "data": [
+       [1793250000000,-0.438,1793250000000,"bottom"],
+       [1793336400000,0,null,"flat"],
+       [1793422800000,0,1793422800000,"flat"],
+       [1793509200000,0,1793509200000,"flat"],
+       [1793599200000,0,1793599200000,"flat"],
+       [1793685600000,-0.159,1793685600000,"bottom"],
+       [1793772000000,-0.411,1793772000000,"bottom"]
+      ]
+     },
+     {
+      "id": "compare-used_solar-used_solar",
+      "name": "energy_usage_graph.consumed_solar",
+      "stack": "compare",
+      "type": "bar",
+      "color": "#ff98007F",
+      "z": null,
+      "data": [
+       [1793250000000,0,1792645200000,"flat"],
+       [1793336400000,0,1792731600000,"flat"],
+       [1793422800000,0,1792818000000,"flat"],
+       [1793509200000,0,1792904400000,"flat"],
+       [1793599200000,0,null,"flat"],
+       [1793685600000,0,1793077200000,"flat"],
+       [1793772000000,0.303,1793163600000,""]
+      ]
+     },
+     {
+      "id": "used_solar-used_solar",
+      "name": "energy_usage_graph.consumed_solar",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#ff9800",
+      "z": null,
+      "data": [
+       [1793250000000,0.5239999999999999,1793250000000,""],
+       [1793336400000,0,null,"flat"],
+       [1793422800000,0.14999999999999997,1793422800000,"top"],
+       [1793509200000,0,1793509200000,"flat"],
+       [1793599200000,0,1793599200000,"flat"],
+       [1793685600000,0.9410000000000001,1793685600000,""],
+       [1793772000000,0.7609999999999999,1793772000000,""]
+      ]
+     },
+     {
+      "id": "compare-sensor.batt_out-from_battery",
+      "name": "Battery out",
+      "stack": "compare",
+      "type": "bar",
+      "color": "#4db6ac7F",
+      "z": null,
+      "data": [
+       [1793250000000,0,1792645200000,"flat"],
+       [1793336400000,0,1792731600000,"flat"],
+       [1793422800000,0,1792818000000,"flat"],
+       [1793509200000,0,1792904400000,"flat"],
+       [1793599200000,0,null,"flat"],
+       [1793685600000,0,1793077200000,"flat"],
+       [1793772000000,0.05,1793163600000,"top"]
+      ]
+     },
+     {
+      "id": "compare-used_battery-used_battery",
+      "name": "energy_usage_graph.consumed_battery",
+      "stack": "compare",
+      "type": "bar",
+      "color": "#4db6ac7F",
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "sensor.batt_out-from_battery",
+      "name": "Battery out",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#4db6ac",
+      "z": null,
+      "data": [
+       [1793250000000,0.187,1793250000000,""],
+       [1793336400000,0,null,"flat"],
+       [1793422800000,0,1793422800000,"flat"],
+       [1793509200000,0,1793509200000,"flat"],
+       [1793599200000,0,1793599200000,"flat"],
+       [1793685600000,0.419,1793685600000,"top"],
+       [1793772000000,0,1793772000000,"flat"]
+      ]
+     },
+     {
+      "id": "used_battery-used_battery",
+      "name": "energy_usage_graph.consumed_battery",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#4db6ac",
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "compare-sensor.grid_low-from_grid",
+      "name": "energy_usage_graph.named_grid_consumed{\"name\":\"Low tariff\"}",
+      "stack": "compare",
+      "type": "bar",
+      "color": "#488fc27F",
+      "z": null,
+      "data": [
+       [1793250000000,0,1792645200000,"flat"],
+       [1793336400000,0,1792731600000,"flat"],
+       [1793422800000,0.918,1792818000000,"top"],
+       [1793509200000,0,1792904400000,"flat"],
+       [1793599200000,0,null,"flat"],
+       [1793685600000,0,1793077200000,"flat"],
+       [1793772000000,0,1793163600000,"flat"]
+      ]
+     },
+     {
+      "id": "compare-used_grid-used_grid",
+      "name": "energy_usage_graph.combined_from_grid",
+      "stack": "compare",
+      "type": "bar",
+      "color": "#488fc27F",
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "sensor.grid_low-from_grid",
+      "name": "energy_usage_graph.named_grid_consumed{\"name\":\"Low tariff\"}",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#488fc2",
+      "z": null,
+      "data": [
+       [1793250000000,1.233,1793250000000,"top"],
+       [1793336400000,0,null,"flat"],
+       [1793422800000,0,1793422800000,"flat"],
+       [1793509200000,0,1793509200000,"flat"],
+       [1793599200000,0.705,1793599200000,"top"],
+       [1793685600000,0,1793685600000,"flat"],
+       [1793772000000,0.409,1793772000000,"top"]
+      ]
+     },
+     {
+      "id": "used_grid-used_grid",
+      "name": "energy_usage_graph.combined_from_grid",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#488fc2",
+      "z": null,
+      "data": []
+     }
+    ],
+    "legend": [
+     {
+      "id": "sensor.batt_in-to_battery",
+      "secondary": ["compare-sensor.batt_in-to_battery"],
+      "name": "Battery in",
+      "value": null,
+      "opens": null
+     },
+     {
+      "id": "sensor.export_low-to_grid",
+      "secondary": ["compare-sensor.export_low-to_grid"],
+      "name": "energy_usage_graph.named_grid_exported{\"name\":\"Low tariff\"}",
+      "value": null,
+      "opens": null
+     },
+     {
+      "id": "used_solar-used_solar",
+      "secondary": ["compare-used_solar-used_solar"],
+      "name": "energy_usage_graph.consumed_solar",
+      "value": null,
+      "opens": null
+     },
+     {
+      "id": "sensor.batt_out-from_battery",
+      "secondary": ["compare-sensor.batt_out-from_battery"],
+      "name": "Battery out",
+      "value": null,
+      "opens": null
+     },
+     {
+      "id": "sensor.grid_low-from_grid",
+      "secondary": ["compare-sensor.grid_low-from_grid"],
+      "name": "energy_usage_graph.named_grid_consumed{\"name\":\"Low tariff\"}",
+      "value": null,
+      "opens": null
+     }
+    ],
+    "total": 6.562,
+    "cost": 0.5720000000000001
+   },
+   "power": {
+    "series": [
+     {
+      "id": "solar-sensor.roof_power",
+      "name": "Roof power",
+      "stack": "positive",
+      "type": "line",
+      "color": "#ff9800",
+      "z": 3,
+      "data": []
+     },
+     {
+      "id": "solar-sensor.garage_power",
+      "name": "Garage",
+      "stack": "positive",
+      "type": "line",
+      "color": "#ffc947",
+      "z": 3,
+      "data": []
+     },
+     {
+      "id": "battery",
+      "name": "power_graph.battery",
+      "stack": "positive",
+      "type": "line",
+      "color": "#4db6ac",
+      "z": 2,
+      "data": []
+     },
+     {
+      "id": "grid",
+      "name": "power_graph.grid",
+      "stack": "positive",
+      "type": "line",
+      "color": "#488fc2",
+      "z": 1,
+      "data": []
+     },
+     {
+      "id": "battery-negative",
+      "name": "power_graph.battery",
+      "stack": "negative",
+      "type": "line",
+      "color": "#4db6ac",
+      "z": 4,
+      "data": []
+     },
+     {
+      "id": "grid-negative",
+      "name": "power_graph.grid",
+      "stack": "negative",
+      "type": "line",
+      "color": "#488fc2",
+      "z": 3,
+      "data": []
+     },
+     {
+      "id": "usage",
+      "name": "power_graph.usage",
+      "stack": "",
+      "type": "line",
+      "color": "#e1e1e1",
+      "z": 5,
+      "data": []
+     }
+    ],
+    "legend": [
+     {
+      "id": "solar-sensor.roof_power",
+      "secondary": [],
+      "name": "Roof power",
+      "value": "2.35 kW",
+      "opens": null
+     },
+     {
+      "id": "solar-sensor.garage_power",
+      "secondary": [],
+      "name": "Garage",
+      "value": null,
+      "opens": null
+     },
+     {
+      "id": "grid",
+      "secondary": ["grid-negative"],
+      "name": "power_graph.grid",
+      "value": "-1.52 kW",
+      "opens": null
+     },
+     {
+      "id": "battery",
+      "secondary": ["battery-negative"],
+      "name": "power_graph.battery",
+      "value": "310 W",
+      "opens": null
+     },
+     {
+      "id": "usage",
+      "secondary": [],
+      "name": "power_graph.usage",
+      "value": "1.14 kW",
+      "opens": null
+     }
+    ]
+   }
+  },
+  "combined": {
+   "solar": {
+    "series": [
+     {
+      "id": "compare-solar",
+      "name": "energy_solar_graph.production{\"name\":\"energy_distribution.solar\"}",
+      "stack": "compare",
+      "type": "bar",
+      "color": "#ff98007F",
+      "z": null,
+      "data": [
+       [1793250000000,0.542,1792645200000,"top"],
+       [1793336400000,0.434,1792731600000,"top"],
+       [1793422800000,0,null,"flat"],
+       [1793509200000,0,null,"flat"],
+       [1793599200000,0,null,"flat"],
+       [1793685600000,0.736,1793077200000,"top"],
+       [1793772000000,0.303,1793163600000,"top"]
+      ]
+     },
+     {
+      "id": "solar",
+      "name": "energy_solar_graph.production{\"name\":\"energy_distribution.solar\"}",
+      "stack": "solar",
+      "type": "bar",
+      "color": "#ff9800",
+      "z": null,
+      "data": [
+       [1793250000000,0.706,1793250000000,"top"],
+       [1793336400000,0,null,"flat"],
+       [1793422800000,0.584,1793422800000,"top"],
+       [1793509200000,0,null,"flat"],
+       [1793599200000,0,null,"flat"],
+       [1793685600000,1.1,1793685600000,"top"],
+       [1793772000000,1.172,1793772000000,"top"]
+      ]
+     }
+    ],
+    "total": 4.268
+   },
+   "gas": {
+    "series": [],
+    "total": 0
+   },
+   "water": {
+    "series": [],
+    "total": 0
+   },
+   "usage": {
+    "series": [
+     {
+      "id": "compare-placeholder",
+      "name": "",
+      "stack": "compare",
+      "type": "bar",
+      "color": null,
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "compare-sensor.batt_in-to_battery",
+      "name": "Battery in",
+      "stack": "compare",
+      "type": "bar",
+      "color": "#f062927F",
+      "z": null,
+      "data": [
+       [1793250000000,-0.638,1792645200000,"bottom"],
+       [1793336400000,-0.625,1792731600000,"bottom"],
+       [1793422800000,0,1792818000000,"flat"],
+       [1793509200000,0,1792904400000,"flat"],
+       [1793599200000,0,null,"flat"],
+       [1793685600000,-0.636,1793077200000,""],
+       [1793772000000,0,1793163600000,"flat"]
+      ]
+     },
+     {
+      "id": "sensor.batt_in-to_battery",
+      "name": "Battery in",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#f06292",
+      "z": null,
+      "data": [
+       [1793250000000,-0.012,1793250000000,""],
+       [1793336400000,0,null,"flat"],
+       [1793422800000,-0.434,1793422800000,"bottom"],
+       [1793509200000,0,1793509200000,"flat"],
+       [1793599200000,0,1793599200000,"flat"],
+       [1793685600000,0,1793685600000,"flat"],
+       [1793772000000,0,1793772000000,"flat"]
+      ]
+     },
+     {
+      "id": "compare-sensor.export_low-to_grid",
+      "name": "energy_usage_graph.named_grid_exported{\"name\":\"Low tariff\"}",
+      "stack": "compare",
+      "type": "bar",
+      "color": "#8353d17F",
+      "z": null,
+      "data": [
+       [1793250000000,0,1792645200000,"flat"],
+       [1793336400000,0,1792731600000,"flat"],
+       [1793422800000,-0.194,1792818000000,"bottom"],
+       [1793509200000,-0.582,1792904400000,"bottom"],
+       [1793599200000,0,null,"flat"],
+       [1793685600000,-0.192,1793077200000,"bottom"],
+       [1793772000000,0,1793163600000,"flat"]
+      ]
+     },
+     {
+      "id": "sensor.export_low-to_grid",
+      "name": "energy_usage_graph.named_grid_exported{\"name\":\"Low tariff\"}",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#8353d1",
+      "z": null,
+      "data": [
+       [1793250000000,-0.438,1793250000000,"bottom"],
+       [1793336400000,0,null,"flat"],
+       [1793422800000,0,1793422800000,"flat"],
+       [1793509200000,0,1793509200000,"flat"],
+       [1793599200000,0,1793599200000,"flat"],
+       [1793685600000,-0.159,1793685600000,"bottom"],
+       [1793772000000,-0.411,1793772000000,"bottom"]
+      ]
+     },
+     {
+      "id": "compare-used_solar-used_solar",
+      "name": "energy_usage_graph.consumed_solar",
+      "stack": "compare",
+      "type": "bar",
+      "color": "#ff98007F",
+      "z": null,
+      "data": [
+       [1793250000000,0,1792645200000,"flat"],
+       [1793336400000,0,1792731600000,"flat"],
+       [1793422800000,0,1792818000000,"flat"],
+       [1793509200000,0,1792904400000,"flat"],
+       [1793599200000,0,null,"flat"],
+       [1793685600000,0,1793077200000,"flat"],
+       [1793772000000,0.303,1793163600000,""]
+      ]
+     },
+     {
+      "id": "used_solar-used_solar",
+      "name": "energy_usage_graph.consumed_solar",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#ff9800",
+      "z": null,
+      "data": [
+       [1793250000000,0.5239999999999999,1793250000000,""],
+       [1793336400000,0,null,"flat"],
+       [1793422800000,0.14999999999999997,1793422800000,"top"],
+       [1793509200000,0,1793509200000,"flat"],
+       [1793599200000,0,1793599200000,"flat"],
+       [1793685600000,0.9410000000000001,1793685600000,""],
+       [1793772000000,0.7609999999999999,1793772000000,""]
+      ]
+     },
+     {
+      "id": "compare-sensor.batt_out-from_battery",
+      "name": "Battery out",
+      "stack": "compare",
+      "type": "bar",
+      "color": "#4db6ac7F",
+      "z": null,
+      "data": [
+       [1793250000000,0,1792645200000,"flat"],
+       [1793336400000,0,1792731600000,"flat"],
+       [1793422800000,0,1792818000000,"flat"],
+       [1793509200000,0,1792904400000,"flat"],
+       [1793599200000,0,null,"flat"],
+       [1793685600000,0,1793077200000,"flat"],
+       [1793772000000,0.05,1793163600000,"top"]
+      ]
+     },
+     {
+      "id": "compare-used_battery-used_battery",
+      "name": "energy_usage_graph.consumed_battery",
+      "stack": "compare",
+      "type": "bar",
+      "color": "#4db6ac7F",
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "sensor.batt_out-from_battery",
+      "name": "Battery out",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#4db6ac",
+      "z": null,
+      "data": [
+       [1793250000000,0.187,1793250000000,""],
+       [1793336400000,0,null,"flat"],
+       [1793422800000,0,1793422800000,"flat"],
+       [1793509200000,0,1793509200000,"flat"],
+       [1793599200000,0,1793599200000,"flat"],
+       [1793685600000,0.419,1793685600000,"top"],
+       [1793772000000,0,1793772000000,"flat"]
+      ]
+     },
+     {
+      "id": "used_battery-used_battery",
+      "name": "energy_usage_graph.consumed_battery",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#4db6ac",
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "compare-sensor.grid_low-from_grid",
+      "name": "energy_usage_graph.named_grid_consumed{\"name\":\"Low tariff\"}",
+      "stack": "compare",
+      "type": "bar",
+      "color": "#488fc27F",
+      "z": null,
+      "data": [
+       [1793250000000,0,1792645200000,"flat"],
+       [1793336400000,0,1792731600000,"flat"],
+       [1793422800000,0.918,1792818000000,"top"],
+       [1793509200000,0,1792904400000,"flat"],
+       [1793599200000,0,null,"flat"],
+       [1793685600000,0,1793077200000,"flat"],
+       [1793772000000,0,1793163600000,"flat"]
+      ]
+     },
+     {
+      "id": "compare-used_grid-used_grid",
+      "name": "energy_usage_graph.combined_from_grid",
+      "stack": "compare",
+      "type": "bar",
+      "color": "#488fc27F",
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "sensor.grid_low-from_grid",
+      "name": "energy_usage_graph.named_grid_consumed{\"name\":\"Low tariff\"}",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#488fc2",
+      "z": null,
+      "data": [
+       [1793250000000,1.233,1793250000000,"top"],
+       [1793336400000,0,null,"flat"],
+       [1793422800000,0,1793422800000,"flat"],
+       [1793509200000,0,1793509200000,"flat"],
+       [1793599200000,0.705,1793599200000,"top"],
+       [1793685600000,0,1793685600000,"flat"],
+       [1793772000000,0.409,1793772000000,"top"]
+      ]
+     },
+     {
+      "id": "used_grid-used_grid",
+      "name": "energy_usage_graph.combined_from_grid",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#488fc2",
+      "z": null,
+      "data": []
+     }
+    ],
+    "legend": [
+     {
+      "id": "sensor.batt_in-to_battery",
+      "secondary": ["compare-sensor.batt_in-to_battery"],
+      "name": "Battery in",
+      "value": null,
+      "opens": null
+     },
+     {
+      "id": "sensor.export_low-to_grid",
+      "secondary": ["compare-sensor.export_low-to_grid"],
+      "name": "energy_usage_graph.named_grid_exported{\"name\":\"Low tariff\"}",
+      "value": null,
+      "opens": null
+     },
+     {
+      "id": "used_solar-used_solar",
+      "secondary": ["compare-used_solar-used_solar"],
+      "name": "energy_usage_graph.consumed_solar",
+      "value": null,
+      "opens": null
+     },
+     {
+      "id": "sensor.batt_out-from_battery",
+      "secondary": ["compare-sensor.batt_out-from_battery"],
+      "name": "Battery out",
+      "value": null,
+      "opens": null
+     },
+     {
+      "id": "sensor.grid_low-from_grid",
+      "secondary": ["compare-sensor.grid_low-from_grid"],
+      "name": "energy_usage_graph.named_grid_consumed{\"name\":\"Low tariff\"}",
+      "value": null,
+      "opens": null
+     }
+    ],
+    "total": 6.562,
+    "cost": 0.5720000000000001
+   },
+   "power": {
+    "series": [
+     {
+      "id": "solar",
+      "name": "power_graph.solar",
+      "stack": "positive",
+      "type": "line",
+      "color": "#ff9800",
+      "z": 3,
+      "data": []
+     },
+     {
+      "id": "battery",
+      "name": "power_graph.battery",
+      "stack": "positive",
+      "type": "line",
+      "color": "#4db6ac",
+      "z": 2,
+      "data": []
+     },
+     {
+      "id": "grid",
+      "name": "power_graph.grid",
+      "stack": "positive",
+      "type": "line",
+      "color": "#488fc2",
+      "z": 1,
+      "data": []
+     },
+     {
+      "id": "battery-negative",
+      "name": "power_graph.battery",
+      "stack": "negative",
+      "type": "line",
+      "color": "#4db6ac",
+      "z": 4,
+      "data": []
+     },
+     {
+      "id": "grid-negative",
+      "name": "power_graph.grid",
+      "stack": "negative",
+      "type": "line",
+      "color": "#488fc2",
+      "z": 3,
+      "data": []
+     },
+     {
+      "id": "usage",
+      "name": "power_graph.usage",
+      "stack": "",
+      "type": "line",
+      "color": "#e1e1e1",
+      "z": 5,
+      "data": []
+     }
+    ],
+    "legend": [
+     {
+      "id": "solar",
+      "secondary": [],
+      "name": "power_graph.solar",
+      "value": "2.35 kW",
+      "opens": null
+     },
+     {
+      "id": "grid",
+      "secondary": ["grid-negative"],
+      "name": "power_graph.grid",
+      "value": "-1.52 kW",
+      "opens": null
+     },
+     {
+      "id": "battery",
+      "secondary": ["battery-negative"],
+      "name": "power_graph.battery",
+      "value": "310 W",
+      "opens": null
+     },
+     {
+      "id": "usage",
+      "secondary": [],
+      "name": "power_graph.usage",
+      "value": "1.14 kW",
+      "opens": null
+     }
+    ]
+   }
+  },
+  "detail": {
+   "series": [
+    {
+     "id": "compare-sensor.kitchen-0",
+     "name": "Kitchen circuit (energy_devices_detail_graph.untracked)",
+     "stack": "devicesCompare",
+     "type": "bar",
+     "color": "#f4bd4a7F",
+     "z": null,
+     "data": [
+      [1793250000000,0.474,1792645200000,""],
+      [1793336400000,0.035,1792731600000,"top"],
+      [1793422800000,0,null,"flat"],
+      [1793509200000,0,null,"flat"],
+      [1793599200000,0,null,"flat"],
+      [1793685600000,0,null,"flat"],
+      [1793772000000,0,null,"flat"]
+     ]
+    },
+    {
+     "id": "compare-sensor.oven-1",
+     "name": "Oven",
+     "stack": "devicesCompare",
+     "type": "bar",
+     "color": "#4269d07F",
+     "z": null,
+     "data": [
+      [1793250000000,0.224,1792645200000,"top"],
+      [1793336400000,0,null,"flat"],
+      [1793422800000,0.032,1792818000000,""],
+      [1793509200000,0,null,"flat"],
+      [1793599200000,0,null,"flat"],
+      [1793685600000,0.042,1793077200000,"top"],
+      [1793772000000,0.14,1793163600000,""]
+     ]
+    },
+    {
+     "id": "compare-sensor.fridge-2",
+     "name": "Fridge",
+     "stack": "devicesCompare",
+     "type": "bar",
+     "color": "#ff725c7F",
+     "z": null,
+     "data": [
+      [1793250000000,0,null,"flat"],
+      [1793336400000,0,null,"flat"],
+      [1793422800000,0.23,1792818000000,""],
+      [1793509200000,0.21,1792904400000,"top"],
+      [1793599200000,0,null,"flat"],
+      [1793685600000,0,null,"flat"],
+      [1793772000000,0.034,1793163600000,""]
+     ]
+    },
+    {
+     "id": "compare-untracked-0",
+     "name": "energy_devices_detail_graph.untracked_consumption",
+     "stack": "devicesCompare",
+     "type": "bar",
+     "color": "#6060607F",
+     "z": null,
+     "data": [
+      [1793250000000,0,1792645200000,"flat"],
+      [1793336400000,0,1792731600000,"flat"],
+      [1793422800000,0.268,1792818000000,"top"],
+      [1793509200000,0,1792904400000,"flat"],
+      [1793599200000,0,null,"flat"],
+      [1793685600000,0,1793077200000,"flat"],
+      [1793772000000,0.17899999999999996,1793163600000,"top"]
+     ]
+    },
+    {
+     "id": "compare-untracked-negative-0",
+     "name": "energy_devices_detail_graph.over_reported_consumption",
+     "stack": "devicesCompare",
+     "type": "bar",
+     "color": "#6060607F",
+     "z": null,
+     "data": [
+      [1793250000000,-0.9149999999999998,1792645200000,"bottom"],
+      [1793336400000,-0.10999999999999996,1792731600000,"bottom"],
+      [1793422800000,0,null,"flat"],
+      [1793509200000,-0.5139999999999999,1792904400000,"bottom"],
+      [1793599200000,0,null,"flat"],
+      [1793685600000,-0.05800000000000013,1793077200000,"bottom"],
+      [1793772000000,0,null,"flat"]
+     ]
+    },
+    {
+     "id": "compare-placeholder",
+     "name": "",
+     "stack": "devicesCompare",
+     "type": "bar",
+     "color": null,
+     "z": null,
+     "data": []
+    },
+    {
+     "id": "sensor.kitchen-0",
+     "name": "Kitchen circuit (energy_devices_detail_graph.untracked)",
+     "stack": "devices",
+     "type": "bar",
+     "color": "#f4bd4a",
+     "z": null,
+     "data": [
+      [1793250000000,0.824,1793250000000,""],
+      [1793336400000,0,null,"flat"],
+      [1793422800000,0,null,"flat"],
+      [1793509200000,0,null,"flat"],
+      [1793599200000,0,null,"flat"],
+      [1793685600000,0.292,1793685600000,""],
+      [1793772000000,0,null,"flat"]
+     ]
+    },
+    {
+     "id": "sensor.oven-1",
+     "name": "Oven",
+     "stack": "devices",
+     "type": "bar",
+     "color": "#4269d0",
+     "z": null,
+     "data": [
+      [1793250000000,0.027,1793250000000,""],
+      [1793336400000,0,null,"flat"],
+      [1793422800000,0.199,1793422800000,"top"],
+      [1793509200000,0,null,"flat"],
+      [1793599200000,0.446,1793599200000,""],
+      [1793685600000,0.445,1793685600000,""],
+      [1793772000000,0,null,"flat"]
+     ]
+    },
+    {
+     "id": "sensor.fridge-2",
+     "name": "Fridge",
+     "stack": "devices",
+     "type": "bar",
+     "color": "#ff725c",
+     "z": null,
+     "data": [
+      [1793250000000,0.052,1793250000000,""],
+      [1793336400000,0,null,"flat"],
+      [1793422800000,0,null,"flat"],
+      [1793509200000,0,null,"flat"],
+      [1793599200000,0,null,"flat"],
+      [1793685600000,0,null,"flat"],
+      [1793772000000,0,null,"flat"]
+     ]
+    },
+    {
+     "id": "untracked-0",
+     "name": "energy_devices_detail_graph.untracked_consumption",
+     "stack": "devices",
+     "type": "bar",
+     "color": "#606060",
+     "z": null,
+     "data": [
+      [1793250000000,2.2740000000000005,1793250000000,"top"],
+      [1793336400000,0,null,"flat"],
+      [1793422800000,0,1793422800000,"flat"],
+      [1793509200000,0,1793509200000,"flat"],
+      [1793599200000,0.25899999999999995,1793599200000,"top"],
+      [1793685600000,0.6230000000000001,1793685600000,"top"],
+      [1793772000000,1.17,1793772000000,"top"]
+     ]
+    },
+    {
+     "id": "untracked-negative-0",
+     "name": "energy_devices_detail_graph.over_reported_consumption",
+     "stack": "devices",
+     "type": "bar",
+     "color": "#606060",
+     "z": null,
+     "data": [
+      [1793250000000,0,null,"flat"],
+      [1793336400000,0,null,"flat"],
+      [1793422800000,-0.049000000000000044,1793422800000,"bottom"],
+      [1793509200000,0,null,"flat"],
+      [1793599200000,0,null,"flat"],
+      [1793685600000,0,null,"flat"],
+      [1793772000000,0,null,"flat"]
+     ]
+    }
+   ],
+   "legend": [
+    {
+     "id": "sensor.kitchen-0",
+     "secondary": ["compare-sensor.kitchen-0"],
+     "name": "Kitchen circuit (energy_devices_detail_graph.untracked)",
+     "value": "1.12 kWh",
+     "opens": true
+    },
+    {
+     "id": "sensor.oven-1",
+     "secondary": ["compare-sensor.oven-1"],
+     "name": "Oven",
+     "value": "1.12 kWh",
+     "opens": true
+    },
+    {
+     "id": "sensor.fridge-2",
+     "secondary": ["compare-sensor.fridge-2"],
+     "name": "Fridge",
+     "value": "0.05 kWh",
+     "opens": true
+    },
+    {
+     "id": "untracked-0",
+     "secondary": ["compare-untracked-0"],
+     "name": "energy_devices_detail_graph.untracked_consumption",
+     "value": "4.33 kWh",
+     "opens": false
+    },
+    {
+     "id": "untracked-negative-0",
+     "secondary": ["compare-untracked-negative-0"],
+     "name": "energy_devices_detail_graph.over_reported_consumption",
+     "value": "-0.05 kWh",
+     "opens": false
+    }
+   ]
+  },
+  "detail_two": {
+   "series": [
+    {
+     "id": "compare-sensor.kitchen-0",
+     "name": "Kitchen circuit (energy_devices_detail_graph.untracked)",
+     "stack": "devicesCompare",
+     "type": "bar",
+     "color": "#f4bd4a7F",
+     "z": null,
+     "data": [
+      [1793250000000,0.474,1792645200000,""],
+      [1793336400000,0.035,1792731600000,"top"],
+      [1793422800000,0,null,"flat"],
+      [1793509200000,0,null,"flat"],
+      [1793599200000,0,null,"flat"],
+      [1793685600000,0,null,"flat"],
+      [1793772000000,0,null,"flat"]
+     ]
+    },
+    {
+     "id": "compare-sensor.oven-1",
+     "name": "Oven",
+     "stack": "devicesCompare",
+     "type": "bar",
+     "color": "#4269d07F",
+     "z": null,
+     "data": [
+      [1793250000000,0.224,1792645200000,"top"],
+      [1793336400000,0,null,"flat"],
+      [1793422800000,0.032,1792818000000,""],
+      [1793509200000,0,null,"flat"],
+      [1793599200000,0,null,"flat"],
+      [1793685600000,0.042,1793077200000,"top"],
+      [1793772000000,0.14,1793163600000,""]
+     ]
+    },
+    {
+     "id": "compare-untracked-0",
+     "name": "energy_devices_detail_graph.untracked_consumption",
+     "stack": "devicesCompare",
+     "type": "bar",
+     "color": "#6060607F",
+     "z": null,
+     "data": [
+      [1793250000000,0,1792645200000,"flat"],
+      [1793336400000,0,1792731600000,"flat"],
+      [1793422800000,0.498,1792818000000,"top"],
+      [1793509200000,0,1792904400000,"flat"],
+      [1793599200000,0,null,"flat"],
+      [1793685600000,0,1793077200000,"flat"],
+      [1793772000000,0.21299999999999997,1793163600000,"top"]
+     ]
+    },
+    {
+     "id": "compare-untracked-negative-0",
+     "name": "energy_devices_detail_graph.over_reported_consumption",
+     "stack": "devicesCompare",
+     "type": "bar",
+     "color": "#6060607F",
+     "z": null,
+     "data": [
+      [1793250000000,-0.9149999999999998,1792645200000,"bottom"],
+      [1793336400000,-0.10999999999999996,1792731600000,"bottom"],
+      [1793422800000,0,null,"flat"],
+      [1793509200000,-0.30399999999999994,1792904400000,"bottom"],
+      [1793599200000,0,null,"flat"],
+      [1793685600000,-0.05800000000000013,1793077200000,"bottom"],
+      [1793772000000,0,null,"flat"]
+     ]
+    },
+    {
+     "id": "compare-placeholder",
+     "name": "",
+     "stack": "devicesCompare",
+     "type": "bar",
+     "color": null,
+     "z": null,
+     "data": []
+    },
+    {
+     "id": "sensor.kitchen-0",
+     "name": "Kitchen circuit (energy_devices_detail_graph.untracked)",
+     "stack": "devices",
+     "type": "bar",
+     "color": "#f4bd4a",
+     "z": null,
+     "data": [
+      [1793250000000,0.824,1793250000000,""],
+      [1793336400000,0,null,"flat"],
+      [1793422800000,0,null,"flat"],
+      [1793509200000,0,null,"flat"],
+      [1793599200000,0,null,"flat"],
+      [1793685600000,0.292,1793685600000,""],
+      [1793772000000,0,null,"flat"]
+     ]
+    },
+    {
+     "id": "sensor.oven-1",
+     "name": "Oven",
+     "stack": "devices",
+     "type": "bar",
+     "color": "#4269d0",
+     "z": null,
+     "data": [
+      [1793250000000,0.027,1793250000000,""],
+      [1793336400000,0,null,"flat"],
+      [1793422800000,0.199,1793422800000,"top"],
+      [1793509200000,0,null,"flat"],
+      [1793599200000,0.446,1793599200000,""],
+      [1793685600000,0.445,1793685600000,""],
+      [1793772000000,0,null,"flat"]
+     ]
+    },
+    {
+     "id": "untracked-0",
+     "name": "energy_devices_detail_graph.untracked_consumption",
+     "stack": "devices",
+     "type": "bar",
+     "color": "#606060",
+     "z": null,
+     "data": [
+      [1793250000000,2.3260000000000005,1793250000000,"top"],
+      [1793336400000,0,null,"flat"],
+      [1793422800000,0,1793422800000,"flat"],
+      [1793509200000,0,1793509200000,"flat"],
+      [1793599200000,0.25899999999999995,1793599200000,"top"],
+      [1793685600000,0.6230000000000001,1793685600000,"top"],
+      [1793772000000,1.17,1793772000000,"top"]
+     ]
+    },
+    {
+     "id": "untracked-negative-0",
+     "name": "energy_devices_detail_graph.over_reported_consumption",
+     "stack": "devices",
+     "type": "bar",
+     "color": "#606060",
+     "z": null,
+     "data": [
+      [1793250000000,0,null,"flat"],
+      [1793336400000,0,null,"flat"],
+      [1793422800000,-0.049000000000000044,1793422800000,"bottom"],
+      [1793509200000,0,null,"flat"],
+      [1793599200000,0,null,"flat"],
+      [1793685600000,0,null,"flat"],
+      [1793772000000,0,null,"flat"]
+     ]
+    }
+   ],
+   "legend": [
+    {
+     "id": "sensor.kitchen-0",
+     "secondary": ["compare-sensor.kitchen-0"],
+     "name": "Kitchen circuit (energy_devices_detail_graph.untracked)",
+     "value": "1.12 kWh",
+     "opens": true
+    },
+    {
+     "id": "sensor.oven-1",
+     "secondary": ["compare-sensor.oven-1"],
+     "name": "Oven",
+     "value": "1.12 kWh",
+     "opens": true
+    },
+    {
+     "id": "untracked-0",
+     "secondary": ["compare-untracked-0"],
+     "name": "energy_devices_detail_graph.untracked_consumption",
+     "value": "4.38 kWh",
+     "opens": false
+    },
+    {
+     "id": "untracked-negative-0",
+     "secondary": ["compare-untracked-negative-0"],
+     "name": "energy_devices_detail_graph.over_reported_consumption",
+     "value": "-0.05 kWh",
+     "opens": false
+    }
+   ]
+  },
+  "axis": {"min":1793250000000,"max":1793772000000,"splits":null},
+  "axis_fine": {"min":1793250000000,"max":1793858399999,"splits":null},
+  "devices": {
+   "slices": [
+    {"id":"sensor.kitchen","name":"Kitchen circuit (energy_devices_graph.untracked)","value":1.992,"color":"#f4bd4a","compared":0.509},
+    {"id":"sensor.oven","name":"Oven","value":1.1440000000000001,"color":"#4269d0","compared":0.662},
+    {"id":"sensor.fridge","name":"Fridge","value":0.052,"color":"#ff725c","compared":0.474}
+   ],
+   "legend": [
+    {"id":"sensor.kitchen","name":"Kitchen circuit (energy_devices_graph.untracked)","value":"1.99 kWh","opens":true},
+    {"id":"sensor.oven","name":"Oven","value":"1.14 kWh","opens":true},
+    {"id":"sensor.fridge","name":"Fridge","value":"0.05 kWh","opens":true}
+   ],
+   "total": null
+  },
+  "devices_apart": {
+   "slices": [
+    {"id":"sensor.oven","name":"Oven","value":1.1440000000000001,"color":"#4269d0","compared":0.662},
+    {"id":"sensor.fridge","name":"Fridge","value":0.052,"color":"#ff725c","compared":0.474}
+   ],
+   "legend": [
+    {"id":"sensor.oven","name":"Oven","value":"1.14 kWh","opens":true},
+    {"id":"sensor.fridge","name":"Fridge","value":"0.05 kWh","opens":true}
+   ],
+   "total": null
+  },
+  "devices_pie": {
+   "slices": [
+    {"id":"untracked","name":"energy_devices_graph.untracked_consumption","value":3.374,"color":"#606060","compared":null},
+    {"id":"sensor.kitchen","name":"Kitchen circuit (energy_devices_graph.untracked)","value":1.992,"color":"#f4bd4a","compared":0.509},
+    {"id":"sensor.oven","name":"Oven","value":1.1440000000000001,"color":"#4269d0","compared":0.662},
+    {"id":"sensor.fridge","name":"Fridge","value":0.052,"color":"#ff725c","compared":0.474}
+   ],
+   "legend": [
+    {"id":"untracked","name":"energy_devices_graph.untracked_consumption","value":"3.37 kWh","opens":false},
+    {"id":"sensor.kitchen","name":"Kitchen circuit (energy_devices_graph.untracked)","value":"1.99 kWh","opens":true},
+    {"id":"sensor.oven","name":"Oven","value":"1.14 kWh","opens":true},
+    {"id":"sensor.fridge","name":"Fridge","value":"0.05 kWh","opens":true}
+   ],
+   "total": 6.562
+  }
+ },
+ "frontend": "20261125.5"
+}

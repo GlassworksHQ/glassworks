@@ -1174,26 +1174,11 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             "media_player", "person", "plant", "remote", "schedule", "script", "siren", "sun", "switch", "timer",
             "timer_list", "update", "vacuum", "valve", "water_heater", "weather",
         )
-        /**
-         * The toggle feature's knob icon: hui-toggle-card-feature's `DOMAIN_ICONS` (a siren, a light and a fan have their
-         * own), `mdi:power` / `mdi:power-off` for the rest of its domains. A lock, cover or valve (not HA's feature's
-         * domains) keeps the domain's icon.
-         */
-        internal fun toggleFeatureIcon(domain: String, on: Boolean, st: EntityState?): String = when (domain) {
+        /** The toggle feature's knob icon: hui-toggle-card-feature's `DOMAIN_ICONS`, or a power sign for its other domains. */
+        internal fun toggleFeatureIcon(domain: String, on: Boolean): String = when (domain) {
             "siren" -> if (on) "mdi:volume-high" else "mdi:volume-off"
             "light" -> if (on) "mdi:lightbulb-on" else "mdi:lightbulb-off"
             "fan" -> if (on) "mdi:fan" else "mdi:fan-off"
-            "lock", "cover", "valve" -> HaDisplay.domainIcon(EntityState(st?.entityId ?: "$domain.x", if (on) "on" else "off",
-                st?.attributes?.filterKeys { it == "device_class" } ?: emptyMap())) ?: toggleIcon(domain, on)
-            else -> if (on) "mdi:power" else "mdi:power-off"
-        }
-
-        /** The knob's icon for a domain without HA's icon data (a lock's padlock): [toggleFeatureIcon]'s fallback. */
-        fun toggleIcon(domain: String, on: Boolean): String = when (domain) {
-            "siren" -> if (on) "mdi:volume-high" else "mdi:volume-off"
-            "light" -> if (on) "mdi:lightbulb-on" else "mdi:lightbulb-off"
-            "fan" -> if (on) "mdi:fan" else "mdi:fan-off"
-            "lock" -> if (on) "mdi:lock-open-variant" else "mdi:lock"
             else -> if (on) "mdi:power" else "mdi:power-off"
         }
 

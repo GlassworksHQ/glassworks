@@ -125,6 +125,9 @@ object HaPalette {
         return out
     }
 
+    /** `labBrighten` ([steps] up) and `labDarken` (down), 18 of Lab's lightness each: the color as `#rrggbb`, null for none. */
+    fun shade(rgb: Int, steps: Int): Int? = rgbToLab(rgb).let { labHex(it[0] + 18 * steps, it[1], it[2]) }?.let(::hexToRgb)
+
     /** `generateColorPalette(color, "primary")`: `ha-color-primary-05` … `-95` around [rgb] at 50. */
     fun palette(rgb: Int): List<Pair<String, String>> {
         val (l, c, h) = toOklch(rgb)

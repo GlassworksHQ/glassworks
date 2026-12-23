@@ -2,8 +2,8 @@
  "case": "s-statistics-graph-period-month",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "d64ecf32f16a65821ae0681452560797cfd2436c966e6f217bebf5acf8385c1e",
- "captureEnv": 5,
+ "pngSha256": "05a1c2e6c7794910e0544cfce2cc6b276510deb57b574f6b606ac0c6d520b933",
+ "captureEnv": 4,
  "textRev": 5,
  "haVersion": "2026.12.2",
  "now": 1794499680000,
@@ -204,11 +204,18 @@
    "result": {
     "sensor.living_room_temperature": [
      {
-      "start": 1791072000000,
-      "end": 1793664000000,
-      "mean": 21.505475,
+      "start": 1790830800000,
+      "end": 1793509200000,
+      "mean": 21.504185,
       "min": 19.6,
       "max": 23.4
+     },
+     {
+      "start": 1793509200000,
+      "end": 1796104800000,
+      "mean": 21.514076,
+      "min": 19.61,
+      "max": 23.39
      }
     ]
    }

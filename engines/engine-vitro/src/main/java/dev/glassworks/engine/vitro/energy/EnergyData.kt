@@ -13,8 +13,7 @@ import java.time.format.DateTimeFormatter
 /**
  * HA's `EnergyData` (src/data/energy.ts, frontend 20261125.1), as far as Vitro reads it: the period ([start], [end]),
  * the preferences and `energy/info`, each energy statistic's periods ([stats]) and the statistics' metadata. What only
- * some cards read ([EnergyPart]) comes as further fields with defaults, there when [parts] says it was asked for; power
- * and the compared period's statistics are left for HA's energy dashboard.
+ * some cards read ([EnergyPart]) comes as further fields with defaults, there when [parts] says it was asked for.
  */
 class EnergyData(
     val start: Long,
@@ -36,11 +35,18 @@ class EnergyData(
     /** HA's `compareMode`, and the period it's compared with (`startCompare`, `endCompare`), null without one. */
     val compareMode: CompareMode = CompareMode.NONE,
     val compared: EnergyRange? = null,
+    /** HA's `statsCompare` ([EnergyPart.COMPARE]): the statistics of the period it's compared with, null without one. */
+    val statsCompare: Map<String, List<StatisticValue>>? = null,
 ) {
-    /** This data for a period compared with [range]. */
-    fun comparedWith(mode: CompareMode, range: EnergyRange?) = if (range == null) this else EnergyData(
-        start, end, prefs, info, stats, statsMetadata, gasUnit, parts, waterUnit, co2SignalEntity, fossilEnergyConsumption, mode, range,
-    )
+    /**
+     * HA's `combineSources`: whether a type's sources are one, as chosen for the whole collection. Null while nobody has
+     * chosen, and where no type has two.
+     */
+    var combineSources: Boolean? = null
+        internal set
+
+    /** `hasCombinableEnergySources`: whether a type has more than one source. */
+    val combinable: Boolean get() = prefs.sources.distinctBy { it.type }.size < prefs.sources.size
 
     /** `getSummedData` then `computeConsumptionData`: the energy used over the period, HA's `used_total`. */
     fun usedTotal(): Double = EnergySums.consumptionData(EnergySums.summedData(prefs, stats, null).first).first.usedTotal
@@ -48,9 +54,10 @@ class EnergyData(
 
 /**
  * What HA's energy collection always reads and Vitro's reads once a card that shows it subscribes: gas in an energy unit
- * of its own, water, and the grid's share of fossil fuel. A home summary asks for none of them.
+ * of its own, water, the grid's share of fossil fuel, the period it's compared with, each source's and device's power (in
+ * [EnergyData.stats], every 5 minutes for a day), and every statistic's entity, for its name. A home summary asks for none.
  */
-enum class EnergyPart { GAS, WATER, FOSSIL }
+enum class EnergyPart { GAS, WATER, FOSSIL, COMPARE, POWER, NAMES }
 
 /** HA's requests for the energy collection, field for field as HA's `callWS` sends them. */
 object EnergyRequests {

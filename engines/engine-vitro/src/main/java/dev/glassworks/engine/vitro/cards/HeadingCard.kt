@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.model.visibilityOf
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONArray
 import org.json.JSONObject
@@ -366,7 +367,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         val badgeConfigs = headingBadges(config.raw)
         // Each badge's `visibility` (HA's hui-heading-badge hides one whose conditions fail, `display: none`), and
         // whether it's a button badge: what the row's height reads, from the badges that show.
-        val badgeConditions = (0 until badgeConfigs.length()).map { VisibilityCondition.parseList(badgeConfigs.optJSONObject(it)?.optJSONArray("visibility")) }
+        val badgeConditions = (0 until badgeConfigs.length()).map { visibilityOf(badgeConfigs.optJSONObject(it)) }
         val badgeIsButton = (0 until badgeConfigs.length()).map { badgeConfigs.optJSONObject(it)?.optString("type") == "button" }
         fun badgeShown(i: Int) = badgeConditions[i].all { c ->
             VisibilityCondition.evaluateAt(c, ctx.now(), { id -> ctx.store[id] }, ctx.context.resources.configuration.screenWidthDp.takeIf { it > 0 } ?: 1024,

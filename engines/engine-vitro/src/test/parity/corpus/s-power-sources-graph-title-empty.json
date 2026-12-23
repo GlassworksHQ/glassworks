@@ -1,0 +1,653 @@
+{
+ "title": "card:power-sources-graph: title = \"\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "title",
+   "arm": "empty"
+  }
+ ],
+ "card": {
+  "type": "power-sources-graph",
+  "title": ""
+ },
+ "fixture": {
+  "states": {
+   "sensor.grid_low": {
+    "state": "1205.95",
+    "last_changed": -23880,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Grid low tariff"
+    },
+    "last_updated": -2280
+   },
+   "sensor.grid_export": {
+    "state": "312.70",
+    "last_changed": -5880,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Grid export"
+    },
+    "last_updated": -2280
+   },
+   "sensor.roof": {
+    "state": "2218.50",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Roof solar"
+    }
+   },
+   "sensor.battery_out": {
+    "state": "589.60",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Battery discharge"
+    }
+   },
+   "sensor.battery_in": {
+    "state": "642.40",
+    "last_changed": -5880,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Battery charge"
+    },
+    "last_updated": -2280
+   },
+   "sensor.grid_power": {
+    "state": "0.50",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "kW",
+     "device_class": "power",
+     "friendly_name": "Grid power"
+    }
+   },
+   "sensor.roof_power": {
+    "state": "0.20",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "kW",
+     "device_class": "power",
+     "friendly_name": "Roof power"
+    }
+   },
+   "sensor.battery_power": {
+    "state": "0.30",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "kW",
+     "device_class": "power",
+     "friendly_name": "Battery power"
+    }
+   }
+  },
+  "history": {
+   "sensor.grid_low": {
+    "points": [
+     [
+      "-20h",
+      "1204.00"
+     ],
+     [
+      "-578m",
+      "1204.60"
+     ],
+     [
+      "-518m",
+      "1205.15"
+     ],
+     [
+      "-458m",
+      "1205.65"
+     ],
+     [
+      "-398m",
+      "1205.95"
+     ],
+     [
+      "-338m",
+      "1205.95"
+     ],
+     [
+      "-278m",
+      "1205.95"
+     ],
+     [
+      "-218m",
+      "1205.95"
+     ],
+     [
+      "-158m",
+      "1205.95"
+     ],
+     [
+      "-98m",
+      "1205.95"
+     ],
+     [
+      "-38m",
+      "1205.95"
+     ]
+    ]
+   },
+   "sensor.grid_export": {
+    "points": [
+     [
+      "-20h",
+      "310.00"
+     ],
+     [
+      "-578m",
+      "310.00"
+     ],
+     [
+      "-518m",
+      "310.00"
+     ],
+     [
+      "-458m",
+      "310.00"
+     ],
+     [
+      "-398m",
+      "310.00"
+     ],
+     [
+      "-338m",
+      "310.00"
+     ],
+     [
+      "-278m",
+      "310.30"
+     ],
+     [
+      "-218m",
+      "311.20"
+     ],
+     [
+      "-158m",
+      "312.20"
+     ],
+     [
+      "-98m",
+      "312.70"
+     ],
+     [
+      "-38m",
+      "312.70"
+     ]
+    ]
+   },
+   "sensor.roof": {
+    "points": [
+     [
+      "-20h",
+      "2210.00"
+     ],
+     [
+      "-578m",
+      "2210.00"
+     ],
+     [
+      "-518m",
+      "2210.00"
+     ],
+     [
+      "-458m",
+      "2210.00"
+     ],
+     [
+      "-398m",
+      "2210.10"
+     ],
+     [
+      "-338m",
+      "2210.70"
+     ],
+     [
+      "-278m",
+      "2212.00"
+     ],
+     [
+      "-218m",
+      "2214.00"
+     ],
+     [
+      "-158m",
+      "2216.20"
+     ],
+     [
+      "-98m",
+      "2217.80"
+     ],
+     [
+      "-38m",
+      "2218.50"
+     ]
+    ]
+   },
+   "sensor.battery_out": {
+    "points": [
+     [
+      "-20h",
+      "588.00"
+     ],
+     [
+      "-578m",
+      "588.30"
+     ],
+     [
+      "-518m",
+      "588.50"
+     ],
+     [
+      "-458m",
+      "588.70"
+     ],
+     [
+      "-398m",
+      "588.80"
+     ],
+     [
+      "-338m",
+      "589.20"
+     ],
+     [
+      "-278m",
+      "589.20"
+     ],
+     [
+      "-218m",
+      "589.20"
+     ],
+     [
+      "-158m",
+      "589.20"
+     ],
+     [
+      "-98m",
+      "589.30"
+     ],
+     [
+      "-38m",
+      "589.60"
+     ]
+    ]
+   },
+   "sensor.battery_in": {
+    "points": [
+     [
+      "-20h",
+      "640.00"
+     ],
+     [
+      "-578m",
+      "640.00"
+     ],
+     [
+      "-518m",
+      "640.00"
+     ],
+     [
+      "-458m",
+      "640.00"
+     ],
+     [
+      "-398m",
+      "640.00"
+     ],
+     [
+      "-338m",
+      "640.20"
+     ],
+     [
+      "-278m",
+      "640.80"
+     ],
+     [
+      "-218m",
+      "641.50"
+     ],
+     [
+      "-158m",
+      "642.10"
+     ],
+     [
+      "-98m",
+      "642.40"
+     ],
+     [
+      "-38m",
+      "642.40"
+     ]
+    ]
+   },
+   "sensor.grid_power": {
+    "points": [
+     [
+      "-20h",
+      "0.60"
+     ],
+     [
+      "-608m",
+      "0.60"
+     ],
+     [
+      "-578m",
+      "0.66"
+     ],
+     [
+      "-548m",
+      "0.50"
+     ],
+     [
+      "-518m",
+      "0.55"
+     ],
+     [
+      "-488m",
+      "0.50"
+     ],
+     [
+      "-458m",
+      "0.55"
+     ],
+     [
+      "-428m",
+      "0.60"
+     ],
+     [
+      "-398m",
+      "0.66"
+     ],
+     [
+      "-368m",
+      "0.50"
+     ],
+     [
+      "-338m",
+      "0.55"
+     ],
+     [
+      "-308m",
+      "-0.10"
+     ],
+     [
+      "-278m",
+      "-0.11"
+     ],
+     [
+      "-248m",
+      "-0.90"
+     ],
+     [
+      "-218m",
+      "-0.99"
+     ],
+     [
+      "-188m",
+      "-1.20"
+     ],
+     [
+      "-158m",
+      "-1.32"
+     ],
+     [
+      "-128m",
+      "-0.40"
+     ],
+     [
+      "-98m",
+      "-0.44"
+     ],
+     [
+      "-68m",
+      "0.40"
+     ],
+     [
+      "-38m",
+      "0.44"
+     ],
+     [
+      "-8m",
+      "0.50"
+     ]
+    ]
+   },
+   "sensor.roof_power": {
+    "points": [
+     [
+      "-20h",
+      "0.00"
+     ],
+     [
+      "-608m",
+      "0.00"
+     ],
+     [
+      "-578m",
+      "0.00"
+     ],
+     [
+      "-548m",
+      "0.00"
+     ],
+     [
+      "-518m",
+      "0.00"
+     ],
+     [
+      "-488m",
+      "0.00"
+     ],
+     [
+      "-458m",
+      "0.00"
+     ],
+     [
+      "-428m",
+      "0.10"
+     ],
+     [
+      "-398m",
+      "0.11"
+     ],
+     [
+      "-368m",
+      "0.60"
+     ],
+     [
+      "-338m",
+      "0.66"
+     ],
+     [
+      "-308m",
+      "1.30"
+     ],
+     [
+      "-278m",
+      "1.43"
+     ],
+     [
+      "-248m",
+      "2.00"
+     ],
+     [
+      "-218m",
+      "2.20"
+     ],
+     [
+      "-188m",
+      "2.20"
+     ],
+     [
+      "-158m",
+      "2.42"
+     ],
+     [
+      "-128m",
+      "1.60"
+     ],
+     [
+      "-98m",
+      "1.76"
+     ],
+     [
+      "-68m",
+      "0.70"
+     ],
+     [
+      "-38m",
+      "0.77"
+     ],
+     [
+      "-8m",
+      "0.20"
+     ]
+    ]
+   },
+   "sensor.battery_power": {
+    "points": [
+     [
+      "-20h",
+      "0.30"
+     ],
+     [
+      "-608m",
+      "0.30"
+     ],
+     [
+      "-578m",
+      "0.33"
+     ],
+     [
+      "-548m",
+      "0.20"
+     ],
+     [
+      "-518m",
+      "0.22"
+     ],
+     [
+      "-488m",
+      "0.20"
+     ],
+     [
+      "-458m",
+      "0.22"
+     ],
+     [
+      "-428m",
+      "0.10"
+     ],
+     [
+      "-398m",
+      "0.11"
+     ],
+     [
+      "-368m",
+      "0.40"
+     ],
+     [
+      "-338m",
+      "0.44"
+     ],
+     [
+      "-308m",
+      "-0.60"
+     ],
+     [
+      "-278m",
+      "-0.66"
+     ],
+     [
+      "-248m",
+      "-0.70"
+     ],
+     [
+      "-218m",
+      "-0.77"
+     ],
+     [
+      "-188m",
+      "-0.60"
+     ],
+     [
+      "-158m",
+      "-0.66"
+     ],
+     [
+      "-128m",
+      "-0.20"
+     ],
+     [
+      "-98m",
+      "-0.22"
+     ],
+     [
+      "-68m",
+      "0.30"
+     ],
+     [
+      "-38m",
+      "0.33"
+     ],
+     [
+      "-8m",
+      "0.30"
+     ]
+    ]
+   }
+  },
+  "energy_prefs": {
+   "energy_sources": [
+    {
+     "type": "grid",
+     "stat_energy_from": "sensor.grid_low",
+     "stat_energy_to": "sensor.grid_export",
+     "stat_cost": null,
+     "entity_energy_price": null,
+     "number_energy_price": null,
+     "stat_compensation": null,
+     "entity_energy_price_export": null,
+     "number_energy_price_export": null,
+     "stat_rate": "sensor.grid_power"
+    },
+    {
+     "type": "solar",
+     "stat_energy_from": "sensor.roof",
+     "config_entry_solar_forecast": null,
+     "stat_rate": "sensor.roof_power"
+    },
+    {
+     "type": "battery",
+     "stat_energy_from": "sensor.battery_out",
+     "stat_energy_to": "sensor.battery_in",
+     "stat_rate": "sensor.battery_power"
+    }
+   ],
+   "device_consumption": [],
+   "device_consumption_water": [],
+   "device_consumption_gas": []
+  }
+ }
+}

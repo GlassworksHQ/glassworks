@@ -1,0 +1,995 @@
+{
+ "about": "A period with no statistics at all.",
+ "local_time_zone": "America/Chicago",
+ "locale": {"language":"en","number_format":"language","time_format":"language","date_format":"language","first_weekday":"language","time_zone":"local"},
+ "dark": true,
+ "theme": {"--energy-solar-color":"#ff9800","--energy-grid-consumption-color":"#488fc2","--energy-grid-consumption-color-1":"#123456","--energy-grid-return-color":"#8353d1","--energy-battery-in-color":"#f06292","--energy-battery-out-color":"#4db6ac","--energy-gas-color":"#8e021b","--energy-water-color":"#00bcd4","--primary-color":"#009ac7","--primary-text-color":"#e1e1e1","--secondary-text-color":"#9b9b9b","--history-unknown-color":"#606060","--color-1":"#4269d0","--color-2":"#f4bd4a","--color-3":"#ff725c","--color-4":"#6cc5b0","--color-5":"#a463f2","--color-6":"#ff8ab7","--color-7":"#9c6b4e","--color-8":"#97bbf5"},
+ "now": "2026-11-12T06:08:00.000Z",
+ "start": "2026-11-12T06:00:00.000Z",
+ "end": "2026-11-13T05:59:59.999Z",
+ "prefs": {
+  "energy_sources": [
+   {"type":"grid","stat_energy_from":"sensor.grid_low","stat_energy_to":"sensor.export_low","name":"Low tariff","stat_cost":"sensor.grid_low_cost","stat_compensation":null,"stat_rate":"sensor.grid_power"},
+   {
+    "type": "solar",
+    "stat_energy_from": "sensor.roof",
+    "config_entry_solar_forecast": ["roof_east","roof_west"],
+    "stat_rate": "sensor.roof_power"
+   },
+   {"type":"battery","stat_energy_from":"sensor.batt_out","stat_energy_to":"sensor.batt_in","stat_rate":"sensor.batt_power"},
+   {"type":"grid","stat_energy_from":"sensor.grid_high","stat_energy_to":null,"stat_cost":null,"stat_rate":null},
+   {"type":"solar","stat_energy_from":"sensor.garage","name":"Garage","config_entry_solar_forecast":null,"stat_rate":"sensor.garage_power"},
+   {"type":"gas","stat_energy_from":"sensor.gas","stat_cost":null},
+   {"type":"gas","stat_energy_from":"ext:gas"},
+   {"type":"water","stat_energy_from":"sensor.water"},
+   {"type":"water","stat_energy_from":"sensor.garden","name":"Garden"}
+  ],
+  "device_consumption": [
+   {"stat_consumption":"sensor.oven"},
+   {"stat_consumption":"sensor.kitchen","included_in_stat":null},
+   {"stat_consumption":"sensor.fridge","included_in_stat":"sensor.kitchen","name":"Fridge"},
+   {"stat_consumption":"sensor.car_a"},
+   {"stat_consumption":"sensor.car_b"},
+   {"stat_consumption":"ext:pump"}
+  ],
+  "device_consumption_water": [],
+  "device_consumption_gas": []
+ },
+ "info": {
+  "cost_sensors": {"sensor.grid_high":"sensor.grid_low_cost"},
+  "solar_forecast_domains": []
+ },
+ "gas_unit": "m³",
+ "water_unit": "L",
+ "metadata": {
+  "ext:gas": {"statistic_id":"ext:gas","name":"Imported gas"},
+  "ext:pump": {"statistic_id":"ext:pump","name":""}
+ },
+ "states": {
+  "sensor.grid_low": {
+   "state": "1",
+   "name": "Grid low",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.export_low": {
+   "state": "1",
+   "name": "Export low",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.roof": {
+   "state": "1",
+   "name": "Roof",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.garage": {
+   "state": "1",
+   "name": "Garage meter",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.batt_out": {
+   "state": "1",
+   "name": "Battery out",
+   "device": "Battery",
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.batt_in": {
+   "state": "1",
+   "name": "Battery in",
+   "device": "Battery",
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.grid_high": {
+   "state": "1",
+   "name": "Grid high",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.gas": {
+   "state": "1",
+   "name": "Gas meter",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.water": {
+   "state": "1",
+   "name": "Water meter",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.oven": {
+   "state": "1",
+   "name": "Oven energy",
+   "device": "Oven",
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.kitchen": {
+   "state": "1",
+   "name": "Kitchen circuit",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.fridge": {
+   "state": "1",
+   "name": "Cooler energy",
+   "device": "Cooler",
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.car_a": {
+   "state": "1",
+   "name": "Charger Socket A",
+   "device": "Charger",
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.car_b": {
+   "state": "1",
+   "name": "Charger Socket B",
+   "device": "Charger",
+   "attributes": {"unit_of_measurement":"kWh"}
+  },
+  "sensor.grid_power": {
+   "state": "-1520.4",
+   "name": "Grid power",
+   "device": null,
+   "attributes": {"unit_of_measurement":"W"}
+  },
+  "sensor.roof_power": {
+   "state": "2.35",
+   "name": "Roof power",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kW"}
+  },
+  "sensor.garage_power": {
+   "state": "unavailable",
+   "name": "Garage power",
+   "device": null,
+   "attributes": {"unit_of_measurement":"W"}
+  },
+  "sensor.batt_power": {
+   "state": "310",
+   "name": "Battery power",
+   "device": null,
+   "attributes": {"unit_of_measurement":"W"}
+  }
+ },
+ "stats": {
+  "sensor.grid_power": [],
+  "sensor.roof_power": [],
+  "sensor.garage_power": [],
+  "sensor.batt_power": []
+ },
+ "expected": {
+  "apart": {
+   "solar": {
+    "series": [
+     {
+      "id": "compare-sensor.roof",
+      "name": "",
+      "stack": "solar",
+      "type": "bar",
+      "color": null,
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "sensor.roof",
+      "name": "energy_solar_graph.production{\"name\":\"Roof\"}",
+      "stack": "solar",
+      "type": "bar",
+      "color": "#ff9800",
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "sensor.garage",
+      "name": "energy_solar_graph.production{\"name\":\"Garage\"}",
+      "stack": "solar",
+      "type": "bar",
+      "color": "#ffc947",
+      "z": null,
+      "data": []
+     }
+    ],
+    "total": 0
+   },
+   "gas": {
+    "series": [
+     {
+      "id": "compare-sensor.gas",
+      "name": "",
+      "stack": "gas",
+      "type": "bar",
+      "color": null,
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "sensor.gas",
+      "name": "Gas meter",
+      "stack": "gas",
+      "type": "bar",
+      "color": "#8e021b",
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "ext:gas",
+      "name": "Imported gas",
+      "stack": "gas",
+      "type": "bar",
+      "color": "#c54242",
+      "z": null,
+      "data": []
+     }
+    ],
+    "total": 0
+   },
+   "water": {
+    "series": [
+     {
+      "id": "compare-sensor.water",
+      "name": "",
+      "stack": "water",
+      "type": "bar",
+      "color": null,
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "sensor.water",
+      "name": "Water meter",
+      "stack": "water",
+      "type": "bar",
+      "color": "#00bcd4",
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "sensor.garden",
+      "name": "Garden",
+      "stack": "water",
+      "type": "bar",
+      "color": "#62efff",
+      "z": null,
+      "data": []
+     }
+    ],
+    "total": 0
+   },
+   "usage": {
+    "series": [
+     {
+      "id": "compare-placeholder",
+      "name": "",
+      "stack": "usage",
+      "type": "bar",
+      "color": null,
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "sensor.batt_in-to_battery",
+      "name": "Battery in",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#f06292",
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "sensor.export_low-to_grid",
+      "name": "energy_usage_graph.named_grid_exported{\"name\":\"Low tariff\"}",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#8353d1",
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "used_solar-used_solar",
+      "name": "energy_usage_graph.consumed_solar",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#ff9800",
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "sensor.batt_out-from_battery",
+      "name": "Battery out",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#4db6ac",
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "used_battery-used_battery",
+      "name": "energy_usage_graph.consumed_battery",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#4db6ac",
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "sensor.grid_low-from_grid",
+      "name": "energy_usage_graph.named_grid_consumed{\"name\":\"Low tariff\"}",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#488fc2",
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "sensor.grid_high-from_grid",
+      "name": "Grid high",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#123456",
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "used_grid-used_grid",
+      "name": "energy_usage_graph.combined_from_grid",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#488fc2",
+      "z": null,
+      "data": []
+     }
+    ],
+    "legend": [],
+    "total": null,
+    "cost": null
+   },
+   "power": {
+    "series": [
+     {
+      "id": "solar-sensor.roof_power",
+      "name": "Roof power",
+      "stack": "positive",
+      "type": "line",
+      "color": "#ff9800",
+      "z": 3,
+      "data": [
+       [1794463680000,2.35,null,""]
+      ]
+     },
+     {
+      "id": "solar-sensor.garage_power",
+      "name": "Garage",
+      "stack": "positive",
+      "type": "line",
+      "color": "#ffc947",
+      "z": 3,
+      "data": [
+       [1794463680000,0,null,""]
+      ]
+     },
+     {
+      "id": "battery",
+      "name": "power_graph.battery",
+      "stack": "positive",
+      "type": "line",
+      "color": "#4db6ac",
+      "z": 2,
+      "data": [
+       [1794463680000,0.31,null,""]
+      ]
+     },
+     {
+      "id": "grid",
+      "name": "power_graph.grid",
+      "stack": "positive",
+      "type": "line",
+      "color": "#488fc2",
+      "z": 1,
+      "data": [
+       [1794463680000,0,null,""]
+      ]
+     },
+     {
+      "id": "battery-negative",
+      "name": "power_graph.battery",
+      "stack": "negative",
+      "type": "line",
+      "color": "#4db6ac",
+      "z": 4,
+      "data": [
+       [1794463680000,0,null,""]
+      ]
+     },
+     {
+      "id": "grid-negative",
+      "name": "power_graph.grid",
+      "stack": "negative",
+      "type": "line",
+      "color": "#488fc2",
+      "z": 3,
+      "data": [
+       [1794463680000,-1.5204000000000002,null,""]
+      ]
+     },
+     {
+      "id": "usage",
+      "name": "power_graph.usage",
+      "stack": "",
+      "type": "line",
+      "color": "#e1e1e1",
+      "z": 5,
+      "data": [
+       [1794463680000,1.1396,null,""]
+      ]
+     },
+     {
+      "id": "zero-line",
+      "name": "",
+      "stack": "",
+      "type": "line",
+      "color": "#9b9b9b",
+      "z": 6,
+      "data": [
+       [1794463200000,0,null,""],
+       [1794549599999,0,null,""]
+      ]
+     }
+    ],
+    "legend": [
+     {
+      "id": "solar-sensor.roof_power",
+      "secondary": [],
+      "name": "Roof power",
+      "value": "2.35 kW",
+      "opens": null
+     },
+     {
+      "id": "solar-sensor.garage_power",
+      "secondary": [],
+      "name": "Garage",
+      "value": null,
+      "opens": null
+     },
+     {
+      "id": "grid",
+      "secondary": ["grid-negative"],
+      "name": "power_graph.grid",
+      "value": "-1.52 kW",
+      "opens": null
+     },
+     {
+      "id": "battery",
+      "secondary": ["battery-negative"],
+      "name": "power_graph.battery",
+      "value": "310 W",
+      "opens": null
+     },
+     {
+      "id": "usage",
+      "secondary": [],
+      "name": "power_graph.usage",
+      "value": "1.14 kW",
+      "opens": null
+     }
+    ]
+   }
+  },
+  "combined": {
+   "solar": {
+    "series": [
+     {
+      "id": "compare-solar",
+      "name": "",
+      "stack": "solar",
+      "type": "bar",
+      "color": null,
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "solar",
+      "name": "energy_solar_graph.production{\"name\":\"energy_distribution.solar\"}",
+      "stack": "solar",
+      "type": "bar",
+      "color": "#ff9800",
+      "z": null,
+      "data": []
+     }
+    ],
+    "total": 0
+   },
+   "gas": {
+    "series": [
+     {
+      "id": "compare-gas",
+      "name": "",
+      "stack": "gas",
+      "type": "bar",
+      "color": null,
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "gas",
+      "name": "energy_distribution.gas",
+      "stack": "gas",
+      "type": "bar",
+      "color": "#8e021b",
+      "z": null,
+      "data": []
+     }
+    ],
+    "total": 0
+   },
+   "water": {
+    "series": [
+     {
+      "id": "compare-water",
+      "name": "",
+      "stack": "water",
+      "type": "bar",
+      "color": null,
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "water",
+      "name": "energy_distribution.water",
+      "stack": "water",
+      "type": "bar",
+      "color": "#00bcd4",
+      "z": null,
+      "data": []
+     }
+    ],
+    "total": 0
+   },
+   "usage": {
+    "series": [
+     {
+      "id": "compare-placeholder",
+      "name": "",
+      "stack": "usage",
+      "type": "bar",
+      "color": null,
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "sensor.batt_in-to_battery",
+      "name": "Battery in",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#f06292",
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "sensor.export_low-to_grid",
+      "name": "energy_usage_graph.named_grid_exported{\"name\":\"energy_distribution.grid\"}",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#8353d1",
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "used_solar-used_solar",
+      "name": "energy_usage_graph.consumed_solar",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#ff9800",
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "sensor.batt_out-from_battery",
+      "name": "Battery out",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#4db6ac",
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "used_battery-used_battery",
+      "name": "energy_usage_graph.consumed_battery",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#4db6ac",
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "sensor.grid_low-from_grid",
+      "name": "energy_usage_graph.named_grid_consumed{\"name\":\"energy_distribution.grid\"}",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#488fc2",
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "sensor.grid_high-from_grid",
+      "name": "Grid high",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#123456",
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "used_grid-used_grid",
+      "name": "energy_usage_graph.combined_from_grid",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#488fc2",
+      "z": null,
+      "data": []
+     }
+    ],
+    "legend": [],
+    "total": null,
+    "cost": null
+   },
+   "power": {
+    "series": [
+     {
+      "id": "solar",
+      "name": "power_graph.solar",
+      "stack": "positive",
+      "type": "line",
+      "color": "#ff9800",
+      "z": 3,
+      "data": [
+       [1794463680000,2.35,null,""]
+      ]
+     },
+     {
+      "id": "battery",
+      "name": "power_graph.battery",
+      "stack": "positive",
+      "type": "line",
+      "color": "#4db6ac",
+      "z": 2,
+      "data": [
+       [1794463680000,0.31,null,""]
+      ]
+     },
+     {
+      "id": "grid",
+      "name": "power_graph.grid",
+      "stack": "positive",
+      "type": "line",
+      "color": "#488fc2",
+      "z": 1,
+      "data": [
+       [1794463680000,0,null,""]
+      ]
+     },
+     {
+      "id": "battery-negative",
+      "name": "power_graph.battery",
+      "stack": "negative",
+      "type": "line",
+      "color": "#4db6ac",
+      "z": 4,
+      "data": [
+       [1794463680000,0,null,""]
+      ]
+     },
+     {
+      "id": "grid-negative",
+      "name": "power_graph.grid",
+      "stack": "negative",
+      "type": "line",
+      "color": "#488fc2",
+      "z": 3,
+      "data": [
+       [1794463680000,-1.5204000000000002,null,""]
+      ]
+     },
+     {
+      "id": "usage",
+      "name": "power_graph.usage",
+      "stack": "",
+      "type": "line",
+      "color": "#e1e1e1",
+      "z": 5,
+      "data": [
+       [1794463680000,1.1396,null,""]
+      ]
+     },
+     {
+      "id": "zero-line",
+      "name": "",
+      "stack": "",
+      "type": "line",
+      "color": "#9b9b9b",
+      "z": 6,
+      "data": [
+       [1794463200000,0,null,""],
+       [1794549599999,0,null,""]
+      ]
+     }
+    ],
+    "legend": [
+     {
+      "id": "solar",
+      "secondary": [],
+      "name": "power_graph.solar",
+      "value": "2.35 kW",
+      "opens": null
+     },
+     {
+      "id": "grid",
+      "secondary": ["grid-negative"],
+      "name": "power_graph.grid",
+      "value": "-1.52 kW",
+      "opens": null
+     },
+     {
+      "id": "battery",
+      "secondary": ["battery-negative"],
+      "name": "power_graph.battery",
+      "value": "310 W",
+      "opens": null
+     },
+     {
+      "id": "usage",
+      "secondary": [],
+      "name": "power_graph.usage",
+      "value": "1.14 kW",
+      "opens": null
+     }
+    ]
+   }
+  },
+  "detail": {
+   "series": [
+    {
+     "id": "compare-placeholder",
+     "name": "",
+     "stack": "devices",
+     "type": "bar",
+     "color": null,
+     "z": null,
+     "data": []
+    },
+    {
+     "id": "sensor.oven-0",
+     "name": "Oven",
+     "stack": "devices",
+     "type": "bar",
+     "color": "#4269d0",
+     "z": null,
+     "data": []
+    },
+    {
+     "id": "sensor.kitchen-1",
+     "name": "Kitchen circuit (energy_devices_detail_graph.untracked)",
+     "stack": "devices",
+     "type": "bar",
+     "color": "#f4bd4a",
+     "z": null,
+     "data": []
+    },
+    {
+     "id": "sensor.fridge-2",
+     "name": "Fridge",
+     "stack": "devices",
+     "type": "bar",
+     "color": "#ff725c",
+     "z": null,
+     "data": []
+    },
+    {
+     "id": "sensor.car_a-3",
+     "name": "Charger Socket A",
+     "stack": "devices",
+     "type": "bar",
+     "color": "#6cc5b0",
+     "z": null,
+     "data": []
+    },
+    {
+     "id": "sensor.car_b-4",
+     "name": "Charger Socket B",
+     "stack": "devices",
+     "type": "bar",
+     "color": "#a463f2",
+     "z": null,
+     "data": []
+    },
+    {
+     "id": "ext:pump-5",
+     "name": "ext:pump",
+     "stack": "devices",
+     "type": "bar",
+     "color": "#ff8ab7",
+     "z": null,
+     "data": []
+    },
+    {
+     "id": "untracked-0",
+     "name": "energy_devices_detail_graph.untracked_consumption",
+     "stack": "devices",
+     "type": "bar",
+     "color": "#606060",
+     "z": null,
+     "data": []
+    }
+   ],
+   "legend": [
+    {
+     "id": "sensor.oven-0",
+     "secondary": ["compare-sensor.oven-0"],
+     "name": "Oven",
+     "value": null,
+     "opens": true
+    },
+    {
+     "id": "sensor.kitchen-1",
+     "secondary": ["compare-sensor.kitchen-1"],
+     "name": "Kitchen circuit (energy_devices_detail_graph.untracked)",
+     "value": null,
+     "opens": true
+    },
+    {
+     "id": "sensor.fridge-2",
+     "secondary": ["compare-sensor.fridge-2"],
+     "name": "Fridge",
+     "value": null,
+     "opens": true
+    },
+    {
+     "id": "sensor.car_a-3",
+     "secondary": ["compare-sensor.car_a-3"],
+     "name": "Charger Socket A",
+     "value": null,
+     "opens": true
+    },
+    {
+     "id": "sensor.car_b-4",
+     "secondary": ["compare-sensor.car_b-4"],
+     "name": "Charger Socket B",
+     "value": null,
+     "opens": true
+    },
+    {
+     "id": "ext:pump-5",
+     "secondary": ["compare-ext:pump-5"],
+     "name": "ext:pump",
+     "value": null,
+     "opens": false
+    },
+    {
+     "id": "untracked-0",
+     "secondary": ["compare-untracked-0"],
+     "name": "energy_devices_detail_graph.untracked_consumption",
+     "value": null,
+     "opens": false
+    }
+   ]
+  },
+  "detail_two": {
+   "series": [
+    {
+     "id": "compare-placeholder",
+     "name": "",
+     "stack": "devices",
+     "type": "bar",
+     "color": null,
+     "z": null,
+     "data": []
+    },
+    {
+     "id": "sensor.oven-0",
+     "name": "Oven",
+     "stack": "devices",
+     "type": "bar",
+     "color": "#4269d0",
+     "z": null,
+     "data": []
+    },
+    {
+     "id": "sensor.kitchen-1",
+     "name": "Kitchen circuit (energy_devices_detail_graph.untracked)",
+     "stack": "devices",
+     "type": "bar",
+     "color": "#f4bd4a",
+     "z": null,
+     "data": []
+    },
+    {
+     "id": "untracked-0",
+     "name": "energy_devices_detail_graph.untracked_consumption",
+     "stack": "devices",
+     "type": "bar",
+     "color": "#606060",
+     "z": null,
+     "data": []
+    }
+   ],
+   "legend": [
+    {
+     "id": "sensor.oven-0",
+     "secondary": ["compare-sensor.oven-0"],
+     "name": "Oven",
+     "value": null,
+     "opens": true
+    },
+    {
+     "id": "sensor.kitchen-1",
+     "secondary": ["compare-sensor.kitchen-1"],
+     "name": "Kitchen circuit (energy_devices_detail_graph.untracked)",
+     "value": null,
+     "opens": true
+    },
+    {
+     "id": "untracked-0",
+     "secondary": ["compare-untracked-0"],
+     "name": "energy_devices_detail_graph.untracked_consumption",
+     "value": null,
+     "opens": false
+    }
+   ]
+  },
+  "axis": {"min":1794463200000,"max":1794547800000,"splits":null},
+  "axis_fine": {"min":1794463200000,"max":1794549599999,"splits":null},
+  "devices": {
+   "slices": [
+    {"id":"sensor.oven","name":"Oven","value":0,"color":"#4269d0","compared":null},
+    {"id":"sensor.kitchen","name":"Kitchen circuit (energy_devices_graph.untracked)","value":0,"color":"#f4bd4a","compared":null},
+    {"id":"sensor.fridge","name":"Fridge","value":0,"color":"#ff725c","compared":null},
+    {"id":"sensor.car_a","name":"Charger Socket A","value":0,"color":"#6cc5b0","compared":null},
+    {"id":"sensor.car_b","name":"Charger Socket B","value":0,"color":"#a463f2","compared":null},
+    {"id":"ext:pump","name":"ext:pump","value":0,"color":"#ff8ab7","compared":null}
+   ],
+   "legend": [
+    {"id":"sensor.oven","name":"Oven","value":"0 kWh","opens":true},
+    {"id":"sensor.kitchen","name":"Kitchen circuit (energy_devices_graph.untracked)","value":"0 kWh","opens":true},
+    {"id":"sensor.fridge","name":"Fridge","value":"0 kWh","opens":true},
+    {"id":"sensor.car_a","name":"Charger Socket A","value":"0 kWh","opens":true},
+    {"id":"sensor.car_b","name":"Charger Socket B","value":"0 kWh","opens":true},
+    {"id":"ext:pump","name":"ext:pump","value":"0 kWh","opens":false}
+   ],
+   "total": null
+  },
+  "devices_apart": {
+   "slices": [
+    {"id":"sensor.oven","name":"Oven","value":0,"color":"#4269d0","compared":null},
+    {"id":"sensor.fridge","name":"Fridge","value":0,"color":"#ff725c","compared":null}
+   ],
+   "legend": [
+    {"id":"sensor.oven","name":"Oven","value":"0 kWh","opens":true},
+    {"id":"sensor.fridge","name":"Fridge","value":"0 kWh","opens":true}
+   ],
+   "total": null
+  },
+  "devices_pie": {
+   "slices": [
+    {"id":"sensor.oven","name":"Oven","value":0,"color":"#4269d0","compared":null},
+    {"id":"sensor.kitchen","name":"Kitchen circuit (energy_devices_graph.untracked)","value":0,"color":"#f4bd4a","compared":null},
+    {"id":"sensor.fridge","name":"Fridge","value":0,"color":"#ff725c","compared":null},
+    {"id":"sensor.car_a","name":"Charger Socket A","value":0,"color":"#6cc5b0","compared":null},
+    {"id":"sensor.car_b","name":"Charger Socket B","value":0,"color":"#a463f2","compared":null},
+    {"id":"ext:pump","name":"ext:pump","value":0,"color":"#ff8ab7","compared":null}
+   ],
+   "legend": [
+    {"id":"sensor.oven","name":"Oven","value":"0 kWh","opens":true},
+    {"id":"sensor.kitchen","name":"Kitchen circuit (energy_devices_graph.untracked)","value":"0 kWh","opens":true},
+    {"id":"sensor.fridge","name":"Fridge","value":"0 kWh","opens":true},
+    {"id":"sensor.car_a","name":"Charger Socket A","value":"0 kWh","opens":true},
+    {"id":"sensor.car_b","name":"Charger Socket B","value":"0 kWh","opens":true},
+    {"id":"ext:pump","name":"ext:pump","value":"0 kWh","opens":false}
+   ],
+   "total": 0
+  }
+ },
+ "frontend": "20261125.5"
+}

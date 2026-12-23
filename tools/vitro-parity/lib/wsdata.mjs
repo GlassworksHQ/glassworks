@@ -46,6 +46,8 @@ export const RECORDED_TYPES = new Set([
   'energy/info',
   // The grid energy made from fossil fuel (the energy distribution card's and the low-carbon gauge's).
   'energy/fossil_energy_consumption',
+  // The sun's forecast for the solar production chart.
+  'energy/solar_forecast',
   // What HA's page reads for the History panel's add-target picker (#1736), kept only for a panel case
   // (keepCall, PICKER_TYPES): the registries, the labels, the config entries and the integrations' titles.
   ...PICKER_TYPES_LIST,
@@ -145,11 +147,11 @@ export function wsRecorder({ fake = false } = {}) {
 }
 
 /** The commands answered by one result (everything recorded but the subscriptions). */
-const ONE_SHOT = new Set([...PICKER_TYPES_LIST, 'history/history_during_period', 'recorder/statistics_during_period', 'recorder/statistic_during_period', 'recorder/get_statistics_metadata', 'rest/history/period', 'config/auth/list', 'update/release_notes', 'repairs/list_issues', 'energy/get_prefs', 'energy/info', 'energy/fossil_energy_consumption']);
+const ONE_SHOT = new Set([...PICKER_TYPES_LIST, 'history/history_during_period', 'recorder/statistics_during_period', 'recorder/statistic_during_period', 'recorder/get_statistics_metadata', 'rest/history/period', 'config/auth/list', 'update/release_notes', 'repairs/list_issues', 'energy/get_prefs', 'energy/info', 'energy/fossil_energy_consumption', 'energy/solar_forecast']);
 
 /** The calls whose answers describe the home itself (its repairs, its discovered devices): only the fake HA's are kept. */
 // A home's energy preferences and `energy/info` name its meters: as private as its repairs.
-const PRIVATE_TYPES = new Set(['render_template', 'repairs/list_issues', 'config_entries/flow/subscribe', 'energy/get_prefs', 'energy/info', 'energy/fossil_energy_consumption']);
+const PRIVATE_TYPES = new Set(['render_template', 'repairs/list_issues', 'config_entries/flow/subscribe', 'energy/get_prefs', 'energy/info', 'energy/fossil_energy_consumption', 'energy/solar_forecast']);
 const PRIVATE_EVENTS = new Set(['repairs_issue_registry_updated']);
 
 /**
