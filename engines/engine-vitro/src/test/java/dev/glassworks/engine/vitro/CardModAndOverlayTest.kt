@@ -757,8 +757,8 @@ class CardModAndOverlayTest {
     }
 
     @Test
-    fun aConditionalAroundAnIslandKeepsItsOwnCardMod() {
-        // The island receives only the child's config, so the conditional's own opacity is drawn natively.
+    fun aConditionalsOwnCardModDoesNothingToItsCard() {
+        // card-mod leaves a conditional alone (EXCLUDED_CARDS), also where Vitro draws its card in its place.
         val vv = vitroView(
             EntityStore(),
             """{"views": [{"cards": [{"type": "conditional", "conditions": [], "card_mod": {"style": "ha-card { opacity: 0.5 }"},
@@ -772,7 +772,13 @@ class CardModAndOverlayTest {
         }
         val island = find(vv)
         assertNotNull(island)
-        assertEquals(0.5f, island!!.alpha, 0.001f)
+        assertEquals(1f, island!!.alpha, 0.001f)
+        fun tile(own: String) = vitroView(EntityStore(), """{"views": [{"cards": [{"type": "conditional", "conditions": [], "card_mod": {"style": "ha-card { opacity: 0.5 }"},
+            "card": {"type": "tile", "entity": "light.a"$own}}]}]}""", emptyList())
+        fun card(v: View): dev.glassworks.engine.vitro.cards.TileCardView? = v as? dev.glassworks.engine.vitro.cards.TileCardView
+            ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { card(g.getChildAt(it)) } }
+        assertEquals(1f, card(tile(""))!!.alpha, 0.001f)
+        assertEquals("its card's own", 0.25f, card(tile(""", "card_mod": {"style": "ha-card { opacity: 0.25 }"}"""))!!.alpha, 0.001f)
     }
 
     @Test

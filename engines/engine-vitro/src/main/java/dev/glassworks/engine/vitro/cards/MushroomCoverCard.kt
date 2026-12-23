@@ -77,7 +77,7 @@ class MushroomCoverCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
     init {
         buttons.forEach { (_, b) -> addCell(row, b) }
         slider?.let { addCell(row, it, fill = true) }
-        slider?.showWhileSliding({ lastState }, { s, at -> s.with("current_position", (at * 100f).roundToInt()) }) {
+        slider?.showWhileSliding({ eid?.let { ctx.store[it] } }, { s, at -> s.with("current_position", (at * 100f).roundToInt()) }) {
             setSecondary(mushroomStateLine(config.type, it))
         }
         tiltSlider?.let { addCell(row, it, fill = true) }

@@ -2147,7 +2147,7 @@ function backgroundProblem(value: string, allowGradient: boolean): string | null
 }
 
 /** The checker sees the dashboard, not what's in a theme it names. */
-const THEME_CARD_MOD_NOTE = "card-mod styles from your theme, other than `card-mod-card`, aren't drawn: check on the panel";
+const THEME_CARD_MOD_NOTE = "card-mod styles from your theme, other than `card-mod-card` and `card-mod-card-yaml`, aren't drawn: check on the panel";
 const namesTheme = (o: Obj) => typeof o.theme === "string" && !["", "default", "Backend-selected"].includes(o.theme.trim());
 
 // ---- The dashboard (CompatChecker.walk) ----
