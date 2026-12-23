@@ -55,7 +55,7 @@
     "state": "on",
     "entity_id": "light.bedroom_accent",
     "icon": "mdi:led-strip-variant",
-    "when": "-9h40m",
+    "when": "-14h",
     "context_user_id": "user-alex",
     "context_event_type": "call_service",
     "context_domain": "light",
