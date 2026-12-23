@@ -64,7 +64,8 @@ class ViewFooterTest {
     private val store = EntityStore()
 
     private fun tile(entity: String) = JSONObject().put("type", "tile").put("entity", entity)
-    private fun section(vararg cards: JSONObject) = JSONObject().put("type", "grid").put("cards", JSONArray().apply { cards.forEach(::put) })
+    private fun section(cards: List<JSONObject>) = JSONObject().put("type", "grid").put("cards", JSONArray().apply { cards.forEach(::put) })
+    private fun section(vararg cards: JSONObject) = section(cards.asList())
     private fun bars(left: Int, top: Int, right: Int, bottom: Int) =
         WindowInsets.Builder().setInsets(WindowInsets.Type.systemBars(), Insets.of(left, top, right, bottom)).build()
 
@@ -105,9 +106,9 @@ class ViewFooterTest {
     @Test
     @Config(qualifiers = "w390dp-h844dp-port-mdpi")
     fun phoneWidthFitsFooterInsideWrapperAndPinsOnScroll() {
-        val many = Array(20) { i -> tile("light.l$i") }
+        val many = List(20) { i -> tile("light.l$i") }
         val view = JSONObject()
-            .put("sections", JSONArray().put(section(*many)))
+            .put("sections", JSONArray().put(section(many)))
             .put("footer", JSONObject().put("card", tile("light.l0")))
         val vv = render(view, w = 390, h = 844) {
             it.applyKiosk(JSONObject("""{"hideHeader":true,"hideSidebar":true}"""))
@@ -175,9 +176,9 @@ class ViewFooterTest {
 
     @Test
     fun bottomSafeAreaPadsFooterAndKeepsSingleBottomInsetTarget() {
-        val many = Array(16) { i -> tile("light.l$i") }
+        val many = List(16) { i -> tile("light.l$i") }
         val view = JSONObject()
-            .put("sections", JSONArray().put(section(*many)))
+            .put("sections", JSONArray().put(section(many)))
             .put("footer", JSONObject().put("card", tile("light.l0")))
         val vv = render(view, w = 960, h = 480, insets = bars(0, 0, 0, 48)) {
             it.applyKiosk(JSONObject("""{"hideHeader":true,"hideSidebar":true}"""))
@@ -278,12 +279,12 @@ class ViewFooterTest {
     @Config(qualifiers = "w390dp-h844dp-port-mdpi")
     fun focusingFooterInputDoesNotScrollLongDashboard() {
         store.putLocal(EntityState("input_text.note", "Hello", mapOf("friendly_name" to "Note", "mode" to "text", "min" to 0, "max" to 100)))
-        val many = Array(24) { i -> tile("light.l$i").put("grid_options", JSONObject().put("columns", 12)) }
+        val many = List(24) { i -> tile("light.l$i").put("grid_options", JSONObject().put("columns", 12)) }
         val entitiesFooter = JSONObject()
             .put("type", "entities")
             .put("entities", JSONArray().put("input_text.note"))
         val view = JSONObject()
-            .put("sections", JSONArray().put(section(*many)))
+            .put("sections", JSONArray().put(section(many)))
             .put("footer", JSONObject().put("card", entitiesFooter))
         val vv = render(view, w = 390, h = 844) {
             it.applyKiosk(JSONObject("""{"hideHeader":true,"hideSidebar":true}"""))
@@ -316,12 +317,12 @@ class ViewFooterTest {
     @Config(qualifiers = "w390dp-h844dp-port-mdpi")
     fun contentRequestRectangleOnScreenStillScrollsWhenFocusIsInFooter() {
         store.putLocal(EntityState("input_text.note", "Hello", mapOf("friendly_name" to "Note", "mode" to "text", "min" to 0, "max" to 100)))
-        val many = Array(24) { i -> tile("light.l$i").put("grid_options", JSONObject().put("columns", 12)) }
+        val many = List(24) { i -> tile("light.l$i").put("grid_options", JSONObject().put("columns", 12)) }
         val entitiesFooter = JSONObject()
             .put("type", "entities")
             .put("entities", JSONArray().put("input_text.note"))
         val view = JSONObject()
-            .put("sections", JSONArray().put(section(*many)))
+            .put("sections", JSONArray().put(section(many)))
             .put("footer", JSONObject().put("card", entitiesFooter))
         val vv = render(view, w = 390, h = 844) {
             it.applyKiosk(JSONObject("""{"hideHeader":true,"hideSidebar":true}"""))
@@ -344,13 +345,13 @@ class ViewFooterTest {
     @Test
     @Config(qualifiers = "w400dp-h800dp-port-mdpi")
     fun sidebarTabsUnderFooterRespectBottomSafeAreaInset() {
-        val many = Array(24) { i -> tile("light.l$i") }
+        val many = List(24) { i -> tile("light.l$i") }
         val sidebar = JSONObject()
             .put("sections", JSONArray().put(section(tile("light.l1"))))
             .put("content_label", "Devices")
             .put("sidebar_label", "Activity")
         val view = JSONObject()
-            .put("sections", JSONArray().put(section(*many)))
+            .put("sections", JSONArray().put(section(many)))
             .put("sidebar", sidebar)
             .put("footer", JSONObject().put("card", tile("light.l0")))
         val vv = render(view, w = 400, h = 800, insets = bars(0, 0, 0, 48)) {
@@ -369,9 +370,9 @@ class ViewFooterTest {
 
     @Test
     fun dpadReachesStickyFooterWithoutScrollingToBottomAndReturnsToContent() {
-        val many = Array(24) { i -> tile("light.l$i") }
+        val many = List(24) { i -> tile("light.l$i") }
         val view = JSONObject()
-            .put("sections", JSONArray().put(section(*many)))
+            .put("sections", JSONArray().put(section(many)))
             .put("footer", JSONObject().put("card", tile("light.l0")))
         val vv = render(view, w = 960, h = 480) {
             it.applyKiosk(JSONObject("""{"hideHeader":true,"hideSidebar":true}"""))
@@ -490,13 +491,13 @@ class ViewFooterTest {
     @Test
     @Config(qualifiers = "w400dp-h800dp-port-mdpi")
     fun sidebarTabsDrawUnderFooterAndYieldOverlapTapsToFooter() {
-        val many = Array(24) { i -> tile("light.l$i") }
+        val many = List(24) { i -> tile("light.l$i") }
         val sidebar = JSONObject()
             .put("sections", JSONArray().put(section(tile("light.l1"))))
             .put("content_label", "Devices")
             .put("sidebar_label", "Activity")
         val view = JSONObject()
-            .put("sections", JSONArray().put(section(*many)))
+            .put("sections", JSONArray().put(section(many)))
             .put("sidebar", sidebar)
             .put("footer", JSONObject().put("card", tile("light.l0")))
         val vv = render(view, w = 400, h = 800) {
