@@ -242,7 +242,7 @@
   "limited": null
  },
  "grade": {
-  "rubric_version": 2,
+  "rubric_version": 3,
   "grade": "B",
   "meaning": "a good wall panel for typical dashboards, with a camera",
   "capped_by_start": false,
@@ -8273,6 +8273,6 @@
    "The app's memory peaks at 230 of 465 MB."
   ],
   "text": "Typical with a camera dashboards feel good: taps, live updates, opening a view, more-info dialogs and the cameras are quick. Bigger dashboards slow down: heavy blocks for 3.0 s after it is drawn. The app's memory peaks at 230 of 465 MB. Provisional: 1 thing wasn't measured fully.",
-  "rubric": 2
+  "rubric": 3
  }
 }

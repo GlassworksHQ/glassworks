@@ -249,6 +249,9 @@ class VitroSession(
     /** The main thread, for the cards' own updates: one that throws is logged and dropped ([GuardedHandler]). */
     val main: Handler = GuardedHandler(Looper.getMainLooper())
 
+    /** When the cards draw the states that come in ([StateDraws]). */
+    internal val stateDraws = StateDraws(main)
+
     /** The image loader's GETs: redirects followed hop by hop, the panel's token on HA's own origin only ([HaFetch]). */
     internal val http: HaFetch by lazy { HaFetch({ haBase }, accessToken) }
 
