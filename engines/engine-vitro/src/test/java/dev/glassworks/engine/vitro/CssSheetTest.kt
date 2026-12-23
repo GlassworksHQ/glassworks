@@ -47,6 +47,9 @@ class CssSheetTest {
         val rule = ".a{top:0}"
         assertNotNull(CssSheet.parse(rule.repeat(CssSheet.MAX_DECLARATIONS)).sheet)
         assertEquals("too many declarations", problem(rule.repeat(CssSheet.MAX_DECLARATIONS + 1)))
+        assertEquals("a rule's selectors count too", "too many declarations", problem("a,".repeat(100) + "a{top:0;left:0}"))
+        assertNotNull(CssSheet.parse(".a{x:" + "1".repeat(CssSheet.MAX_VALUE) + "}").sheet)
+        assertEquals("a declaration it doesn't read", problem(".a{x:" + "1".repeat(CssSheet.MAX_VALUE + 1) + "}"))
         assertEquals("too long", problem(" ".repeat(CssSheet.MAX_LENGTH + 1)))
         // The worst texts of the length it takes: nothing here goes back over what it has read.
         for (worst in listOf("/*".repeat(2000), "{".repeat(4000), "}".repeat(4000), "a,".repeat(2000), ".a{" + ";".repeat(3990) + "}", ".a{" + "!".repeat(3990) + "}", "/**/".repeat(1000))) {

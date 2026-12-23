@@ -23,7 +23,9 @@ internal class CssSheet private constructor(val rules: List<Rule>) {
 
     companion object {
         const val MAX_LENGTH = 4000
+        /** Counted once for each selector of their rule: what a reader has to check. */
         const val MAX_DECLARATIONS = 200
+        const val MAX_VALUE = 200
 
         fun parse(text: String): Result {
             if (text.length > MAX_LENGTH) return Result(null, "too long")
@@ -59,7 +61,8 @@ internal class CssSheet private constructor(val rules: List<Rule>) {
                 val declarations = ArrayList<Declaration>()
                 for (part in css.substring(open + 1, close).split(';')) {
                     if (part.isCssBlank()) continue
-                    if (++count > MAX_DECLARATIONS) return Result(null, "too many declarations")
+                    count += selectors.size
+                    if (count > MAX_DECLARATIONS) return Result(null, "too many declarations")
                     declarations += declaration(part) ?: return Result(null, "a declaration it doesn't read")
                 }
                 rules += Rule(selectors, declarations)
@@ -79,7 +82,7 @@ internal class CssSheet private constructor(val rules: List<Rule>) {
                 if (!value.substring(bang + 1).trim(::isCssSpace).equals("important", ignoreCase = true)) return null
                 value = value.substring(0, bang).trim(::isCssSpace)
             }
-            if (value.isEmpty() || '!' in value) return null
+            if (value.isEmpty() || value.length > MAX_VALUE || '!' in value) return null
             return Declaration(if (name.startsWith("--")) name else name.lowercase(java.util.Locale.ROOT), value, important)
         }
 

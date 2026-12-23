@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.compat
 
+import dev.glassworks.engine.vitro.theme.CssSheet
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -39,6 +40,8 @@ import org.json.JSONObject
  *   has none) picks the case that checks it; a value with no case isn't drawn.
  * - `{"dataImage": {...}}`: a `data:` image Vitro draws exactly ([DataImages]: a raster within `maxChars`, or an SVG
  *   made only of the `svg` list's elements, attributes and values); any other value is checked by its `otherwise`.
+ * - `{"sheet": {".selector": {"keys": {"property": spec}}}}`: a text of flat CSS ([CssSheet]) with these selectors alone, each with
+ *   these properties and values. One thing outside the lists and none of it is drawn.
  * - `{"gap": "why"}`: never drawn exactly, so it always falls back.
  *
  * Any spec object may carry `"why"`, a short reason the checker quotes, and `"note"`, the longer evidence for whoever
@@ -91,6 +94,9 @@ object NativeOptions {
         val spec = schema.getJSONObject("cards").opt(type) ?: return emptyList()
         return Walk("`$type`", cardReads(type)).apply { check(raw, spec, "", common) }.reasons.toList()
     }
+
+    /** Why [value] doesn't pass `defs.`[def], for tests of a declaration's own parts. */
+    internal fun defReasons(def: String, value: Any): List<String> = Walk("it").apply { check(value, "@$def", "", null) }.reasons.toList()
 
     /** Why [key] of a [type] card isn't drawn, as `defs.`[def] (a `gap`) says it: for a rule the declaration can't express. */
     fun gapReason(type: String, key: String, def: String): String = Walk("`$type`").apply { check("", "@$def", key, null) }.reasons.first()
@@ -162,6 +168,7 @@ object NativeOptions {
                 spec.has("pattern") -> {
                     if (value !is String || !Regex(spec.getString("pattern")).containsMatchIn(value)) fail(path, why = why)
                 }
+                spec.has("sheet") -> sheetProblem(value, spec.getJSONObject("sheet"))?.let { fail(path, it, why) }
                 spec.has("range") -> {
                     val r = spec.getJSONArray("range")
                     val n = (value as? Number)?.toDouble() ?: (value as? String)?.takeIf { NUMBER.matches(it) }?.trim()?.toDoubleOrNull()
@@ -236,6 +243,25 @@ object NativeOptions {
             }
         }
 
+        /** The first thing in [value] that [lists] doesn't hold, in the text's order. */
+        private fun sheetProblem(value: Any, lists: JSONObject): String? {
+            if (value !is String) return "not text"
+            val read = CssSheet.parse(value)
+            for (rule in read.sheet?.rules ?: return read.problem) {
+                for (selector in rule.selectors) {
+                    val properties = (resolve(lists.opt(selector) ?: return named("selector", selector)) as JSONObject).getJSONObject("keys")
+                    for (d in rule.declarations) {
+                        val spec = properties.opt(d.property) ?: return named("property", d.property)
+                        if (Walk(subject).also { it.check(d.value, spec, "", null) }.reasons.isNotEmpty()) return "a value of ${named("property", d.property)}"
+                    }
+                }
+            }
+            return null
+        }
+
+        /** [text] only where it can be a name of Bubble's or of CSS's, not anything a dashboard may say. */
+        private fun named(what: String, text: String): String = if (CSS_NAME.matches(text)) "the $what `$text`" else "a $what Vitro doesn't list"
+
         /** Whether [spec] is meant for a value shaped like [value] (an object, a list, or a scalar). */
         private fun fits(value: Any, spec: Any?): Boolean = when (val s = resolve(spec)) {
             "any" -> true
@@ -257,6 +283,7 @@ object NativeOptions {
 
     /** Values that can be named in a reason: a key, a type, an enum value. Never a path, a URL or an entity id. */
     private val SAFE = Regex("""^[A-Za-z0-9_:+\-]{1,48}$""")
+    private val CSS_NAME = Regex("""[.:]?[A-Za-z0-9_-]{1,64}""")
 
     private fun shown(value: Any?): String? = when (value) {
         is Boolean -> value.toString()

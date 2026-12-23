@@ -327,6 +327,67 @@ def _svg_problem(xml: str, svg) -> str | None:
     return None
 
 
+CSS_SPACE = " \t\n\r\f"
+CSS_NAME = re.compile(r"[.:]?[A-Za-z0-9_-]{1,64}")
+
+
+def css_sheet(text: str):
+    """A card's own flat CSS as [(selectors, [(property, value)])], or why it isn't read (theme/CssSheet.kt)."""
+    if len(text.encode("utf-16-le")) // 2 > 4000:
+        return None, "too long"
+    if any(t in text for t in ("${", "{{", "{%", "{#", "[[[")):
+        return None, "a template"
+    css, i = [], 0
+    while i < len(text):
+        if text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            if end < 0:
+                return None, "a comment that doesn't end"
+            css.append(" ")
+            i = end + 2
+            continue
+        c = text[i]
+        if c in "@\\\"'`<":
+            return None, "an `@` rule" if c == "@" else "a character it doesn't read"
+        css.append(c)
+        i += 1
+    css = "".join(css)
+    rules, count, at = [], 0, 0
+    while True:
+        start = css.find("{", at)
+        if start < 0:
+            return (None, "text outside a rule") if css[at:].strip(CSS_SPACE) else (rules, None)
+        close = css.find("}", start)
+        if close < 0:
+            return None, "a rule that doesn't end"
+        if 0 <= css.find("{", start + 1) < close:
+            return None, "a rule in a rule"
+        selectors = [s.strip(CSS_SPACE) for s in css[at:start].split(",")]
+        if any(not s or "}" in s or ";" in s for s in selectors):
+            return None, "a selector it doesn't read"
+        declarations = []
+        for part in css[start + 1:close].split(";"):
+            if not part.strip(CSS_SPACE):
+                continue
+            count += len(selectors)
+            if count > 200:
+                return None, "too many declarations"
+            name, colon, value = part.partition(":")
+            name, value = name.strip(CSS_SPACE), value.strip(CSS_SPACE)
+            head, bang, tail = value.rpartition("!")
+            if bang:
+                value = head.strip(CSS_SPACE) if tail.strip(CSS_SPACE).lower() == "important" else ""
+            if not colon or not re.fullmatch(r"-{0,2}[A-Za-z][A-Za-z0-9_-]{0,63}", name) or not value or len(value) > 200 or "!" in value:
+                return None, "a declaration it doesn't read"
+            declarations.append((name if name.startswith("--") else name.lower(), value))
+        rules.append((selectors, declarations))
+        at = close + 1
+
+
+def _named(what: str, text: str) -> str:
+    return f"the {what} `{text}`" if CSS_NAME.fullmatch(text) else f"a {what} Vitro doesn't list"
+
+
 class _Walk:
     """One check against the declaration (NativeOptions.Walk): the reasons it found, worded for `subject`."""
 
@@ -379,6 +440,10 @@ class _Walk:
         elif "pattern" in spec:
             if not isinstance(value, str) or not re.search(spec["pattern"], value):
                 self.fail(path, why=why)
+        elif "sheet" in spec:
+            problem = self.sheet_problem(value, spec["sheet"])
+            if problem is not None:
+                self.fail(path, problem, why)
         elif "range" in spec:
             lo, hi = spec["range"]
             n = None
@@ -469,6 +534,27 @@ class _Walk:
                 self.check(value, case, path, extra)
         else:
             raise ValueError(f"native-options.json: unknown spec {spec!r} at {path}")
+
+    def sheet_problem(self, value, lists):
+        """The first thing in a flat CSS text that the lists don't hold (NativeOptions.Walk.sheetProblem)."""
+        if not isinstance(value, str):
+            return "not text"
+        rules, problem = css_sheet(value)
+        if rules is None:
+            return problem
+        for selectors, declarations in rules:
+            for selector in selectors:
+                if selector not in lists:
+                    return _named("selector", selector)
+                properties = self.resolve(lists[selector])["keys"]
+                for name, given in declarations:
+                    if name not in properties:
+                        return _named("property", name)
+                    w = _Walk(self.subject)
+                    w.check(given, properties[name], "", None)
+                    if w.reasons:
+                        return f"a value of {_named('property', name)}"
+        return None
 
     def fits(self, value, spec) -> bool:
         s = self.resolve(spec)
