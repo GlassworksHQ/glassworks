@@ -125,14 +125,17 @@ data class ViewConfig(
     val sidebar: ViewSidebar? = null,
     /** A sections view's `header` ([ViewHeader]): its card, and how it and the badges are laid out. */
     val header: ViewHeader = ViewHeader.NONE,
+    /** A sections view's `footer` ([ViewFooter]): its sticky bottom card and max width. */
+    val footer: ViewFooter = ViewFooter.NONE,
     /** Object-form `background` (`{ image, size, alignment, repeat, opacity, attachment }`, #3360), or null. */
     val backgroundObject: JSONObject? = null,
 ) {
     /**
      * Drawn as HA's sections view ([CardRouter.viewRoots], VitroView's `buildViewTree`): sections, a sidebar, a header
-     * card or badges (which HA's sections view draws in its header, laid out by `header` and checked against its columns).
+     * card, a footer card, or badges (which HA's sections view draws in its header, laid out by `header` and checked
+     * against its columns).
      */
-    val isSectionsLayout: Boolean get() = type == "sections" && (sections.isNotEmpty() || sidebar != null || header.card != null || badges.isNotEmpty())
+    val isSectionsLayout: Boolean get() = type == "sections" && (sections.isNotEmpty() || sidebar != null || header.card != null || footer.card != null || badges.isNotEmpty())
 
     /** The view's sections, then its sidebar's: every section it draws. */
     val allSections: List<SectionConfig> get() = sections + sidebar?.sections.orEmpty()
@@ -1020,8 +1023,8 @@ object CardRouter {
     /** One top-level card `VitroView` builds: its section (a sidebar's counted in it), index, and [Place] in the view. */
     data class ViewRoot(val section: Int?, val index: Int, val card: CardConfig, val place: Place = Place.MAIN)
 
-    /** A sections view's parts: its grid (and any other view's cards), its sidebar, its header. */
-    enum class Place { MAIN, SIDEBAR, HEADER }
+    /** A sections view's parts: its grid (and any other view's cards), its sidebar, its header, its footer. */
+    enum class Place { MAIN, SIDEBAR, HEADER, FOOTER }
 
     /**
      * The top-level cards `VitroView` builds for [view], the same choice its `buildViewTree` makes: a panel view's
@@ -1029,11 +1032,12 @@ object CardRouter {
      */
     fun viewRoots(view: ViewConfig): List<ViewRoot> = when {
         view.type == "panel" && view.cards.isNotEmpty() -> listOf(ViewRoot(null, 0, view.cards.first()))
-        // The grid's sections, then the sidebar's (each numbered within its part), then the header's card.
+        // The grid's sections, then the sidebar's (each numbered within its part), then the header's and footer's cards.
         view.isSectionsLayout ->
             view.sections.flatMapIndexed { s, section -> section.cards.mapIndexed { i, c -> ViewRoot(s, i, c) } } +
                 view.sidebar?.sections.orEmpty().flatMapIndexed { s, section -> section.cards.mapIndexed { i, c -> ViewRoot(s, i, c, Place.SIDEBAR) } } +
-                listOfNotNull(view.header.card?.let { ViewRoot(null, 0, it, Place.HEADER) })
+                listOfNotNull(view.header.card?.let { ViewRoot(null, 0, it, Place.HEADER) }) +
+                listOfNotNull(view.footer.card?.let { ViewRoot(null, 0, it, Place.FOOTER) })
         // A vertical layout-card view consumes its `custom:layout-break` markers, as the card does.
         view.layoutCardType == "vertical-layout" -> view.cards.withIndex().filter { it.value.type != LAYOUT_BREAK }.map { ViewRoot(null, it.index, it.value) }
         // Masonry, sidebar and the other layout-card views: the view's own cards.
@@ -1056,7 +1060,7 @@ object CardRouter {
             (c.type == "area" && AreaCardConfig.readsAreaEntities(c.raw)) ||
             (c.type.startsWith("custom:") && c.raw.optJSONObject("card")?.optString("type") in FOLLOWS_ALL_TYPES) ||
             producedCards(c, perEntity = false).any { walk(it.value) }
-        return view.allSections.any { s -> s.cards.any(::walk) } || view.cards.any(::walk) || view.header.card?.let(::walk) == true
+        return view.allSections.any { s -> s.cards.any(::walk) } || view.cards.any(::walk) || view.header.card?.let(::walk) == true || view.footer.card?.let(::walk) == true
     }
 
     /**
@@ -1209,6 +1213,7 @@ object CardRouter {
         }
         view.sidebar?.visibility?.forEach { it.referencedEntities(out) }
         view.header.card?.let(::walkCard)
+        view.footer.card?.let(::walkCard)
         view.cards.forEach(::walkCard)
         view.badges.forEach(::walkCard)
         return out
@@ -1268,6 +1273,7 @@ object LovelaceParser {
             raw = raw,
             sidebar = ViewSidebar.parse(raw.optJSONObject("sidebar"), ::parseSection),
             header = ViewHeader.parse(raw.optJSONObject("header"), ::parseCard),
+            footer = ViewFooter.parse(raw.optJSONObject("footer"), ::parseCard),
             backgroundObject = backgroundObj,
         )
     }
@@ -1279,7 +1285,7 @@ object LovelaceParser {
     private fun parseSection(raw: JSONObject, titleCard: CardConfig? = sectionTitleCard(raw)): SectionConfig = SectionConfig(
         type = raw.optString("type", "grid"),
         title = if (titleCard != null) null else raw.text("title"),
-        columnSpan = raw.optInt("column_span", 1).coerceIn(1, 4),
+        columnSpan = raw.optInt("column_span", 1).coerceAtLeast(1),
         cards = titleCard?.let { listOf(it) + parseCards(raw.optJSONArray("cards")) } ?: parseCards(raw.optJSONArray("cards")),
         visibility = VisibilityCondition.parseList(raw.optJSONArray("visibility")),
         strategy = hasStrategy(raw),

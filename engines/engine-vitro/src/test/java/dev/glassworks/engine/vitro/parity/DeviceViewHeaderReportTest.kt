@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.device.VitroDump
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.SectionsViewLayout
+import dev.glassworks.engine.vitro.ui.ViewFooterLayout
 import dev.glassworks.engine.vitro.ui.ViewHeaderLayout
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
@@ -215,5 +216,80 @@ class DeviceViewHeaderReportTest {
         assertEquals("regression", missingRow.getString("status"))
         assertTrue("missing header must fail slot count or view-header missing: $missingRow",
             missingRow.getJSONArray("reasons").toString().contains("view-header missing in Vitro"))
+    }
+
+    private fun buildSectionsTreeWithFooter(showFooter: Boolean, footerVisible: Boolean = true): VitroView {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val vv = VitroView(activity, EntityStore(), 0xFF111111.toInt())
+        val sectionGrid = HaGridLayout(activity, columns = 1, colGap = 0, rowGap = 0, stretch = false).apply {
+            addView(FrameLayout(activity).apply {
+                addView(TextView(activity).apply { text = "Hallway light" })
+            })
+        }
+        val sectionsContainer = HaGridLayout(activity, columns = 1, colGap = 0, rowGap = 0, stretch = false).apply {
+            addView(sectionGrid)
+        }
+        val footer = if (showFooter) {
+            val card = FrameLayout(activity).apply {
+                visibility = if (footerVisible) View.VISIBLE else View.GONE
+                addView(TextView(activity).apply { text = "Quick light" })
+            }
+            ViewFooterLayout(activity, card = card, maxWidthPx = 480, padV = 8, fitHeightPx = 56, viewportHeightPx = { 400 })
+        } else null
+        val layout = SectionsViewLayout(activity, colGap = 16, rowGap = 24, columnMaxPx = 500f, content = sectionsContainer, header = null, sidebar = null, footer = footer)
+        vv.addView(layout)
+        activity.setContentView(vv)
+        vv.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 600, 400)
+        return vv
+    }
+
+    @Test
+    fun vitroDumpAndParityViewsEmitViewFooterAsLastSlotAndChromeRegion() {
+        val vv = buildSectionsTreeWithFooter(showFooter = true, footerVisible = true)
+
+        val slots = VitroDump.slots(vv)
+        assertEquals("expected section card slot + footer slot", 2, slots.size)
+        assertEquals(0, slots[0].second)
+        assertEquals("footer slot must have section -1 after section cards", -1, slots[1].second)
+
+        val hostSlots = ParityViews.cardSlots(vv)
+        assertEquals("host ParityViews.cardSlots must include footer slot", 2, hostSlots.size)
+
+        val dump = VitroDump.dump(vv, density = 1f)
+        assertEquals(2, dump.getJSONArray("slots").length())
+        assertEquals(-1, dump.getJSONArray("slots").getJSONObject(1).getInt("section"))
+        val regs = dump.getJSONArray("regions")
+        val vf = (0 until regs.length()).map { regs.getJSONObject(it) }.firstOrNull { it.getString("name") == "view-footer" }
+        assertTrue("VitroDump must emit view-footer chrome region", vf != null)
+        assertTrue("view-footer chrome region must enable color check", vf!!.getBoolean("color"))
+    }
+
+    @Test
+    fun vitroDumpSkipsHiddenOrAbsentViewFooter() {
+        for (vv in listOf(
+            buildSectionsTreeWithFooter(showFooter = false),
+            buildSectionsTreeWithFooter(showFooter = true, footerVisible = false),
+        )) {
+            val slots = VitroDump.slots(vv)
+            assertEquals("only the section card slot should be emitted", 1, slots.size)
+            assertEquals(1, ParityViews.cardSlots(vv).size)
+            val regs = VitroDump.dump(vv, density = 1f).getJSONArray("regions")
+            val hasVf = (0 until regs.length()).any { regs.getJSONObject(it).getString("name") == "view-footer" }
+            assertFalse("hidden/absent footer must not emit view-footer region", hasVf)
+        }
+    }
+
+    @Test
+    fun parityGatesChecksAbsoluteScreenPositionForViewFooter() {
+        val box = intArrayOf(60, 312, 240, 56)
+        val shiftedBox = intArrayOf(60, 320, 240, 56)
+        val px = IntArray(400 * 400) { 0xff1c1c1c.toInt() }
+        val webReg = listOf(ParityGates.ChromeRegion("view-footer", box, checkColor = true))
+        val shiftedReg = listOf(ParityGates.ChromeRegion("view-footer", shiftedBox, checkColor = true))
+        // Even if slot 0 and view-footer shifted together by 8 px, screenPos must catch the absolute shift.
+        val res = ParityGates.compareChromeRegions(webReg, shiftedReg, box, shiftedBox, px, 400, 400, px, 400, 400, 1f)
+        assertEquals("view-footer", res.posName)
+        assertTrue("absolute shift must be reported (>= 8 px), got ${res.maxPos}", res.maxPos >= 8.0)
     }
 }

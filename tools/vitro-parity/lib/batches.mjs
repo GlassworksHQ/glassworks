@@ -52,12 +52,13 @@ export const CANVAS = { width: 1080, height: 5400, density: 1.5 };
  */
 export const VIEWPORTS = {
   phone: { id: 'phone', width: 480, height: 1280, density: CANVAS.density },
+  square: { id: 'square', width: 720, height: 720, density: CANVAS.density },
   narrow: { id: 'narrow', width: 720, height: 1280, density: CANVAS.density },
   compact: { id: 'compact', width: 960, height: 480, density: CANVAS.density },
   wide: { id: 'wide', width: 1080, height: 720, density: CANVAS.density },
 };
 
-const VIEWPORT_ORDER = [null, 'wide', 'compact', 'narrow', 'phone'];
+const VIEWPORT_ORDER = [null, 'wide', 'compact', 'square', 'narrow', 'phone'];
 
 /**
  * Which viewport profiles [c] runs at on the device (#2122):
@@ -205,11 +206,12 @@ export function caseTheme(c, themes = {}) {
   const vars = c.theme_vars;
   if (vars == null) return null;
   if (typeof vars !== 'object' || Array.isArray(vars) || !Object.keys(vars).length) throw new Error(`${c.id}: \`theme_vars\` is an object of theme variables`);
-  if (!c.card) throw new Error(`${c.id}: \`theme_vars\` is for a card case; a view, dashboard or panel picks its own theme`);
+  if (!c.card && !c.view_config) throw new Error(`${c.id}: \`theme_vars\` is for a card or view case; a dashboard or panel picks its own theme`);
   for (const [k, v] of Object.entries(vars)) {
     if (k.startsWith('--') || typeof v !== 'string') throw new Error(`${c.id}: theme variable ${k} is written as HA's themes write it: no leading --, a string value`);
   }
-  return { name: `${CASE_THEME_PREFIX}${c.id}`, vars: { ...(c.theme ? themes[c.theme] || {} : {}), ...vars } };
+  const base = c.theme ?? c.view_config?.theme;
+  return { name: `${CASE_THEME_PREFIX}${c.id}`, vars: { ...(base ? themes[base] || {} : {}), ...vars } };
 }
 
 /** The theme a card case's view names: its own ([caseTheme]), else its `theme`, else none. */
@@ -922,7 +924,10 @@ export function culprits(reason, cases) {
  */
 export function batchView(id, cases, onlyWidth) {
   if (cases.length === 1 && cases[0].panel) return { title: id, path: id, cards: [] };
-  if (cases.length === 1 && cases[0].view_config) return { ...cases[0].view_config, title: id, path: id };
+  if (cases.length === 1 && cases[0].view_config) {
+    const theme = viewThemeOf(cases[0]);
+    return { ...cases[0].view_config, ...(theme ? { theme } : {}), title: id, path: id };
+  }
   const c0 = cases[0];
   const { columns, order } = sectionPlan(cases, onlyWidth);
   return {

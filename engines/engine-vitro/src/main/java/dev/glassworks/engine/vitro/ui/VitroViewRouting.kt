@@ -137,6 +137,7 @@ internal fun VitroView.themeInputs(catalog: ThemeCatalog, dark: Boolean, userThe
         v.badges.forEach { cardThemes(it.raw) }
         v.allSections.forEach { section -> section.cards.forEach { cardThemes(it.raw) } }
         v.header.card?.let { cardThemes(it.raw) }
+        v.footer.card?.let { cardThemes(it.raw) }
     }
     // The HA release too: its base theme changes with it (a cover's active color in 2026.12).
     return listOf<Any?>(dark, catalog.haVersion, catalog.profile?.primaryColor, catalog.profile?.accentColor) + asked.map { name ->

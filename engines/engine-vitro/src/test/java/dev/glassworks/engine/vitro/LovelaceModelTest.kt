@@ -100,8 +100,8 @@ class LovelaceModelTest {
         assertEquals(6, lights.cards[1].gridOptionsColumns())
         assertEquals(12, lights.cards[2].gridOptionsColumns())
 
-        // column_span is clamped to 1..4.
-        assertEquals(4, v.sections[1].columnSpan)
+        // column_span keeps spans wider than 4 (layout clamps to the view's columns, #3357).
+        assertEquals(9, v.sections[1].columnSpan)
         assertNull(v.sections[1].title)
     }
 
