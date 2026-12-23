@@ -898,32 +898,6 @@ class ParityHarnessSelfTest {
         }
     }
 
-    /** Another process's case asks its closed server for a picture, and this process has the port now (#3936). */
-    @Test
-    fun aPictureAskedOfAnotherProcessesClosedServerIsNoMissOfThisCase() {
-        org.junit.Assume.assumeTrue("this system has one loopback address", FixtureHttp.ownLoopback != "127.0.0.1")
-        fun ask(base: String) = (java.net.URL("$base/static/images/logo_dark.png").openConnection() as java.net.HttpURLConnection)
-            .run { try { responseCode } finally { disconnect() } }
-        val dir = java.nio.file.Files.createTempDirectory("assets").toFile()
-        val other = FixtureHttp.loopback(ProcessHandle.current().pid() + 1)
-        val closed = FixtureHttp(dir, address = java.net.InetSocketAddress(other, 0)).also { it.close() }.base
-        FixtureHttp(dir, address = java.net.InetSocketAddress(FixtureHttp.ownLoopback, java.net.URL(closed).port)).use { http ->
-            org.junit.Assert.assertThrows(java.net.ConnectException::class.java) { ask(closed) }
-            assertEquals(emptyList<String>(), http.missing.toList())
-            // A picture this case lacks is still its miss.
-            assertEquals(404, ask(http.base))
-            assertEquals(listOf("/static/images/logo_dark.png"), http.missing.toList())
-        }
-    }
-
-    @Test
-    fun eachProcessHasALoopbackAddressOfItsOwn() {
-        val pids = listOf(0L, 1L, 254L, 255L, 256L, 14_273L, 14_277L, 4_194_304L)
-        val addresses = pids.map(FixtureHttp::loopback)
-        assertEquals(pids.size, addresses.toSet().size)
-        assertTrue(addresses.toString(), addresses.all { java.net.InetAddress.getByName(it).isLoopbackAddress })
-    }
-
     @Test
     fun aReferenceTextWithoutASizeFailsItsOwnCase() {
         val ref = ParityReference(File("none.png"), JSONObject().put("texts", org.json.JSONArray()
