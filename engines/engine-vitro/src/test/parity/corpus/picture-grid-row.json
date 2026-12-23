@@ -1,0 +1,82 @@
+{
+  "title": "Picture cards of different heights in a grid's rows: each fills its row (#3724)",
+  "frames": [
+    "s1"
+  ],
+  "card": {
+    "type": "grid",
+    "columns": 2,
+    "square": false,
+    "cards": [
+      {
+        "type": "picture-entity",
+        "entity": "light.porch",
+        "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAAAQCAIAAACnc2VHAAAAO0lEQVR42u3SAQ0AAAjDsGvBEx6RiQ9oUgXLMl1wRiTA0GBoMDQYGkODocHQYGgwNIYGQ4OhwdBgaD5ZRD3R8XuZIVYAAAAASUVORK5CYII="
+      },
+      {
+        "type": "picture-glance",
+        "title": "Porch",
+        "image": "/local/vitro-harness-fixtures/images/album.png",
+        "entities": [
+          "light.porch"
+        ]
+      },
+      {
+        "type": "picture-glance",
+        "title": "Porch",
+        "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAAAQCAIAAACnc2VHAAAAO0lEQVR42u3SAQ0AAAjDsGvBEx6RiQ9oUgXLMl1wRiTA0GBoMDQYGkODocHQYGgwNIYGQ4OhwdBgaD5ZRD3R8XuZIVYAAAAASUVORK5CYII=",
+        "entities": [
+          "light.porch"
+        ]
+      },
+      {
+        "type": "picture-entity",
+        "entity": "light.porch",
+        "image": "/local/vitro-harness-fixtures/images/album.png"
+      },
+      {
+        "type": "picture",
+        "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAAAQCAIAAACnc2VHAAAAO0lEQVR42u3SAQ0AAAjDsGvBEx6RiQ9oUgXLMl1wRiTA0GBoMDQYGkODocHQYGgwNIYGQ4OhwdBgaD5ZRD3R8XuZIVYAAAAASUVORK5CYII="
+      },
+      {
+        "type": "picture-glance",
+        "title": "Porch",
+        "image": "/local/vitro-harness-fixtures/images/camera.png",
+        "entities": [
+          "light.porch"
+        ]
+      },
+      {
+        "type": "picture-glance",
+        "title": "Porch",
+        "image": "/local/vitro-harness-fixtures/images/camera.png",
+        "entities": [
+          "light.porch"
+        ],
+        "aspect_ratio": "4:1"
+      },
+      {
+        "type": "picture-entity",
+        "entity": "light.porch",
+        "image": "/local/vitro-harness-fixtures/images/camera.png",
+        "aspect_ratio": "2:1"
+      }
+    ]
+  },
+  "fixture": {
+    "states": {
+      "light.porch": {
+        "state": "on",
+        "last_changed": "-20m",
+        "attributes": {
+          "supported_color_modes": [
+            "onoff"
+          ],
+          "color_mode": "onoff",
+          "friendly_name": "Porch",
+          "supported_features": 0
+        }
+      }
+    }
+  }
+}

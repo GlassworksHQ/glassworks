@@ -33,6 +33,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.haWarningColor
+import dev.glassworks.engine.vitro.ui.LaysOutInDefiniteHeight
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.MediaSourceResolver
@@ -58,7 +59,7 @@ import org.json.JSONArray
  * every [LiveCameraFeed.SNAPSHOT_MS], as HA's `hui-image` does.
  * A `picture-glance` with `entities` gets HA's row of tappable entity icons on the right of its caption bar.
  */
-class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
+class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight, LaysOutInDefiniteHeight {
     private val fitMode: String? =
         if (config.type == "picture-entity" || config.type == "picture-glance") config.raw.text("fit_mode") else null
     private val img = ImageView(ctx.context).apply { scaleType = scaleTypeFor(fitMode) }
@@ -155,23 +156,29 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private var imageAspect: Float? = null
 
     /**
-     * hui-picture-entity-card in a section's slot of a fixed number of rows (`layout === "grid"`, and the rows hui-card
-     * reads: `grid_options.rows` a number, else, without `grid_options`, `layout_options.grid_rows`). `ha-card` is
-     * `height: 100%` of the slot (`min-height: 75px`, `overflow: hidden`) and `hui-image` fills it (`object-fit: cover`).
+     * In a section's slot of a fixed number of rows (`layout === "grid"`, and the rows hui-card reads: `grid_options.rows`
+     * a number, else, without `grid_options`, `layout_options.grid_rows`): the slot sizes the card, not its picture.
      */
-    private val fixedRowsSlot: Boolean = config.type == "picture-entity" && ctx.cardLayout == "grid" && run {
+    private val fixedRowsSlot: Boolean = ctx.cardLayout == "grid" && run {
         val grid = config.raw.optJSONObject("grid_options")
         if (grid != null) grid.opt("rows") is Number else config.raw.optJSONObject("layout_options")?.opt("grid_rows") is Number
     }
 
     /**
-     * The image's shape in [fixedRowsSlot], or null to fill the card: the card's `aspect_ratio` (when HA's
+     * hui-image's `.ratio` box in a card taller or shorter than it: the card's `aspect_ratio` (when HA's
      * `parseAspectRatio` accepts it), unless `grid_options.rows` is a number (`ignoreAspectRatio`). A legacy
      * `layout_options.grid_rows` sizes only the slot (hui-card migrates it for the grid, not the card's config), so
-     * there hui-image keeps its `.ratio` box, from the top, clipped by the card.
+     * there hui-image keeps its box, from the top, clipped by the card.
      */
-    private val slotAspect: Float? = configuredAspect?.takeIf {
-        fixedRowsSlot && config.raw.optJSONObject("grid_options")?.opt("rows") !is Number
+    private val slotAspect: Float? = configuredAspect?.takeUnless {
+        fixedRowsSlot && config.raw.optJSONObject("grid_options")?.opt("rows") is Number
+    }
+
+    /** `ha-card { min-height }`: 75 px on a picture-entity, 48 on a picture-glance, none on a picture. */
+    private val minHeightCss: Float = when (config.type) {
+        "picture-entity" -> 75f
+        "picture-glance" -> 48f
+        else -> 0f
     }
 
     /**
@@ -528,7 +535,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             val width = ExactOrigin.exactWidthOf(this)
             if (fixedRowsSlot || width == null) return Float.NaN
             val picture = (width - paddingLeft - paddingRight) / (imageAspect ?: aspect)
-            return maxOf(picture + paddingTop + paddingBottom, if (config.type == "picture-entity") 75f * ctx.dp else 0f)
+            return maxOf(picture + paddingTop + paddingBottom, minHeightCss * ctx.dp)
         }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -540,25 +547,25 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         }
         // hui-image takes the card's width inside its border: the picture's height comes from that, then the border.
         val inner = (width - paddingLeft - paddingRight).coerceAtLeast(1)
-        val minHeight = if (config.type == "picture-entity") ctx.px(75f) else 1
-        if (fixedRowsSlot && MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
-            // The slot's height, at least `min-height: 75px` (one 56 px row: the card runs over the gap below).
-            val height = maxOf(MeasureSpec.getSize(heightMeasureSpec), minHeight)
-            val box = slotAspect?.let { Math.round(inner / it).coerceAtLeast(1) } ?: MATCH_PARENT
-            for (v in listOfNotNull(img, streamHost, placeholder)) v.layoutParams?.height = box
-            super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
-            return
-        }
         val content = Math.round(inner / (imageAspect ?: aspect)).coerceAtLeast(1)
         val naturalHeight = content + paddingTop + paddingBottom
-        val height = naturalHeight.coerceAtLeast(minHeight)
-        // When `min-height: 75px` grows the card past hui-image's `.ratio` box, the image keeps its ratio box at the
-        // top and the card's background shows below it. A loaded natural-aspect image has no `.ratio` box: its
-        // `height: 100%` resolves against the card only in a sections slot, a grid item whose stretched height is
-        // definite, where it fills the card. In a masonry column (or any card of auto height) the percentage is auto
-        // and the picture keeps its natural height at the top (#1740, picture-entity-wide-masonry / -wide-sections).
-        val fills = configuredAspect == null && imageAspect != null && ctx.cardLayout == "grid"
-        val box = if (height > naturalHeight && !fills) content else MATCH_PARENT
+        // `ha-card { height: 100% }`: a card its container stretches (a grid's row, a horizontal stack, a section's slot)
+        // is as tall as that, whatever its picture (#3724), and at least its `min-height`.
+        val given = MeasureSpec.getSize(heightMeasureSpec).takeIf { MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY }
+        val height = (given ?: naturalHeight).coerceAtLeast(ctx.px(minHeightCss)).coerceAtLeast(1)
+        // In a card of another height than its picture's:
+        // - hui-picture-card's `img` has no height of its own: it keeps its shape, from the top.
+        // - hui-image's `.ratio` box does too, the card's background below it.
+        // - A loaded natural-aspect image has no `.ratio` box: its `height: 100%` resolves against the card where the
+        //   card's height is definite (stretched, or a section's grid item), and it covers the card. In a masonry column
+        //   (or any card of auto height) the percentage is auto and the picture keeps its natural height at the top
+        //   (#1740, picture-entity-wide-masonry / -wide-sections).
+        val covers = config.type != "picture" && slotAspect == null &&
+            (given != null || imageAspect != null && ctx.cardLayout == "grid")
+        val box = when {
+            covers || height == naturalHeight -> MATCH_PARENT
+            else -> slotAspect?.let { Math.round(inner / it).coerceAtLeast(1) } ?: content
+        }
         for (v in listOfNotNull(img, streamHost, placeholder)) v.layoutParams?.height = box
         super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
     }
