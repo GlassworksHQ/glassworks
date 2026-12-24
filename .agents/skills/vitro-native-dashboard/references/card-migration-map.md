@@ -58,9 +58,11 @@ Two cases need extra care.
 | `media-player-volume-buttons` | — | `show_mute_button`, `step` |
 | `media-player-volume-slider` | — | `show_mute_button` |
 | `numeric-input` | `buttons`, `slider` | — |
+| `precipitation-forecast` | — | `color`, `days_to_show`, `forecast_type`, `hours_to_show`, `precipitation_type`, `show_labels` |
 | `select-options` | `buttons`, `dropdown` | `options` |
 | `target-humidity` | `buttons`, `slider` | — |
 | `target-temperature` | `buttons`, `slider` | — |
+| `temperature-forecast` | — | `color`, `days_to_show`, `forecast_type`, `hours_to_show`, `show_labels` |
 | `toggle` | — | — |
 | `trend-graph` | — | `detail`, `hours_to_show` |
 | `vacuum-commands` | — | `commands` |

@@ -133,6 +133,16 @@
       "card": { "type": "clock", "clock_style": "analog", "card_mod": { "style": "ha-card { --ha-clock-card-analog-face-background: linear-gradient(red, blue), radial-gradient(circle at right 20px bottom 30px, red, blue); }" } } },
     { "what": "analog clock supported layered linear and radial gradients stay native", "route": "native",
       "card": { "type": "clock", "clock_style": "analog", "card_mod": { "style": "ha-card { --ha-clock-card-analog-face-background: linear-gradient(180deg, rgba(255,0,0,0.4), transparent), radial-gradient(circle at center, #112233, #000000); }" } } },
+    { "what": "tile temperature-forecast and precipitation-forecast features", "route": "native",
+      "card": { "type": "tile", "entity": "weather.home", "features": [
+        { "type": "temperature-forecast", "forecast_type": "daily", "days_to_show": 5, "color": "orange", "show_labels": true },
+        { "type": "temperature-forecast", "forecast_type": "hourly", "hours_to_show": 12, "show_labels": false },
+        { "type": "precipitation-forecast", "forecast_type": "twice_daily", "precipitation_type": "probability", "color": "#2196f3" }
+      ] } },
+    { "what": "tile temperature-forecast rejects unknown forecast_type", "route": "frontend",
+      "card": { "type": "tile", "entity": "weather.home", "features": [{ "type": "temperature-forecast", "forecast_type": "legacy" }] } },
+    { "what": "tile precipitation-forecast rejects unknown precipitation_type", "route": "frontend",
+      "card": { "type": "tile", "entity": "weather.home", "features": [{ "type": "precipitation-forecast", "precipitation_type": "rate" }] } },
     { "what": "tile fan direction, oscillate, and preset modes features", "route": "native",
       "card": { "type": "tile", "entity": "fan.bedroom", "features": [
         { "type": "fan-direction" },

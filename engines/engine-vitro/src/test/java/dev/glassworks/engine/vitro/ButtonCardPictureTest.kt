@@ -69,16 +69,18 @@ class ButtonCardPictureTest {
         return "url(\"data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP) + "\")"
     }
 
-    private fun styles(vararg d: Pair<String, String>) = JSONObject().put("card", JSONArray(d.map { JSONObject().put(it.first, it.second) }))
+    private fun styles(d: List<Pair<String, String>>) = JSONObject().put("card", JSONArray(d.map { JSONObject().put(it.first, it.second) }))
 
-    private fun card(vararg d: Pair<String, String>, state: JSONArray? = null, loaded: Boolean = true): CustomButtonCardView {
+    private fun card(vararg d: Pair<String, String>, state: JSONArray? = null, loaded: Boolean = true) = card(d.toList(), state, loaded)
+
+    private fun card(d: List<Pair<String, String>>, state: JSONArray? = null, loaded: Boolean = true): CustomButtonCardView {
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         )
         val json = JSONObject().put("type", "custom:button-card").put("entity", "light.a").put("show_icon", false).put("show_name", false)
-            .put("styles", styles("height" to "100px", "border" to "none", "border-radius" to "0px", *d))
+            .put("styles", styles(listOf("height" to "100px", "border" to "none", "border-radius" to "0px") + d))
         if (state != null) json.put("state", state)
         val v = CustomButtonCardView(ctx, LovelaceParser.parseCard(json))
         activity.setContentView(v, ViewGroup.LayoutParams(200, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -109,7 +111,8 @@ class ButtonCardPictureTest {
     private fun shot(v: View): Bitmap = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888).also { v.draw(Canvas(it)) }
 
     /** The pixels at [at], as names. */
-    private fun Bitmap.at(vararg at: Pair<Int, Int>): List<String> = at.map { (x, y) -> name(getPixel(x, y)) }
+    private fun Bitmap.at(vararg at: Pair<Int, Int>) = at(at.toList())
+    private fun Bitmap.at(at: List<Pair<Int, Int>>): List<String> = at.map { (x, y) -> name(getPixel(x, y)) }
 
     private fun name(c: Int): String {
         fun near(want: Int) = listOf(24, 16, 8, 0).all { kotlin.math.abs((c ushr it and 0xFF) - (want ushr it and 0xFF)) <= 12 }
@@ -124,16 +127,16 @@ class ButtonCardPictureTest {
         }
     }
 
-    private val corners = arrayOf(40 to 20, 160 to 20, 40 to 80, 160 to 80)
+    private val corners = listOf(40 to 20, 160 to 20, 40 to 80, 160 to 80)
     private val all = listOf("red", "green", "blue", "yellow")
 
     @Test fun aPictureFillsTheCard() {
-        assertEquals(all, shot(card("background" to quarters, "background-size" to "100% 100%", "background-repeat" to "no-repeat")).at(*corners))
+        assertEquals(all, shot(card("background" to quarters, "background-size" to "100% 100%", "background-repeat" to "no-repeat")).at(corners))
     }
 
     @Test fun itIsCutToTheCardsCorners() {
         val b = shot(card("background" to quarters, "background-size" to "100% 100%", "background-repeat" to "no-repeat", "border-radius" to "40px"))
-        assertEquals(all, b.at(*corners))
+        assertEquals(all, b.at(corners))
         assertEquals(listOf("none", "none", "none", "none"), b.at(3 to 3, 196 to 3, 3 to 96, 196 to 96))
         assertEquals(listOf("red", "yellow"), b.at(42 to 1, 157 to 98))
     }
@@ -142,17 +145,17 @@ class ButtonCardPictureTest {
     @Test fun aRepeatedPictureGoesOnUnderTheBorder() {
         val size = "background-size" to "100% 100%"
         val border = "border" to "4px solid rgba(0, 0, 0, 0)"
-        val spots = arrayOf(1 to 20, 198 to 20, 40 to 1, 160 to 98)
-        assertEquals(listOf("green", "red", "blue", "green"), shot(card("background" to large, size, border)).at(*spots))
-        assertEquals(List(4) { "none" }, shot(card("background" to large, size, border, "background-repeat" to "no-repeat")).at(*spots))
-        assertEquals(listOf("green", "red", "none", "none"), shot(card("background" to large, size, border, "background-repeat" to "repeat-x")).at(*spots))
+        val spots = listOf(1 to 20, 198 to 20, 40 to 1, 160 to 98)
+        assertEquals(listOf("green", "red", "blue", "green"), shot(card("background" to large, size, border)).at(spots))
+        assertEquals(List(4) { "none" }, shot(card("background" to large, size, border, "background-repeat" to "no-repeat")).at(spots))
+        assertEquals(listOf("green", "red", "none", "none"), shot(card("background" to large, size, border, "background-repeat" to "repeat-x")).at(spots))
         val solid = shot(card("background" to large, size, "border" to "4px solid blue"))
-        assertEquals(listOf("blue", "blue", "blue", "blue", "red"), solid.at(*spots, 6 to 6))
+        assertEquals(listOf("blue", "blue", "blue", "blue", "red"), solid.at(spots + (6 to 6)))
     }
 
     @Test fun sizesAreCsss() {
         fun size(v: String?, repeat: String = "no-repeat") =
-            shot(card(*listOfNotNull("background" to quarters, v?.let { "background-size" to it }, "background-repeat" to repeat).toTypedArray()))
+            shot(card(listOfNotNull("background" to quarters, v?.let { "background-size" to it }, "background-repeat" to repeat)))
         assertEquals("its own size", listOf("red", "green", "blue", "none"), size(null).at(5 to 5, 15 to 5, 5 to 15, 25 to 5))
         assertEquals("its own size, repeated", listOf("red", "green", "red", "yellow"), size("auto", "repeat").at(5 to 5, 15 to 5, 185 to 45, 195 to 95))
         assertEquals("contain", listOf("red", "green", "blue", "none"), size("contain").at(20 to 20, 80 to 20, 20 to 80, 120 to 20))
@@ -183,8 +186,8 @@ class ButtonCardPictureTest {
 
     @Test fun aStateBringsItsOwn() {
         val blue = png(Color.BLUE, Color.BLUE, Color.BLUE, Color.BLUE)
-        val on = JSONArray().put(JSONObject().put("value", "on").put("styles", styles("background" to blue)))
-            .put(JSONObject().put("value", "unavailable").put("styles", styles("background" to "red")))
+        val on = JSONArray().put(JSONObject().put("value", "on").put("styles", styles(listOf("background" to blue))))
+            .put(JSONObject().put("value", "unavailable").put("styles", styles(listOf("background" to "red"))))
         store.putLocal(EntityState("light.a", "off", emptyMap()))
         val v = card("background" to quarters, "background-size" to "100% 100%", state = on)
         assertEquals(listOf("red"), shot(v).at(40 to 20))
@@ -197,7 +200,7 @@ class ButtonCardPictureTest {
         store.putLocal(EntityState("light.a", "off", emptyMap()))
         settle()
         layout(v)
-        assertEquals("the whole picture is back", all, shot(v).at(*corners))
+        assertEquals("the whole picture is back", all, shot(v).at(corners))
     }
 
     /** Device parity run, `x-census-button-card-picture-background`: a sky in 5 and 6 bits a channel showed bands. */
@@ -268,6 +271,6 @@ class ButtonCardPictureTest {
         val square = card("background" to quarters, "background-size" to "100% 100%", "border-radius" to "40px")
         (square.getChildAt(0) as CardSurface).makeSeamless(keepBackground = true)
         assertEquals("kept, with square corners, and no color from the far side", listOf("red"), shot(square).at(0 to 0))
-        assertTrue(all == shot(square).at(*corners))
+        assertTrue(all == shot(square).at(corners))
     }
 }
