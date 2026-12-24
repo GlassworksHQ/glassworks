@@ -94,7 +94,7 @@ Two cases need extra care.
 - Prefer `sections` with `type: grid` sections. Use `subview: true` and `back_path` for detail pages. Check view badges separately from rows. For example, set `show_name` explicitly when supplying a badge `name`.
 - For `shortcut`, give a navigation or action button its own `label` and `icon`. An Assist shortcut can open HA's dialog temporarily if the panel can't handle the request.
 - For `todo-list` or `shopping-list`, set `item_tap_action: toggle`. HA's default opens an edit dialog. For `entity-filter`, put the title under `card:`. Check each row against the row domains above, even if its domain works on a tile.
-- Pick a digital clock and a line chart for `statistics-graph`. Keep `area` free of card features.
+- Pick a line chart for `statistics-graph` and keep `area` free of card features. Both digital and analog `clock` cards are native; `date_format` presets (`full`, `long`, `medium`, `short`) and `separator-comma` require HA 2026.12 for both `clock` and `date` cards (older HA versions ignore them).
 - In `markdown`, use headings, tables, lists, quotes, rules, `<font color>`, `<center>` and inline `<ha-icon>`. HA renders Jinja2 templates via `render_template`. Checkboxes, embedded audio or video and `<details>` send the view to HA's frontend.
 - For `data:` pictures use PNG, JPEG, GIF or WebP up to 2 MB, or a simple SVG with shapes, groups and Roboto text.
 
@@ -236,7 +236,8 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `area` — `alert_classes`, `area`, `aspect_ratio`, `camera_view`, `color`, `display_type: picture | compact | camera`, `exclude_entities`, `features`, `features_position: bottom | inline`, `image_tap_action`, `name`, `navigation_path`, `sensor_classes`, `show_camera: true | false`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `button` when `show_state: false | true` — `color`, `double_tap_action`, `entity`, `hold_action`, `icon`, `icon_height`, `name`, `show_icon: true | false`, `show_name: true | false`, `state_color: true | false`, `tap_action`
 - `calendar` — `add_event_size`, `add_event_style`, `entities`, `initial_view: dayGridMonth | dayGridDay | listWeek`, `show_add_event: false`, `title`
-- `clock` — `border`, `clock_size: small | medium | large`, `clock_style: digital`, `date_format`, `face_style`, `no_background: true | false`, `seconds_motion`, `show_seconds: true | false`, `ticks`, `time_format: language | system | "12" | "24"`, `time_zone`, `title`
+- `clock` when `clock_style: analog` — `border: true | false`, `clock_size: small | medium | large`, `date_format`, `face_style: markers | numbers | numbers_upright | roman | roman_upright`, `no_background: true | false`, `seconds_motion: continuous | tick`, `show_seconds: true | false`, `ticks: none | quarter | hour | minute`, `time_format: language | system | "12" | "24"`, `time_zone`, `title`
+- `clock` when `clock_style: digital` — `border`, `clock_size: small | medium | large`, `date_format`, `face_style`, `no_background: true | false`, `seconds_motion`, `show_seconds: true | false`, `ticks`, `time_format: language | system | "12" | "24"`, `time_zone`, `title`
 - `conditional` — `card`, `conditions`
 - `custom:auto-entities` — `card`, `card_param`, `entities`, `filter`, `show_empty: true | false`, `sort`, `unique: true | false`
 - `custom:bar-card` — `align`, `animation`, `attribute`, `color`, `columns: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8`, `complementary`, `decimal`, `direction: right | up | right-reverse | left-reverse | up-reverse | down-reverse`, `double_tap_action`, `entities`, `entity`, `entity_config`, `height`, `hold_action`, `icon`, `limit_value`, `max`, `min`, `name`, `padding`, `positions`, `rounding`, `severity`, `show_icon`, `tap_action`, `title`, `title_position`, `unit_of_measurement`
@@ -329,7 +330,7 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `shortcut` — `color`, `description`, `double_tap_action`, `hold_action`, `icon`, `label`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `starting` — no additional keys
 - `statistic` — `collection_key`, `energy_date_selection: true | false`, `entity`, `icon`, `name`, `period`, `stat_type: change | max | mean | min`, `unit`
-- `statistics-graph` — `chart_type: line`, `collection_key`, `days_to_show`, `energy_date_selection: true | false`, `entities`, `expand_legend: true | false`, `fit_y_data: true | false`, `hide_legend: true | false`, `logarithmic_scale: false`, `max_y_axis`, `min_y_axis`, `period: 5minute | hour | day | week | month | auto`, `stat_types`, `title`, `unit`
+- `statistics-graph` — `chart_type: line | bar`, `collection_key`, `days_to_show`, `energy_date_selection: true | false`, `entities`, `expand_legend: true | false`, `fit_y_data: true | false`, `hide_legend: true | false`, `logarithmic_scale: false`, `max_y_axis`, `min_y_axis`, `period: 5minute | hour | day | week | month | auto`, `stat_types`, `title`, `unit`
 - `thermostat` — `entity`, `features`, `name`, `show_current_as_primary: true | false`
 - `tile` — `color`, `double_tap_action`, `entity`, `features`, `features_position: bottom | inline`, `hide_state: true | false`, `hold_action`, `icon`, `icon_double_tap_action`, `icon_hold_action`, `icon_tap_action`, `name`, `show_entity_picture: true | false`, `state_content`, `tap_action`, `time_format`, `vertical: true | false`
 - `todo-list` — `display_order: none | alpha_asc | alpha_desc | duedate_asc | duedate_desc`, `entity`, `hide_completed: true | false`, `hide_create: true | false`, `hide_section_headers: false`, `item_tap_action: edit | toggle`, `title`
@@ -404,7 +405,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.hexColor.why` | HA's theme2hex: hex, theme color name, CSS named color, or comma integer rgb()/rgba() |
 | `defs.cssHexColor.why` | HA's gauge segment color: theme color name, CSS named color, hex, rgb()/hsl()/hwb(), or HA color var() |
 | `defs.graphHeaderFooter.keys.entity.why` | HA shows an error for another domain or an invalid entity id |
-| `defs.clockDatePart.why` | HA 2026.12's presets and separator-comma aren't drawn yet |
 | `defs.bool.why` | Vitro reads a YAML boolean; HA treats any non-empty string (even "false") as true |
 | `defs.cssNamedOpaque.why` | CSS Color 4 named colors |
 | `defs.cssColorFunction.why` | Vitro parses CSS colors in hex, comma or space rgb()/hsl(), and hwb() |
@@ -439,14 +439,15 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.bubbleEntity.why` | a kind of entity Vitro hasn't checked on a Bubble Card |
 | `defs.bubbleAttribute.why` | Bubble formats a forecast or a nested attribute its own way |
 | `defs.bubblePopUpLength.why` | Vitro reads px, vh and vw here |
-| `defs.bubblePlainSubButton.keys.entity.why` | Bubble makes a select entity's sub-button a menu |
+| `defs.bubblePlainSubButton.keys.entity.why` | a kind of entity Vitro hasn't checked on a Bubble Card |
 | `defs.bubblePlainSubButton.keys.width.why` | Vitro reads a sub-button's width as a number |
 | `defs.bubbleSubAttribute.why` | Bubble formats a forecast or a nested attribute its own way |
 | `defs.bubbleSubContent.why` | Bubble writes a template, a nested attribute, a forecast or a device's, area's or floor's name its own way |
 | `defs.bubbleSubCondition.why` | a visibility condition Vitro doesn't check on a Bubble Card sub-button |
 | `defs.bubbleSubCondition.cases.screen.keys.media_query.why` | Vitro reads a minimum and a maximum width in px here |
-| `defs.bubbleSubButton.why` | Vitro draws Bubble's plain sub-buttons, not its menus and sliders |
-| `defs.bubbleSubMenu.gap` | a sub-button on a select entity, which opens a menu |
+| `defs.bubbleSubButton.why` | Vitro draws Bubble's plain sub-buttons and its menus, not its sliders |
+| `defs.bubbleSubMenu.gap` | a sub-button's menu of a list Vitro doesn't draw: an alarm's modes, which can need a code, or a list this kind of entity doesn't have |
+| `defs.bubbleMenuStack.gap` | a sub-button's menu with its icon over or under its text, where Bubble squeezes the arrow |
 | `defs.bubbleShortStack.gap` | a sub-button with its icon over or under its text in the layout `large-2-rows`, where it's too short for both |
 | `defs.bubblePaint.why` | a color Vitro doesn't read in a Bubble Card's styles |
 | `defs.bubblePx.why` | Vitro reads these lengths in px, under 100 |
@@ -503,8 +504,8 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.light.keys.entity.why` | HA shows an error for another domain |
 | `cards.alarm-panel.keys.entity.why` | HA shows an error for another domain |
 | `cards.media-control.keys.entity.why` | HA shows an error for another domain |
-| `cards.clock.keys.clock_style.why` | the analog clock isn't drawn |
-| `cards.clock.keys.time_zone.why` | HA passes the zone to Intl as it is (no local/server) |
+| `cards.clock.cases.digital.keys.time_zone.why` | HA passes the zone to Intl as it is (no local/server) |
+| `cards.clock.cases.analog.keys.time_zone.why` | HA passes the zone to Intl as it is (no local/server) |
 | `cards.logbook.keys.target.why` | a target Vitro doesn't resolve to entities as Home Assistant does |
 | `cards.area.keys.features.list.cases.area-controls.keys.controls.why` | HA maps the controls array and cannot map a single string or object |
 | `cards.empty-state.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |

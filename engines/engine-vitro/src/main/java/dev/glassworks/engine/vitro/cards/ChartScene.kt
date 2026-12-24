@@ -22,6 +22,21 @@ class ChartScene {
     }
     class Fill(val path: Path, val color: Int, val clip: RectF?, val gradient: android.graphics.Shader? = null)
     class Rect(val rect: RectF, val color: Int)
+
+    /**
+     * Straight lines of one color and [width], four numbers each ([android.graphics.Canvas.drawLines]): each is drawn on
+     * its own, so where they overlap a see-through one gets darker. For thousands of them: as one path, the S1's
+     * graphics driver took 0.3 s (#3954).
+     */
+    class Lines(val points: FloatArray, val color: Int, val width: Float) {
+        internal fun draw(canvas: android.graphics.Canvas, paint: Paint) {
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = width
+            paint.strokeCap = Paint.Cap.BUTT
+            paint.color = color
+            canvas.drawLines(points, paint)
+        }
+    }
     /**
      * A label. [rtl]: drawn in a right-to-left paragraph, as ECharts' canvas draws in a right-to-left page, so a unit's
      * neutral sign sits on the right: `°C` reads `C°` in Hebrew (#3222).
@@ -48,6 +63,7 @@ class ChartScene {
 
     fun stroke(s: Stroke) { strokes += s; order += s }
     fun fill(f: Fill) { fills += f; order += f }
+    fun lines(l: Lines) { order += l }
     fun rect(r: Rect) { rects += r; order += r }
     fun text(t: Text) { texts += t; order += t }
 

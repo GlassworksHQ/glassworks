@@ -70,7 +70,7 @@ import { fileURLToPath } from 'node:url';
 import { captureCurrency, captureWholeCurrencies, patchCurrencyTable } from './lib/localecurrency.mjs';
 import { captureInFirefox } from './lib/localefirefox.mjs';
 import { patchFormats } from './lib/localeformats.mjs';
-import { assertFirefoxMajor, parseGeckoMajor, patchRangeTable } from './lib/localeranges.mjs';
+import { assertFirefoxMajor, parseGeckoMajor, patchDateStyleTable, patchRangeTable } from './lib/localeranges.mjs';
 import { TEST_LANGUAGES, kotlinFiles, testStrings, translationFiles, usedKeys, within } from './lib/localestrings.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -211,6 +211,12 @@ if (process.argv.includes('--currency-firefox')) {
 if (process.argv.includes('--formats-firefox')) {
   await fromFirefox('formats', 'localeformats.mjs', (old, got) => patchFormats(old, got.formats));
 }
+if (process.argv.includes('--date-style-firefox')) {
+  await fromFirefox('date-style', 'localeranges.mjs', (old, got) => {
+    const { table, changed } = patchDateStyleTable(old, got.styles);
+    return { table, changed: changed ? ['dateStyleFull', 'dateStyleLong', 'dateStyleMedium', 'dateStyleShort'] : [] };
+  });
+}
 
 // Runs in the page: everything Vitro needs from Intl for one tag.
 function capture(tag) {
@@ -345,6 +351,10 @@ function capture(tag) {
     monthNumeric: { month: 'numeric' },
     month2: { month: '2-digit' },
     year2: { year: '2-digit' },
+    dateStyleFull: { dateStyle: 'full' },
+    dateStyleLong: { dateStyle: 'long' },
+    dateStyleMedium: { dateStyle: 'medium' },
+    dateStyleShort: { dateStyle: 'short' },
   };
   const timeOpts = (h12) => ({
     time: { hour: 'numeric', minute: '2-digit' },

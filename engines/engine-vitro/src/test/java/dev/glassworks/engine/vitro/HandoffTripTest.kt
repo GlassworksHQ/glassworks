@@ -316,20 +316,20 @@ class HandoffTripTest {
         assertTrue(page.canGoBack)
     }
 
-    /** Three pages of one dashboard, each a clock: [analog] ones are Home Assistant's. */
-    private fun clocks(analog: List<String>) = JSONObject().put("views", JSONArray(listOf("start", "a", "b").map { p ->
-        JSONObject().put("title", p).put("path", p).put("cards", JSONArray().put(JSONObject().put("type", "clock").put("clock_style", if (p in analog) "analog" else "digital")))
+    /** Three pages of one dashboard, each a clock: [frontendPages] use an unknown style so Home Assistant owns them. */
+    private fun clocks(frontendPages: List<String>) = JSONObject().put("views", JSONArray(listOf("start", "a", "b").map { p ->
+        JSONObject().put("title", p).put("path", p).put("cards", JSONArray().put(JSONObject().put("type", "clock").put("clock_style", if (p in frontendPages) "sundial" else "digital")))
     }))
 
-    /** HA's page is on page a of the clocks, up, with [analog] ones; then someone saves it with [then] ones. */
-    private fun clocksSavedMeanwhile(analog: List<String>, then: List<String>): Document {
+    /** HA's page is on page a of the clocks, up, with [frontendPages] ones; then someone saves it with [then] ones. */
+    private fun clocksSavedMeanwhile(frontendPages: List<String>, then: List<String>): Document {
         server.dashboards = JSONArray(server.dashboards.toString()).put(JSONObject().put("url_path", "clocks-test").put("title", "Clocks"))
-        server.dashboardConfigs = server.dashboardConfigs + ("clocks-test" to clocks(analog))
+        server.dashboardConfigs = server.dashboardConfigs + ("clocks-test" to clocks(frontendPages))
         open("$base/clocks-test/start")
         awaitCondition("drawn", tick = { idle() }) { native.dashboard?.views?.size == 3 }
         open("$base/clocks-test/a")
         awaitCondition("left to HA", tick = { idle() }) { fb.opens.any { it.background == Color.BLACK } }
-        val doc = document("$base/clocks-test/a").also { it.says("ready"); uncovered("an analog clock") }
+        val doc = document("$base/clocks-test/a").also { it.says("ready"); uncovered("an unsupported clock") }
         server.dashboardConfigs = server.dashboardConfigs + ("clocks-test" to clocks(then))
         edited("clocks-test")
         uncovered("page a is still Home Assistant's")

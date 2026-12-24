@@ -1,0 +1,245 @@
+{
+ "case": "statistics-graph-bars-below-zero",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "2b7940fe77e6c83767ec7ffc84ef90d64257e051a6c74fceb51387d2b5f4e715",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 335
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 319,
+   "type": "hui-statistics-graph-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Battery (change)",
+   "x": 106.88,
+   "y": 274.8,
+   "w": 88.42,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Battery (state)",
+   "x": 236.3,
+   "y": 274.8,
+   "w": 76.2,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Battery (sum)",
+   "x": 353.5,
+   "y": 274.8,
+   "w": 72.61,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.battery": {
+   "s": "5.80",
+   "a": {
+    "state_class": "total",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Battery"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "energy": {
+      "default": "mdi:lightning-bolt"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.energy.name": "Energy"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "recorder/get_statistics_metadata",
+    "statistic_ids": [
+     "sensor.battery"
+    ]
+   },
+   "events": [],
+   "result": [
+    {
+     "statistic_id": "sensor.battery",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    }
+   ]
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-05T15:08:00.000Z",
+    "statistic_ids": [
+     "sensor.battery"
+    ],
+    "period": "day",
+    "units": {
+     "energy": "kWh"
+    },
+    "types": [
+     "change",
+     "state",
+     "sum",
+     "min",
+     "max",
+     "mean"
+    ]
+   },
+   "events": [],
+   "result": {
+    "sensor.battery": [
+     {
+      "start": 1793836800000,
+      "end": 1793923200000,
+      "change": -2.06,
+      "state": -0.01,
+      "sum": -2.06
+     },
+     {
+      "start": 1793923200000,
+      "end": 1794009600000,
+      "change": 1.21,
+      "state": 1.2,
+      "sum": -0.85
+     },
+     {
+      "start": 1794009600000,
+      "end": 1794096000000,
+      "change": 3.6,
+      "state": 4.8,
+      "sum": 2.75
+     },
+     {
+      "start": 1794096000000,
+      "end": 1794182400000,
+      "change": 3.38,
+      "state": 8.18,
+      "sum": 6.13
+     },
+     {
+      "start": 1794182400000,
+      "end": 1794268800000,
+      "change": 0.71,
+      "state": 8.89,
+      "sum": 6.84
+     },
+     {
+      "start": 1794268800000,
+      "end": 1794355200000,
+      "change": -2.47,
+      "state": 6.42,
+      "sum": 4.37
+     },
+     {
+      "start": 1794355200000,
+      "end": 1794441600000,
+      "change": -3.83,
+      "state": 2.59,
+      "sum": 0.54
+     }
+    ]
+   }
+  }
+ ]
+}

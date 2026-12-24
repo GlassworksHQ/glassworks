@@ -52,20 +52,29 @@ internal class BubbleSubButtons(
             )
         }
 
-        /** Bubble makes a sub-button that takes its card's `select` or `input_select` entity a menu, which Vitro doesn't draw. */
+        /**
+         * A sub-button's menu Vitro doesn't draw: of a list [BubbleMenu] doesn't know, or with its icon over or under its
+         * text, where the arrow's box is squeezed. One without an entity takes its card's.
+         */
         fun menuReason(raw: JSONObject): String? {
-            if (raw.text("entity")?.substringBefore('.') !in MENU_DOMAINS) return null
-            val menu = of(raw)?.all.orEmpty().any { it.raw.isNull("entity") && it.raw.isNull("sub_button_type") }
-            return if (menu) NativeOptions.gapReason("custom:bubble-card", "sub_button", "bubbleSubMenu") else null
+            val card = raw.text("entity")
+            val menus = of(raw)?.all.orEmpty().filter { BubbleMenu.isMenu(it.raw, it.raw.text("entity") ?: card) }
+            val gap = when {
+                menus.any { BubbleMenu.of(it.raw, it.raw.text("entity") ?: card) == null } -> "bubbleSubMenu"
+                menus.any(::isStacked) -> "bubbleMenuStack"
+                else -> return null
+            }
+            return NativeOptions.gapReason("custom:bubble-card", "sub_button", gap)
         }
+
+        /** Its icon is over or under its text. */
+        private fun isStacked(b: Button): Boolean = b.raw.text("content_layout") in setOf("icon-top", "icon-bottom")
 
         /** In `large-2-rows` a sub-button is 20 px tall: an icon over or under its text runs into it there. */
         fun shortReason(raw: JSONObject): String? {
             if (raw.text("card_layout") != Grid.TWO_ROWS.layout) return null
-            val stacked = of(raw)?.all.orEmpty().any { it.raw.text("content_layout") in setOf("icon-top", "icon-bottom") }
-            return if (stacked) NativeOptions.gapReason("custom:bubble-card", "sub_button", "bubbleShortStack") else null
+            return if (of(raw)?.all.orEmpty().any(::isStacked)) NativeOptions.gapReason("custom:bubble-card", "sub_button", "bubbleShortStack") else null
         }
-        private val MENU_DOMAINS = setOf("select", "input_select")
 
         private fun items(list: JSONArray?): List<JSONObject> = list?.let { a -> (0 until a.length()).mapNotNull(a::optJSONObject) }.orEmpty()
 
