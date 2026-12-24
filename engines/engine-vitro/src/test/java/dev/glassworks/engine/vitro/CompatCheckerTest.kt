@@ -522,6 +522,8 @@ class CompatCheckerTest {
         // A dashed side isn't drawn natively, as a dashed border isn't.
         assertIsland("""{"type": "entities", "entities": ["light.a"], "card_mod": {"style": ${style("ha-card { border-left: 4px dashed red }")}}}""", "only solid borders")
         assertIsland("""{"type": "entities", "entities": ["light.a"], "card_mod": {"style": ${style("ha-card { border-left-style: dotted }")}}}""", "only solid borders")
+        // Nor is a width or a color Vitro can't read: it would draw another one than the browser.
+        assertIsland("""{"type": "entities", "entities": ["light.a"], "card_mod": {"style": ${style("ha-card { border-left: calc(2px + 2px) solid red }")}}}""", "a width or a color Vitro can't read")
         // Mushroom's cards draw them too (#4013), but its title and chips cards have no card of their own.
         for (type in listOf("entity", "template", "light")) {
             assertNative("""{"type": "custom:mushroom-$type-card", "entity": "light.a", "card_mod": {"style": ${style(stripe)}}}""")

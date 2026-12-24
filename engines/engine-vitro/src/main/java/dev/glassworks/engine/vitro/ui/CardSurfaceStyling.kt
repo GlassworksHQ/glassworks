@@ -12,6 +12,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.theme.CardModBorderSides
 import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.CssBackground
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
@@ -22,6 +23,8 @@ internal class SurfaceAppearance(
     val background: Drawable?,
     val outlineClip: Boolean,
     val borderWidths: IntArray,
+    /** The sides the card_mod sets apart. */
+    val ownSides: CardModBorderSides? = null,
 )
 
 /**
@@ -38,7 +41,7 @@ internal fun sideBorders(mod: CardModStyle, theme: ResolvedTheme, dp: Float): Pa
     for ((css, view) in intArrayOf(1, 2, 3, 0).withIndex()) {
         val s = sides.sides[css]
         val style = s.style ?: "solid"
-        widths[view] = if (style == "none" || style == "hidden") 0 else s.widthDp?.let { CardSurface.borderPx(it, dp) } ?: theme.drawnBorderPx(dp)
+        widths[view] = if (style == "none" || style == "hidden") 0 else if (s.initialWidth) (3f * dp).roundToInt() else s.widthDp?.let { CardSurface.borderPx(it, dp) } ?: theme.drawnBorderPx(dp)
         colors[view] = s.color ?: theme.cardBorderColor
     }
     return widths to colors
@@ -224,7 +227,7 @@ internal fun buildCardModSurface(
         }
     }
     val widths = sidesApart?.first ?: intArrayOf(strokePx, strokePx, strokePx, strokePx)
-    return SurfaceAppearance(background = background, outlineClip = !stripRadius, borderWidths = widths)
+    return SurfaceAppearance(background = background, outlineClip = !stripRadius, borderWidths = widths, ownSides = mod.borderSides)
 }
 
 /**
