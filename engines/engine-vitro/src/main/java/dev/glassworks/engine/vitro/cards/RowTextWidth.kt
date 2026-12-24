@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.text.Layout
+import android.text.SpannableStringBuilder
 import android.text.TextPaint
 import dev.glassworks.engine.vitro.cards.EntityRowView.Companion.breaksAfterSlash
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
@@ -43,6 +44,17 @@ internal object RowTextWidth {
     fun betweenChars(text: CharSequence): Set<Int> =
         if (text.any { it in DASHES } || GeckoWrap.breaksBetweenChars(text)) GeckoWrap.lineBreaks(text.toString()).toHashSet() else emptySet()
 
+    /**
+     * [text] for a layout that wraps it, with a zero-width space after each hyphen or dash a line may end at: Android's
+     * line breaker leaves "Semi-automatic" to its hyphenation, which is off, and would split "auto" from "matic" (#4091).
+     */
+    fun breakable(text: CharSequence): CharSequence {
+        if (text.none { it in DASHES }) return text
+        val ends = betweenChars(text).filter { it < text.length && text[it - 1] in DASHES && !Character.isWhitespace(text[it]) && text[it] != ZERO_WIDTH_SPACE }
+        if (ends.isEmpty()) return text
+        return SpannableStringBuilder(text).apply { for (end in ends.sortedDescending()) insert(end, ZERO_WIDTH_SPACE.toString()) }
+    }
+
     /** [EntityRowSupport.shrinkEndWidth] unrounded, for a state of [text] in a row with [content] px inside its padding. */
     fun exactEnd(content: Int, density: Float, text: CharSequence, paint: TextPaint): Float {
         val measure = Measure(text, paint, density)
@@ -54,10 +66,10 @@ internal object RowTextWidth {
         return shrunk.coerceIn(0f, content.toFloat())
     }
 
-    /** Whether a line of [layout], which holds [text], is wider than [box] px, the blank it breaks at aside. */
-    fun overruns(layout: Layout?, text: CharSequence, paint: TextPaint, density: Float, box: Float): Boolean {
+    /** Whether a line of [layout] is wider than [box] px, the blank it breaks at aside. */
+    fun overruns(layout: Layout?, paint: TextPaint, density: Float, box: Float): Boolean {
         val l = layout ?: return false
-        val measure = Measure(text, paint, density)
+        val measure = Measure(l.text, paint, density)
         return (0 until l.lineCount).any { measure.width(l.getLineStart(it), l.getLineVisibleEnd(it)) > box + ROUNDING }
     }
 
@@ -74,6 +86,8 @@ internal object RowTextWidth {
 
     /** The hyphens and dashes a line may break at: "Semi-" over "automatic" (#4091). A no-break hyphen isn't one. */
     private const val DASHES = "-\u2010\u2012\u2013\u2014"
+
+    private const val ZERO_WIDTH_SPACE = '\u200B'
 
     /** Less than half an app unit, for the float share of a width. */
     private const val ROUNDING = 0.01f

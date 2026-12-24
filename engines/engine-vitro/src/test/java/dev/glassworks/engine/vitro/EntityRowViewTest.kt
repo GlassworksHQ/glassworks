@@ -451,10 +451,21 @@ class EntityRowViewTest {
         put("sensor.mode", "Semi-automatic cleaning", "friendly_name" to "Mode")
         val d = activity.resources.displayMetrics.density
         val rows = all(render("""{"type": "entities", "entities": ["sensor.zh", "sensor.mode"]}""", widthPx = (150 * d).roundToInt()).first).filterIsInstance<EntityRowView>()
-        fun lines(row: EntityRowView) = row.drawnTexts().last().layout.let { l -> (0 until l.lineCount).map { l.text.substring(l.getLineStart(it), l.getLineEnd(it)).trim() } }
+        fun lines(row: EntityRowView) = row.drawnTexts().last().layout.let { l -> (0 until l.lineCount).map { l.text.substring(l.getLineStart(it), l.getLineEnd(it)).trim { c -> c == '\u200b' || c.isWhitespace() } } }
         assertEquals(listOf("2026", "年11", "月9日", "凌晨", "1:05"), lines(rows[0]))
         assertEquals(listOf("Semi-", "automatic", "cleaning"), lines(rows[1]))
-        for (row in rows) row.drawnTexts().last().let { st -> assertTrue("$st fits", (0 until st.layout.lineCount).all { st.layout.getLineWidth(it) <= st.clipWidth + 1f }) }
+        for (row in rows) row.drawnTexts().last().let { st -> assertTrue("${st.text} fits", (0 until st.layout.lineCount).all { st.layout.getLineMax(it) <= st.clipWidth + 1f }) }
+    }
+
+    /** The same beside two lines, where the state is a view of its own. */
+    @Test
+    fun aHyphenatedStateBesideTwoLinesWrapsAfterItsHyphen() {
+        put("sensor.mode", "Semi-automatic cleaning", "friendly_name" to "Mode")
+        val d = activity.resources.displayMetrics.density
+        val card = render("""{"type": "entities", "entities": [{"entity": "sensor.mode", "secondary_info": "entity-id"}]}""", widthPx = (150 * d).roundToInt()).first
+        val state = all(card).filterIsInstance<android.widget.TextView>().single { it.text.startsWith("Semi-") }
+        val l = state.layout
+        assertEquals(listOf("Semi-", "automatic", "cleaning"), (0 until l.lineCount).map { l.text.substring(l.getLineStart(it), l.getLineEnd(it)).trim { c -> c == '\u200b' || c.isWhitespace() } })
     }
 
     /** #4086: a wrapped state's baselines are 22.4 px apart and where a Latin state's are, whatever font draws its lines. */

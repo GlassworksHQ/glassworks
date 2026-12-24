@@ -375,7 +375,7 @@ internal class EntityRowView(
         // Lines that break at blanks. A word longer than the row is cut in the layout (the row clips it) and stays one line.
         stateWraps = st.lineCount > 1 && width >= widest
         // The width rounds up, and a line that needs the last fraction of a px wraps earlier in GeckoView (#4010).
-        if (stateWraps && !rtl && width - 1 >= widest && RowTextWidth.overruns(st.laidOut(), st.text, st.paint, ctx.dp, exactEnd(w))) {
+        if (stateWraps && !rtl && width - 1 >= widest && RowTextWidth.overruns(st.laidOut(), st.paint, ctx.dp, exactEnd(w))) {
             endWidth = width - 1
             st.layOut(endWidth, dir, ellipsize = false)
         }
@@ -735,7 +735,8 @@ internal class EntityRowView(
                     }
                 }
             }
-            val b = StaticLayout.Builder.obtain(text, 0, text.length, paint, w)
+            val laid = if (ellipsize) text else RowTextWidth.breakable(text)
+            val b = StaticLayout.Builder.obtain(laid, 0, laid.length, paint, w)
                 .setAlignment(alignment)
                 .setTextDirection(dir)
                 .setLineSpacing(0f, 1f)

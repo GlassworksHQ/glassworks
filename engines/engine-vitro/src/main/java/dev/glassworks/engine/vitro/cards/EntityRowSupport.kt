@@ -320,6 +320,13 @@ internal object EntityRowSupport {
         return full to ceil(widest.toDouble()).toInt()
     }
 
+    /** Lines of this text's own font's height, and one may end after a hyphen ([RowTextWidth.breakable]). */
+    fun TextView.wrapsAsCss() {
+        ownFontLineHeight()
+        val breakable = RowTextWidth.breakable(text)
+        if (breakable !== text) text = breakable
+    }
+
     /** Applies CSS flex-shrink wrapping bounds to a multi-view row's end view (`valueView` or `EventEndBox`). */
     fun applyEndWrap(endView: View, content: Int, dp: Float, fontScale: Float = 1f) {
         if (endView.visibility == View.GONE || content <= 0) return
@@ -331,7 +338,7 @@ internal object EntityRowSupport {
                 endView.maxLines = if (wraps) Int.MAX_VALUE else 1
                 endView.maxWidth = if (wraps) target else Int.MAX_VALUE
                 // Lines of 22.4 px whatever font draws them: a Chinese one would grow its own (#4086).
-                if (wraps) endView.ownFontLineHeight()
+                if (wraps) endView.wrapsAsCss()
                 val add = if (wraps) (22.4f * dp * fontScale - endView.paint.getFontMetricsInt(null)).coerceAtLeast(0f) else 0f
                 endView.setLineSpacing(add, 1f)
             }

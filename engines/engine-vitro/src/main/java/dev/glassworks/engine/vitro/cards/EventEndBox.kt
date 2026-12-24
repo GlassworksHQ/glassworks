@@ -43,7 +43,7 @@ internal class EventEndBox(
         val cap = if (target < full) target else Int.MAX_VALUE
         whenView.maxWidth = cap
         whatView.maxWidth = cap
-        if (target < full) for (tv in listOf(whenView, whatView)) tv.ownFontLineHeight()
+        if (target < full) with(EntityRowSupport) { for (tv in listOf(whenView, whatView)) tv.wrapsAsCss() }
     }
 
     fun exactHeight(): Float {
