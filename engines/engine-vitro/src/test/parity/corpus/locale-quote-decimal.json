@@ -1,16 +1,16 @@
 {
- "title": "Entities rows in Italian: a number of four digits",
+ "title": "Entities rows with the apostrophe number format",
  "frames": [
   "s1"
  ],
  "panel_words": {
   "issue": 3975,
-  "why": "Chromium 141 separates thousands from four digits on, GeckoView from five",
+  "why": "Chromium 141 separates thousands with a curly apostrophe, GeckoView with a plain one",
   "differs": [
-   "number.minGrouping"
+   "number.group"
   ],
   "texts": [
-   "1234,5 W"
+   "1'234.5 W"
   ]
  },
  "card": {
@@ -23,8 +23,8 @@
   "admin": false,
   "user_data": {
    "language": {
-    "language": "it",
-    "number_format": "language",
+    "language": "en",
+    "number_format": "quote_decimal",
     "time_format": "24"
    }
   },

@@ -3,11 +3,14 @@
 import { join } from 'node:path';
 import { readFileSync, readdirSync } from 'node:fs';
 
+/** The locale a profile's formats are written in: HA's `numberFormatToLocale` takes de-CH for the apostrophe number format. */
+const tableOf = (profile) => (profile?.number_format === 'quote_decimal' ? 'de-CH' : profile?.language || 'en');
+
 /** The marked cases of the corpus folder [dir]: `{ id, language, differs }`. */
 export function markedCases(dir) {
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- the repo's own corpus
   return readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => ({ id: f.slice(0, -5), ...JSON.parse(readFileSync(join(dir, f), 'utf8')) }))
-    .filter((c) => c.panel_words).map((c) => ({ id: c.id, language: c.fixture?.user_data?.language?.language || 'en', differs: c.panel_words.differs }));
+    .filter((c) => c.panel_words).map((c) => ({ id: c.id, language: tableOf(c.fixture?.user_data?.language), differs: c.panel_words.differs }));
 }
 
 /** What a locale [table] has at [path] (`unitNarrow.hour`, `date:time.h12`), a format with its names spelled out. */
