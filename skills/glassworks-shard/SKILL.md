@@ -58,7 +58,7 @@ After an edit, wait until `/state` has `"building": false` and check `trouble`. 
 - **`stop` undoes everything:** `removeCallbacksAndMessages(null)`, dismiss the overlay, end threads, release every claim.
 - **Object ids come from `context.objectId("name")`.** At most five entities without a category. Settings go under `CONFIG`, status under `DIAGNOSTIC`.
 - **Call `context.publishStates()`** when a state changes. An entity's getter returns the state. It isn't pushed by itself.
-- **Take a claim before you use shared hardware,** check that `take()` returned true, and release it: `speaker`, `microphone`, `camera`. Never open the camera yourself.
+- **Take a claim before you use shared hardware,** check that `take()` returned true, and release it: `speaker`, `microphone`, `camera`. Never open the camera yourself. For the speaker `take()` always says true on a panel, even while a call uses it: remember `ShardEvent.ClaimHeld(SPEAKER, held)`, and don't start a sound while something else holds it.
 - **Declare `uses`** in `shard { }`: `network`, `microphone`, `speaker`, `camera`. `checkShard` fails when the code uses one that isn't there.
 - **No Android resources.** Build views in code, from `context.theme` (`title`, `body`, `button`). Files go in `src/main/shard/assets`, read with `context.assets`.
 - **Every visible word is in `src/main/shard/words/en.json`,** read with `context.words("key", "name" to value)`. Plurals: `{count, plural, one {# photo} other {# photos}}`. Draw the settings again on `ShardEvent.LanguageChanged`.
@@ -74,7 +74,7 @@ After an edit, wait until `/state` has `"building": false` and check `trouble`. 
 
 Test with `FakeShardContext` and `runShard` from `shard-sdk-testing`, never a `ShardContext` of your own. `runShard` fails when `stop` leaves something held. Useful: `press(button)`, `settingChanged`, `claimHeld`, `cameraFrame`, `languageChanged`, and `shadowOf(Looper.getMainLooper()).idle()` to run what was posted.
 
-`checkShard` prints what the package uses, what it forgot to declare and which panels it runs on. Fix every `error`. A `review` line is a fact owners should know: explain it in the README.
+`checkShard` prints what the package uses, what it forgot to declare and which panels it runs on. Fix every `error`. When one is about a library's part this shard never uses, and only then, `shard { accept = listOf("rule") }` with the reason beside it. A `review` line is a fact owners should know: explain it in the README.
 
 ## Publish
 

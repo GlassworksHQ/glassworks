@@ -109,8 +109,11 @@ Something else holds one of the panel's shared devices, or let it go: `held`.
 Your own claims don't raise it, but for the camera's frames stopping and coming back while you hold it.
 
 ```kotlin
-class ClaimHeld(/** Which device. */ val claim: Claim.Kind, /** Whether something else holds it now. */ val held: Boolean) : ShardEvent()
+class ClaimHeld(val claim: Claim.Kind, val held: Boolean) : ShardEvent()
 ```
+
+- `claim`: Which device.
+- `held`: Whether something else holds it now.
 
 #### ShardEvent.VolumeGain
 
@@ -121,16 +124,21 @@ The panel's volume changed. Sent after `Shard.start` and on each change.
 the panel's volume doesn't reach, such as a call's: scale it by `level` yourself.
 
 ```kotlin
-class VolumeGain(/** The gain, 0 to 1, for audio on the media stream. */ val gain: Float, /** The panel's master level, 0 to 1 ([PanelVolume.level]). 0 while the panel is muted. */ val level: Float) : ShardEvent()
+class VolumeGain(val gain: Float, val level: Float) : ShardEvent()
 ```
+
+- `gain`: The gain, 0 to 1, for audio on the media stream.
+- `level`: The panel's master level, 0 to 1 (`PanelVolume.level`). 0 while the panel is muted.
 
 #### ShardEvent.LanguageChanged
 
 The panel's language changed: `ShardContext.words` now speaks `language`. Redraw what shows text.
 
 ```kotlin
-class LanguageChanged(/** The new language's tag, like `de` or `pt-BR`. */ val language: String) : ShardEvent()
+class LanguageChanged(val language: String) : ShardEvent()
 ```
+
+- `language`: The new language's tag, like `de` or `pt-BR`.
 
 #### ShardEvent.SettingChanged
 
@@ -138,16 +146,20 @@ The owner, or Home Assistant through a `CONFIG` entity, changed one of your sett
 `ShardContext.prefs` under `key`.
 
 ```kotlin
-class SettingChanged(/** The setting's key ([Setting.Switch.key] and the others). */ val key: String) : ShardEvent()
+class SettingChanged(val key: String) : ShardEvent()
 ```
+
+- `key`: The setting's key (`Setting.Switch.key` and the others).
 
 #### ShardEvent.ButtonPressed
 
 The owner pressed one of your `Setting.Button`s, on the panel or on the Manage page.
 
 ```kotlin
-class ButtonPressed(/** The button's key ([Setting.Button.key]). */ val key: String) : ShardEvent()
+class ButtonPressed(val key: String) : ShardEvent()
 ```
+
+- `key`: The button's key (`Setting.Button.key`).
 
 #### ShardEvent.HomeAssistantConnected
 
@@ -155,16 +167,20 @@ Home Assistant connected to the panel's ESPHome device. `authenticated`: over th
 Assistant provisioned, which proves it's that Home Assistant.
 
 ```kotlin
-class HomeAssistantConnected(/** Whether the connection uses the provisioned API key. */ val authenticated: Boolean) : ShardEvent()
+class HomeAssistantConnected(val authenticated: Boolean) : ShardEvent()
 ```
+
+- `authenticated`: Whether the connection uses the provisioned API key.
 
 #### ShardEvent.ScreenChanged
 
 The screen turned on or off (`PanelEventKind.SCREEN`). A screen whose light went out to sleep counts as off.
 
 ```kotlin
-class ScreenChanged(/** Whether the screen is on now. */ val isOn: Boolean) : ShardEvent()
+class ScreenChanged(val isOn: Boolean) : ShardEvent()
 ```
+
+- `isOn`: Whether the screen is on now.
 
 #### ShardEvent.PresenceChanged
 
@@ -172,16 +188,20 @@ Someone came near the panel, or nobody is near any more (`PanelEventKind.PRESENC
 says. Only on a panel that has one.
 
 ```kotlin
-class PresenceChanged(/** Whether someone is near now. */ val near: Boolean) : ShardEvent()
+class PresenceChanged(val near: Boolean) : ShardEvent()
 ```
+
+- `near`: Whether someone is near now.
 
 #### ShardEvent.VoiceChanged
 
 The panel's voice assistant changed what it's doing (`PanelEventKind.VOICE`).
 
 ```kotlin
-class VoiceChanged(/** What it does now. */ val state: VoiceState) : ShardEvent()
+class VoiceChanged(val state: VoiceState) : ShardEvent()
 ```
+
+- `state`: What it does now.
 
 #### ShardEvent.KeyPressed
 
@@ -190,8 +210,11 @@ only tells you. Keys are named as their Home Assistant events are: `button_1` to
 Shelly Wall Display XL, `base_button_1` and on for an Aqara S1 Plus wall base's keys. Other panels have none.
 
 ```kotlin
-class KeyPressed(/** Which key. */ val key: String, /** How it was pressed. */ val press: KeyPress) : ShardEvent()
+class KeyPressed(val key: String, val press: KeyPress) : ShardEvent()
 ```
+
+- `key`: Which key.
+- `press`: How it was pressed.
 
 #### ShardEvent.ViewChanged
 
@@ -200,8 +223,10 @@ The dashboard shows another view (`PanelEventKind.VIEW`): someone tapped to it, 
 query. Only dashboards' views; the panel says nothing while other pages show.
 
 ```kotlin
-class ViewChanged(/** The view's path. */ val path: String) : ShardEvent()
+class ViewChanged(val path: String) : ShardEvent()
 ```
+
+- `path`: The view's path.
 
 #### ShardEvent.NowPlaying
 
@@ -210,8 +235,13 @@ Assistant, AirPlay) or Home Assistant's media player on the panel. The text is n
 know it.
 
 ```kotlin
-class NowPlaying(/** Playing, paused or nothing. */ val state: PlaybackState, /** The track's title. */ val title: String?, /** Its artist. */ val artist: String?, /** Its album. */ val album: String?) : ShardEvent()
+class NowPlaying(val state: PlaybackState, val title: String?, val artist: String?, val album: String?) : ShardEvent()
 ```
+
+- `state`: Playing, paused or nothing.
+- `title`: The track's title.
+- `artist`: Its artist.
+- `album`: Its album.
 
 ### PanelEventKind
 
@@ -884,7 +914,7 @@ interface PeerDirectory
 ```
 
 - `val prefix: String`: What a published value must start with: `<your shard id>-peer/`.
-- `fun list(): List<Peer>`: The published values, now: each starts with `prefix`. Empty when there are none, or when the panel isn't signed in to Home Assistant at all.
+- `fun list(): List<Peer>`: The published values, now: each starts with `prefix`. Empty when there are none, or when the panel isn't signed in to Home Assistant at all. @throws java.io.IOException when Home Assistant couldn't be asked just now (no answer, a read that failed, asked too often). Keep what you last read then: a moment's outage isn't "no panels". @throws IllegalStateException on the main thread.
 
 ### Peer
 
@@ -899,6 +929,26 @@ class Peer(val value: String)
 ## Entities and actions
 
 What `Shard.entities()` returns. Make every object id with `context.objectId("name")`. A panel takes at most five entities without a category; actions don't count.
+
+### DeviceIdentity
+
+Who the device is: what `HelloResponse`, `DeviceInfoResponse` and the mDNS record report. Home
+Assistant shows these on its device page.
+
+```kotlin
+data class DeviceIdentity(val name: String, val friendlyName: String, val macAddress: String, val esphomeVersion: String, val compilationTime: String, val manufacturer: String, val model: String, val voiceFeatures: Int, val webserverPort: Int = 0)
+```
+
+- `name`: The ESPHome node name, hostname-style, such as `aqara-s1-plus-a1b2c3`.
+- `friendlyName`: The name Home Assistant shows, such as `Aqara S1 Plus`.
+- `macAddress`: `AA:BB:CC:DD:EE:FF`. Home Assistant derives the config entry's unique id from it, so keep it stable.
+- `esphomeVersion`: The ESPHome version the device claims, such as `2026.10.2`. Home Assistant checks it for features, so claim one it supports.
+- `compilationTime`: When the firmware was built, as text.
+- `manufacturer`: Shown as the device's manufacturer.
+- `model`: Shown as the device's model.
+- `voiceFeatures`: `VoiceFeature` flags, or 0 for no voice assistant.
+- `webserverPort`: The port of the device's own web page, or 0 for none. Home Assistant then links the device page's "Visit" to `http://<host>:<port>` (`configuration_url`, components/esphome/manager.py).
+- `val macHex: String`: Lowercase hex without separators, as in ESPHome's mDNS `mac` TXT and Noise ServerHello.
 
 ### ApiEntity
 
@@ -942,9 +992,10 @@ abstract class ApiEntity(val objectId: String, val name: String, val icon: Strin
 `EntityCategory` (api.proto): where Home Assistant lists an entity on the device page.
 
 ```kotlin
-enum class EntityCategory(/** The wire value, for an [ApiEntity.info] written by hand. */ val value: Int)
+enum class EntityCategory(val value: Int)
 ```
 
+- `value`: The wire value, for an `ApiEntity.info` written by hand.
 - `NONE`: A main control or sensor.
 - `CONFIG`: A setting of the device, under Configuration.
 - `DIAGNOSTIC`: Information about the device, under Diagnostic.
@@ -1126,7 +1177,7 @@ data class ActionArg(val name: String, val type: ActionArgType, val description:
 reads the argument: `BOOL` with `ActionCall.bool`, `INT_ARRAY` with `ActionCall.ints`, and so on.
 
 ```kotlin
-enum class ActionArgType(internal val value: Int)
+enum class ActionArgType
 ```
 
 - `BOOL`: `true` or `false`.
@@ -1145,7 +1196,7 @@ enum class ActionArgType(internal val value: Int)
 action's JSON when the caller asks for it (`response_variable`), and `ONLY` always does.
 
 ```kotlin
-enum class ActionResponse(internal val value: Int)
+enum class ActionResponse
 ```
 
 - `NONE`: Home Assistant doesn't wait: no result, and a failure goes unseen.

@@ -36,7 +36,7 @@ class StudioTest {
 
     @After fun clean() { dir.deleteRecursively() }
 
-    private fun write(show: String = "\"Hello, \" + shard.words(\"try.count\", \"count\" to 2)", more: String = "") {
+    private fun write(show: String = "\"Hello, \" + shard.words(\"try.count\", \"count\" to 2)", more: String = "", stop: String = "", also: String = "") {
         source.parentFile!!.mkdirs()
         words.parentFile!!.mkdirs()
         if (!words.exists()) words.writeText("""{"try.count": "{count, plural, one {# time} other {# times}}"}""")
@@ -55,7 +55,7 @@ class StudioTest {
                     context.settings.show(listOf(Setting.Switch("loud", "Loud", "", false, SettingEntity.NONE), Setting.ShownWhen("loud", listOf("true"), listOf(Setting.Number("gain", "Gain", "", 0f, 10f, 1f, "", 3f, SettingEntity.NONE)))))
                     $more
                 }
-                override fun stop() { card?.dismiss() }
+                override fun stop() { card?.dismiss(); $stop }
                 override fun entities(): List<ApiEntity> = listOf(
                     ButtonEntity(shard.objectId("show"), "Show") {
                         Handler(Looper.getMainLooper()).post { card = shard.overlays.showText("Title", $show, OverlayOptions(timeoutMs = 60_000)) }
@@ -63,6 +63,7 @@ class StudioTest {
                     ApiAction(shard.objectId("say"), listOf(ActionArg("times", ActionArgType.INT))) { call -> "{\"twice\": " + call.int("times") * 2 + "}" },
                 )
             }
+            $also
             """.trimIndent(),
         )
     }
@@ -151,6 +152,41 @@ class StudioTest {
             assertTrue(log().toString(), log().any { "{\"twice\": 42}" in it })
             post("entity", "id" to "shard_tryit_say")
             assertTrue(log().toString(), log().any { "needs times" in it })
+        }
+    }
+
+    @Test fun `a shard that breaks badly is reported, and the next save mends it`() {
+        // Loads a class of its own only when it stops, two saves that don't compile later.
+        write(more = "deep(0)", also = "fun deep(n: Int): Int = deep(n + 1) + 1")
+        studio {
+            val broken = until("in trouble") { !it.isNull("trouble") }
+            assertTrue(broken.toString(), "StackOverflowError" in broken.getJSONObject("trouble").toString())
+            write(stop = "Late().say()", also = "class Late { fun say() { android.util.Log.i(\"Try\", \"stopped late\") } }")
+            until("mended") { it.isNull("trouble") && it.optBoolean("running") }
+            for (wrong in listOf("wrong(", "wrong((")) {
+                write(show = wrong)
+                until("in trouble over $wrong") { !it.isNull("trouble") && it.getJSONObject("trouble").getString("title") == "It doesn't compile" }
+                Thread.sleep(600)
+            }
+            write()
+            until("mended again") { it.isNull("trouble") && it.getInt("reloads") == 3 }
+            assertTrue(log().toString(), log().any { "stopped late" in it })
+        }
+    }
+
+    @Test fun `the page hears of what the shard does by itself, and no other site can hold it in a frame`() {
+        write(more = "Handler(Looper.getMainLooper()).postDelayed({ context.status.show(\"Ticked\", ShardStatus.State.OK) }, 3_000)")
+        studio {
+            val events = URL(url + "events").openConnection().apply { readTimeout = 20_000 }.getInputStream().bufferedReader()
+            until("running") { it.optBoolean("running") }
+            assertTrue("not yet", state().isNull("status"))
+            // Whatever starting sent is over well before the three seconds.
+            val heard = generateSequence { events.readLine() }.filter { it == "event: state" }
+            assertTrue(heard.any { !state().isNull("status") })
+            assertEquals("Ticked", state().getJSONObject("status").getString("text"))
+            val page = URL(url).openConnection() as HttpURLConnection
+            assertEquals("DENY", page.getHeaderField("X-Frame-Options"))
+            assertEquals(400, request("shape", JSONObject()).first)
         }
     }
 

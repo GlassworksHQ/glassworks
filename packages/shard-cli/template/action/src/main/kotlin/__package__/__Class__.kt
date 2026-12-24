@@ -5,6 +5,7 @@ import android.os.Looper
 import android.widget.LinearLayout
 import dev.glassworks.esphome.ActionArg
 import dev.glassworks.esphome.ActionArgType
+import dev.glassworks.esphome.ActionResponse
 import dev.glassworks.esphome.ApiAction
 import dev.glassworks.esphome.ApiEntity
 import dev.glassworks.esphome.EventEntity
@@ -31,6 +32,7 @@ class @@CLASS@@ : Shard {
         ask = ApiAction(
             context.objectId("ask"),
             args = listOf(ActionArg("question", ActionArgType.STRING, description = "What to ask", example = "Close the garage?")),
+            supportsResponse = ActionResponse.STATUS, // Home Assistant waits to hear whether it worked
         ) { call ->
             // What an action throws, Home Assistant shows in the automation's trace.
             val question = call.string("question").trim()

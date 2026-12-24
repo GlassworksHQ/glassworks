@@ -82,13 +82,15 @@ internal class Server(port: Int, private val handle: (Request) -> Response) : Au
             handle(Request(method, target.substringBefore('?'), query, body))
         } catch (e: IllegalArgumentException) {
             text("400 Bad Request", e.message ?: "That isn't something Studio takes.")
+        } catch (e: org.json.JSONException) {
+            text("400 Bad Request", e.message ?: "That isn't the JSON Studio takes.")
         })
     }
 
     private fun text(status: String, message: String) = Response("text/plain; charset=utf-8", (message + "\n").toByteArray(), status)
 
     private fun answer(s: Socket, r: Response) = s.use {
-        val head = "HTTP/1.1 ${r.status}\r\nContent-Type: ${r.type}\r\nContent-Length: ${r.body.size}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+        val head = "HTTP/1.1 ${r.status}\r\nContent-Type: ${r.type}\r\nContent-Length: ${r.body.size}\r\nCache-Control: no-store\r\n$OWN_PAGE\r\nConnection: close\r\n\r\n"
         it.getOutputStream().run { write(head.toByteArray()); write(r.body); flush() }
     }
 
@@ -105,6 +107,9 @@ internal class Server(port: Int, private val handle: (Request) -> Response) : Au
 
     private companion object {
         const val MAX_BODY = 4 * 1024 * 1024
+
+        /** No other site's page may show Studio in a frame, where a click meant for that page would land here. */
+        const val OWN_PAGE = "X-Frame-Options: DENY\r\nContent-Security-Policy: frame-ancestors 'none'\r\nCross-Origin-Resource-Policy: same-origin\r\nX-Content-Type-Options: nosniff"
 
         /** [port], or the next free one after it: two shards can be open at once. */
         fun bind(port: Int): ServerSocket {

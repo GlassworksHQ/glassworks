@@ -14,6 +14,8 @@ public interface Thing {
 
     /**
      * Makes an id from [name].
+     *
+     * @throws IllegalStateException on the main thread.
      */
     public fun objectId(name: String): String {
         val hidden = name
@@ -23,12 +25,12 @@ public interface Thing {
     private fun secret() {}
 
     /** A kind of it. */
-    public enum class Kind {
+    public enum class Kind(internal val value: Int) {
         /** The first. */
-        ONE,
+        ONE(1),
 
         /** The second. */
-        TWO,
+        TWO(2),
     }
 }
 
@@ -40,6 +42,7 @@ public interface Thing {
  */
 public class Options(
     public val wide: Int? = null, // a note
+    /** Runs [once][Thing]. */
     public val done: (Int) -> Unit = {},
 ) {
     init { require(wide != 0) }
@@ -58,10 +61,12 @@ class Reference(unittest.TestCase):
         self.assertEqual(['ONE', 'TWO'], [m.name for m in thing.members[2].members])
         self.assertEqual('class Options(val wide: Int? = null, val done: (Int) -> Unit = {})', options.signature)
         self.assertIn('- `wide`: How wide, in dp.', ref.render(options, 3))
+        self.assertIn('- `done`: Runs `once`.', ref.render(options, 3))
+        self.assertIn('- `fun objectId(name: String): String`: Makes an id from `name`. @throws IllegalStateException on the main thread.', ref.render(thing, 3))
 
     def test_the_real_sdk_is_all_there_and_the_committed_file_is_current(self):
         text = ref.reference()
-        for expected in ('fun objectId(name: String): String', '#### ShardEvent.LanguageChanged', '#### Setting.EntityPicker', '`NOW_PLAYING`', 'fun take(): Boolean', '### SwitchEntity'):
+        for expected in ('fun objectId(name: String): String', '#### ShardEvent.LanguageChanged', '#### Setting.EntityPicker', '`NOW_PLAYING`', 'fun take(): Boolean', '### SwitchEntity', '### DeviceIdentity', '@throws java.io.IOException', 'enum class ActionResponse\n'):
             self.assertIn(expected, text)
         self.assertNotIn('ShardContext.Id', text)
         self.assertEqual(text, ref.OUT.read_text(encoding='utf-8'), 'run python3 tools/shards/sdk_reference.py')

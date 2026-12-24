@@ -44,4 +44,4 @@ A new project comes with tests, a GitHub workflow that builds, checks, signs and
 ## Licence
 
 MIT ([LICENSE](../../LICENSE)). What `new` writes is yours, under any license you like, except the Gradle wrapper
-(Apache-2.0).
+(Apache-2.0, [its licence](LICENSE)).

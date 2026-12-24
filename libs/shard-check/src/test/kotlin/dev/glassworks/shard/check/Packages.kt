@@ -19,7 +19,7 @@ internal object Packages {
     private val key by lazy { ShardSigningKey.generate() }
 
     fun report(
-        main: KClass<*>, vararg more: KClass<*>, uses: List<String> = emptyList(), requires: List<String> = emptyList(),
+        main: KClass<*>, vararg more: KClass<*>, uses: List<String> = emptyList(), requires: List<String> = emptyList(), accept: List<String> = emptyList(),
         minSdk: Int = 26, apiVersion: Int = 1, files: Map<String, ByteArray> = emptyMap(),
     ): Report {
         val dir = Files.createTempDirectory("shard-check").toFile()
@@ -40,7 +40,7 @@ internal object Packages {
             val manifest = ShardManifest("test", "Test", "1.0.0", "Example", main.java.name, apiVersion, "1.2.0", minSdk, abis, uses)
             val gwp = File(dir, "test.gwp")
             ShardPackageWriter.write(gwp, manifest, packed, key)
-            return ShardCheck.check(gwp, requires)
+            return ShardCheck.check(gwp, requires, accept)
         } finally {
             dir.deleteRecursively()
         }

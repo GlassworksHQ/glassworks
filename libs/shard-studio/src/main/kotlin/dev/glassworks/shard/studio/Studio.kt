@@ -34,6 +34,7 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 /**
@@ -55,6 +56,9 @@ internal class Studio(private val config: StudioConfig) {
     private var building = true
     private var near = false
     private var heldByOthers = HashSet<String>()
+
+    /** The shard changed something the page shows, on whatever thread. */
+    private val stale = AtomicBoolean()
 
     /** Runs until the process ends, or [until] says so. */
     fun run(until: () -> Boolean = { false }, opened: (String) -> Unit = {}) {
@@ -79,9 +83,12 @@ internal class Studio(private val config: StudioConfig) {
         var last = System.nanoTime()
         var drawn = 0L
         var pause = STILL_MS
+        var told = 0L
         while (!until()) {
             jobs.poll(8, TimeUnit.MILLISECONDS)?.run()
             val now = System.nanoTime()
+            // What the shard published or showed since, a few times a second at most: the page asks for it all each time.
+            if ((now - told) / 1_000_000 >= STILL_MS && stale.getAndSet(false)) { told = now; changed() }
             // Android's clock here stands still unless it's moved: move it as far as the real one went.
             val passed = (now - last) / 1_000_000
             if (passed > 0) { last += passed * 1_000_000; pass(passed) }
@@ -99,7 +106,8 @@ internal class Studio(private val config: StudioConfig) {
 
     private fun pass(ms: Long) { guarded("a posted callback") { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms)) } }
 
-    /** Compiles at the start and whenever the sources change, and hands the classes to the main thread. */
+    /** Compiles at the start and whenever the sources change, and hands the classes to the main thread. Goes on whatever happens: the next save may mend it. */
+    @Suppress("TooGenericExceptionCaught") // a compiler that breaks, a file that goes away while it's read, a shard that keeps the panel busy
     private fun build(until: () -> Boolean) {
         val compiler = Compiler(config)
         var classes: File? = null
@@ -108,12 +116,15 @@ internal class Studio(private val config: StudioConfig) {
         while (!until()) {
             val codeNow = stamp(config.sources)
             val restNow = stamp(listOf(config.words, config.assets, config.icon))
-            if (codeNow != code || restNow != rest) {
+            if (codeNow != code || restNow != rest) try {
+                val sourcesChanged = codeNow != code
+                code = codeNow
+                rest = restNow
                 val began = System.nanoTime()
                 building = true
                 changed()
                 var problem: JSONObject? = null
-                if (codeNow != code) {
+                if (sourcesChanged) {
                     val result = try {
                         compiler.compile()
                     } catch (e: ReflectiveOperationException) {
@@ -122,15 +133,22 @@ internal class Studio(private val config: StudioConfig) {
                     classes = result.classes
                     if (classes == null) problem = compileTrouble(result.problems)
                 }
-                code = codeNow
-                rest = restNow
                 val ready = classes
                 onMain {
                     building = false
                     // A build that failed leaves the last good shard running behind the message.
-                    if (problem != null || ready == null) trouble = problem else reload(ready, began)
+                    if (problem != null || ready == null) {
+                        trouble = problem
+                    } else {
+                        reload(ready, began)
+                        compiler.forget(ready)
+                    }
                     changed()
                 }
+            } catch (e: Exception) {
+                building = false
+                log("Studio couldn't reload: ${e.message ?: e}")
+                changed()
             }
             Thread.sleep(POLL_MS)
         }
@@ -149,7 +167,7 @@ internal class Studio(private val config: StudioConfig) {
         session = null
         trouble = null
         start(classes)
-        if (saver) session?.showScreensaver()
+        if (saver) session?.let { s -> guarded("the screensaver") { s.showScreensaver() } }
         reloads++
         lastReloadMs = (System.nanoTime() - began) / 1_000_000
         log("${config.name} ${if (reloads == 1) "started" else "reloaded"} in $lastReloadMs ms")
@@ -160,7 +178,7 @@ internal class Studio(private val config: StudioConfig) {
     private fun start(from: File) {
         classes = from
         screen.wake = { setLit(true) }
-        val made = failing("It didn't load") { Session(config, from, kept, screen, ::log) } ?: return
+        val made = failing("It didn't load") { Session(config, from, kept, screen, ::log) { stale.set(true) } } ?: return
         session = made
         failing("start() failed") { made.start() }
         for (claim in heldByOthers) hold(made, claim, true)
@@ -171,7 +189,7 @@ internal class Studio(private val config: StudioConfig) {
     private fun <T> failing(title: String, block: () -> T): T? = try {
         block()
     } catch (e: Throwable) {
-        if (e is VirtualMachineError) throw e
+        if (fatal(e)) throw e
         val cause = generateSequence(e) { it.cause }.last()
         trouble = JSONObject().put("title", title).put("lines", JSONArray(
             listOf(JSONObject().put("where", "").put("text", cause.toString())) + cause.stackTrace.filter { it.className.startsWith(config.main.substringBeforeLast('.')) }.take(6)
@@ -185,11 +203,14 @@ internal class Studio(private val config: StudioConfig) {
     private fun <T> guarded(what: String, block: () -> T): T? = try {
         block()
     } catch (e: Throwable) {
-        if (e is VirtualMachineError) throw e
+        if (fatal(e)) throw e
         val at = e.stackTrace.firstOrNull { it.className.startsWith(config.main.substringBeforeLast('.')) }
         log("The shard threw in $what: $e${at?.let { " (${it.fileName}:${it.lineNumber})" }.orEmpty()}")
         null
     }
+
+    /** Whether the process itself is in trouble. A shard that calls itself forever isn't that: the stack is free again. */
+    private fun fatal(e: Throwable) = e is VirtualMachineError && e !is StackOverflowError
 
     private fun log(text: String) {
         if (text.isBlank()) return
@@ -350,7 +371,7 @@ internal class Studio(private val config: StudioConfig) {
         screen = StudioScreen(shape, config.name, ::log).also { it.view = old.view; it.quiet = old.quiet; it.lit = old.lit }
         trouble = null
         classes?.let(::start)
-        if (saver) session?.showScreensaver()
+        if (saver) session?.let { s -> guarded("the screensaver") { s.showScreensaver() } }
     }
 
     private fun call(action: ApiAction, given: JSONObject) {
