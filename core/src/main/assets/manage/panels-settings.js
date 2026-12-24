@@ -8,7 +8,7 @@
 
 import { WRITE_MS, fill, usable, words, writeSetting } from './panels-core.js';
 import { matrix, options, search, spread, takers } from './panels-fleet.js';
-import { countText, h, head, note, redraw } from './panels-bits.js';
+import { countText, h, head, note, pressing, redraw } from './panels-bits.js';
 
 /** [ctx]: `card`, `panels()`, `access()`, `again(p)`, `stale()` (makes a check for "signed out since"), as panels-cards.js'. */
 export function settings(ctx) {
@@ -21,10 +21,12 @@ export function settings(ctx) {
   const tabs = h('div', { class: 'gst' });
   const box = h('input', { class: 'fld', type: 'search', placeholder: words.findSetting, 'aria-label': words.findSetting, oninput: (e) => { text = e.target.value; rows(); } });
 
+  const held = pressing(ctx.card, () => draw());
+
   function draw() {
     const up = ctx.panels().filter(usable);
     ctx.card.hidden = up.length < 2;
-    if (ctx.card.hidden) return;
+    if (ctx.card.hidden || held()) return;
     if (!ctx.card.contains(list)) ctx.card.replaceChildren(head(words.several, h('span', {}, words.severalHint)), h('div', { class: 'gsb' }, box, tabs), list);
     rows();
   }
@@ -143,6 +145,7 @@ export function settings(ctx) {
   }
 
   function clear() {
+    held.drop();
     edit = null;
     text = '';
     box.value = '';
