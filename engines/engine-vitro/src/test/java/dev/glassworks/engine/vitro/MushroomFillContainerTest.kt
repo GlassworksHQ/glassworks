@@ -286,7 +286,7 @@ class MushroomFillContainerTest {
         val tplCard = allViews(tplView).filterIsInstance<TileCardView>().single { it.cardType == "custom:mushroom-template-card" }
         assertEquals("mushroom-template-card always stretches in horizontal-stack", tplRow.height, tplCard.height)
 
-        // mushroom-title-card uses pg (`height: auto` outside layout="grid").
+        // mushroom-title-card uses pg (`height: auto` outside layout="grid"), unless card_mod sets a non-auto height.
         val titleView = renderDashboard(
             """{"views":[{"cards":[{"type":"horizontal-stack","cards":[
                 {"type":"custom:mushroom-title-card","title":"Hello"},
@@ -296,6 +296,26 @@ class MushroomFillContainerTest {
         val titleRow = allViews(titleView).filterIsInstance<HorizontalStackRow>().first()
         val titleCard = allViews(titleView).filterIsInstance<MushroomTitleCardView>().single()
         assertTrue("mushroom-title-card keeps natural height in stack (${titleCard.height} < ${titleRow.height})", titleCard.height < titleRow.height - 40)
+
+        // A pinned mushroom-title-card with an explicit card_mod height keeps its 200 px height (not shrunk to natural).
+        val pinnedTitle = renderDashboard(
+            """{"views":[{"cards":[
+                {"type":"custom:mushroom-title-card","title":"Pinned","card_mod":{"style":"ha-card { position: fixed; bottom: 0; left: 0; width: 300px; height: 200px; }"}}
+            ]}]}""",
+        )
+        val pinnedCard = allViews(pinnedTitle).filterIsInstance<MushroomTitleCardView>().single()
+        assertEquals("pinned mushroom-title-card keeps explicit 200 px height", 200, pinnedCard.height)
+
+        // In a horizontal-stack, a mushroom-title-card with card_mod `height: 100%` fills the taller row.
+        val stretchedTitle = renderDashboard(
+            """{"views":[{"cards":[{"type":"horizontal-stack","cards":[
+                {"type":"custom:mushroom-title-card","title":"Tall","card_mod":{"style":"ha-card { height: 100%; }"}},
+                $tallSibling
+            ]}]}]}""",
+        )
+        val stretchedRow = allViews(stretchedTitle).filterIsInstance<HorizontalStackRow>().first()
+        val stretchedCard = allViews(stretchedTitle).filterIsInstance<MushroomTitleCardView>().single()
+        assertEquals("mushroom-title-card with card_mod height: 100% fills stack row", stretchedRow.height, stretchedCard.height)
 
         // mushroom-chips-card has transparent surface and ignores taps in empty space below chips.
         val calls = ArrayList<String>()

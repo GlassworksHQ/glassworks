@@ -78,7 +78,8 @@ private fun mushroomRgbVar(ctx: VitroCardContext, name: String, default: Int): I
  * own domain. Every option the card reads is drawn: the layouts (default, `horizontal` with the dropdown taking the
  * row's other half, `vertical`), the infos and the icon type ([MushroomAppearance]), `icon_color` (the shape, as
  * `computeRgbColor` gives it) and `fill_container` (`MushroomShellCardView` keeps its own height beside a taller
- * card in stacks and grids unless `fill_container: true` or inside a sections grid).
+ * card in stacks and grids, including stacks inside a section, unless `fill_container: true`, directly inside a
+ * sections grid, or given a non-`auto` `card_mod` `height`).
  */
 class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : MushroomShellCardView(ctx, config) {
     /**
