@@ -54,6 +54,7 @@ import { cardTap, tapPoint } from './lib/cardtap.mjs';
 import { typePickerSearch } from './lib/pickersearch.mjs';
 import { wsRecorder, snapshotCalls, pendingOneShots, pendingFirstEvents, restHistoryRequest, keepCall, energyEntities } from './lib/wsdata.mjs';
 import { HARNESS, HARNESS_META, MARKER_KEY, MARKER_VALUE, cardElement, navigateFromWarmup, notOurs, warmup } from './lib/harness.mjs';
+import { notCollected } from './lib/wanted.mjs';
 import { FIXTURE_PREFIX, fixtureBody, fixtureFile, fixtureFrames, fixtureResources } from './lib/fixtures.mjs';
 import { awaitPanelReady, cardTapState, masonrySettle, moreInfoDialog } from './lib/devicepage.mjs';
 import { afterGrow, captureMode, capturedWithTouch } from './lib/pointer.mjs';
@@ -1244,7 +1245,8 @@ async function capture() {
   for (const c of cases) if (caseTheme(c) && !fakeMode) fail(`${c.id}: \`theme_vars\` needs the fake HA (capture.mjs capture), which serves the case's own theme`);
   const wantedFile = args.templates || join(ROOT, 'engines', 'engine-vitro', 'build', 'vitro-parity', committed ? 'templates-wanted.json' : 'templates-wanted-local.json');
   const wanted = existsSync(wantedFile) ? JSON.parse(readFileSync(wantedFile, 'utf8')) : {};
-  if (!existsSync(wantedFile)) log(`no ${wantedFile}: Vitro's templates stay unrendered (run.sh runs the collect step first)`);
+  const uncollected = notCollected(cases, wanted);
+  if (uncollected) fail(uncollected);
 
   const refs = join(corpusRoot, 'refs');
   mkdirSync(refs, { recursive: true });
