@@ -699,7 +699,14 @@ object CardCompat {
         "background", "background-image" -> backgroundProblem(value, allowGradient = true)
         "border", "border-top", "border-right", "border-bottom", "border-left",
         "border-style", "border-top-style", "border-right-style", "border-bottom-style", "border-left-style" ->
-            if (SPACE.split(value).any { it in BORDER_STYLE_WORDS }) "isn't drawn natively (only solid borders)" else null
+            when {
+                SPACE.split(value).any { it in BORDER_STYLE_WORDS } -> "isn't drawn natively (only solid borders)"
+                name != "border" && !SideBorderValues.readable(name, value) -> SideBorderValues.PROBLEM
+                else -> null
+            }
+        "border-top-width", "border-right-width", "border-bottom-width", "border-left-width",
+        "border-top-color", "border-right-color", "border-bottom-color", "border-left-color" ->
+            if (SideBorderValues.readable(name, value)) null else SideBorderValues.PROBLEM
         "position" -> if (value in setOf("fixed", "absolute", "static", "relative", "initial", "unset", "inherit")) null else "isn't drawn natively"
         "top", "right", "bottom", "left" -> when {
             // The overlay reads a pinned offset as px, dp, rem/em or %; `calc()` would put the card at the edge.

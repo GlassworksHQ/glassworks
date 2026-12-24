@@ -1375,7 +1375,7 @@ object ThemeResolver {
 
     /**
      * The card's border side by side ([CardModStyle.borderSides]) from its declarations in source order ([decls], values
-     * with any `!important`), or null when none sets a side apart. Every border declaration takes part, as in the
+     * with any `!important`), or null when none sets a side apart or names a variable that doesn't exist. Every border declaration takes part, as in the
      * browser: `border`, `border-width`, `border-style` and `border-color` set all four sides, `border-left` and the
      * others one, and for each side and part (width, style, color) the cascade's winner counts: an `!important`
      * declaration beats a normal one, then the later one wins. A shorthand sets every part it doesn't name to its
@@ -1387,7 +1387,8 @@ object ThemeResolver {
         fun valueOf(raw: String) = resolve(raw.replace(IMPORTANT, "").trim())
         fun tokens(v: String) = splitTopLevelSpaces(v.lowercase(Locale.ROOT))
         val engaged = decls.any { (name, raw) ->
-            name in SIDE_BORDER_NAMES || (name == "border-width" || name == "border-color") && tokens(valueOf(raw)).size > 1
+            name in SIDE_BORDER_NAMES || (name == "border-width" || name == "border-color") && tokens(valueOf(raw)).size > 1 ||
+                (name == "border" || name == "border-width" || name == "border-color") && "var(" in raw && !exists(raw)
         }
         if (!engaged) return null
         // Per part (0 width, 1 style, 2 color) and side (CSS order): the winning value and its cascade key.

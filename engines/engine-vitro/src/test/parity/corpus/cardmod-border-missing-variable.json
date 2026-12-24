@@ -1,0 +1,92 @@
+{
+ "title": "Borders whose variable does not exist, and a width set back to its initial (#4013)",
+ "frames": [
+  "s1"
+ ],
+ "text_rows": true,
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:mushroom-entity-card",
+    "entity": "switch.pump",
+    "card_mod": {
+     "style": "ha-card { border: 2px solid var(--not-there); }"
+    },
+    "name": "No border"
+   },
+   {
+    "type": "custom:mushroom-entity-card",
+    "entity": "switch.pump",
+    "card_mod": {
+     "style": "ha-card { border-color: var(--not-there); }"
+    },
+    "name": "In the text's color"
+   },
+   {
+    "type": "custom:mushroom-entity-card",
+    "entity": "switch.pump",
+    "card_mod": {
+     "style": "ha-card { border-width: var(--not-there); }"
+    },
+    "name": "Medium all round"
+   },
+   {
+    "type": "custom:mushroom-entity-card",
+    "entity": "switch.pump",
+    "card_mod": {
+     "style": "ha-card { border-left: 4px solid red; border-left-width: var(--not-there); }"
+    },
+    "name": "Medium on the left"
+   },
+   {
+    "type": "custom:mushroom-entity-card",
+    "entity": "switch.pump",
+    "card_mod": {
+     "style": "ha-card { border-left: 4px solid red; border-left-width: 3px; }"
+    },
+    "name": "3 px on the left"
+   },
+   {
+    "type": "custom:mushroom-entity-card",
+    "entity": "switch.pump",
+    "card_mod": {
+     "style": "ha-card { border-left: solid red; }"
+    },
+    "name": "No width on the left"
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "light.desk"
+    ],
+    "card_mod": {
+     "style": "ha-card { border: 2px solid var(--not-there); }"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 128
+    }
+   },
+   "switch.pump": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Pond pump"
+    }
+   }
+  }
+ }
+}

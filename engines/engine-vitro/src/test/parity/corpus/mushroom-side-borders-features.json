@@ -1,0 +1,70 @@
+{
+ "title": "A wide side on a Mushroom template card with features under its content, and on vertical cards (#4013)",
+ "frames": [
+  "s1"
+ ],
+ "text_rows": true,
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:mushroom-template-card",
+    "entity": "light.desk",
+    "primary": "Desk lamp",
+    "secondary": "On",
+    "icon": "mdi:lamp",
+    "features": [
+     {
+      "type": "light-brightness"
+     }
+    ],
+    "card_mod": {
+     "style": "ha-card { border-left: 7px solid #e91e63; }"
+    }
+   },
+   {
+    "type": "custom:mushroom-entity-card",
+    "entity": "switch.pump",
+    "card_mod": {
+     "style": "ha-card { border-left: 7px solid #e91e63; }"
+    },
+    "layout": "vertical",
+    "icon_color": "orange"
+   },
+   {
+    "type": "custom:mushroom-template-card",
+    "entity": "light.desk",
+    "primary": "Desk lamp",
+    "icon": "mdi:lamp",
+    "layout": "vertical",
+    "badge_icon": "mdi:check",
+    "card_mod": {
+     "style": "ha-card { border-right: 9px solid #FF9800; }"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 128
+    }
+   },
+   "switch.pump": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Pond pump"
+    }
+   }
+  }
+ }
+}

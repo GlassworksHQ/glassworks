@@ -16,6 +16,8 @@ import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.MushroomLightCardView
+import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
+import dev.glassworks.engine.vitro.cards.MdiIconView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -121,6 +123,33 @@ class MushroomSideBorderTest {
         assertEquals(listOf(plain.left - 3, plain.right - 6), listOf(right.left, right.right))
     }
 
+    /** Mushroom's `.container` holds the content and the features: both move in. */
+    @Test fun featuresUnderTheContentMoveInToo() {
+        val feature = """, "features": [{"type": "light-brightness"}]"""
+        fun slider(css: String): Pair<Rect, Rect> = card("template", css, extra = feature).let { c ->
+            val v = views(c).first { it is HaHorizontalSliderView }
+            Rect(0, 0, v.width, v.height).also { c.offsetDescendantRectToMyCoords(v, it) } to name(c)
+        }
+        val (plain, text) = slider("")
+        val (left, moved) = slider("ha-card { border-left: 7px solid red; }")
+        assertEquals("the slider starts 6 px later", plain.left + 6, left.left)
+        assertEquals("and ends where it did", plain.right, left.right)
+        assertEquals("the text moves once, not twice", text.left + 6, moved.left)
+        val (right, _) = slider("ha-card { border-right: 7px solid red; }")
+        assertEquals(plain.left to plain.right - 6, right.left to right.right)
+    }
+
+    /** The symbol stays in the middle of its disc, on a card drawn as a tile and on one with a shell of its own. */
+    @Test fun aVerticalCardsSymbolStaysInItsDisc() {
+        for (type in listOf("template", "entity", "light")) for (css in listOf("", "ha-card { border-left: 7px solid red; }", "ha-card { border-right: 9px solid red; }")) {
+            val c = card(type, css, """, "layout": "vertical"""")
+            val symbol = views(c).first { it is MdiIconView && it.isShown }
+            fun middle(v: View) = Rect(0, 0, v.width, v.height).also { c.offsetDescendantRectToMyCoords(v, it) }.exactCenterX()
+            val disc = generateSequence(symbol.parent as View) { it.parent as? View }.first { it.width >= 36 }
+            assertEquals("$type $css", middle(disc), middle(symbol), 0.6f)
+        }
+    }
+
     @Test fun theTopAndBottomMoveItToo() {
         for (type in listOf("template", "entity", "light")) {
             val at = name(card(type, "", height = 80))
@@ -161,6 +190,18 @@ class MushroomSideBorderTest {
             val left = name(card(type, "ha-card { border-left: 4px solid red; }"))
             assertEquals("$type: `border-left` moves the text's end", at.left + 3, left.left)
             assertEquals("$type: not its start", at.right, left.right)
+        }
+    }
+
+    /** On a border that is one all round too, on every card. */
+    @Test fun aBorderWithAVariableThatDoesntExistIsNone() {
+        for (type in listOf("template", "entity", "light")) {
+            fun sides(css: String) = card(type, "ha-card { $css }").drawnBorderSides.toList()
+            assertEquals(type, listOf(0, 0, 0, 0), sides("border: 2px solid var(--nope);"))
+            assertEquals("$type: its fallback", listOf(2, 2, 2, 2), sides("border: 2px solid var(--nope, red);"))
+            assertEquals("$type: a later one wins", listOf(2, 2, 2, 2), sides("border: 1px solid var(--nope); border: 2px solid red;"))
+            assertEquals("$type: `medium`", listOf(3, 3, 3, 3), sides("border-width: var(--nope);"))
+            assertEquals("$type: a color alone keeps the width", listOf(1, 1, 1, 1), sides("border-color: var(--nope);"))
         }
     }
 
