@@ -1,50 +1,17 @@
 'use client';
 
-// Only a dedicated bench build has the local rewrite. Never serialize a session, form,
-// error message or USB object. Log lines must match a complete, known installer message.
+// Only a dedicated bench build has the local rewrite. What it sends is progress.ts's: never a session, form, error
+// message or USB object. Log lines must match a complete, known installer message.
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { DIAGNOSTICS, type Diagnostic } from './diagnostics';
+import { DIAGNOSTICS } from './diagnostics';
+import { progress, watchProgress } from './progress';
 import { useKilnT } from '../i18n/kiln';
 
-export interface BenchDetails {
-  phase?: string;
-  fraction?: number;
-  log: string[];
-}
-interface Snapshot {
-  frame: string;
-  step: string;
-  phase?: string;
-  state: string;
-  percent?: number;
-  demo: boolean;
-  at?: number;
-  total?: number;
-}
-const milestone = /^(?:boot read twice, hashes match|U-Boot started from RAM; waiting for its fastboot|installer started; waiting for it to reconnect|app downloaded and checked|Loader saved in this browser and verified|rebooting into Android|adb connected; waiting for Android to finish starting|adb stopped answering \(adbd restarted\?\); connecting again|(?:boot|vbmeta|recovery|misc|dtbo|logo|env|splash|bootloader|vendor_boot)(?:_[ab])? (?:saved, \d+ [KM]iB|flashed and verified|restored and verified))$/;
-
-export function safeLines(log: string[]) {
-  return log.filter(line => milestone.test(line.replace(/^\d\d:\d\d:\d\d /, ''))).slice(-60);
-}
-
-let current: Snapshot | undefined;
-let lines: string[] = [];
-let send: (() => void) | undefined;
-
-export function useBench(step: string, state: string, diagnostic?: Diagnostic, details?: BenchDetails, at?: number, total?: number) {
-  useEffect(() => {
-    if (process.env.NEXT_PUBLIC_KILN_BENCH !== '1') return;
-    const frame = location.pathname.split('/')[1] || 'Kiln';
-    const phase = details?.phase ?? diagnostic;
-    const percent = details?.fraction === undefined ? undefined : Math.round(details.fraction * 100);
-    const snap = { frame, step, phase, state, percent, at, total, demo: new URLSearchParams(location.search).has('demo') };
-    const log = safeLines(details?.log ?? []);
-    if (diagnostic) log.push(DIAGNOSTICS[diagnostic]);
-    if (JSON.stringify(snap) === JSON.stringify(current) && log.join('\n') === lines.join('\n')) return;
-    current = snap;
-    lines = log;
-    send?.();
-  }, [step, state, diagnostic, details, at, total]);
+/** What the bench is told now, its lines apart: only new ones are sent. */
+function reading() {
+  const now = progress();
+  if (!now) return undefined;
+  return { snapshot: now.snapshot, lines: now.diagnostic ? [...now.log, DIAGNOSTICS[now.diagnostic]] : now.log };
 }
 
 const Support = lazy(() => import('./KilnSupport'));
@@ -92,8 +59,9 @@ export function Bench() {
   useEffect(() => {
     if (!key || !sharing) return;
     let sent = new Set<string>();
-    let busy = false, dirty = false, closed = false;
+    let busy = false, dirty = false, closed = false, known = JSON.stringify(reading());
     const pending: string[] = [];
+    let send: (() => void) | undefined;
     const usb = (event: Event) => {
       if (pending.length < 12) pending.push(event.type === 'connect' ? 'USB device attached' : 'USB device detached');
       send?.();
@@ -106,14 +74,15 @@ export function Bench() {
       body: JSON.stringify(body), signal: AbortSignal.timeout(5000), keepalive: true,
     });
     const flush = async () => {
-      if (closed || busy || !current) return;
+      const now = reading();
+      if (closed || busy || !now) return;
       busy = true;
       dirty = false;
-      const batch = lines;
+      const batch = now.lines;
       const events = pending.slice();
       try {
         const delta = [...events, ...batch.filter(l => !sent.has(l))];
-        const res = await post({ ...current, lines: delta });
+        const res = await post({ ...now.snapshot, lines: delta });
         if (!closed && requests && res.ok && delta.length) setLiveLines(delta);
         if (res.ok) { sent = new Set(batch); pending.splice(0, events.length); }
         if (!closed && (res.status === 401 || res.status === 403 || res.status === 404)) {
@@ -131,12 +100,19 @@ export function Bench() {
       dirty = true;
       if (!timer) timer = setTimeout(() => { timer = undefined; void flush(); }, 180);
     };
+    const unwatch = watchProgress(() => {
+      const next = JSON.stringify(reading());
+      if (next === known) return;
+      known = next;
+      send?.();
+    });
     void flush();
     const heartbeat = setInterval(flush, 4000);
     return () => {
       closed = true;
       navigator.usb?.removeEventListener('connect', usb);
       navigator.usb?.removeEventListener('disconnect', usb);
+      unwatch();
       clearInterval(heartbeat);
       clearTimeout(timer);
       send = undefined;
