@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.view.View
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.ui.GeckoWrapText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -73,6 +74,25 @@ class GeckoWrapTextTest {
         val spans = cut.text as android.text.Spanned
         val run = spans.getSpans(0, spans.length, dev.glassworks.engine.vitro.ui.GeckoMarkerRun::class.java).single()
         assertEquals(spans.length - 1, spans.getSpanStart(run))
+    }
+
+    /** A right-to-left page cuts a line at its left: an English one loses its first letters, and keeps its last word (#3027). */
+    @Test
+    fun aRightToLeftPageCutsTheStartOfAnEnglishLine() {
+        val before = HaLocale.current
+        fun lastLine(language: String): String {
+            HaLocale.set(before.copy(language = language), notify = false)
+            val v = view("Downstairs Temperature Reading") { clampLines = 2; pageParagraph = true }
+            v.layoutAt(150)
+            return v.text.toString().substringAfterLast('\n').filterNot { it in '\u200e'..'\u200f' }
+        }
+        try {
+            assertTrue(lastLine("en"), lastLine("en").startsWith("Temp") && lastLine("en").endsWith("…"))
+            val he = lastLine("he")
+            assertTrue(he, he.endsWith("ture…") && !he.startsWith("T"))
+        } finally {
+            HaLocale.set(before, notify = false)
+        }
     }
 
     @Test

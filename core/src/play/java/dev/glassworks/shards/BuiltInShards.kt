@@ -43,7 +43,7 @@ object BuiltInShards {
         BuiltIn(
             id = "photos",
             name = "Photos",
-            version = "1.1.0",
+            version = "1.2.0",
             uses = listOf("network"),
             packagePrefix = "dev.glassworks.shard.photos.",
             libraries = emptyList(),
@@ -51,8 +51,8 @@ object BuiltInShards {
         BuiltIn(
             id = "intercom",
             name = "Intercom",
-            version = "1.0.0",
-            uses = listOf("network", "microphone", "speaker"),
+            version = "1.1.0",
+            uses = listOf("network", "microphone", "speaker", "camera"),
             packagePrefix = "dev.glassworks.shard.intercom.",
             libraries = listOf("libintercom.so", "libbaresip.so", "libre.so"),
         ) { IntercomShard() },

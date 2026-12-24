@@ -51,6 +51,8 @@ import java.util.Locale
 import kotlin.math.abs
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.PageParagraph
 import org.json.JSONArray
 
 /**
@@ -71,6 +73,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
      * (x-census-picture-glance-camera-ids-titled at 150 px: "F", not a lone "…").
      */
     private val caption = GeckoCutText(ctx.context).apply {
+        pageParagraph = true
         val scaled = ctx.scaledSp(13f)
         textSize = scaled
         setTextColor(Color.WHITE)
@@ -83,6 +86,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private val stateCaption = textView(ctx, 16f, Color.WHITE, Inter.REGULAR).apply {
         maxLines = 1
         gravity = Gravity.CENTER_VERTICAL or Gravity.END
+        transformationMethod = PageParagraph
     }
     /**
      * The camera the card hands to hui-image, which shows it before any image: a picture-entity's own camera, whatever
@@ -458,7 +462,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
      * optional 12 px state line beneath it (`this._config.show_state === true || entityConf.show_state === true`,
      * hui-picture-glance-card.ts:290-303). A [dialog] row's icons open More Info by default, the other row's toggle.
      */
-    private fun buildGlanceIcons(entries: List<EntityRowConfig>, dialog: Boolean, cardShowState: Boolean): LinearLayout = LinearLayout(ctx.context).apply {
+    private fun buildGlanceIcons(entries: List<EntityRowConfig>, dialog: Boolean, cardShowState: Boolean): LinearLayout = MirrorLinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.TOP or Gravity.END
         entries.forEach { entry ->
@@ -478,6 +482,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             val showsEntityState = cardShowState || entry.showsState
             val stateText = if (showsEntityState) {
                 GeckoCutText(ctx.context).apply {
+                    pageParagraph = true
                     val scaled = ctx.scaledSp(12f)
                     textSize = scaled
                     setTextColor(Color.WHITE)
@@ -721,25 +726,6 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             val st = s ?: return null
             val tok = (st.attributes["access_token"] as? String)?.takeIf { it.isNotEmpty() } ?: return null
             return "/api/image_proxy/$entityId?token=$tok&state=${st.state}"
-        }
-
-        /**
-         * hui-picture-glance-card's `.state` text (hui-picture-glance-card.ts:294-301): when `attribute` is set,
-         * `prefix + attributes[attribute] + suffix` (missing/null attributes render empty); else `formatEntityState`.
-         */
-        internal fun glanceEntityStateText(entry: EntityRowConfig, s: EntityState): String {
-            val attr = entry.attribute
-            if (attr != null) {
-                val raw = s.attributes[attr]
-                val value = when {
-                    raw == null || raw === JSONObject.NULL -> ""
-                    raw is Double && raw.isFinite() && raw == kotlin.math.floor(raw) && abs(raw) < 1e15 -> raw.toLong().toString()
-                    raw is Float && raw.isFinite() && raw == kotlin.math.floor(raw) && abs(raw) < 1e7 -> raw.toLong().toString()
-                    else -> raw.toString()
-                }
-                return "${entry.prefix.orEmpty()}$value${entry.suffix.orEmpty()}"
-            }
-            return s.plainState()
         }
     }
 }

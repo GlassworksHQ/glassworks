@@ -39,6 +39,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 
 /** More Info of an update: Skip, Clear skipped and Update call HA's services; the notes come once; a failure shows. */
@@ -357,6 +358,7 @@ class MoreInfoUpdateTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun theVersionRowsAreGeckosNormalLinesAndTheAgeIsCapitalized() {
         val s = sheet("on", INSTALL)
         // state-info's `ha-relative-time capitalize`: "Yesterday", as HA's dialog reads it. selectUnit counts days on the
