@@ -16,12 +16,12 @@ import java.util.zip.ZipFile
  * Keep a test like this in your own shard.
  */
 class PhotosPackageTest {
-    private val file = File(System.getProperty("photos.package") ?: "build/outputs/shard/photos-1.1.0.gwp")
+    private val file = File(System.getProperty("photos.package") ?: "build/outputs/shard/photos-1.2.0.gwp")
 
     @Test fun `the package opens and checks out`() {
         val shard = ShardPackage.open(file)
         assertEquals("photos", shard.manifest.id)
-        assertEquals("1.1.0", shard.manifest.version)
+        assertEquals("1.2.0", shard.manifest.version)
         assertEquals("dev.glassworks.shard.photos.PhotosShard", shard.manifest.main)
         assertEquals(26, shard.manifest.minSdk)
         assertEquals("it says it uses the network", listOf("network"), shard.manifest.uses)

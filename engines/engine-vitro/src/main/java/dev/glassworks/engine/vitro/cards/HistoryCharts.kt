@@ -27,33 +27,6 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
-/**
- * The boxes ECharts 6 lays a 12 px axis label out in (CSS px). Its outer bounds (`outerBoundsMode: 'auto'`) keep every
- * box inside the chart, moving the grid in when one would leave it.
- */
-internal object ChartText {
-    /**
-     * A 12 px label's box height: value and time labels and the axis name. zrender's line height is the canvas' width
-     * of "国" in the label's font (`getLineHeight`, zrender 6.1.0 `src/contain/text.ts`), which GeckoView on Android
-     * draws from Noto Sans CJK, one em: 12 px. (Desktop Chromium's fallback font measured 12.252.) The device run's
-     * history graphs show it: HA's grid ends 8 + 12 = 20 px above the chart's bottom, not 20.25.
-     */
-    const val LABEL_H = 12f
-    /** The axis name's box. */
-    const val NAME_H = LABEL_H
-    /** A time label's box below the axis. */
-    const val X_LABEL_H = LABEL_H
-    /** A label's box is its text plus this much on the left and the right. */
-    const val LABEL_PAD_X = 3f
-    /** ECharts' outerBoundsClampWidth keeps at least 25% of the configured plot width. */
-    const val MIN_PLOT_FRACTION = 0.25f
-    /**
-     * The axis name moves up off the top value label it would overlap, until the two boxes overlap by no more than
-     * ECharts' touch threshold (0.05 px for each box).
-     */
-    const val NAME_OVERLAP = 0.1f
-}
-
 private fun theme(ctx: VitroCardContext) = ctx.theme
 
 /**
@@ -210,6 +183,8 @@ object HaLineChart {
         val valuesWide = if (labels.isEmpty()) 0f else widest + labelMargin
         val rawPad = max(spec.paddingYAxis, yWidth)
         val yPad = max(rawPad, valuesWide)
+        // The unit lies beside the top label, not over it, where the labels take half of the chart (ECharts' calcNameMarginLevel, #4124).
+        val beside = !spec.containLabel && widthCss - rawPad - 1f <= widthCss / 2f
         if (spec.containLabel) {
             left = 1f + valuesWide
             top = 15f + if (labels.isEmpty()) 0f else ChartText.LABEL_H / 2
@@ -218,7 +193,7 @@ object HaLineChart {
         } else {
             // The name's box starts its margin before the axis, and stays inside the chart too.
             left = if (rtl) 1f else max(yPad, if (hasName) ChartText.LABEL_PAD_X else 0f)
-            top = if (labels.isEmpty()) 15f else max(15f, ChartText.LABEL_H / 2 + if (hasName && !inverse) ChartText.NAME_H - ChartText.NAME_OVERLAP else 0f)
+            top = if (labels.isEmpty()) 15f else max(15f, ChartText.LABEL_H / 2 + if (hasName && !inverse && !beside) ChartText.NAME_H - ChartText.NAME_OVERLAP else 0f)
             bottom = max(20f, 8f + ChartText.X_LABEL_H)
             right = if (rtl) yPad else 1f
         }
@@ -258,11 +233,12 @@ object HaLineChart {
         right = max(right, rawRight + marginRight.toFloat())
         // HA shares the tick padding between charts. ECharts fits this chart's left-aligned unit
         // separately, after estimating the time labels on the original grid.
-        if (rtl && hasName && rawWidth > 0f) {
-            right = max(right, ChartView.width(spec.unit) + ChartText.LABEL_PAD_X)
+        if (!spec.containLabel) {
+            if (rtl && hasName) right = max(right, ChartView.width(spec.unit) + ChartText.LABEL_PAD_X)
             val inset = (left - rawLeft) + (right - rawRight)
-            val limit = rawWidth * (1f - ChartText.MIN_PLOT_FRACTION)
-            if (inset > limit) {
+            // Labels wider than the chart leave it nothing: a line beside them.
+            val limit = if (rawWidth > 0f) rawWidth * (1f - ChartText.MIN_PLOT_FRACTION) else rawWidth
+            if (inset > max(limit, 0f)) {
                 // expandOrShrinkRect divides the available inset between the two sides proportionally.
                 left = rawLeft + (left - rawLeft) * limit / inset
                 right = rawRight + (right - rawRight) * limit / inset
@@ -302,7 +278,14 @@ object HaLineChart {
         // Split lines: horizontal at the value ticks, vertical at the time ticks (extent ends included).
         val grids = Path()
         for (v in scale.ticks) { val y = snap(yOf(v)); grids.moveTo(grid.left, y); grids.lineTo(grid.right, y) }
-        for (tk in ticks) { val x = snap(xOf(tk.value.toDouble())); grids.moveTo(x, grid.top); grids.lineTo(x, grid.bottom) }
+        for (tk in ticks) {
+            val x = snap(xOf(tk.value.toDouble()))
+            // With no width left they lie on each other, and see-through lines add up: a stroke for each.
+            val line = if (grid.width() < 1f) Path() else grids
+            line.moveTo(x, grid.top)
+            line.lineTo(x, grid.bottom)
+            if (line !== grids) s.stroke(ChartScene.Stroke(line, divider, 1f, null))
+        }
         s.stroke(ChartScene.Stroke(grids, divider, 1f, null))
         // fixMinMaxLabelShow: the first and the last value label give way to their neighbour when the two overlap.
         val hidden = HashSet<Int>()
@@ -412,7 +395,7 @@ object HaLineChart {
             // inverse axis' bottom. `statistics-chart`'s grid contains its labels and moves no name: there the name's
             // box ends nameGap (2 px) above the grid, over the top label's box. So it does where there are no labels.
             val nameY = if (inverse) grid.bottom + nameTop + ChartText.NAME_H / 2
-                else if (spec.containLabel || labels.isEmpty()) grid.top - 2f - ChartText.NAME_H / 2
+                else if (spec.containLabel || labels.isEmpty() || beside) grid.top - 2f - ChartText.NAME_H / 2
                 else grid.top - ChartText.LABEL_H / 2 + ChartText.NAME_OVERLAP - ChartText.NAME_H / 2
             // The page's paragraph, as ECharts' canvas inherits it: `°C` reads `C°` in Hebrew (#3222).
             s.text(ChartScene.Text(spec.unit, finalAxisX, nameY, Paint.Align.LEFT, text, false, rtl = pageRtl()))

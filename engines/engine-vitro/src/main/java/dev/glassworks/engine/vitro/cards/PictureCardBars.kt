@@ -72,6 +72,12 @@ internal fun captionsOnTheirLine(dp: Float, vararg texts: TextView) {
  * slot, as HA's empty `.row` does.
  */
 internal class GlanceBar(context: Context) : ViewGroup(context) {
+    init {
+        // A `.wrapper` is 40 px and its row no narrower than its icons, so they run past a bar too narrow for them, over its end
+        // padding, up to the card's own clip (`ha-card { overflow: hidden }`): `.box` has none (#3765).
+        clipToPadding = false
+    }
+
     private fun present(v: View): Boolean = v.visibility != GONE && !(v is TextView && v.text.isNullOrEmpty())
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
