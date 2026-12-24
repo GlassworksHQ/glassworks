@@ -4,7 +4,9 @@
   "s1"
  ],
  "card": {
-  "type": "vertical-stack",
+  "type": "grid",
+  "columns": 2,
+  "square": false,
   "cards": [
    {
     "type": "tile",
