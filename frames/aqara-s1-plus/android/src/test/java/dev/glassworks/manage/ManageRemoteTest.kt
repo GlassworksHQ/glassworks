@@ -151,6 +151,58 @@ class ManageRemoteTest {
         over("nobody touched anything")
     }
 
+    @Test fun thePagesEndEndsIt() {
+        start()
+        f.server.stop()
+        assertNull(f.banner)
+    }
+
+    // ------------------------------------------------------------------ still an administrator
+
+    /** A session lasts up to 30 days; being an administrator may not. */
+    @Test fun someoneWhoIsNoLongerAnAdministratorLosesTheScreenAndControl() {
+        start()
+        f.user = HaUser("Alex", isAdmin = false)
+        assertEquals("Home Assistant's word holds a few minutes", 200, send(ManageRemote.TOUCH, tap).status)
+        f.touches.clear()
+        f.monoMs += ManageServer.CONFIRM_MS + 1
+        send(ManageRemote.PICTURE, mapOf("live" to "1")).let { assertEquals(403, it.status); assertTrue(it.problem().contains("isn't a Home Assistant administrator")) }
+        assertNull(f.banner)
+        for (p in listOf(ManageRemote.PICTURE, ManageRemote.START, ManageRemote.TOUCH, ManageRemote.KEY)) assertEquals(p, 403, send(p, tap).status)
+        assertTrue(f.touches.isEmpty() && f.asked.isEmpty())
+    }
+
+    @Test fun aSignInHomeAssistantTookBackEndsItToo() {
+        start()
+        f.refreshAnswer = HaGateway.Tokens.Failed("revoked", refused = true)
+        f.monoMs += ManageServer.CONFIRM_MS + 1
+        assertEquals(403, send(ManageRemote.TOUCH, tap).status)
+        assertNull(f.banner)
+    }
+
+    /** Home Assistant down says nothing about the person: control goes on, asking once a minute; nobody new gets in. */
+    @Test fun homeAssistantDownStopsNobodyInControlAndLetsNobodyIn() {
+        start()
+        f.refreshAnswer = HaGateway.Tokens.Failed("no answer", unreachable = true)
+        f.monoMs += ManageServer.CONFIRM_MS + 1
+        f.refreshed.clear()
+        repeat(5) { assertEquals(200, send(ManageRemote.PICTURE, mapOf("live" to "1")).status) }
+        assertEquals("not on every request", 1, f.refreshed.size)
+        send(ManageRemote.STOP)
+        f.monoMs += 61_000
+        assertTrue(start().problem().contains("couldn't check with Home Assistant"))
+        assertNull(f.banner)
+    }
+
+    /** After an app restart the panel keeps no Home Assistant sign-in for a remembered browser, so it can't ask. */
+    @Test fun aRememberedBrowserWithNoSignInKeptSignsInAgainFirst() {
+        val old = f.Browser().also { it.cookies[ManageServer.SESSION] = f.sessions.create("Alex", SignedInWith.HOME_ASSISTANT, "Safari on Mac", true, f.haBase).first }
+        val r = send(ManageRemote.PICTURE, from = old, token = old.csrf())
+        assertEquals(403, r.status)
+        assertTrue(r.problem().contains("sign in with Home Assistant again"))
+        assertTrue(f.asked.isEmpty())
+    }
+
     @Test fun signingOutEndsIt() {
         start()
         send("/manage/signout")

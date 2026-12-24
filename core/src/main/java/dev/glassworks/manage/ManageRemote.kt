@@ -48,9 +48,20 @@ class ManageRemote(
         else -> no(404, manageText("manage.error.notFound"))
     }
 
-    /** Ends a control that is over, so the panel's banner doesn't outlive it; looks again while one is on. */
+    /** Ends a control that is over, so the panel's banner doesn't outlive it. */
     @Synchronized
-    fun sweep() { if (live() != null) later(CHECK_MS, ::sweep) }
+    fun sweep() { live() }
+
+    /** [sweep] every few seconds for as long as [c] lasts: one such round for each control. */
+    private fun watch(c: Control) = later(CHECK_MS) { synchronized(this) { if (live() === c) watch(c) } }
+
+    /** Whether [session] is in control now. */
+    @Synchronized
+    fun holds(session: String) = live()?.session == session
+
+    /** Ends whichever control is on: the page stops. */
+    @Synchronized
+    fun close() { control?.let { end(it.session) } }
 
     /** The one in control now, once one that is over has ended. */
     private fun live(): Control? {
@@ -87,9 +98,10 @@ class ManageRemote(
         }
         // No banner, no control: the person at the panel must be able to see it and stop it.
         screen.controlled(who) { end(session) }?.let { return no(409, it) }
-        control = Control(session, who, now, now)
+        val c = Control(session, who, now, now)
+        control = c
         log("$who took remote control of the panel")
-        later(CHECK_MS, ::sweep)
+        watch(c)
         return ok()
     }
 

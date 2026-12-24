@@ -15,7 +15,7 @@ import android.view.View
  * Plays a browser's gesture on the panel ([ManageRemote]) as a finger would make it, at its own pace, so a hold is a hold
  * and a swipe is a swipe. It goes to the activity's layers, so it lands on what the picture shows there. Main thread.
  *
- * A real finger always wins: [fingerDown] ends the gesture under way, and none starts for [FINGER_MS] after.
+ * A real finger always wins: [finger] ends the gesture under way, and none starts until [FINGER_MS] after it lifts.
  */
 class RemoteTouch(
     private val target: View,
@@ -24,19 +24,24 @@ class RemoteTouch(
     private val now: () -> Long = SystemClock::uptimeMillis,
 ) {
     private val main = Handler(Looper.getMainLooper())
-    private var fingerAt: Long? = null
+    /** A finger is on the screen now, and when the last one lifted. */
+    private var fingerOn = false
+    private var liftedAt: Long? = null
 
     /** The gesture under way: how to end it early. */
     private var cancel: ((String) -> Unit)? = null
 
-    /** Someone touched the screen itself. */
-    fun fingerDown() {
-        fingerAt = now()
-        cancel?.invoke(manageText("manage.remote.finger"))
+    /** Someone touches the screen itself ([down]), or lets go. */
+    fun finger(down: Boolean) {
+        fingerOn = down
+        if (down) cancel?.invoke(manageText("manage.remote.finger")) else liftedAt = now()
     }
 
+    /** The browser's control is over: the gesture under way ends as if the finger had slipped off, pressing nothing. */
+    fun release() { cancel?.invoke(manageText("manage.remote.ended")) }
+
     fun play(g: ManageRemote.Gesture, done: (String?) -> Unit) {
-        val why = refused() ?: manageText("manage.remote.finger").takeIf { cancel != null || fingerAt?.let { now() - it < FINGER_MS } == true }
+        val why = refused() ?: manageText("manage.remote.finger").takeIf { cancel != null || fingerOn || liftedAt?.let { now() - it < FINGER_MS } == true }
         if (why != null) return done(why)
         val start = now()
         val w = (target.width - 1).coerceAtLeast(0)
@@ -66,7 +71,8 @@ class RemoteTouch(
             if (no != null) stop(no) else { last = p; send(MotionEvent.ACTION_MOVE, p) }
         }, token, start + p.atMs)
         // A tap still takes a moment, as a finger's does.
-        main.postAtTime({ send(MotionEvent.ACTION_UP, last); end(null) }, token, start + g.points.last().atMs.coerceAtLeast(TAP_MS))
+        // The lift is what presses a button: not if the panel has stopped taking touches meanwhile.
+        main.postAtTime({ refused()?.let(::stop) ?: run { send(MotionEvent.ACTION_UP, last); end(null) } }, token, start + g.points.last().atMs.coerceAtLeast(TAP_MS))
     }
 
     private companion object {
