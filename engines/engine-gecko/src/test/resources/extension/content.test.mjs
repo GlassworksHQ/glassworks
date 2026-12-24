@@ -545,6 +545,8 @@ test("the copy starts when the app's config asks for it, from the reply or a lat
   p.items.a = "2";
   p.advance(5_000);
   assert.equal(p.storage().length, 2);
+  // When the page was read: a pick on the panel after that is the later one, whenever the app stores this.
+  assert.ok(p.posted.filter((m) => m.type === "pageStorage").every((m) => typeof m.at === "number" && m.at > 0));
 });
 
 test("Home Assistant's localStorage is sent without credentials, and again only when it changes", () => {
