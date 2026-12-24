@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import dev.glassworks.esphome.ActionCall
 import dev.glassworks.esphome.ApiAction
 import dev.glassworks.esphome.DeviceIdentity
+import dev.glassworks.shard.Claim
 import dev.glassworks.shard.Setting
 import dev.glassworks.shard.SettingEntity
 import dev.glassworks.shard.ShardEvent
@@ -28,8 +29,9 @@ class IntercomShardTest {
         override fun start(config: String) = 0.also { sipLog += "start" }
         override fun stop() { sipLog += "stop" }
         override fun account(aor: String?, password: String?) = 0.also { sipLog += "account $aor password=${password != null}" ; lastPassword = password }
-        override fun dial(uri: String) = 0.also { sipLog += "dial $uri" }
-        override fun answer(id: String) = 0
+        override fun dial(uri: String, camera: Boolean) = 0.also { sipLog += "dial $uri${if (camera) " with camera" else ""}" }
+        override fun answer(id: String, camera: Boolean) = 0.also { sipLog += "answer $id${if (camera) " with camera" else ""}" }
+        override fun camera(id: String, on: Boolean) = 0.also { sipLog += "camera $id $on" }
         override fun decline(id: String) = 0
         override fun hangUp(id: String) = 0
         override fun mute(id: String, muted: Boolean) = 0
@@ -44,11 +46,11 @@ class IntercomShardTest {
         override fun register() = 0.also { sipLog += "register" }
         override fun refuse(id: String, clocksDisagree: Boolean) = 0.also { sipLog += "refuse $id ${if (clocksDisagree) "Clocks disagree" else "Forbidden"}" }
         override fun local(aor: String?) = 0.also { sipLog += "local $aor" }
-        override fun dialPanel(uri: String, sign: (callId: String, fingerprint: String) -> String) = 0.also {
+        override fun dialPanel(uri: String, camera: Boolean, sign: (callId: String, fingerprint: String) -> String) = 0.also {
             sipLog += "dialPanel $uri"
             lastProof = sign("call-out", "sha-256 AA")
         }
-        override fun answer(id: String, header: String) = 0.also { sipLog += "answer $id with a proof" }
+        override fun answer(id: String, header: String, camera: Boolean) = 0.also { sipLog += "answer $id with a proof" }
         override fun localFingerprint(id: String) = "sha-256 BB"
         override fun message(uri: String, body: String) = 0.also { messages(uri, body) }
         /** Where the shard's SIP MESSAGEs go: nowhere, unless a test wires another panel to it. */
@@ -106,9 +108,10 @@ class IntercomShardTest {
         override fun askHere(name: String, code: String) {}
         override fun done(name: String?, outcome: Pairing.Outcome) {}
     }
+    private var hasCamera = false
     private fun intercom(net: NetworkWatch = network) = IntercomShard({ sip }, { net }, { ringer }, sdk = 34,
         makeCallStream = { CallStream(callStream, callStore) }, makeIdentity = { me }, makeNetworkPanels = { networkPanels },
-        makePairingUi = { _, _ -> pairingUi }, nowMs = { clock })
+        makePairingUi = { _, _ -> pairingUi }, nowMs = { clock }, hasCamera = { hasCamera })
     private val shard = intercom()
 
     private fun settle() {
@@ -210,6 +213,79 @@ class IntercomShardTest {
         assertEquals(listOf("shard_intercom_ring ring"), sent)
         assertEquals("gate", entities[1].shownState())
         shard.stop()
+    }
+
+    @Test fun `the camera is off for calls until its switch is on, and only a panel with one has the switch`() {
+        prefs.values["server"] = "192.0.2.10"
+        shard.start(context)
+        settle()
+        fun switch() = sections.last().filterIsInstance<Setting.Switch>().singleOrNull()
+        assertNull(switch())
+        hasCamera = true
+        shard.onEvent(ShardEvent.LanguageChanged("en"))
+        assertEquals("camera", switch()!!.key)
+        assertFalse("off until the owner says so", switch()!!.default)
+        assertEquals("never Home Assistant's to turn on", SettingEntity.NONE, switch()!!.entity)
+        assertEquals("intercom.camera.detail", switch()!!.detail)
+        context.camera.available = false
+        shard.onEvent(ShardEvent.LanguageChanged("en"))
+        assertEquals("intercom.camera.unavailable", switch()!!.detail)
+
+        context.camera.available = true
+        call("101")
+        assertEquals("dial sip:101@192.0.2.10", sipLog.last())
+        endCallOut("c1")
+        prefs.values["camera"] = true
+        call("101")
+        assertEquals("dial sip:101@192.0.2.10 with camera", sipLog.last())
+        assertFalse("not opened for a call nobody has answered", context.camera.isHeld)
+        shard.stop()
+    }
+
+    @Test fun `Home Assistant's answer shows nobody, and the switch and the privacy switch each stop the camera`() {
+        prefs.values["camera"] = true
+        hasCamera = true
+        shard.start(context)
+        settle()
+        val both = Media(receiving = true, sending = true, canSend = true, maxPixels = 921_600)
+        val answer = shard.entities().single { it.objectId == "shard_intercom_answer" } as ApiAction
+        sip.listener(SipEvent.Incoming("c1", "sip:door@192.0.2.10", null, media = both.copy(sending = false)))
+        Thread.sleep(200)
+        handler("shard_intercom_answer")(ActionCall(answer, emptyMap(), false))
+        assertEquals("answer c1", sipLog.last())
+        sip.listener(SipEvent.Established("c1", media = both.copy(sending = false)))
+        Thread.sleep(200)
+        assertFalse(context.camera.isHeld)
+        sip.listener(SipEvent.Closed("c1", ""))
+        Thread.sleep(200)
+
+        fun callOut(id: String) {
+            prefs.values["server"] = "192.0.2.10"
+            call("101")
+            sip.listener(SipEvent.Outgoing(id, "sip:101@192.0.2.10"))
+            sip.listener(SipEvent.Established(id, media = both))
+            waitFor("the camera on $id") { context.camera.analyzer != null }
+        }
+        callOut("c2")
+        prefs.values["camera"] = false
+        shard.onEvent(ShardEvent.SettingChanged("camera"))
+        waitFor("the camera let go") { !context.camera.isHeld }
+        waitFor("c2 told") { "camera c2 false" in sipLog }
+        sip.listener(SipEvent.Closed("c2", ""))
+        Thread.sleep(200)
+
+        prefs.values["camera"] = true
+        callOut("c3")
+        shard.onEvent(ShardEvent.ClaimHeld(Claim.Kind.CAMERA, true))
+        waitFor("the camera let go") { !context.camera.isHeld }
+        waitFor("c3 told") { "camera c3 false" in sipLog }
+        sip.listener(SipEvent.Closed("c3", ""))
+        Thread.sleep(200)
+
+        // The shard stops mid-call: the camera goes with it.
+        callOut("c4")
+        shard.stop()
+        assertFalse(context.camera.isHeld)
     }
 
     @Test fun `the call's volume follows the panel's, the call stream goes to full for a call and always comes back`() {

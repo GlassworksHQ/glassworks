@@ -873,8 +873,9 @@ built from pinned, hash-checked sources by `shards/intercom/native/build.sh` wit
   auresamp, ice, stun, turn, srtp, dtls_srtp, in_band_dtmf, rtcpsummary, vumeter. Licence: BSD-3-Clause, Copyright (C)
   2020 - 2026, Baresip Foundation; Copyright (c) 2010 - 2024, Alfred E. Heggestad; Copyright (c) 2010 - 2021, Richard
   Aas; Copyright (c) 2010 - 2021, Creytiv.com. https://github.com/baresip/baresip
-  **Modified:** Glassworks carries two patches to it, `shards/intercom/native/patches/` (custom headers on a call's
-  2xx answer both ways, and a `call_sdp()` getter), each with its upstream function and reason in its header.
+  **Modified:** Glassworks carries six patches to it, `shards/intercom/native/patches/` (custom headers on a call's
+  2xx answer both ways, a `call_sdp()` getter, three fixes to how a stream starts, stops and hears RTCP, and a way to
+  name the DTLS peer a call must have), each with its upstream function and reason in its header.
 - **re (libre)** 4.14.0 (tag commit `7e18b65d09696a1b0418888d82be2e44e2917af6`), `libre.so`: BSD-3-Clause, Copyright
   (C) 2020 - 2026, Baresip Foundation; Copyright (c) 2010 - 2024, Alfred E. Heggestad; Copyright (c) 2010 - 2020,
   Richard Aas; Copyright (c) 2010 - 2020, Creytiv.com. https://github.com/baresip/re
@@ -886,8 +887,7 @@ built from pinned, hash-checked sources by `shards/intercom/native/build.sh` wit
   1526). https://opus-codec.org
 - **LLVM's compiler runtime and libunwind**, which the NDK links into every native library: Apache-2.0 WITH
   LLVM-exception (`LICENSES/LLVM-exception.txt`), the LLVM Project contributors. https://github.com/llvm/llvm-project
-- `libintercom.so`, the shard's bridge to baresip (`shards/intercom/native/jni/intercom.c`), is this project's MIT
-  code.
+- `libintercom.so`, the shard's bridge to baresip (`shards/intercom/native/jni/`), is this project's MIT code.
 
 Android's own `libz`, `libaaudio`, `libOpenSLES`, `liblog` and `libc` are linked from the system, not shipped.
 

@@ -23,7 +23,7 @@
   "intercom.account.title": "SIP-account",
   "intercom.display_name.title": "Naam bij gesprekken",
   "intercom.display_name.detail": "Wat de andere kant ziet als het paneel belt. Laat het leeg om het account te tonen.",
-  "intercom.beta": "In deze bèta zie je het beeld van geschikte deurstations. Je paneel verstuurt alleen geluid.",
+  "intercom.beta": "In deze bèta werkt video met andere panelen en geschikte deurstations.",
   "intercom.problem.busy": "Het paneel is al in gesprek.",
   "intercom.problem.microphone_busy": "De microfoon is bezet: een spraakgesprek gebruikt hem.",
   "intercom.problem.speaker_busy": "De luidspreker is bezet.",
@@ -71,5 +71,13 @@
   "intercom.panel.unreachable": "{name} is niet bereikbaar. Controleer of het aanstaat en of je netwerk panelen elkaar laat bereiken via UDP {port} en de audiopoorten.",
   "intercom.panel.failed": "Kon {name} niet bellen: {why}",
   "intercom.problem.several_panels": "Meer dan één paneel heeft die naam. Geef er een een andere naam in Home Assistant.",
-  "intercom.problem.no_address": "Dat paneel heeft nog geen adres."
+  "intercom.problem.no_address": "Dat paneel heeft nog geen adres.",
+  "intercom.camera.title": "Camera bij gesprekken",
+  "intercom.camera.detail": "Laat de camera van dit paneel zien als je hier belt of opneemt. Je kunt hem tijdens het gesprek stoppen.",
+  "intercom.camera.unavailable": "De camera is niet beschikbaar. Controleer of Glassworks hem mag gebruiken en of cameraprivacy uit staat.",
+  "intercom.camera.will_show": "Ze zien je zodra het gesprek begint.",
+  "intercom.camera.start": "Video starten",
+  "intercom.camera.stop": "Video stoppen",
+  "intercom.problem.no_camera": "De camera is niet beschikbaar in dit gesprek.",
+  "intercom.problem.cant_camera": "Kan de video niet wijzigen (fout {code})."
 }

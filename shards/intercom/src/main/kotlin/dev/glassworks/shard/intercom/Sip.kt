@@ -19,16 +19,19 @@ interface Sip {
     /** Replaces the account: [aor] without a password, which comes alone ([password]); null [aor] removes it. */
     fun account(aor: String?, password: String?): Int
 
-    /** Calls [uri]. The call's id comes with [SipEvent.Outgoing]. */
-    fun dial(uri: String): Int
+    /**
+     * Calls [uri]. The call's id comes with [SipEvent.Outgoing]. With [camera], the call offers this panel's camera:
+     * [picture] then sends it once [Media.sending] says so.
+     */
+    fun dial(uri: String, camera: Boolean): Int
 
-    fun answer(id: String): Int
+    fun answer(id: String, camera: Boolean): Int
 
     /**
-     * Answers a panel's call with [header] (`X-Glassworks-Id`, [CallSignature]) on the 200 OK, which proves this panel
+     * [answer]s a panel's call with [header] (`X-Glassworks-Id`, [CallSignature]) on the 200 OK, which proves this panel
      * to the caller.
      */
-    fun answer(id: String, header: String): Int = answer(id)
+    fun answer(id: String, header: String, camera: Boolean): Int = answer(id, camera)
 
     /** Declines an incoming call: 486 Busy Here. */
     fun decline(id: String): Int
@@ -45,6 +48,12 @@ interface Sip {
     fun hangUp(id: String): Int
 
     fun mute(id: String, muted: Boolean): Int
+
+    /** Starts or stops this panel's camera on a call that's on. The other side hears of it ([SipEvent.Video] follows). */
+    fun camera(id: String, on: Boolean): Int = 0
+
+    /** Sends one picture of the camera on call [id]. True when the next one should be a keyframe. Any thread. */
+    fun picture(id: String, picture: Picture): Boolean = false
 
     /** Attach the card's video surface to this call, or detach it when the card goes away. */
     fun display(id: String, surface: android.view.Surface?) {}
@@ -69,7 +78,7 @@ interface Sip {
      * this panel's own SDP fingerprint and returns the header to put on it. The call's id comes with
      * [SipEvent.Outgoing].
      */
-    fun dialPanel(uri: String, sign: (callId: String, fingerprint: String) -> String): Int = dial(uri)
+    fun dialPanel(uri: String, camera: Boolean, sign: (callId: String, fingerprint: String) -> String): Int = dial(uri, camera)
 
     /** Sends a pairing message ([Pairing]) to [uri] from the panel-to-panel account. */
     fun message(uri: String, body: String): Int = 0
@@ -83,12 +92,17 @@ sealed class SipEvent {
     data class Registered(val text: String) : SipEvent()
     data class RegisterFailed(val text: String) : SipEvent()
     /** A call came in; [panel] is set when it came to the panel-to-panel account. */
-    data class Incoming(val id: String, val peer: String, val name: String?, val panel: PanelCall? = null) : SipEvent()
+    data class Incoming(
+        val id: String, val peer: String, val name: String?, val panel: PanelCall? = null, val media: Media = Media.NONE,
+    ) : SipEvent()
     data class Outgoing(val id: String, val peer: String) : SipEvent()
     data class Ringing(val id: String) : SipEvent()
     /** The call is on; [panel] carries the answer's proof for a call this panel made to another. */
-    data class Established(val id: String, val panel: PanelCall? = null, val video: Boolean = false) : SipEvent()
-    data class Video(val id: String, val receiving: Boolean) : SipEvent()
+    data class Established(val id: String, val panel: PanelCall? = null, val media: Media = Media.NONE) : SipEvent()
+    /** The call's video changed: either side started or stopped its camera. */
+    data class Video(val id: String, val media: Media) : SipEvent()
+    /** The other side didn't take the camera [Sip.camera] started. The call goes on. */
+    data class CameraRefused(val id: String) : SipEvent()
     data class VideoSize(val id: String, val width: Int, val height: Int) : SipEvent()
     /** The call's media is encrypted (DTLS-SRTP done). */
     data class Secure(val id: String) : SipEvent()
