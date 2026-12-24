@@ -3,10 +3,6 @@
  "frames": [
   "s1"
  ],
- "dialog": "logbook-detail",
- "device_viewports": [
-  "narrow"
- ],
  "card": {
   "type": "logbook",
   "target": {

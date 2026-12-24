@@ -155,10 +155,12 @@ private class ScriptButton(private val ctx: VitroCardContext, name: String) : Li
         super.onLayout(changed, l, t, r, b)
         // ha-control-button centers the icon, gap and unrounded label advance as one flex group.
         val rtl = pageRtl(this)
-        val slot = icon.width + (icon.layoutParams as LayoutParams).marginEnd
+        val gap = (icon.layoutParams as LayoutParams).marginEnd
+        val slot = icon.width + gap
         val advance = label.centerRunAt((width + if (rtl) -slot else slot) / 2f)
         val start = (width - slot - advance) / 2f
-        val x = if (rtl) width - start - icon.width else start
+        // Its `margin-right: 4px` is on that side in both, so in RTL it's beyond the icon, and the label is right beside it.
+        val x = if (rtl) width - start - slot else start
         icon.offsetLeftAndRight(Math.round(x) - icon.left)
         // A label Android's ellipsis cuts fills the room beside the icon's slot, where the row put it (centerRunAt leaves
         // it there): right of the slot. In RTL the icon is at the right end, so the label moves left by the slot.

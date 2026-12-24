@@ -618,7 +618,8 @@ class MoreInfoRtlMirrorTest {
         assertTrue("no longer moved by the slot (${label.translationX})", label.translationX != -slot.toFloat())
         val labelLeft = label.left + label.translationX + l.getLineLeft(0)
         val labelRight = label.left + label.translationX + l.getLineRight(0)
-        assertTrue("run [$labelLeft, $labelRight] clear of icon [${icon.left}, ${icon.right}]", labelRight <= icon.left || labelLeft >= icon.right)
+        // The icon's `margin-right: 4px` is on its right in both directions, so here the label ends where it starts, a whole px.
+        assertTrue("run [$labelLeft, $labelRight] up to the icon [${icon.left}, ${icon.right}]", kotlin.math.abs(labelRight - icon.left) < 1f)
     }
 
     /**

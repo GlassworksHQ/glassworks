@@ -561,6 +561,9 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         /** The second a key edit under way shows, kept in seconds so a new duration doesn't move it; null with none. */
         private var editSeconds: Int? = null
 
+        /** The place a finger is at, [x] of the bar's width from its left: from its right in a right-to-left page, as it's drawn. */
+        private fun fractionAt(x: Float): Float = (if (pageRtl(this)) 1f - x else x).coerceIn(0f, 1f)
+
         private fun fractionOfSeconds(sec: Int): Float = if (duration > 0.0) (sec / duration).toFloat().coerceIn(0f, 1f) else 0f
         var dragging = false
             private set
@@ -590,6 +593,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
                 editSeconds = null
                 updateProgress(last)
             },
+            mirrored = { pageRtl(this) },
         )
 
         override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
@@ -629,10 +633,10 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
                 MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
                     if (event.actionMasked == MotionEvent.ACTION_DOWN) parent?.requestDisallowInterceptTouchEvent(true)
                     dragging = true
-                    fraction = (event.x / w).coerceIn(0f, 1f)
+                    fraction = fractionAt(event.x / w)
                 }
                 MotionEvent.ACTION_UP -> {
-                    fraction = (event.x / w).coerceIn(0f, 1f)
+                    fraction = fractionAt(event.x / w)
                     dragging = false
                     parent?.requestDisallowInterceptTouchEvent(false)
                     seek((fraction * duration).roundToInt())
@@ -662,7 +666,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             paint.color = TRACK
             canvas.drawRect(rect, paint)
             paint.color = indicator
-            canvas.drawRect(0f, 0f, w * fraction, h, paint)
+            if (pageRtl(this)) canvas.drawRect(w * (1f - fraction), 0f, w, h, paint) else canvas.drawRect(0f, 0f, w * fraction, h, paint)
             canvas.restore()
         }
     }

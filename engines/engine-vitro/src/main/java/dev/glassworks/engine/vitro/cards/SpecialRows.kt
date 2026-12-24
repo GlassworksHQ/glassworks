@@ -532,6 +532,8 @@ internal object SpecialRows {
         val showIcon = conf.opt("show_icon") != false
         val chip = MirrorLinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
+            // Mirrored, the icon is in the wider padding of the other side.
+            clipToPadding = false
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(if (showIcon) 8f else 16f), 0, ctx.px(16f), 0)
             background = GradientDrawable().apply {
@@ -545,7 +547,7 @@ internal object SpecialRows {
         val icon = MdiIconView(ctx.context)
         if (showIcon) chip.addView(icon, LinearLayout.LayoutParams(ctx.px(18f), ctx.px(18f)))
         // `.label`: 0.875rem (HA's root font is 14 px: 12.25 px) on a 1.25rem line.
-        val label = text(ctx, 12.25f, ctx.theme.primaryTextColor).apply { setLineSpacing(0f, 1f) }
+        val label = text(ctx, 12.25f, ctx.theme.primaryTextColor, view = GeckoCutText(ctx.context).apply { pageParagraph = true }).apply { setLineSpacing(0f, 1f) }
         chip.addView(label, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { if (showIcon) marginStart = ctx.px(8f) })
         chip.bindHaActions(ctx, conf, entity, defaultTap = ActionConfig.defaultTap(entity), defaultHold = "more-info")
         VitroAccess.role(chip, A11yRole.BUTTON)

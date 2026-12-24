@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.ui.Attention
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.UnderlinedCutText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import org.json.JSONObject
@@ -90,8 +91,7 @@ internal class MoreInfoUpdateView(
     private val installedValue = cssText(ctx, 14f, ctx.theme.primaryTextColor)
     private val latestKey = cssText(ctx, 14f, ctx.theme.primaryTextColor)
     private val latestValue = cssText(ctx, 14f, ctx.theme.primaryTextColor)
-    private val link = cssText(ctx, 14f, ctx.theme.primaryColor).apply {
-        paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
+    private val link = cssText(ctx, 14f, ctx.theme.primaryColor, view = UnderlinedCutText(ctx.context)).apply {
         isClickable = true
         isFocusable = true
     }
@@ -154,10 +154,7 @@ internal class MoreInfoUpdateView(
         // The h3, the version rows and the link are on `line-height: normal` lines (the dialog sets none): GeckoView's
         // for the font, 28 px for 14 px Roboto at 1.5x, where the text's own line is 24 (device parity run
         // `more-info-update-notes`: each row 4 px short, the dialog 13 px).
-        for (line in listOf(title, installedKey, installedValue, latestKey, latestValue, link)) {
-            normalLine(line)
-            (line as? GeckoCutText)?.pageParagraph = true
-        }
+        normalLines()
         // Without notes, the summary's own 16 px margin ends the content.
         content.addView(View(ctx.context), LayoutParams(MATCH_PARENT, 0))
         addView(content, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -190,15 +187,8 @@ internal class MoreInfoUpdateView(
         super.onDetachedFromWindow()
     }
 
-    /**
-     * [tv] at least one `line-height: normal` line tall, as GeckoView lays that line out for its font
-     * ([CssLineBoxSpan.normalLine]), its text centered in it: half the leading above, half below.
-     */
-    private fun normalLine(tv: TextView) {
-        val fm = tv.paint.fontMetrics
-        tv.minHeight = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize)[0].toInt()
-        tv.gravity = (tv.gravity and Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK) or Gravity.CENTER_VERTICAL
-    }
+    /** Again with each text: one with Hebrew in it stands on a taller line. */
+    private fun normalLines() = listOf(title, installedKey, installedValue, latestKey, latestValue, link).forEach(::normalLineBox)
 
     private fun keyValue(key: TextView, value: TextView) = MirrorLinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -233,6 +223,7 @@ internal class MoreInfoUpdateView(
         latestKey.text = HaDisplay.attributeName(s, "latest_version")
         latestValue.text = attrs["latest_version"]?.toString() ?: HaText.ui("state.default.unavailable")
         link.visibility = if (releaseUrl(s) != null) VISIBLE else GONE
+        normalLines()
         bindNotes(s)
         bindFooter(s)
     }

@@ -89,7 +89,7 @@ internal class MoreInfoVacuumView(
     private val home = HaControlButton(ctx, "mdi:home-import-outline", HaText.ui("ui.dialogs.more_info_control.vacuum.return_home"), 12f)
     private val locate = HaControlButton(ctx, "mdi:map-marker", HaText.ui("ui.dialogs.more_info_control.vacuum.locate"), 12f)
     private val spot = HaControlButton(ctx, "mdi:target-variant", HaText.ui("ui.dialogs.more_info_control.vacuum.clean_spot"), 12f)
-    private val group = LinearLayout(ctx.context).apply { orientation = HORIZONTAL }
+    private val group = MirrorLinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL }
     private val buttons = LinearLayout(ctx.context).apply { gravity = Gravity.CENTER }
     private val fanSpeed = HaControlSelectMenu(ctx, "mdi:fan", "")
     private val cleanAreas = VacuumCleanAreasButton(ctx)
