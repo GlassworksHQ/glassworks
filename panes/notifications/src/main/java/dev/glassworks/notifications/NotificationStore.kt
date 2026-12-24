@@ -62,6 +62,8 @@ data class Delivery(
  * - Views ([Notification.url]) take the screen one at a time, in the order of a [ViewQueue] (#230): the
  *   open one keeps it, later ones wait, and closing the open one opens the next. A critical one is never
  *   a view: it is a card (the alert stage), whose view opens from there ([openView]).
+ * - One with [ViewSize.CARD] isn't in that line: it is a card, with its view in it, until the page says it can't draw that
+ *   ([enlarge]).
  * - A live activity ([Live]) has no card and no page: it is a badge ([Entry.badge]), and [post] updates it in place, in
  *   the same spot of the list. Only Home Assistant ([clear], a same-tag post) or its timeout ends it. A person only
  *   hides it ([dismiss]), and it stays in the list, hidden through later updates, until [show] brings it back, first in the row. Do
@@ -102,8 +104,8 @@ class NotificationStore(private val now: () -> Long, val max: Int = 20) {
         /** A live activity on the screen now, as a badge. */
         val badge: Boolean get() = isLive && !held && !hidden
 
-        /** A view that takes the screen in its turn: one with a `url`, not held, not critical, and not a live activity (its `url` opens on a tap). */
-        val queued: Boolean get() = notification.url != null && !held && !isLive && notification.priority != Priority.CRITICAL
+        /** A view that takes the screen in its turn: one with a `url`, not in a card, not held, not critical, and not a live activity (its `url` opens on a tap). */
+        val queued: Boolean get() = notification.url != null && notification.size != ViewSize.CARD && !held && !isLive && notification.priority != Priority.CRITICAL
     }
 
     /** What [post] did: the new entry, the one it replaced (same tag), and any dropped to stay under [max]. */
@@ -128,7 +130,8 @@ class NotificationStore(private val now: () -> Long, val max: Int = 20) {
         val before = replaced?.takeIf { it.isLive && n.live != null && (it.expiresAt ?: Long.MAX_VALUE) > t }
         val place = if (before != null) entries.indexOf(before) else 0
         if (replaced != null) entries.remove(replaced)
-        val delivery = Delivery.of(n, doNotDisturb)
+        // The person asked for it: a card stays until they close it.
+        val delivery = Delivery.of(n, doNotDisturb).let { if (jump) it.copy(foldAfterS = null) else it }
         val id = nextId++
         val e = Entry(
             id, n, t, delivery,
@@ -184,6 +187,22 @@ class NotificationStore(private val now: () -> Long, val max: Int = 20) {
         // The same tag: clear_notification closes the view, and a same-tag post replaces it.
         val n = Notification(e.notification.title.ifEmpty { e.notification.message }, "", tag = e.notification.tag, url = url, sound = Sound.NONE)
         return post(n, doNotDisturb = false, jump = true).entry
+    }
+
+    /**
+     * The page can't draw the view of entry [id] in its card: it opens as half the screen, in its turn. [timeoutS]: what
+     * closes it from now on, when it has no timeout of its own. Null when there is no such card.
+     */
+    @Synchronized
+    fun enlarge(id: Long, timeoutS: Int?): Entry? {
+        val i = entries.indexOfFirst { it.id == id && it.notification.size == ViewSize.CARD && it.notification.url != null }.takeIf { it >= 0 } ?: return null
+        val old = entries[i]
+        val n = old.notification
+        val e = if (n.timeoutS == null && timeoutS != null) old.copy(postedAt = now(), notification = n.copy(size = ViewSize.HALF, timeoutS = timeoutS))
+        else old.copy(notification = n.copy(size = ViewSize.HALF))
+        entries[i] = e
+        if (e.queued) views = views.arrive(id)
+        return e
     }
 
     private fun remove(e: Entry) {

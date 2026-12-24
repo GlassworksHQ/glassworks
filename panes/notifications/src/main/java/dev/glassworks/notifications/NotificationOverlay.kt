@@ -62,7 +62,7 @@ import kotlin.math.ceil
  * The notifications over the dashboard (#118, the approved design): cards at top right, the stack and
  * its "N notifications · Show all" pill, Do not disturb's pill, the list as a sheet from the right, the
  * critical alert on the timer-done stage, and a notification's view: full screen with its bar, or half
- * screen as a dialog over a still picture of the dashboard (#230).
+ * screen as a dialog over a still picture of the dashboard (#230). A small one sits in its card ([ViewInCard]).
  *
  * It draws what [NotificationsHub] holds ([update]) and sends taps back to it. Which cards are in view
  * is [Folds]'. Pictures come from [images] on a worker thread. Above the timers (12 dp) and under
@@ -92,6 +92,9 @@ class NotificationOverlay(
 
     /** Takes the dashboard's picture before a half view covers it; null, or a null picture: the scrim alone. */
     var capturePage: ((done: (Bitmap?) -> Unit) -> Unit)? = null
+
+    /** The page draws a dashboard view for a card to hold ([ViewSize.CARD]). None: such a view opens as half the screen. */
+    var openBlock: OpenBlock? = null
 
     /**
      * Whether the screen takes a tap ([dev.glassworks.frame.Frame.input]). Without ([Input.NONE]) nothing drawn
@@ -168,6 +171,10 @@ class NotificationOverlay(
     private val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END; clipChildren = false }
     private val stack = FrameLayout(context).apply { clipChildren = false; clipToPadding = false }
     private var pill = pill()
+    /** The view in the front card ([ViewSize.CARD]), and that card as it was built, for whom and in which look. */
+    private var inCard: ViewInCard? = null
+    private var viewCard: View? = null
+    private var viewCardOf: Pair<Entry, OverlayLook>? = null
     private val pageBar = FrameLayout(context)
     private val dialog = HalfDialog(context)
     private val footer = FrameLayout(context)
@@ -298,6 +305,7 @@ class NotificationOverlay(
         super.onWindowVisibilityChanged(visibility)
         windowShown = visibility == VISIBLE
         if (windowShown) armDeadline() else main.removeCallbacks(captureDeadline)
+        followView()
         live.scheduleTick()
     }
 
@@ -314,6 +322,7 @@ class NotificationOverlay(
         main.removeCallbacks(pageTick)
         main.removeCallbacks(captureDeadline)
         capturing = null
+        dropView()
         // Nothing draws it any more.
         behind?.recycle()
         behind = null
@@ -374,11 +383,51 @@ class NotificationOverlay(
         else Rect(0, margin + pill.measuredHeight + px(8f), 0, 0)
     }
 
+    /** The view in the front card goes on only while someone can see it. */
+    private fun followView() {
+        val v = inCard ?: return
+        if (windowShown && screenOn() && !detached) v.open() else v.close()
+    }
+
+    private fun dropView() {
+        inCard?.close()
+        inCard = null
+        viewCard = null
+        viewCardOf = null
+        column.visibility = View.VISIBLE
+    }
+
+    /**
+     * The view for [e]'s card. The same one through an update that names the same view: what it shows stays, and so does
+     * where the person was in it. The card waits for it a moment, so that it doesn't grow on the screen, and never
+     * shows at all when the view opens as half the screen instead.
+     */
+    private fun viewFor(e: Entry, url: String, card: View): ViewInCard {
+        val v = inCard?.takeIf { it.url == url && viewCardOf?.first?.notification?.tag == e.notification.tag }
+            ?: ViewInCard(this, url, onCannot = { viewCardOf?.first?.let { hub.openLarger(it.id) } }, onSheet = { open -> column.visibility = if (open) View.INVISIBLE else View.VISIBLE })
+                .also { dropView(); inCard = it }
+        (v.parent as? ViewGroup)?.removeView(v)
+        if (v.used) folds.pin(e.id)
+        // Someone is using it: it stays until they close it, or its timeout does.
+        v.onUsed = { folds.pin(e.id); post { if (!detached) render() } }
+        if (!v.settled) {
+            card.alpha = 0f
+            val show = Runnable { card.alpha = 1f }
+            v.onSettled = { show.run() }
+            main.postDelayed(show, VIEW_WAIT_MS)
+        }
+        return v
+    }
+
     private fun renderStack(cards: List<Entry>) {
-        stack.removeAllViews()
-        if (cards.isEmpty()) { stack.visibility = View.GONE; return }
+        val first = cards.firstOrNull()
+        val kept = viewCard?.takeIf { first != null && viewCardOf == first to look }
+        // Taken out and put back, it would lose the finger that is on it.
+        for (i in stack.childCount - 1 downTo 0) if (stack.getChildAt(i) !== kept) stack.removeViewAt(i)
+        if (first == null || first.notification.url == null || first.notification.size != ViewSize.CARD) dropView()
+        if (first == null) { stack.visibility = View.GONE; return }
         stack.visibility = View.VISIBLE
-        val front = card(cards[0])
+        val front = kept ?: card(first)
         // Two behind, peeking out below the front card, smaller and fainter.
         for ((i, e) in cards.drop(1).withIndex().reversed()) {
             val k = if (i == 0) 0.94f else 0.88f
@@ -389,9 +438,11 @@ class NotificationOverlay(
                 translationY = px(if (i == 0) 11f else 22f).toFloat()
                 isClickable = false
             }
-            stack.addView(back, LayoutParams(-1, -2, Gravity.BOTTOM))
+            stack.addView(back, stack.childCount - if (kept != null) 1 else 0, LayoutParams(-1, -2, Gravity.BOTTOM))
         }
-        stack.addView(front, LayoutParams(-1, -2))
+        if (kept == null) stack.addView(front, LayoutParams(-1, -2))
+        if (inCard != null && kept == null) { viewCard = front; viewCardOf = first to look }
+        followView()
     }
 
     private fun renderPill(inView: Int) {
@@ -751,13 +802,13 @@ class NotificationOverlay(
 
     // ------------------------------------------------------------------ the card
 
-    private fun card(e: Entry, compact: Boolean = false): LinearLayout = LinearLayout(context).apply {
+    private fun card(e: Entry, compact: Boolean = false): LinearLayout = LinearLayout(context).apply card@{
         val n = e.notification
         orientation = LinearLayout.VERTICAL
         background = glassBg(24f)
         elevation = 12 * dp
         isClickable = touch // a tap on the card doesn't reach the dashboard under it
-        setPadding(px(20f), px(16f), px(20f), px(if (n.timeoutS != null) 12f else 18f))
+        setPadding(px(CARD_SIDE_DP), px(16f), px(CARD_SIDE_DP), px(if (n.timeoutS != null) 12f else 18f))
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -776,18 +827,23 @@ class NotificationOverlay(
         // A tall picture and wrapped actions can exceed the S1's height. Only the body scrolls.
         // Compact cards and panels without touch have no actions to reserve space for.
         val hasActions = n.actions.isNotEmpty() && !compact && touch
-        val body = if (hasActions) LinearLayout(context).apply { orientation = LinearLayout.VERTICAL } else this
+        val view = n.url?.takeIf { n.size == ViewSize.CARD && !compact }
+        val scrolls = hasActions || view != null
+        val body = if (scrolls) LinearLayout(context).apply { orientation = LinearLayout.VERTICAL } else this
         body.apply {
             if (n.title.isNotEmpty()) addView(g.text(19f, g.colors.tx, Inter.MEDIUM).apply { text = n.title; maxLines = 2; ellipsize = TextUtils.TruncateAt.END },
                 LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8f) })
             if (n.message.isNotEmpty()) addView(g.text(15.5f, g.colors.mu).apply { text = n.message; setLineSpacing(0f, 1.2f); maxLines = 3; ellipsize = TextUtils.TruncateAt.END },
                 LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(5f) })
             if (n.image != null && !compact) addView(picture(e), LinearLayout.LayoutParams(-1, px(190f)).apply { topMargin = px(12f) })
+            if (view != null) addView(viewFor(e, view, this@card), LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12f) })
         }
-        if (hasActions) {
+        if (scrolls) {
             addView(ScrollView(context).apply {
                 addView(body, FrameLayout.LayoutParams(-1, -2))
             }, LinearLayout.LayoutParams(-1, -2, 1f))
+        }
+        if (hasActions) {
             addView(ButtonRows(context, px(8f), equalWhenPossible = true).apply {
                 n.actions.forEach { a ->
                     addView(smallPill(a.title).apply { setOnClickListener { tap(e, a.id, a.uri) } })
@@ -1097,6 +1153,9 @@ class NotificationOverlay(
 
     companion object {
         const val CARD_DP = 400f
+        const val CARD_SIDE_DP = 20f
+        /** How long a card waits for the view in it before it shows without. */
+        const val VIEW_WAIT_MS = 600L
         const val SHEET_DP = 460f
         const val MARGIN_DP = 16f
         /** The live badges' distance from the top: a timer's from its edge, so the two are level side by side. */

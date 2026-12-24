@@ -5,8 +5,8 @@
 package dev.glassworks.engine
 
 /**
- * A dashboard view the panel draws over something of its own, its screensaver (#3923): only the cards, as one block with
- * nothing behind it. For looking at: the panel takes every touch.
+ * A dashboard view the panel draws over something of its own: only the cards, as one block with nothing behind it. Over
+ * the screensaver (#3923) it's for looking at, and the panel takes every touch. In a notification people [use] it.
  */
 data class ViewBlock(
     /** The dashboard's `url_path`, or null for Home Assistant's default one. */
@@ -17,7 +17,16 @@ data class ViewBlock(
     val widthDp: Int,
     /** No card backgrounds, borders or shadows, but one soft shade behind them all. */
     val clearCards: Boolean,
-)
+    /** Set when people use the cards as on the dashboard. Null: they only look at them. */
+    val use: Use? = null,
+) {
+    /**
+     * What the cards do goes where it goes from the dashboard: their actions to Home Assistant, a link to the page. More
+     * Info and pop-ups open on the page too, under the block: [onSheet] says when one opens (true) and when the page has
+     * none any more (false), so that the block can step aside. Main thread.
+     */
+    class Use(val onSheet: (open: Boolean) -> Unit)
+}
 
 /** Why a [ViewBlock] can't be drawn. */
 enum class ViewProblem {

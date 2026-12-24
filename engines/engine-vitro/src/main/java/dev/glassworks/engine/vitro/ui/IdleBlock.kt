@@ -6,9 +6,11 @@ package dev.glassworks.engine.vitro.ui
 
 import android.graphics.Color
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
+import dev.glassworks.engine.Page
 import dev.glassworks.engine.ViewBlock
 import dev.glassworks.engine.ViewProblem
 import dev.glassworks.engine.vitro.cards.LayoutCardView
@@ -27,15 +29,27 @@ import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONObject
 
+/** An engine's page whose dashboard views can also be drawn beside it ([IdleBlock]). */
+internal interface BlockPage : Page {
+    val vitroView: VitroView
+
+    /** [IdleBlock]'s `mayOpen`. */
+    fun mayOpenBlock(dashboard: String?): Boolean?
+
+    override fun openBlock(block: ViewBlock, done: (View?, ViewProblem?) -> Unit): AutoCloseable? =
+        IdleBlock(vitroView, block, ::mayOpenBlock, done).also { it.open() }
+}
+
 /**
- * A dashboard view as one see-through block over the screensaver (#3923), on the page's own connection.
+ * A dashboard view as one see-through block over the screensaver (#3923), or in a notification, where people use it
+ * ([ViewBlock.use]), on the page's own connection.
  *
  * The view's cards are built by a second, bare [VitroView] that shares [page]'s [VitroSession] (states, sign-in, the
  * socket), so there's no second connection and [page] keeps its dashboard. The block has a set width and is as tall as
  * its cards. No badges, sidebar, header, footer, pop-ups or pinned cards. Native cards only: a web card is a surface of
  * its own, which can't be see-through over a picture.
  *
- * It's up for hours with nobody there to notice, so it never shows what may no longer be so: it goes when Home Assistant
+ * It can be up for hours with nobody there to notice, so it never shows what may no longer be so: it goes when Home Assistant
  * stays away for [AWAY_MS], and it's read again when Home Assistant is back, changes a dashboard, or changes who may open
  * one. [done] hears of each change. Main thread.
  */
@@ -68,16 +82,38 @@ internal class IdleBlock(
     private val readAgain = Runnable { read() }
     private val away = Runnable { gone(ViewProblem.OFFLINE) }
 
+    /** Whether a sheet was open over the page when [ViewBlock.use] last heard. */
+    private var sheet = false
+
     /** The connection is down, and [away] counts from the moment it went: each failed try to come back says so again. */
     private var down = false
 
     fun open() {
+        if (block.use != null) {
+            // Every sheet is a layer of the page. It leaves before the page knows it closed, so this looks a turn later.
+            sheet = page.sheetOpen
+            page.setOnHierarchyChangeListener(sheets)
+            endings += { page.setOnHierarchyChangeListener(null) }
+        }
         page.session?.let { session ->
             endings += session.watchConnection { up -> page.mainHandler.post { if (!closed) connection(up) } }
             listen(session, "lovelace_updated") { data -> named(data.opt("url_path") as? String) == named(block.dashboard) }
             listen(session, "panels_updated") { true }
         }
         read()
+    }
+
+    private val sheets = object : ViewGroup.OnHierarchyChangeListener {
+        override fun onChildViewAdded(parent: View?, child: View?) = look()
+        override fun onChildViewRemoved(parent: View?, child: View?) = look()
+        private fun look() {
+            page.mainHandler.post {
+                val now = page.sheetOpen
+                if (closed || now == sheet) return@post
+                sheet = now
+                block.use?.onSheet?.invoke(now)
+            }
+        }
     }
 
     /** Reads the view again each time Home Assistant tells of an [event] that [concerns] it. */
@@ -208,7 +244,8 @@ internal class IdleBlock(
         h.currentUserId = page.currentUserId
         if (page.resourcesKnown) h.resourcesList = page.resourcesList
         h.setThemes(page.themeCatalog)
-        h.setUserTheme(ProfileTheme(page.userThemeName, dark = true)) // light text, whatever the photo
+        // Over a photo light text, whatever the photo; to use, as the dashboard beside it.
+        h.setUserTheme(ProfileTheme(page.userThemeName, dark = block.use == null || page.darkMode))
         val made = ArrayList<View>()
         val now = Shown(view.raw.toString(), h, made)
         h.scheduler.made = made
@@ -219,7 +256,7 @@ internal class IdleBlock(
             val resolved = ThemeResolver.resolve(h.themeCatalog, h.darkMode, view.theme ?: h.userThemeName)
             val theme = if (block.clearCards) resolved.withoutCardSurface() else resolved
             val ctx = h.cardContext(theme, viewIndex = -1, viewType = view.type)!!
-                .let { VitroCardContext(it.session, it.scope.copy(lookOnly = true)) }.withFontFamily(VitroFonts.familyFor(theme))
+                .let { VitroCardContext(it.session, it.scope.copy(lookOnly = block.use == null)) }.withFontFamily(VitroFonts.familyFor(theme))
             val cards = h.layOut(view, ctx)
             cards.layoutDirection = page.layoutDirection
             h.addView(cards, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -232,6 +269,7 @@ internal class IdleBlock(
         }
         pinned.forEach { (card, _) -> releaseBuildListeners(card) }
         shown = now
+        if (block.use != null) return h // as tall as its cards: whoever placed it scrolls what doesn't fit
         return IdleBlockFrame(h, h.px(INSET_DP.toFloat()), shaded = block.clearCards, about = view.title.ifEmpty { null })
     }
 

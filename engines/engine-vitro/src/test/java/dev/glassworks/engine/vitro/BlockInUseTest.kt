@@ -1,0 +1,164 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Color
+import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import dev.glassworks.engine.EngineSettings
+import dev.glassworks.engine.Page
+import dev.glassworks.engine.ViewBlock
+import dev.glassworks.engine.ViewProblem
+import dev.glassworks.engine.vitro.cards.PictureCardView
+import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.ui.VitroView
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
+import java.time.Duration
+
+/** A dashboard view in a notification ([ViewBlock.use]): people use it as on the dashboard, over a scripted Home Assistant. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-mdpi")
+class BlockInUseTest {
+    @get:Rule val mainThread = MainThreadChecks()
+    @get:Rule val noFrontendFetch = NoHaFrontendFetch()
+
+    private val server = FakeHaServer()
+    private lateinit var engine: VitroEngine
+    private lateinit var page: Page
+    private lateinit var root: FrameLayout
+    private val host = RecordingHost()
+    private val sheets = ArrayList<Boolean>()
+
+    @Before
+    fun setUp() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        server.dashboardConfigs = mapOf(
+            "cards" to JSONObject("""{"views": [{"title": "Lamp", "path": "lamp", "cards": [
+                {"type": "tile", "entity": "light.desk", "tap_action": {"action": "toggle"}, "icon_tap_action": {"action": "toggle"}},
+                {"type": "picture-entity", "entity": "camera.gate", "camera_view": "live"}]}]}"""),
+            "wall-test" to JSONObject("""{"views": [{"title": "Living", "path": "living", "cards": [{"type": "entities", "entities": ["light.desk"]}]}]}"""),
+        )
+        server.dashboards = JSONArray("""[{"url_path": "wall-test", "title": "Wall", "require_admin": false}, {"url_path": "cards", "title": "Cards", "require_admin": false}]""")
+        server.initialEntities.put("light.desk", JSONObject("""{"s": "off", "a": {"friendly_name": "Desk", "supported_color_modes": ["onoff"]}}"""))
+        server.initialEntities.put("camera.gate", JSONObject("""{"s": "idle", "a": {"friendly_name": "Gate", "supported_features": 2}}"""))
+        val settings = EngineSettings(listOf("192.0.2.10"), 1f, false, "${FakeHaServer.BASE}/wall-test/living")
+        engine = VitroEngine(
+            fallback = RecordingEngine(), settings = { settings }, enabled = { true },
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) }, socketFactory = server::connect,
+        )
+        page = engine.open(activity, host, Color.BLACK)
+        root = FrameLayout(activity).apply { addView(page.view) }
+        activity.setContentView(root)
+        page.load("${FakeHaServer.BASE}/wall-test/living")
+        awaitCondition("ready", tick = { later(20) }) { host.messages("ready").isNotEmpty() }
+    }
+
+    @After
+    fun tearDown() {
+        page.close()
+        engine.islandServer.stop()
+        server.shutdown()
+    }
+
+    private fun later(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+    private val main get() = (page.view as ViewGroup).getChildAt(0) as VitroView
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+
+    private lateinit var handle: AutoCloseable
+
+    private fun open(): View {
+        var shown: View? = null
+        var problem: ViewProblem? = null
+        handle = page.openBlock(ViewBlock("cards", "lamp", 360, clearCards = false, use = ViewBlock.Use { sheets += it })) { v, p -> shown = v; problem = p }!!
+        awaitCondition("the view", tick = { later(50) }) { shown != null || problem != null }
+        assertNull(problem)
+        return shown!!.also {
+            root.addView(it, FrameLayout.LayoutParams(360, ViewGroup.LayoutParams.WRAP_CONTENT))
+            later(500)
+        }
+    }
+
+    private fun tap(v: View) {
+        val at = android.graphics.Rect(0, 0, v.width, v.height).also { root.offsetDescendantRectToMyCoords(v, it) }
+        assertTrue("laid out: $at", v.width > 50 && v.height > 20)
+        val down = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val e = MotionEvent.obtain(down, down + 40, action, at.exactCenterX(), at.exactCenterY(), 0)
+            root.dispatchTouchEvent(e)
+            e.recycle()
+        }
+        later(1_000)
+    }
+
+    @Test
+    fun aTapOnATileActs() {
+        tap(all(open()).filterIsInstance<TileCardView>().single())
+        val call = server.commands("call_service").single()
+        assertEquals("light", call.getString("domain"))
+        assertTrue(call.toString(), "light.desk" in call.toString())
+        handle.close()
+    }
+
+    @Test
+    fun aCameraSetToLiveIsLive() {
+        val card = all(open()).filterIsInstance<PictureCardView>().single()
+        assertTrue(ReflectionHelpers.getField<Boolean>(card, "stream"))
+        handle.close()
+    }
+
+    /** More Info belongs to the page, under the card: whoever placed the view hears it open and close. */
+    @Test
+    fun moreInfoOpensOnThePageAndIsTold() {
+        open()
+        main.openMoreInfo("light.desk")
+        later(1_000)
+        assertNotNull(main.openSheet)
+        assertEquals(listOf(true), sheets)
+        main.closeMoreInfo()
+        later(2_000)
+        assertNull(main.openSheet)
+        assertEquals(listOf(true, false), sheets)
+        handle.close()
+        main.openMoreInfo("light.desk")
+        later(1_000)
+        assertEquals("closed, it hears nothing", listOf(true, false), sheets)
+    }
+
+    /** A card in the notification looks as it does on the dashboard beside it. */
+    @Test
+    fun itsThemeIsTheDashboards() {
+        for (dark in listOf(true, false)) {
+            main.setUserTheme("default", dark)
+            later(500)
+            assertEquals(dark, main.darkMode)
+            val shown = open()
+            assertEquals("dark: $dark", dark, all(shown).filterIsInstance<VitroView>().first().darkMode)
+            root.removeView(shown)
+            handle.close()
+        }
+    }
+}

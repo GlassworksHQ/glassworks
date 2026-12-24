@@ -118,7 +118,8 @@ class NotificationCenter(
     private fun noTouchTimeout(n: Notification): Boolean {
         // A live activity is a badge: it ends by its own timeout, and its `url` opens only on a tap.
         if (n.timeoutS != null || n.live != null) return false
-        val view = n.url != null && n.priority != Priority.CRITICAL
+        // In a card, it goes as a card does; [openLarger] gives it a timeout when it has to open instead.
+        val view = n.url != null && n.size != ViewSize.CARD && n.priority != Priority.CRITICAL
         return view || (n.tag == null && (n.priority == Priority.HIGH || n.priority == Priority.CRITICAL))
     }
 
@@ -145,6 +146,11 @@ class NotificationCenter(
     /** "Open the view" on a critical alert's stage: the alert closes and its view opens full screen (#230). */
     fun openView(id: Long) {
         if (store.openView(id) != null) changed()
+    }
+
+    /** The page can't draw the view in card [id]: it opens as half the screen ([NotificationStore.enlarge]). */
+    fun openLarger(id: Long) {
+        if (store.enlarge(id, ViewQueue.NO_TOUCH_VIEW_S.takeIf { !touch() }) != null) changed()
     }
 
     /**
