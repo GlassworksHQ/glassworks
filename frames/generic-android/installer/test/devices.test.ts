@@ -58,6 +58,15 @@ describe('from adb, once debugging is on', () => {
     });
   });
 
+  it('a Galaxy Tab A 10.1 (2019), Wi-Fi: its frame; the LTE model, which nobody has tested, has none', () => {
+    expect(identifyAdb({ manufacturer: 'samsung', model: 'SM-T510' })).toMatchObject({
+      brand: { id: 'samsung' }, model: { name: 'Galaxy Tab A 10.1 (2019)', frame: 'samsung-galaxy-tab-a-10-1-2019' }, tested: true,
+    });
+    const lte = identifyAdb({ manufacturer: 'samsung', model: 'SM-T515' });
+    expect(lte).toMatchObject({ brand: { id: 'samsung' }, tested: false });
+    expect(lte.model).toBeUndefined();
+  });
+
   it('an unknown maker: untested, generic steps', () => {
     expect(identifyAdb({ manufacturer: 'Teclast', model: 'P20HD' })).toMatchObject({ steps: GENERIC_STEPS, tested: false, why: 'Kiln doesn\'t know the maker "Teclast".' });
   });

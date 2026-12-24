@@ -1012,17 +1012,30 @@ SWIPE_CARD_PARAMETERS = {
 
 
 def bubble_sub_reasons(card: dict) -> list[str]:
-    """What no option says alone (BubbleSubButtons.menuReason and shortReason): a sub-button that takes its card's `select`
-    or `input_select` entity is a menu, and one in `large-2-rows` is too short for an icon over or under its text."""
+    """What no option says alone (BubbleSubButtons.menuReason and shortReason): a menu of a list Vitro doesn't know, or with
+    its icon over or under its text, for which one in `large-2-rows` is too short too. One without an entity takes its card's."""
     given = card.get("sub_button")
     sections = [given.get("main"), given.get("bottom")] if isinstance(given, dict) else [given]
     items = [b for section in sections if isinstance(section, list) for b in section]
     buttons = [b for i in items for b in (i["group"] if isinstance(i, dict) and isinstance(i.get("group"), list) else [i])]
     buttons = [b for b in buttons if isinstance(b, dict)]
-    select = re.match(r"(input_)?select\.", card["entity"] if isinstance(card.get("entity"), str) else "")
-    menu = select and any(b.get("entity") is None and b.get("sub_button_type") is None for b in buttons)
-    short = card.get("card_layout") == "large-2-rows" and any(b.get("content_layout") in ("icon-top", "icon-bottom") for b in buttons)
-    return [gap_reason("custom:bubble-card", "sub_button", name) for name, given in (("bubbleSubMenu", menu), ("bubbleShortStack", short)) if given]
+    lists = NATIVE_OPTIONS["bubbleMenus"]
+
+    def domain(b: dict) -> str:
+        return str(b.get("entity") or card.get("entity") or "").split(".")[0]
+
+    def is_menu(b: dict) -> bool:
+        if b.get("sub_button_type") is None:
+            return domain(b) in ("select", "input_select") or bool(b.get("select_attribute"))
+        return b["sub_button_type"] == "select"
+
+    menus = [b for b in buttons if is_menu(b)]
+    stacked = [b for b in buttons if b.get("content_layout") in ("icon-top", "icon-bottom")]
+    unknown = any(str(b.get("select_attribute") or "") not in lists.get(domain(b), []) for b in menus)
+    gaps = ["bubbleSubMenu"] if unknown else ["bubbleMenuStack"] if any(b in menus for b in stacked) else []
+    if card.get("card_layout") == "large-2-rows" and stacked:
+        gaps.append("bubbleShortStack")
+    return [gap_reason("custom:bubble-card", "sub_button", name) for name in gaps]
 
 
 def swipe_card_reason(card: dict) -> str | None:

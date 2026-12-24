@@ -23,7 +23,7 @@ export const NAMES: [term: string, pattern: RegExp, catches: string[]][] = [
   ['glass-panes', /glass.?panes/i, ['Glass Panes', 'GLASS_PANES', 'glass-panes']],
   ['generic-android', /generic.?android/i, ['Generic Android', 'generic-android', 'genericAndroid', 'generic_android']],
   ['pixel-tablet', /pixel.?tablet/i, ['Google Pixel Tablet', 'google-pixel-tablet', 'pixelTablet']],
-  ['galaxy-tab-a-2016', /galaxy.?tab.?a.?(?:10.?1|2016)/i, ['Samsung Galaxy Tab A 10.1 (2016)', 'samsung-galaxy-tab-a-10-1-2016', 'galaxyTabA2016']],
+  ['galaxy-tab-a', /galaxy.?tab.?a.?(?:10.?1|2016|2019)/i, ['Samsung Galaxy Tab A 10.1 (2016)', 'samsung-galaxy-tab-a-10-1-2016', 'galaxyTabA2016', 'samsung-galaxy-tab-a-10-1-2019', 'galaxyTabA2019']],
   ['shelly', /shelly/i, ['Shelly Wall Display XL', 'shelly-wall-display-xl', 'shellyXl']],
   ['nspanel', /nspanel|sonoff/i, ['SONOFF NSPanel Pro 120', 'sonoff-nspanel-pro-120', 'nspanelPro120']],
 ];
