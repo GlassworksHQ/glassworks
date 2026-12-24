@@ -29,10 +29,13 @@ internal class CardRow(ctx: VitroCardContext, val card: View) : FrameLayout(ctx.
     override fun fractionalHeight(): Float =
         ExactHeight.of(card, card.measuredHeight).let { exact -> if (exact.isNaN()) measuredHeight.toFloat() else exact.toFloat() }
 
-    /** The entities card's `#states > div > * { overflow: clip visible }`: what runs out of the card's sides doesn't show. */
+    /**
+     * What runs out of the card's sides shows up to the entities card's own (`#states { overflow-x: hidden }`). HA's rule for
+     * each row (`#states > div > * { overflow: clip visible }`) doesn't reach a Mushroom card: its element is an inline box.
+     */
     override fun dispatchDraw(canvas: Canvas) {
         canvas.save()
-        canvas.clipRect(paddingLeft.toFloat(), -1e5f, (width - paddingRight).toFloat(), 1e5f)
+        canvas.clipRect(0f, -1e5f, width.toFloat(), 1e5f)
         super.dispatchDraw(canvas)
         canvas.restore()
     }
