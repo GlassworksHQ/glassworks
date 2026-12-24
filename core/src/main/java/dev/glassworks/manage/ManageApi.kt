@@ -70,7 +70,7 @@ class ManageApi(
     private fun change(req: HttpRequest, user: HaUser, owner: String): HttpResponse {
         val f = req.form
         if (f["section"] == SHARDS_PAGE && refusesShardPost("/$SHARDS_PAGE")) return shardsUnavailable(req)
-        val section = host.status().copySections().firstOrNull { it.id == f["section"] }
+        val section = copySections(host.status()).firstOrNull { it.id == f["section"] }
         // By its copy key, the same on every panel (`key`); or, asked for by its titles in this panel's language, by its
         // path (`path`). Each is looked for in its own space: a title path never stands for another item's key.
         val key = f["key"].orEmpty()
@@ -158,7 +158,7 @@ class ManageApi(
 
         // API v1 matches settings by section id AND key across versions. Only the wire format
         // keeps Vitro under "labs". Both sections use the dashboard's current display title.
-        private fun PanelStatus.copySections() = sections.flatMap { section ->
+        internal fun copySections(status: PanelStatus): List<SettingsSection> = status.sections.flatMap { section ->
             if (section.id != "dashboard") return@flatMap listOf(section)
             val (vitro, others) = section.items.partition { it.copyKey == CoreSettings.VITRO_KEY }
             if (vitro.isEmpty()) listOf(section) else listOf(
@@ -171,7 +171,7 @@ class ManageApi(
         fun settings(status: PanelStatus): JSONObject = JSONObject()
             .put("api", VERSION).put("name", status.name).put("frame", status.frame).put("version", status.version)
             .put("sections", JSONArray().also { out ->
-                for (s in status.copySections()) {
+                for (s in copySections(status)) {
                     val items = copyItems(s).mapNotNull { row ->
                         item(row.key, row.item)?.also { if (row.path != row.key) it.put("path", row.path) }
                     }

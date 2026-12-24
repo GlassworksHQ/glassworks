@@ -17,6 +17,7 @@ Because Manage is part of Glassworks Core, every supported frame—from the Aqar
 | **Device page** *(e.g. S1 Plus or Pixel Tablet)* | Hardware-specific details that do not belong to a single pane: on the S1 Plus, **Block Aqara cloud**, disabled Aqara apps, radio mode shortcut, and **Silent updates**; on Android tablets, **Silent updates**, device owner status, dock status, model, and Android version ([Silent updates](esphome.md#silent-updates)). |
 | **Network** | The Wi-Fi network the panel is on, with **Change** to move it to another one. Behind the panel's code, and the panel goes back to its old network on its own if the new one doesn't work ([details below](#changing-the-panels-wi-fi)). |
 | **Log** | Rolling 7-day log persisted across reboots. Filter by warnings or errors, search by keyword, or click **Download diagnostics** to export a redacted troubleshooting bundle. |
+| **Backup** | Download this panel's settings as a file, or restore one after reviewing every change ([details below](#back-up-and-restore-settings)). |
 | **Security** | Lists every browser currently signed in to Manage, with one-click **Sign out**. Below it are the actions that need someone at the panel: **Allow setup over the network**, **Close setup over the network** and **Reset the panel** ([details below](#actions-that-need-the-panels-code)). On devices where Glassworks manages USB debugging authorization (the lululemon Mirror and the Aqara S1 Plus), a Home Assistant administrator can also allow a new computer and remove allowed ones here. |
 | **About** | App and frame versions, hardware frame ID, and open-source licenses. |
 
@@ -102,6 +103,21 @@ If the row says Android couldn't save the new network (Android 6 and 7 only), re
 
 **Where it's available:** Changing Wi-Fi needs Android to let Glassworks add and select networks itself, and to tell it which network it is on, so it knows the way back. That's the case on the Aqara S1 Plus, on Android 6–9 devices, and on any device where Glassworks is the [device owner](../frames/generic-android/README.md#device-owner), as long as the app has location access. Elsewhere Android only lets apps *suggest* a network, and a suggestion never moves a device off a network that works, so the Network page shows the current connection and says to change Wi-Fi in Android's settings instead.
 
+## Back up and restore settings
+
+**Backup**, under System, saves the panel's settings to a `.json` file on your computer. Use it before a reset, or to set up another panel the same way.
+
+**To restore**, choose the file and click **Review changes**. Nothing changes yet: the page lists every setting that differs (*current value → value in the file*), and only the ones you leave checked are restored.
+
+- **Changes that ask first**, such as the radio's role, show their question and start unchecked.
+- **One panel's own settings** (its dashboard, screen rotation and relay names) also start unchecked. Check them only if the file came from this panel.
+- **A pane that's off** has to come on before its settings can be restored. Restore its on/off first, and the rest then appears on the same page.
+- **Settings this panel doesn't have**, or values it can't take, are listed and left alone.
+
+The file stays in the panel's memory until you click **Done** or **Cancel**, for up to 30 minutes, and it's gone if the app restarts.
+
+**What isn't in the file:** passwords and other sign-ins, the panel's Home Assistant address and sign-in, Wi-Fi, the radio's Zigbee or Thread network, whether a relay is on, installed shards, and lists inside a shard's settings. A pane that was off when you saved has only its on/off in the file. The file does hold addresses you typed in, such as a custom sound's, so look through it before you share it.
+
 ## Signing in
 
 Manage offers two ways to authenticate:
@@ -122,6 +138,8 @@ Just like **Reboot**, a few sensitive actions verify that someone is physically 
 | **Allow setup over the network** | Reopens `/setup` network pairing for 30 minutes ([Set up over the network](#set-up-over-the-network)). |
 | **Close setup over the network** | Shown while pairing is open. Closes network pairing right away, disconnects any paired setup browser, and shuts down the panel's setup Wi-Fi. |
 | **Reset the panel** | Resets the Glassworks app to factory defaults (without wiping Android). Shows a clear summary of what gets cleared and what stays before asking for the code. |
+
+**Before you reset:** save a [backup](#back-up-and-restore-settings) if you want your settings back afterward.
 
 **What a reset clears:** All Glassworks app and pane settings, setup answers, the dashboard's Home Assistant sign-in, and every browser signed in to Manage—then restarts the app into first-boot setup. Glassworks also asks Home Assistant to revoke the dashboard's refresh token (if Home Assistant is offline or moved, Glassworks clears its local copy anyway and logs a note so you can revoke the old token under your Home Assistant profile → **Security → Refresh tokens**).
 

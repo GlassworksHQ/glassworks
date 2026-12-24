@@ -1,0 +1,208 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.manage
+
+import dev.glassworks.pane.SettingsChange
+import dev.glassworks.pane.SettingsItem
+import dev.glassworks.pane.SettingsSection
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * A panel's settings as a file, for the Manage page's Backup ([ManageBackup]): what [ManageApi] reads for copying
+ * between panels, by the same keys, so a file fits any panel, version and language that has the setting.
+ *
+ * Never in it: a sign-in's user name or password (only that one was set, so a restore can say to set it again), the
+ * panel's Home Assistant address (restoring one would sign the panel out), and what a relay is switched to ([carried]).
+ * What is read back is a file from outside: [read] caps it, and [plan] offers only what this panel's own controls take.
+ */
+class SettingsBackup(val name: String, val version: String, val savedMs: Long?, val entries: List<Entry>) {
+
+    /** One setting: its section and copy key ([ManageApi.copyItems]), its kind and value as [ManageApi.item] says them. */
+    class Entry(val section: String, val key: String, val kind: String, val value: String, val label: String)
+
+    enum class State {
+        /** Another value than now, which this panel takes. */
+        CHANGE,
+        /** The same, for a setting that belongs to one panel (its dashboard, its rotation): offered, never picked for the person. */
+        OWN,
+        /** Its pane is off here and on in the file: it can be restored once the pane is on. */
+        LATER,
+        /** This panel's version or hardware doesn't have it. */
+        MISSING,
+        /** This panel has it, without that value. */
+        CANT,
+        /** A sign-in that was set, and isn't here. */
+        SIGN_IN,
+    }
+
+    /** What restoring [entry] would do: [id] is its place in the file. [item] is set for what can be restored now. */
+    class Row(
+        val id: Int, val entry: Entry, val state: State, val label: String,
+        val now: String = "", val then: String = "", val item: SettingsItem? = null, val ask: SettingsItem.Confirm? = null,
+    )
+
+    /** [rows]: what differs. [same]: how many match already. */
+    class Plan(val rows: List<Row>, val same: Int)
+
+    /** What restoring this file on the panel at [status] would do, in the file's order. */
+    fun plan(status: PanelStatus): Plan {
+        val sections = ManageApi.copySections(status)
+        val here = sections.flatMap { s -> ManageApi.copyItems(s).map { (s.id to it.key) to (s to it) } }.toMap()
+        val masters = sections.associate { it.id to it.master }
+        val turnsOn = entries.filter { it.key == SettingsChange.MASTER && it.value == ON }.map { it.section }.toSet()
+        val rows = ArrayList<Row>()
+        var same = 0
+        entries.forEachIndexed { id, e ->
+            val (section, found) = here[e.section to e.key] ?: (null to null)
+            val item = found?.item
+            if (section == null || item == null) {
+                val off = masters[e.section]?.let { m -> runCatching { !m.value() }.getOrDefault(false) } ?: false
+                rows += Row(id, e, if (off && e.section in turnsOn) State.LATER else State.MISSING, e.label)
+                return@forEachIndexed
+            }
+            val label = label(section, found)
+            val now = ManageApi.item(e.key, item)
+            when {
+                now == null || now.getString(KIND) != e.kind || !carried(item) -> rows += Row(id, e, State.MISSING, label)
+                item is SettingsItem.SignIn -> if (runCatching { item.isSet() }.getOrDefault(false)) same++ else rows += Row(id, e, State.SIGN_IN, label)
+                now.getString(VALUE) == e.value -> same++
+                !accepts(item, e.value) -> rows += Row(id, e, State.CANT, label)
+                else -> rows += Row(
+                    id, e, if (perPanel(item)) State.OWN else State.CHANGE, label,
+                    now.optString("shown"), shown(item, e.value), item, ManageApi.question(item, e.value),
+                )
+            }
+        }
+        return Plan(rows, same)
+    }
+
+    /** The file. Labels are for a person reading it, and for a panel that lacks the setting. */
+    fun write(): String = JSONObject()
+        .put(MARK, FILE).put(FORMAT_KEY, FORMAT)
+        .put("saved", savedMs?.let { utc().format(Date(it)) })
+        .put("panel", JSONObject().put("name", name).put("version", version))
+        .put(SETTINGS, JSONArray(entries.map { e ->
+            JSONObject().put("section", e.section).put("key", e.key).put(KIND, e.kind).put("label", e.label)
+                .also { if (e.kind != SIGN_IN) it.put(VALUE, e.value) }
+        })).toString(2)
+
+    /** What [read] made of a file. */
+    sealed interface Read {
+        class Ok(val backup: SettingsBackup) : Read
+        /** Not a Glassworks backup, or a damaged one. */
+        data object NotOne : Read
+        /** From a later Glassworks, in a format this one doesn't know. */
+        data object Newer : Read
+    }
+
+    companion object {
+        /** The most a file may hold; a panel with everything on writes about 30 KB. */
+        const val MAX_BYTES = 256 * 1024
+        private const val MAX_ENTRIES = 1000
+        private const val MAX_TEXT = 2000
+
+        private const val MARK = "glassworks"
+        private const val FILE = "settings-backup"
+        private const val FORMAT_KEY = "format"
+        private const val FORMAT = 1
+        private const val SETTINGS = "settings"
+        private const val KIND = "kind"
+        private const val VALUE = "value"
+        private const val SIGN_IN = "sign-in"
+        private const val ON = "on"
+
+        /** [status]'s settings, as they are now. */
+        fun of(status: PanelStatus, nowMs: Long): SettingsBackup = SettingsBackup(status.name, status.version, nowMs,
+            ManageApi.copySections(status).flatMap { s ->
+                ManageApi.copyItems(s).mapNotNull { row ->
+                    if (!carried(row.item)) return@mapNotNull null
+                    val o = ManageApi.item(row.key, row.item) ?: return@mapNotNull null
+                    if (row.item is SettingsItem.SignIn && !o.optBoolean("set")) return@mapNotNull null
+                    Entry(s.id, row.key, o.getString(KIND), o.optString(VALUE), label(s, row))
+                }
+            })
+
+        /** [text] as a backup. Anything malformed in it is left out; nothing of it is trusted beyond [plan]'s checks. */
+        fun read(text: String): Read {
+            // Throwable: a file of nothing but brackets overflows the parser's stack.
+            val o = try { JSONObject(text) } catch (_: Throwable) { return Read.NotOne }
+            if (o.opt(MARK) != FILE) return Read.NotOne
+            val format = o.opt(FORMAT_KEY) as? Int ?: return Read.NotOne
+            if (format > FORMAT) return Read.Newer
+            val list = o.optJSONArray(SETTINGS) ?: return Read.NotOne
+            val entries = (0 until minOf(list.length(), MAX_ENTRIES)).mapNotNull { i ->
+                val e = list.optJSONObject(i) ?: return@mapNotNull null
+                fun text(k: String) = (e.opt(k) as? String)?.takeIf { it.length <= MAX_TEXT }
+                val kind = text(KIND) ?: return@mapNotNull null
+                val key = text("key") ?: return@mapNotNull null
+                val value = if (kind == SIGN_IN) "" else text(VALUE) ?: return@mapNotNull null
+                Entry(text("section") ?: return@mapNotNull null, key, kind, value, text("label")?.ifBlank { null } ?: key)
+            }.distinctBy { it.section to it.key }
+            val panel = o.optJSONObject("panel")
+            return Read.Ok(SettingsBackup(
+                panel?.optString("name").orEmpty().take(100), panel?.optString("version").orEmpty().take(100),
+                runCatching { utc().parse(o.optString("saved"))?.time }.getOrNull(), entries,
+            ))
+        }
+
+        /** A setting that belongs to the panel it is on ([ManageApi] never copies one to another panel). */
+        private fun perPanel(i: SettingsItem) = when (i) {
+            is SettingsItem.Text -> i.perPanel
+            is SettingsItem.Choice -> i.perPanel
+            is SettingsItem.Switch -> i.perPanel
+            else -> false
+        }
+
+        /**
+         * Whether a backup holds [i]. Not a switch of the panel's own: that is a relay, and restoring one would switch a
+         * light. Not its Home Assistant address: another one signs out the dashboard and every browser here.
+         */
+        private fun carried(i: SettingsItem) = !perPanel(i) ||
+            !(i is SettingsItem.Switch || (i is SettingsItem.Text && i.kind == SettingsItem.TextKind.ADDRESS))
+
+        /** "Screen › Turn off when idle", in the panel's language. */
+        private fun label(s: SettingsSection, row: ManageApi.Companion.CopyItem) = s.title + " › " +
+            if (row.key == SettingsChange.MASTER) manageText("manage.panels.onOff") else row.path.replace("/", " › ")
+
+        /** Whether [i]'s own control could give [v]: [SettingsChange.change] would refuse it, or save another value near it. */
+        private fun accepts(i: SettingsItem, v: String): Boolean = when (i) {
+            is SettingsItem.Switch -> v == ON || v == "off"
+            is SettingsItem.Choice -> runCatching { i.options().any { it.first == v } }.getOrDefault(false)
+            is SettingsItem.Duration -> v.toIntOrNull()?.let { it in i.choices } ?: false
+            is SettingsItem.TimeRange -> v.isEmpty() || SettingsChange.parseRange(v) != null
+            is SettingsItem.Slider -> v.toFloatOrNull()?.takeIf { it.isFinite() }?.let { f ->
+                val steps = (f - i.min) / i.step
+                f >= i.min - EPS && f <= i.max + EPS && (i.step <= 0f || abs(steps - steps.roundToInt()) < STEP_EPS)
+            } ?: false
+            is SettingsItem.Text -> true
+            else -> false
+        }
+
+        /** [v] as [i]'s row would show it, in the panel's language. */
+        private fun shown(i: SettingsItem, v: String): String = runCatching {
+            when (i) {
+                is SettingsItem.Switch -> if (v == ON) manageText("manage.on") else manageText("manage.off")
+                is SettingsItem.Choice -> i.options().first { it.first == v }.second
+                is SettingsItem.Duration -> i.shown(v.toInt())
+                is SettingsItem.TimeRange -> i.shown(v)
+                is SettingsItem.Slider -> i.shown(v.toFloat())
+                is SettingsItem.Text -> if (v.isBlank()) i.shown(v).ifBlank { i.hint } else i.shown(v)
+                else -> v
+            }
+        }.getOrDefault(v)
+
+        private const val EPS = 1e-4f
+        private const val STEP_EPS = 1e-3f
+
+        private fun utc() = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }
+    }
+}

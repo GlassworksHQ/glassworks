@@ -241,10 +241,10 @@ class ManageFixture(
         }
 
         /**
-         * A shard's upload, as a browser's form sends it: [body] as the request's stream, unread by the server, as
+         * An upload to [path] (a shard's, unless a test gives another), as a browser's form sends it: [body] as the request's stream, unread by the server, as
          * [dev.glassworks.web.HttpServer] hands over the requests [ManageServer.streams] names. [read] counts what was read.
          */
-        fun upload(body: ByteArray, contentType: String, csrf: String?, read: java.util.concurrent.atomic.AtomicLong = java.util.concurrent.atomic.AtomicLong()): HttpResponse {
+        fun upload(body: ByteArray, contentType: String, csrf: String?, read: java.util.concurrent.atomic.AtomicLong = java.util.concurrent.atomic.AtomicLong(), path: String = ManageShards.UPLOAD): HttpResponse {
             val h = HashMap<String, String>()
             h["host"] = host
             h["user-agent"] = ua
@@ -257,7 +257,7 @@ class ManageFixture(
                 override fun read(b: ByteArray, off: Int, len: Int): Int = inner.read(b, off, len).also { if (it > 0) read.addAndGet(it.toLong()) }
             }
             val query = csrf?.let { mapOf("csrf" to it) } ?: emptyMap()
-            val req = HttpRequest("POST", ManageShards.UPLOAD, query, h, ByteArray(0), remote, null, stream, body.size.toLong())
+            val req = HttpRequest("POST", path, query, h, ByteArray(0), remote, null, stream, body.size.toLong())
             check(server.streams(req)) { "the server would read this body itself" }
             return server.handle(req)
         }
