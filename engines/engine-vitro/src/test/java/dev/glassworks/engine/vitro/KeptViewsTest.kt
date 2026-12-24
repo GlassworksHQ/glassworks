@@ -90,17 +90,17 @@ class KeptViewsTest {
     private val VitroView.kept get() = viewCache.keys.toSet()
 
     @Test
-    fun aViewGoesTenMinutesAfterItLeftAndTheLastVisitedAfterThirty() {
+    fun aViewGoesHalfAnHourAfterItLeftAndTheLastVisitedStays() {
         val vv = page()
         vv.go("long"); vv.go("lights"); vv.go("home")
         assertEquals(setOf(0, 1, 2), vv.kept)
-        minutes(9)
+        minutes(29)
         assertEquals("not before its time", setOf(0, 1, 2), vv.kept)
         minutes(1)
+        assertEquals(setOf(0, 2), vv.kept)
+        assertEquals("its tree is out of the page too", 2, vv.contentHost.childCount)
+        minutes(600)
         assertEquals("the one visited last stays", setOf(0, 2), vv.kept)
-        minutes(21)
-        assertEquals("overnight only the home view stays", setOf(0), vv.kept)
-        assertEquals("its tree is out of the page too", 1, vv.contentHost.childCount)
     }
 
     @Test
@@ -108,6 +108,7 @@ class KeptViewsTest {
         val vv = page()
         vv.go("long"); vv.go("lights")
         minutes(40)
+        vv.trim(TRIM_MEMORY_RUNNING_LOW)
         assertEquals(setOf(0, 2), vv.kept)
         val home = vv.viewCache[0]
         vv.go("home")
@@ -121,31 +122,31 @@ class KeptViewsTest {
         val before = vv.currentScroll()!!
         before.scrollTo(0, 600)
         assertEquals("the view is tall enough to scroll", 600, before.scrollY)
-        vv.go("home")
+        vv.go("lights"); vv.go("home")
         minutes(31)
-        assertEquals(setOf(0), vv.kept)
+        assertEquals(setOf(0, 2), vv.kept)
         vv.go("long")
         assertNotSame("it was built again", before, vv.currentScroll())
         assertEquals(600, vv.currentScroll()!!.scrollY)
         // As a kept view: left at the top, it comes back at the top.
         vv.currentScroll()!!.scrollTo(0, 0)
-        vv.go("home")
+        vv.go("lights"); vv.go("home")
         minutes(31)
         vv.go("long")
         assertEquals(0, vv.currentScroll()!!.scrollY)
     }
 
     @Test
-    fun lowMemoryDropsAllButTheLastVisitedAtOnce() {
+    fun lowMemoryDropsAllButHomeAtOnce() {
         val vv = page()
         vv.go("long"); vv.go("lights"); vv.go("home")
         vv.trim(TRIM_MEMORY_RUNNING_MODERATE)
         vv.trim(TRIM_MEMORY_UI_HIDDEN)
         assertEquals("neither says that memory runs low", setOf(0, 1, 2), vv.kept)
         vv.trim(TRIM_MEMORY_RUNNING_LOW)
-        assertEquals(setOf(0, 2), vv.kept)
-        // That was for then: a view left later has its ten minutes.
-        vv.go("long"); vv.go("home")
+        assertEquals("the last visited too", setOf(0), vv.kept)
+        // That was for then: views left later have their time.
+        vv.go("long"); vv.go("lights"); vv.go("home")
         minutes(5)
         assertEquals(setOf(0, 1, 2), vv.kept)
     }
@@ -155,11 +156,10 @@ class KeptViewsTest {
         val vv = page(last = """{"type":"custom:web"}""")
         vv.go("last"); vv.go("lights"); vv.go("home")
         minutes(60)
-        assertEquals(setOf(0, 3), vv.kept)
+        assertEquals(setOf(0, 2, 3), vv.kept)
         assertTrue(webs.none { it.released })
-        vv.go("lights"); vv.go("home")
         vv.trim(TRIM_MEMORY_RUNNING_LOW)
-        assertEquals(setOf(0, 2), vv.kept)
+        assertEquals(setOf(0), vv.kept)
         assertTrue("its page is closed", webs.single().released)
     }
 
@@ -173,12 +173,11 @@ class KeptViewsTest {
         input(list!!)!!.setText("Milk")
         vv.go("lights"); vv.go("home")
         minutes(60)
-        assertEquals(setOf(0, 3), vv.kept)
+        assertEquals(setOf(0, 2, 3), vv.kept)
         input(list!!)!!.setText("")
-        minutes(60)
-        vv.go("long"); vv.go("home")
-        minutes(11)
-        assertEquals("sent: it goes in its time", setOf(0, 1), vv.kept)
+        vv.go("lights"); vv.go("home")
+        minutes(31)
+        assertEquals("sent: it goes like any other", setOf(0, 2), vv.kept)
     }
 
     @Test
@@ -186,7 +185,7 @@ class KeptViewsTest {
         val vv = page()
         vv.go("long"); vv.go("lights"); vv.go("home")
         vv.session!!.stateDraws.touched(true)
-        minutes(12)
+        minutes(32)
         assertEquals("a finger is down", setOf(0, 1, 2), vv.kept)
         vv.openMoreInfo("light.porch")
         vv.session!!.stateDraws.touched(false)
@@ -204,7 +203,7 @@ class KeptViewsTest {
         vv.go("lights")
         assertTrue(store.listenerCount("light.porch") > idle)
         val tree = WeakReference(vv.viewCache[2])
-        vv.go("home")
+        vv.go("long"); vv.go("home")
         minutes(31)
         assertEquals("nothing listens for its lights", idle, store.listenerCount("light.porch"))
         for (i in 0 until 40) {

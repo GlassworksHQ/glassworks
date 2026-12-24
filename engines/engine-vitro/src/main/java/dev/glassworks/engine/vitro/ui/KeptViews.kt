@@ -22,9 +22,10 @@ internal interface Draft {
  * 45 for a heavy one on the S1). [ViewCache] keeps up to three, so that a tab comes back at once.
  *
  * - The one on screen and the [home] view the panel returns to always stay.
- * - Another goes [KEEP_MS] after it left the screen; the one visited last, which somebody may want back, after [KEEP_LAST_MS].
- * - When Android runs low on memory ([lowMemory]) all go at once but the one visited last. Only then do views with web cards
- *   go: their pages load anew. Android 14 and later tell no app in front, so there it's time alone.
+ * - Another goes [KEEP_MS] after it left the screen, long enough that a tab in use is never slow by day. The one visited
+ *   last, which somebody may want back, stays.
+ * - When Android runs low on memory ([lowMemory]) they all go at once, the last visited too. Only then do views with web
+ *   cards go: their pages load anew. Android 14 and later tell no app in front, so there it's time alone.
  *
  * One view at a time while the main thread is idle, and never under a finger, a sheet, the keyboard or a build. Its cards
  * leave the page a few at a time ([takeApart]): a heavy view's in one go took 137 ms on the Shelly XL. A dropped view is
@@ -137,10 +138,11 @@ internal class KeptViews(private val owner: VitroView) {
     /** In how many ms view [index] may go; [Long.MAX_VALUE]: not by itself. */
     private fun dueIn(index: Int): Long {
         val tree = owner.viewCache[index] ?: return Long.MAX_VALUE
-        if (low && index != visited) return 0
+        if (low) return 0
+        if (index == visited) return Long.MAX_VALUE
         if (holds(tree) || owner.viewCache.overlayFrames[index]?.let(::holds) == true) return Long.MAX_VALUE
         val since = SystemClock.uptimeMillis() - left.getOrPut(index) { SystemClock.uptimeMillis() }
-        return ((if (index == visited) KEEP_LAST_MS else KEEP_MS) - since).coerceAtLeast(0)
+        return (KEEP_MS - since).coerceAtLeast(0)
     }
 
     private fun holds(v: View): Boolean =
@@ -157,8 +159,7 @@ internal class KeptViews(private val owner: VitroView) {
     }
 
     companion object {
-        const val KEEP_MS = 10 * 60_000L
-        const val KEEP_LAST_MS = 30 * 60_000L
+        const val KEEP_MS = 30 * 60_000L
         private const val BUSY_MS = 5_000L
         private const val SOON_MS = 250L
         private const val SLICE_MS = 8L
