@@ -107,12 +107,14 @@ internal class LogbookUsersFeed(private val ctx: VitroCardContext, private val o
 /**
  * `renderLogbookCauseIcon` at 20 px (`--cause-icon-size`, logbook-entry-templates.ts 33-48): the cause's icon in the
  * secondary text color, or a user's `ha-user-badge`: the person's picture, else their initials on
- * `--light-primary-color`. [fallbackIcon] stands in for an icon [HaLogbook.causeIcon] can't name (an integration's
- * brand image), for a view that draws the row anyway.
+ * `--light-primary-color`. An integration without an icon has its picture ([brand]), its place empty until that's read.
  */
-internal fun logbookCauseBadge(ctx: VitroCardContext, c: HaLogbook.Cause, users: HaLogbook.Users, fallbackIcon: String? = null): View {
+internal fun logbookCauseBadge(ctx: VitroCardContext, c: HaLogbook.Cause, users: HaLogbook.Users, brand: (String) -> View?): View {
     val theme = ctx.theme
-    val icon = HaLogbook.causeIcon(c, ctx.haConfig()).let { if (it == HaLogbook.UNSUPPORTED && fallbackIcon != null) fallbackIcon else it }
+    val icon = HaLogbook.causeIcon(c, ctx.haConfig())
+    if (icon == HaLogbook.PICTURE) {
+        return BrandBadge(ctx, c.brandDomain?.let(brand), 20f, 12f)
+    }
     if (icon != null) {
         return MdiIconView(ctx.context).apply {
             setIcon(icon, theme.secondaryTextColor)
@@ -213,7 +215,7 @@ internal class LogbookInlineLine(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        badge?.measure(MeasureSpec.makeMeasureSpec(px(20f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(px(20f), MeasureSpec.EXACTLY))
+        badge?.measure(MeasureSpec.makeMeasureSpec(px(20f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec((badge as? BrandBadge)?.heightPx ?: px(20f), MeasureSpec.EXACTLY))
         time.measure(unspecified, unspecified)
         chevron.measure(MeasureSpec.makeMeasureSpec(px(24f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(px(24f), MeasureSpec.EXACTLY))
         val trailing = (if (badge != null) px(20f) + px(8f) else 0) + time.measuredWidth

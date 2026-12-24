@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.model.HaConfigErrors
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.After
@@ -124,6 +125,20 @@ class MiniGraphOptionsTest {
         val l = layout(card(entities(2, """, "show_indicator": true"""), 324))
         assertBox("its value", l, l.secondary.single().value, 217.5f, 56.3f, 65f, 40.31f)
         assertNull(l.secondary.single().indicator)
+    }
+
+    /** #4059: TalkBack read the card, then "21.4", then "°C", all three the same sensor's button. */
+    @Test fun theMainStateIsReadWithTheCardAndNotAgainInPieces() {
+        val card = card(entities(3), 324)
+        VitroAccess.applyDefaults(card)
+        val main = layout(card).primary!!
+        for (tv in listOf(main.value, main.uom)) {
+            assertFalse(tv.text.toString(), VitroAccess.isControl(tv))
+            assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, tv.importantForAccessibility)
+            assertTrue("a finger still opens it", tv.performClick())
+        }
+        assertEquals(listOf("sensor.s0", "sensor.s0"), opened)
+        assertTrue(card.contentDescription.toString(), "°C" in card.contentDescription)
     }
 
     @Test fun eachStateOpensItsOwnEntity() {

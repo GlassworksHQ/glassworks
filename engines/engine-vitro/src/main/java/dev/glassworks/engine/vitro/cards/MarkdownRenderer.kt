@@ -1006,7 +1006,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
     private fun isBlock(n: MdNode): Boolean {
         val s = n.style ?: return false
         if (n.tag == "img") return s.display == "block"
-        if (n.tag == "ha-icon" || n.tag == "br") return false
+        if (n.tag == "ha-icon" || n.tag == "br" || n.tag == "input") return false
         if (s.isBlockLevel) return true
         // An inline element holding blocks becomes a block, as the browser splits it around them.
         return n.children.any { !it.isText && isBlock(it) }
@@ -1258,6 +1258,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         sb.setSpan(CssLineBoxSpan(runs, strut, cumulative = true, snapsBaselines = true), 0, sb.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
         state.backgrounds.attach(sb)
         tv.text = sb
+        MdCheckboxSpan.describe(sb)?.let { tv.contentDescription = it }
         images.forEach { span ->
             if (!span.picture.ready) load(span.src, span.picture, tv) {
                 if (span.natural && span.applyNaturalSize(dp, tv.width - tv.paddingLeft - tv.paddingRight)) {
@@ -1318,6 +1319,13 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                 while (sb.isNotEmpty() && sb[sb.length - 1] == ' ') sb.delete(sb.length - 1, sb.length)
                 sb.append('\n')
                 st.lastSpace = true
+            }
+            "input" -> if (n.attrs["type"]?.equals("checkbox", ignoreCase = true) == true) {
+                val start = sb.length
+                sb.append('\uFEFF')
+                sb.setSpan(MdCheckboxSpan("checked" in n.attrs, dp, ctx.theme.dark), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                runs += CssLineBoxSpan.Run(start, sb.length, 11.5f * dp, 2.5f * dp)
+                st.lastSpace = false
             }
             "ha-icon" -> {
                 val icon = n.attrs["icon"]

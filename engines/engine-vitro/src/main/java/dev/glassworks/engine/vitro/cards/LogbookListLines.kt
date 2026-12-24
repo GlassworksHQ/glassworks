@@ -102,7 +102,7 @@ internal class LogbookListLines(
     /** `.secondary`: `.trailing` (the badge and the time, `flex-shrink: 0`) keeps its width, and the context has the rest. */
     private fun measureSecondary() {
         time.measure(FREE, FREE)
-        badge?.measure(exactly(px(BADGE_CSS.toFloat())), exactly(px(BADGE_CSS.toFloat())))
+        badge?.measure(exactly(px(BADGE_CSS.toFloat())), exactly((badge as? BrandBadge)?.heightPx ?: px(BADGE_CSS.toFloat())))
         // An empty .secondary-text still takes the free width but has no line box.
         context.measure(exactly(contentPx - trailingPx()), if (context.text.isEmpty()) exactly(0) else FREE)
     }
@@ -146,7 +146,7 @@ internal class LogbookListLines(
         contextAu = if (context.text.isEmpty()) 0 else lineAu(SECONDARY_CSS, LINE_HEIGHT, dp)
         // `.time-chip { line-height: 1 }`: a line as tall as its font size.
         chipAu = lineAu(SECONDARY_CSS, 1f, dp)
-        trailingAu = maxOf(chipAu, if (badge != null) BADGE_CSS * AU_PER_CSS else 0)
+        trailingAu = maxOf(chipAu, if (badge != null) (badge as? BrandBadge)?.heightAu ?: (BADGE_CSS * AU_PER_CSS) else 0)
         secondaryAu = maxOf(contextAu, trailingAu)
         secondaryTopAu = PAD_AU + lines * lineAu(PRIMARY_CSS, LINE_HEIGHT, dp) + GAP_AU
         causeTopAu = secondaryTopAu + secondaryAu + GAP_AU

@@ -8,6 +8,7 @@ import { cssPaint } from "./vitroCssPaint";
 import manifest from "../../public/vitro-compat.json";
 import { buttonCardReasons, expandTemplates } from "./vitroButtonCard";
 import { stripCssComments } from "./vitroCss";
+import { SIDE_BORDER_PROBLEM, readableSideBorder } from "./vitroSideBorders";
 import { TITLE_CARD, drawsTitle, findsNothing, isMushroomCard, noEffect, ownClasses, pathFindsNothing, splitTitle } from "./vitroMushroom";
 import { type HaReads, type NativeOptionsSchema, cardOptionReasons, confirmationNotes, gapReason, viewOptionReasons } from "./vitroNativeOptions";
 
@@ -2210,7 +2211,17 @@ function checkCardValue(name: string, value: string, pinned: boolean, position: 
     case "border-right-style":
     case "border-bottom-style":
     case "border-left-style":
-      return value.split(/\s+/).some((w) => BORDER_STYLE_WORDS.has(w)) ? "isn't drawn natively (only solid borders)" : null;
+      if (value.split(/\s+/).some((w) => BORDER_STYLE_WORDS.has(w))) return "isn't drawn natively (only solid borders)";
+      return name === "border" || readableSideBorder(name, value, CSS_NAMED_COLORS) ? null : SIDE_BORDER_PROBLEM;
+    case "border-top-width":
+    case "border-right-width":
+    case "border-bottom-width":
+    case "border-left-width":
+    case "border-top-color":
+    case "border-right-color":
+    case "border-bottom-color":
+    case "border-left-color":
+      return readableSideBorder(name, value, CSS_NAMED_COLORS) ? null : SIDE_BORDER_PROBLEM;
     case "position":
       return ["fixed", "absolute", "static", "relative", "initial", "unset", "inherit"].includes(value) ? null : "isn't drawn natively";
     case "top":
