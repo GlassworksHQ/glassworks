@@ -59,7 +59,7 @@ cc ${CFLAGS:-} -O1 -DHAVE_PTHREAD -I"$B/src/baresip/include" -I"$P/include/re" -
 cc ${CFLAGS:-} -O1 -UNDEBUG -DHAVE_PTHREAD -Wall -Wextra -Werror \
   -I"$B/src/baresip/include" -I"$B/src/baresip/src" -I"$P/include/re" -I"$NATIVE/jni" \
   "$HERE/video_test.c" "$NATIVE/jni/avc.c" "$NATIVE/jni/video.c" \
-  "$NATIVE/jni/turn.c" "$NATIVE/jni/fingerprint.c" \
+  "$NATIVE/jni/turn.c" "$NATIVE/jni/fingerprint.c" "$NATIVE/jni/calls.c" \
   "$B/baresip/libbaresip.a" "$P/lib/libre.a" ${LDFLAGS:-} -lssl -lcrypto -lpthread -lm -lz -o "$B/video_test"
 cd "$B"
 ffmpeg -v error -f lavfi -i testsrc2=size=1280x720 -frames:v 1 -c:v libx264 -profile:v baseline \

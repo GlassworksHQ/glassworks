@@ -400,7 +400,12 @@ static void follow(void *arg)
 
 int intercom_camera(struct call *call, bool on)
 {
-	if (!call_has_video(call)) return ENOTSUP;
+	/* Off counts even with no video now (the other side dropped it): it may come back. */
+	if (!on && camera == call) camera = NULL;
+	if (!call_has_video(call)) {
+		if (change.call == call) change.call = NULL;
+		return on ? ENOTSUP : 0;
+	}
 	camera = on ? call : NULL;
 	int err = offer(call);
 	if (err) camera = NULL;

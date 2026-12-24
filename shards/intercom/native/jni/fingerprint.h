@@ -10,6 +10,8 @@
 
 /* Calls on [ua] are between panels, from here on. NULL: none are. */
 void fingerprint_guard(struct ua *ua);
+/* Whether [call] is one of those. */
+bool fingerprint_guards(const struct call *call);
 /* On every SDP of a panel call, [remote] or this side's, before it's used. False: refuse it. A call this panel places
  * is muted here until Kotlin has checked the answer's proof: an early answer (183) would start its sound. */
 bool fingerprint_admit(struct call *call, bool remote);

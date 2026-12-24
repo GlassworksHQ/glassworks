@@ -22,6 +22,7 @@
 #include <re.h>
 #include <rem.h>
 #include <baresip.h>
+#include "calls.h"
 #include "fingerprint.h"
 #include "turn.h"
 #include "video.h"
@@ -203,29 +204,21 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
 	const char *text = bevent_get_text(event);
 	bool panel = call && panel_ua && call_get_ua(call) == panel_ua;
 	char details[768], media[32];
+	if (!intercom_event(ev, event)) return;
 	switch (ev) {
 	case BEVENT_REGISTER_OK:       emit(EV_REGISTERED, NULL, text); break;
 	case BEVENT_REGISTER_FAIL:     emit(EV_REGISTER_FAILED, NULL, text); break;
 	case BEVENT_CALL_INCOMING:
 		intercom_media(call, panel, media, sizeof(media));
-		if (panel) { fingerprint_forget(call); panel_details(call, true, details, sizeof(details)); emit_extra(EV_INCOMING, call, media, details); }
+		if (panel) { panel_details(call, true, details, sizeof(details)); emit_extra(EV_INCOMING, call, media, details); }
 		else emit(EV_INCOMING, call, media);
 		break;
 	case BEVENT_CALL_OUTGOING:
-		if (panel) fingerprint_forget(call);
 		if (call && call == connecting) sign_connecting(call);
 		emit(EV_OUTGOING, call, text);
 		break;
 	case BEVENT_CALL_RINGING:      emit(EV_RINGING, call, text); break;
 	case BEVENT_CALL_REMOTE_SDP:
-		/* Nothing signs what comes after the first SDP (a camera started or stopped, an answer after an early one). */
-		if (panel && !fingerprint_admit(call, true)) {
-			__android_log_write(ANDROID_LOG_WARN, TAG, "refused a change to a panel call: not the panel it's with");
-			bevent_set_error(event, EPERM); /* baresip refuses the offer, and no media starts from it */
-			break;
-		}
-		intercom_limit(call);
-		intercom_agreed(call);
 		/* Both a new offer and the answer to a local re-INVITE arrive here
 		 * after SDP decode. Establishment itself is only signalled once. */
 		if (call_state(call) == CALL_STATE_ESTABLISHED) {
@@ -233,12 +226,7 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
 			emit(EV_VIDEO, call, media);
 		}
 		break;
-	case BEVENT_CALL_LOCAL_SDP:
-		if (panel) (void)fingerprint_admit(call, false);
-		intercom_limit(call);
-		break;
 	case BEVENT_CALL_ESTABLISHED:
-		intercom_established(call);
 		intercom_media(call, panel, media, sizeof(media));
 		/*
 		 * A panel this one called: the answer's proof and fingerprint, for Kotlin to check. The microphone stays muted
@@ -257,8 +245,6 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
 		if (text && text[0] == '0' && text[1] == ',' && strstr(text, "audio")) emit(EV_SECURE, call, text);
 		break;
 	case BEVENT_CALL_CLOSED:
-		intercom_closed(call);
-		fingerprint_forget(call);
 		emit(EV_CLOSED, call, text);
 		break;
 	case BEVENT_AUDIO_ERROR:       emit(EV_AUDIO_ERROR, call, text); break;

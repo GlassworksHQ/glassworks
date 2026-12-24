@@ -600,6 +600,10 @@ panel call is bound to the first fingerprint it's given (`native/jni/fingerprint
 one, every handshake must match it (`0006`), and any SDP with another is refused, in every state. The microphone on a
 placed call is muted from the start until the answer is proven.
 
+**One call to a Call-ID** (in the shard since 1.0). Kotlin knows a call by its Call-ID, and baresip accepts a second
+call with one that's taken if its From tag differs. Refusing the newcomer then ended the first call's card while that
+call, and its microphone, went on. The newcomer now gets a 482 before Kotlin hears of it (`native/jni/calls.c`).
+
 **Verified on Linux** (`native/test/run.sh`, also in CI):
 
 - A plain SIP peer gets the camera in both packetization modes, byte for byte, and a fresh keyframe when it sends a PLI.
@@ -613,6 +617,8 @@ placed call is muted from the start until the answer is proven.
   muted and the call ends.
 - Two taps before the first is answered end on the last one, on both sides. A refused camera goes back to off, and one
   that clashed with the other side's change goes out on the retry.
+- A second call with the first one's Call-ID is refused and the first goes on. Calls dropped before they ring leave
+  nothing behind. A camera stopped while the other side has no video line stays off when the line comes back.
 - Four runs in a row passed, and so did two with AddressSanitizer and UBSan.
 
 **Verified on an emulator** (x86_64, API 29, `VideoOnDeviceTest`, run by hand): `OMX.google.h264.encoder` took frames

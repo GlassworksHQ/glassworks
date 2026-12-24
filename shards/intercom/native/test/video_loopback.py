@@ -30,7 +30,7 @@ def udp():
     return sock
 
 
-def negotiate(sip, peer, mode, sets, audio, rtp, rtcp, camera=False, answer=None):
+def negotiate(sip, peer, mode, sets, audio, rtp, rtcp, camera=False, answer=None, directions=None, dialog=None):
     local = f"{HOST}:{sip.getsockname()[1]}"
     target = f"sip:panel@{HOST}:{peer}"
     headers = [
@@ -53,9 +53,7 @@ def negotiate(sip, peer, mode, sets, audio, rtp, rtcp, camera=False, answer=None
     if mode == "unsupported":
         fmtp = "packetization-mode=2;profile-level-id=64001f"
     to = f"To: <{target}>"
-    directions = ["sendonly" if mode else "sendrecv"]
-    if camera:
-        directions = ["sendrecv"]
+    directions = directions or ["sendrecv" if camera or not mode else "sendonly"]
     if mode == "reinvite":
         directions = [None, "sendonly", "inactive", "sendonly"]
     for seq, direction in enumerate(directions, 1):
@@ -66,7 +64,8 @@ def negotiate(sip, peer, mode, sets, audio, rtp, rtcp, camera=False, answer=None
         if mode != "audio" and direction:
             payloads = "101 100" if mode == "switch" else "100"
             lines += [
-                f"m=video {rtp} RTP/AVP {payloads}", "a=rtpmap:100 H264/90000", f"a={direction}",
+                f"m=video {rtp if direction != 'off' else 0} RTP/AVP {payloads}", "a=rtpmap:100 H264/90000",
+                "a=inactive" if direction == "off" else f"a={direction}",
                 f"a=rtcp:{rtcp}", f"a=fmtp:100 {fmtp}", "a=rtcp-fb:* nack pli",
             ]
             if mode == "switch":
@@ -81,6 +80,8 @@ def negotiate(sip, peer, mode, sets, audio, rtp, rtcp, camera=False, answer=None
         send("ACK", to, seq)
         if mode == "reinvite" and direction:
             assert ("a=recvonly" in response.split("m=video ")[1]) == (direction == "sendonly")
+    if dialog is not None:
+        dialog.append(to.partition(">")[2])  # the panel's tag
     if mode in ("unsupported", "audio"):
         assert "m=video " not in response or "m=video 0 " in response
         return None
@@ -247,6 +248,71 @@ def second_thoughts(kind):
         print("OK a refused camera is given up" if kind == "refused" else "OK a camera started during another change goes out")
 
 
+def held():
+    """A door station drops its video line, the camera is stopped, and the line comes back: the panel only receives."""
+    dialog = []
+    with (closing(udp()) as sip, closing(udp()) as audio, closing(udp()) as rtp,
+          closing(udp()) as rtcp, receiver("held") as (panel, port)):
+        ports = audio.getsockname()[1], rtp.getsockname()[1], rtcp.getsockname()[1]
+        negotiate(sip, port, 1, None, *ports, camera=True, answer="recvonly", directions=["sendrecv", "off", "sendrecv"], dialog=dialog)
+        hang_up(sip, port, dialog)
+        assert panel.wait(timeout=5) == 0
+        print("OK a camera stopped while the video was away stays off")
+
+
+def message(method, sip, peer, call, tag, body="", contact=True, to_tag=""):
+    local = f"{HOST}:{sip.getsockname()[1]}"
+    lines = [f"{method} sip:panel@{HOST}:{peer} SIP/2.0", f"Via: SIP/2.0/UDP {local};branch=z9hG4bK-{call}-{tag}-{method}",
+             f"From: <sip:door@{local}>;tag={tag}", f"To: <sip:panel@{HOST}:{peer}>{to_tag}", f"Call-ID: {call}",
+             f"CSeq: 7 {method}", "Max-Forwards: 70", *([f"Contact: <sip:door@{local}>"] if contact else []),
+             *(["Content-Type: application/sdp"] if body else []), f"Content-Length: {len(body)}", "", body]
+    sip.sendto("\r\n".join(lines).encode(), (HOST, peer))
+
+
+def answer_to(sip, tag):
+    """The final response to the request with this From tag."""
+    while True:
+        response = sip.recv(16384).decode()
+        if f";tag={tag}" in response.split("From:")[1].splitlines()[0] and not response.startswith("SIP/2.0 1"):
+            return response
+
+
+def hang_up(sip, port, dialog):
+    message("BYE", sip, port, "video-test", "door", to_tag=dialog[0])
+
+
+def offer(audio, *attributes):
+    return "\r\n".join(["v=0", f"o=door 1 1 IN IP4 {HOST}", "s=Test", f"c=IN IP4 {HOST}", "t=0 0", *attributes,
+                        f"m=audio {audio} {'UDP/TLS/RTP/SAVPF' if attributes else 'RTP/AVP'} 0",
+                        "a=rtpmap:0 PCMU/8000", "a=sendrecv", ""])
+
+
+def twice():
+    """Another call with the Call-ID of the one that's on is refused, and that one never hears of it."""
+    dialog = []
+    with (closing(udp()) as sip, closing(udp()) as audio, receiver("twice") as (panel, port)):
+        ports = audio.getsockname()[1], 9, 9
+        negotiate(sip, port, "audio", None, *ports, dialog=dialog)
+        message("INVITE", sip, port, "video-test", "stranger", offer(ports[0]))
+        assert answer_to(sip, "stranger").startswith("SIP/2.0 482")
+        assert panel.poll() is None
+        hang_up(sip, port, dialog)
+        assert panel.wait(timeout=5) == 0
+        print("OK a second call with the first one's Call-ID is refused")
+
+
+def flooded():
+    """INVITEs that are dropped before they ring leave nothing behind, and the next panel call is taken."""
+    fingerprint = "a=fingerprint:SHA-256 " + ":".join(["AB"] * 32)
+    with closing(udp()) as sip, receiver("flooded") as (panel, port):
+        for n in range(6):
+            message("INVITE", sip, port, f"broken-{n}", f"broken-{n}", offer(9, fingerprint, "a=setup:actpass"), contact=False)
+            assert answer_to(sip, f"broken-{n}").startswith("SIP/2.0 500")
+        message("INVITE", sip, port, "whole", "whole", offer(9, fingerprint, "a=setup:actpass"))
+        assert panel.wait(timeout=5) == 0
+        print("OK calls that never rang leave no fingerprint behind")
+
+
 def test(mode, sps, pps, idr):
     kind = "video" if mode in (0, 1, "switch") else mode
     with (closing(udp()) as sip, closing(udp()) as audio, closing(udp()) as rtp,
@@ -288,7 +354,7 @@ if __name__ == "__main__":
              (camera, 0, *frame), (camera, 1, *frame), (panels, "peer"), (panels, "old"),
              (strangers, "a stranger's keys, from a change that was refused, don't fit", "swapped"),
              (strangers, "an early answer hears nothing, and the real one doesn't vouch for it", "calls"),
-             (second_thoughts, "refused"), (second_thoughts, "clash")]
+             (second_thoughts, "refused"), (second_thoughts, "clash"), (held,), (twice,), (flooded,)]
     with ThreadPoolExecutor(4) as pool:
         for case in [pool.submit(*c) for c in cases]:
             case.result()

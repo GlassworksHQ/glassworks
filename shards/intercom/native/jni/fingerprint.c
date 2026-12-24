@@ -64,8 +64,13 @@ const char *intercom_fingerprint(const struct sdp_session *sdp)
 /* What a handshake on [arg], a call, must match. NULL leaves it to the SDP, as baresip does: a server's calls. */
 static const char *expected(void *arg)
 {
-	struct call *call = arg;
-	return panels && call_get_ua(call) == panels ? fingerprint_bind(call, call_sdp(call)) : NULL;
+	const struct call *call = arg;
+	return fingerprint_guards(call) ? fingerprint_bind(call, call_sdp(call)) : NULL;
+}
+
+bool fingerprint_guards(const struct call *call)
+{
+	return panels && call_get_ua(call) == panels;
 }
 
 void fingerprint_guard(struct ua *ua)
@@ -78,7 +83,8 @@ void fingerprint_guard(struct ua *ua)
 bool fingerprint_admit(struct call *call, bool remote)
 {
 	if (call_is_outgoing(call) && call_state(call) != CALL_STATE_ESTABLISHED) audio_mute(call_audio(call), true);
-	if (!remote) return true;
+	/* A call still coming in may yet be dropped without a word. It's bound once it rings (calls.c). */
+	if (!remote || call_state(call) == CALL_STATE_IDLE) return true;
 	/* The first one is for the proof to judge. */
 	if (!find(call)) { (void)fingerprint_bind(call, call_sdp(call)); return true; }
 	return fingerprint_same(call, call_sdp(call));
