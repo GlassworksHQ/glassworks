@@ -949,11 +949,13 @@ class EnergyChartsTest {
         (c.parent as ViewGroup).addView(next, LinearLayout.LayoutParams(ctx.px(480f), LinearLayout.LayoutParams.WRAP_CONTENT))
         val busy = busy()
         shadowOf(Looper.getMainLooper()).idle()
-        assertTrue("${texts(next)}", words in texts(next))
-        assertTrue("no legend yet: ${texts(next)}", "400 W" !in texts(next))
+        // The words are broken into lines on the card.
+        fun said() = texts(next).map { it.replace('\n', ' ') }
+        assertTrue("${said()}", words in said())
+        assertTrue("no legend yet: ${said()}", "400 W" !in said())
         busy.countDown()
         idle()
-        assertTrue("${texts(next)}", words !in texts(next) && "400 W" in texts(next) && chart(next).builtScene!!.strokes.isNotEmpty())
+        assertTrue("${said()}", words !in said() && "400 W" in said() && chart(next).builtScene!!.strokes.isNotEmpty())
     }
 
     /** `ha-chart-base` stays as the period changes, and its new options say nothing of a window: ECharts keeps the percentages. */
