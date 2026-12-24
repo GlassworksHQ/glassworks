@@ -199,7 +199,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private var timeline: LogbookTimeline = newTimeline()
 
     private fun newTimeline(): LogbookTimeline = LogbookTimeline(
-        ctx, LogbookRows(ctx, { usersFeed.users }, if (inline) LogbookRows.Layout.INLINE else LogbookRows.Layout.LIST, details = details),
+        ctx, LogbookRows(ctx, { usersFeed.users }, if (inline) LogbookRows.Layout.INLINE else LogbookRows.Layout.LIST, details = details, asks = { rows.running }),
         ::detail, origin = { listOffset() }, onTop = { top ->
             // Posted: the list is in the middle of its layout or its scrolling.
             // The rows may have started over since, at the top.

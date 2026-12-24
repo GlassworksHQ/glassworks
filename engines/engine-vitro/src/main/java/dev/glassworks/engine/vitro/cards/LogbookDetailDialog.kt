@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.Window
 import android.view.WindowManager
@@ -57,7 +58,7 @@ internal class LogbookDetailDialog(
         if (!OpenWindows.canOpen(ctx.context)) return
         val shown = runCatching {
             val d = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
-            val v = LogbookDetailView(ctx, entry, users = { users }, onClose = ::close, onEntity = ::openEntity, onTrace = ::openTrace)
+            val v = LogbookDetailView(ctx, entry, users = { users }, onClose = ::close, onEntity = ::openEntity, onTrace = ::openTrace, picture = ::picture)
             d.setContentView(v)
             d.setOnCancelListener { close() }
             d.window?.let { w ->
@@ -96,7 +97,16 @@ internal class LogbookDetailDialog(
         snapshot?.invoke()
         snapshot = null
         view?.stop()
+        brands?.close()
+        brands = null
     }
+
+    private var brands: HaBrandPictures? = null
+
+    private fun picture(domain: String): View? = (brands ?: HaBrandPictures(ctx) {
+        view?.redraw()
+        render()
+    }.also { brands = it; it.start() }).icon(domain)
 
     /** Its window goes now, whatever still moves in it. */
     private fun gone() {

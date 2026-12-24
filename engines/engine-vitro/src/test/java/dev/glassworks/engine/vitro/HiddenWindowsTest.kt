@@ -36,6 +36,7 @@ import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.cards.showLightColorInput
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.energy.DateRangeSelection
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -274,6 +275,30 @@ class HiddenWindowsTest {
         }
     }
 
+    /** Every touch in a dialog goes by the activity first (#4119), one that's hidden under the black too: neither it nor what it covers acts. */
+    @Test fun aHiddenDialogGetsNoTouchByTheActivityEither() {
+        val panel = Robolectric.buildActivity(DialogInputTest.Panel::class.java).setup().get()
+        val view = VitroView(panel, store, 0xFF000000.toInt()).also(OpenWindows::page)
+        panel.setContentView(view)
+        showWindow(panel.window.decorView)
+        idle()
+        assertTrue(DatePickerDialog(testContext(panel, store, session = session), LocalDate.of(2026, 12, 24), { did += "date $it" }).show()); idle(600)
+        val window = ShadowDialog.getLatestDialog().window!!
+        fun tap() = listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP).forEach { a ->
+            MotionEvent.obtain(0, 0, a, 240f, 400f, 0).let { window.callback.dispatchTouchEvent(it); it.recycle() }
+        }
+        tap()
+        assertEquals("in the light the activity hears of it", 2, panel.touches.size)
+        view.cover.setDark(true); panel.dark = true
+        assertEquals("hidden, Android gives it none", View.GONE, window.decorView.visibility)
+        tap(); idle(600)
+        assertEquals("and the activity keeps one that comes all the same", emptyList<String>(), did)
+        assertTrue("still there", window.decorView.parent != null)
+        view.cover.setDark(false); panel.dark = false; idle(600)
+        assertEquals("back with the light", View.VISIBLE, window.decorView.visibility)
+        ShadowDialog.getLatestDialog().dismiss()
+    }
+
     /** What it asked may not hold any more when Home Assistant is back. */
     @Test fun aQuestionDoesntOutliveTheConnection() {
         for (ask in listOf<() -> Open>({
@@ -315,6 +340,44 @@ class HiddenWindowsTest {
         HaConfirmDialog.ask(slow, action, action.confirmation!!) { did += "confirmed" }
         assertEquals("on the view it was asked on", 1, answered())
         assertTrue(HaConfirmDialog.lastShown!!.isShowing)
+        assertEquals(emptyList<String>(), did)
+    }
+
+    /** A script's row reads the script first. What it asks or opens is for the view it was pressed on; one with nothing to ask runs, as pressed. */
+    @Test fun aScriptStillLookedUpOpensNothingOverAnotherView() {
+        val services = JSONObject("""{"script": {"wash": {"fields": {}}, "clean": {"fields": {}}, "paint": {"fields": {"color": {}}}}}""")
+        val answers = ArrayList<() -> Unit>()
+        val info = ArrayList<String>()
+        for (id in listOf("wash", "clean", "paint")) store.putLocal(EntityState("script.$id", "off", mapOf("friendly_name" to id)))
+        vv.useTestSession(accessToken = { FakeHaServer.TOKEN }, callService = { d, s, _, _ -> did += "$d.$s" }, openMoreInfo = { info += it },
+            callWs = { m, done -> if (m.optString("type") == "get_services") answers += { done(true, services, null) } else ws(m, done) })
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"path": "one", "cards": [{"type": "entities", "entities": [
+            {"entity": "script.wash", "confirmation": {"text": "Sure?"}}, "script.clean", "script.paint"]}]}, {"path": "two", "cards": []}]}""")), null)
+        idle(600)
+        fun run(row: Int, away: Boolean) {
+            did.clear(); info.clear()
+            all(vv).filterIsInstance<TextView>().filter { it.text == HaText.ui("ui.card.script.run") }[row].performClick(); idle(300)
+            if (away) vv.navigateToView("two")
+            idle(300)
+            // Fields are kept a minute: the next Run of that script needs no answer.
+            if (answers.isNotEmpty()) answers.removeAt(0)()
+            idle(600)
+        }
+        fun asked() = ShadowDialog.getShownDialogs().count { !shadowOf(it).hasBeenDismissed() }
+        run(2, away = true)
+        assertEquals("fields over another view", emptyList<String>(), info)
+        vv.navigateToView("one"); idle(600)
+        run(0, away = true)
+        assertEquals("nor its question", 0, asked())
+        assertEquals(emptyList<String>(), did)
+        vv.navigateToView("one"); idle(600)
+        run(1, away = true)
+        assertEquals("nothing to ask", listOf("script.turn_on"), did)
+        vv.navigateToView("one"); idle(600)
+        run(2, away = false)
+        assertEquals(listOf("script.paint"), info)
+        run(0, away = false)
+        assertEquals("on its own view", 1, asked())
         assertEquals(emptyList<String>(), did)
     }
 

@@ -61,6 +61,7 @@ internal class LogbookDetailView(
     private val onClose: () -> Unit,
     private val onEntity: (String) -> Unit,
     private val onTrace: (String) -> Unit,
+    private val picture: (String) -> View?,
 ) : FrameLayout(ctx.context) {
     private val theme = ctx.theme
     internal val wide = resources.configuration.let { it.screenWidthDp > 870 && it.screenHeightDp > 500 }
@@ -343,12 +344,20 @@ internal class LogbookDetailView(
         val name = when {
             s.historic != null -> MdiIcons.resolveIconName(s.row?.icon, s.historic)
             s.row != null && s.run -> runIcon(s.row)
-            c != null -> HaLogbook.causeIcon(c, ctx.haConfig()).takeIf { it != HaLogbook.UNSUPPORTED } ?: "mdi:puzzle"
+            c != null -> HaLogbook.causeIcon(c, ctx.haConfig()) ?: "mdi:puzzle"
             else -> s.row?.icon ?: "mdi:puzzle"
         }
         return FrameLayout(ctx.context).apply {
             background = GradientDrawable().apply { cornerRadius = (if (s.run) 8f else 16f) * ctx.dp; setColor(mixed(color, theme.cardBackgroundColor, 0.15f)) }
-            addView(icon(name, color), LayoutParams(ctx.px(18f), ctx.px(18f), Gravity.CENTER))
+            // An integration without an icon has its picture.
+            val inner = if (name == HaLogbook.PICTURE) BrandBadge(ctx, c?.brandDomain?.let(picture), 18f, 14f) else icon(name, color)
+            if (inner !is BrandBadge) return@apply addView(inner, LayoutParams(ctx.px(18f), ctx.px(18f), Gravity.CENTER))
+            // Its half pixels go up, as Gecko rounds them: a centered child's are cut off, which put it a px high and left.
+            fun centered(size: Float) = Math.round((32f * ctx.dp - size) / 2f)
+            addView(inner, LayoutParams(ctx.px(18f), inner.heightPx, Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = centered(18f * ctx.dp)
+                topMargin = centered(inner.heightAu / GeckoSnap.perPx(ctx.dp).toFloat())
+            })
         }
     }
 

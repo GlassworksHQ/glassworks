@@ -55,15 +55,34 @@ class SleepUnderBlackTest {
         })
     }
 
-    private fun asleep(run: (GeckoPinHarness) -> Unit) = GeckoPinHarness(prefs = { it.idleOffSec = 20; it.screenMode = "presence"; it.urlSetting = "https://192.0.2.10:8123/lovelace/0"; it.haSeen = true }).use { h ->
-        h.progress.onPageStart(h.session, "https://192.0.2.10:8123/lovelace/0")
-        h.progress.onPageStop(h.session, true)
-        h.send(h.connect("https://192.0.2.10:8123/lovelace/0"), org.json.JSONObject("""{"type":"ready","why":"frontend"}"""), replies = 0)
+    private fun asleep(run: (GeckoPinHarness) -> Unit) = awake(20) { h ->
         listen(h)
         h.advance(25_000)
         assertTrue("asleep under black", h.app.glassworksRuntime.screen.blackout)
         assertEquals(listOf("dark"), told)
         run(h)
+    }
+
+    private fun awake(idleSec: Int, run: (GeckoPinHarness) -> Unit) = GeckoPinHarness(prefs = { it.idleOffSec = idleSec; it.screenMode = "presence"; it.urlSetting = "https://192.0.2.10:8123/lovelace/0"; it.haSeen = true }).use { h ->
+        h.progress.onPageStart(h.session, "https://192.0.2.10:8123/lovelace/0")
+        h.progress.onPageStop(h.session, true)
+        h.send(h.connect("https://192.0.2.10:8123/lovelace/0"), org.json.JSONObject("""{"type":"ready","why":"frontend"}"""), replies = 0)
+        run(h)
+    }
+
+    /** Somebody at a code or a to-do touches it now and then (#4119): the panel's minute starts again each time, and runs out once they're gone. */
+    @Test fun aFingerInADialogNowAndThenKeepsThePanelAwake() = awake(60) { h ->
+        val screen = h.app.glassworksRuntime.screen
+        repeat(4) {
+            for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) MotionEvent.obtain(0, 0, a, 200f, 200f, 0).let { e ->
+                assertFalse("the dialog's", h.activity.takesDialogTouch(e))
+                e.recycle()
+            }
+            h.advance(45_000)
+            assertFalse("awake after ${(it + 1) * 45} s", screen.blackout)
+        }
+        h.advance(25_000)
+        assertTrue("nobody there", screen.blackout)
     }
 
     private fun GeckoPinHarness.touch(action: Int) = MotionEvent.obtain(0, 0, action, 200f, 200f, 0).let { activity.dispatchTouchEvent(it); it.recycle(); advance(10) }
@@ -89,6 +108,23 @@ class SleepUnderBlackTest {
         assertEquals(listOf("dark", "light"), told)
         for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) h.activity.dispatchKeyEvent(KeyEvent(a, KeyEvent.KEYCODE_SPACE))
         assertEquals("its next press", listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), keys)
+    }
+
+    /** A dialog that's back with the light has the focus, and asks the activity about its keys (#4119): the waking key's release is no press there. */
+    @Test fun theWakingKeysReleaseIsNoPressInADialogThatsBack() = asleep { h ->
+        h.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+        assertEquals("the dialog is back", listOf("dark", "light"), told)
+        assertTrue("its release", h.activity.takesDialogKey(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK)))
+        for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) assertFalse("its next press", h.activity.takesDialogKey(KeyEvent(a, KeyEvent.KEYCODE_BACK)))
+    }
+
+    /** The page hears of the dark first, so no dialog is left to touch. One that got the touch all the same wakes the panel and does nothing else. */
+    @Test fun aTouchInADialogUnderTheBlackOnlyWakesThePanel() = asleep { h ->
+        fun inDialog(a: Int) = MotionEvent.obtain(0, 0, a, 200f, 200f, 0).let { e -> h.activity.takesDialogTouch(e).also { e.recycle(); h.advance(10) } }
+        assertEquals(listOf(true, true), listOf(inDialog(MotionEvent.ACTION_DOWN), inDialog(MotionEvent.ACTION_UP)))
+        assertTrue("awake", h.app.glassworksRuntime.screen.screenOn)
+        assertEquals(listOf("dark", "light"), told)
+        assertEquals("the next one is the dialog's", listOf(false, false), listOf(inDialog(MotionEvent.ACTION_DOWN), inDialog(MotionEvent.ACTION_UP)))
     }
 
     /** The release that does arrive, and the repeats before it, still do nothing. */
