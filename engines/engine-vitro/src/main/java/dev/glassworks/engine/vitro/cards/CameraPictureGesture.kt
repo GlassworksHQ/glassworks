@@ -14,7 +14,8 @@ internal class CameraPictureGesture(
     private val density: Float,
     private val zoom: CameraZoom,
     private val tap: () -> Unit,
-    private val redraw: () -> Unit,
+    /** The zoom has changed: under a finger that's still there (true), or at once by two taps. */
+    private val redraw: (held: Boolean) -> Unit,
 ) {
     private var startX = 0f
     private var startY = 0f
@@ -47,7 +48,7 @@ internal class CameraPictureGesture(
                     zoom.pan(event.x - x, event.y - y)
                     x = event.x
                     y = event.y
-                    redraw()
+                    redraw(true)
                 }
             }
             MotionEvent.ACTION_POINTER_UP -> {
@@ -66,7 +67,7 @@ internal class CameraPictureGesture(
                     tap()
                     if (again) {
                         zoom.zoomAt(if (zoom.scale > 1f) 1f else 2f, event.x, event.y)
-                        redraw()
+                        redraw(false)
                         lastTap = -1L
                     } else {
                         lastTap = event.eventTime
@@ -86,7 +87,7 @@ internal class CameraPictureGesture(
         if (move && distance > 0f) {
             zoom.zoomAt(zoom.scale * length / distance, x, y)
             zoom.pan(nextX - x, nextY - y)
-            redraw()
+            redraw(true)
         }
         x = nextX
         y = nextY

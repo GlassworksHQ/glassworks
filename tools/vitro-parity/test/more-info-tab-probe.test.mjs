@@ -494,6 +494,11 @@ test('an unavailable camera waits for fullscreen to fade but keeps its status ba
     assert.equal((await probe(true)).cameraPending, false, 'Disconnected also stays visible');
     player._status = { connecting: false };
     assert.equal((await probe(true)).cameraPending, true, 'a fading Live badge is still transient');
+    // A case that compares the controls (#2424): both have to be up, not gone.
+    window.__gwOverlayShown = true;
+    assert.equal((await probe(true)).cameraWait, 'controls not up yet', 'fullscreen is still hidden');
+    globalThis.getComputedStyle = style;
+    assert.equal((await probe(true)).cameraPending, false);
   }));
 
 function streamFixture(dialog, type, children) {
