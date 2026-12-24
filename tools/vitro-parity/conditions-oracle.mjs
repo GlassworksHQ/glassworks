@@ -40,9 +40,9 @@ const REL = "conditions/like-ha.json";
 /** Where git keeps the frontend's commits, and the environments of core are. */
 const CACHE = path.join(process.env.GW_PERF_CACHE || path.join(os.homedir(), ".cache", "glassworks-perf"), "conditions");
 const RELEASES = [
-  { ha: "2026.10", core: "2026.10.4", frontend: "20260930.5", commit: "901c0a61ad44c7f52f50a986f6b5a81371f97a0a" },
-  { ha: "2026.11", core: "2026.11.3", frontend: "20261028.8", commit: "1ea5f1ab4f487eee3e4042099d3bc8806e0c68fa" },
-  { ha: "2026.12", core: "2026.12.2", frontend: "20261125.6", commit: "048ba8c7e7369839031161fcb7c42347f867dbe3" },
+  { ha: "2026.10", core: "2026.10.4", frontend: "20260930.5", commit: "901c0a61ad44c7f52f50a986f6b5a81371f97a0a", page: () => import("ha://2026.10/entry") },
+  { ha: "2026.11", core: "2026.11.3", frontend: "20261028.8", commit: "1ea5f1ab4f487eee3e4042099d3bc8806e0c68fa", page: () => import("ha://2026.11/entry") },
+  { ha: "2026.12", core: "2026.12.2", frontend: "20261125.6", commit: "048ba8c7e7369839031161fcb7c42347f867dbe3", page: () => import("ha://2026.12/entry") },
 ];
 /**
  * What this script calls of the page's code, as a module of its own for each release. 2026.10 has no sanitize.ts: its page
@@ -53,11 +53,6 @@ export { evaluateConditionsLocally } from "./src/common/condition/evaluate-local
 export { addEntityToCondition } from "./src/panels/lovelace/common/validate-condition";
 `;
 const SANITIZE = 'export { dropInvalidConditions } from "./src/common/condition/sanitize";';
-const PAGES = {
-  "2026.10": () => import("ha://2026.10/entry"),
-  "2026.11": () => import("ha://2026.11/entry"),
-  "2026.12": () => import("ha://2026.12/entry"),
-};
 const STUBS = {
   "data/automation": `export const CONDITION_ROW_CONFIG_KEYS = ["alias", "note", "enabled"];
     export const pickRowConfig = (row, keys) => Object.fromEntries(keys.filter((k) => k in row).map((k) => [k, row[k]]));
@@ -127,7 +122,7 @@ const breaks = (e) => { if (!(e instanceof TypeError && BREAKS.test(e.message)))
 
 /** Whether [release]'s page shows each of [asked] (a card's whole `visibility`): once to hear what it asks core, once with core's answers. */
 async function answers(release, fx, asked) {
-  const { ConditionEvaluatorController, evaluateConditionsLocally, addEntityToCondition, dropInvalidConditions } = await PAGES[release.ha]();
+  const { ConditionEvaluatorController, evaluateConditionsLocally, addEntityToCondition, dropInvalidConditions } = await release.page();
   const requests = new Map();
   let replies = null;
   const connection = {
