@@ -245,7 +245,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
 
     def test_mushroom_card_mod_cases_match_engine_shared_cases(self):
         cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
-        cases = [c for c in json.loads(cases_path.read_text(encoding="utf-8"))["cards"] if "(#4011)" in c["what"] or "(#4012)" in c["what"]]
+        cases = [c for c in json.loads(cases_path.read_text(encoding="utf-8"))["cards"] if any(f"(#{n})" in c["what"] for n in (4011, 4012, 4013))]
         self.assertGreater(len(cases), 15)
         for case in cases:
             with self.subTest(what=case["what"]):
