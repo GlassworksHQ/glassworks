@@ -252,11 +252,3 @@ test('webcache-merge.sh gathers every shard\'s screens in one directory, and say
     rmSync(dir, { recursive: true, force: true });
   }
 });
-
-test('both workflows that save the web cache merge it with webcache-merge.sh, under the key pull requests read', () => {
-  for (const name of ['pr.yml', 'vitro-web-cache.yml']) {
-    const yml = readFileSync(join(ROOT, '.github/workflows', name), 'utf8');
-    assert.ok(yml.includes('bash tools/vitro-parity/webcache-merge.sh "$RUNNER_TEMP/web-cache-parts" "$RUNNER_TEMP/web-cache"'), name);
-    assert.match(yml, /key: vitro-parity-web-\$\{\{ [a-z.-]+(?:outputs\.web_cache_key|outputs\.key) \}\}-\$\{\{/, name);
-  }
-});

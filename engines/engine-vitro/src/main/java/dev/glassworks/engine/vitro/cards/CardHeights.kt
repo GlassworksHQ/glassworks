@@ -42,7 +42,15 @@ internal inline fun LinearLayout.exactColumnPx(of: (View) -> Float?): Float {
  * without a measure, and must come out the same each time.
  */
 internal fun View.reachDown(extra: Int) {
-    if (extra <= 0 || visibility == View.GONE) return
+    if (extra > 0) endLower(extra)
+}
+
+/** Makes this view end at [bottom] in its parent, which its exact height rounds to from the card's exact top: a px from where its own does. */
+internal fun View.endAt(bottom: Int) = endLower(bottom - top - measuredHeight)
+
+/** Places the view [extra] px taller (or shorter, less than 0) than it measured, its own measure kept. */
+private fun View.endLower(extra: Int) {
+    if (extra == 0 || visibility == View.GONE) return
     val own = measuredHeight
     fun measureAt(h: Int) = measure(View.MeasureSpec.makeMeasureSpec(measuredWidth, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
     measureAt(own + extra) // for what's inside it

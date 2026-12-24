@@ -18,8 +18,10 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.GridCardLayout
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -133,6 +135,45 @@ class PictureFillTest {
             grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
             for (c in cards) assertEquals("laid out again", inner(c), image(c).height)
         }
+    }
+
+    /**
+     * The device run's `picture-state-image` at 498 CSS px (#4104): two columns of 367.5 device px, whose square pictures
+     * are as tall. GeckoView's grid is 747 px; rows of whole px made it 748, the second row's labels 2 px low.
+     */
+    @Test
+    fun aGridsPicturesAreAsTallAsTheirExactColumns() {
+        for (type in listOf("picture", "picture-entity", "picture-glance")) {
+            val cards = List(4) { laidOut(type, png(300, 300)) }
+            val grid = GridCardLayout(activity, 2, 12, false)
+            for (c in cards) grid.addView(c, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            grid.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = 747f / activity.resources.displayMetrics.density }
+            grid.measure(View.MeasureSpec.makeMeasureSpec(747, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+            assertEquals(type, 747f, grid.exactHeightPx, 0.05f)
+            assertEquals(type, 747, grid.height)
+        }
+    }
+
+    /** The device run's `picture-grid-row-shapes` at 498 CSS px: a 4:1 picture above its card's bottom ends where its exact place rounds to. */
+    @Test
+    fun aPictureThatDoesntFillItsCardEndsAtItsExactPlace() {
+        var checked = 0
+        for (width in 747..752) {
+            val wide = laidOut("picture-glance", png(300, 300), """, "aspect_ratio": "4:1"""")
+            val grid = GridCardLayout(activity, 2, 12, false)
+            for (c in listOf(laidOut("picture", png(300, 300)), laidOut("picture", png(300, 300)), wide, laidOut("picture", png(300, 300)))) {
+                grid.addView(c, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+            grid.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = width / activity.resources.displayMetrics.density }
+            grid.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+            val column = (width - 12) / 2.0
+            val end = column + 12 + wide.paddingTop + (column - wide.paddingLeft - wide.paddingRight) / 4
+            assertEquals("$width px", Math.floor(end + 0.5).toInt(), wide.top + image(wide).bottom)
+            if (Math.round((wide.width - wide.paddingLeft - wide.paddingRight) / 4f) != image(wide).height) checked++
+        }
+        assertTrue("its own whole height isn't always it", checked > 0)
     }
 
     @Test
