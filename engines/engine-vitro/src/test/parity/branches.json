@@ -17823,14 +17823,13 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
-     "src/common/datetime/format_date.ts:159",
-     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
+    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-energy-devices-detail-graph-card.ts:128 => config",
     "src/panels/lovelace/cards/energy/hui-energy-devices-detail-graph-card.ts:334 {config}"
@@ -18211,14 +18210,13 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
-     "src/common/datetime/format_date.ts:159",
-     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
+    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-energy-gas-graph-card.ts:148 => config"
    ]
@@ -18761,14 +18759,13 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
-     "src/common/datetime/format_date.ts:159",
-     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
+    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-energy-solar-graph-card.ts:121 => config"
    ]
@@ -19099,14 +19096,13 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
-     "src/common/datetime/format_date.ts:159",
-     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
+    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-energy-usage-graph-card.ts:162 => config"
    ]
@@ -19210,14 +19206,13 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
-     "src/common/datetime/format_date.ts:159",
-     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
+    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-energy-water-graph-card.ts:128 => config"
    ]
@@ -25365,14 +25360,13 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
-     "src/common/datetime/format_date.ts:159",
-     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
+    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-power-sources-graph-card.ts:106 => config"
    ]
@@ -31511,6 +31505,196 @@
     }
    }
   },
+  "feature:precipitation-forecast": {
+   "source": "frontend",
+   "type": "PrecipitationForecastCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "color": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:251",
+      "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:252"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:251 truthiness",
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:252 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:251 truthiness",
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:252 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:251 truthiness",
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:252 read"
+       ]
+      }
+     ]
+    },
+    "days_to_show": {
+     "kind": "number",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:287"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:287 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:287 default"
+       ]
+      }
+     ]
+    },
+    "forecast_type": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:217"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:217 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:217 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:217 read"
+       ]
+      },
+      {
+       "value": "daily",
+       "from": [
+        "PrecipitationForecastCardFeatureConfig.forecast_type: type"
+       ]
+      },
+      {
+       "value": "hourly",
+       "from": [
+        "PrecipitationForecastCardFeatureConfig.forecast_type: type"
+       ]
+      },
+      {
+       "value": "twice_daily",
+       "from": [
+        "PrecipitationForecastCardFeatureConfig.forecast_type: type"
+       ]
+      }
+     ]
+    },
+    "hours_to_show": {
+     "kind": "number",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:274",
+      "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:396"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:274 default",
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:396 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:274 default",
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:396 default"
+       ]
+      }
+     ]
+    },
+    "precipitation_type": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:250"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:250 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:250 default"
+       ]
+      },
+      {
+       "value": "amount",
+       "from": [
+        "PrecipitationForecastCardFeatureConfig.precipitation_type: type",
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:250 default",
+        "src/panels/lovelace/editor/config-elements/hui-precipitation-forecast-card-feature-editor.ts:81 editor-option"
+       ]
+      },
+      {
+       "value": "probability",
+       "from": [
+        "PrecipitationForecastCardFeatureConfig.precipitation_type: type",
+        "src/panels/lovelace/editor/config-elements/hui-precipitation-forecast-card-feature-editor.ts:81 editor-option"
+       ]
+      }
+     ]
+    },
+    "show_labels": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:222"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:222 compare"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:222 compare",
+        "src/panels/lovelace/editor/config-elements/hui-precipitation-forecast-card-feature-editor.ts:113 editor-option"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/editor/config-elements/hui-precipitation-forecast-card-feature-editor.ts:113 editor-default",
+        "src/panels/lovelace/editor/config-elements/hui-precipitation-forecast-card-feature-editor.ts:113 editor-option"
+       ]
+      }
+     ]
+    }
+   }
+  },
   "feature:select-options": {
    "source": "frontend",
    "type": null,
@@ -31640,6 +31824,161 @@
         "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:334 compare",
         "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:427 compare",
         "TargetTemperatureCardFeatureConfig.style: type"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "feature:temperature-forecast": {
+   "source": "frontend",
+   "type": "TemperatureForecastCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "color": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:236",
+      "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:237"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:236 truthiness",
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:237 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:236 truthiness",
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:237 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:236 truthiness",
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:237 read"
+       ]
+      }
+     ]
+    },
+    "days_to_show": {
+     "kind": "number",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:281"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:281 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:281 default"
+       ]
+      }
+     ]
+    },
+    "forecast_type": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:191"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:191 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:191 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:191 read"
+       ]
+      },
+      {
+       "value": "daily",
+       "from": [
+        "TemperatureForecastCardFeatureConfig.forecast_type: type"
+       ]
+      },
+      {
+       "value": "hourly",
+       "from": [
+        "TemperatureForecastCardFeatureConfig.forecast_type: type"
+       ]
+      },
+      {
+       "value": "twice_daily",
+       "from": [
+        "TemperatureForecastCardFeatureConfig.forecast_type: type"
+       ]
+      }
+     ]
+    },
+    "hours_to_show": {
+     "kind": "number",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:261",
+      "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:409"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:261 default",
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:409 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:261 default",
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:409 default"
+       ]
+      }
+     ]
+    },
+    "show_labels": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:196"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:196 compare"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:196 compare",
+        "src/panels/lovelace/editor/config-elements/hui-temperature-forecast-card-feature-editor.ts:90 editor-option"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/editor/config-elements/hui-temperature-forecast-card-feature-editor.ts:90 editor-default",
+        "src/panels/lovelace/editor/config-elements/hui-temperature-forecast-card-feature-editor.ts:90 editor-option"
        ]
       }
      ]

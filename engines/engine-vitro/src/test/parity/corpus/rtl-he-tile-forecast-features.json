@@ -1,0 +1,59 @@
+{
+ "title": "Hebrew profile (right to left): temperature and precipitation forecast features",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "weather.forecast_home",
+    "features": [
+     {
+      "type": "temperature-forecast"
+     },
+     {
+      "type": "precipitation-forecast"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "weather.forecast_home": {
+    "state": "cloudy",
+    "last_changed": "-159m",
+    "attributes": {
+     "temperature": 16.7,
+     "temperature_unit": "°C",
+     "precipitation_unit": "mm",
+     "friendly_name": "Home",
+     "supported_features": 7
+    }
+   }
+  },
+  "forecast": {
+   "weather.forecast_home": {
+    "daily": [
+     { "condition": "partlycloudy", "datetime": "@D+0 12:00", "temperature": 14.7, "templow": 9.1, "precipitation": 0.4, "precipitation_probability": 25 },
+     { "condition": "rainy", "datetime": "@D+1 12:00", "temperature": 12.5, "templow": 8.7, "precipitation": 6.1, "precipitation_probability": 85 },
+     { "condition": "cloudy", "datetime": "@D+2 12:00", "temperature": 11.2, "templow": 6.4, "precipitation": 0.8, "precipitation_probability": 40 },
+     { "condition": "sunny", "datetime": "@D+3 12:00", "temperature": 19.5, "templow": 7.2, "precipitation": 0, "precipitation_probability": 5 },
+     { "condition": "partlycloudy", "datetime": "@D+4 12:00", "temperature": 24.3, "templow": 12.0, "precipitation": 0.1, "precipitation_probability": 15 },
+     { "condition": "fog", "datetime": "@D+5 12:00", "temperature": 10.8, "templow": 4.9, "precipitation": 2.2, "precipitation_probability": 60 },
+     { "condition": "lightning-rainy", "datetime": "@D+6 12:00", "temperature": 12.0, "templow": 5.3, "precipitation": 11.5, "precipitation_probability": 95 }
+    ]
+   }
+  }
+ }
+}

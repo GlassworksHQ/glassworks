@@ -285,6 +285,13 @@ def bases():
             copy.deepcopy(fan_fx),
             {"fan.bedroom_tower": "on"},
         )
+    forecast_fx = view_fixture("tile-forecast-features")
+    for feat_type in ("temperature-forecast", "precipitation-forecast"):
+        b["feature:" + feat_type] = (
+            {"type": "tile", "entity": "weather.forecast_home", "features": [{"type": feat_type}]},
+            copy.deepcopy(forecast_fx),
+            {"weather.forecast_home": "cloudy"},
+        )
     cover_tilt_fx = view_fixture("tile-cover-tilt-features")
     for feat_type in ("cover-tilt", "cover-tilt-position", "cover-tilt-favorite"):
         b["feature:" + feat_type] = (

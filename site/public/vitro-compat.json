@@ -2509,6 +2509,94 @@
             },
             "note": "hui-trend-graph-card-feature (frontend 20261125.1): a numeric sensor's history over any positive hours_to_show; HA's window collapses at 0, which Vitro leaves to HA"
           },
+          "temperature-forecast": {
+            "keys": {
+              "type": "any",
+              "forecast_type": {
+                "values": [
+                  "daily",
+                  "twice_daily",
+                  "hourly",
+                  ""
+                ]
+              },
+              "days_to_show": {
+                "range": [
+                  1,
+                  null
+                ]
+              },
+              "hours_to_show": {
+                "range": [
+                  1,
+                  null
+                ]
+              },
+              "color": {
+                "anyOf": [
+                  "@cssColor",
+                  {
+                    "values": [
+                      ""
+                    ]
+                  }
+                ]
+              },
+              "show_labels": {
+                "values": [
+                  true,
+                  false
+                ]
+              }
+            }
+          },
+          "precipitation-forecast": {
+            "keys": {
+              "type": "any",
+              "forecast_type": {
+                "values": [
+                  "daily",
+                  "twice_daily",
+                  "hourly",
+                  ""
+                ]
+              },
+              "days_to_show": {
+                "range": [
+                  1,
+                  null
+                ]
+              },
+              "hours_to_show": {
+                "range": [
+                  1,
+                  null
+                ]
+              },
+              "precipitation_type": {
+                "values": [
+                  "amount",
+                  "probability"
+                ]
+              },
+              "color": {
+                "anyOf": [
+                  "@cssColor",
+                  {
+                    "values": [
+                      ""
+                    ]
+                  }
+                ]
+              },
+              "show_labels": {
+                "values": [
+                  true,
+                  false
+                ]
+              }
+            }
+          },
           "select-options": {
             "keys": {
               "type": "any",
