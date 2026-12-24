@@ -1,0 +1,186 @@
+/* SPDX-License-Identifier: MIT */
+
+package dev.glassworks.shard.studio
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.file.Files
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutionException
+import kotlin.concurrent.thread
+
+/** Studio as an author has it: a shard's sources on disk, the page's API over HTTP, and files saved while it runs. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, shadows = [StudioAudioTrack::class])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class StudioTest {
+    private val dir = Files.createTempDirectory("studio-test").toFile()
+    private val source = File(dir, "src/Try.kt")
+    private val words = File(dir, "words/en.json")
+    private lateinit var url: String
+
+    @After fun clean() { dir.deleteRecursively() }
+
+    private fun write(show: String = "\"Hello, \" + shard.words(\"try.count\", \"count\" to 2)", more: String = "") {
+        source.parentFile!!.mkdirs()
+        words.parentFile!!.mkdirs()
+        if (!words.exists()) words.writeText("""{"try.count": "{count, plural, one {# time} other {# times}}"}""")
+        source.writeText(
+            """
+            package com.example.tryit
+            import android.os.Handler
+            import android.os.Looper
+            import dev.glassworks.esphome.*
+            import dev.glassworks.shard.*
+            class TryShard : Shard {
+                private lateinit var shard: ShardContext
+                private var card: Overlay? = null
+                override fun start(context: ShardContext) {
+                    shard = context
+                    context.settings.show(listOf(Setting.Switch("loud", "Loud", "", false, SettingEntity.NONE), Setting.ShownWhen("loud", listOf("true"), listOf(Setting.Number("gain", "Gain", "", 0f, 10f, 1f, "", 3f, SettingEntity.NONE)))))
+                    $more
+                }
+                override fun stop() { card?.dismiss() }
+                override fun entities(): List<ApiEntity> = listOf(
+                    ButtonEntity(shard.objectId("show"), "Show") {
+                        Handler(Looper.getMainLooper()).post { card = shard.overlays.showText("Title", $show, OverlayOptions(timeoutMs = 60_000)) }
+                    },
+                    ApiAction(shard.objectId("say"), listOf(ActionArg("times", ActionArgType.INT))) { call -> "{\"twice\": " + call.int("times") * 2 + "}" },
+                )
+            }
+            """.trimIndent(),
+        )
+    }
+
+    /** Runs Studio on this thread, the panel's, and [author] on another, as a browser and an editor would be. */
+    private fun studio(author: () -> Unit) {
+        // What the shard compiles against: the SDK and esphome-api, from this test's own class path.
+        val classpath = System.getProperty("java.class.path")!!.split(File.pathSeparator).map(::File)
+        val config = StudioConfig(
+            "tryit", "Try it", "1.0.0", "com.example.tryit.TryShard", emptyList(), dir, listOf(File(dir, "src")), words.parentFile!!, File(dir, "assets"),
+            File(dir, "icon.svg"), emptyList(), classpath + files("studio.android"), files("studio.compiler"), File(dir, "work"), 0,
+        )
+        val done = CompletableFuture<Unit>()
+        Studio(config).run(until = done::isDone) { at ->
+            url = at
+            thread {
+                try { author(); done.complete(Unit) } catch (e: Throwable) { done.completeExceptionally(e) }
+            }
+        }
+        try { done.get() } catch (e: ExecutionException) { throw e.cause!! }
+    }
+
+    private fun files(property: String) = System.getProperty(property)!!.split(File.pathSeparator).map(::File)
+
+    private fun request(path: String, body: JSONObject? = null, header: Boolean = true): Pair<Int, ByteArray> {
+        val c = URL(url + path).openConnection() as HttpURLConnection
+        c.connectTimeout = 5_000
+        c.readTimeout = 40_000
+        if (header) c.setRequestProperty("X-Shard-Studio", "1")
+        if (body != null) { c.doOutput = true; c.outputStream.use { it.write(body.toString().toByteArray()) } }
+        val code = c.responseCode
+        return code to (if (code < 400) c.inputStream else c.errorStream).use { it.readBytes() }
+    }
+
+    private fun post(path: String, vararg fields: Pair<String, Any>): JSONObject {
+        val (code, body) = request(path, JSONObject(mapOf(*fields)))
+        assertEquals(body.toString(Charsets.UTF_8), 200, code)
+        return JSONObject(body.toString(Charsets.UTF_8))
+    }
+
+    private fun state() = JSONObject(request("state").second.toString(Charsets.UTF_8))
+    private fun log() = JSONArray(request("log").second.toString(Charsets.UTF_8)).let { a -> List(a.length()) { a.getString(it) } }
+    private fun picture(): Bitmap = request("screen.png").second.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+
+    private fun until(what: String, yes: (JSONObject) -> Boolean): JSONObject {
+        repeat(240) {
+            val s = state()
+            if (!s.getBoolean("building") && yes(s)) return s
+            Thread.sleep(125)
+        }
+        throw AssertionError("never $what: ${state()} ${log()}")
+    }
+
+    @Test fun `a shard runs, reloads when it's saved, and says what's wrong when it doesn't compile`() {
+        write()
+        studio {
+            val first = until("running") { it.optBoolean("running") }
+            assertEquals(listOf("Show", "shard_tryit_say"), first.getJSONArray("entities").let { a -> List(a.length()) { a.getJSONObject(it).getString("name") } })
+
+            val before = picture()
+            assertTrue(post("entity", "id" to "shard_tryit_show").getBoolean("overlay"))
+            val after = picture()
+            assertEquals(1440, after.width)
+            assertFalse("the card is on the screen", before.sameAs(after))
+            // Studio's clock is the panel's: the card's minute goes by at once.
+            assertFalse(post("skip", "ms" to 61_000).getBoolean("overlay"))
+            assertTrue(before.sameAs(picture()))
+
+            // Settings a switch opens, kept over a reload.
+            assertEquals(1, first.getJSONArray("settings").length())
+            post("setting", "key" to "loud", "value" to true)
+            assertEquals(2, post("setting", "key" to "gain", "value" to 99).getJSONArray("settings").length())
+
+            write(show = "wrong(")
+            val broken = until("in trouble") { !it.isNull("trouble") }
+            assertTrue("the last good one still runs", broken.getBoolean("running"))
+            assertTrue(broken.toString(), broken.getJSONObject("trouble").getJSONArray("lines").getJSONObject(0).getString("where").startsWith("src/Try.kt:"))
+
+            write(show = "\"Mended\"")
+            val mended = until("mended") { it.isNull("trouble") && it.getInt("reloads") == 2 }
+            assertEquals(10.0, mended.getJSONArray("settings").getJSONObject(1).getDouble("value"), 0.0)
+            assertTrue(post("entity", "id" to "shard_tryit_show").getBoolean("overlay"))
+
+            // A call from Home Assistant, right and wrong.
+            post("entity", "id" to "shard_tryit_say", "args" to JSONObject().put("times", 21))
+            assertTrue(log().toString(), log().any { "{\"twice\": 42}" in it })
+            post("entity", "id" to "shard_tryit_say")
+            assertTrue(log().toString(), log().any { "needs times" in it })
+        }
+    }
+
+    @Test fun `sound takes as long as it does on a panel`() {
+        val track = android.media.AudioTrack(android.media.AudioManager.STREAM_MUSIC, 8_000, android.media.AudioFormat.CHANNEL_OUT_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT, 16_000, android.media.AudioTrack.MODE_STREAM)
+        track.play()
+        assertEquals("16-bit samples are taken", 4_000, track.write(ShortArray(4_000), 0, 4_000))
+        write()
+        studio {
+            until("running") { it.optBoolean("running") }
+            val began = System.nanoTime()
+            assertEquals(4_000, track.write(ShortArray(4_000), 0, 4_000))
+            val took = (System.nanoTime() - began) / 1_000_000
+            assertTrue("half a second took $took ms", took in 480..1_500)
+        }
+    }
+
+    @Test fun `it holds a shard to what a panel allows, and answers only this computer's own page`() {
+        write(more = "if (context.microphone.take()) error(\"undeclared\"); check(runCatching { Class.forName(\"dev.glassworks.shard.studio.Studio\") }.isFailure) { \"it sees Studio\" }; context.entitiesChanged()")
+        studio {
+            val s = until("running") { it.optBoolean("running") || !it.isNull("trouble") }
+            assertTrue(s.toString(), s.isNull("trouble"))
+            assertTrue(log().any { "doesn't declare the microphone" in it })
+            assertEquals("a page elsewhere can't press anything", 403, request("entity", JSONObject().put("id", "shard_tryit_show"), header = false).first)
+            assertEquals(400, request("nothing", JSONObject()).first)
+            for (shape in listOf("nspanel-gen2", "upright")) {
+                post("shape", "id" to shape)
+                val picture = picture()
+                assertEquals(state().getInt("width"), picture.width)
+            }
+        }
+    }
+}

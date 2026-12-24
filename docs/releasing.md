@@ -1041,9 +1041,11 @@ sources, API dump, build file, `gradle.properties` or consumer rules changed sin
 1. `esphome-api`, a new minor version: `shard-sdk` exposes its entities, and it has changed since 0.2.0.
 2. `zip-listing`, which `shard-format` reads packages with.
 3. `shard-format`.
-4. `shard-sdk`, whose public API is then binary-stable for good. Review it first (`libs/shard-sdk/api/shard-sdk.api`).
-5. `shard-sdk-testing`, at the same version as `shard-sdk`: its fakes implement every member of that SDK.
-6. `shard-gradle-plugin`. Its tag also publishes the `dev.glassworks.shard` plugin marker
+4. `shard-check`, which reads packages with `shard-format`.
+5. `shard-sdk`, whose public API is then binary-stable for good. Review it first (`libs/shard-sdk/api/shard-sdk.api`).
+6. `shard-sdk-testing`, at the same version as `shard-sdk`: its fakes implement every member of that SDK.
+7. `shard-studio`, which runs a shard on the SDK's fakes. The plugin starts the version in its `gradle.properties`.
+8. `shard-gradle-plugin`. Its tag also publishes the `dev.glassworks.shard` plugin marker
    (`dev.glassworks.shard:dev.glassworks.shard.gradle.plugin`), which `check-lib-artifact.sh` checks.
 
 Then drop "nothing is on Maven Central yet" from the shard READMEs and `docs/shards-authoring.md`, and the

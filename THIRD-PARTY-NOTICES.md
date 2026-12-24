@@ -496,6 +496,10 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
   https://r8.googlesource.com/r8): the shard Gradle plugin (`libs/shard-gradle-plugin`, #940) runs it at build time to
   make a shard's `classes.dex`, from Google's Maven repository in the shard author's own build. Neither the plugin nor a
   shard contains it.
+- **Inter** (the font in [Assets in the APK](#assets-in-the-apk)), OFL-1.1: `libs/shard-studio` (#941) carries it with its
+  licence, so a shard's text on the simulated panel looks as it does on a real one. No app and no shard contains it.
+- **Robolectric** 4.17, MIT, https://github.com/robolectric/robolectric: `libs/shard-studio` runs on it, in the shard
+  author's own build. It isn't in a shard or an app.
 - `libs/shard-format/src/test/resources/dev/glassworks/shard/format/slh-dsa-sha2-128s-acvp.json` (a unit test
   fixture): one FIPS 205 SLH-DSA test case from NIST's ACVP-Server repository
   (https://github.com/usnistgov/ACVP-Server), a U.S. government work not subject to copyright.

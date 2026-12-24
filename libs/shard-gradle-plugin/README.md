@@ -70,6 +70,18 @@ them, so build views in code, put text in your words, and put files in `src/main
 D8 is `com.android.tools:r8` 9.3.28 from Google's Maven repository, the version AGP 9.3 carries; it runs in a JVM of
 its own. To run another, declare it in the `shardD8` configuration.
 
+### See it and check it
+
+```sh
+./gradlew shardStudio   # the shard on a simulated panel in your browser, reloading when you save
+./gradlew checkShard    # what it uses against what it declares, and which panels it runs on
+```
+
+[Shard Studio](../../docs/shards/studio.md) needs no Android device. `-Pglassworks.studio.port=5000` moves it from 4747.
+[`checkShard`](../../docs/shards/checks.md) runs with `check`, prints what it found, writes `build/reports/shard/check`,
+and fails on an error. Say what the shard is useless without, and it tells you which panels are out:
+`shard { requires = listOf("camera") }`.
+
 ### From Kotlin
 
 A convention plugin of your own can set the same block from Kotlin:

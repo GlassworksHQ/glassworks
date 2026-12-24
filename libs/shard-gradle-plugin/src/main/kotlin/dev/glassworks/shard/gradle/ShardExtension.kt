@@ -48,6 +48,12 @@ public abstract class ShardExtension {
     /** What it uses, any of `network`, `microphone`, `speaker` and `camera`. The install screen lists them. */
     public abstract val uses: ListProperty<String>
 
+    /**
+     * The hardware it's useless without, any of `microphone`, `speaker` and `camera`: `checkShard` and the marketplace
+     * then say which panels can't run it. Leave out what it can do without, even when it [uses] it. Not in the manifest.
+     */
+    public abstract val requires: ListProperty<String>
+
     /** Its icon, an SVG. By default `src/main/shard/icon.svg`. */
     public abstract val icon: RegularFileProperty
 
