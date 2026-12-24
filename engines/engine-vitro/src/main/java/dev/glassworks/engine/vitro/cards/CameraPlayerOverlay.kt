@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import kotlin.math.roundToInt
 
 /** ha-camera-player.ts: the controls stay put while the poster and live stream move together. */
 internal class CameraPlayerOverlay(
@@ -59,7 +60,7 @@ internal class CameraPlayerOverlay(
         visibility = GONE
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
-    private val hideHint = Runnable { hint.visibility = GONE }
+    private val hideHint = Runnable { hint.visibility = GONE; alignRow() }
     private val touch = CameraPictureGesture(ctx.dp, zoom, badge::toggle) { held -> refresh(moves = !held) }
 
     init {
@@ -86,6 +87,8 @@ internal class CameraPlayerOverlay(
 
     private fun control(action: () -> Unit) = MdiIconView(context).apply {
         glyphPx = ctx.px(22f).toFloat()
+        // An icon half a pixel from the middle goes down and to the right there: read off GeckoView at 1.5.
+        setPadding(1, 1, 0, 0)
         background = CssBox(0x73000000, 999f, border, 0x26ffffff)
         isFocusable = true
         setOnGuardedClick { action() }
@@ -126,6 +129,16 @@ internal class CameraPlayerOverlay(
         refresh(moves = true)
     }
 
+    /** `.row` (`align-items: center`): the badge is in the middle of what's across from it, which is taller. */
+    private fun alignRow() {
+        val across = when {
+            group.visibility == VISIBLE -> maxOf(buttonSize, map.layoutParams.height)
+            hint.visibility == VISIBLE -> hint.layoutParams.height
+            else -> 0
+        }
+        badge.translationY = ((across - badge.height).coerceAtLeast(0) / 2).toFloat()
+    }
+
     /** What two taps in the middle of the picture do, for the parity harness (`more_info_camera_zoom`, #2424). */
     internal fun zoomMiddle() {
         zoom.zoomAt(2f, width / 2f, height / 2f)
@@ -153,8 +166,10 @@ internal class CameraPlayerOverlay(
         // `camera-player-zoomed`: a finger pans the picture then, not the sheet.
         setTag(dev.glassworks.engine.vitro.R.id.vitro_sheet_swipe_locked, zoomed)
         group.visibility = if (zoomed) VISIBLE else GONE
+        if (!zoomed) alignRow()
         if (zoomed) {
             map.fit(moves)
+            alignRow()
             badge.reveal()
         }
     }
@@ -179,6 +194,7 @@ internal class CameraPlayerOverlay(
         if (event.metaState and (android.view.KeyEvent.META_CTRL_ON or android.view.KeyEvent.META_META_ON) == 0) {
             badge.reveal()
             hint.visibility = VISIBLE
+            alignRow()
             postDelayed(hideHint, 1500)
             return false
         }
@@ -257,7 +273,8 @@ private class Minimap(private val ctx: VitroCardContext, private val zoom: Camer
         val (x, y, w, h) = part
         val across = width - 2f * border
         val down = height - 2f * border
-        val area = RectF(border + x * across, border + y * down, border + (x + w) * across, border + (y + h) * down)
+        // Gecko puts a box's edges on whole pixels.
+        val area = RectF((border + x * across).roundToInt().toFloat(), (border + y * down).roundToInt().toFloat(), (border + (x + w) * across).roundToInt().toFloat(), (border + (y + h) * down).roundToInt().toFloat())
         val r = 2f * ctx.dp
         canvas.drawRoundRect(area, r, r, fill)
         val half = edge.strokeWidth / 2

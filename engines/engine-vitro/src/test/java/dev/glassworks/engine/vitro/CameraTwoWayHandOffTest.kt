@@ -315,7 +315,10 @@ class CameraTwoWayHandOffTest {
         assertEquals("around the middle", -camera.frame.width / 2f, camera.surface.translationX, 0.5f)
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(5))
         assertEquals("up for as long as it takes", 1f, full.alpha, 0f)
-        assertTrue(requireNotNull(badge(camera.sheet, "Reset zoom")).isShown)
+        val reset = requireNotNull(badge(camera.sheet, "Reset zoom"))
+        assertTrue(reset.isShown)
+        val middle = { v: View -> val at = IntArray(2); v.getLocationInWindow(at); at[1] + v.height / 2f }
+        assertEquals("the badge is level with it", middle(reset), middle(live), 1f)
         hold.close()
         live.reveal()
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(5))
