@@ -380,6 +380,7 @@ class LayoutCardView(
             }
             else -> {
                 val length = DoubleArray(n)
+                val sizes = CardStates(ctx.store)
                 for ((c, v) in columnCards) {
                     if (v == null) continue
                     var pick = 0
@@ -388,7 +389,7 @@ class LayoutCardView(
                         if (length[k] < length[pick]) pick = k
                     }
                     cols[pick] += v
-                    length[pick] += HaCardSize.of(c, { shownNow(ctx, it) }) { it.entity?.let { id -> ctx.store[id] } }
+                    length[pick] += HaCardSize.of(c, { shownNow(ctx, it) }, sizes)
                 }
             }
         }

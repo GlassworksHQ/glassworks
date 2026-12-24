@@ -47,6 +47,14 @@ class AutoEntitiesParityEdgeCasesTest {
             listOf("light.c", "light.a", "light.b"),
             ids("""{"filter":{"include":[{"domain":"light"}]},"sort":{"count":0}}""", st),
         )
+        // As text "0" is truthy, and `+` joins a text to the start: slice(0, "00"), slice(0, "02"), slice(1, "12").
+        fun counted(sort: String) = ids("""{"filter":{"include":[{"domain":"light"}]},"sort":$sort}""", st)
+        assertEquals(emptyList<String>(), counted("""{"count":"0"}"""))
+        assertEquals(emptyList<String>(), ids("""{"filter":{"include":[{"domain":"light","sort":{"count":"0"}}]}}""", st))
+        assertEquals(listOf("light.c", "light.a"), counted("""{"count":"2"}"""))
+        assertEquals(listOf("light.a", "light.b"), counted("""{"first":1,"count":"2"}"""))
+        assertEquals(listOf("light.a"), counted("""{"first":1,"count":1}"""))
+        assertEquals("from the end", listOf("light.c", "light.a"), counted("""{"count":-1}"""))
         // count: 0 with truthy first slices to empty (`slice(1, 1 + 0)`).
         assertEquals(
             emptyList<String>(),

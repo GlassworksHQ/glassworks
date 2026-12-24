@@ -15,6 +15,8 @@ import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
 import dev.glassworks.engine.vitro.cards.MushroomCoverCardView
+import dev.glassworks.engine.vitro.cards.MushroomFanCardView
+import dev.glassworks.engine.vitro.cards.MushroomLightCardView
 import dev.glassworks.engine.vitro.compat.NativeOptions
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -135,6 +137,32 @@ class MushroomCoverTiltTest {
         idle()
         assertTrue(card.shownSliders().single().tiltStripes)
         assertTrue(card.shownSwitches().isEmpty())
+    }
+
+    /** shared/card.ts: a horizontal card's `--control-height` is the icon's size and its `--control-spacing` is `--spacing`. */
+    @Test
+    fun aHorizontalCardsSwitchButtonsAreAsBigAsItsIcon() {
+        val st = EntityStore().apply {
+            putLocal(cover("open", 143, "current_position" to 40, "current_tilt_position" to 30))
+            putLocal(EntityState("light.a", "on", mapOf("supported_color_modes" to listOf("color_temp"), "color_mode" to "color_temp", "brightness" to 90)))
+            putLocal(EntityState("fan.a", "on", mapOf("percentage" to 40, "supported_features" to 3)))
+        }
+        val c = context(st)
+        for (layout in listOf("default", "horizontal")) {
+            fun config(options: String) = LovelaceParser.parseCard(JSONObject("""{"layout": "$layout", $options}"""))
+            val cards = listOf(
+                "cover" to MushroomCoverCardView(c, LovelaceParser.parseCard(JSONObject(all3).put("layout", layout))) to "position_control",
+                "light" to MushroomLightCardView(c, config(""""type": "custom:mushroom-light-card", "entity": "light.a", "show_brightness_control": true, "show_color_temp_control": true""")) to "color_temp_control",
+                "fan" to MushroomFanCardView(c, config(""""type": "custom:mushroom-fan-card", "entity": "fan.a", "show_percentage_control": true, "show_oscillate_control": true""")) to "Oscillate",
+            )
+            idle()
+            for ((card, button) in cards) {
+                val b = card.second.all().single { it.contentDescription == button && it.visibility == View.VISIBLE }
+                val lp = b.layoutParams as ViewGroup.MarginLayoutParams
+                val (size, gap) = if (layout == "horizontal") 36f to 10f else 42f to 12f
+                assertEquals("${card.first}, $layout", listOf(c.px(size), c.px(size), c.px(gap)), listOf(lp.width, lp.height, lp.marginStart))
+            }
+        }
     }
 
     private fun nextIcon(card: View) = (card.all().single {
