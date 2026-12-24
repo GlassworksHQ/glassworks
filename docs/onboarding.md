@@ -497,7 +497,7 @@ on the way:
 - Replies to `browser.runtime.sendNativeMessage` never reach the page (the parent logs
   "Invalid event data for callback", and the promise rejects with `undefined`). All app ↔ page
   request/response now goes over the long-lived native port with request ids (`content.js` `request()`,
-  `MainActivity.onPortRequest`).
+  `PageMessages.onMessage`).
 - `GeckoBundle` has no `Long`; reply fields must be Int, Double, String or Boolean (`expires_in` is sent as Int).
 
 ### 5. Which dashboard ✅
@@ -518,7 +518,7 @@ on the way:
   (through `wrappedJSObject`, callbacks via `exportFunction`) 5 s after an HA page loads (retrying
   every 5 s for 3 min until `hass.connected`), then every 10 min. It sends
   `{type: "dashboards", json: "[{url_path,title}]"}` fire-and-forget on the native port (a JSON
-  string, so no GeckoBundle typing issues). `MainActivity.onPortRequest` only accepts it from the
+  string, so no GeckoBundle typing issues). `PageMessages.onMessage` only accepts it from the
   top-level page on the HA the panel uses. For non-admin users, `require_admin` dashboards are left
   out. HA 2026.11.0 `lovelace/dashboard.py` `DashboardsCollectionWebSocket.ws_list_item` returns
   `dashboard.config` for every dashboard that has one (storage and YAML). The built-in default has

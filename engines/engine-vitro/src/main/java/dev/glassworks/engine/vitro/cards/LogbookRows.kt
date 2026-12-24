@@ -45,6 +45,8 @@ internal class LogbookRows(
     private val showCause: Boolean = false,
     /** A row's tap opens its entry's detail, as HA's does. Whoever has the rows closes it when they stop showing. */
     private val details: LogbookDetails,
+    /** Whether they may ask for pictures: not while their card is hidden, whatever has them drawn again (#3834). */
+    private val asks: () -> Boolean = { true },
 ) {
     /** HA's `EntryLayout`: `timeline` on a wide panel, `list` on a narrow one or a card, `inline` for a card's one entity. */
     enum class Layout { INLINE, LIST, TIMELINE }
@@ -172,7 +174,7 @@ internal class LogbookRows(
         // `showThirdLine`: with `show-cause`, the cause gets its own line and leaves the time alone.
         val thirdLine = showCause && cause != null
         val badge = cause?.takeIf { !thirdLine }?.let { c ->
-            logbookCauseBadge(ctx, c, users(), fallbackIcon = c.brandDomain?.let(::domainIcon))
+            logbookCauseBadge(ctx, c, users(), ::picture)
         }
         val time = timeChip(e)
         openLineBox(ctx, time, 12f, 1f, gecko = true)
@@ -202,7 +204,7 @@ internal class LogbookRows(
         }
         lineBox(ctx, primary, 14f, 1.6f, cumulative = true)
         val badge = HaLogbook.rowCause(e, users()) { id -> ctx.store[id] }?.let { c ->
-            logbookCauseBadge(ctx, c, users(), fallbackIcon = c.brandDomain?.let(::domainIcon))
+            logbookCauseBadge(ctx, c, users(), ::picture)
         }
         val time = timeChip(e)
         val chevron = MdiIconView(ctx.context).apply { setIcon(nextChevron(this), ctx.theme.secondaryTextColor) }
@@ -248,8 +250,25 @@ internal class LogbookRows(
         else -> "integration"
     }
 
-    /** `ha-domain-icon`: the domain's own icon. */
+    /** The domain's own icon, for the timeline's node. */
     private fun domainIcon(domain: String): String = MdiIcons.resolveIconName(null, EntityState("$domain.cause", "", emptyMap()))
+
+    private var brands: HaBrandPictures? = null
+
+    /** The rows on screen are drawn again once Home Assistant's token for its pictures is here ([LogbookTimeline]). */
+    var onPictures: () -> Unit = {}
+
+    /** `ha-domain-icon` with `brand-fallback`: what a row with such a cause asks for first. */
+    private fun picture(domain: String): View? {
+        if (brands == null && asks()) brands = HaBrandPictures(ctx) { onPictures() }.also { it.start() }
+        return brands?.icon(domain)
+    }
+
+    /** The rows stop showing. The next picture asks again. */
+    fun stop() {
+        brands?.close()
+        brands = null
+    }
 
     /**
      * `_renderCauseLine`: the cause as one sentence on one 12 px line, cut short as a whole. A cause with an entity (an
