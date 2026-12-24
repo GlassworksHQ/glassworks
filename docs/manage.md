@@ -12,7 +12,7 @@ Because Manage is part of Glassworks Core, every supported frame—from the Aqar
 | Page | What you can see and do |
 |---|---|
 | **Overview** | App version (plus a **Legacy** badge on Android 6–7 builds explaining engine limits), uptime, Home Assistant status, Wi-Fi status, web engine and memory usage, and every supported pane with its live state. Quick actions: **Reload dashboard**, **Restart app**, **Reboot** (when device owner), and **Check for updates**. |
-| **All panels** | View every Glassworks panel in your Home Assistant instance in one place, jump into any panel's Manage page without signing in again, and copy settings from one panel to another ([details below](#other-panels-through-home-assistant)). |
+| **All panels** | Look after every Glassworks panel from one page: how each one is doing, what's on its screen, which one it is on the wall, updates and restarts, one setting on many panels, and a backup of them all ([details below](#other-panels-through-home-assistant)). |
 | **Home Assistant & dashboard, Screen, Sound, Appearance, and each pane** | Every setting from the panel's on-device settings menu, laid out in the same order with live editing. **Sound** sets the master volume for everything the panel plays. Under **Appearance**, pick the color theme for Glassworks overlays: five built-in themes in light and dark, a custom theme you can dial in with your browser's color picker, and, once your dashboard has loaded, a **Home Assistant** theme that uses your dashboard's own colors. A switch below the themes follows Home Assistant's dark mode automatically. The voice overlay and the timers both use the theme. Screen and supported panes also include one-click [Home Assistant blueprints](blueprints.md#adding-one-from-the-manage-page). Each pane page has an on/off toggle in the top right and live status details. |
 | **Device page** *(e.g. S1 Plus or Pixel Tablet)* | Hardware-specific details that do not belong to a single pane: on the S1 Plus, **Block Aqara cloud**, disabled Aqara apps, radio mode shortcut, and **Silent updates**; on Android tablets, **Silent updates**, device owner status, dock status, model, and Android version ([Silent updates](esphome.md#silent-updates)). |
 | **Log** | Rolling 7-day log persisted across reboots. Filter by warnings or errors, search by keyword, or click **Download diagnostics** to export a redacted troubleshooting bundle. |
@@ -122,7 +122,7 @@ Just like **Reboot**, a few sensitive actions verify that someone is physically 
 Manage is built to stay safe on a home LAN with minimal attack surface:
 
 - **Administrator-only verification:** Non-admin Home Assistant tokens are revoked immediately. An admin token is kept strictly in RAM for the duration of your browser session (so **All panels** does not prompt again), never written to disk, logs, or diagnostics, and revoked automatically in Home Assistant when you sign out, when the session expires, or when Manage stops. *(If the app crashes or restarts unexpectedly, you can revoke any leftover token under your Home Assistant profile → Security → Refresh tokens.)* The panel's own dashboard login token is completely separate and never exposed to Manage.
-- **Hardened session cookies & CSRF protection:** Session cookies are `HttpOnly` and `SameSite=Strict`, and the panel stores only a hash of each cookie. Every form validates both `Origin` and a per-session CSRF token (the only cross-panel endpoint is `/manage/ha/token`, which verifies a Home Assistant admin token directly with Home Assistant).
+- **Hardened session cookies & CSRF protection:** Session cookies are `HttpOnly` and `SameSite=Strict`, and the panel stores only a hash of each cookie. Every form validates both `Origin` and a per-session CSRF token (the only endpoints other panels' pages can use are `/manage/ha/token` and `/manage/api/`, which take a Home Assistant administrator's token instead of the cookie and check it directly with Home Assistant).
 - **Brute-force and spam limits:** Panel codes work once for a single browser and expire after 5 minutes. Five wrong guesses invalidate a code, 10 wrong guesses in 15 minutes pause code entry, and global rate limits cap new codes to 6 every 10 minutes (with a 30-second cooldown) so nobody can spam the wall screen.
 - **Host header & timeout guards:** Requests must finish within 10 seconds and must target the panel's own IP address or local hostname, blocking DNS rebinding.
 - **Zero third-party scripts & strict CSP:** Every page except **All panels** runs with zero JavaScript at all; **All panels** loads only a single local script served by the panel itself under a strict Content-Security-Policy.
@@ -144,12 +144,38 @@ The HTTP server lives in `dev.glassworks.manage.ManageServer`, backed by each fr
 
 ## Other panels, through Home Assistant
 
-The **All panels** page (right below Overview in the sidebar) lets you monitor and configure every Glassworks panel in your home from a single screen—without any central server, shared keys, or extra Home Assistant integration.
+The **All panels** page (right below Overview in the sidebar) lets you look after every Glassworks panel in your home from a single screen—without any central server, shared keys, or extra Home Assistant integration.
 
 1. **Single sign-in:** If you signed in to Manage using Home Assistant, **All panels** reuses that session automatically. If you signed in with a panel code (or after a panel restart), click **Continue with Home Assistant** once to sign in as an administrator. Opening another panel via **Manage** hands off a short-lived admin session so you do not have to log in again; clicking **Sign out** revokes the session cleanly.
-2. **Live discovery:** The page queries Home Assistant for all ESPHome devices whose **Visit** link points to a Manage page on port `8099`, displaying each panel's area, IP address, version, and live status. Unreachable panels show as **Down** after 6 seconds, while panels that reject your credentials show **Refused**, **Busy**, or **No answer**. Any non-panel device or off-LAN address is ignored and never receives your token.
-3. **One-click access:** Click **Manage** on any row to open that panel's own Manage page in a new tab, already signed in.
-4. **Copy settings:** Pick a source panel and a destination panel to see a checklist of every setting that differs (*current value → new value*). Hardware-specific or unsupported options, credentials, and each panel's Home Assistant URL are automatically grayed out and never copied. Click **Copy** to apply only the checked changes (sensitive changes like radio roles confirm first).
+2. **Live discovery:** The page asks Home Assistant for every ESPHome device whose **Visit** link points to a Manage page on port `8099`. Unreachable panels show as **Down** after 6 seconds, while panels that reject your credentials show **Refused**, **Busy**, or **No answer**. Any non-panel device or off-LAN address is ignored and never receives your token.
+3. **How each panel is doing:** Its area, model, version and uptime, and its connection to Home Assistant, Wi-Fi, web engine and memory. Anything that needs you comes first: a lost connection, a pane with a problem, or an update that's ready. The page checks again every minute while you look at it.
+4. **One-click access:** Click **Manage** on any panel to open its own Manage page in a new tab, already signed in.
+
+### What you can do from there
+
+Each panel has these on its own card. The bar above the cards does them for every panel you leave checked.
+
+| Action | What it does |
+|---|---|
+| **See the screen** | Shows what's on the panel's screen now. Click the picture to see it large and take a new one. A dark screen isn't woken: you see what it shows once it wakes. |
+| **Show which one** | Wakes the panel and puts its name across its screen for 12 seconds, so you can tell which one on the wall it is. A tap closes it, and a screen that was turned off goes dark again. |
+| **Reload dashboard**, **Restart app**, **Check for updates** | The same as on the panel's own Overview. A restart takes a second click. |
+| **Install update** | Shows when the panel has found one. On a tablet where Android asks before each install, someone still has to tap it on the panel. |
+| **Back up** | Saves the panel's settings as a file its [Backup](#back-up-and-restore-settings) page can restore. For several panels, you get one `.zip` with a file for each. |
+
+A reboot, a reset and setup over the network aren't here: they need the code from the panel's screen, on its own Manage page.
+
+**Settings on several panels** lists every setting your panels have, starting with the ones that differ. Pick one, choose a value and which panels get it, and see how it went on each. Panels that can't take the value say so and are left alone, and changes that ask first still ask.
+
+**Copy settings** makes one panel like another: pick a source and a destination to see every setting that differs (*current value → new value*), then copy only the ones you leave checked. Hardware-specific or unsupported options, credentials, and each panel's Home Assistant URL are never copied.
+
+Panels on an older Glassworks still list, open and copy. Update them to get the rest.
+
+### What a picture of the screen leaves out
+
+A picture shows the dashboard and what the panel draws over it. It never shows the panel's settings menu, its setup, a QR code, or the 6-digit code from [Actions that need the panel's code](#actions-that-need-the-panels-code): those prove that someone is standing at the panel. While one of the first three is open, the panel gives no picture and says why.
+
+Only a Home Assistant administrator can ask for a picture. The panel makes it when asked, keeps no copy, and writes who asked in its Log. Your dashboard may show camera images or who's home, and the picture crosses your network over plain HTTP like the rest of Manage.
 
 ### How cross-panel security works
 
@@ -157,4 +183,4 @@ No panel blindly trusts another panel. Instead, your browser sends your Home Ass
 
 Because `hello` only filters by model name and traffic runs over plain HTTP on your LAN, only adopt ESPHome devices you recognize and only use **All panels** on a trusted network. Sign out or close the tab when finished.
 
-**Developer endpoints:** `GET`/`POST /manage/api/settings` (Bearer token, form-encoded `section`, `key`, `value`, and optional `answer=<id>` for confirmation prompts), `POST /manage/ha/token` (`token`, `next` for browser sign-in handoff), and `GET /manage/api/hello` (public model identification). All API endpoints allow CORS `*` and ignore cookies so cross-origin web pages cannot act on your Manage session.
+**Developer endpoints:** `GET`/`POST /manage/api/settings` (Bearer token, form-encoded `section`, `key`, `value`, and optional `answer=<id>` for confirmation prompts), `GET /manage/api/health`, `GET /manage/api/backup`, `POST /manage/api/screen` (`size=small` or `full`, answers a JPEG), `POST /manage/api/identify` (`name`), and `POST /manage/api/action` (`reload`, `restart`, `update`, `install`), all with the same Bearer token; `POST /manage/ha/token` (`token`, `next` for browser sign-in handoff), and `GET /manage/api/hello` (public model identification). All API endpoints allow CORS `*` and ignore cookies so cross-origin web pages cannot act on your Manage session.
