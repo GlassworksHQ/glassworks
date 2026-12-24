@@ -1,0 +1,73 @@
+{
+ "title": "Tile: a timer's presets as a dropdown, and beside the timer (inline)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "timer.tea",
+    "features": [
+     {
+      "type": "timer-presets",
+      "style": "dropdown"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "timer.tea",
+    "features_position": "inline",
+    "features": [
+     {
+      "type": "timer-presets"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "timer.tea",
+    "features_position": "inline",
+    "features": [
+     {
+      "type": "timer-presets",
+      "style": "dropdown"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "timer.tea": {
+    "state": "paused",
+    "last_changed": "-10m",
+    "attributes": {
+     "restore": false,
+     "editable": true,
+     "duration": "0:03:00",
+     "remaining": "0:02:30",
+     "friendly_name": "Tea"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "timer.tea",
+    "pl": "timer",
+    "en": "Tea",
+    "op": {
+     "timer": {
+      "presets": [
+       45,
+       60,
+       300
+      ]
+     }
+    }
+   }
+  ]
+ }
+}

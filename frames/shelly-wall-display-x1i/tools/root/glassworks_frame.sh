@@ -1,6 +1,6 @@
 # Frame configuration and hooks for Shelly Wall Display X1i (Cally), sourced by frame-agent scripts.
 FRAME_ID=shelly-wall-display-x1i
-BOOT_FRAME_VERSION=0.1.1
+BOOT_FRAME_VERSION=1.0.0
 PKG=dev.glassworks.shelly_x1i
 ACTIVITY=$PKG/dev.glassworks.shellyx1i.Launcher
 # Stock X1i keeps its boot animation on /odm (verified from stock odm.img, 2026-12-20).

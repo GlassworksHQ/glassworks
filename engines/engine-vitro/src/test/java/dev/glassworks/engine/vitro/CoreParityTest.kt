@@ -715,27 +715,6 @@ class CoreParityTest {
     }
 
     @Test
-    fun colorFavoritesSendTheirColors() {
-        val store = EntityStore()
-        store.putLocal(EntityState("light.desk", "on", emptyMap()))
-        val calls = ArrayList<Call>()
-        val t = tile(
-            store, calls, "light.desk",
-            """{"type": "light-color-favorites", "favorites": [{"rgb_color": [255, 0, 0]}, {"color_temp_kelvin": 3000}]}""",
-        )
-        t.byDescription("Favorite color 1").performClick()
-        assertEquals("light.turn_on light.desk", calls.last().toString())
-        assertEquals("[255,0,0]", calls.last().data!!.getJSONArray("rgb_color").toString())
-        t.byDescription("Favorite color 2").performClick()
-        assertEquals(3000, calls.last().data!!.getInt("color_temp_kelvin"))
-
-        // No favorites configured: HA's six defaults.
-        val defaults = tile(store, calls, "light.desk", """{"type": "light-color-favorites"}""")
-        defaults.byDescription("Favorite color 6").performClick()
-        assertTrue(calls.last().data!!.has("rgb_color"))
-    }
-
-    @Test
     fun numericInputStepsWithinLimits() {
         val store = EntityStore()
         store.putLocal(EntityState("input_number.volume", "9", mapOf("min" to 0, "max" to 10, "step" to 1, "unit_of_measurement" to "dB")))

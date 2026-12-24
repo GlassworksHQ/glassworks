@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.SidebarNow
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONObject
@@ -52,7 +53,7 @@ class MushroomTitleCardModTest {
                 { answers.remove(text) }
             },
         )
-        val ctx = VitroCardContext(page.session, page.scope.copy(sidebarOpen = { sidebar }))
+        val ctx = VitroCardContext(page.session, page.scope.copy(sidebar = SidebarNow(open = { sidebar })))
         val config = JSONObject().put("type", "custom:mushroom-title-card").put("title", title).put("subtitle", subtitle).put("card_mod", JSONObject().put("style", css))
         return MushroomTitleCardView(ctx, LovelaceParser.parseCard(config)).also(::layout)
     }

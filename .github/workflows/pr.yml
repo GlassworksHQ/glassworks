@@ -31,6 +31,9 @@
 #   refract  Refract, Kiln's download Worker (kiln/workers/refract, its own lockfile, not a root
 #            workspace): typecheck and its tests in workerd. Its releases.json is kept in step with the
 #            frames' installer.json by Kiln's own tests (web: refract-releases.test.ts)
+#   gather   Gather (gather/) and Remote Bench (tools/remote-bench), which it embeds: the room Worker in workerd, the
+#            owner's and maintainer's pages, the paired AI's connector, the bench's gates against simulated
+#            hardware, and a deploy dry run. Nothing here deploys
 #   scripts  frames/aqara-s1-plus/tools/install.sh's off-device tests, the perf test's rubric, report and grade
 #            (tools/perf), the docs' relative links, the libraries' parity tables, and that every glassworks.dev brand image the
 #            Markdown uses is live (a 404 fails; an unreachable site only warns)
@@ -96,13 +99,16 @@ env:
   # 0 .. n-1, which tools/ci/test/test_changes.py checks, as ParityShardTest takes its count from here.
   VITRO_GENERATED_SHARDS: 3
 
-# A new push to a PR cancels the PR's older run, and a new push to a branch (main, exp/vitro) cancels that branch's
-# older push run: only the newest commit's results count, and the runners go to it. The nightly run and a manual run
+# A new push to a PR cancels the PR's older run, and a new push to exp/vitro its older push run: only the newest commit's
+# results count, and the runners go to it. On main a run that has started finishes, and only the newest merge waits for it
+# (GitHub keeps one waiting run per group and cancels the one before it): with a merge every ten minutes, nine in ten runs
+# used to be cancelled halfway. A run compares with the last one that finished (`changes`, below), so the merges it skips
+# are tested in it. The nightly run and a manual run
 # each have a group of their own, so nothing cancels them. So does a rerun (attempt 2 on, by hand or by
 # rerun-download-flakes.yml): rerunning an older commit's jobs must not cancel the newer commit's run.
 concurrency:
   group: pr-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.run_id }}${{ github.run_attempt != '1' && format('-rerun-{0}', github.run_id) || '' }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
 
 jobs:
   # Which jobs this change needs (tools/ci/changes.py, docs/ci.md). Every other job needs it and skips at job
@@ -132,6 +138,7 @@ jobs:
       wake_word: ${{ steps.pick.outputs.wake_word }}
       web: ${{ steps.pick.outputs.web }}
       refract: ${{ steps.pick.outputs.refract }}
+      gather: ${{ steps.pick.outputs.gather }}
       perf: ${{ steps.pick.outputs.perf }}
       parity_ffmpeg: ${{ steps.pick.outputs.parity_ffmpeg }}
       perf_webrtc: ${{ steps.pick.outputs.perf_webrtc }}
@@ -151,8 +158,9 @@ jobs:
           fetch-depth: 2
 
       # A push compares with the newest commit on its branch whose push run finished (passed or failed), not with the
-      # push before it: a newer push cancels an older push's run (concurrency, above), and that run's changes must
-      # still be tested here. With no such run (or it can't be read or fetched), the push before it; then every job.
+      # push before it: a newer push takes the place of a waiting one on main and cancels a running one elsewhere
+      # (concurrency, above), and those changes must still be tested here. With no such run (or it can't be read or
+      # fetched): every job on main, where the push before it may be the one whose run never started; elsewhere that push.
       - name: Pick the jobs
         id: pick
         env:
@@ -167,14 +175,17 @@ jobs:
           if [ "$EVENT" = push ]; then
             base=$(gh api "repos/$REPO/actions/workflows/pr.yml/runs?branch=$BRANCH&event=push&status=completed&per_page=30" \
               -q '[.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure")][0].head_sha // ""' 2>/dev/null || true)
-            if [ -z "$base" ] || ! git fetch -q --depth=1 origin "$base" 2>/dev/null; then base="$BEFORE"; fi
+            if [ -z "$base" ] || ! git fetch -q --depth=1 origin "$base" 2>/dev/null; then
+              if [ "$BRANCH" = main ]; then base=""; else base="$BEFORE"; fi
+            fi
           fi
           if [ "$EVENT" = workflow_dispatch ] && [ -n "$DISPATCH_BASE" ]; then
             EVENT=dispatch-base
             if git fetch -q --depth=1 origin "$DISPATCH_BASE" 2>/dev/null; then base=$(git rev-parse FETCH_HEAD); fi
           fi
           case "$EVENT" in
-            pull_request) set -- --base HEAD^1 ;;
+            # Only here: main, the nightly and a manual run check everything a pr.yml change could touch.
+            pull_request) set -- --base HEAD^1 --pull-request ;;
             push|dispatch-base) if [ -n "$base" ] && git fetch -q --depth=1 origin "$base" 2>/dev/null; then set -- --base "$base"; else set -- --all; fi ;;
             *) set -- --all ;;
           esac
@@ -198,9 +209,11 @@ jobs:
         env:
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # The generic app's size job still runs: without its report, an earlier comment stays as it is.
+          GENERIC: ${{ steps.pick.outputs.size_generic != 'false' }}
         run: |
           mkdir -p "$RUNNER_TEMP/size"
-          printf '{"pr": %d, "head_sha": "%s", "skipped": true}\n' "$PR" "$HEAD_SHA" > "$RUNNER_TEMP/size/pr.json"
+          printf '{"pr": %d, "head_sha": "%s", "skipped": true, "generic": %s}\n' "$PR" "$HEAD_SHA" "$GENERIC" > "$RUNNER_TEMP/size/pr.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: github.event_name == 'pull_request' && steps.pick.outputs.size == 'false'
         with:
@@ -902,7 +915,7 @@ jobs:
       - name: Android SDK platform
         run: sdkmanager --install "platforms;android-37.2"
       # The legacy lint graph compiles release Kotlin while lint analyzes debug libraries.
-      # Limit concurrent tasks and give the Kotlin daemon its own heap for both invocations (#3170).
+      # Limit concurrent tasks and give the Kotlin daemon its own heap (#3170).
       - name: Bound API 23 build concurrency and size the Kotlin compiler heap
         run: |
           printf '\n%s\n' 'org.gradle.workers.max=2' 'kotlin.daemon.jvmargs=-Xmx5g' >> gradle.properties
@@ -913,10 +926,45 @@ jobs:
             echo "### Calls above API 23 (the legacy build's floor, #198)"
             python3 tools/legacy/api23-report.py --no-gradle | sed -n '1,/^$/p'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
+      - name: Forget Gradle's dependency metadata after a failure
+        if: failure()
+        run: rm -rf ~/.gradle/caches/modules-2/metadata-*
+
+  # The generic app's own lint, beside api23 rather than after it: together they took 20 minutes, often a pull request's
+  # last check. It has the same inputs, so the two run or skip together.
+  api23-generic-lint:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.api23 != 'false') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        env:
+          GRADLE_BUILD_ACTION_CACHE_KEY_JOB: size-generic
+        with:
+          cache-read-only: true
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools
+      - name: Android SDK platform
+        run: sdkmanager --install "platforms;android-37.2"
+      # As api23 (#3170).
+      - name: Bound the build's concurrency and size the Kotlin compiler heap
+        run: |
+          printf '\n%s\n' 'org.gradle.workers.max=2' 'kotlin.daemon.jvmargs=-Xmx5g' >> gradle.properties
       - name: The generic app's lint
         # Without the report's init script: every check, at its own minSdk. Its manifest asks for
         # INSTALL_PACKAGES, REBOOT and WRITE_SECURE_SETTINGS on purpose (tools:ignore="ProtectedPermissions").
-        # Reuses the Gradle daemon api23-report.py just warmed up.
         run: ./gradlew :generic-android:lintDebug
 
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
@@ -1301,6 +1349,35 @@ jobs:
       - name: Tests (workerd, through Miniflare)
         run: npm test --prefix kiln/workers/refract
 
+  gather:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.gather != 'false') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            gather/worker/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix gather/worker
+      - name: Remote Bench typecheck and tests (simulated hardware)
+        run: npm run test:bench --prefix gather/worker
+      - name: Rooms, pages and connector (workerd, through Miniflare)
+        run: npm test --prefix gather/worker
+      - name: Checks owners run on their own
+        run: npm run test:checks --prefix gather/worker
+      - name: Two tabs and a paired AI against a local Worker
+        run: npm run test:live --prefix gather/worker
+      - name: Deploy dry run
+        run: npm run check --prefix gather/worker
+
   scripts:
     needs: changes
     if: ${{ !cancelled() }}
@@ -1452,6 +1529,9 @@ jobs:
       smoke: ${{ steps.pick.outputs.smoke }}
       affected_cases: ${{ steps.pick.outputs.affected_cases }}
       web_cache_key: ${{ steps.webcache.outputs.key }}
+      web_set: ${{ steps.webcache.outputs.set }}
+      web_set_digest: ${{ steps.webcache.outputs.digest }}
+      web_set_run: ${{ steps.webcache.outputs.run }}
       web_fresh: ${{ steps.pick.outputs.web_fresh }}
     steps:
       # A pull request checks out its merge commit: its first parent is the base it merges into.
@@ -1462,9 +1542,21 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
-      - name: Web render cache key
+      - name: The stored pictures of Home Assistant's page
         id: webcache
-        run: echo "key=$(node tools/vitro-parity/lib/webcache.mjs --global-hash)" >> "$GITHUB_OUTPUT"
+        env:
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/vitro-parity/lib/webset.mjs find >> "$GITHUB_OUTPUT"
+      - name: Say when this pull request changes the stored pictures' key
+        if: github.event_name == 'pull_request'
+        run: |
+          files=$(git diff --name-only --no-renames HEAD^1 HEAD | node tools/vitro-parity/lib/webcache.mjs --changed-inputs | paste -sd ' ')
+          if [ -n "$files" ]; then
+            say="This pull request changes the stored pictures' key, so it merges only from about 08:00 UTC until the nightly starts (tools/vitro-parity/README.md). Because of: $files"
+            echo "::notice title=Stored pictures' key::$say"
+            echo "$say" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Pick the cases
         id: pick
         env:
@@ -1476,7 +1568,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
           DISPATCH_BASE: ${{ inputs.base }}
-          WEB_CACHE_KEY: ${{ steps.webcache.outputs.key }}
+          WEB_SET: ${{ steps.webcache.outputs.set }}
         run: bash tools/vitro-parity/select-ci.sh
 
   # Builds the device parity androidTest APK ONCE instead of once per shard, saving ~15-30 runner-minutes.
@@ -1557,8 +1649,10 @@ jobs:
     # shard, #1318), at about 90 s a screen. device.mjs stops a hung run itself (lib/hangwatch.mjs); this limit is for a
     # machine that freezes whole.
     timeout-minutes: 50
-    # issues: read for the parity issue reporter's dry run (below), which reads the open parity issues.
+    # issues: read for the parity issue reporter's dry run (below), which reads the open parity issues; actions: read for
+    # the stored pictures, an artifact of another run.
     permissions: &draw-permissions
+      actions: read
       contents: read
       issues: read
       pull-requests: read
@@ -1627,7 +1721,7 @@ jobs:
           path: |
             ${{ env.ANDROID_HOME }}/emulator
             ${{ env.ANDROID_HOME }}/system-images/android-29/default/x86_64
-          key: vitro-parity-sdk-${{ runner.os }}-android-29-x86_64-${{ hashFiles('tools/vitro-parity/sdk-install.sh') }}
+          key: vitro-parity-sdk-${{ runner.os }}-android-29-x86_64-${{ hashFiles('tools/vitro-parity/sdk-install.sh', 'tools/vitro-parity/sdk-pins.txt') }}
       # HA's pinned frontends and the pinned community cards, fetched once (SHA-256 checked) and cached: Clarity's
       # (hafrontend.py) and the harness's own, which the fake HA serves (frontend_pin.py), so a moved pin misses.
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -1689,19 +1783,22 @@ jobs:
           else
             echo "mode=read" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        if: steps.webcache-mode.outputs.mode == 'read'
-        id: webcache-restore
-        with:
-          path: ${{ runner.temp }}/web-cache
-          key: vitro-parity-web-${{ needs.vitro-parity-select.outputs.web_cache_key }}-${{ github.run_id }}
-          restore-keys: vitro-parity-web-${{ needs.vitro-parity-select.outputs.web_cache_key }}-
+      # Without them every screen is drawn afresh, which is no failure.
+      - name: Get the stored pictures
+        if: steps.webcache-mode.outputs.mode == 'read' && needs.vitro-parity-select.outputs.web_set != ''
+        continue-on-error: true
+        env:
+          SET: ${{ needs.vitro-parity-select.outputs.web_set }}
+          DIGEST: ${{ needs.vitro-parity-select.outputs.web_set_digest }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/vitro-parity/lib/webset.mjs fetch "$RUNNER_TEMP/web-cache"
       - name: Draw the shard
         env:
           ANDROID_SERIAL: emulator-${{ env.EMULATOR_PORT }}
           WEB_CACHE_DIR: ${{ steps.webcache-mode.outputs.mode != 'off' && format('{0}/web-cache', runner.temp) || '' }}
           WEB_CACHE_MODE: ${{ steps.webcache-mode.outputs.mode }}
-          WEB_CACHE_FROM: ${{ steps.webcache-restore.outputs.cache-matched-key }}
+          WEB_CACHE_FROM: ${{ needs.vitro-parity-select.outputs.web_set_run }}
         run: bash tools/vitro-parity/draw-ci.sh ${{ matrix.shard }}
       - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         if: steps.parity-sdk-cache.outputs.cache-hit != 'true' && matrix.shard == 0 && github.event_name != 'pull_request'
@@ -1710,7 +1807,7 @@ jobs:
           path: |
             ${{ env.ANDROID_HOME }}/emulator
             ${{ env.ANDROID_HOME }}/system-images/android-29/default/x86_64
-          key: vitro-parity-sdk-${{ runner.os }}-android-29-x86_64-${{ hashFiles('tools/vitro-parity/sdk-install.sh') }}
+          key: vitro-parity-sdk-${{ runner.os }}-android-29-x86_64-${{ hashFiles('tools/vitro-parity/sdk-install.sh', 'tools/vitro-parity/sdk-pins.txt') }}
       - name: Compare
         run: ./gradlew :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=$PWD/build/vitro-parity-device $DEVICE_AFFECTED
       # The screens drawn again to check the reused pictures: red here says that the stored set is out of date, never
@@ -1813,11 +1910,12 @@ jobs:
     env: *draw-env
     steps: *draw-steps
 
-  # Merges the per-shard web render caches written by nightly and full manual runs into one Actions cache entry.
-  # If only this job fails, vitro-web-cache.yml does it again from the run's artifacts, without drawing anything.
+  # Merges the per-shard web render caches written by nightly and full manual runs on main into one artifact
+  # (lib/webset.mjs reads it, whatever else is red in the run). If this job fails, "Re-run failed jobs" does it again within
+  # a day. A shard whose part is missing only leaves its screens to be drawn afresh.
   vitro-parity-web-cache:
     needs: [changes, vitro-parity-select, vitro-parity]
-    if: ${{ !cancelled() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.base == '')) && needs.vitro-parity-select.outputs.web_cache_key != '' && needs.vitro-parity.result != 'cancelled' && needs.vitro-parity.result != 'skipped' }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.base == '')) && needs.vitro-parity-select.outputs.web_cache_key != '' && needs.vitro-parity.result != 'cancelled' && needs.vitro-parity.result != 'skipped' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -1835,11 +1933,14 @@ jobs:
         run: |
           merged=$(bash tools/vitro-parity/webcache-merge.sh "$RUNNER_TEMP/web-cache-parts" "$RUNNER_TEMP/web-cache")
           echo "$merged Key: \`$KEY\`." | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: steps.merge.outputs.count != '0'
         with:
+          name: web-pictures-${{ needs.vitro-parity-select.outputs.web_cache_key }}
           path: ${{ runner.temp }}/web-cache
-          key: vitro-parity-web-${{ needs.vitro-parity-select.outputs.web_cache_key }}-${{ github.run_id }}
+          compression-level: 0 # pictures don't shrink
+          retention-days: 2
+          overwrite: true # a rerun of this job
 
   perf-webrtc:
     needs: changes

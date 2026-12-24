@@ -1,0 +1,123 @@
+{
+ "title": "Hebrew profile (right to left): a lawn mower's commands, a vacuum's fan speed, a door to open and a bar gauge",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "lawn_mower.garden",
+    "features": [
+     {
+      "type": "lawn-mower-commands"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "vacuum.robo",
+    "features": [
+     {
+      "type": "vacuum-fan-speed"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "lock.front_door",
+    "features": [
+     {
+      "type": "lock-open-door"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "sensor.phone_battery",
+    "color": "green",
+    "features": [
+     {
+      "type": "bar-gauge"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "lawn_mower.garden": {
+    "state": "mowing",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Garden",
+     "supported_features": 15
+    }
+   },
+   "vacuum.robo": {
+    "state": "cleaning",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Robo",
+     "fan_speed": "medium",
+     "fan_speed_list": [
+      "min",
+      "medium",
+      "high",
+      "max"
+     ],
+     "supported_features": 16316
+    }
+   },
+   "lock.front_door": {
+    "state": "locked",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Front Door",
+     "supported_features": 1
+    }
+   },
+   "sensor.phone_battery": {
+    "state": "64",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Phone Battery",
+     "device_class": "battery",
+     "state_class": "measurement",
+     "unit_of_measurement": "%"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "lawn_mower.garden",
+    "pl": "demo",
+    "en": "Garden"
+   },
+   {
+    "ei": "vacuum.robo",
+    "pl": "demo",
+    "en": "Robo"
+   },
+   {
+    "ei": "lock.front_door",
+    "pl": "demo",
+    "en": "Front Door"
+   },
+   {
+    "ei": "sensor.phone_battery",
+    "pl": "demo",
+    "en": "Phone Battery"
+   }
+  ]
+ }
+}

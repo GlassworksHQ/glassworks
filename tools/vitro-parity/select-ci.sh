@@ -46,15 +46,9 @@ if [ "$EVENT" = pull_request ]; then
   case ",$labels," in
     *,device-fresh,*) echo "web_fresh=true" >> "$GITHUB_OUTPUT"; fresh=1 ;;
   esac
-  # Cap warm PR runs (e.g. device-full or large affected sets) to cut startup/boot overhead when the web render
-  # cache for this exact global hash exists; stay uncapped when cold so shards do not hit the 50-minute timeout.
-  cache_key="${WEB_CACHE_KEY:-$(node tools/vitro-parity/lib/webcache.mjs --global-hash 2>/dev/null || true)}"
-  if [ -n "$cache_key" ] && [ "${fresh:-0}" = 0 ]; then
-    hits=$(gh api "repos/$REPO/actions/caches?key=vitro-parity-web-$cache_key-" -q '.total_count' 2>/dev/null || echo 0)
-    if [ "${hits:-0}" -gt 0 ] 2>/dev/null; then
-      WARM_CACHE=1
-    fi
-  fi
+  # Cap warm PR runs (e.g. device-full or large affected sets) to cut startup/boot overhead when there are stored pictures
+  # to read (WEB_SET, lib/webset.mjs); stay uncapped when cold so shards do not hit the 50-minute timeout.
+  if [ -n "${WEB_SET:-}" ] && [ "${fresh:-0}" = 0 ]; then WARM_CACHE=1; fi
 elif [ "$EVENT" = push ]; then
   # On pushes to main/exp/vitro, draw only the cases changed since the last non-cancelled push run
   # (or BEFORE) instead of the whole corpus on every merge; the nightly schedule draws the full corpus.

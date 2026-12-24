@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
 package dev.glassworks
 
 import android.app.Activity
@@ -44,8 +48,26 @@ interface OverlayHost {
     /** A still picture of the page as it is now, or null ([dev.glassworks.engine.Page.capture]). Main thread. */
     fun capturePage(done: (android.graphics.Bitmap?) -> Unit) = done(null)
 
+    /**
+     * Draws a dashboard view beside the page, to place in the layer ([dev.glassworks.engine.Page.openBlock]): a
+     * notification's card. Null when the page can't, as the browser engine's. Main thread.
+     */
+    fun openBlock(
+        block: dev.glassworks.engine.ViewBlock,
+        done: (view: View?, problem: dev.glassworks.engine.ViewProblem?) -> Unit,
+    ): AutoCloseable? = null
+
     /** Closes the settings menu if it is open. Main thread. */
     fun hideMenu()
+
+    /** Opens More Info of [entityId] in the page, over whatever shows (a live activity's badge). Main thread. */
+    fun openMoreInfo(entityId: String) {}
+
+    /**
+     * A tap on a layer opened something, which counts as activity where the touch didn't: on what it draws over the
+     * screensaver ([IdleInterruption.takesTouchOverIdle]). Main thread.
+     */
+    fun userActivity() {}
 
     /** Runs [block] on the main thread. */
     fun post(block: () -> Unit)

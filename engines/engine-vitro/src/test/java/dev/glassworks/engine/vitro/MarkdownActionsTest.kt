@@ -252,4 +252,82 @@ class MarkdownActionsTest {
         tapAt(card, 20f, 10f)
         assertEquals(listOf("/banner"), navigated)
     }
+
+    @Test
+    fun referenceLinksNavigateAndBlockedSchemesMatchInlineLinks() {
+        val card = MarkdownCardView(
+            makeCtx(),
+            CardConfig(
+                "markdown",
+                raw = JSONObject().put("type", "markdown").put(
+                    "content",
+                    "See [manual][m], [bad1][j] and [bad2][d].\n\n[m]: /lovelace/manual\n[j]: javascript:alert(1)\n[d]: data:text/html,hi",
+                ),
+            ),
+        )
+        layout(card)
+        val tvs = allViews(card).filterIsInstance<TextView>().filter { it.text.isNotEmpty() }
+        assertEquals("definitions are hidden", 1, tvs.size)
+        val tv = tvs.single()
+        assertFalse("definition text not shown", tv.text.toString().contains("[m]:"))
+        val spanned = tv.text as Spanned
+        val spans = spanned.getSpans(0, spanned.length, MdLinkSpan::class.java)
+        assertEquals("only the HA reference link is clickable", 1, spans.size)
+        assertEquals("/lovelace/manual", spans.single().href)
+        val spanStart = spanned.getSpanStart(spans.single())
+        val (lx, ly) = cardCoordsOf(card, tv, tv.totalPaddingLeft + tv.layout.getPrimaryHorizontal(spanStart) + 6f, tv.totalPaddingTop + 8f)
+        tapAt(card, lx, ly)
+        assertEquals(listOf("/lovelace/manual"), navigated)
+    }
+
+    @Test
+    fun emailAutolinksRenderWithoutLeavingTheDashboardOnTap() {
+        val card = MarkdownCardView(
+            makeCtx(),
+            CardConfig(
+                "markdown",
+                raw = JSONObject().put("type", "markdown").put("content", "Write me@example.com or <ops@example.com>."),
+            ),
+        )
+        layout(card)
+        val tv = allViews(card).filterIsInstance<TextView>().single { it.text.contains("me@example.com") }
+        val spanned = tv.text as Spanned
+        assertEquals("mailto links never install MdLinkSpan", 0, spanned.getSpans(0, spanned.length, MdLinkSpan::class.java).size)
+        assertTrue(
+            "both email addresses are underlined as links",
+            spanned.getSpans(0, spanned.length, dev.glassworks.engine.vitro.ui.GeckoUnderlineSpan::class.java).size >= 2,
+        )
+        val off = tv.text.toString().indexOf("me@example.com") + 2
+        val (ex, ey) = cardCoordsOf(card, tv, tv.totalPaddingLeft + tv.layout.getPrimaryHorizontal(off) + 2f, tv.totalPaddingTop + 8f)
+        tapAt(card, ex, ey)
+        assertEquals(emptyList<String>(), navigated)
+        assertEquals(emptyList<String>(), moreInfo)
+        assertEquals(emptyList<String>(), services)
+    }
+
+    @Test
+    fun markdownCardDrawsTaskCheckboxesAndAnnouncesStateForTalkBack() {
+        val card = MarkdownCardView(
+            makeCtx(),
+            CardConfig(
+                "markdown",
+                raw = JSONObject().put("type", "markdown").put("content", "- [ ] Filters\n- [x] Bulbs"),
+            ),
+        )
+        layout(card)
+        val tvs = allViews(card).filterIsInstance<TextView>().filter { it.text.contains("Filters") || it.text.contains("Bulbs") }
+        assertEquals("both task items rendered", 2, tvs.size)
+        val open = tvs.single { it.text.contains("Filters") }
+        val done = tvs.single { it.text.contains("Bulbs") }
+        val openSpans = (open.text as Spanned).getSpans(0, open.text.length, android.text.style.ReplacementSpan::class.java)
+        val doneSpans = (done.text as Spanned).getSpans(0, done.text.length, android.text.style.ReplacementSpan::class.java)
+        assertEquals("unchecked task item draws a checkbox span in markdown card", 1, openSpans.size)
+        assertEquals("checked task item draws a checkbox span in markdown card", 1, doneSpans.size)
+        assertNotNull("unchecked item has TalkBack description", open.contentDescription)
+        assertNotNull("checked item has TalkBack description", done.contentDescription)
+        assertTrue(
+            "TalkBack distinguishes checked vs unchecked checkbox (${open.contentDescription} vs ${done.contentDescription})",
+            open.contentDescription.toString().replace("Filters", "") != done.contentDescription.toString().replace("Bulbs", ""),
+        )
+    }
 }

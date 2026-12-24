@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.data.ForecastDay
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import org.json.JSONObject
 import kotlin.math.ceil
 import kotlin.math.max
@@ -64,7 +65,18 @@ internal class TilePrecipitationForecastFeatureView(
                 ?: HaStateColor.property(ctx, "state-weather-rainy-color")
                 ?: ctx.theme.primaryColor
             paint.color = CardSurface.withAlpha(baseColor, PRECIP_MARK_OPACITY)
-            if (isHourlyMode) drawHourly(canvas, wPx, hPx) else drawDaily(canvas, wPx, hPx)
+            // Intentional fix over HA (#4078, docs/vitro-differences.md): HA reverses the day/hour labels in RTL via
+            // CSS flex/grid while leaving the SVG bars LTR; mirror the plot horizontally so each bar sits above its
+            // own label.
+            if (pageRtl(this)) {
+                canvas.save()
+                canvas.translate(wPx, 0f)
+                canvas.scale(-1f, 1f)
+                if (isHourlyMode) drawHourly(canvas, wPx, hPx) else drawDaily(canvas, wPx, hPx)
+                canvas.restore()
+            } else {
+                if (isHourlyMode) drawHourly(canvas, wPx, hPx) else drawDaily(canvas, wPx, hPx)
+            }
         }
 
         private fun drawTopRoundedBar(canvas: Canvas, x: Float, y: Float, w: Float, h: Float, radius: Float) {
@@ -183,7 +195,8 @@ internal class TilePrecipitationForecastFeatureView(
         }
 
         val entriesPerDay = if (subscribedType == "twice_daily") 2 else 1
-        val sliced = items.take(daysToShow * entriesPerDay)
+        val limit = min(items.size.toLong(), daysToShow.toLong() * entriesPerDay).toInt()
+        val sliced = items.take(limit)
         dailyValues = sliced.map(::precipValue)
         if (sliced.isEmpty()) return false
         if (showLabels) labelsRow.setEqual(TileForecastCommon.dayLabels(sliced, entriesPerDay))

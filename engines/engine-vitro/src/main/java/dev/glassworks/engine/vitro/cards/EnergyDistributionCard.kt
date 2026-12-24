@@ -39,7 +39,7 @@ import org.json.JSONObject
 class EnergyDistributionCardView(ctx: VitroCardContext, private val config: CardConfig) :
     EnergyCardView(ctx, config, setOf(EnergyPart.GAS, EnergyPart.WATER, EnergyPart.FOSSIL)) {
     private val loading: TextView = energyMessage(ctx, HaText.ui("ui.panel.lovelace.cards.energy.loading"))
-    private val flow = EnergyFlowView(ctx) { paused }
+    private val flow = EnergyFlowView(ctx) { paused || ctx.scope.lookOnly }
     private val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private var data: EnergyData? = null
     private var shown: EnergyDistribution? = null
@@ -54,6 +54,7 @@ class EnergyDistributionCardView(ctx: VitroCardContext, private val config: Card
     init {
         config.raw.truthyText("title")?.let { title ->
             column.addView(cssBlockText(ctx.headerText(), 24f, ctx.theme.primaryTextColor).apply {
+                tag = CARD_TITLE
                 text = title
                 setCssLetterSpacing(-0.012f)
                 lineBox(ctx, this, 24f, 1.2f, gecko = true)

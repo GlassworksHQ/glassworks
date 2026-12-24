@@ -321,27 +321,32 @@ internal object EntityRowSupport {
         return width
     }
 
+    /** Whether an end [full] px wide has to shrink in a row of [content] px, or would but for the px it's rounded up ([shrinkEndWidth]). */
+    fun tight(content: Int, dp: Float, full: Int): Boolean = 0.3f * content + 64f * dp + full > content - 1
+
     /**
-     * Unconstrained width and widest unbreakable word width of [tv]: words break at whitespace and after a slash, as
-     * CSS breaks them. A no-break space (HaFormat.blankBeforeUnit, before a state's unit) isn't whitespace here, so a
+     * Unconstrained width and widest unbreakable word width of [tv]: words break at whitespace, after a slash and
+     * where Thai or Chinese does, as CSS breaks them ([RowTextWidth.widestRun]). A no-break space (HaFormat.blankBeforeUnit, before a state's unit) isn't whitespace here, so a
      * number and its unit stay one word.
      */
     fun textWrapWidths(tv: TextView): Pair<Int, Int> {
         val t = tv.text ?: ""
         val p = tv.paint
         val full = ceil(Layout.getDesiredWidth(t, p).toDouble()).toInt()
-        var widest = 0f
-        var start = 0
-        for (i in 0..t.length) {
-            if (i == t.length || Character.isWhitespace(t[i])) {
-                if (i > start) widest = max(widest, Layout.getDesiredWidth(t, start, i, p))
-                start = i + 1
-            } else if (EntityRowView.breaksAfterSlash(t, i)) {
-                widest = max(widest, Layout.getDesiredWidth(t, start, i + 1, p))
-                start = i + 1
-            }
-        }
+        val widest = RowTextWidth.widestRun(t) { from, to -> Layout.getDesiredWidth(t, from, to, p) }
         return full to ceil(widest.toDouble()).toInt()
+    }
+
+    /** At most [width] px and [lines] lines. Set only when they differ: a row does this in every measure, and each setter asks for a layout. */
+    fun TextView.capTo(width: Int, lines: Int = maxLines) {
+        if (maxLines != lines) maxLines = lines
+        if (maxWidth != width) maxWidth = width
+    }
+
+    /** Lines of this text's own font's height, and one may end after a hyphen ([RowTextWidth.Breakable]). */
+    fun TextView.wrapsAsCss() {
+        ownFontLineHeight()
+        if (transformationMethod == null && RowTextWidth.breakable(text) !== text) transformationMethod = RowTextWidth.Breakable
     }
 
     /** Applies CSS flex-shrink wrapping bounds to a multi-view row's end view (`valueView` or `EventEndBox`). */
@@ -350,12 +355,14 @@ internal object EntityRowSupport {
         when (endView) {
             is TextView -> {
                 val (full, widest) = textWrapWidths(endView)
-                val target = shrinkEndWidth(content, dp, full, widest)
+                val shrunk = shrinkEndWidth(content, dp, full, widest)
+                val target = if (tight(content, dp, full) && !pageRtl(endView)) RowTextWidth.wrapWidth(shrunk, widest, content, dp, listOf(endView)) else shrunk
                 val wraps = widest < full && target < full
-                endView.maxLines = if (wraps) Int.MAX_VALUE else 1
-                endView.maxWidth = if (wraps) target else Int.MAX_VALUE
+                endView.capTo(if (wraps) target else Int.MAX_VALUE, lines = if (wraps) Int.MAX_VALUE else 1)
+                // Lines of 22.4 px whatever font draws them: a Chinese one would grow its own (#4086).
+                if (wraps) endView.wrapsAsCss()
                 val add = if (wraps) (22.4f * dp * fontScale - endView.paint.getFontMetricsInt(null)).coerceAtLeast(0f) else 0f
-                endView.setLineSpacing(add, 1f)
+                if (endView.lineSpacingExtra != add) endView.setLineSpacing(add, 1f)
                 (endView as? GeckoUnderlineText)?.let { AttributeLink.wrap(it, if (wraps) target else 0) }
             }
             is EventEndBox -> endView.applyWrap(content, dp)

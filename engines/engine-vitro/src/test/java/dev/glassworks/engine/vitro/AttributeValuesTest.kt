@@ -52,6 +52,9 @@ class AttributeValuesTest {
         assertEquals("https://\nexample.org/\nnews", broken("https://example.org/news", 12))
         assertEquals("https://example.org/news", broken("https://example.org/news", 24))
         assertEquals("a piece too long stays whole", "https://\nexample.org", broken("https://example.org", 5))
+        assertEquals("a hyphen ends a piece too, as in the row's own width", "https://\nexample.org/\nliving-room-\nlamp", broken("https://example.org/living-room-lamp", 12))
+        assertEquals("so does a question mark (#4115)", "https://\nexample.org/news?\npage=two", broken("https://example.org/news?page=two", 18))
+        assertEquals("a slash before a number doesn't (#4116)", "https://\nexample.org/2026-11-09/\nlog", broken("https://example.org/2026-11-09/log", 24))
     }
 
     /** `homeassistant.local/` in a row with less room runs past it on its one line: Android would break it again. */

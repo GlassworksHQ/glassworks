@@ -111,7 +111,7 @@ class ChartTapsTest {
         val u = LineUnit(unit, of.toMutableList())
         val spec = stateHistoryLineSpec(ctx, u, now - hours * hour, now, 600.0, emptyMap(), emptyMap(), names, null, null, null, false).first
         val scene = HaLineChart.scene(spec, 600f, ctx)
-        return HistoryLineWords(ctx, u, spec, showNames = names).at(scene, scene.xOf(now - hoursAgo * hour), 100f)
+        return HistoryLineWords(ctx, u, spec).at(scene, scene.xOf(now - hoursAgo * hour), 100f)
     }
 
     @Test fun aLineChartSaysEverySeriesAtTheNearestPoint() {
@@ -182,6 +182,32 @@ class ChartTapsTest {
         val other = t.tip.parts[0].rows[2].color!!
         assertEquals(other, t.marks.lift(other))
         assertEquals("0x4269d0 as ECharts lifts it", 0x7F4873E4, ChartScene().apply { lit = setOf(0xFF4269D0.toInt()) }.lift(0x7F4269D0))
+    }
+
+    /** A week with a value a minute: ECharts has only the points the chart has room for (`downSampleLineData`). */
+    @Test fun aLongHistorySaysADrawnPointAndTheOthersTheirLastValueBeforeIt() {
+        sensor("sensor.in", "Inside")
+        sensor("sensor.out", "Outside")
+        val minutes = 7 * 24 * 60
+        val busy = LineEntity("sensor.in", "Inside", (minutes downTo 1).map { LineState((it % 50).toString(), now - it * 60_000.0) })
+        // Every value its own, so a wrong one shows.
+        val rare = LineEntity("sensor.out", "Outside", (minutes / 7 downTo 1).map { LineState(it.toString(), now - it * 7 * 60_000.0 + 1_000) })
+        val u = LineUnit("°C", mutableListOf(busy, rare))
+        val spec = stateHistoryLineSpec(ctx, u, now - minutes * 60_000L, now, 600.0, emptyMap(), emptyMap(), true, null, null, null, false).first
+        val scene = HaLineChart.scene(spec, 600f, ctx)
+        val drawn = spec.lines.flatMap { it.xs.toList() }.toSet()
+        assertTrue("${drawn.size} of $minutes", drawn.size < minutes / 2)
+        for (part in 1..9) {
+            val x = scene.plot!!.left + scene.plot!!.width() * part / 10
+            val tapped = HistoryLineWords(ctx, u, spec).at(scene, x, 100f)!!
+            val time = drawn.minByOrNull { kotlin.math.abs(it - scene.timeAt(x)) }!!
+            val lines = said(tapped)!!.lines()
+            assertEquals(spaced(dev.glassworks.engine.vitro.data.HaFormat.formatDateTimeWithSeconds(time.toLong())), lines[0])
+            for ((entity, line) in listOf(busy, rare).zip(lines.drop(1))) {
+                val last = entity.states.last { it.lastChanged <= time }
+                assertEquals("${entity.name} at $time", "${entity.name}: ${last.state} °C", line.replace(",", ""))
+            }
+        }
     }
 
     @Test fun nothingIsSaidOutsideThePlot() {
@@ -480,6 +506,20 @@ class ChartTapsTest {
         timeline.performClick()
         idle()
         assertEquals("Front door: Locked", showing())
+    }
+
+    @Test fun aStatisticsGraphsBoxGoesAtOnceWithItsCard() {
+        sensor("sensor.in", "Inside", "kWh")
+        statistics = JSONObject().put("sensor.in", rowsOf(hour, List(6) { mapOf("change" to it + 1.0) }))
+        val card = StatisticsGraphCardView(ctx, LovelaceParser.parseCard(JSONObject("{\"type\": \"statistics-graph\", \"chart_type\": \"bar\", \"days_to_show\": 1, \"stat_types\": \"change\", \"entities\": [\"sensor.in\"]}")))
+        show(card)
+        waitFor { charts(card).single().builtScene?.plot != null }
+        val chart = charts(card).single()
+        tap(chart, chart.builtScene!!.xOf(now - 3.0 * hour + 5 * 60_000), 100f)
+        assertTrue(showing() != null)
+        card.visibility = View.GONE
+        idle()
+        assertNull("it would float over the next view", showing())
     }
 
     @Test fun anHoursBarStandsInItsMiddleOnlyWhenTheCardSaysHour() {

@@ -47,7 +47,7 @@ class TileFeatureDomainsTest {
     /** Every attribute a feature asks of its entity, so that only its domain can be what's missing. */
     private val attributes = mapOf(
         "supported_features" to 0x1FFFF, "supported_color_modes" to listOf("color_temp", "hs"), "options" to listOf("a", "b"),
-        "source_list" to listOf("HDMI 1", "Spotify"), "sound_mode_list" to listOf("Music", "Movie"),
+        "source_list" to listOf("HDMI 1", "Spotify"), "sound_mode_list" to listOf("Music", "Movie"), "effect_list" to listOf("a", "b"), "has_date" to true,
         "hvac_modes" to listOf("off", "heat"), "fan_modes" to listOf("a", "b"), "preset_modes" to listOf("a", "b"),
         "swing_modes" to listOf("a", "b"), "swing_horizontal_modes" to listOf("a", "b"), "temperature" to 20, "min_temp" to 7, "max_temp" to 35,
         "min" to 0, "max" to 10, "step" to 1,
@@ -58,6 +58,7 @@ class TileFeatureDomainsTest {
         val drawn = mapOf(
             "toggle" to setOf("switch", "input_boolean", "light", "fan", "siren", "automation"),
             "light-brightness" to setOf("light"), "light-color" to setOf("light"), "light-color-temp" to setOf("light"),
+            "light-color-favorites" to setOf("light"), "light-effect" to setOf("light"),
             "cover-open-close" to setOf("cover"), "cover-position" to setOf("cover"), "cover-tilt" to setOf("cover"),
             "cover-tilt-position" to setOf("cover"), "cover-position-favorite" to setOf("cover"), "cover-tilt-favorite" to setOf("cover"),
             "valve-open-close" to setOf("valve"), "valve-position" to setOf("valve"), "valve-position-favorite" to setOf("valve"),
@@ -71,8 +72,12 @@ class TileFeatureDomainsTest {
             "media-player-source" to setOf("media_player"), "media-player-sound-mode" to setOf("media_player"),
             "media-player-volume-buttons" to setOf("media_player"),
             "media-player-volume-slider" to setOf("media_player"),
+            "area-controls" to emptySet(), "button" to setOf("button", "input_button", "scene", "script"),
+            "counter-actions" to setOf("counter"), "timer-actions" to setOf("timer"), "update-actions" to setOf("update"),
+            "lawn-mower-commands" to setOf("lawn_mower"), "vacuum-fan-speed" to setOf("vacuum"), "lock-open-door" to setOf("lock"),
+            // `input_datetime` with a date: [attributes] has one.
+            "date-set" to setOf("date", "datetime", "input_datetime"),
             "temperature-forecast" to setOf("weather"), "precipitation-forecast" to setOf("weather"),
-            "area-controls" to emptySet(),
         )
         val domains = drawn.values.flatten().toSet() + setOf("valve", "humidifier", "remote", "script", "scene", "button", "group", "lawn_mower", "sensor", "weather")
         for (domain in domains) store.putLocal(EntityState("$domain.a", if (domain == "lock") "locked" else "on", attributes))

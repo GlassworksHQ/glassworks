@@ -70,6 +70,8 @@ class NotificationCenter(
     private val schedule: (delayMs: Long, action: () -> Unit) -> Future<*>,
     /** Whether the screen takes a tap. Without, what nothing else would close gets a timeout ([noTouchTimeout]). */
     private val touch: () -> Boolean = { true },
+    /** The wall clock in milliseconds, for a live activity's `when` ([NotifyRequest.parse]). */
+    private val wall: () -> Long = System::currentTimeMillis,
 ) {
     private val lock = Any()
     private var timer: Future<*>? = null
@@ -87,10 +89,10 @@ class NotificationCenter(
      */
     fun handle(message: String, title: String, data: String): Unit = synchronized(lock) {
         check(!closed) { OFF }
-        when (val c = NotifyRequest.parse(message, title, data, haBase())) {
+        when (val c = NotifyRequest.parse(message, title, data, haBase(), wall())) {
             is NotifyCommand.Clear -> if (store.clear(c.tag) != null) changed()
             is NotifyCommand.Post -> {
-                val n = c.notification
+                val n = store.asOpened(c.notification)
                 val p = store.post(if (!touch() && noTouchTimeout(n)) n.copy(timeoutS = ViewQueue.NO_TOUCH_VIEW_S) else n, doNotDisturb())
                 val d = p.entry.delivery
                 // Dropped at once to stay under the store's limit: it isn't on the panel, so it makes no noise.
@@ -114,8 +116,10 @@ class NotificationCenter(
      * clears it, so an alarm doesn't go quiet on a timer of ours. Low and normal cards fold by themselves.
      */
     private fun noTouchTimeout(n: Notification): Boolean {
-        if (n.timeoutS != null) return false
-        val view = n.url != null && n.priority != Priority.CRITICAL
+        // A live activity is a badge: it ends by its own timeout, and its `url` opens only on a tap.
+        if (n.timeoutS != null || n.live != null) return false
+        // In a card, it goes as a card does; [openLarger] gives it a timeout when it has to open instead.
+        val view = n.url != null && n.size != ViewSize.CARD && n.priority != Priority.CRITICAL
         return view || (n.tag == null && (n.priority == Priority.HIGH || n.priority == Priority.CRITICAL))
     }
 
@@ -144,22 +148,27 @@ class NotificationCenter(
         if (store.openView(id) != null) changed()
     }
 
+    /** The page can't draw the view in card [id]: it opens as half the screen ([NotificationStore.enlarge]). */
+    fun openLarger(id: Long): Unit = synchronized(lock) { // not between an update's look at how the view is open and its post
+        if (store.enlarge(id, ViewQueue.NO_TOUCH_VIEW_S.takeIf { !touch() }) != null) changed()
+    }
+
     /**
      * Do not disturb changed. Turned on, it holds what is up now as it would have held it arriving: a
      * high one's card goes to the list and lets its hold on the screen go (it darkens at the idle
-     * timeout); a critical one stays.
+     * timeout); a critical one stays. Turned off, the live activities it hid come back; the rest wait in the list.
      */
     fun doNotDisturbChanged(on: Boolean): Unit = synchronized(lock) {
-        if (closed || !on) return
-        if (store.holdForDoNotDisturb()) changed()
+        if (closed) return
+        if (if (on) store.holdForDoNotDisturb() else store.releaseDoNotDisturb()) changed()
     }
 
-    /** Closed by hand: the card's close, a swipe, or Back on a page. */
+    /** Closed by hand: the card's close, a swipe, or Back on a page. A live activity is only hidden: Home Assistant ends it. */
     fun dismiss(id: Long) {
         if (store.dismiss(id) != null) changed()
     }
 
-    /** A held notification tapped in the list. */
+    /** A held notification tapped in the list; a hidden live activity gets its badge back. */
     fun show(id: Long) {
         if (store.show(id) != null) changed()
     }

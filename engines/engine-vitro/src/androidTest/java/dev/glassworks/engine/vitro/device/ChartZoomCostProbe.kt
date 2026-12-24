@@ -11,6 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.Choreographer
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -101,7 +102,9 @@ class ChartZoomCostProbe {
     /**
      * The same for a card's own chart (#3784), as its touch drives it: four sensors' week in one [ZoomableChart]. A step is the
      * main thread's CPU time from one frame's callback to the next one's. `first` is the first zoom, which makes the slider and
-     * takes its room from the plot, and `last` the one that shows all of it again. Five rounds, each on a chart of its own,
+     * takes its room from the plot, and `last` the one that shows all of it again. A finger is on the chart from the first step
+     * to the last, as in a pinch: without one each step would count as a zoom that's over, and a card draws itself anew then.
+     * `lift` is that, once, as the finger goes. Five rounds, each on a chart of its own,
      * then five of a history graph card in a slot of 8 rows (`slot`), which measures its chart twice whenever it's laid out,
      * and of a statistics graph of 30 days in five-minute steps, its bands (`bands`) and as bars (`bars`): both are sampled
      * again from all their points for each window.
@@ -150,6 +153,7 @@ class ChartZoomCostProbe {
                 val host = checkNotNull(chart) { "no chart was drawn" }
                 val times = ArrayList<Double>()
                 val done = CountDownLatch(1)
+                fun touch(action: Int) = MotionEvent.obtain(0, 0, action, host.width / 2f, host.height / 2f, 0).let { host.chart.dispatchTouchEvent(it); it.recycle() }
                 ins.runOnMainSync {
                     var step = 0
                     var before = 0L
@@ -158,8 +162,10 @@ class ChartZoomCostProbe {
                             val t = Debug.threadCpuTimeNanos()
                             if (step > 0) times += (t - before) / 1e6
                             before = t
-                            // One more frame each for the last window's drawing.
-                            if (step == STEPS + 2) return done.countDown()
+                            if (step == 0) touch(MotionEvent.ACTION_DOWN)
+                            // One more frame each for the last window's drawing, then the lift and three for what it brings.
+                            if (step == STEPS + 2) touch(MotionEvent.ACTION_CANCEL)
+                            if (step == STEPS + 5) return done.countDown()
                             val share = if (step < STEPS / 2) 0.95 - 0.8 * step / (STEPS / 2) else 0.15
                             val from = if (step < STEPS / 2) (1 - share) / 2 else 0.85 * (step - STEPS / 2) / (STEPS / 2)
                             if (step == STEPS) host.show(0.0, 100.0) else if (step < STEPS) host.show(from * 100, (from + share) * 100)
@@ -169,9 +175,10 @@ class ChartZoomCostProbe {
                     })
                 }
                 check(done.await(60, TimeUnit.SECONDS)) { "the steps never ended" }
-                val steps = times.drop(2).dropLast(2).sorted()
-                Log.i("ChartZoomCost", "$kind round $round: first %.1f, median %.1f, p95 %.1f, max %.1f, last %.1f ms".format(java.util.Locale.ROOT,
-                    times.take(2).max(), steps[steps.size / 2], steps[steps.size * 95 / 100], steps.last(), times.takeLast(2).max()))
+                val lift = times.takeLast(3).max()
+                val steps = times.drop(2).dropLast(5).sorted()
+                Log.i("ChartZoomCost", "$kind round $round: first %.1f, median %.1f, p95 %.1f, max %.1f, last %.1f, lift %.1f ms".format(java.util.Locale.ROOT,
+                    times.take(2).max(), steps[steps.size / 2], steps[steps.size * 95 / 100], steps.last(), times.dropLast(3).takeLast(2).max(), lift))
             }
         } finally {
             ins.runOnMainSync { activity.finish() }

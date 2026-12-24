@@ -42,13 +42,17 @@ internal object AttributeLink {
         else if (now?.of != text || now.lines != lines) view.transformationMethod = LineBreaks(text, lines)
     }
 
-    /** [text] with a line break wherever the next piece, up to a slash GeckoView breaks after, no longer fits [width]. */
+    /**
+     * [text] with a line break wherever the next piece, up to a slash, a hyphen or a "?" GeckoView breaks after, no longer fits
+     * [width]: the pieces the row's own width was worked out from ([RowTextWidth.widestRun]).
+     */
     internal fun broken(text: String, width: Int, measure: (Int, Int) -> Float): String {
         val out = StringBuilder()
         var line = 0
         var fits = 0
+        val between = RowTextWidth.betweenChars(text)
         for (end in 1..text.length) {
-            if (end < text.length && !EntityRowView.breaksAfterSlash(text, end - 1)) continue
+            if (end < text.length && !EntityRowView.breaksAfterSlash(text, end - 1) && end !in between) continue
             if (fits > line && measure(line, end) > width) {
                 out.append(text, line, fits).append('\n')
                 line = fits

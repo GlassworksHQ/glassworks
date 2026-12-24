@@ -29,6 +29,15 @@ internal object CardVariables {
         }.toList()
     }
 
+    /** Whether Vitro can't draw [value] of one of `ha-card`'s own (`50%`, corners that differ, an inset shadow): the theme's stays. */
+    fun undrawnShape(name: String, value: String): Boolean = when (name) {
+        "--ha-card-border-radius", "--ha-card-border-width" -> if (value.startsWith("calc(")) '%' in value else ODD_LENGTH.containsMatchIn(value)
+        "--ha-card-box-shadow" -> "inset" in value
+        else -> false
+    }
+
+    private val ODD_LENGTH = Regex("""^[^"'].*[%/]|^[^"']\S*\s+\S|^[^"'a-z]*\d(?!px|r?em|[\d.])[a-z]""")
+
     private fun passesOn(card: CardConfig): Boolean =
         card.type in CardRouter.CONTAINER_TYPES || card.type in HOLDS_ENTITIES || card.raw.has("card") || card.raw.has("cards")
 }

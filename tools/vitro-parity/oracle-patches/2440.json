@@ -1,0 +1,17 @@
+{
+  "issue": "#2440",
+  "introduced_by": "home-assistant/frontend#10982",
+  "version": "20261125.5",
+  "chunks": {
+    "/frontend_latest/47022.d7e04dd17b4fda55.js": {
+      "sha256": "b014f42284b1868a73ee1687df67de297958d193e84a4826469995c35903b1a0",
+      "before": "(this._energyStart,this._energyEnd):i?void 0:t}render()",
+      "after": "(this._energyStart,this._energyEnd):i||!t?void 0:t}render()"
+    },
+    "/frontend_es5/47022.33ac04d0d7f990e7.js": {
+      "sha256": "091a7c484a8984f2a71932423a5ec8e74a88e3527bed70601812bf9b3ca2fe94",
+      "before": "(this._energyStart,this._energyEnd):s?void 0:i}render()",
+      "after": "(this._energyStart,this._energyEnd):s||!i?void 0:i}render()"
+    }
+  }
+}

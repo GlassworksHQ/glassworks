@@ -9,6 +9,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -39,10 +40,15 @@ internal class EventEndBox(
         val (tFull, tWidest) = if (whatView.visibility != GONE) EntityRowSupport.textWrapWidths(whatView) else 0 to 0
         val full = max(wFull, tFull)
         val widest = max(wWidest, tWidest)
-        val target = EntityRowSupport.shrinkEndWidth(content, dp, full, widest)
+        val shrunk = EntityRowSupport.shrinkEndWidth(content, dp, full, widest)
+        val target = if (EntityRowSupport.tight(content, dp, full) && !pageRtl(this)) RowTextWidth.wrapWidth(shrunk, widest, content, dp, shownLines) else shrunk
         val cap = if (target < full) target else Int.MAX_VALUE
-        whenView.maxWidth = cap
-        whatView.maxWidth = cap
+        with(EntityRowSupport) {
+            for (tv in listOf(whenView, whatView)) {
+                tv.capTo(cap)
+                if (target < full) tv.wrapsAsCss()
+            }
+        }
     }
 
     fun exactHeight(): Float {

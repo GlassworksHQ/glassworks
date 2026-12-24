@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
 package dev.glassworks
 
 import android.app.Activity
@@ -78,7 +82,7 @@ import kotlin.system.exitProcess
 
 private val T = Catalog("panel")
 
-open class MainActivity : Activity() {
+open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** The app's runtime, for its parts: the panes' layers over the dashboard ([AppParts.overlays]). */
     private val runtime get() = glassworksRuntime
@@ -509,14 +513,24 @@ open class MainActivity : Activity() {
     /** What the panes' layers get from the activity. */
     private val overlayHost = object : OverlayHost {
         override val activity get() = this@MainActivity
-        override fun openInPage(url: String?) = if (url != null) this@MainActivity.openInPage(url) else backToDashboard()
+        override fun openInPage(url: String?) {
+            if (url != null) this@MainActivity.openInPage(url) else backToDashboard()
+        }
         override fun placePage(area: android.graphics.Rect?) {
             page?.view?.let { dev.glassworks.engine.PageCapture.place(it, area) }
             // The held picture is the page's own size and sits where the page does (a notification's half-screen view).
             dev.glassworks.engine.PageCapture.place(pageHold, area)
         }
         override fun capturePage(done: (android.graphics.Bitmap?) -> Unit) = dev.glassworks.engine.PageCapture.capture(page, done)
+        override fun openBlock(block: dev.glassworks.engine.ViewBlock, done: (View?, dev.glassworks.engine.ViewProblem?) -> Unit) =
+            page?.openBlock(block, done)
         override fun hideMenu() { if (::settingsOverlay.isInitialized && settingsOverlay.isShowing) settingsOverlay.hide() }
+        override fun userActivity() = glassworks.screen.userActivity()
+        override fun openMoreInfo(entityId: String) {
+            userActivity()
+            hideMenu()
+            page?.post(JSONObject().put("type", "moreInfo").put("entityId", entityId).put("base", prefs.haBase))
+        }
         override fun post(block: () -> Unit) { handler.post(block) }
     }
 
@@ -538,6 +552,9 @@ open class MainActivity : Activity() {
         }
 
         override fun setCovered(covered: Boolean) { page?.setCovered(covered) }
+
+        override fun openBlock(block: dev.glassworks.engine.ViewBlock, done: (View?, dev.glassworks.engine.ViewProblem?) -> Unit) =
+            page?.openBlock(block, done)
     }
 
     /** Where the page was before a notification opened a view full screen. */
@@ -546,7 +563,7 @@ open class MainActivity : Activity() {
     /** A notification's view, on the panel's own HA: in place when the frontend is already up, else loaded. */
     private fun openInPage(url: String) {
         awaitingDashboardView = false
-        if (beforeNotificationPage == null) beforeNotificationPage = currentUrl
+        if (beforeNotificationPage == null) beforeNotificationPage = currentUrl ?: prefs.url // nothing loaded yet: a new activity
         Log.i(TAG, "Notification: opening a view")
         if (FrontendUrls.sameOrigin(currentUrl, url)) page?.post(navigate(url))
         else page?.load(externalize(url))
@@ -1306,7 +1323,7 @@ open class MainActivity : Activity() {
     }
 
     private val idlePrefs = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (resumed && (key == null || key == KioskPrefs.SCREENSAVER || key == KioskPrefs.SCREENSAVER_SEC)) extensionLayer?.bindIdle(prefs)
+        if (resumed && (key == null || key.startsWith(KioskPrefs.SCREENSAVER))) extensionLayer?.bindIdle(prefs)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -1362,7 +1379,7 @@ open class MainActivity : Activity() {
     private var wakeKeyCode: Int? = null
 
     /** A key wakes a screen that sleeps with its backlight off, and its repeats/release do nothing else (ScreenPolicy.blackout). */
-    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+    private fun wakesByKey(event: android.view.KeyEvent): Boolean {
         if (glassworks.screen.blackout) {
             if (event.action == android.view.KeyEvent.ACTION_DOWN) {
                 wakeKeyCode = event.keyCode
@@ -1374,17 +1391,27 @@ open class MainActivity : Activity() {
             if (event.action == android.view.KeyEvent.ACTION_UP || event.isCanceled) wakeKeyCode = null
             return true
         }
-        return super.dispatchKeyEvent(event)
+        return false
     }
 
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = wakesByKey(event) || super.dispatchKeyEvent(event)
+
+    private val idleTouch = IdleTouch(
+        screensaverShowing = { extensionLayer?.screensaverShowing == true },
+        takesOverIdle = { x, y -> overlays.any { (it.view as? IdleInterruption)?.takesTouchOverIdle(x, y) == true } },
+        consume = { extensionLayer?.consume(it) == true },
+    )
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (extensionLayer?.consume(ev.actionMasked) == true) {
+        val route = idleTouch.route(ev)
+        if (route == IdleTouch.Route.WAKE) {
             if (ev.actionMasked == MotionEvent.ACTION_DOWN) glassworks.screen.userActivity()
             return true
         }
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
             if (pageShown) awaitingDashboardView = false
-            glassworks.screen.userActivity()
+            // Over the screensaver the screen stays on, but the idle count goes on: resetting it would dismiss the screensaver.
+            if (route == IdleTouch.Route.OVER_IDLE) glassworks.screen.keepAwakeQuietly() else glassworks.screen.userActivity()
             val corner = SettingsMenu.CORNER_DP * resources.displayMetrics.density
             if (ev.x < corner && ev.y < corner) {
                 val now = SystemClock.uptimeMillis()
@@ -1403,6 +1430,22 @@ open class MainActivity : Activity() {
         }
         return super.dispatchTouchEvent(ev)
     }
+
+    /** The touch in a dialog woke a screen that slept with its backlight off, whose black lies under the dialog. */
+    private var dialogTouchWoke = false
+
+    /** As [dispatchTouchEvent] and [blackoutView] have it for the page. */
+    override fun takesDialogTouch(ev: MotionEvent): Boolean {
+        val down = ev.actionMasked == MotionEvent.ACTION_DOWN
+        val woke = extensionLayer?.consume(ev.actionMasked) == true
+        if (down) {
+            dialogTouchWoke = !woke && glassworks.screen.blackout
+            if (dialogTouchWoke) glassworks.screen.wake("touch") else glassworks.screen.userActivity()
+        }
+        return woke || dialogTouchWoke
+    }
+
+    override fun takesDialogKey(event: android.view.KeyEvent) = wakesByKey(event)
 
     /**
      * The corner hint shows while it is armed (setup finished, never dismissed) and nothing covers the dashboard; it

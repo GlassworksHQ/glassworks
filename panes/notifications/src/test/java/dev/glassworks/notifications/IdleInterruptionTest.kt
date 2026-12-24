@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
 package dev.glassworks.notifications
 
 import android.app.Application
@@ -20,6 +24,18 @@ class IdleInterruptionTest {
         layer.update(NotificationsHub.State(cards = listOf(note), list = listOf(note)))
         assertTrue(layer.interruptsIdle)
         layer.update(NotificationsHub.State())
+        assertFalse(layer.interruptsIdle)
+    }
+
+    @Test fun aLiveBadgeLetsTheScreensaverRun() {
+        val hub = NotificationsHub()
+        val layer = NotificationOverlay(RuntimeEnvironment.getApplication(), hub, null).also { hub.addListener(it::update) }
+        val washer = NotificationStore({ 0L }).post(Notification("Washer", "Rinsing", tag = "washer", live = Live()), false).entry
+        hub.publish(NotificationsHub.State(list = listOf(washer)))
+        assertFalse(layer.interruptsIdle)
+        val badge = ArrayList<android.view.View>().also { layer.findViewsWithText(it, "Washer", android.view.View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION) }.single()
+        badge.performClick()
+        assertTrue("expanded", ArrayList<android.view.View>().also { layer.findViewsWithText(it, "Rinsing", android.view.View.FIND_VIEWS_WITH_TEXT) }.isNotEmpty())
         assertFalse(layer.interruptsIdle)
     }
 }

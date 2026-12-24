@@ -649,7 +649,7 @@ class LogbookCardTest {
         val row = all(c).filterIsInstance<LogbookRow>().first()
         store.renotifyAll()
         c.visibility = View.GONE
-        shadowOf(Looper.getMainLooper()).idle()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(dev.glassworks.engine.vitro.ui.CardGate.KEEP_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertEquals(0, store.listenerCount(EntityStore.DISPLAY_KEY))
         assertTrue("a queued callback cannot redraw a hidden card", row in all(c))
         c.visibility = View.VISIBLE

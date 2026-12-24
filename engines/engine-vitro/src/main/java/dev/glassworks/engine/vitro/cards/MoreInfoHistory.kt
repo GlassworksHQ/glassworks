@@ -61,6 +61,7 @@ internal class MoreInfoHistoryView(
     private var stream: HaGraph.Stream? = null
     private var unsubscribe: (() -> Unit)? = null
     private var stateHistory: HistoryResult? = null
+    private val work = HistoryWork(ctx.main)
     private var generation = 0
     private var prepareGeneration = 0
     private var started = false
@@ -176,6 +177,7 @@ internal class MoreInfoHistoryView(
         historyMode = false
         generation++
         prepareGeneration++
+        work.drop()
         tick.cancel()
         pendingDeadline?.let(ctx.main::removeCallbacks)
         pendingDeadline = null
@@ -263,16 +265,30 @@ internal class MoreInfoHistoryView(
         historyMode = true
         val s = HaGraph.Stream(HOURS)
         stream = s
+        var apart = false
         // Built again for each connection: a reconnect asks for the window as it is then, and the stream starts over.
         unsubscribe = ctx.subscribeWsFresh({
             HaGraph.historyStreamMessage(listOf(entityId), HOURS, ctx.now()) { ctx.store[it] != null }
         }, { ev, first ->
             ctx.main.post {
                 if (stream !== s) return@post
-                if (first) s.restart()
-                val combined = s.process(ev, ctx.now())
-                stateHistory = HaHistory.compute({ ctx.store[it] }, combined, listOf(entityId), temperatureUnit())
-                render()
+                val state = ctx.store[entityId]
+                val unit = temperatureUnit()
+                val at = ctx.now()
+                val join = {
+                    if (first) s.restart()
+                    HaHistory.compute({ id -> state.takeIf { id == entityId } }, s.process(ev, at), listOf(entityId), unit)
+                }
+                val joined = { history: HistoryResult ->
+                    if (stream === s) {
+                        stateHistory = history
+                        render()
+                    }
+                }
+                // Once a long history is read off the main thread, all that follows is too: each answer joins the last.
+                val news = ev.optJSONObject("states")?.optJSONArray(entityId)?.length() ?: 0
+                apart = apart || !light(HistoryWork.values(stateHistory) + news)
+                if (apart) GraphWork.run(ctx.main, join, joined) else joined(join())
             }
         }, { error ->
             ctx.main.post {
@@ -282,6 +298,7 @@ internal class MoreInfoHistoryView(
                 // The error stays until a new subscription delivers: the minute tick mustn't redraw the old history.
                 stateHistory = null
                 settledEmpty = false
+                work.drop()
                 // HA's alert: "Unable to load history: <message>".
                 val why = error?.optString("message")?.takeIf { it.isNotEmpty() } ?: error?.optString("code").orEmpty()
                 taps.close()
@@ -365,11 +382,15 @@ internal class MoreInfoHistoryView(
         }
     }
 
+    /** Whether so many [values] are read, or drawn, on the main thread. */
+    private fun light(values: Int) = HistoryWork.light(values, first = charts.childCount == 0)
+
     /** `state-history-charts up-to-now`, without names: a timeline for text states, a line chart per unit. */
     private fun render() {
         val history = stateHistory ?: return
-        taps.begin()
         if (history.line.isEmpty() && history.timeline.isEmpty()) {
+            work.drop()
+            taps.begin()
             taps.close()
             empty()
             settledEmpty = true
@@ -377,8 +398,6 @@ internal class MoreInfoHistoryView(
             info.visibility = VISIBLE
             return
         }
-        settledEmpty = false
-        info.visibility = GONE
         // up-to-now: the window ends now, or at the newest state when the server is ahead of the clock.
         val newest = max(
             history.timeline.maxOfOrNull { it.data.lastOrNull()?.lastChanged ?: 0.0 } ?: 0.0,
@@ -397,21 +416,57 @@ internal class MoreInfoHistoryView(
         )
         val width = chartWidthCss()
         val tempUnit = temperatureUnit()
-        val specs = history.line.map { u -> stateHistoryLineSpec(ctx, u, start, end, width, emptyMap(), emptyMap(), false, tempUnit, null, null, false).first }
-        val padding = max(
-            specs.withIndex().maxOfOrNull { (i, it) -> "line:${history.line[i].unit}".let { kind -> axisWidths.of(kind, it.at(zoomOf(kind))) } } ?: 0f,
-            if (history.timeline.isNotEmpty()) HaTimelineChart.labelWidth(history.timeline, emptyMap(), false) else 0f,
-        )
+        // HA's timeline takes its states' colors as its data arrives, before the Activity rows under it draw: a state with no
+        // color of its own (a button's press time) gets the next graph color in the timeline's order, which the Activity's
+        // dots then share (`computeTimeLineGenericColor`'s one map). The chart draws later, so its states claim theirs here.
+        for (r in history.timeline) for (st in r.data) HaTimelineChart.stateColor(ctx, r.entityId, st.state)
+        val states = history.line.flatMap { it.data }.associate { it.entityId to ctx.store[it.entityId] }
+        work.run(light(HistoryWork.values(history)), {
+            history.line.map { u -> stateHistoryLineSpec(ctx, u, start, end, width, emptyMap(), emptyMap(), false, tempUnit, null, null, false, now, states::get).first }
+        }) { specs ->
+            when {
+                !started || stateHistory == null -> Unit
+                // Another width meanwhile: these are sampled for the old one, and as high as it asks.
+                chartWidthCss() != width -> render()
+                else -> place(Content(history, specs, start, end))
+            }
+        }
+    }
+
+    /** What the state history's charts are drawn from, the last [render]'s. */
+    private class Content(val history: HistoryResult, val specs: List<LineChartSpec>, val start: Long, val end: Long) {
+        var padding = 0f
+    }
+
+    private var content: Content? = null
+
+    private fun paddingOf(c: Content): Float = max(
+        c.specs.withIndex().maxOfOrNull { (i, it) -> "line:${c.history.line[i].unit}".let { kind -> axisWidths.of(kind, it.at(zoomOf(kind))) } } ?: 0f,
+        if (c.history.timeline.isNotEmpty()) HaTimelineChart.labelWidth(c.history.timeline, emptyMap(), false) else 0f,
+    )
+
+    /** A zoom is over: only what it did to the axes' width is left to see to, not the history. */
+    private fun zoomed() {
+        val c = content ?: return
+        if (stateHistory != null && statistics == null && paddingOf(c) != c.padding) place(c)
+    }
+
+    private fun place(c: Content) {
+        taps.begin()
+        settledEmpty = false
+        info.visibility = GONE
+        val history = c.history
+        val specs = c.specs
+        val start = c.start
+        val end = c.end
+        val padding = paddingOf(c).also { c.padding = it }
         val rows = history.timeline
         place(listOfNotNull("timeline".takeIf { rows.isNotEmpty() }) + history.line.map { "line:${it.unit}" }) { host, i ->
             charts.addView(historyEntry(ctx, host, timeline = i == 0 && rows.isNotEmpty(), first = i == 0, timelineTopMargin = 0f))
         }
+        // New charts came without any.
+        content = c
         if (rows.isNotEmpty()) {
-            // HA's timeline takes its states' colors as its data arrives, before the Activity rows under it draw: a
-            // state with no color of its own (a button's press time) gets the next graph color in the timeline's order,
-            // which the Activity's dots then share (`computeTimeLineGenericColor`'s one map). The chart draws later, at
-            // its first layout, so its states claim theirs here.
-            for (r in rows) for (st in r.data) HaTimelineChart.stateColor(ctx, r.entityId, st.state)
             val bars = TimelineBars(ctx, rows, start, end)
             shown[0].draw(HaTimelineChart.height(rows.size)) { z, w, _ -> HaTimelineChart.scene(rows, emptyMap(), start, end, padding, w, ctx, false, zoom = z, bars = bars) }
             shown[0].says(taps, "timeline") { TimelineWords(ctx, rows, bars, showNames = false) }
@@ -420,7 +475,7 @@ internal class MoreInfoHistoryView(
             val padded = LineChartSpec(spec.lines, spec.xMin, spec.xMax, spec.unit, spec.heightCss, false, null, null, padding, windowStart = spec.windowStart)
             val host = shown[i + if (rows.isEmpty()) 0 else 1]
             host.draw(padded.heightCss) { z, w, h -> HaLineChart.scene(padded.at(z), w, ctx, h) }
-            host.says(taps, history.line[i].unit) { z -> HistoryLineWords(ctx, history.line[i], padded.at(z), showNames = false) }
+            host.says(taps, history.line[i].unit) { z -> HistoryLineWords(ctx, history.line[i], padded.at(z)) }
         }
         taps.done()
         shown.firstOrNull()?.let { onGraph(it.chart) }
@@ -436,7 +491,7 @@ internal class MoreInfoHistoryView(
         if (wanted == kinds) return
         empty()
         kinds = wanted
-        shown = wanted.map { kind -> ZoomableChart(ctx, grows = kind == "timeline", onSettled = { if (statistics == null && stateHistory != null) render() }) }
+        shown = wanted.map { kind -> ZoomableChart(ctx, grows = kind == "timeline", onSettled = ::zoomed) }
         shown.forEachIndexed { i, host -> add(host, i) }
     }
 
@@ -445,6 +500,7 @@ internal class MoreInfoHistoryView(
     private fun empty() {
         charts.removeAllViews()
         axisWidths.clear()
+        content = null
         shown = emptyList()
         kinds = emptyList()
     }

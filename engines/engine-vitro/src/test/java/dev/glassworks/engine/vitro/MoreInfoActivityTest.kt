@@ -422,7 +422,9 @@ class MoreInfoActivityTest {
         assertEquals("R", HaLogbook.initials(byRobin.name))
         // HA's cloud user: its cloud icon.
         val cloud = cause(LogbookEntry(DOOR, null, null, "on", nowSec, contextUserId = "u3"))!!
-        assertEquals("mdi:cloud", HaLogbook.causeIcon(cloud))
+        assertEquals("mdi:link-variant", HaLogbook.causeIcon(cloud, JSONObject().put("version", "2026.12.0")))
+        assertEquals("a cloud before (#4099)", "mdi:cloud", HaLogbook.causeIcon(cloud, JSONObject().put("version", "2026.11.3")))
+        assertEquals("by its new name", "mdi:link-variant", HaLogbook.causeIcon(cloud.copy(name = "Home Assistant Link")))
         // An automation that ran on a user's behalf wins over the user.
         val run = cause(LogbookEntry(DOOR, null, null, "on", nowSec, contextUserId = "u1", contextEventType = "automation_triggered",
             contextEntityId = "automation.morning", contextName = "Morning"))!!
@@ -466,24 +468,25 @@ class MoreInfoActivityTest {
     }
 
     @Test
-    fun anIntegrationCauseHaWouldDrawAsABrandImageIsUnsupported() {
+    fun anIntegrationWithoutAnIconHasItsPicture() {
         val s = store()
         val viaHue = HaLogbook.rowCause(LogbookEntry(DOOR, null, null, "on", nowSec, contextEventType = "call_service", contextDomain = "hue"),
             HaLogbook.Users.NONE, s::get)!!
-        assertEquals(HaLogbook.UNSUPPORTED, HaLogbook.causeIcon(viaHue))
+        assertEquals(HaLogbook.PICTURE, HaLogbook.causeIcon(viaHue))
         // A domain HA has a fallback icon for draws it.
         val viaLight = HaLogbook.rowCause(LogbookEntry(DOOR, null, null, "on", nowSec, contextEventType = "call_service", contextDomain = "light"),
             HaLogbook.Users.NONE, s::get)!!
         assertEquals("mdi:lightbulb", HaLogbook.causeIcon(viaLight))
     }
 
+    /** #4118: it was handed to Home Assistant's own dialog before. */
     @Test
-    fun aRowVitroCantDrawAsHaDoesHandsTheDialogToHasFrontend() {
+    fun aRowAnIntegrationCausedIsDrawnHere() {
         val sheet = open(store(door()), DOOR)
         logbook().onEvent(message(row(DOOR, "on", 60.0, "context_event_type" to "call_service", "context_domain" to "hue")), true)
         idle()
-        assertEquals(DOOR to "info", handedOff.single().first to handedOff.single().second)
-        assertTrue(sheet.activityView().rows.isEmpty())
+        assertTrue(handedOff.toString(), handedOff.isEmpty())
+        assertEquals(1, sheet.activityView().rows.size)
     }
 
     @Test
@@ -515,7 +518,7 @@ class MoreInfoActivityTest {
     // ---- Taps ----
 
     @Test
-    fun aRowsTapOpensHasDialogForTheDetailOnTheViewItIsOn() {
+    fun aRowsTapOpensItsDetailOverTheSheet() {
         val sheet = open(store(door()), DOOR)
         logbook().onEvent(message(row(DOOR, "on", 60.0)), true)
         idle()
@@ -524,8 +527,14 @@ class MoreInfoActivityTest {
         // TalkBack: the value and the time (HA's formatTimeWithSeconds, in HA's zone).
         assertEquals("Open, " + LogbookCardView.timeText(now - 60_000), row.contentDescription.toString())
         row.performClick()
-        assertEquals(DOOR, handedOff.single().first)
-        assertEquals("info", handedOff.single().second)
+        idle()
+        val detail = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        assertTrue(detail.isShowing)
+        assertTrue(handedOff.isEmpty())
+        // The sheet closed from elsewhere takes the detail along: no window of it stays over the dashboard.
+        sheet.dismiss()
+        ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
+        assertFalse(detail.isShowing)
     }
 
     @Test @Config(qualifiers = "w400dp-h720dp-port-mdpi")
@@ -557,18 +566,6 @@ class MoreInfoActivityTest {
         check(720, 500)
         check(720, 501)
         check(450, 800)
-    }
-
-    @Test
-    fun onTheHistoryTabTheDetailOpensOnHasHistoryView() {
-        val light = EntityState("light.desk", "on", mapOf("friendly_name" to "Desk", "supported_color_modes" to listOf("onoff"), "color_mode" to "onoff"))
-        val sheet = open(store(light), light.entityId)
-        all(sheet).single { it.contentDescription == "History" }.performClick()
-        idle()
-        logbook().onEvent(message(row("light.desk", "on", 60.0)), true)
-        idle()
-        sheet.activityView().rows.single().first.performClick()
-        assertEquals("light.desk" to "history", handedOff.single().first to handedOff.single().second)
     }
 
     @Test

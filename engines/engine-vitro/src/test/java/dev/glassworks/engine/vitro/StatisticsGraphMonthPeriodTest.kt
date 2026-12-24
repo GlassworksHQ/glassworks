@@ -201,6 +201,22 @@ class StatisticsGraphMonthPeriodTest {
         assertEquals("month", statsReq.optString("period"))
     }
 
+    /** A blank period is as none (frontend#57214): the recorder refuses it as it is (#2441). */
+    @Test
+    fun aBlankPeriodAsksForHours() = withGraphWork {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        for ((period, sent) in listOf("" to "hour", "\"period\": null," to "hour", "\"period\": \"\"," to "hour", "\"period\": \"auto\"," to "hour", "\"period\": \"day\"," to "day", "\"period\": \"5minute\"," to "5minute")) {
+            val asked = ArrayList<JSONObject>()
+            val session = testSession(callWs = { msg, done -> asked += msg; done(true, if (msg.optString("type") == "recorder/get_statistics_metadata") JSONArray() else JSONObject(), null) })
+            val ctx = VitroCardContext(session, CardScope(activity, ThemeResolver.resolve(ThemeCatalog(), dark = true), ViewBuildTag()))
+            val raw = JSONObject("""{"type":"statistics-graph",$period"entities":["sensor.temp"]}""")
+            activity.setContentView(StatisticsGraphCardView(ctx, LovelaceParser.parseCard(raw)))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(period, sent, asked.single { it.optString("type") == "recorder/statistics_during_period" }.opt("period"))
+            assertTrue(period, NativeOptions.cardReasons("statistics-graph", raw).isEmpty())
+        }
+    }
+
     @Test
     fun nativeOptionsAcceptsPeriodMonthAndRejectsUnknown() {
         val monthLine = JSONObject("""{"type":"statistics-graph","entities":["sensor.temp"],"period":"month"}""")

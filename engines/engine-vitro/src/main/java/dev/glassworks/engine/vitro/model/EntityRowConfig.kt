@@ -246,7 +246,7 @@ data class EntityRowConfig(
                 "conditional" -> {
                     // hui-conditional-row's setConfig: its conditions, then its row; either missing throws, and HA
                     // draws its error card as the row.
-                    HaConfigErrors.conditionsError(item)?.let { return errorRow(it, item) }
+                    ConditionsError.of(item)?.let { return errorRow(it, item) }
                     val conds = item.optJSONArray("conditions") ?: return null
                     val row = item.optJSONObject("row") ?: return errorRow("No row configured", item)
                     // hui-conditional-row passes the wrapper's `color`/`state_color` on to its inner row (applyDefaultColor).

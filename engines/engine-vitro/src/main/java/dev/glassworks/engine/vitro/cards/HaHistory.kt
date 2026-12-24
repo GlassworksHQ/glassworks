@@ -33,6 +33,11 @@ class LineUnit(val unit: String, val data: MutableList<LineEntity>, val deviceCl
 class TimelineRow(val entityId: String, val name: String, val data: List<TimelineState>)
 class TimelineState(val state: String, val label: String, val lastChanged: Double)
 
+/**
+ * What a history draws. [HaHistory.compute] copies every state out of the stream's own lists, which its next answer adds to and
+ * takes from, and nobody changes a result later: so its lines are made on one thread ([HistoryWork]) while the next answer is
+ * joined on another.
+ */
 class HistoryResult(val line: List<LineUnit>, val timeline: List<TimelineRow>)
 
 /** `src/data/history.ts` and the chart data modules of `src/components/chart/`, for the history and statistics cards. */

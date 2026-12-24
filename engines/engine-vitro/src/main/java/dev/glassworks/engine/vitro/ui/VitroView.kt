@@ -382,7 +382,7 @@ class VitroView(
     internal fun cardContext(theme: ResolvedTheme, viewIndex: Int, viewType: String? = null): VitroCardContext? {
         val s = session ?: return null
         val build = ViewBuildTag(resourcesList, viewIndex, walkGen(), serverGeneration)
-        return VitroCardContext(s, CardScope(context, theme, build, viewType = viewType, sidebarOpen = { sidebar.docked }, sidebarDock = { sidebar.dock }))
+        return VitroCardContext(s, CardScope(context, theme, build, viewType = viewType, sidebar = SidebarNow({ sidebar.docked }, { sidebar.dock })))
     }
 
     private val screenChecks = LinkedHashSet<Runnable>()
@@ -407,7 +407,7 @@ class VitroView(
      * meanwhile draws again, as the browser swaps a `font-display: swap` font in. Weakly held: the font loader lives
      * as long as the process.
      */
-    private val fontListener: () -> Unit = run {
+    internal val fontListener: () -> Unit = run {
         val self = java.lang.ref.WeakReference(this)
         lateinit var listener: () -> Unit
         listener = {
@@ -631,12 +631,16 @@ class VitroView(
         userThemeName = nextName
         effectiveDark = nextDark
         if (dashboard == null && themeBackdropOnly) showThemeBackdrop()
-        if (before != null && before == themeInputs(themeCatalog, darkMode, userThemeName)) return
-        rebuildForTheme()
+        // A view beside this one may use a theme that this dashboard doesn't.
+        if (before == null || before != themeInputs(themeCatalog, darkMode, userThemeName)) rebuildForTheme()
+        onRestyled?.invoke()
     }
 
     private fun androidDark() =
         (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+    /** The theme or the language changed: a view in use beside this one is built again too ([IdleBlock]). */
+    internal var onRestyled: (() -> Unit)? = null
 
     /** The language, formats and time zone the built views were drawn with. */
     private var drawnLocale: Triple<FrontendLocale, String, Long>? = null
@@ -656,6 +660,7 @@ class VitroView(
         val next = Triple(locale, timeZone, strings)
         if (next == drawnLocale) return
         drawnLocale = next
+        onRestyled?.invoke()
         if (dashboard == null) return
         localeRebuilds++
         // An open More Info sheet built its words once: it opens again in the new language.
@@ -669,7 +674,7 @@ class VitroView(
         if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
         reopen?.let {
             backToParents = parents
-            openMoreInfo(it)
+            openMoreInfo(it, null)
         }
     }
 
@@ -747,6 +752,10 @@ class VitroView(
     /** A new request, close or dashboard change invalidates pending script field lookups in [openMoreInfo]. */
     private var moreInfoRequest = 0
 
+    /** The request whose script is still being read, and whether that is the last one: its More Info is yet to open. */
+    private var moreInfoRead = -1
+    internal val moreInfoComing: Boolean get() = moreInfoRead == moreInfoRequest
+
     internal fun backFromMoreInfo() = moreInfo?.exitCameraFullscreen() == true || closeMoreInfo()
 
     /** The parents of the dialog about to open, when it's one the user goes back to ([MoreInfoSheet.parents]). */
@@ -771,7 +780,20 @@ class VitroView(
         onAssist?.invoke(startListening, pipelineId)
     }
 
-    fun openMoreInfo(entityId: String) = openMoreInfo(entityId, null)
+    fun openMoreInfo(entityId: String) {
+        // One kept for a script whose fields are still looked up isn't this one's.
+        backToParents = null
+        openMoreInfo(entityId, null)
+    }
+
+    /**
+     * [openMoreInfo] from a logbook entry's detail, which hangs under HA's page and not in its More Info dialog: that takes
+     * [entityId] on (`showDialog`) with the steps back it had, and gets none to what it showed.
+     */
+    fun replaceMoreInfo(entityId: String) {
+        backToParents = moreInfo?.parents
+        openMoreInfo(entityId, null)
+    }
 
     /**
      * Opens More Info for an entity in Home Assistant's own frontend, over the view on screen (its URL's
@@ -784,7 +806,7 @@ class VitroView(
 
     /**
      * HA's own More Info dialog for [entityId], on its view [moreInfoView] (null: its default), in HA's frontend over the
-     * view on screen ([onMoreInfoInFrontend]), for what only it has ([reason]: a logbook card entry's detail). Closes
+     * view on screen ([onMoreInfoInFrontend]), for what only it has ([reason]: editing a light's favorite colors). Closes
      * an open sheet first. False when there's no page for it (no [onMoreInfoInFrontend], no view): nothing happens.
      */
     internal fun moreInfoInFrontend(entityId: String, moreInfoView: String?, reason: String): Boolean {
@@ -816,9 +838,11 @@ class VitroView(
         if (inFrontend != null && entityId.substringBefore('.') == "script") {
             val ctx = cardCtx ?: return openNative()
             val request = ++moreInfoRequest
-            dev.glassworks.engine.vitro.cards.EntityRowControls.scriptService(ctx, entityId) { _, service ->
+            moreInfoRead = request
+            dev.glassworks.engine.vitro.cards.ScriptServices.of(ctx, entityId) { _, service ->
                 // Another entity's More Info, a close or a new dashboard since: this answer is stale.
-                if (request != moreInfoRequest) return@scriptService
+                if (request != moreInfoRequest) return@of
+                moreInfoRead = -1
                 val shown = dashboard?.views?.getOrNull(currentViewIndex)
                 val reason = dev.glassworks.engine.vitro.cards.MoreInfoScriptPresenter.handOffReason(service)
                 if (reason != null && shown != null) handOff(shown, reason, inFrontend) else openNative()
@@ -856,9 +880,9 @@ class VitroView(
             sheet.parents = parents
             sheet.onParent = {
                 backToParents = parents.dropLast(1)
-                openMoreInfo(parents.last())
+                openMoreInfo(parents.last(), null)
             }
-            // What only HA's dialog has (an Activity entry's detail): its dialog, on the same view, over this one.
+            // What only HA's dialog has (editing a light's favorite colors, say): its dialog, on the same view, over this one.
             if (onMoreInfoInFrontend != null) sheet.inFrontend = { id, moreInfoView, reason ->
                 val shown = dashboard?.views?.getOrNull(currentViewIndex)
                 val inFrontend = onMoreInfoInFrontend

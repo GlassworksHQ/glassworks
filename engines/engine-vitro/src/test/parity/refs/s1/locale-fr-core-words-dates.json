@@ -1,0 +1,219 @@
+{
+ "case": "locale-fr-core-words-dates",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "84cf29660d9714e28b6d36370cf6a869479423fa08445defd85b24f266b74a87",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 311
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 294.3,
+   "type": "hui-vertical-stack-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Erreur de configuration",
+   "x": 48,
+   "y": 19.95,
+   "w": 144.91,
+   "h": 16,
+   "size": 14,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Appareils",
+   "x": 56,
+   "y": 84.09,
+   "w": 59.92,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Scènes",
+   "x": 56,
+   "y": 148.09,
+   "w": 46.42,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "vendredi 13 novembre",
+   "x": 150.66,
+   "y": 199.3,
+   "w": 198.69,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Volets",
+   "x": 56,
+   "y": 250.91,
+   "w": 40.3,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Ouvert",
+   "x": 56,
+   "y": 270.3,
+   "w": 37.64,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "·",
+   "x": 97,
+   "y": 270.3,
+   "w": 3.55,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "il y a 5 min",
+   "x": 103.92,
+   "y": 270.3,
+   "w": 61.52,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "cover.volets": {
+   "s": "open",
+   "a": {
+    "friendly_name": "Volets",
+    "current_position": 65
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "cover"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "cover": {
+     "_": {
+      "default": "mdi:dock-top",
+      "state": {
+       "closed": "mdi:card",
+       "closing": "mdi:arrow-down-box",
+       "opening": "mdi:arrow-up-box"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.cover.entity_component._.state.closed": "Fermé",
+    "component.cover.entity_component._.state.closing": "Fermeture",
+    "component.cover.entity_component._.state.open": "Ouvert",
+    "component.cover.entity_component._.state.opening": "Ouverture",
+    "component.cover.entity_component._.state.stopped": "Arrêté",
+    "component.cover.entity_component._.state_attributes.current_position.name": "Position",
+    "component.cover.entity_component._.state_attributes.current_tilt_position.name": "Inclinaison",
+    "component.cover.entity_component._.state_attributes.speed.name": "Vitesse",
+    "component.cover.entity_component._.state_attributes.speed.state.fast": "Rapide",
+    "component.cover.entity_component._.state_attributes.speed.state.medium": "Moyen",
+    "component.cover.entity_component._.state_attributes.speed.state.slow": "Lent"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "fr",
+  "number_format": "space_comma",
+  "time_format": "24"
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.device
 
 import android.view.View
+import dev.glassworks.engine.vitro.cards.CameraPlayerOverlay
 import dev.glassworks.engine.vitro.cards.CameraStreamBadge
 
 /**
@@ -14,10 +15,23 @@ import dev.glassworks.engine.vitro.cards.CameraStreamBadge
  * badge shown because its stream is still connecting or upgrading stays shown, as HA's does. Main thread.
  */
 internal object CameraControlsHold {
-    /** Holds every camera badge in [views] hidden; closing lets them go. */
-    fun hold(views: Sequence<View>): AutoCloseable {
-        val badges = views.filterIsInstance<CameraStreamBadge>().toList()
-        for (b in badges) b.captureHold = true
-        return AutoCloseable { for (b in badges) b.captureHold = false }
+    /**
+     * Holds every camera badge in [views] hidden, or with [zoomed] up, over a picture zoomed as two taps in its middle do
+     * (`more_info_camera_zoom`, #2424); closing lets them go.
+     */
+    fun hold(views: Sequence<View>, zoomed: Boolean = false): AutoCloseable {
+        val all = views.toList()
+        val badges = all.filterIsInstance<CameraStreamBadge>()
+        if (zoomed) for (o in all.filterIsInstance<CameraPlayerOverlay>()) o.zoomMiddle()
+        for (b in badges) {
+            b.captureShows = zoomed
+            b.captureHold = true
+        }
+        return AutoCloseable {
+            for (b in badges) {
+                b.captureHold = false
+                b.captureShows = false
+            }
+        }
     }
 }

@@ -15,6 +15,7 @@ import android.util.Log
 import dev.glassworks.engine.vitro.energy.EnergyRange
 import dev.glassworks.engine.vitro.ui.CardSurface
 import org.json.JSONObject
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
@@ -24,8 +25,8 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Graph work off the main thread: building and down-sampling a chart's series. One thread for every card, so a
- * dashboard of graphs never competes with itself, and each result reaches its card through the main looper.
+ * Graph work off the main thread: building and down-sampling a chart's series. One thread for every card (and one for
+ * history [lines]), so a dashboard of graphs never competes with itself, and each result reaches its card through the main looper.
  */
 object GraphWork {
     private val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "vitro-graph").apply { isDaemon = true } }
@@ -33,10 +34,15 @@ object GraphWork {
     /** Jobs started and not yet handed to the main thread (the parity harness waits for none before drawing). */
     val pending = AtomicInteger()
 
+    /** The history lines' own thread ([HistoryWork]): a history's lines don't wait for another card's answer to be read. */
+    internal val lines: Executor = Executors.newSingleThreadExecutor { r -> Thread(r, "vitro-lines").apply { isDaemon = true } }
+
     /** Runs [work] on the graph thread and [done] with its result on [main]; a failed job is logged and dropped. */
-    fun <T> run(main: Handler, work: () -> T, done: (T) -> Unit) {
+    fun <T> run(main: Handler, work: () -> T, done: (T) -> Unit) = run(main, work, executor, done)
+
+    internal fun <T> run(main: Handler, work: () -> T, on: Executor, done: (T) -> Unit) {
         pending.incrementAndGet()
-        executor.execute {
+        on.execute {
             val result = runCatching(work)
             val posted = main.post {
                 try {

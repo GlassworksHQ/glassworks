@@ -41,7 +41,6 @@ import dev.glassworks.ui.Inter
 import java.lang.ref.WeakReference
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /**
@@ -203,7 +202,7 @@ internal class EnterCodeView(
         private set
 
     /** The dialog (or sheet) itself, without the scrim. */
-    val panel = CappedColumn()
+    val panel = CappedColumn(ctx)
 
     /** The bottom-sheet drag handle bounds in [panel]'s coordinates, or null in centered dialog mode (#2212). */
     internal fun handleBounds(): Rect? = panel.handleBounds()
@@ -559,47 +558,6 @@ internal class EnterCodeView(
         cssTypeface = VitroFonts.typeface(ctx.context, weight, ctx.scaledSp(sizeSp))
         includeFontPadding = false
         setTextColor(color)
-    }
-
-    /**
-     * A column as tall as its content, at most [capFraction] of what its parent offers and [capBelow] less than it
-     * (the dialog's `100vh - 80px`, the sheet's `min(90vh, 100vh - 48px)`), with the sheet's [handle] drawn on top.
-     */
-    inner class CappedColumn : LinearLayout(ctx.context) {
-        var capFraction = 1f
-        var capBelow = 0
-        var handle: android.graphics.drawable.Drawable? = null
-        private val handleRect = Rect()
-
-        internal fun handleBounds(): Rect? {
-            if (handle == null || width <= 0 || height <= 0) return null
-            val w = ctx.px(40f)
-            val left = (width - w) / 2
-            val top = ctx.px(6f)
-            handleRect.set(left, top, left + w, top + ctx.px(4f))
-            return handleRect
-        }
-
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val offered = MeasureSpec.getSize(heightMeasureSpec)
-            if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED || offered <= 0) {
-                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-                return
-            }
-            val cap = min((offered * capFraction).roundToInt(), offered - capBelow).coerceAtLeast(0)
-            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST))
-        }
-
-        override fun dispatchDraw(canvas: Canvas) {
-            super.dispatchDraw(canvas)
-            // ha-bottom-sheet's handle: 40 × 4 px in the divider color, centred on the sheet's top 16 px.
-            handle?.let { h ->
-                handleBounds()?.let { r ->
-                    h.setBounds(r)
-                    h.draw(canvas)
-                }
-            }
-        }
     }
 
     private companion object {

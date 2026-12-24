@@ -94,7 +94,7 @@ internal class LightModeButton(context: Context, private val kind: LightMode, pr
             paint.shader = if (kind == LightMode.COLOR) {
                 android.graphics.SweepGradient(cx, cy, RgbColorWheelView.WHEEL_COLORS, null)
             } else {
-                android.graphics.LinearGradient(0f, cy - inner, 0f, cy + inner, ColorTempSliderView.GRADIENT, null,
+                android.graphics.LinearGradient(0f, cy - inner, 0f, cy + inner, TEMP_WHEEL_COLORS, null,
                     android.graphics.Shader.TileMode.CLAMP)
             }
         }
@@ -116,5 +116,10 @@ internal class LightModeButton(context: Context, private val kind: LightMode, pr
             ring.color = theme.primaryTextColor
             canvas.drawCircle(cx, cy, r - ring.strokeWidth / 2f, ring)
         }
+    }
+
+    companion object {
+        /** `more-info-light.ts` `.wheel.color-temp`: `linear-gradient(0, rgb(166, 209, 255) 0%, white 50%, rgb(255, 160, 0) 100%)` (top to bottom). */
+        internal val TEMP_WHEEL_COLORS = intArrayOf(0xFFFFA000.toInt(), Color.WHITE, 0xFFA6D1FF.toInt())
     }
 }

@@ -1111,7 +1111,7 @@ class TileCoreFeaturesSlice4Test {
     }
 
     @Test
-    fun inlineFeaturePairRowAndDividerHideWhenChildrenAreGone() {
+    fun anInlineFeaturePairKeepsItsHalvesAndDividerWhileEitherShows() {
         val light = EntityState(
             "light.desk",
             "on",
@@ -1130,17 +1130,16 @@ class TileCoreFeaturesSlice4Test {
         assertEquals(View.VISIBLE, pairRow.visibility)
         assertEquals(View.VISIBLE, gutter.visibility)
 
-        // Only brightness supported -> divider hides, row stays visible for brightness slider.
+        // Only brightness supported: it keeps its half, and the divider stays, as on HA's page.
         store.putLocal(light.copy(attributes = light.attributes + ("supported_color_modes" to listOf("brightness"))))
         ShadowLooper.idleMainLooper()
         assertEquals(View.VISIBLE, pairRow.visibility)
-        assertEquals(View.GONE, gutter.visibility)
+        assertEquals(View.VISIBLE, gutter.visibility)
 
         // Neither brightness nor color_temp supported -> entire pair row hides.
         store.putLocal(light.copy(attributes = mapOf("friendly_name" to "Desk", "supported_color_modes" to listOf("onoff"))))
         ShadowLooper.idleMainLooper()
         assertEquals(View.GONE, pairRow.visibility)
-        assertEquals(View.GONE, gutter.visibility)
 
         // Restoring color_temp brings both row and divider back.
         store.putLocal(light)

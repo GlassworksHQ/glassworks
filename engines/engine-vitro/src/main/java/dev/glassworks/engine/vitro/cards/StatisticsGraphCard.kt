@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.WhileShown
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.max
@@ -44,9 +45,9 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
     private var picked: EnergyRange? = null
     private val feed = if (!truthy(config.raw.opt("energy_date_selection"))) null else EnergyFeed(ctx, EnergyFeed.key(ctx, config)) { d -> guarded("energy") { follow(d) } }
 
-    // HA defaults a missing period or `auto` to `hour`, or over a picked period to the one that suits it. An explicit JSON
-    // null goes to the recorder unchanged.
-    private val asked = config.raw.opt("period")?.takeUnless { it == "auto" }
+    // HA defaults a missing period or `auto` to `hour`, or over a picked period to the one that suits it. A blank one is the
+    // same since frontend#57214; before, HA sent it on, and the recorder refused it.
+    private val asked = config.raw.opt("period")?.takeUnless { it == "auto" || !truthy(it) }
     private var period: Any = asked ?: "hour"
     private var metadata: Map<String, JSONObject>? = null
     private val statTypes: List<String> = readStatTypes(config.raw.opt("stat_types"))
@@ -117,17 +118,16 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         addView(col, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
-    /** Whether the card showed the last time its visibility was looked at: only a hidden → shown change refetches. */
-    private var statsShown = false
+    /** Asks Home Assistant while the card shows, and a little longer: what goes on by itself asks this whether to, not `isShown`. */
+    private val statistics = WhileShown(ctx.main, ::begin, ::end)
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        statsShown = isShown
-        if (isShown) begin()
+        statistics.follow(isShown)
     }
 
     override fun onDetachedFromWindow() {
-        end()
+        statistics.end()
         super.onDetachedFromWindow()
     }
 
@@ -137,11 +137,10 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
      */
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
+        // At once: it would float over the next view.
+        if (!isShown) taps.close()
         if (!isAttachedToWindow) return
-        val shown = isShown
-        if (shown == statsShown) return
-        statsShown = shown
-        if (shown) begin() else end()
+        statistics.follow(isShown)
     }
 
     private fun begin() {
@@ -164,12 +163,12 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         val zones = feed?.collection?.calendar()?.first ?: return
         val end = d.end
         picked = end?.let { EnergyRange(d.start, it) }
-        period = if (end != null && (asked == null || asked == JSONObject.NULL)) EnergyPeriod.suggestedPeriod(d.start, end, zones.local, ctx.now()) else asked ?: "hour"
+        period = if (end != null && asked == null) EnergyPeriod.suggestedPeriod(d.start, end, zones.local, ctx.now()) else asked ?: "hour"
         fetch()
     }
 
     override fun onCardFailed() {
-        end()
+        statistics.end()
         // A chart being prepared off the main thread doesn't land on the failed card.
         prepareGeneration++
     }
@@ -221,7 +220,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
                 if (gen != generation) return@post
                 if (ok && result is JSONObject) render(result, metadata, unit) else if (picked != null) return@post lost()
                 // Over a picked period the collection says when: at every one of its own.
-                if (picked == null && isAttachedToWindow && isShown) ctx.main.postDelayed(refresh, if (period == "5minute") 5 * 60_000L else 60 * 60_000L)
+                if (picked == null && statistics.running) ctx.main.postDelayed(refresh, if (period == "5minute") 5 * 60_000L else 60 * 60_000L)
             }
         }
     }
@@ -231,7 +230,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         lastInput = null
         prepareGeneration++
         say(HaText.ui("ui.components.statistics_charts.loading_statistics"))
-        if (isAttachedToWindow && isShown) ctx.main.postDelayed(refresh, RETRY_MS)
+        if (statistics.running) ctx.main.postDelayed(refresh, RETRY_MS)
     }
 
     /** [words] in place of the chart. */
