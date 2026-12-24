@@ -230,6 +230,23 @@ class LogbookDetailDialogTest {
     }
 
     @Test
+    fun aPageThatGoesTakesTheDetailWithItAtOnce() {
+        open()
+        val window = ShadowDialog.getLatestDialog()
+        LogbookDetailDialog.closeFor(Robolectric.buildActivity(Activity::class.java).setup().get())
+        assertTrue("another page's", window.isShowing)
+        LogbookDetailDialog.closeFor(activity)
+        assertFalse(window.isShowing)
+        assertTrue(connection.isEmpty())
+        // One already on its way out goes as well.
+        open().close()
+        val leaving = ShadowDialog.getLatestDialog()
+        assertTrue(leaving.isShowing)
+        LogbookDetailDialog.closeFor(activity)
+        assertFalse(leaving.isShowing)
+    }
+
+    @Test
     fun aSecondTapWhileItLeavesDoesNothing() {
         val d = open(admin = true)
         chain()

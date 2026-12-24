@@ -108,7 +108,6 @@ internal class LogbookTimeline(
 
     /** Follows nothing more: the card or the panel stops showing. The rows stay as they are. */
     fun stop() {
-        rows.details.close()
         snapshot?.invoke()
         snapshot = null
     }

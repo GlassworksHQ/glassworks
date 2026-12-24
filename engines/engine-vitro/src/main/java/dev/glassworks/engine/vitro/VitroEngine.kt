@@ -699,6 +699,7 @@ class VitroEngine(
             // run against a page that's gone, and its window would leak.
             dev.glassworks.engine.vitro.cards.HaConfirmDialog.closeFor(activity)
             dev.glassworks.engine.vitro.cards.HaCodeDialog.closeFor(activity) // and a code dialog, forgetting what was typed
+            dev.glassworks.engine.vitro.cards.LogbookDetailDialog.closeFor(activity)
             islandSurfaces.forget()
             signIn.cancel()
             retireClient()

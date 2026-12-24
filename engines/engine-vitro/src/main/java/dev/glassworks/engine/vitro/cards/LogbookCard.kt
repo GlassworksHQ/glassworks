@@ -77,8 +77,8 @@ data class LogbookEntry(
  * Native HA `logbook` card, as HA 2026's `hui-logbook-card` and `ha-logbook` draw it (`narrow`, `no-icon`): 6 grid
  * rows, the card's title if it has one, and its rows newest first under day headers ("Today · November 24, 2026"),
  * scrolling inside the card. One entity's rows are inline (`ha-logbook-entry` with no name: a state dot on a rail,
- * the value, what caused it and the time); several entities' rows name the entity. A row opens the entity's
- * More-Info.
+ * the value, what caused it and the time); several entities' rows name the entity. A row opens its
+ * entry's detail ([LogbookDetailDialog]).
  */
 /**
  * hui-logbook-card's `_showMoreUrl`: the logbook panel from the start of yesterday (local time), back to the dashboard,
@@ -192,10 +192,12 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private val usersFeed: LogbookUsersFeed = LogbookUsersFeed(ctx) { if (isAttachedToWindow) timeline.refresh() }
 
     /** The list, its rows in HA's list layout or its inline one (`name-detail="none"`). Another one when that changes. */
+    /** A tapped row's detail, open as long as the card shows: a new connection or other rows leave it to its reader. */
+    private val details = LogbookDetails(ctx)
     private var timeline: LogbookTimeline = newTimeline()
 
     private fun newTimeline(): LogbookTimeline = LogbookTimeline(
-        ctx, LogbookRows(ctx, { usersFeed.users }, if (inline) LogbookRows.Layout.INLINE else LogbookRows.Layout.LIST),
+        ctx, LogbookRows(ctx, { usersFeed.users }, if (inline) LogbookRows.Layout.INLINE else LogbookRows.Layout.LIST, details = details),
         ::detail, origin = { listOffset() }, onTop = { top ->
             // Posted: the list is in the middle of its layout or its scrolling.
             // The rows may have started over since, at the top.
@@ -281,6 +283,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
 
     private fun stop() {
         opened = false
+        details.close()
         targets.stop()
         closeStream()
     }

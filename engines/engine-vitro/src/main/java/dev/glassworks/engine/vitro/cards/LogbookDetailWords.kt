@@ -10,7 +10,7 @@ import dev.glassworks.engine.vitro.data.HaText
 /**
  * What HA's logbook detail dialog says about an entry (`dialog-logbook-detail.ts` and `ha-logbook-chain.ts`, frontend
  * 20261125.5): its facts, and a row for each step that led to it. Words only; [LogbookDetailDialog] draws them.
- * [store] is HA's states now, [action] an action's name ("Light: Turn on", `computeServiceLabel`).
+ * [store] is HA's states now, [action] an action's name ("Turn on", `computeServiceLabel`).
  */
 internal class LogbookDetailWords(
     private val entry: LogbookEntry,

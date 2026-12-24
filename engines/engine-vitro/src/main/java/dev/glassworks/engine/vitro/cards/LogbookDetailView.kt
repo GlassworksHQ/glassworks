@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.graphics.Canvas
@@ -331,7 +333,11 @@ internal class LogbookDetailView(
         super.dispatchDraw(canvas)
     }
 
+    /** From the start of the exit: a finger must not take the sheet back, nor press anything in it. */
+    private var leaving = false
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (leaving) return true
         val d = drag ?: return super.dispatchTouchEvent(ev)
         val was = d.swipeDragging
         if (!d.trackSwipe(ev)) return super.dispatchTouchEvent(ev)
@@ -359,9 +365,20 @@ internal class LogbookDetailView(
         fadeScrim(255, ENTER_MS)
     }
 
+    /** [end] runs once, however the animation ends: cut short too, or never drawn as the screen is off. */
     fun playExit(end: () -> Unit) {
+        leaving = true
+        var ended = false
+        val once = Runnable {
+            if (ended) return@Runnable
+            ended = true
+            end()
+        }
+        ctx.main.postDelayed(once, 2 * EXIT_MS)
         panel.animate().cancel()
-        val out = panel.animate().setDuration(EXIT_MS).setInterpolator(HaMotion.accelerate()).withEndAction(end)
+        val out = panel.animate().setDuration(EXIT_MS).setInterpolator(HaMotion.accelerate()).setListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: Animator) = once.run()
+        })
         if (wide) out.alpha(0f).scaleX(ENTER_SCALE).scaleY(ENTER_SCALE) else out.translationY(panel.height.toFloat())
         out.start()
         fadeScrim(0, EXIT_MS)

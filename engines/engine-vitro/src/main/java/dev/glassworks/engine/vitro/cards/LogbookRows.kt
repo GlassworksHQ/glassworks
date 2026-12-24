@@ -42,10 +42,9 @@ internal class LogbookRows(
     private val layout: Layout,
     /** `show-cause`: a list row's cause on a line of its own (the panel's), not a badge beside the time. */
     private val showCause: Boolean = false,
+    /** A row's tap opens its entry's detail, as HA's does. Whoever has the rows closes it when they stop showing. */
+    private val details: LogbookDetails,
 ) {
-    /** A row's tap opens its entry's detail, as HA's does. */
-    val details = LogbookDetails(ctx)
-
     /** HA's `EntryLayout`: `timeline` on a wide panel, `list` on a narrow one or a card, `inline` for a card's one entity. */
     enum class Layout { INLINE, LIST, TIMELINE }
 
