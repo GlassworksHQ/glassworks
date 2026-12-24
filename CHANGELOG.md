@@ -210,7 +210,8 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **The buttons of Android's dialogs can be read on the Aqara S1 Plus.** "Allow" and "Deny" were white on white,
   because Aqara's firmware makes Android's accent color white. (#3617)
 - **Computers you approve for ADB in Manage stay approved.** On panels set up before 1.1.5, Android's key folder could
-  have the wrong permissions, so an approval could be lost after a restart. (#2336)
+  have the wrong permissions, so an approval could be lost after a restart. The fix comes with the next S1 frame
+  update, not with the app. (#2336)
 - **Frontend links and `?edit=1` sessions no longer drop edits or misroute Assist.** Links whose More Info stays on
   HA's frontend open cleanly, Assist waits for script More Info routing, and `?edit=1` stays on HA's page when no
   helper is connected. (#3634)
