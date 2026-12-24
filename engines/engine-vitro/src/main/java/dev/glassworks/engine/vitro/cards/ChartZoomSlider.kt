@@ -39,7 +39,8 @@ internal class ChartZoomSlider(
         set(value) {
             if (field == value) return
             field = value
-            requestLayout()
+            // Its parts move with every step of a zoom: only they are placed again, not the page.
+            if (width > 0 && !isLayoutRequested) place() else requestLayout()
         }
 
     private val range = PartView(Part.RANGE, HaText.ui("ui.components.history_charts.zoom_range"))
@@ -89,14 +90,18 @@ internal class ChartZoomSlider(
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        place()
+        if (changed) keepFromBackSwipe()
+    }
+
+    private fun place() {
         val inset = ctx.px(INSET)
         val thumb = ctx.px(THUMB)
         val left = rangeLeft()
         val right = rangeRight()
-        range.layout(left, 0, right, b - t)
+        range.layout(left, 0, right, height)
         first.layout(left + inset, inset, left + inset + thumb, inset + thumb)
         last.layout(right - inset - thumb, inset, right - inset, inset + thumb)
-        if (changed) keepFromBackSwipe()
     }
 
     /** Whether a finger can reach it: its bar shows. */

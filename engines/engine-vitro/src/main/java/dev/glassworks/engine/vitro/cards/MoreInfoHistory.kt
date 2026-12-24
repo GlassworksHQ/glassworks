@@ -399,8 +399,7 @@ internal class MoreInfoHistoryView(
         val tempUnit = temperatureUnit()
         val specs = history.line.map { u -> stateHistoryLineSpec(ctx, u, start, end, width, emptyMap(), emptyMap(), false, tempUnit, null, null, false).first }
         val padding = max(
-            // Zoomed, a value axis follows what shows.
-            specs.withIndex().maxOfOrNull { (i, it) -> HaLineChart.yAxis(it.at(zoomOf("line:${history.line[i].unit}"))).third } ?: 0f,
+            specs.withIndex().maxOfOrNull { (i, it) -> "line:${history.line[i].unit}".let { kind -> axisWidths.of(kind, it.at(zoomOf(kind))) } } ?: 0f,
             if (history.timeline.isNotEmpty()) HaTimelineChart.labelWidth(history.timeline, emptyMap(), false) else 0f,
         )
         val rows = history.timeline
@@ -430,6 +429,7 @@ internal class MoreInfoHistoryView(
     /** The charts on screen, and what each is of. They're drawn again in place: a finger on one, and its zoom, stay. */
     private var shown: List<ZoomableChart> = emptyList()
     private var kinds: List<String> = emptyList()
+    private val axisWidths = AxisWidths()
 
     /** One chart for each of [wanted], the ones there when they're of the same; else new ones, which [add] puts in the page. */
     private fun place(wanted: List<String>, add: (ZoomableChart, Int) -> Unit) {
@@ -444,6 +444,7 @@ internal class MoreInfoHistoryView(
 
     private fun empty() {
         charts.removeAllViews()
+        axisWidths.clear()
         shown = emptyList()
         kinds = emptyList()
     }

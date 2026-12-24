@@ -58,7 +58,9 @@ internal class ChartTaps(private val ctx: VitroCardContext) {
     fun add(chart: ChartView, of: String, words: ChartTapWords, touches: Boolean = true) {
         charts += Chart(chart, of, words)
         if (!listening.add(chart)) return
-        if (touches) chart.onTapAt { x, y -> tap(chart, x, y) } else chart.setOnClickListener { tap(chart, Float.NaN, Float.NaN) }
+        if (touches) return chart.onTapAt { x, y -> tap(chart, x, y) }
+        chart.setOnClickListener { tap(chart, Float.NaN, Float.NaN) }
+        VitroAccess.role(chart, A11yRole.IMAGE)
     }
 
     /** The charts are all there: an open box follows once they have their places. */

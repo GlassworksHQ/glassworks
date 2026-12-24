@@ -319,9 +319,10 @@ class ZoomableChartTest {
         val line = hosts(card)[1]
         pinch(line.chart)
         val half = line.zoom
+        // Past the end of what shows, so only the chart's words change: the answer has come once the timeline's scene is another.
+        val before = hosts(card)[0].chart.builtScene
         send(false, "sensor.in", 0.01 to "80")
-        idle()
-        waitFor { hosts(card).size == 2 }
+        waitFor { hosts(card)[0].chart.builtScene !== before }
         assertSame("drawn in place", line, hosts(card)[1])
         assertEquals(half, line.zoom)
         touch(line.chart, MotionEvent.ACTION_MOVE, 100f to 30f, 360f to 30f)
@@ -370,10 +371,193 @@ class ZoomableChartTest {
         tap(line.chart, 240f, after = 100)
         val z = line.zoom
         assertTrue(z.isZoomed)
+        val before = line.chart.builtScene
         send(false, "sensor.in", 0.01 to "31")
-        idle()
+        waitFor { line.chart.builtScene !== before }
         assertSame(line, hosts(view).single())
         assertEquals(z, line.zoom)
-        assertEquals(ChartZoom.WHOLE, hosts(open()).single().zoom)
+        // The dialog's views go with it, so what's left to forget is what outlives them: the same view, closed and opened.
+        val parent = view.parent as ViewGroup
+        parent.removeView(view)
+        idle()
+        assertNull("no box stays behind", ChartTips.showing)
+        val next = open()
+        assertTrue(all(next).none { it is ChartZoomSlider })
+        assertEquals(ChartZoom.WHOLE, hosts(next).single().zoom)
+        assertEquals("nor does the next one touch the last", z, line.zoom)
+    }
+
+    /** Two line charts: 2,500 W with 10 to 40 in the middle of the graph, and 20 to 44 °C. */
+    private fun twoLines(): HistoryGraphCardView {
+        store.putLocal(EntityState("sensor.power", "2500", mapOf("friendly_name" to "Power", "unit_of_measurement" to "W")))
+        store.putLocal(EntityState("sensor.in", "44", mapOf("friendly_name" to "Inside", "unit_of_measurement" to "°C")))
+        val card = HistoryGraphCardView(ctx, LovelaceParser.parseCard(JSONObject().put("type", "history-graph").put("hours_to_show", 4).put("entities", JSONArray(listOf("sensor.power", "sensor.in")))))
+        show(card)
+        send(true, mapOf("sensor.power" to (0..48).map { (4 - it / 12.0) to (if (it in 16..32) 10 + it % 2 * 30 else 2500).toString() }, "sensor.in" to (0..24).map { (4 - it / 6.0) to (20 + it).toString() }))
+        waitFor { hosts(card).size == 2 && hosts(card).all { it.chart.builtScene?.plot != null } }
+        return card
+    }
+
+    /** ECharts leaves 8 px beside a label where `_yWidth` counts 5: the chart with the widest ones is that much further in. */
+    private val labelGap = 3.01f
+
+    private fun lefts(card: View) = hosts(card).map { it.chart.builtScene!!.plot!!.left }
+    private fun values(c: ZoomableChart) = c.chart.builtScene!!.texts.map { it.text }.filter { it.first().isDigit() && ":" !in it }
+
+    @Test fun aZoomDoesntMoveThePlots() {
+        val card = twoLines()
+        val power = hosts(card).single { "2,500" in values(it) || "3,000" in values(it) }
+        val other = hosts(card).single { it !== power }
+        val before = lefts(card)
+        assertTrue("2,500 needs more than the least width: $before", before.min() > 30f)
+        assertTrue("and they line up: $before", before.max() - before.min() < labelGap)
+        val at = other.chart.builtScene!!.plot!!.left
+        power.show(40.0, 60.0)
+        idle()
+        assertTrue("${values(power)}", values(power).all { it.toDouble() <= 50 })
+        assertEquals("the other one hasn't moved", at, other.chart.builtScene!!.plot!!.left, 0f)
+        assertTrue("nor has this one: ${lefts(card)}", lefts(card).max() - lefts(card).min() < labelGap)
+        power.show(0.0, 100.0)
+        idle()
+        assertEquals(before, lefts(card))
+    }
+
+    @Test fun moreDecimalsMeasureTheAxisAgainAndTheChartsStillLineUp() {
+        val card = twoLines()
+        val (wide, inside) = hosts(card).sortedBy { "44" in values(it) || "45" in values(it) }.let { it[0] to it[1] }
+        val before = lefts(card)
+        // A part of a step or two, whose labels have decimals.
+        for (z in listOf(wide, inside)) {
+            z.show(50.0, 51.0)
+            idle()
+            assertTrue("${lefts(card)}", lefts(card).max() - lefts(card).min() < labelGap)
+        }
+        assertTrue("${values(inside)}", values(inside).any { "." in it })
+        for (z in listOf(wide, inside)) z.show(0.0, 100.0)
+        idle()
+        assertEquals("as at first", before, lefts(card))
+    }
+
+    @Test fun aLineChartInAFixedSlotGivesTheSliderItsRoomToo() {
+        val card = both(JSONObject().put("grid_options", JSONObject().put("rows", 8)), height = 500)
+        val line = hosts(card)[1]
+        val (tall, plot) = line.height to line.chart.builtScene!!.plot!!.bottom
+        line.show(40.0, 60.0)
+        idle()
+        assertEquals(500 to tall, card.height to line.height)
+        assertEquals(36f, plot - line.chart.builtScene!!.plot!!.bottom, 0.01f)
+    }
+
+    @Test fun aStepDrawsTheChartOnceAndDoesntLayThePageOut() {
+        var drawn = 0
+        val line = show(ZoomableChart(ctx).apply { draw(233f) { _, _, _ -> drawn++; dev.glassworks.engine.vitro.cards.ChartScene() } })
+        fun step(from: Double, to: Double): Int { drawn = 0; line.show(from, to); idle(); return drawn }
+        assertEquals("the first", 1, step(40.0, 60.0))
+        assertEquals("the next", 1, step(41.0, 61.0))
+        line.show(42.0, 62.0)
+        val s = all(line).filterIsInstance<ChartZoomSlider>().single()
+        assertTrue("only the slider's own parts move", !s.isLayoutRequested && !line.isLayoutRequested && !scroll.isLayoutRequested)
+        idle()
+        assertEquals("all of it again", 1, step(0.0, 100.0))
+    }
+
+    @Test fun talkBackHearsAPictureNotAButton() {
+        for (host in hosts(both())) {
+            val info = host.chart.createAccessibilityNodeInfo()
+            assertEquals("android.widget.ImageView", info.className)
+            assertTrue("that can be tapped", info.isClickable)
+        }
+    }
+
+    /** Whether the page has been told to leave the touch alone, and how often it was. */
+    private class Page(context: android.content.Context) : FrameLayout(context) {
+        val asked = ArrayList<Boolean>()
+        override fun requestDisallowInterceptTouchEvent(disallow: Boolean) { asked += disallow; super.requestDisallowInterceptTouchEvent(disallow) }
+    }
+
+    private fun paged(v: String, zoomed: Boolean): Pair<Page, ZoomableChart> {
+        version = v
+        val card = both()
+        (card.parent as ViewGroup).removeView(card)
+        val page = Page(activity).also { it.addView(card) }
+        show(page)
+        val line = hosts(card)[1]
+        if (zoomed) line.show(40.0, 60.0)
+        idle()
+        page.asked.clear()
+        return page to line
+    }
+
+    @Test fun aTouchGivesBackOnlyWhatItTook() {
+        // Up or down on a zoomed chart of 2026.10, which holds a touch until its way is known.
+        paged("2026.10.3", zoomed = true).let { (page, line) ->
+            touch(line.chart, MotionEvent.ACTION_DOWN, 240f to 90f, after = 1_000)
+            for (i in 1..4) touch(line.chart, MotionEvent.ACTION_MOVE, 240f to 90f + 15 * i)
+            assertEquals(listOf(true, false), page.asked)
+        }
+        // It took nothing on one that isn't zoomed: what another finger holds stays held.
+        paged("2026.10.3", zoomed = false).let { (page, line) ->
+            touch(line.chart, MotionEvent.ACTION_DOWN, 240f to 90f, after = 1_000)
+            line.requestDisallowInterceptTouchEvent(true)
+            for (i in 1..4) touch(line.chart, MotionEvent.ACTION_MOVE, (240f - 15 * i) to 90f)
+            assertEquals(listOf(true), page.asked)
+        }
+    }
+
+    @Test fun aTouchTakenAwayLeavesTheChartReadyForTheNext() {
+        val ways = listOf<Pair<String, (View) -> Unit>>(
+            "a finger down" to { },
+            "a pinch" to { v -> touch(v, secondDown, 200f to 90f, 260f to 90f); touch(v, MotionEvent.ACTION_MOVE, 180f to 90f, 280f to 90f) },
+            "a finger along it" to { v -> for (i in 1..4) touch(v, MotionEvent.ACTION_MOVE, (200f - 20 * i) to 90f) },
+            "a finger down the page" to { v -> for (i in 1..4) touch(v, MotionEvent.ACTION_MOVE, 200f to 90f + 3 * i) },
+        )
+        for (v in listOf("2026.10.3", "2026.12.1")) for ((what, way) in ways) {
+            version = v
+            val line = hosts(both())[1]
+            line.show(40.0, 60.0)
+            idle()
+            touch(line.chart, MotionEvent.ACTION_DOWN, 200f to 90f, after = 1_000)
+            way(line.chart)
+            touch(line.chart, MotionEvent.ACTION_CANCEL, 200f to 90f)
+            idle()
+            assertNull("$v, $what: no box", ChartTips.showing)
+            val z = line.zoom
+            tap(line.chart, 240f, after = 100)
+            assertEquals("$v, $what: the next tap isn't its second", z, line.zoom)
+            assertNotNull("$v, $what", ChartTips.showing)
+            pinch(line.chart)
+            touch(line.chart, secondUp, 140f to 30f, 320f to 30f)
+            touch(line.chart, MotionEvent.ACTION_UP, 140f to 30f)
+            idle()
+            assertNotEquals("$v, $what: a pinch works", z, line.zoom)
+        }
+    }
+
+    @Test fun aThirdFingerEndsThePinch() {
+        val line = hosts(both())[1]
+        pinch(line.chart)
+        val z = line.zoom
+        touch(line.chart, MotionEvent.ACTION_POINTER_DOWN or (2 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 140f to 30f, 320f to 30f, 400f to 90f)
+        for (i in 1..4) touch(line.chart, MotionEvent.ACTION_MOVE, (140f - 10 * i) to 30f, (320f + 10 * i) to 30f, 400f to 90f + 10 * i)
+        touch(line.chart, MotionEvent.ACTION_CANCEL, 100f to 30f, 360f to 30f, 400f to 130f)
+        idle()
+        assertEquals(z, line.zoom)
+        assertEquals(0, scroll.scrollY)
+        assertNull(ChartTips.showing)
+    }
+
+    @Test fun aViewThatComesBackShowsAllOfItsChartsBefore202611() {
+        for ((v, kept) in listOf("2026.10.3" to false, "2026.11.0" to true, "2026.12.1" to true)) {
+            version = v
+            val card = both()
+            for (h in hosts(card)) h.show(40.0, 60.0)
+            idle()
+            scroll.visibility = View.GONE
+            idle()
+            scroll.visibility = View.VISIBLE
+            idle()
+            for (h in hosts(card)) assertEquals(v, if (kept) ChartZoom(40.0, 60.0) else ChartZoom.WHOLE, h.zoom)
+            assertEquals("$v: nothing of it is left over them", kept, all(card).any { it.isShown && (it is ChartZoomSlider || it.contentDescription == HaText.ui("ui.components.history_charts.zoom_reset")) })
+        }
     }
 }

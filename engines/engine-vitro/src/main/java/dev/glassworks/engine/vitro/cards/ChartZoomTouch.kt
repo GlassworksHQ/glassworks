@@ -18,7 +18,7 @@ import kotlin.math.hypot
  * holds a touch back from the page only once a second finger is on it, or, with [pans], once the first has clearly gone
  * sideways. A second finger that lands while the page scrolls changes nothing, as the page has the touch by then. And
  * once held, a touch is held until every finger is up, so the finger a pinch leaves behind moves neither the chart nor,
- * with a jump, the page.
+ * with a jump, the page. It gives back only what it held itself: another finger may hold the page for something else.
  *
  * [plot] is the plot's left edge and width on the chart, px. [onZoom] gets each new window, and [onEnd] is told when the
  * fingers are done with it.
@@ -45,6 +45,9 @@ internal class ChartZoomTouch(
     private var lastX = 0f
     private var distance = 0f
 
+    /** This touch has asked the page to leave it alone. */
+    private var held = false
+
     /**
      * The last tap: when it was let go (`_lastTapTime`), or 0, and on which chart, by its [place] on the page. Kept by who
      * makes the charts, as new data makes new ones, and may between two taps.
@@ -63,15 +66,17 @@ internal class ChartZoomTouch(
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 mode = Mode.MAYBE
+                held = false
                 downX = ev.x
                 downY = ev.y
                 // A zoomed chart's until the finger's way is known: what's around it (a swipe-card, a sheet) would take it first.
-                if (pans && zoom().isZoomed) chart.parent?.requestDisallowInterceptTouchEvent(true)
+                if (pans && zoom().isZoomed) hold()
                 second = taps.at != 0L && taps.place == place && ev.eventTime - taps.at < DOUBLE_TAP_MS
                 taps.clear()
             }
             MotionEvent.ACTION_POINTER_DOWN -> if (mode == Mode.MAYBE || mode == Mode.PAN) {
-                hold(Mode.PINCH)
+                mode = Mode.PINCH
+                hold()
                 distance = spread(ev)
             } else if (mode == Mode.PINCH) mode = Mode.SPENT
             MotionEvent.ACTION_MOVE -> move(ev)
@@ -92,11 +97,13 @@ internal class ChartZoomTouch(
                 val dy = abs(ev.y - downY)
                 if (dx <= slop && dy <= slop) return
                 if (pans && zoom().isZoomed && dx > dy * SIDEWAYS) {
-                    hold(Mode.PAN)
+                    mode = Mode.PAN
+                    hold()
                     lastX = ev.x
                 } else {
                     mode = Mode.SPENT
-                    if (pans) chart.parent?.requestDisallowInterceptTouchEvent(false)
+                    if (held) chart.parent?.requestDisallowInterceptTouchEvent(false)
+                    held = false
                 }
             }
             Mode.PAN -> {
@@ -129,8 +136,8 @@ internal class ChartZoomTouch(
         if (next != zoom()) onZoom(next)
     }
 
-    private fun hold(next: Mode) {
-        mode = next
+    private fun hold() {
+        held = true
         chart.parent?.requestDisallowInterceptTouchEvent(true)
     }
 

@@ -152,13 +152,24 @@ object HaLineChart {
     fun yAxis(spec: LineChartSpec, measure: (String) -> Float = { ChartView.measure(it) }): Triple<ECharts.ValueScale, List<String>, Float> =
         yAxis(spec, spec.linesShown(), measure)
 
-    private fun yAxis(spec: LineChartSpec, lines: List<ChartLine>, measure: (String) -> Float = { ChartView.measure(it) }): Triple<ECharts.ValueScale, List<String>, Float> {
-        val (dMin, dMax) = extentOf(lines)
+    /** The decimals of the y labels, and the width they take ([yAxis]). */
+    fun yAxisWidth(spec: LineChartSpec): Pair<Int, Float> {
+        val lines = spec.linesShown()
+        val (min, max) = extentOf(lines)
+        return boundsOf(spec, min, max).fractionDigits to yAxis(spec, lines).third
+    }
+
+    private fun boundsOf(spec: LineChartSpec, dMin: Double, dMax: Double): HaYBounds {
         // fit_y_data: min(roundYAxis(min, floor), min_y_axis) and max(roundYAxis(max, ceil), max_y_axis), as HA's charts do.
         fun roundY(v: Double, f: (Double) -> Double) = if (kotlin.math.abs(v) < 1) v else f(v)
         val cfgMin = spec.minYAxis?.let { m -> if (spec.fitYData && dMin.isFinite()) min(roundY(dMin, ::floor), m) else m }
         val cfgMax = spec.maxYAxis?.let { m -> if (spec.fitYData && dMax.isFinite()) max(roundY(dMax, ::ceil), m) else m }
-        val bounds = HaYBounds.of(dMin, dMax, spec.unit, false, cfgMin, cfgMax)
+        return HaYBounds.of(dMin, dMax, spec.unit, false, cfgMin, cfgMax)
+    }
+
+    private fun yAxis(spec: LineChartSpec, lines: List<ChartLine>, measure: (String) -> Float = { ChartView.measure(it) }): Triple<ECharts.ValueScale, List<String>, Float> {
+        val (dMin, dMax) = extentOf(lines)
+        val bounds = boundsOf(spec, dMin, dMax)
         val scale = when {
             dMin.isFinite() -> ECharts.valueScale(dMin, dMax, bounds.fixMin, bounds.fixMax, 0.02)
             // Not one number: the axis is blank (scaleRawExtentInfo's `isBlank`: no ticks, labels or split lines, #3759)

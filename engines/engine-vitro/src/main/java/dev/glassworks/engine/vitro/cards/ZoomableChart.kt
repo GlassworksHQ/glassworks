@@ -98,9 +98,11 @@ internal class ZoomableChart(
         zoom = next
         unsettled = true
         onZoomed(next)
-        overlay()
-        if (framed) return
+        // Its next frame draws it, once: what comes or goes over it doesn't.
+        val waiting = framed
         framed = true
+        overlay()
+        if (waiting) return
         postOnAnimation {
             framed = false
             redraw()
@@ -128,6 +130,15 @@ internal class ZoomableChart(
     private fun settleLater() {
         removeCallbacks(settle)
         post(settle)
+    }
+
+    /**
+     * Before 2026.11 a view that comes back shows all of its charts: `_setupChart` makes them again and clears `_isZoomed`.
+     * Since then it zooms the new ones as the old ones were. Vitro's stay as they are, only hidden.
+     */
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (!hasSlider && !isShown && zoom.isZoomed) change(ChartZoom.WHOLE)
     }
 
     override fun onDetachedFromWindow() {
@@ -208,6 +219,23 @@ internal class ZoomableChart(
         internal const val GROWTH = ROOM - (HaTimelineChart.GRID_BOTTOM - 20f)
         private const val FADE_MS = 250L
     }
+}
+
+/**
+ * How wide the value axis of each of a card's charts is (`_yWidth`, `state-history-chart-line`): it only grows, so a zoom
+ * doesn't move the plots, and starts over when its labels get more or fewer decimals.
+ */
+internal class AxisWidths {
+    private val widths = HashMap<String, Pair<Int, Float>>()
+
+    fun of(kind: String, spec: LineChartSpec): Float {
+        val (digits, now) = HaLineChart.yAxisWidth(spec)
+        val width = widths[kind]?.takeIf { it.first == digits }?.let { maxOf(it.second, now) } ?: now
+        widths[kind] = digits to width
+        return width
+    }
+
+    fun clear() = widths.clear()
 }
 
 /** A chart's words for the window it shows, made when it's tapped. */

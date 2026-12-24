@@ -108,6 +108,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
 
     /** Each chart's zoom, by its kind and unit: new data and a new set of charts keep it. */
     private val zooms = HashMap<String, ChartZoom>()
+    private val axisWidths = AxisWidths()
 
     /** The line charts and legends a fixed slot sizes ([measureInSlot]). */
     private val slotCharts = ArrayList<SlotChart>()
@@ -425,9 +426,8 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         val lineSpecs = history.line.map { u -> lineSpec(u, start, end, names) }
         for (id in entityIds) legendStates[id] = ctx.store[id]?.let { it.state to it.lastUpdated }
         // The charts share the widest y axis (paddingYAxis).
-        // A zoomed one's follows what it shows (`_yWidth`), so the others give it room.
         val padding = max(
-            lineSpecs.withIndex().maxOfOrNull { (i, it) -> HaLineChart.yAxis(it.first.at(zoomOf("line:" + chartKey(history.line[i])))).third } ?: 0f,
+            lineSpecs.withIndex().maxOfOrNull { (i, it) -> chartKey(history.line[i]).let { key -> axisWidths.of(key, it.first.at(zoomOf("line:$key"))) } } ?: 0f,
             if (history.timeline.isNotEmpty()) HaTimelineChart.labelWidth(history.timeline, names, showNames, insideLabels, narrow) else 0f,
         )
         // Each line chart by its group (unit, and device class when split), which keeps its legend's chip state.
