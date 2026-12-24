@@ -200,6 +200,8 @@ internal class BubbleSubButtonView(
     /** The picture on screen, the one on its way, and the last that failed and when. */
     private var pictureShown: String? = null
     private var pictureLoading: String? = null
+    /** The picture the card wants, one that failed too: it may still come, once Home Assistant is back. */
+    private var pictureWanted: String? = null
     private var pictureFailed: String? = null
     private var pictureFailedAt = 0L
 
@@ -288,13 +290,14 @@ internal class BubbleSubButtonView(
     }
 
     private fun picture(url: String?) {
+        pictureWanted = url
         if (url != pictureShown) { pictureShown = null; picture.setImageDrawable(null); picture.visibility = GONE }
         if (url == null) { pictureLoading = null; return }
         val now = android.os.SystemClock.uptimeMillis()
         if (url == pictureShown || url == pictureLoading || (url == pictureFailed && now - pictureFailedAt < PICTURE_RETRY_MS)) return
         pictureLoading = url
         wire.loadPicture(url, this) { bmp ->
-            if (pictureLoading != url) return@loadPicture
+            if (pictureWanted != url) return@loadPicture
             pictureLoading = null
             if (bmp == null) { pictureFailed = url; pictureFailedAt = android.os.SystemClock.uptimeMillis(); return@loadPicture }
             pictureShown = url

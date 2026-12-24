@@ -307,7 +307,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                         return@observe
                     }
                     loadingMediaUrl = target
-                    ctx.loadImage(target, this, dropped = { if (loadingMediaUrl == target) loadingMediaUrl = null }) { bmp ->
+                    ctx.loadImage(target, this) { bmp ->
                         if (gen != mediaGen) return@loadImage
                         loadingMediaUrl = null
                         if (bmp != null) {
