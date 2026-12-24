@@ -23,8 +23,27 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
-/** One legend entry: its color, name and (history graph) current value, and whether a tap on its name opens it. */
-class LegendItem(val id: String, val name: String, val color: Int, val value: String?, val opens: Boolean = true)
+/**
+ * One legend entry: its color, name and (history graph) current value, and whether a tap on its name opens it, or the
+ * [entity] it's one series of (a climate has several).
+ */
+class LegendItem(val id: String, val name: String, val color: Int, val value: String?, val opens: Boolean = true, val entity: String = id)
+
+/** `ha-chart-base`'s `_hiddenDatasets`: which of a chart's legend entries are hidden. A chart that gets new data keeps them. */
+internal class HiddenSeries {
+    var ids: Set<String> = emptySet()
+        private set
+
+    /** `_handleDatasetToggle`; [solo] `_soloLegend`: hides every other of [all], or shows them all again if they are already. */
+    fun toggle(id: String, solo: Boolean, all: List<LegendItem>) {
+        val others = all.map { it.id }.filter { it != id }
+        ids = when {
+            !solo -> if (id in ids) ids - id else ids + id
+            id !in ids && others.all { it in ids } -> emptySet()
+            else -> others.toSet()
+        }
+    }
+}
 
 /**
  * `ha-chart-base`'s HTML legend: centered rows (8 px apart) of 24 px items, each a check-circle in the series color
@@ -210,7 +229,7 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
                 val toggle = onToggle
                 if (toggle == null || it.opens && onLabel != null) {
                     isClickable = true
-                    setGuardedClickListener { _ -> onLabel?.invoke(it.id) }
+                    setGuardedClickListener { _ -> onLabel?.invoke(it.entity) }
                     if (toggle != null) setOnLongClickListener { _ -> toggle(it.id, true); true }
                 }
             }

@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.cards.HaHistory
 import dev.glassworks.engine.vitro.cards.HaLineChart
 import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.cards.HaTimelineChart
+import dev.glassworks.engine.vitro.cards.HiddenSeries
 import dev.glassworks.engine.vitro.cards.HistoryLineWords
 import dev.glassworks.engine.vitro.cards.HistoryResult
 import dev.glassworks.engine.vitro.cards.HistoryState
@@ -59,6 +60,10 @@ internal class HistoryPanelView(
     private val work = HistoryWork(ctx.main)
     private var apart = false
 
+    /** The lines each chart's legend has hidden: new data keeps them, another range doesn't. */
+    private val hidden = HashMap<String, HiddenSeries>()
+    private fun hiddenOf(key: String) = hidden.getOrPut(key) { HiddenSeries() }
+
     /** What the statistics answered, kept to compute the charts again as targets' states land. */
     private var statsAnswer: JSONObject? = null
 
@@ -96,6 +101,7 @@ internal class HistoryPanelView(
         joined = null
         work.drop()
         apart = false
+        hidden.clear()
         // The new dates are already visible. Drop the previous range before asynchronous source resolution.
         stateHistory = null
         statistics = null
@@ -329,7 +335,12 @@ internal class HistoryPanelView(
         renderedWidthCss = width
         // `_maxYWidth`: the line charts' y axes; a timeline with names inside reports none.
         val padding = specs.maxOfOrNull { HaLineChart.yAxis(it.first).third } ?: 0f
-        zoom.begin { z -> if (!z.isZoomed) padding else maxOf(padding, specs.maxOfOrNull { HaLineChart.yAxis(it.first.at(z, padding)).third } ?: 0f) }
+        val keys = history.line.map { HaHistory.groupKey(it.unit, it.deviceClass, split = true) }
+        fun shown(i: Int) = specs[i].first.without(hiddenOf(keys[i]).ids)
+        zoom.begin { z ->
+            if (!z.isZoomed && hidden.values.all { it.ids.isEmpty() }) padding
+            else maxOf(padding, specs.indices.maxOfOrNull { HaLineChart.yAxis(shown(it).at(z, padding)).third } ?: 0f)
+        }
         // After that, as an open box goes with its chart.
         results.removeAllViews()
         var index = 0
@@ -344,15 +355,22 @@ internal class HistoryPanelView(
         for ((i, both) in specs.withIndex()) {
             val (spec, legend) = both
             val box = LinearLayout(ctx.context).apply { orientation = VERTICAL }
-            val host = LineChartHost(ctx, spec.at(ChartZoom.WHOLE, padding))
-            zoom.add(host.chart, history.line[i].let { HaHistory.groupKey(it.unit, it.deviceClass, split = true) }, { z -> HistoryLineWords(ctx, history.line[i], spec.at(z, padding)) }) { z, pad -> host.update(spec.at(z, pad)) }
+            val host = LineChartHost(ctx, shown(i).at(ChartZoom.WHOLE, padding))
+            zoom.add(host.chart, keys[i], { z -> HistoryLineWords(ctx, history.line[i], shown(i).at(z, padding)) }) { z, pad -> host.update(shown(i).at(z, pad)) }
             box.addView(host, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             val chips = ChartLegendView(ctx).apply {
                 // From the chart's exact bottom.
                 origin = { spec.heightCss * ctx.dp - host.height }
-                setItems(legend)
                 // `_handleLegendLabelClick`: an external statistic has no dialog.
                 onLabel = { id -> if (!HaHistory.isExternal(id)) ctx.openMoreInfo(id) }
+                onToggle = { id, solo ->
+                    hiddenOf(keys[i]).toggle(id, solo, legend)
+                    hidden = hiddenOf(keys[i]).ids
+                    setItems(legend)
+                    zoom.redraw()
+                }
+                hidden = hiddenOf(keys[i]).ids
+                setItems(legend)
             }
             box.addView(scrollingLegend(chips), LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             results.addView(historyEntry(ctx, box, timeline = false, first = index++ == 0))

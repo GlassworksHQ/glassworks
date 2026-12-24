@@ -114,6 +114,10 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
     private val zooms = HashMap<String, ChartZoom>()
     private val axisWidths = AxisWidths()
 
+    /** The lines the legend has hidden, for each line chart: new data and a new set of charts keep them. */
+    private val hidden = HashMap<String, HiddenSeries>()
+    private fun hiddenOf(key: String) = hidden.getOrPut(key) { HiddenSeries() }
+
     /** The line charts and legends a fixed slot sizes ([measureInSlot]). */
     private val slotCharts = ArrayList<SlotChart>()
     private val fixedHeight = hasFixedHeight(config)
@@ -474,7 +478,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
 
     /** The charts share the widest y axis (paddingYAxis). */
     private fun paddingOf(c: Content): Float = max(
-        c.lines.withIndex().maxOfOrNull { (i, it) -> chartKey(c.history.line[i]).let { key -> axisWidths.of(key, it.first.at(zoomOf("line:$key"))) } } ?: 0f,
+        c.lines.withIndex().maxOfOrNull { (i, it) -> chartKey(c.history.line[i]).let { key -> axisWidths.of(key, it.first.without(hiddenOf(key).ids).at(zoomOf("line:$key"))) } } ?: 0f,
         if (c.history.timeline.isNotEmpty()) HaTimelineChart.labelWidth(c.history.timeline, c.names, showNames, insideLabels, narrow) else 0f,
     )
 
@@ -482,6 +486,14 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
     private fun zoomed() {
         val c = content ?: return
         if (failure == null && paddingOf(c) != c.padding) place(c)
+    }
+
+    /** The legend of the chart [key] hides or shows [id]: the charts are drawn again from the lines they have. */
+    private fun toggle(key: String, id: String, solo: Boolean) {
+        val c = content ?: return
+        val i = c.history.line.indexOfFirst { chartKey(it) == key }
+        hiddenOf(key).toggle(id, solo, c.lines.getOrNull(i)?.second ?: return)
+        place(c)
     }
 
     private fun place(c: Content) {
@@ -495,7 +507,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         val padding = paddingOf(c).also { c.padding = it }
         // Each line chart by its group (unit, and device class when split), which keeps its legend's chip state.
         val padded = lineSpecs.mapIndexed { i, (spec, legend) ->
-            Triple(LineChartSpec(spec.lines, spec.xMin, spec.xMax, spec.unit, spec.heightCss, false, config.raw.optDouble("min_y_axis").takeIf { !it.isNaN() }, config.raw.optDouble("max_y_axis").takeIf { !it.isNaN() }, padding,
+            Triple(LineChartSpec(spec.without(hiddenOf(chartKey(history.line[i])).ids).lines, spec.xMin, spec.xMax, spec.unit, spec.heightCss, false, config.raw.optDouble("min_y_axis").takeIf { !it.isNaN() }, config.raw.optDouble("max_y_axis").takeIf { !it.isNaN() }, padding,
                 fitYData = config.raw.optBoolean("fit_y_data", false), windowStart = spec.windowStart), legend, chartKey(history.line[i]))
         }
         val rows = history.timeline
@@ -522,7 +534,10 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
             current.lines.forEachIndexed { i, line ->
                 val (spec, legend) = padded[i]
                 line(line.host, i, spec)
-                line.legend?.let { if (!it.shows(legend)) it.setItems(legend) }
+                line.legend?.let {
+                    it.hidden = hiddenOf(padded[i].third).ids
+                    if (!it.update(legend)) it.setItems(legend)
+                }
                 slotCharts += SlotChart(line.host.chart, line.legendBox, spec.heightCss)
             }
             return taps.done()
@@ -550,8 +565,10 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
                     // The chip's state outlives the redraw each minute, as the frontend's chart element does.
                     expanded = legendExpanded[key] ?: expandLegend
                     onExpandedChange = { legendExpanded[key] = it }
-                    setItems(legend)
                     onLabel = { id -> ctx.openMoreInfo(id) }
+                    onToggle = { id, solo -> toggle(key, id, solo) }
+                    hidden = hiddenOf(key).ids
+                    setItems(legend)
                 }
                 legendView = scrollingLegend(legendChips)
                 box.addView(legendView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -666,9 +683,9 @@ internal fun stateHistoryLineSpec(
                 ChartLine(xs, ys, sr.color, 1.5f, step = true,
                     fadedBefore = if (e.statistics.isNullOrEmpty()) Double.NaN else e.states.firstOrNull()?.lastChanged ?: Double.POSITIVE_INFINITY,
                     // All of them only if some were left out.
-                    history = if (xs.size == sr.xs.size) HistoryPoints(e, sr.name, xs, ys) else HistoryPoints(e, sr.name, sr.xs.toDoubleArray(), sr.ys.toDoubleArray()))
+                    history = if (xs.size == sr.xs.size) HistoryPoints(e, sr.id, sr.name, xs, ys) else HistoryPoints(e, sr.id, sr.name, sr.xs.toDoubleArray(), sr.ys.toDoubleArray()))
             }
-            if (!sr.fill) legend += LegendItem(e.entityId, sr.name, sr.color, HaHistoryLines.legendValue(sr.id, current, tempUnit))
+            if (!sr.fill) legend += LegendItem(sr.id, sr.name, sr.color, HaHistoryLines.legendValue(sr.id, current, tempUnit), entity = e.entityId)
         }
     }
     // The same bounds as the chart drawn, so the shared y-axis width is measured from its labels.
