@@ -39,14 +39,19 @@ internal class ChartTaps(private val ctx: VitroCardContext) {
     private val charts = ArrayList<Chart>()
     private var open: Open? = null
 
+    /** The charts that listen: one that's drawn again in place keeps its listeners, and a touch that's on it. */
+    private val listening = java.util.Collections.newSetFromMap(java.util.WeakHashMap<ChartView, Boolean>())
+
     fun begin() {
-        if (charts.none { ChartTips.isOver(it.view) }) open = null else ChartTips.keep()
+        // Kept already when the charts are drawn again before the box has followed.
+        if (charts.any { ChartTips.isOver(it.view) }) ChartTips.keep() else if (!ChartTips.kept) open = null
         charts.clear()
     }
 
     /** [chart] says [words] when it's tapped; with [touches] false, who has its touches calls [tap]. */
     fun add(chart: ChartView, words: ChartTapWords, touches: Boolean = true) {
         charts += Chart(chart, words)
+        if (!listening.add(chart)) return
         if (touches) chart.onTapAt { x, y -> tap(chart, x, y) } else chart.setOnClickListener { tap(chart, Float.NaN, Float.NaN) }
     }
 

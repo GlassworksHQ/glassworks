@@ -394,6 +394,33 @@ class ChartTapsTest {
         assertNull(line.over)
     }
 
+    @Test fun twoAnswersInARowKeepTheBoxAndItsLine() {
+        val card = lockAndSensor()
+        val line = charts(card)[1]
+        tap(line, line.builtScene!!.xOf(now - 2.0 * hour), 60f)
+        // Both draw before the box has followed the first.
+        store.putLocal(EntityState("sensor.in", "22", mapOf("friendly_name" to "Inside", "unit_of_measurement" to "°C")))
+        send(false, "sensor.in" to listOf(0.5 to "25"))
+        send(false, "sensor.in" to listOf(0.4 to "26"))
+        waitFor { line.builtScene!!.texts.any { it.text == "26" } || line.builtScene!!.texts.any { it.text == "25" } }
+        assertEquals("Inside: 21 °C", showing()!!.lines()[1])
+        assertEquals(1, line.over!!.strokes.size)
+    }
+
+    @Test fun aRedrawUnderTheFingerKeepsTheTapsPlace() {
+        val card = lockAndSensor()
+        val line = charts(card)[1]
+        val x = line.builtScene!!.xOf(now - 2.0 * hour)
+        val at = android.os.SystemClock.uptimeMillis()
+        MotionEvent.obtain(at, at, MotionEvent.ACTION_DOWN, x, 60f, 0).let { line.dispatchTouchEvent(it); it.recycle() }
+        val before = line.builtScene
+        send(false, "sensor.in" to listOf(0.5 to "25"))
+        waitFor { line.builtScene !== before }
+        MotionEvent.obtain(at, at + 20, MotionEvent.ACTION_UP, x, 60f, 0).let { line.dispatchTouchEvent(it); it.recycle() }
+        idle()
+        assertTrue(showing()!!, showing()!!.startsWith("December 10, 2025 at 8:00:00 AM"))
+    }
+
     @Test fun aScrollIsNoTap() {
         val line = charts(lockAndSensor())[1]
         tap(line, 200f, 60f, last = MotionEvent.ACTION_CANCEL)
