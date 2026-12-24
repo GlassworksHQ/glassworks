@@ -50,8 +50,10 @@ class TileMachineFeaturesTest {
         callWs = { msg, done -> if (msg.optString("type") == "config/entity_registry/get") lookups += done else done(false, null, null) },
     )
 
-    private fun state(id: String, state: String, vararg attributes: Pair<String, Any?>) {
-        store.putLocal(EntityState(id, state, mapOf(*attributes)))
+    private fun state(id: String, state: String, vararg attributes: Pair<String, Any?>) = put(id, state, attributes.toMap())
+
+    private fun put(id: String, state: String, attributes: Map<String, Any?>) {
+        store.putLocal(EntityState(id, state, attributes))
         ShadowLooper.idleMainLooper()
     }
 
@@ -100,8 +102,8 @@ class TileMachineFeaturesTest {
 
     @Test
     fun aVacuumsFanSpeedIsPickedFromItsList() {
-        val attributes = arrayOf("supported_features" to 32, "fan_speed" to "low", "fan_speed_list" to listOf("low", "high", "max"))
-        state("vacuum.a", "cleaning", *attributes)
+        val attributes = mapOf("supported_features" to 32, "fan_speed" to "low", "fan_speed_list" to listOf("low", "high", "max"))
+        put("vacuum.a", "cleaning", attributes)
         val menu = mount("vacuum.a", """{"type":"vacuum-fan-speed","fan_speeds":["max","low"]}""")
         assertTrue(all(menu).filterIsInstance<TextView>().any { it.text.toString() == "low" })
         assertEquals("mdi:fan", all(menu).filterIsInstance<MdiIconView>().first().icon)
@@ -115,7 +117,7 @@ class TileMachineFeaturesTest {
     }
 
     private fun door(state: String = "locked", vararg more: Pair<String, Any?>): View {
-        state("lock.a", state, "supported_features" to 1, *more)
+        put("lock.a", state, mapOf("supported_features" to 1) + more)
         return mount("lock.a", """{"type":"lock-open-door"}""")
     }
 
@@ -213,7 +215,7 @@ class TileMachineFeaturesTest {
     }
 
     private fun gauge(value: String, config: String = "", vararg more: Pair<String, Any?>): BarGauge? {
-        state("sensor.a", value, "unit_of_measurement" to "%", *more)
+        put("sensor.a", value, mapOf("unit_of_measurement" to "%") + more)
         return (mount("sensor.a", """{"type":"bar-gauge"$config}""") as BarGauge).takeIf { it.visibility == View.VISIBLE }
     }
 

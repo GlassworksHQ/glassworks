@@ -73,7 +73,7 @@ class TileActionFeaturesTest {
     fun tearDown() = HaLocale.reset()
 
     private fun state(id: String, state: String, vararg attributes: Pair<String, Any?>) {
-        store.putLocal(EntityState(id, state, mapOf(*attributes)))
+        store.putLocal(EntityState(id, state, attributes.toMap()))
         ShadowLooper.idleMainLooper()
     }
 
@@ -243,7 +243,7 @@ class TileActionFeaturesTest {
     @Test
     fun aScriptWhoseFieldsCantBeReadDoesntRun() = assertEquals(listOf("more info script.f"), script("f", "", null))
 
-    private fun presets(vararg p: Any) {
+    private fun presets(p: List<Int>) {
         registry!!(true, JSONObject("""{"entity_id":"timer.tea","options":{"timer":{"presets":[${p.joinToString(",")}]}}}"""), null)
         layout()
     }
@@ -253,7 +253,7 @@ class TileActionFeaturesTest {
         state("timer.tea", "idle")
         val group = mount("timer.tea", """{"type":"timer-presets"}""") as TextButtonGroup
         assertEquals("none yet", View.GONE, group.visibility)
-        presets(45, 300, 300, 0, 3600)
+        presets(listOf(45, 300, 300, 0, 3600))
         assertEquals(View.VISIBLE, group.visibility)
         assertEquals(listOf("45 seconds", "5:00", "1:00:00"), group.texts())
         assertEquals("Start timer for 5:00", group.at(1).contentDescription)
@@ -262,7 +262,7 @@ class TileActionFeaturesTest {
         state("timer.tea", "unavailable")
         group.at(1).press()
         assertEquals(1, calls.size)
-        presets()
+        presets(emptyList())
         assertEquals(View.GONE, group.visibility)
     }
 
@@ -270,13 +270,13 @@ class TileActionFeaturesTest {
     fun presetsShareTheRowAndNoneIsNarrowerThanItsLongestWord() {
         state("timer.tea", "idle")
         val group = mount("timer.tea", """{"type":"timer-presets"}""") as TextButtonGroup
-        presets(60, 120, 180)
+        presets(listOf(60, 120, 180))
         val b = (0..2).map(group::at)
         assertEquals(0, b[0].left)
         assertEquals(group.width, b[2].right)
         assertTrue(b.map { it.width }.let { it.max() - it.min() } <= 1)
         b.zipWithNext { x, y -> assertEquals(12.0, (y.left - x.right).toDouble(), 1.0) }
-        presets(*(1..40).map { it * 3600 }.toTypedArray())
+        presets((1..40).map { it * 3600 })
         for (i in 0 until 40) assertTrue(group.at(i).width + 1 >= group.at(i).longestWord())
         assertTrue("they run on past the row's end", group.at(39).right > group.width)
         HaLocale.set(FrontendLocale(language = "he"), notify = false)
@@ -291,7 +291,7 @@ class TileActionFeaturesTest {
         state("timer.tea", "idle")
         val menu = mount("timer.tea", """{"type":"timer-presets","style":"dropdown"}""") as HaSelectMenuBox
         assertEquals(View.GONE, menu.visibility)
-        presets(60, 300)
+        presets(listOf(60, 300))
         assertEquals(View.VISIBLE, menu.visibility)
         assertEquals(listOf("Presets"), all(menu).filterIsInstance<TextView>().filter { it.visibility == View.VISIBLE }.map { it.text.toString() })
         assertEquals("mdi:timer-outline", all(menu).filterIsInstance<MdiIconView>().first().icon)
