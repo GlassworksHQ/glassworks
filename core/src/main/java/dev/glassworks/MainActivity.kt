@@ -1293,6 +1293,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     override fun onResume() {
         super.onResume()
         resumed = true
+        // The menu left open before a sleep closes now, not at its next tick (a PIN locks it).
+        if (::settingsOverlay.isInitialized && settingsOverlay.isShowing) settingsOverlay.refresh()
         extensionLayer?.let {
             prefs.registerListener(idlePrefs)
             it.bindIdle(prefs)

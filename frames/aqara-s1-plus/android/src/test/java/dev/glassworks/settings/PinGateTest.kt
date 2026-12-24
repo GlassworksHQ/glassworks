@@ -156,6 +156,19 @@ class PinGateTest {
         h.asks("after it")
     }
 
+    /** The screen turns off with the menu open, and the panel sleeps: whoever wakes it finds it locked. */
+    @Test fun aMenuLeftOpenOverASleepIsClosed() = panel { h ->
+        h.cornerTaps(); h.advance(500)
+        h.type("2580")
+        h.opened("the right PIN")
+        h.controller.pause()
+        org.robolectric.shadows.ShadowSystemClock.simulateDeepSleep(java.time.Duration.ofHours(3))
+        h.controller.resume()
+        assertFalse("at once, not at the next tick", h.menu.isShowing)
+        h.cornerTaps()
+        h.asks("after it")
+    }
+
     @Test fun withoutAPinNothingChanges() = panel(pin = null) { h ->
         h.cornerTaps()
         h.opened("no PIN")
