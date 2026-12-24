@@ -86,7 +86,7 @@ class ThemeCornersTest {
 
     @Test
     fun aMediaPlayersPictureHasFourPixelsAtMost() {
-        fun most(value: String) = corners(value)!!.atMost(4f, sizeCss = 36f).even!!
+        fun most(value: String) = corners(value)!!.atMost(4f).radii(36f, 36f, dp = 1f)[0]
         assertEquals(4f, most("12px"), 0f)
         assertEquals(2f, most("2px"), 0f)
         assertEquals(4f, most("50%"), 0f)
@@ -126,6 +126,20 @@ class ThemeCornersTest {
         assertEquals(true to true, cornersFilled(drawn(tile(buttons, vars = square))))
         assertEquals("a card_mod's too", true to true, cornersFilled(drawn(tile(buttons, card = square))))
         assertEquals("each its own", true to false, cornersFilled(drawn(tile(buttons, vars = square - "ha-card-features-border-radius"))))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aSlidersBarHasTheThemesCornersUpToEightPixels() {
+        // Half full: the bar ends, with its handle, near the middle of the 306 px track. Its corner there is filled or not.
+        fun end(vars: Map<String, String>): Pair<Boolean, Boolean> {
+            val b = drawn(tile(buttons, vars = vars))
+            fun full(y: Int) = (165..185).count { x -> b.getPixel(x, y) == b.getPixel(100, 70) }
+            return (full(56) == full(77)) to (full(56) > full(77) - 3)
+        }
+        assertEquals("square", true to true, end(mapOf("ha-card-features-border-radius" to "0")))
+        assertEquals("HA's own", false to false, end(emptyMap()))
+        assertEquals("two values make min() invalid", true to true, end(mapOf("ha-card-features-border-radius" to "20px 4px")))
     }
 
     @Test

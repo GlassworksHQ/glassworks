@@ -1012,7 +1012,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             if (bmp == null) { pictureUrl = null; return@loadImage }
             val corners = when (s?.domain) {
                 "update" -> CssCorners.of(0f)
-                "media_player" -> iconCorners?.atMost(4f, sizeCss = 36f) ?: CssCorners.of(4f)
+                "media_player" -> iconCorners?.atMost(4f) ?: CssCorners.of(4f)
                 else -> iconCorners ?: ctx.tilePictureCorners()
             }
             picture().setImageDrawable(RoundedCoverDrawable(bmp, corners, ctx.dp))

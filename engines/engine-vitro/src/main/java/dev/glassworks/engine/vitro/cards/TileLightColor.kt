@@ -256,6 +256,7 @@ internal class TileLightColor(
             cancel = { finish(null) },
         )
         private val corners = ctx.featureCorners()
+        private val box = RectF()
 
         /** The touch slid, rather than tapped. */
         private var panned = false
@@ -305,7 +306,8 @@ internal class TileLightColor(
                 inactive -> 102
                 else -> 255
             }
-            corners.draw(canvas, w, h, ctx.dp, gradient)
+            box.set(0f, 0f, w, h)
+            corners.draw(canvas, box, ctx.dp, gradient)
             val handle = !preview && reported != null
             if (window != null && handle) window.draw(canvas, center, h, thickness)
             val fraction = value / 100f

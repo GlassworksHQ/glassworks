@@ -21,17 +21,17 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
  * A `border-radius` a theme sets: one to four lengths, from the top left clockwise. A percentage is of the box's width
  * across and of its height down, so its corners are only known once the box is.
  */
-internal class CssCorners private constructor(private val at: CssLength.Box, private val emCss: Float) {
+internal class CssCorners private constructor(private val at: CssLength.Box, private val emCss: Float, private val most: Float = Float.MAX_VALUE) {
     private val all = arrayOf(at.top, at.right, at.bottom, at.left)
 
     /** The one length every corner has, CSS px; null with several, or a percentage. */
-    val even: Float? = at.top.takeIf { !it.isPercent && all.all { c -> c == it } }?.toDp(emFontDp = emCss)
+    val even: Float? = at.top.takeIf { !it.isPercent && all.all { c -> c == it } }?.toDp(emFontDp = emCss)?.coerceAtMost(most)
 
     /** The corners of a box of [w] by [h] px, as [Path.addRoundRect] takes them, made smaller together where they'd overlap. */
     fun radii(w: Float, h: Float, dp: Float): FloatArray {
         val out = FloatArray(8) { i ->
             val c = all[i / 2]
-            if (c.isPercent) c.amount / 100f * (if (i % 2 == 0) w else h) else c.toDp(emFontDp = emCss) * dp
+            minOf(most * dp, if (c.isPercent) c.amount / 100f * (if (i % 2 == 0) w else h) else c.toDp(emFontDp = emCss) * dp)
         }
         fun fit(room: Float, a: Int, b: Int) = (out[a] + out[b]).let { if (it > room) room / it else 1f }
         val scale = minOf(fit(w, 0, 2), fit(h, 3, 5), minOf(fit(w, 4, 6), fit(h, 7, 1)))
@@ -40,13 +40,10 @@ internal class CssCorners private constructor(private val at: CssLength.Box, pri
     }
 
     /**
-     * `min(…, [css]px)` for a box [sizeCss] px wide and tall. HA's `min()` takes no list: with several values its whole
+     * `min(…, [css]px)`, as HA has it for parts of a control. `min()` takes no list: with several values the whole
      * `border-radius` is invalid, and the box square.
      */
-    fun atMost(css: Float, sizeCss: Float): CssCorners {
-        val c = at.top.takeIf { all.all { c -> c == it } } ?: return of(0f)
-        return of(minOf(css, if (c.isPercent) c.amount / 100f * sizeCss else c.toDp(emFontDp = emCss)))
-    }
+    fun atMost(css: Float): CssCorners = if (all.all { it == at.top }) CssCorners(at, emCss, css) else of(0f)
 
     /** A shape to fill with these corners. */
     fun shape(dp: Float): GradientDrawable {
@@ -70,10 +67,10 @@ internal class CssCorners private constructor(private val at: CssLength.Box, pri
 
     private val scratch = Path()
 
-    /** Fills a box of [w] by [h] px from the canvas's origin with [paint]. */
-    fun draw(canvas: Canvas, w: Float, h: Float, dp: Float, paint: Paint) {
+    /** Fills [box] with [paint]. */
+    fun draw(canvas: Canvas, box: RectF, dp: Float, paint: Paint) {
         val r = even?.times(dp)
-        if (r != null) canvas.drawRoundRect(0f, 0f, w, h, r, r, paint) else canvas.drawPath(path(RectF(0f, 0f, w, h), dp, scratch), paint)
+        if (r != null) canvas.drawRoundRect(box, r, r, paint) else canvas.drawPath(path(box, dp, scratch), paint)
     }
 
     companion object {

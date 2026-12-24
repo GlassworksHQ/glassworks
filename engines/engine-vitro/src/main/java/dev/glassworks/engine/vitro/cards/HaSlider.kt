@@ -68,6 +68,9 @@ internal class HaHorizontalSliderView(
     private val bounds = RectF()
     private val handleRect = RectF()
     private val corners = ctx.featureCorners()
+
+    /** `--slider-track-bar-border-radius`: `min(var(--control-slider-border-radius), var(--ha-border-radius-md))`. */
+    private val barCorners = corners.atMost(8f)
     private var fraction = 0f
     private var active = false
 
@@ -361,8 +364,8 @@ internal class HaHorizontalSliderView(
                 val v = fraction.coerceIn(0f, 1f)
                 val end = if (showHandle) v * (w - 2f * m - hs) + 2f * m + hs else v * w
                 fillPaint.color = accentColor
-                val br = 8f * ctx.dp
-                canvas.drawRoundRect(end - w, 0f, end, h, br, br, fillPaint)
+                handleRect.set(end - w, 0f, end, h)
+                barCorners.draw(canvas, handleRect, ctx.dp, fillPaint)
                 if (showHandle) {
                     // ha-control-slider.ts:641-646 centers the 50%-high ::after in the unsnapped bar.
                     // Snap both edges, so a 31.5 px handle can span 32 full rows without moving the fill.
@@ -485,6 +488,7 @@ internal class HaColorTempBarView(
     private val onCommit: (Int) -> Unit,
 ) : View(ctx.context) {
     private val corners = ctx.featureCorners()
+    private val box = RectF()
     private val gradientPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val cursor = ColorSliderCursor(ctx)
     /** What [gradientPaint]'s shader was built for: the width, the Kelvin range and `.inactive`. */
@@ -650,7 +654,8 @@ internal class HaColorTempBarView(
             canvas.scale(-1f, 1f, w / 2f, 0f)
         }
         // Antialiased rounded gradient outside the 1-bit stencil clipPath so the outer corners match GeckoView.
-        corners.draw(canvas, w, h, ctx.dp, gradientPaint)
+        box.set(0f, 0f, w, h)
+        corners.draw(canvas, box, ctx.dp, gradientPaint)
         cursor.draw(canvas, w, h, if (hasValue) fraction else null)
         if (flip) canvas.restore()
     }

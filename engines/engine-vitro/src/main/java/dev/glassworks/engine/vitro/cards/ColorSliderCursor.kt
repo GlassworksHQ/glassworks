@@ -62,16 +62,16 @@ internal class ColorSliderCursor(private val ctx: VitroCardContext) {
     private val insetPath = Path()
     private val bounds = RectF()
     private val cursorRect = RectF()
+    private val corners = ctx.featureCorners()
+    private val cursorCorners = corners.atMost(4f)
 
     fun draw(
         canvas: Canvas, w: Float, h: Float, fraction: Float?,
         trackStart: Double = 0.0, exactWidth: Double = Double.NaN, thickness: Float = h,
         drawInset: Boolean = true,
     ) {
-        val r = 12f * ctx.dp
         bounds.set(0f, 0f, w, h)
-        clipPath.reset()
-        clipPath.addRoundRect(bounds, r, r, Path.Direction.CW)
+        corners.path(bounds, ctx.dp, clipPath)
         canvas.save()
         canvas.clipPath(clipPath)
         // `--control-slider-inset-shadow`: the shadow the slider's outside casts into it, 1 px down, blurred 3 px.
@@ -83,7 +83,7 @@ internal class ColorSliderCursor(private val ctx: VitroCardContext) {
             insetPath.reset()
             insetPath.fillType = Path.FillType.EVEN_ODD
             insetPath.addRect(-pad, -pad, w + pad, h + pad, Path.Direction.CW)
-            insetPath.addRoundRect(bounds, r, r, Path.Direction.CW)
+            insetPath.addRoundRect(bounds, corners.radii(w, h, ctx.dp), Path.Direction.CW)
             val blur = 1.73f * ctx.dp
             if (blur != insetBlurRadius) {
                 insetBlurRadius = blur
@@ -104,8 +104,8 @@ internal class ColorSliderCursor(private val ctx: VitroCardContext) {
             val left = if (snap) trackStart + value * (exactWidth - cs) else (value * (w - cs)).toDouble()
             fun edge(x: Double) = if (snap) ExactOrigin.roundHalfUp(x).toFloat() else x.toFloat()
             cursorRect.set(edge(left), 0f, edge(left + cs), h)
-            val cr = minOf(4f * ctx.dp, r)
-            cursorBand.draw(canvas, cursorRect, cr)
+            // `border-radius: min(var(--handle-size), var(--control-slider-border-radius))`.
+            cursorBand.draw(canvas, cursorRect, cursorCorners.radii(cursorRect.width(), h, ctx.dp)[0])
             // `:after`: 4 px wide, half the height, centered, in --secondary-text-color.
             val hs = 4f * ctx.dp
             barPaint.color = ctx.theme.secondaryTextColor
