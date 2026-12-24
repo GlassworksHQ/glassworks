@@ -5,7 +5,9 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.compat.ShortcutDefaults
+import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.actionOf
@@ -28,27 +30,36 @@ class ShortcutCardView(ctx: VitroCardContext, private val config: CardConfig) :
     private val tap = ActionConfig.parse(raw.actionOf("tap_action"), "none")
     private val hold = ActionConfig.parse(raw.actionOf("hold_action"), "none")
     private val defaults = ShortcutDefaults.of(raw.actionOf("tap_action")) ?: ShortcutDefaults.NONE
+    private val color = HaStateColor.cssColor(ctx, raw.truthyText("color")) ?: ctx.theme.primaryColor
+    private val description = raw.truthyText("description")
+    private val interactive: Boolean
 
     // hui-shortcut-card: `fixedInfoHeight = layout === "grid" && grid_options.rows !== "auto"`.
     override val fixedInfoHeight: Boolean
         get() = ctx.cardLayout == "grid" && raw.optJSONObject("grid_options")?.opt("rows") != "auto"
 
     init {
-        val color = HaStateColor.cssColor(ctx, raw.truthyText("color")) ?: ctx.theme.primaryColor
-        val label = raw.truthyText("label") ?: defaultLabel()
-        val description = raw.truthyText("description")
-        setLines(label, description)
-        paintIcon(raw.truthyText("icon") ?: defaultIcon(), color, withDisc = false)
         val doubleTap = ActionConfig.doubleTap(raw)
-        if (tap.action != "none" || hold.action != "none" || doubleTap != null) {
+        interactive = tap.action != "none" || hold.action != "none" || doubleTap != null
+        bindContent()
+        if (interactive) {
             isClickable = true
             applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
             setGuardedClickListener { ctx.performAction(tap, null) }
             bindHoldAction(hold, null)
             bindDoubleTapAction(doubleTap, null)
             VitroAccess.role(this, A11yRole.BUTTON)
-            contentDescription = label
         }
+        val usesDynamicLabel = raw.truthyText("label") == null && defaults.kind in DYNAMIC_KINDS
+        val usesDynamicIcon = raw.truthyText("icon") == null && defaults.kind == "area"
+        if (usesDynamicLabel || usesDynamicIcon) observe(EntityStore.DISPLAY_KEY) { bindContent() }
+    }
+
+    private fun bindContent() {
+        val label = raw.truthyText("label") ?: defaultLabel()
+        setLines(label, description)
+        paintIcon(raw.truthyText("icon") ?: defaultIcon(), color, withDisc = false)
+        if (interactive) contentDescription = label
     }
 
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -59,11 +70,16 @@ class ShortcutCardView(ctx: VitroCardContext, private val config: CardConfig) :
     private fun defaultLabel(): String = when (defaults.kind) {
         "area" -> HaDisplay.areaName(defaults.label) ?: defaults.label
         "device" -> HaDisplay.deviceName(defaults.label) ?: defaults.label
+        "key" -> HaText.ui(defaults.label).ifEmpty { defaults.fallback }
         else -> defaults.label
     }
 
     private fun defaultIcon(): String =
         if (defaults.kind == "area") HaDisplay.areaIcon(defaults.label) ?: defaults.icon else defaults.icon
+
+    private companion object {
+        val DYNAMIC_KINDS = setOf("key", "area", "device")
+    }
 }
 
 // ---------------------------------------------------------------------------------------------

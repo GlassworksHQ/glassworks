@@ -166,7 +166,7 @@ internal fun TileCardView.tileExactHeightPx(
     // CSS height: snapped top + bottom borders less ha-tile-container's `-1 * var(--ha-card-border-width, 1px)`
     // margins on both ends, plus vertical padding and content (153.2 at 1.5x, 178.4 at 1.75x, 230.8 at 2.25x,
     // 268.6 at 2.625x; 54 * dp when borderless inside vertical-stack-in-card).
-    val borderNet = containerMarginPx + (drawnBorderBottomPx - ctx.theme.cardBorderWidthDp * dp)
+    val borderNet = containerMarginPx + (laidBorderBottomPx - cardTheme.cardBorderWidthDp * dp)
     return borderNet + (padCss + contentCss) * dp
 }
 

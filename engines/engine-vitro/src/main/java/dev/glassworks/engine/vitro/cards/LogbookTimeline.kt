@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.plainCardColor
 import android.content.Context
 import android.graphics.drawable.ColorDrawable
 import android.view.Gravity
@@ -67,7 +68,7 @@ internal class LogbookTimeline(
     /** `.floating-date`: on the card's color, and wrapping like the days in the list. */
     private val floating = rows.dateView("").apply {
         setPadding(ctx.px(16f), ctx.px(8f), ctx.px(16f), ctx.px(8f))
-        setBackgroundColor(ctx.theme.cardBackgroundColor)
+        setBackgroundColor(ctx.theme.plainCardColor)
         // First in the page (TalkBack reads it first) and drawn over the list.
         translationZ = 1f
         outlineProvider = null

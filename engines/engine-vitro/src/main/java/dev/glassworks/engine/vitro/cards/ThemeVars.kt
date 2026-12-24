@@ -4,10 +4,16 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.text.SpannableString
+import android.view.View
+import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.styleVars
 import dev.glassworks.ui.Inter
 import java.util.Locale
@@ -89,8 +95,41 @@ internal fun VitroCardContext.spacingEm(px: Float, size: Float): Float = if (siz
  * default). The calendar card's title doesn't.
  */
 internal fun VitroCardContext.headerText(): VitroCardContext {
-    val scope = cssVar("ha-card-header-font-family")?.let(scope::withFontFamily) ?: return this
+    // A template that hasn't answered, or leaves the line out, sets nothing: the theme's.
+    val family = cssVar(HEADER_FONT) ?: theme.vars[HEADER_FONT]?.trim()?.takeIf { it.isNotEmpty() && it.lowercase(Locale.ROOT) !in KEYWORDS }
+    val scope = family?.let(scope::withFontFamily) ?: return this
     return if (scope === this.scope) this else VitroCardContext(session, scope)
+}
+
+private const val HEADER_FONT = "ha-card-header-font-family"
+
+/** The tag of a text that is its card's title ([headerText]), for [retitle] to find it by. */
+internal val CARD_TITLE = Any()
+
+/** The card's title in the font its card_mod's variables [own] give it now, which a template sets, changes or drops. True when it changed. */
+internal fun CardSurface.retitle(ctx: VitroCardContext, own: Map<String, String>, before: Map<String, String>): Boolean {
+    if (own[HEADER_FONT] == before[HEADER_FONT]) return false
+    val scoped = if (HEADER_FONT !in own) ctx else VitroCardContext(ctx.session, ctx.scope.forChild(ctx.cardVars + (HEADER_FONT to own.getValue(HEADER_FONT)), ctx.cardLayout))
+    val face = VitroFonts.typeface(scoped.headerText().context, Inter.REGULAR, 24f)
+    var changed = false
+    fun visit(v: View) {
+        if (v is TextView && v.tag === CARD_TITLE && v.typeface !== face) {
+            changed = true
+            v.cssTypeface = face
+            // The line box is made from the font's own measures.
+            val text = SpannableString(v.text)
+            val boxes = text.getSpans(0, text.length, CssLineBoxSpan::class.java)
+            if (boxes.isNotEmpty()) {
+                boxes.forEach(text::removeSpan)
+                v.text = text
+                lineBox(ctx, v, 24f, 1.2f, gecko = true)
+            }
+        }
+        // The cards inside have titles of their own.
+        if (v is ViewGroup) for (i in 0 until v.childCount) v.getChildAt(i).let { if (it !is CardSurface) visit(it) }
+    }
+    visit(this)
+    return changed
 }
 
 /** What a variable can hold that gives the text around it back. */

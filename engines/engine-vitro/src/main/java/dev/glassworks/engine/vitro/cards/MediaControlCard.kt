@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.drawnBorderPx
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import android.graphics.Bitmap
@@ -488,7 +489,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             if (w <= 0f || h <= 0f) return
             // The card's padding keeps this view inside the border; ha-card's `overflow: hidden` rounds it with the
             // radius less the border, drawn as anti-aliased paths (a clip wouldn't be).
-            val radius = (ctx.theme.cardBorderRadiusDp * ctx.dp - borderInsetPx()).coerceAtLeast(0f)
+            val radius = (cardTheme.cardBorderRadiusDp * ctx.dp - borderInsetPx()).coerceAtLeast(0f)
             shape.reset()
             bounds.set(0f, 0f, w, h)
             shape.addRoundRect(bounds, radius, radius, Path.Direction.CW)
@@ -534,7 +535,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         }
     }
 
-    private fun borderInsetPx(): Int = CardSurface.borderPx(ctx.theme.cardBorderWidthDp, ctx.dp)
+    private fun borderInsetPx(): Int = cardTheme.drawnBorderPx(ctx.dp)
 
     /**
      * `ha-slider` with its thumb hidden: an 8 px rounded track, filled in the foreground color. With a [duration]
