@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Call the real baresip receiver with a locally generated 720p picture."""
+"""Call the shard's real video code both ways, with a locally generated 720p picture."""
 import base64
 import re
 import socket
@@ -7,6 +7,7 @@ import struct
 import subprocess  # nosec B404 - launch only the fixed local test binary below
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
 from pathlib import Path
 
@@ -28,7 +29,7 @@ def udp():
     return sock
 
 
-def negotiate(sip, peer, mode, sets, audio, rtp, rtcp):
+def negotiate(sip, peer, mode, sets, audio, rtp, rtcp, camera=False):
     local = f"{HOST}:{sip.getsockname()[1]}"
     target = f"sip:panel@{HOST}:{peer}"
     headers = [
@@ -52,6 +53,8 @@ def negotiate(sip, peer, mode, sets, audio, rtp, rtcp):
         fmtp = "packetization-mode=2;profile-level-id=64001f"
     to = f"To: <{target}>"
     directions = ["sendonly" if mode else "sendrecv"]
+    if camera:
+        directions = ["sendrecv"]
     if mode == "reinvite":
         directions = [None, "sendonly", "inactive", "sendonly"]
     for seq, direction in enumerate(directions, 1):
@@ -77,11 +80,11 @@ def negotiate(sip, peer, mode, sets, audio, rtp, rtcp):
         send("ACK", to, seq)
         if mode == "reinvite" and direction:
             assert ("a=recvonly" in response.split("m=video ")[1]) == (direction == "sendonly")
-    if mode in ("unsupported", "audio", "panel"):
+    if mode in ("unsupported", "audio"):
         assert "m=video " not in response or "m=video 0 " in response
         return None
     video = response.split("m=video ")[1].split("m=")[0]
-    assert "a=recvonly" in video
+    assert ("a=sendrecv" if camera else "a=recvonly") in video
     if mode == "switch":
         assert video.split()[2:4] == ["101", "100"]
     elif mode in (0, 1):
@@ -146,6 +149,58 @@ def outgoing():
         print("OK outgoing offer, recvonly, both profiles and modes")
 
 
+def picture_from(rtp):
+    """The next keyframe the panel sends, put together as RFC 6184 says, and how many packets it took."""
+    nals, count, previous = [], 0, None
+    while True:
+        data = rtp.recv(70000)
+        if data[1] & 127 != 100:
+            continue
+        seq = struct.unpack_from("!H", data, 2)[0]
+        assert previous is None or seq == (previous + 1) & 0xFFFF
+        previous, payload, count = seq, data[12:], count + 1
+        if payload[0] & 31 == 28:
+            assert len(payload) <= 1280
+            if payload[1] & 128:
+                nals.append(bytes([(payload[0] & 224) | (payload[1] & 31)]))
+            nals[-1] += payload[2:]
+        else:
+            nals.append(payload)
+        if data[1] & 128:
+            if nals[-1][0] & 31 == 5:
+                return nals, count
+            nals, count = [], 0
+
+
+def camera(mode, *frame):
+    with (closing(udp()) as sip, closing(udp()) as audio, closing(udp()) as rtp,
+          closing(udp()) as rtcp, receiver("camera") as (panel, port)):
+        video = negotiate(sip, port, mode, frame[:2], audio.getsockname()[1],
+                          rtp.getsockname()[1], rtcp.getsockname()[1], camera=True)
+        nals, count = picture_from(rtp)
+        assert tuple(nals) == frame
+        assert count == 3 if mode == 0 else count > 3
+        # Ask for a fresh one, as a door station does after a loss. The next keyframe comes only for that.
+        rtcp.sendto(struct.pack("!BBHII", 129, 206, 2, 1, 0), (HOST, video + 1))
+        again, _ = picture_from(rtp)
+        assert tuple(again) == frame
+        assert panel.wait(timeout=5) == 0
+        print(f"OK camera out, mode {mode}, {count} packets, a fresh picture on PLI")
+
+
+def panels(kind):
+    """Two panels, DTLS-SRTP, each showing the other. The caller stops its camera and starts it again."""
+    old = kind == "old"
+    with receiver(kind) as (answers, port), receiver("caller-old" if old else "caller", port) as (calls, _):
+        assert calls.wait(timeout=20) == 0
+        counts, _ = answers.communicate(timeout=5)
+        assert answers.returncode == 0
+        got, fresh, changes = map(int, counts.split())
+        assert (got, fresh, changes) == (0, 0, 0) if old else got >= 10 and fresh and changes == 2
+        print("OK a panel without video still gets the call, sound only" if old else
+              f"OK two panels, encrypted, both cameras, one stopped and started: {got} pictures")
+
+
 def test(mode, sps, pps, idr):
     kind = "video" if mode in (0, 1, "switch") else mode
     with (closing(udp()) as sip, closing(udp()) as audio, closing(udp()) as rtp,
@@ -181,6 +236,10 @@ if __name__ == "__main__":
     if len(sys.argv) != 1 or Path.cwd().name != "host-test" or Path("video_test").is_symlink():
         raise SystemExit("Run native/test/run.sh to build and start the loopback")
     frame = picture()
-    outgoing()
-    for packetization in (0, 1, "switch", "reinvite", "audio", "unsupported", "panel"):
-        test(packetization, *frame)
+    Path("picture.h264").write_bytes(b"".join(START + nal for nal in frame))
+    # Each case has its own ports and processes, so they run side by side.
+    cases = [(outgoing,), *((test, m, *frame) for m in (0, 1, "switch", "reinvite", "audio", "unsupported")),
+             (camera, 0, *frame), (camera, 1, *frame), (panels, "peer"), (panels, "old")]
+    with ThreadPoolExecutor(4) as pool:
+        for case in [pool.submit(*c) for c in cases]:
+            case.result()

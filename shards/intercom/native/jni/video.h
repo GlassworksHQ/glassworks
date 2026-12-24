@@ -4,11 +4,25 @@
 
 int intercom_video_init(void);
 void intercom_video_close(void);
-int intercom_audio_only(struct ua *ua);
-int intercom_dial(struct ua *ua, const char *uri);
-int intercom_answer(struct ua *ua, struct call *call);
-void intercom_recvonly(struct call *call);
+/* The panel-to-panel account's video: one format. */
+int intercom_panel_video(struct ua *ua);
+/* A call sends this panel's camera only when it's placed, answered or changed [with_camera], one call at a time. */
+int intercom_dial(struct ua *ua, const char *uri, bool with_camera);
+int intercom_answer(struct ua *ua, struct call *call, bool with_camera);
+void intercom_allow(struct call *call, bool with_camera);
+/* Starts or stops the camera on a call that's on, with a re-INVITE. */
+int intercom_camera(struct call *call, bool on);
+/* Keeps a call's video to what intercom_allow gave it. On every SDP, before it goes out. */
+void intercom_limit(struct call *call);
+void intercom_closed(const struct call *call);
 bool intercom_receiving(const struct call *call);
+bool intercom_sending(const struct call *call);
+/* "<flags> <pixels>", or "" with no video: r, a picture comes in; s, the camera goes out; c, the other side takes
+ * one; and the most pixels it takes. Keep in step with Media.parse. */
+void intercom_media(const struct call *call, bool panel, char *buf, size_t size);
+/* One H.264 picture of the camera, Annex B, with its parameter sets when it's a keyframe. EAGAIN: the next one should
+ * be a keyframe. ENOENT: this call doesn't send. */
+int intercom_picture(const struct call *call, uint8_t *data, size_t size, bool key, uint64_t pts_us);
 
 /* One visible card. Transfer ownership of its renderer to the re loop.
  * A late detach for an older call cannot take down its successor. */

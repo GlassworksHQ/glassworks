@@ -10,14 +10,17 @@ import java.util.concurrent.TimeUnit
 
 /** What the intercom shows: the call overlay ([OverlayCallScreen]), or a fake in tests. Called on the calls' thread. */
 interface CallScreen {
-    /** Someone's calling: who, with Answer and Decline. */
-    fun incoming(caller: String)
+    /** Someone's calling: who, with Answer and Decline. [camera]: answering here shows them this panel's camera. */
+    fun incoming(caller: String, camera: Boolean)
 
-    /** The panel is calling [target]. */
-    fun calling(target: String)
+    /** The panel is calling [target]. [camera]: they'll see this panel's camera once they answer. */
+    fun calling(target: String, camera: Boolean)
 
-    /** A call is on with [peer] since [sinceMs] (the [Calls] clock's): a timer, the volume, Mute mic and Hang up. */
-    fun inCall(peer: String, sinceMs: Long, muted: Boolean, video: CallVideo? = null)
+    /**
+     * A call is on with [peer] since [sinceMs] (the [Calls] clock's): a timer, the volume, Mute mic and Hang up, the
+     * other side's picture ([video]), and this panel's [camera] when the other side would take it.
+     */
+    fun inCall(peer: String, sinceMs: Long, muted: Boolean, video: CallVideo? = null, camera: CameraButton? = null)
 
     fun videoSize(video: CallVideo, width: Int, height: Int) {}
 
@@ -80,6 +83,8 @@ class Calls(
     private val audio: (Boolean) -> Unit = {},
     /** Calls between panels (#2289): who may ring, the proofs each way. Null: server calls only. */
     private val gate: PanelGate? = null,
+    /** This panel's camera, for the other side to see. */
+    private val camera: CallCamera = CallCamera.None,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     /** Where the call is. [word] is the state Home Assistant sees. */
@@ -89,7 +94,11 @@ class Calls(
         data class Ringing(val id: String, val caller: String, val panel: String? = null) : State("ringing")
         /** Calling out; [id] comes with the agent's first event about it. [panel]: the called panel's id. */
         data class Calling(val id: String?, val target: String, val hangUpWhenKnown: Boolean = false, val panel: String? = null) : State("calling")
-        data class InCall(val id: String, val peer: String, val sinceMs: Long, val muted: Boolean, val video: CallVideo? = null) : State("in_call")
+        /** [camera]: whether this panel's camera is on, or null with nobody to show it to. */
+        data class InCall(
+            val id: String, val peer: String, val sinceMs: Long, val muted: Boolean, val video: CallVideo? = null,
+            val camera: CameraButton? = null,
+        ) : State("in_call")
     }
 
     @Volatile var state: State = State.Idle
@@ -98,6 +107,11 @@ class Calls(
     /** Who called last: their name, or their SIP user, for Home Assistant. Null until someone calls. */
     @Volatile var lastCaller: String? = null
         private set
+
+    /** The call being placed, or answered, offered this panel's camera. */
+    private var offered = false
+    /** The camera is open and its pictures go out. */
+    private var filming = false
 
     init {
         sip.listener = { e -> post { on(e) } }
@@ -113,17 +127,11 @@ class Calls(
                 if (s.hangUpWhenKnown) sip.hangUp(e.id)
             }
             is SipEvent.Established -> when {
-                s is State.Ringing && s.id == e.id -> established(e.id, s.caller, s.panel == null && e.video)
+                s is State.Ringing && s.id == e.id -> established(e.id, s.caller, e.media)
                 s is State.Calling && s.id == e.id && s.panel != null -> answeredByPanel(s, e)
-                s is State.Calling && s.id == e.id -> established(e.id, shown(s.target), e.video)
+                s is State.Calling && s.id == e.id -> established(e.id, shown(s.target), e.media)
             }
-            is SipEvent.Video -> if (s is State.InCall && e.id == s.id && e.receiving != (s.video != null)) {
-                // The old card's eventual detach is stale once we replace the stream.
-                if (!e.receiving) sip.display(s.id, null)
-                val video = if (e.receiving) videoFor(s.id) else null
-                state = s.copy(video = video)
-                screen.inCall(s.peer, s.sinceMs, s.muted, video)
-            }
+            is SipEvent.Video -> if (s is State.InCall && e.id == s.id) videoChanged(s, e.media)
             is SipEvent.VideoSize -> if (s is State.InCall && e.id == s.id && s.video != null) {
                 screen.videoSize(s.video, e.width, e.height)
             }
@@ -180,7 +188,7 @@ class Calls(
         }
         state = State.Ringing(e.id, caller, panel)
         ringer.start()
-        screen.incoming(caller)
+        screen.incoming(caller, camera.ready && e.media.canSend)
         changed()
     }
 
@@ -198,18 +206,65 @@ class Calls(
         // The bridge muted the microphone on this call when the answer came (intercom.c, ESTABLISHED): it opens now
         // that the answer proved it's that panel, so nothing of this room reaches whoever else might have answered.
         sip.mute(e.id, false)
-        established(e.id, s.target, receiveVideo = false)
+        established(e.id, s.target, e.media)
     }
 
-    private fun established(id: String, peer: String, receiveVideo: Boolean) {
+    private fun established(id: String, peer: String, media: Media) {
         ringer.stop()
         audio(true)
         val since = clock()
-        val video = if (receiveVideo) videoFor(id) else null
-        state = State.InCall(id, peer, since, muted = false, video = video)
-        screen.inCall(peer, since, muted = false, video = video)
+        val s = State.InCall(id, peer, since, muted = false, video = if (media.receiving) videoFor(id) else null,
+            camera = if (media.canSend && camera.ready) CameraButton(on = offered) else null)
+        show(s)
+        film(s, media)
+        // The camera went away while it rang (the privacy switch): the other side shouldn't wait for a picture.
+        if (offered && media.canSend && s.camera?.on != true) sip.camera(id, false)
         changed()
     }
+
+    private fun show(s: State.InCall) {
+        state = s
+        screen.inCall(s.peer, s.sinceMs, s.muted, s.video, s.camera)
+    }
+
+    /** Either side started or stopped its camera. */
+    private fun videoChanged(s: State.InCall, media: Media) {
+        // The old card's eventual detach is stale once we replace the stream.
+        if (s.video != null && !media.receiving) sip.display(s.id, null)
+        val now = s.copy(
+            video = if (!media.receiving) null else s.video ?: videoFor(s.id),
+            // The other side can always take what it took before: while this camera is off, its answers don't say.
+            camera = s.camera ?: if (media.canSend && camera.ready) CameraButton(on = false) else null,
+        )
+        if (now != s) show(now)
+        film(now, media)
+    }
+
+    /** Opens the camera once the call may send it and this side wants to, and closes it the moment either isn't so. */
+    private fun film(s: State.InCall, media: Media) {
+        val on = s.camera?.on == true && media.sending
+        if (on == filming) return
+        filming = on
+        if (!on) return camera.stop()
+        camera.start(media.maxPixels, send = { sip.picture(s.id, it) }, lost = { post { cameraLost(s.id) } })
+    }
+
+    private fun stopFilming() {
+        if (filming) camera.stop()
+        filming = false
+    }
+
+    /** The camera went away during call [id]: the privacy switch, another app, or it never opened. The call goes on. */
+    private fun cameraLost(id: String) {
+        val s = state as? State.InCall ?: return
+        if (s.id != id || s.camera?.on != true) return
+        stopFilming()
+        sip.camera(id, false)
+        show(s.copy(camera = CameraButton(on = false)))
+    }
+
+    /** The panel took the camera's pictures away while a call was sending them ([dev.glassworks.shard.ShardEvent.ClaimHeld]). */
+    fun cameraTaken() = post { if (filming) (state as? State.InCall)?.let { cameraLost(it.id) } }
 
     /** Surface callbacks cross to the SIP executor. A late callback cannot attach to a different call. */
     private fun videoFor(id: String) = CallVideo { surface ->
@@ -218,6 +273,8 @@ class Calls(
 
     /** The call ended: its audio first, then the claims, so voice gets a microphone nobody holds. */
     private fun ended(reason: String) {
+        stopFilming()
+        offered = false
         ringer.stop()
         sip.sync()
         audio(false)
@@ -279,14 +336,15 @@ class Calls(
             return@await SPEAKER_BUSY
         }
         state = State.Calling(null, uri)
-        val err = sip.dial(uri)
+        offered = camera.ready
+        val err = sip.dial(uri, offered)
         if (err != 0) {
             microphone.release()
             speaker.release()
             state = State.Idle
             return@await Problem(CANT_CALL, err)
         }
-        screen.calling(shown(uri))
+        screen.calling(shown(uri), offered)
         changed()
         null
     }
@@ -304,24 +362,29 @@ class Calls(
             return@await SPEAKER_BUSY
         }
         state = State.Calling(null, name, panel = panelId)
-        val err = sip.dialPanel(uri, sign)
+        offered = camera.ready
+        val err = sip.dialPanel(uri, offered, sign)
         if (err != 0) {
             microphone.release()
             speaker.release()
             state = State.Idle
             return@await Problem(CANT_CALL, err)
         }
-        screen.calling(name)
+        screen.calling(name, offered)
         changed()
         null
     }
 
-    /** Answers the call that's ringing. */
-    fun answer(): Problem? = await {
+    /**
+     * Answers the call that's ringing. [here]: someone did it on this panel's screen. Their camera goes on then, if
+     * it's on for calls. When Home Assistant answers, nobody here agreed to be seen: it waits for a tap.
+     */
+    fun answer(here: Boolean): Problem? = await {
         val s = state as? State.Ringing ?: return@await NO_CALL
+        offered = here && camera.ready
         ringer.stop()
         val header = s.panel?.let { gate?.answerHeader(s.id, it) }
-        val err = if (s.panel != null && header != null) sip.answer(s.id, header) else sip.answer(s.id)
+        val err = if (s.panel != null && header != null) sip.answer(s.id, header, offered) else sip.answer(s.id, offered)
         if (err != 0) { ended(""); Problem(CANT_ANSWER, err) } else null
     }
 
@@ -344,8 +407,19 @@ class Calls(
         val s = state as? State.InCall ?: return@await NO_CALL
         val err = sip.mute(s.id, muted)
         if (err != 0) return@await Problem(CANT_MUTE, err)
-        state = s.copy(muted = muted)
-        screen.inCall(s.peer, s.sinceMs, muted, s.video)
+        show(s.copy(muted = muted))
+        null
+    }
+
+    /** Shows the other side this panel's camera, or stops. The camera itself follows once both sides agree ([film]). */
+    fun camera(on: Boolean): Problem? = await {
+        val s = state as? State.InCall ?: return@await NO_CALL
+        if (s.camera == null || (on && !camera.ready)) return@await NO_CAMERA
+        // Off now, whatever the other side answers.
+        if (!on) stopFilming()
+        show(s.copy(camera = CameraButton(on)))
+        val err = sip.camera(s.id, on)
+        if (err != 0) { cameraLost(s.id); return@await Problem(CANT_CAMERA, err) }
         null
     }
 
@@ -379,12 +453,14 @@ class Calls(
         val MICROPHONE_BUSY = Problem("microphone_busy")
         val SPEAKER_BUSY = Problem("speaker_busy")
         val NO_CALL = Problem("no_call")
+        val NO_CAMERA = Problem("no_camera")
         val TIMED_OUT = Problem("timed_out")
         val FAILED = Problem("failed")
         val STOPPED = Problem("stopped")
         const val CANT_CALL = "cant_call"
         const val CANT_ANSWER = "cant_answer"
         const val CANT_MUTE = "cant_mute"
+        const val CANT_CAMERA = "cant_camera"
         private const val WAIT_S = 5L
     }
 }

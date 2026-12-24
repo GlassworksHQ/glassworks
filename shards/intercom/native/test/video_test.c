@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-/* Same receiver as the shard, with a byte sink in place of Android. */
+/* The shard's own video code on real calls, with bytes in place of Android's decoder and encoder. */
 /* The host test must execute its checks even with release CFLAGS. */
 #undef NDEBUG
 #include <assert.h>
@@ -10,12 +10,25 @@
 #include <re.h>
 #include <rem.h>
 #include <baresip.h>
+#include "core.h"
+#include "fingerprint.h"
+#include "turn.h"
 #include "video.h"
 
 static struct ua *panel;
 struct renderer { unsigned frames; };
 static struct renderer sink;
-static bool loopback, expect_video, outgoing, panel_call, reinvite;
+static bool loopback, expect_video, outgoing, reinvite;
+/* The camera: "camera" answers a plain SIP peer with it. "peer" and "caller" are two panels on an encrypted call, and
+ * "old" is a panel whose Intercom has no video. */
+static bool sends, panel_call, caller, old_panel;
+static struct call *on;
+static struct tmr camera_tmr;
+static uint8_t shot[70000];
+static size_t shot_size;
+static uint64_t shot_pts = 1000;
+static bool want_key, rtp_keys;
+static unsigned fresh, received, stage;
 static unsigned changes;
 static int result = 1;
 static struct tmr timeout;
@@ -28,12 +41,17 @@ void renderer_close(struct renderer *r)
 int renderer_submit(const struct avc_sets *sets, const uint8_t *data,
 	size_t n, uint64_t pts, bool idr, void *arg)
 {
-	assert(arg == &sink && idr && sets->sps_size && sets->pps_size);
+	assert(arg == &sink && (idr || panel_call) && sets->sps_size && sets->pps_size);
 	++sink.frames;
 	if (!loopback) {
 		static const uint8_t expected[] = {0,0,0,1,0x65,1,2,3};
 		assert(pts == 123 && n == sizeof(expected) && !memcmp(expected, data, n));
 		return sink.frames == 2 ? EIO : 0;
+	}
+	if (panel_call) {
+		if (idr) assert(n == shot_size && !memcmp(data, shot, n));
+		++received;
+		return 0;
 	}
 	unsigned width, height;
 	assert(!avc_dimensions(sets, &width, &height) && width == 1280 && height == 720);
@@ -173,6 +191,156 @@ static void unit(void)
 	mem_deref(rx);
 }
 
+static void turning(void)
+{
+	/* 4x2, its rows padded to 6 bytes:  0 1 2 3
+	 *                                   4 5 6 7 */
+	uint8_t in[] = {0,1,2,3,99,99, 4,5,6,7,99,99}, out[8];
+	const struct plane src = {in, sizeof(in), 6, 1, 4, 2};
+	const struct plane wide = {out, sizeof(out), 4, 1, 4, 2}, tall = {out, sizeof(out), 2, 1, 2, 4};
+	assert(!plane_turn(&src, &wide, 0, 1, 0, 0) && !memcmp(out, (uint8_t[]){0,1,2,3,4,5,6,7}, 8));
+	assert(!plane_turn(&src, &tall, 90, 1, 0, 0) && !memcmp(out, (uint8_t[]){4,0,5,1,6,2,7,3}, 8));
+	assert(!plane_turn(&src, &wide, 180, 1, 0, 0) && !memcmp(out, (uint8_t[]){7,6,5,4,3,2,1,0}, 8));
+	assert(!plane_turn(&src, &tall, 270, 1, 0, 0) && !memcmp(out, (uint8_t[]){3,7,2,6,1,5,0,4}, 8));
+	/* Shrunk: each sample the average of four. Cut: the middle two columns. */
+	const struct plane half = {out, 2, 2, 1, 2, 1}, middle = {out, 4, 2, 1, 2, 2};
+	assert(!plane_turn(&src, &half, 0, 2, 0, 0) && out[0] == 3 && out[1] == 5);
+	assert(!plane_turn(&src, &middle, 0, 1, 1, 0) && !memcmp(out, (uint8_t[]){1,2,5,6}, 4));
+	/* Interleaved chroma on both ends leaves the bytes between alone. */
+	uint8_t uv[] = {1,9,2,9}, nv[] = {0,7,0,7};
+	const struct plane from = {uv, 4, 4, 2, 2, 1}, to = {nv, 4, 4, 2, 2, 1};
+	assert(!plane_turn(&from, &to, 180, 1, 0, 0) && !memcmp(nv, (uint8_t[]){2,7,1,7}, 4));
+	/* Nothing is read or written past what a plane says it holds. */
+	struct plane shorter = src;
+	shorter.size = 9;
+	assert(plane_turn(&shorter, &wide, 0, 1, 0, 0) == EINVAL);
+	shorter = wide;
+	shorter.size = 7;
+	assert(plane_turn(&src, &shorter, 0, 1, 0, 0) == EINVAL);
+	assert(plane_turn(&src, &wide, 90, 1, 0, 0) == EINVAL);
+	assert(plane_turn(&src, &wide, 0, 1, 1, 0) == EINVAL);
+	assert(plane_turn(&src, &wide, 45, 1, 0, 0) == EINVAL && plane_turn(&src, &wide, 0, 3, 0, 0) == EINVAL);
+}
+
+/* The fingerprint a panel's proof covers, for an SDP with [session] and, on its media lines, [audio] and [video]. */
+static bool proves(const char *session, const char *audio, const char *video)
+{
+	struct sdp_session *sdp = NULL;
+	struct sdp_media *a = NULL, *v = NULL;
+	struct sa lo;
+	struct mbuf *mb = mbuf_alloc(1024);
+	sa_set_in(&lo, INADDR_LOOPBACK, 0);
+	assert(mb && !sdp_session_alloc(&sdp, &lo));
+	assert(!sdp_media_add(&a, sdp, "audio", 9, "RTP/AVP") && !sdp_media_add(&v, sdp, "video", 9, "RTP/AVP"));
+	assert(!sdp_format_add(NULL, a, false, "0", "PCMU", 8000, 1, NULL, NULL, NULL, false, NULL));
+	assert(!sdp_format_add(NULL, v, false, "96", "H264", 90000, 1, NULL, NULL, NULL, false, NULL));
+	assert(!mbuf_printf(mb, "v=0\r\no=- 1 1 IN IP4 %j\r\ns=-\r\nc=IN IP4 %j\r\nt=0 0\r\n%s"
+		"m=audio 9 RTP/AVP 0\r\n%sm=video 9 RTP/AVP 96\r\na=rtpmap:96 H264/90000\r\n%s",
+		&lo, &lo, session, audio, video));
+	mb->pos = 0;
+	assert(!sdp_decode(sdp, mb, true));
+	const char *fp = intercom_fingerprint(sdp);
+	assert(!fp || !strcmp(fp, "SHA-256 AA:BB"));
+	mem_deref(mb);
+	mem_deref(sdp);
+	return fp;
+}
+
+static void fingerprints(void)
+{
+	const char *good = "a=fingerprint:SHA-256 AA:BB\r\n", *bad = "a=fingerprint:SHA-256 CC:DD\r\n";
+	assert(proves(good, "", ""));
+	assert(proves(good, good, "a=fingerprint:sha-256 aa:bb\r\n"));
+	/* baresip would take the media line's certificate, which nobody signed. */
+	assert(!proves(good, bad, "") && !proves(good, "", bad) && !proves(good, good, bad));
+	assert(!proves("", good, good) && !proves("", "", ""));
+
+	/* A second call has its own, and none stands in for another's. */
+	int first, second, others[3];
+	fingerprint_keep(&first, "SHA-256 AA:BB");
+	fingerprint_keep(&second, "SHA-256 CC:DD");
+	assert(fingerprint_same(&first, "sha-256 aa:bb") && !fingerprint_same(&first, "SHA-256 CC:DD"));
+	assert(!fingerprint_same(&others[0], "SHA-256 AA:BB") && !fingerprint_same(NULL, "") && !fingerprint_same(&first, NULL));
+	fingerprint_keep(&others[0], NULL);
+	assert(!fingerprint_same(&others[0], "") && !fingerprint_same(&others[0], NULL));
+	fingerprint_keep(&others[1], "SHA-256 EE:FF");
+	fingerprint_keep(&others[2], "SHA-256 11:22"); /* no room: refused, and the others stay */
+	assert(!fingerprint_same(&others[2], "SHA-256 11:22") && fingerprint_same(&first, "SHA-256 AA:BB"));
+	fingerprint_forget(&first);
+	assert(!fingerprint_same(&first, "SHA-256 AA:BB") && fingerprint_same(&second, "SHA-256 CC:DD"));
+	fingerprint_forget(&second);
+	fingerprint_forget(&others[0]);
+	fingerprint_forget(&others[1]);
+}
+
+/* The encoder's stand-in: a keyframe when one is wanted, else a picture that builds on it. */
+static void shoot(void *arg)
+{
+	(void)arg;
+	static uint8_t delta[] = {0,0,0,1,0x41,1,2,3};
+	tmr_start(&camera_tmr, 30, shoot, NULL);
+	bool key = want_key;
+	int err = intercom_picture(on, key ? shot : delta, key ? shot_size : sizeof(delta), key, shot_pts += 30000);
+	assert(!err || err == EAGAIN || err == ENOENT);
+	/* Not one picture before the stream it goes on is encrypted, whichever of its handshakes ends first. */
+	assert(!panel_call || err == ENOENT || rtp_keys);
+	if (key && !err) ++fresh;
+	want_key = err == EAGAIN;
+	/* "camera": the first picture was asked for by the start, the second by the peer's PLI. */
+	if (sends && !panel_call && fresh == 2) {
+		result = 0;
+		re_cancel();
+	}
+}
+
+/* The caller's side of two panels: both cameras, its own off and on again, then the end. */
+static void script(void *arg)
+{
+	(void)arg;
+	tmr_start(&timeout, 100, script, NULL);
+	static unsigned waited, seen;
+	assert(++waited < 80);
+	switch (stage) {
+	case 0:
+		if (old_panel ? waited < 5 : received < 5 || fresh < 1) return;
+		if (old_panel) {
+			assert(!call_has_video(on) && !received && !fresh && intercom_camera(on, true) == ENOTSUP);
+			stage = 3;
+			return;
+		}
+		assert(intercom_sending(on) && !intercom_camera(on, false));
+		assert(intercom_picture(on, shot, shot_size, true, shot_pts) == ENOENT);
+		/* A new card needs a fresh picture from a side that now only sends, so it must hear a PLI. */
+		intercom_display(call_video(on), &sink);
+		break;
+	case 1:
+		/* Its own camera is off, and the other one keeps coming. */
+		if (intercom_sending(on) || received < seen + 5) return;
+		assert(intercom_receiving(on) && !intercom_camera(on, true));
+		break;
+	case 2:
+		if (!intercom_sending(on) || fresh < 2 || received < seen + 5) return;
+		break;
+	default:
+		tmr_cancel(&timeout);
+		result = 0;
+		ua_hangup(panel, on, 0, NULL);
+		re_cancel();
+		return;
+	}
+	seen = received;
+	waited = 0;
+	++stage;
+}
+
+/* Loses the caller's video handshake for RTP until the one for RTCP is done, so they always end in that order. */
+static bool rtcp_keys;
+static bool lose(struct sa *src, struct mbuf *mb, void *arg)
+{
+	(void)src; (void)mb; (void)arg;
+	return !rtcp_keys;
+}
+
 static void events(enum bevent_ev ev, struct bevent *event, void *arg)
 {
 	(void)arg;
@@ -180,22 +348,41 @@ static void events(enum bevent_ev ev, struct bevent *event, void *arg)
 	switch (ev) {
 	case BEVENT_CALL_REMOTE_SDP:
 	case BEVENT_CALL_LOCAL_SDP:
-		if (!panel_call) intercom_recvonly(call);
+		intercom_limit(call);
+		if (caller && !old_panel && ev == BEVENT_CALL_LOCAL_SDP && call_state(call) == CALL_STATE_OUTGOING)
+			assert(!udp_register_helper(NULL, rtp_sock(stream_rtp_sock(video_strm(call_video(call)))), 0,
+				NULL, lose, NULL));
 		if (reinvite && ev == BEVENT_CALL_REMOTE_SDP && call_state(call) == CALL_STATE_ESTABLISHED) {
 			bool receiving = intercom_receiving(call);
 			++changes;
 			assert(receiving == (changes % 2 == 1));
 			intercom_display(call_video(call), receiving ? &sink : NULL);
 		}
+		if (panel_call && !caller && ev == BEVENT_CALL_REMOTE_SDP && call_state(call) == CALL_STATE_ESTABLISHED) {
+			/* The caller stopped its camera, then started it. This side's never stops. */
+			assert(intercom_receiving(call) == (++changes == 2) && intercom_sending(call));
+		}
 		break;
 	case BEVENT_CALL_INCOMING:
-		if (panel_call) {
-			assert(!call_video(call));
-			assert(!ua_answer(panel, call, VIDMODE_OFF));
+		{
+			char media[32];
+			intercom_media(call, panel_call, media, sizeof(media));
+			if (sends && !old_panel) assert(!strcmp(media, "rc 921600"));
+			assert(!intercom_answer(panel, call, sends));
 		}
-		else assert(!intercom_answer(panel, call));
 		break;
 	case BEVENT_CALL_ESTABLISHED:
+		if (sends) {
+			on = call;
+			assert(intercom_sending(call) == !old_panel);
+			if (panel_call && !old_panel) {
+				assert(intercom_receiving(call) && intercom_fingerprint(call_sdp(call)));
+				intercom_display(call_video(call), &sink);
+			}
+			tmr_start(&camera_tmr, 0, shoot, NULL);
+			if (caller) tmr_start(&timeout, 0, script, NULL);
+			break;
+		}
 		assert(intercom_receiving(call) == expect_video);
 		if (expect_video) intercom_display(call_video(call), &sink);
 		else if (!reinvite) {
@@ -203,8 +390,20 @@ static void events(enum bevent_ev ev, struct bevent *event, void *arg)
 			re_cancel();
 		}
 		break;
+	case BEVENT_CALL_MENC:
+		if (strstr(bevent_get_text(event), "video,RTP")) {
+			assert(!caller || rtcp_keys);
+			rtp_keys = true;
+		}
+		if (strstr(bevent_get_text(event), "video,RTCP")) rtcp_keys = true;
+		break;
 	case BEVENT_CALL_CLOSED:
-		intercom_display(call_video(call), NULL);
+		if (panel_call && !caller) {
+			printf("%u %u %u\n", received, fresh, changes);
+			result = 0;
+		}
+		intercom_closed(call);
+		on = NULL;
 		if (outgoing) result = 0;
 		re_cancel();
 		break;
@@ -223,12 +422,23 @@ int main(int argc, char **argv)
 	assert(!libre_init());
 	log_enable_stdout(false);
 	unit();
+	turning();
+	fingerprints();
 	loopback = true;
 	assert(argc == 3 || argc == 4);
-	outgoing = argc == 4;
+	outgoing = !strcmp(argv[2], "outgoing");
+	caller = !strcmp(argv[2], "caller") || !strcmp(argv[2], "caller-old");
+	old_panel = !strcmp(argv[2], "caller-old") || !strcmp(argv[2], "old");
+	panel_call = caller || !strcmp(argv[2], "peer") || !strcmp(argv[2], "old");
+	sends = panel_call || !strcmp(argv[2], "camera");
+	if (sends) {
+		FILE *f = fopen("picture.h264", "rb");
+		assert(f);
+		shot_size = fread(shot, 1, sizeof(shot), f);
+		assert(shot_size > 8192 && shot_size < sizeof(shot) && !fclose(f));
+	}
 	expect_video = !strcmp(argv[2], "video");
 	reinvite = !strcmp(argv[2], "reinvite");
-	panel_call = !strcmp(argv[2], "panel");
 	struct sa lo;
 	sa_set_in(&lo, INADDR_LOOPBACK, 0);
 	char ip[64], config[512], aor[128];
@@ -236,8 +446,9 @@ int main(int argc, char **argv)
 	int len = snprintf(config, sizeof(config),
 		"sip_listen %s:%s\ncall_accept yes\naudio_player aufile,/dev/null\n"
 		"audio_source ausine,440\naudio_alert aufile,/dev/null\n"
-		"module g711.so\nmodule ausine.so\nmodule aufile.so\n", ip, argv[1]);
-	snprintf(aor, sizeof(aor), "<sip:panel@%s>;regint=0", ip);
+		"module g711.so\nmodule ausine.so\nmodule aufile.so\nmodule srtp.so\nmodule dtls_srtp.so\n"
+		"video_source camera,\nvideo_sendrate 4000000\n", ip, argv[1]);
+	snprintf(aor, sizeof(aor), "<sip:panel@%s>;regint=0%s", ip, panel_call ? ";mediaenc=dtls_srtp" : "");
 	assert(len > 0 && (size_t)len < sizeof(config));
 	assert(!conf_configure_buf((const uint8_t *)config, (size_t)len));
 	assert(!baresip_init(conf_config()));
@@ -245,27 +456,43 @@ int main(int argc, char **argv)
 	assert(!ua_init("video test", true, false, false));
 	assert(!conf_modules());
 	assert(!intercom_video_init());
-	assert(!vidsrc_find(baresip_vidsrcl(), NULL));
+	assert(vidsrc_find(baresip_vidsrcl(), "camera"));
 	assert(list_count(baresip_vidcodecl()) == 4);
 	for (struct le *le = list_head(baresip_vidcodecl()); le; le = le->next) {
 		struct vidcodec *codec = le->data;
-		assert(!codec->ench && !codec->encupdh && !codec->packetizeh);
+		assert(codec->ench && codec->encupdh && codec->packetizeh);
 	}
 	assert(!ua_alloc(&panel, aor));
-	if (panel_call) assert(!intercom_audio_only(panel));
+	if (panel_call) {
+		assert(!intercom_panel_video(panel) && list_count(account_vidcodecl(ua_account(panel))) == 1);
+		assert(list_count(baresip_vidcodecl()) == 4);
+	}
+	/* Intercom 1.0.0's panel account. */
+	if (!strcmp(argv[2], "old")) assert(!account_set_video_codecs(ua_account(panel), ""));
 	assert(!bevent_register(events, NULL));
 	tmr_init(&timeout);
+	tmr_init(&camera_tmr);
 	tmr_start(&timeout, 8000, expire, NULL);
 	puts("ready");
 	fflush(stdout);
-	if (outgoing) {
+	if (outgoing || caller) {
 		char target[128];
-		snprintf(target, sizeof(target), "sip:door@%s:%s", ip, argv[3]);
-		assert(!intercom_dial(panel, target));
+		snprintf(target, sizeof(target), "sip:%s@%s:%s", caller ? "panel" : "door", ip, argv[3]);
+		if (caller) {
+			/* In two steps, as the shard calls a panel: it signs in between. */
+			struct call *call = NULL;
+			struct pl uri;
+			pl_set_str(&uri, target);
+			assert(!ua_call_alloc(&call, panel, VIDMODE_ON, NULL, NULL, NULL, true));
+			intercom_allow(call, true);
+			assert(!call_connect(call, &uri));
+		}
+		else assert(!intercom_dial(panel, target, false));
 	}
 	re_main(NULL);
 	if (reinvite) assert(changes == 3);
 	tmr_cancel(&timeout);
+	tmr_cancel(&camera_tmr);
 	bevent_unregister(events);
 	ua_stop_all(true);
 	ua_close();

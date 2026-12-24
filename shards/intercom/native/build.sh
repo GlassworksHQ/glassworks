@@ -73,6 +73,9 @@ for s in "${SOURCES[@]}"; do IFS='|' read -r n v u h <<<"$s"; SRC[$n]=$(fetch "$
 PATCHES=(
   "baresip|0001-custom-headers-both-ways-on-a-dialog.patch|895da671bdf50e26c09389a7b87d8e9cbd6e5624e54180c5a38a3360d91505ca"
   "baresip|0002-call-sdp-getter.patch|41054ca648adb246775d5b02dc0a2758bafe82a4b365f90fa080b2099dec52c2"
+  "baresip|0003-video-sender-stops-without-a-lost-wakeup.patch|9c34e4b7ec0eee494309010901c6d608e41bd848f62ac9746b97d6cf0bce437b"
+  "baresip|0004-an-encrypted-stream-waits-for-its-rtp-keys.patch|3f44081c0a87a6f119688c64a215b39fb359c9ca89fd687c001d1e5e43e9c699"
+  "baresip|0005-a-stream-that-only-sends-hears-rtcp.patch|62ab7265d0b13643cbc1aabf105d176664cf388711c5f33c0e91935b468e61a6"
 )
 for p in "${PATCHES[@]}"; do
   IFS='|' read -r n f h <<<"$p"

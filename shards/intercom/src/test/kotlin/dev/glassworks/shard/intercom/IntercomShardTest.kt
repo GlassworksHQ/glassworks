@@ -28,8 +28,8 @@ class IntercomShardTest {
         override fun start(config: String) = 0.also { sipLog += "start" }
         override fun stop() { sipLog += "stop" }
         override fun account(aor: String?, password: String?) = 0.also { sipLog += "account $aor password=${password != null}" ; lastPassword = password }
-        override fun dial(uri: String) = 0.also { sipLog += "dial $uri" }
-        override fun answer(id: String) = 0
+        override fun dial(uri: String, camera: Boolean) = 0.also { sipLog += "dial $uri${if (camera) " with camera" else ""}" }
+        override fun answer(id: String, camera: Boolean) = 0.also { sipLog += "answer $id${if (camera) " with camera" else ""}" }
         override fun decline(id: String) = 0
         override fun hangUp(id: String) = 0
         override fun mute(id: String, muted: Boolean) = 0
@@ -44,11 +44,11 @@ class IntercomShardTest {
         override fun register() = 0.also { sipLog += "register" }
         override fun refuse(id: String, clocksDisagree: Boolean) = 0.also { sipLog += "refuse $id ${if (clocksDisagree) "Clocks disagree" else "Forbidden"}" }
         override fun local(aor: String?) = 0.also { sipLog += "local $aor" }
-        override fun dialPanel(uri: String, sign: (callId: String, fingerprint: String) -> String) = 0.also {
+        override fun dialPanel(uri: String, camera: Boolean, sign: (callId: String, fingerprint: String) -> String) = 0.also {
             sipLog += "dialPanel $uri"
             lastProof = sign("call-out", "sha-256 AA")
         }
-        override fun answer(id: String, header: String) = 0.also { sipLog += "answer $id with a proof" }
+        override fun answer(id: String, header: String, camera: Boolean) = 0.also { sipLog += "answer $id with a proof" }
         override fun localFingerprint(id: String) = "sha-256 BB"
         override fun message(uri: String, body: String) = 0.also { messages(uri, body) }
         /** Where the shard's SIP MESSAGEs go: nowhere, unless a test wires another panel to it. */
@@ -106,9 +106,10 @@ class IntercomShardTest {
         override fun askHere(name: String, code: String) {}
         override fun done(name: String?, outcome: Pairing.Outcome) {}
     }
+    private var hasCamera = false
     private fun intercom(net: NetworkWatch = network) = IntercomShard({ sip }, { net }, { ringer }, sdk = 34,
         makeCallStream = { CallStream(callStream, callStore) }, makeIdentity = { me }, makeNetworkPanels = { networkPanels },
-        makePairingUi = { _, _ -> pairingUi }, nowMs = { clock })
+        makePairingUi = { _, _ -> pairingUi }, nowMs = { clock }, hasCamera = { hasCamera })
     private val shard = intercom()
 
     private fun settle() {
@@ -209,6 +210,33 @@ class IntercomShardTest {
         Thread.sleep(200)
         assertEquals(listOf("shard_intercom_ring ring"), sent)
         assertEquals("gate", entities[1].shownState())
+        shard.stop()
+    }
+
+    @Test fun `the camera is off for calls until its switch is on, and only a panel with one has the switch`() {
+        prefs.values["server"] = "192.0.2.10"
+        shard.start(context)
+        settle()
+        fun switch() = sections.last().filterIsInstance<Setting.Switch>().singleOrNull()
+        assertNull(switch())
+        hasCamera = true
+        shard.onEvent(ShardEvent.LanguageChanged("en"))
+        assertEquals("camera", switch()!!.key)
+        assertFalse("off until the owner says so", switch()!!.default)
+        assertEquals("never Home Assistant's to turn on", SettingEntity.NONE, switch()!!.entity)
+        assertEquals("intercom.camera.detail", switch()!!.detail)
+        context.camera.available = false
+        shard.onEvent(ShardEvent.LanguageChanged("en"))
+        assertEquals("intercom.camera.unavailable", switch()!!.detail)
+
+        context.camera.available = true
+        call("101")
+        assertEquals("dial sip:101@192.0.2.10", sipLog.last())
+        endCallOut("c1")
+        prefs.values["camera"] = true
+        call("101")
+        assertEquals("dial sip:101@192.0.2.10 with camera", sipLog.last())
+        assertFalse("not opened for a call nobody has answered", context.camera.isHeld)
         shard.stop()
     }
 
