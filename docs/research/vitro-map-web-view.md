@@ -43,7 +43,7 @@ token work? A native map engine isn't part of the question.
    - *The panel's Home Assistant token* is in today's islands, because custom cards may read it from `hass.auth`
      (`accessToken` in `island-bridge.js`). A map page of ours needs no custom card's script and can leave it out: the
      app's own server adds the token to each request, and sends WebSocket commands over the panel's own connection.
-   - *The map tiles' token* does. HA hands it out over the WebSocket (`map_tiles/access_token`), changes it every 30
+   - *The map tiles' token* has to be in the page. HA hands it out over the WebSocket (`map_tiles/access_token`), changes it every 30
      minutes, and expects it in each tile's address. An island can already ask for it, and the tiles are under `/api/`,
      which the server already forwards. It opens map tiles and nothing else.
 4. **Touch** (2026-12-23, read). HA's map keeps a one-finger drag for itself, so a finger that starts on it moves the map
