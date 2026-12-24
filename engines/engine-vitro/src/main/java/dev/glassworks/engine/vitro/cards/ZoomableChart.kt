@@ -82,7 +82,7 @@ internal class ZoomableChart(
         }, zoom = { zoom }, onZoom = {
             held = false
             change(it)
-        }, onEnd = { touched = false; settleLater() }, onTap = { x, y -> taps.tap(chart, x / ctx.dp, y / ctx.dp) })
+        }, onEnd = { touched = false; settleLater() }, drag = taps.finger(chart), onTap = { x, y -> taps.tap(chart, x / ctx.dp, y / ctx.dp) })
         chart.setOnTouchListener { _, ev ->
             if (ev.actionMasked == MotionEvent.ACTION_DOWN) touched = true
             touch.onTouch(ev)

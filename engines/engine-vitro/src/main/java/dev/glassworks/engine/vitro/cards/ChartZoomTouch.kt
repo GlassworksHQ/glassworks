@@ -12,13 +12,14 @@ import kotlin.math.hypot
 
 /**
  * Which touches on [chart] zoom it (#3783): two fingers pinch, and two taps show a part of it or all of it again. With
- * [pans] (Home Assistant before 2026.11) one finger moves a zoomed chart along its time.
+ * [pans] (Home Assistant before 2026.11) one finger moves a zoomed chart along its time, and with [drag] (since then) the
+ * box with the values.
  *
  * The page the chart is in keeps every other touch. A finger that goes up or down scrolls it, zoomed or not: the chart
- * holds a touch back from the page only once a second finger is on it, or, with [pans], once the first has clearly gone
- * sideways. A second finger that lands while the page scrolls changes nothing, as the page has the touch by then. And
+ * holds a touch back from the page only once a second finger is on it, or, with [pans] or [drag], once the first has clearly
+ * gone sideways. A second finger that lands while the page scrolls changes nothing, as the page has the touch by then. And
  * once held, a touch is held until every finger is up, so the finger a pinch leaves behind moves neither the chart nor,
- * with a jump, the page. It gives back only what it held itself: another finger may hold the page for something else.
+ * with a jump, the page; with [drag] the first of the two has the box again. It gives back only what it held itself: another finger may hold the page for something else.
  *
  * [plot] is the plot's left edge and width on the chart, px. [onZoom] gets each new window, and [onEnd] is told when the
  * fingers are done with it.
@@ -33,13 +34,17 @@ internal class ChartZoomTouch(
     private val tapWithin: Boolean = !pans,
     private val taps: Taps = Taps(),
     private val place: Int = 0,
+    private val drag: ChartDrag? = null,
     /** A tap that isn't the second of two, at once. */
     private val onTap: (Float, Float) -> Unit = { _, _ -> },
 ) {
-    private enum class Mode { NONE, MAYBE, PINCH, PAN, SPENT }
+    private enum class Mode { NONE, MAYBE, PINCH, PAN, DRAG, SPENT }
 
     private val slop = ViewConfiguration.get(chart.context).scaledTouchSlop
     private var mode = Mode.NONE
+
+    /** The finger that came first (`isPrimary`). */
+    private var first = 0
     private var downX = 0f
     private var downY = 0f
     private var lastX = 0f
@@ -67,6 +72,7 @@ internal class ChartZoomTouch(
             MotionEvent.ACTION_DOWN -> {
                 mode = Mode.MAYBE
                 held = false
+                first = ev.getPointerId(0)
                 downX = ev.x
                 downY = ev.y
                 // A zoomed chart's until the finger's way is known: what's around it (a swipe-card, a sheet) would take it first.
@@ -74,18 +80,21 @@ internal class ChartZoomTouch(
                 second = taps.at != 0L && taps.place == place && ev.eventTime - taps.at < DOUBLE_TAP_MS
                 taps.clear()
             }
-            MotionEvent.ACTION_POINTER_DOWN -> if (mode == Mode.MAYBE || mode == Mode.PAN) {
+            MotionEvent.ACTION_POINTER_DOWN -> if (mode == Mode.MAYBE || mode == Mode.PAN || mode == Mode.DRAG) {
                 mode = Mode.PINCH
                 hold()
                 distance = spread(ev)
             } else if (mode == Mode.PINCH) mode = Mode.SPENT
             MotionEvent.ACTION_MOVE -> move(ev)
-            MotionEvent.ACTION_POINTER_UP -> if (mode == Mode.PINCH) mode = Mode.SPENT
+            MotionEvent.ACTION_POINTER_UP -> if (mode == Mode.PINCH) mode = if (drag != null && ev.getPointerId(ev.actionIndex) != first) Mode.DRAG else Mode.SPENT
             MotionEvent.ACTION_UP -> {
                 if (mode == Mode.MAYBE && ev.eventTime - ev.downTime < ViewConfiguration.getLongPressTimeout()) tap(ev)
                 end()
             }
-            MotionEvent.ACTION_CANCEL -> end()
+            MotionEvent.ACTION_CANCEL -> {
+                if (mode == Mode.DRAG) drag?.lost?.invoke()
+                end()
+            }
         }
         return true
     }
@@ -95,6 +104,11 @@ internal class ChartZoomTouch(
             Mode.MAYBE -> {
                 val dx = abs(ev.x - downX)
                 val dy = abs(ev.y - downY)
+                if (drag != null && hypot(dx, dy) > slop && ChartDrag.sideways(dx, dy)) {
+                    mode = Mode.DRAG
+                    hold()
+                    return drag.at(ev.x, ev.y)
+                }
                 if (dx <= slop && dy <= slop) return
                 if (pans && zoom().isZoomed && dx > dy * SIDEWAYS) {
                     mode = Mode.PAN
@@ -111,6 +125,7 @@ internal class ChartZoomTouch(
                 if (width > 0f) change(zoom().panned(((ev.x - lastX) / width).toDouble()))
                 lastX = ev.x
             }
+            Mode.DRAG -> ev.findPointerIndex(first).let { if (it >= 0) drag?.at?.invoke(ev.getX(it), ev.getY(it)) }
             Mode.PINCH -> {
                 val now = spread(ev)
                 val (left, width) = plot()

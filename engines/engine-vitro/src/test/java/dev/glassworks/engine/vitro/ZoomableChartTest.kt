@@ -245,7 +245,7 @@ class ZoomableChartTest {
     }
 
     @Test fun inASwipeCardASidewaysFingerIsAZoomedChartsBefore202611AndElseTheCards() {
-        for ((v, zoomed, swipes) in listOf(Triple("2026.10.3", true, false), Triple("2026.10.3", false, true), Triple("2026.12.1", true, true))) {
+        for ((v, zoomed, swipes) in listOf(Triple("2026.10.3", true, false), Triple("2026.10.3", false, true), Triple("2026.12.1", true, true), Triple("2026.12.1", false, true))) {
             version = v
             val card = both()
             val line = hosts(card)[1]
@@ -262,6 +262,7 @@ class ZoomableChartTest {
             idle()
             assertEquals("$v, zoomed $zoomed", swipes, swiper.took)
             assertEquals("$v, zoomed $zoomed", swipes, z == line.zoom)
+            assertNull("$v, zoomed $zoomed: nor a box", ChartTips.showing)
         }
     }
 
@@ -310,8 +311,116 @@ class ZoomableChartTest {
             idle()
             assertEquals(v, 0, scroll.scrollY)
             assertEquals("$v: nor the chart", z, line.zoom)
-            assertNull("$v: no box", ChartTips.showing)
+            assertEquals("$v: the first finger has the box again", v == "2026.12.1", ChartTips.showing != null)
+            // The second alone does nothing.
+            pinch(line.chart)
+            touch(line.chart, MotionEvent.ACTION_POINTER_UP, 140f to 30f, 320f to 30f)
+            ChartTips.close()
+            for (i in 1..3) touch(line.chart, MotionEvent.ACTION_MOVE, (320f - 20 * i) to 40f)
+            touch(line.chart, MotionEvent.ACTION_UP, 260f to 40f)
+            idle()
+            assertNull(v, ChartTips.showing)
         }
+    }
+
+    /** One finger on [v] from [from], 15 px a step for [steps] steps, [degrees] off straight down; still down at the end. */
+    private fun go(v: View, degrees: Double, steps: Int = 6, from: Pair<Float, Float> = 240f to 60f): Pair<Float, Float> {
+        fun at(i: Int) = (from.first + 15 * i * kotlin.math.sin(Math.toRadians(degrees)).toFloat()) to (from.second + 15 * i * kotlin.math.cos(Math.toRadians(degrees)).toFloat())
+        touch(v, MotionEvent.ACTION_DOWN, from, after = 1_000)
+        for (i in 1..steps) { touch(v, MotionEvent.ACTION_MOVE, at(i)); idle() }
+        return at(steps)
+    }
+    private fun box() = ChartTips.showing?.words
+
+    @Test fun aSidewaysFingerTakesTheBoxAlongFrom202611ZoomedOrNot() {
+        for ((v, moves) in listOf("2026.10.3" to false, "2026.11.0" to true, "2026.12.1" to true)) for (zoomed in listOf(false, true)) {
+            version = v
+            val line = hosts(both())[1]
+            if (zoomed && moves) line.show(40.0, 60.0)
+            idle()
+            val z = line.zoom
+            go(line.chart, 90.0, steps = 2)
+            val first = box()
+            assertEquals("$v, zoomed $zoomed", moves, first != null)
+            for (i in 1..4) { touch(line.chart, MotionEvent.ACTION_MOVE, (270f + 40 * i) to 60f); idle() }
+            if (moves) assertNotEquals("$v: it goes along", first, box())
+            touch(line.chart, MotionEvent.ACTION_UP, 430f to 60f)
+            idle()
+            assertEquals("$v: it stays as the finger lifts", moves, box() != null)
+            assertEquals("$v: nothing moves the chart", z, line.zoom)
+            assertEquals(v, 0, scroll.scrollY)
+            ChartTips.close()
+        }
+    }
+
+    /** `touch-action: pan-y`: Firefox scrolls within 60 degrees of straight up or down. */
+    @Test fun theFirstWayAFingerGoesDecides() {
+        val line = hosts(both())[1]
+        for ((degrees, drags) in listOf(50.0 to false, 58.0 to false, 62.0 to true, 90.0 to true, 118.0 to true, 130.0 to false)) {
+            go(line.chart, degrees)
+            assertEquals("$degrees", drags, box() != null)
+            touch(line.chart, MotionEvent.ACTION_CANCEL, 240f to 60f)
+            idle()
+            assertNull("$degrees: a touch that's taken away takes the box", box())
+        }
+        scroll.scrollTo(0, 0)
+        // Once it's the chart's it stays so, also up and down.
+        val (x, _) = go(line.chart, 90.0, steps = 2)
+        for (i in 1..8) { touch(line.chart, MotionEvent.ACTION_MOVE, x to 60f + 10 * i); idle() }
+        assertNotNull(box())
+        touch(line.chart, MotionEvent.ACTION_UP, x to 140f)
+        assertEquals(0, scroll.scrollY)
+    }
+
+    @Test fun outOfThePlotTheBoxGoesAndItsBackWithTheFinger() {
+        val line = hosts(both())[1]
+        val plot = line.chart.builtScene!!.plot!!
+        go(line.chart, 90.0, steps = 2)
+        assertNotNull(box())
+        touch(line.chart, MotionEvent.ACTION_MOVE, (plot.left - 5) to 60f)
+        idle()
+        assertNull(box())
+        touch(line.chart, MotionEvent.ACTION_MOVE, (plot.left + 30) to 60f)
+        idle()
+        assertNotNull(box())
+        touch(line.chart, MotionEvent.ACTION_UP, (plot.left + 30) to 60f)
+    }
+
+    @Test fun aSecondFingerPinchesAndTheBoxGoes() {
+        val line = hosts(both())[1]
+        val (x, y) = go(line.chart, 90.0, steps = 2)
+        touch(line.chart, secondDown, x to y, (x + 60) to y)
+        for (i in 1..4) { touch(line.chart, MotionEvent.ACTION_MOVE, (x - 12 * i) to y, (x + 60 + 12 * i) to y); idle() }
+        assertTrue(line.zoom.isZoomed)
+        assertNull(box())
+        touch(line.chart, MotionEvent.ACTION_CANCEL, x to y, (x + 60) to y)
+    }
+
+    @Test fun newDataLeavesTheBoxAndTheFinger() {
+        val card = both()
+        val line = hosts(card)[1]
+        val (x, y) = go(line.chart, 90.0, steps = 2)
+        val before = hosts(card)[0].chart.builtScene
+        send(false, "sensor.in", 0.01 to "80")
+        waitFor { hosts(card)[0].chart.builtScene !== before }
+        val said = box()
+        assertNotNull(said)
+        touch(line.chart, MotionEvent.ACTION_MOVE, (x + 120) to y)
+        idle()
+        assertNotEquals("the finger still has it", said, box())
+        touch(line.chart, MotionEvent.ACTION_UP, (x + 120) to y)
+    }
+
+    /** A timeline's names open their entity on a tap, never under a finger that passes. */
+    @Test fun aDragOpensNothingAndIsNoTap() {
+        val (timeline, line) = hosts(both())
+        go(timeline.chart, 90.0, from = 200f to timeline.chart.builtScene!!.plot!!.centerY())
+        assertNotNull("a timeline's too", box())
+        touch(timeline.chart, MotionEvent.ACTION_UP, 290f to 20f)
+        val (x, y) = go(line.chart, 90.0)
+        touch(line.chart, MotionEvent.ACTION_UP, x to y)
+        tap(line.chart, x, y, after = 100)
+        assertEquals("a tap after it is a first one", ChartZoom.WHOLE, line.zoom)
     }
 
     @Test fun newDataKeepsTheZoomTheChartAndThePinchOnIt() {

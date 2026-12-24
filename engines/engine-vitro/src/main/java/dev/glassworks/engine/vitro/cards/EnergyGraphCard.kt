@@ -237,16 +237,25 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
             if (scene != null && at != null && at.widthCss == w && at.heightCss == h) scene.also { laidOut = at }
             else drawn.Layout(w, h).also { laidOut = it }.scene(ctx)
         }
-        chart.onTapAt(this) { x, y ->
-            val layout = laidOut ?: return@onTapAt
-            val said = tips
-            // A tap that's nowhere asks for the last period there's something to say of.
-            val time = if (x.isNaN()) layout.times.lastOrNull { said?.tip(drawn, it) != null } else layout.timeAt(x, y)
-            val tip = time?.let { said?.tip(drawn, it) }
-            if (tip == null) ChartTips.close()
-            else if (x.isNaN()) ChartTips.show(ctx, chart, tip, layout.x(time), layout.grid.centerY(), layout.pointer(time, ctx.theme))
-            else ChartTips.show(ctx, chart, tip, x, y, layout.pointer(time, ctx.theme))
-        }
+        val listens = onChart != null
+        onChart = drawn
+        // Once: a finger may be on it as it's drawn again.
+        if (!listens) chart.onTapAt(this, ChartDrag.on(ctx, chart) { x, y -> guardedCallback("energy") { box(x, y, dragged = true) } }) { x, y -> box(x, y, dragged = false) }
+    }
+
+    private var onChart: EnergyChart? = null
+
+    /** The box for a tap at [x] and [y], or for a finger that takes it along. */
+    private fun box(x: Float, y: Float, dragged: Boolean) {
+        val layout = laidOut ?: return
+        val drawn = onChart ?: return
+        val said = tips
+        // A tap that's nowhere asks for the last period there's something to say of.
+        val time = if (x.isNaN()) layout.times.lastOrNull { said?.tip(drawn, it) != null } else layout.timeAt(x, y)
+        val tip = time?.let { said?.tip(drawn, it) }
+        if (tip == null) ChartTips.close()
+        else if (x.isNaN()) ChartTips.show(ctx, chart, tip, layout.x(time), layout.grid.centerY(), layout.pointer(time, ctx.theme))
+        else ChartTips.show(ctx, chart, tip, x, y, layout.pointer(time, ctx.theme), again = dragged)
     }
 
     private var tips: EnergyChartWords? = null
@@ -339,8 +348,8 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
  * TalkBack reads what the chart says.
  */
 @SuppressLint("ClickableViewAccessibility")
-internal fun ChartView.onTapAt(card: CardSurface, onTap: (Float, Float) -> Unit) {
-    onTapAt { x, y -> card.guardedCallback("energy") { onTap(x, y) } }
+internal fun ChartView.onTapAt(card: CardSurface, drag: ChartDrag? = null, onTap: (Float, Float) -> Unit) {
+    onTapAt(drag) { x, y -> card.guardedCallback("energy") { onTap(x, y) } }
 }
 
 /** [ChartView.sizeInMeasure] from [card]'s measure pass, with the views between them measured again when it's another height. */

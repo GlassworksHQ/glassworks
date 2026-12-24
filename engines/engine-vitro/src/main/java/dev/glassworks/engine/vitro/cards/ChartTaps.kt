@@ -58,7 +58,7 @@ internal class ChartTaps(private val ctx: VitroCardContext) {
     fun add(chart: ChartView, of: String, words: ChartTapWords, touches: Boolean = true) {
         charts += Chart(chart, of, words)
         if (!listening.add(chart)) return
-        if (touches) return chart.onTapAt { x, y -> tap(chart, x, y) }
+        if (touches) return chart.onTapAt(finger(chart)) { x, y -> tap(chart, x, y) }
         chart.setOnClickListener { tap(chart, Float.NaN, Float.NaN) }
         VitroAccess.role(chart, A11yRole.IMAGE)
     }
@@ -89,6 +89,15 @@ internal class ChartTaps(private val ctx: VitroCardContext) {
         if (show(tapped, scene, now, false)) open = now else ChartTips.close()
     }
 
+    /** What a finger that goes sideways along [chart] does: the box goes with it. */
+    fun finger(chart: ChartView): ChartDrag? = ChartDrag.on(ctx, chart) { x, y ->
+        val dragged = charts.firstOrNull { it.view === chart } ?: return@on
+        val scene = chart.builtScene?.takeIf { it.plot != null } ?: return@on
+        val now = Open(dragged.of, scene.timeAt(x) to y)
+        // The same window goes along. Out of the plot there's none, until the finger is back.
+        if (show(dragged, scene, now, true)) open = now else { open = null; ChartTips.close() }
+    }
+
     private val follow = Runnable {
         val o = open ?: return@Runnable
         // Put away since, by a tap somewhere else.
@@ -115,9 +124,10 @@ internal val ChartView.plotted: Boolean get() = builtScene?.plot != null
 /** How long after a finger's lift its click may come, on a busy panel. */
 private const val CLICK_MS = 1_000L
 
-/** Runs [onTap] with where in the chart (CSS px) a tap was: NaN for TalkBack's, which is nowhere. */
+/** Runs [onTap] with where in the chart (CSS px) a tap was: NaN for TalkBack's, which is nowhere. [drag]: a finger that goes sideways. */
 @SuppressLint("ClickableViewAccessibility")
-internal fun ChartView.onTapAt(onTap: (Float, Float) -> Unit) {
+internal fun ChartView.onTapAt(drag: ChartDrag? = null, onTap: (Float, Float) -> Unit) {
+    val along = drag?.let { SidewaysFinger(this, it) }
     val at = FloatArray(2)
     val dp = resources.displayMetrics.density
     var touched = false
@@ -129,7 +139,9 @@ internal fun ChartView.onTapAt(onTap: (Float, Float) -> Unit) {
             MotionEvent.ACTION_CANCEL -> touched = false
             MotionEvent.ACTION_UP -> up = e.eventTime
         }
-        false
+        val took = along?.onTouch(e) == true
+        if (took) touched = false
+        took
     }
     setOnClickListener {
         // A finger's click comes with its lift. One that lifted off the chart made none, and its place isn't TalkBack's.
