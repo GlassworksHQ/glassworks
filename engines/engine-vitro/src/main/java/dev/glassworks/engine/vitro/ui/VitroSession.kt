@@ -49,6 +49,8 @@ class VitroSession(
     val callWs: (msg: JSONObject, done: (success: Boolean, result: Any?, error: JSONObject?) -> Unit) -> Unit = { _, done -> done(false, null, null) },
     val navigate: (path: String) -> Unit,
     val openMoreInfo: (entityId: String) -> Unit,
+    /** [openMoreInfo] from a dialog over the page, not from the sheet: the sheet there now is no step back from it. */
+    val replaceMoreInfo: (entityId: String) -> Unit = openMoreInfo,
     val fetchHistory: (entityIds: List<String>, hours: Int, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit,
     /** [fetchHistory] for a window of `hours` that ends at `endMs` rather than now. Without one (tests) it ends now. */
     val fetchHistoryUntil: (entityIds: List<String>, hours: Int, endMs: Long, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit =
@@ -225,12 +227,6 @@ class VitroSession(
      * page it leaves is no step in the history. The default (tests, no engine) is [navigate].
      */
     val navigateReplace: (path: String) -> Unit = navigate,
-    /**
-     * Opens HA's own More Info dialog for an entity in HA's frontend, over the view on screen, on its `more-info-view`
-     * ([view], null for its default), for what only HA's frontend has ([reason]): a logbook entry's detail dialog.
-     * False when there's no page to open it in (tests, no engine): the caller does what it would without HA's frontend.
-     */
-    val moreInfoInFrontend: (entityId: String, view: String?, reason: String) -> Boolean = { _, _, _ -> false },
     /** A lock must distinguish a lost response from an explicit refusal. Test sessions may supply just [callServiceThen]. */
     val callServiceWithOutcome: (String, String, JSONObject?, JSONObject?, (ServiceCallOutcome) -> Unit) -> Unit =
         { domain, service, data, target, done ->

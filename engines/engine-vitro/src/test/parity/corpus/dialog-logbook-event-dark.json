@@ -1,0 +1,43 @@
+{
+ "title": "A tapped logbook entry without an entity: its event, and no known cause (#3989)",
+ "frames": [],
+ "dark": true,
+ "dialog": "logbook-detail",
+ "device_viewports": [
+  "narrow"
+ ],
+ "card": {
+  "type": "logbook",
+  "target": {
+   "entity_id": [
+    "light.ceiling"
+   ]
+  },
+  "hours_to_show": 24
+ },
+ "fixture": {
+  "states": {
+   "light.ceiling": {
+    "state": "on",
+    "last_changed": "-80m",
+    "attributes": {
+     "friendly_name": "Ceiling",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   }
+  },
+  "devices": [],
+  "areas": [],
+  "logbook": [
+   {
+    "when": "-20m",
+    "name": "Backup",
+    "message": "finished and uploaded",
+    "domain": "backup"
+   }
+  ]
+ }
+}
