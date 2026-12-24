@@ -9,6 +9,7 @@ import android.app.Dialog
 import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -71,13 +72,15 @@ internal class DatePick(day: LocalDate?, val today: LocalDate) {
  * HA's date picker for one day (`ha-dialog-date-picker`, frontend 20261125.5, which `ha-date-input` opens without an
  * anchor): the day in words over a month to choose it in ([MonthGrid]), with Cancel and OK. A 320 px dialog in the middle
  * of the window, or a sheet from the bottom in one at most 870 px wide or 500 px tall, where the month scrolls between
- * the title and the buttons. [onPick] gets the day OK takes: today when none was chosen.
+ * the title and the buttons. With an [anchor] (its box in the window) the dialog stands beside that instead, as
+ * `ha-adaptive-popover` does ([popoverTop]), over a lighter page. [onPick] gets the day OK takes: today when none was chosen.
  */
 internal class DatePickerDialog(
     private val ctx: VitroCardContext,
     value: LocalDate?,
     private val onPick: (LocalDate) -> Unit,
     private val onClear: (() -> Unit)? = null,
+    private val anchor: Rect? = null,
     private val onClosed: () -> Unit = {},
 ) {
     private val pick = DatePick(value, Instant.ofEpochMilli(ctx.now()).atZone(ZoneId.of(HaLocale.timeZone().id)).toLocalDate())
@@ -120,6 +123,7 @@ internal class DatePickerDialog(
     internal inner class Layer(internal val wide: Boolean) : FrameLayout(ctx.context) {
         private val theme = ctx.theme
         private val scrim = MoreInfoScrim(theme.vars, wide)
+        private val popover = anchor.takeIf { wide }
         private val radius = (if (wide) 24f else 20f) * ctx.dp
         private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, radius, dialogSurface(theme)) else null
         private val panel = LinearLayout(ctx.context)
@@ -134,7 +138,8 @@ internal class DatePickerDialog(
         internal val buttons = LinkedHashMap<String, View>()
 
         init {
-            background = scrim
+            // wa-popover's own backdrop: black at 10 %.
+            background = if (popover == null) scrim else ColorDrawable(0x1A000000)
             isClickable = true
             setOnClickListener { close() }
             VitroAccess.notAControl(this)
@@ -147,6 +152,8 @@ internal class DatePickerDialog(
                     cornerRadii = FloatArray(8) { if (wide || it < 4) radius else 0f }
                 }
                 clipToOutline = true
+                // The popover's border is there, in no color.
+                if (popover != null) ctx.px(1f).let { setPadding(it, it, it, it) }
             }
             back = round(if (pageRtl(this)) "mdi:chevron-right" else "mdi:chevron-left", "ui.common.previous") { pick.turn(-1); render() }
             panel.addView(header(), LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(68f)))
@@ -244,8 +251,13 @@ internal class DatePickerDialog(
             val width = if (wide) min(ctx.px(320f), (w * 0.95f).toInt()) else w
             val most = if (wide) h - ctx.px(80f) else min((h * 0.9f).roundToInt(), h - ctx.px(48f))
             panel.measure(exactly(width), MeasureSpec.makeMeasureSpec(max(0, most), MeasureSpec.AT_MOST))
-            val top = if (wide) (h - panel.measuredHeight) / 2 else h - panel.measuredHeight
-            val left = (w - width) / 2
+            val top = when {
+                popover != null -> popoverTop(popover.top, popover.bottom, panel.measuredHeight, h, ctx.px(8f), ctx.px(16f))
+                wide -> (h - panel.measuredHeight) / 2
+                else -> h - panel.measuredHeight
+            }
+            // Centered on the anchor, 8 px or more from the window's sides.
+            val left = popover?.let { min(max(it.centerX() - width / 2, ctx.px(8f)), w - width - ctx.px(8f)) } ?: ((w - width) / 2)
             panel.layout(left, top, left + width, top + panel.measuredHeight)
             // ha-bottom-sheet's handle, 40 x 4 px in the sheet's first 16.
             if (!wide) getChildAt(1).let { it.layout((w - ctx.px(40f)) / 2, top + ctx.px(6f), (w + ctx.px(40f)) / 2, top + ctx.px(6f) + ctx.px(4f)) }
@@ -291,7 +303,18 @@ internal class DatePickerDialog(
         }
     }
 
-    private companion object {
+    internal companion object {
+        /**
+         * Where a popover [height] tall stands for an anchor from [top] to [bottom] in a window [window] tall: [gap] under it, else
+         * over it, else on the side where less of it is cut off, but never closer to the window's top than [edge].
+         */
+        fun popoverTop(top: Int, bottom: Int, height: Int, window: Int, gap: Int, edge: Int): Int {
+            val under = bottom + gap
+            val over = top - gap - height
+            val cut = under + height - window
+            return if (cut <= 0 || over < 0 && cut < -over) under else max(edge, over)
+        }
+
         /** `ha-adaptive-dialog`: a sheet at `(max-width: 870px)` or `(max-height: 500px)`. */
         const val SHEET_MAX_WIDTH = 870
         const val SHEET_MAX_HEIGHT = 500

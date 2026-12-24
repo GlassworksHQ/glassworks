@@ -410,7 +410,7 @@ internal object EntityRowControls {
 
     internal fun hasFields(service: JSONObject?): Boolean = (service?.optJSONObject("fields")?.length() ?: 0) > 0
 
-    private fun action(services: JSONObject?, name: String) = services?.optJSONObject("script")?.optJSONObject(name)
+    internal fun action(services: JSONObject?, name: String) = services?.optJSONObject("script")?.optJSONObject(name)
 
     /**
      * `get_services` answers by entity store (one per page), kept a minute. Only a "has fields" answer is taken from
@@ -431,7 +431,7 @@ internal object EntityRowControls {
         }
     }
 
-    private fun scriptServices(ctx: VitroCardContext, name: String, answer: (JSONObject?) -> Unit) {
+    internal fun scriptServices(ctx: VitroCardContext, name: String, answer: (JSONObject?) -> Unit) {
         val cached = synchronized(servicesCache) { servicesCache[ctx.store] }
         if (cached != null && System.currentTimeMillis() - cached.first < SERVICES_TTL_MS && hasFields(action(cached.second, name))) {
             answer(cached.second)

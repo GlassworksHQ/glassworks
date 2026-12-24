@@ -1,0 +1,97 @@
+{
+ "title": "feature:date-set: input_datetime.birthday appears (transition)",
+ "generated": "tools/vitro-parity/transitions.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "input_datetime.birthday": "2026-07-09"
+ },
+ "transition": {
+  "states": {
+   "input_datetime.birthday": {
+    "state": "2026-07-09",
+    "last_changed": "-10m",
+    "attributes": {
+     "has_date": true,
+     "has_time": false,
+     "year": 2026,
+     "month": 7,
+     "day": 9,
+     "timestamp": 1783555200,
+     "editable": true,
+     "friendly_name": "Birthday"
+    }
+   }
+  },
+  "source": [
+   "src/panels/lovelace/card-features/hui-date-set-card-feature.ts:155 disabled"
+  ]
+ },
+ "card": {
+  "type": "tile",
+  "entity": "input_datetime.birthday",
+  "features": [
+   {
+    "type": "date-set"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "input_datetime.meeting": {
+    "state": "2026-11-30 13:05:00",
+    "last_changed": "-10m",
+    "attributes": {
+     "has_date": true,
+     "has_time": true,
+     "year": 2026,
+     "month": 11,
+     "day": 30,
+     "hour": 13,
+     "minute": 5,
+     "second": 0,
+     "timestamp": 1796043900,
+     "editable": true,
+     "friendly_name": "Team meeting"
+    }
+   },
+   "date.trip": {
+    "state": "2026-01-05",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Trip"
+    }
+   },
+   "datetime.party": {
+    "state": "unknown",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Party"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "input_datetime.birthday",
+    "pl": "demo",
+    "en": "Birthday"
+   },
+   {
+    "ei": "input_datetime.meeting",
+    "pl": "demo",
+    "en": "Team meeting"
+   },
+   {
+    "ei": "date.trip",
+    "pl": "demo",
+    "en": "Trip"
+   },
+   {
+    "ei": "datetime.party",
+    "pl": "demo",
+    "en": "Party"
+   }
+  ]
+ }
+}

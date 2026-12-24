@@ -2981,6 +2981,146 @@
                 "why": "HA's filterModes throws on effects that aren't a list"
               }
             }
+          },
+          "button": {
+            "keys": {
+              "type": "any",
+              "action_name": "text",
+              "data": "any"
+            }
+          },
+          "counter-actions": {
+            "keys": {
+              "type": "any",
+              "actions": {
+                "list": "text",
+                "array": true,
+                "why": "HA filters its actions as a list and cannot filter anything else"
+              }
+            }
+          },
+          "date-set": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "timer-actions": {
+            "keys": {
+              "type": "any",
+              "actions": {
+                "list": "text",
+                "array": true,
+                "why": "HA filters its actions as a list and cannot filter anything else"
+              }
+            }
+          },
+          "timer-presets": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "buttons",
+                  "dropdown"
+                ]
+              }
+            }
+          },
+          "update-actions": {
+            "keys": {
+              "type": "any",
+              "backup": {
+                "values": [
+                  "yes",
+                  "no"
+                ],
+                "why": "HA asks about the backup in a dialog of its own"
+              }
+            }
+          },
+          "lawn-mower-commands": {
+            "keys": {
+              "type": "any",
+              "commands": {
+                "list": {
+                  "values": [
+                    "start_pause",
+                    "stop",
+                    "dock"
+                  ]
+                },
+                "array": true,
+                "why": "HA looks each command up and cannot draw one it doesn't know"
+              }
+            }
+          },
+          "lock-open-door": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "bar-gauge": {
+            "keys": {
+              "type": "any",
+              "min": {
+                "range": [
+                  null,
+                  null
+                ]
+              },
+              "max": {
+                "range": [
+                  null,
+                  null
+                ]
+              },
+              "severity": {
+                "keys": {
+                  "green": {
+                    "range": [
+                      null,
+                      null
+                    ]
+                  },
+                  "yellow": {
+                    "range": [
+                      null,
+                      null
+                    ]
+                  },
+                  "red": {
+                    "range": [
+                      null,
+                      null
+                    ]
+                  }
+                }
+              },
+              "segments": {
+                "list": {
+                  "keys": {
+                    "from": {
+                      "range": [
+                        null,
+                        null
+                      ]
+                    },
+                    "color": "@cssColor"
+                  }
+                },
+                "array": true,
+                "why": "HA filters its segments as a list and cannot filter anything else"
+              }
+            }
+          },
+          "vacuum-fan-speed": {
+            "keys": {
+              "type": "any",
+              "fan_speeds": {
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on fan_speeds that aren't a list"
+              }
+            }
           }
         }
       },
@@ -6972,6 +7112,7 @@
               "climate",
               "counter",
               "cover",
+              "date",
               "datetime",
               "device_tracker",
               "event",
@@ -6981,6 +7122,7 @@
               "image",
               "input_boolean",
               "input_button",
+              "input_datetime",
               "input_number",
               "input_select",
               "input_text",
@@ -7012,7 +7154,7 @@
               "zone"
             ],
             "why": "not compared with HA's tile of this domain yet",
-            "note": "Compared with HA: climate and humidifier (their action badges), person (its zone badge), timer (the live countdown), update (its install status), and button, input_button and scene (their state as a relative time, as HA's state-display draws a timestamp domain) in tile-climate, tile-humidifier*, tile-person*, tile-timer*, tile-update*, tile-button-relative, tile-input-button-relative and tile-scene-*; device_tracker (a person's badge) in tile-device-tracker, valve (its position) in tile-valve, and event, image, datetime and notify (relative times) in tile-timestamp-domains"
+            "note": "Compared with HA: climate and humidifier (their action badges), person (its zone badge), timer (the live countdown), update (its install status), and button, input_button and scene (their state as a relative time, as HA's state-display draws a timestamp domain) in tile-climate, tile-humidifier*, tile-person*, tile-timer*, tile-update*, tile-button-relative, tile-input-button-relative and tile-scene-*; device_tracker (a person's badge) in tile-device-tracker, valve (its position) in tile-valve, event, image, datetime and notify (relative times) in tile-timestamp-domains, and date, input_datetime (their date and time in words) and counter in tile-date-features and tile-action-features"
           },
           "color": "@cssColor",
           "state_content": {

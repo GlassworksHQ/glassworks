@@ -260,12 +260,11 @@ internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: Str
 }
 
 /**
- * `hui-lock-commands-card-feature.ts`: for a `lock`, an `ha-control-button-group` of Lock (`mdi:lock`) and Unlock
- * (`mdi:lock-open-variant`), disabled per `canLock` / `canUnlock`. Asks for a text code via [HaCodeDialog] when
- * `code_format` is set and no `default_code` exists in the entity registry (`callProtectedLockService`).
+ * `callProtectedLockService` for the lock [entityId]: sends `lock`, `unlock` or `open`, with a code asked for in
+ * [HaCodeDialog] when the lock has a `code_format` and its entity registry entry no `default_code`. A later call, or the
+ * card going away, takes back one that still asks.
  */
-internal fun TileCardView.buildLockCommandsFeature(entityId: String): View {
-    val group = ButtonGroup(ctx, guardTap = true, absorbDisabled = true)
+internal fun TileCardView.protectedLock(entityId: String): (service: String) -> Unit {
     var detached = false
     var requestGen = 0
     renewingSubscription {
@@ -275,9 +274,8 @@ internal fun TileCardView.buildLockCommandsFeature(entityId: String): View {
             requestGen++
         }
     }
-
-    fun invokeLock(service: String) {
-        val cur = ctx.store[entityId] ?: return
+    return invoke@{ service ->
+        val cur = ctx.store[entityId] ?: return@invoke
         val gen = ++requestGen
         fun send(code: String?) {
             val latest = ctx.store[entityId]
@@ -289,7 +287,7 @@ internal fun TileCardView.buildLockCommandsFeature(entityId: String): View {
         val codeFormat = cur.attributes["code_format"]?.toString()?.takeIf { it.isNotEmpty() }
         if (codeFormat == null) {
             send(null)
-            return
+            return@invoke
         }
         checkRegistryDefaultCode(ctx, entityId, "lock") { hasDefaultCode ->
             val latest = ctx.store[entityId]
@@ -299,12 +297,24 @@ internal fun TileCardView.buildLockCommandsFeature(entityId: String): View {
                 // HA Core applies the registry default_code server-side.
                 send(null)
             } else {
-                val label = HaText.ui(if (service == "unlock") "ui.card.lock.unlock" else "ui.card.lock.lock")
-                    .ifEmpty { if (service == "unlock") "Unlock" else "Lock" }
+                val label = HaText.ui(when (service) {
+                    "unlock" -> "ui.card.lock.unlock"
+                    "open" -> "ui.card.lock.open"
+                    else -> "ui.card.lock.lock"
+                })
                 HaCodeDialog.ask(ctx, codeFormat = "text", title = label, submitText = label) { code -> send(code) }
             }
         }
     }
+}
+
+/**
+ * `hui-lock-commands-card-feature.ts`: for a `lock`, an `ha-control-button-group` of Lock (`mdi:lock`) and Unlock
+ * (`mdi:lock-open-variant`), disabled per `canLock` / `canUnlock`. Both go through [protectedLock].
+ */
+internal fun TileCardView.buildLockCommandsFeature(entityId: String): View {
+    val group = ButtonGroup(ctx, guardTap = true, absorbDisabled = true)
+    val invokeLock = protectedLock(entityId)
 
     featureBinders += { s ->
         val supported = s != null && s.domain == "lock"

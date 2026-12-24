@@ -74,10 +74,13 @@ internal fun TileCardView.buildMediaPlayerSoundModeFeature(cfg: JSONObject?, ent
         labelKey = "ui.card.media_player.sound_mode",
     )
 
+/** A dropdown's own options (value to label) and what a pick of one does, for one that doesn't set an attribute. */
+internal class DropdownOptions(val list: () -> List<Pair<String, String>>, val pick: (String) -> Unit)
+
 /**
  * `HuiModeSelectCardFeatureBase`'s dropdown with its label shown over the value (`_hideLabel = false`), for an entity of
  * [domain]. [slotIcon] is the icon slot's (`_dropdownIconPath`), shown while the entity has no value; with one, the value
- * and each option show their attribute icon too.
+ * and each option show their attribute icon too. With [own] options it never has a value: a pick is something it does.
  */
 internal fun TileCardView.buildMediaPlayerDropdownFeature(
     entityId: String,
@@ -90,6 +93,7 @@ internal fun TileCardView.buildMediaPlayerDropdownFeature(
     labelKey: String?,
     domain: String = "media_player",
     slotIcon: String? = null,
+    own: DropdownOptions? = null,
 ): View {
     val ctx = cardContext
     val popup = HaDropdownPopup()
@@ -100,12 +104,14 @@ internal fun TileCardView.buildMediaPlayerDropdownFeature(
         (s.attributes[modesAttribute] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty()
 
     fun supported(s: EntityState?): Boolean =
-        s != null && s.domain == domain && supports(s, bit) && (!requireNonEmptyModes || rawModes(s).isNotEmpty())
+        s != null && s.domain == domain &&
+            if (own != null) own.list().isNotEmpty() else supports(s, bit) && (!requireNonEmptyModes || rawModes(s).isNotEmpty())
 
     fun modeLabel(s: EntityState, mode: String): String =
         HaDisplay.attributeLabel(s, attribute, mode, HaRelease.has(HaChange.GROUP_ATTRIBUTE_VALUES, ctx.haConfig())) ?: mode
 
     fun pick(value: String) {
+        if (own != null) return own.pick(value)
         val cur = ctx.store[entityId] ?: return
         if (cur.state == "unavailable" || !supported(cur) || value !in filterModes(rawModes(cur), configured)) return
         val old = cur.attributes[attribute]?.toString()
@@ -140,7 +146,7 @@ internal fun TileCardView.buildMediaPlayerDropdownFeature(
     val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.primaryTextColor) }
     val leading = slotIcon?.let { MdiIconView(ctx.context) }
     fun iconOf(mode: String): String? =
-        if (slotIcon == null) null
+        if (slotIcon == null || own != null) null
         else ctx.store[entityId]?.let { HaDisplay.attributeIcon(it, attribute, mode, HaRelease.has(HaChange.GROUP_ATTRIBUTE_VALUES, ctx.haConfig())) }
     val box = object : HaSelectMenuBox(ctx.context, featureFill(ctx)), ReadsTileOriginY {
         private val insets = FeatureIconInsets(ctx)
@@ -181,8 +187,8 @@ internal fun TileCardView.buildMediaPlayerDropdownFeature(
         if (s != null && show) {
             val unavailable = s.state == "unavailable"
             val labelText = labelKey?.let { HaText.ui(it) } ?: HaDisplay.attributeName(s, attribute)
-            val options = filterModes(rawModes(s), configured).map { it to modeLabel(s, it) }
-            val rawCurrent = s.attributes[attribute]?.toString()
+            val options = own?.list?.invoke() ?: filterModes(rawModes(s), configured).map { it to modeLabel(s, it) }
+            val rawCurrent = if (own != null) null else s.attributes[attribute]?.toString()
             val selectedLabel = options.firstOrNull { it.first == rawCurrent }?.second
             currentOptions = options
             currentValue = rawCurrent

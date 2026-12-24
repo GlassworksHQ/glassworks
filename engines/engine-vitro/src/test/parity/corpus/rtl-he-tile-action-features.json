@@ -1,0 +1,139 @@
+{
+ "title": "Hebrew profile (right to left): a counter's, a scene's, a date's and an update's features",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "counter.visits",
+    "features": [
+     {
+      "type": "counter-actions"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "scene.movie_night",
+    "features": [
+     {
+      "type": "button",
+      "action_name": "Dim the lights and close the blinds in the whole living room and kitchen"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "input_datetime.birthday",
+    "features": [
+     {
+      "type": "date-set"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "update.hallway_display",
+    "features": [
+     {
+      "type": "update-actions"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "counter.visits": {
+    "state": "3",
+    "last_changed": "-10m",
+    "attributes": {
+     "editable": true,
+     "initial": 0,
+     "step": 1,
+     "minimum": 0,
+     "maximum": 10,
+     "friendly_name": "Visits"
+    }
+   },
+   "scene.movie_night": {
+    "state": "unknown",
+    "last_changed": "-10m",
+    "attributes": {
+     "entity_id": [
+      "light.hallway"
+     ],
+     "id": "movie_night",
+     "icon": "mdi:movie",
+     "friendly_name": "Movie night"
+    }
+   },
+   "input_datetime.birthday": {
+    "state": "2026-07-09",
+    "last_changed": "-10m",
+    "attributes": {
+     "has_date": true,
+     "has_time": false,
+     "year": 2026,
+     "month": 7,
+     "day": 9,
+     "timestamp": 1783555200,
+     "editable": true,
+     "friendly_name": "Birthday"
+    }
+   },
+   "update.hallway_display": {
+    "state": "on",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Hallway Display",
+     "title": "Hallway Display",
+     "auto_update": false,
+     "display_precision": 0,
+     "in_progress": false,
+     "update_percentage": null,
+     "skipped_version": null,
+     "release_summary": null,
+     "release_url": null,
+     "entity_picture": null,
+     "installed_version": "2026.10.1",
+     "latest_version": "2026.11.0",
+     "supported_features": 5
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "counter.visits",
+    "pl": "demo",
+    "en": "Visits"
+   },
+   {
+    "ei": "scene.movie_night",
+    "pl": "demo",
+    "en": "Movie night"
+   },
+   {
+    "ei": "input_datetime.birthday",
+    "pl": "demo",
+    "en": "Birthday"
+   },
+   {
+    "ei": "update.hallway_display",
+    "pl": "demo",
+    "en": "Hallway Display"
+   }
+  ]
+ }
+}

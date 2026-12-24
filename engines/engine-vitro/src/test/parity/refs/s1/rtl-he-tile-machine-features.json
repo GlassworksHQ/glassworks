@@ -1,0 +1,364 @@
+{
+ "case": "rtl-he-tile-machine-features",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "074c47cbcc6f76db9c1e5abcb3fa643f60cb6e80da0375d3d14a189cf294597e",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 480
+ },
+ "docSize": {
+  "width": 960,
+  "height": 512
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 464,
+   "type": "hui-vertical-stack-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Garden",
+   "x": 398.3,
+   "y": 12.61,
+   "w": 45.7,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Mowing",
+   "x": 398.98,
+   "y": 32,
+   "w": 45.02,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Robo",
+   "x": 411.03,
+   "y": 130.61,
+   "w": 32.97,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "מנקה",
+   "x": 413.08,
+   "y": 150,
+   "w": 30.92,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "medium",
+   "x": 52,
+   "y": 187,
+   "w": 52.47,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Front Door",
+   "x": 376.89,
+   "y": 248.61,
+   "w": 67.11,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "נעול",
+   "x": 419.98,
+   "y": 268,
+   "w": 24.02,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "פתיחת דלת",
+   "x": 216.14,
+   "y": 304.8,
+   "w": 67.72,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Phone Battery",
+   "x": 354.13,
+   "y": 366.61,
+   "w": 89.88,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "64%",
+   "x": 420.53,
+   "y": 386,
+   "w": 23.47,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "lawn_mower.garden": {
+   "s": "mowing",
+   "a": {
+    "friendly_name": "Garden",
+    "supported_features": 15
+   },
+   "lc": 1794499080,
+   "lu": 1794499080
+  },
+  "lock.front_door": {
+   "s": "locked",
+   "a": {
+    "friendly_name": "Front Door",
+    "supported_features": 1
+   },
+   "lc": 1794499080,
+   "lu": 1794499080
+  },
+  "sensor.phone_battery": {
+   "s": "64",
+   "a": {
+    "friendly_name": "Phone Battery",
+    "device_class": "battery",
+    "state_class": "measurement",
+    "unit_of_measurement": "%"
+   },
+   "lc": 1794499080,
+   "lu": 1794499080
+  },
+  "vacuum.robo": {
+   "s": "cleaning",
+   "a": {
+    "friendly_name": "Robo",
+    "fan_speed": "medium",
+    "fan_speed_list": [
+     "min",
+     "medium",
+     "high",
+     "max"
+    ],
+    "supported_features": 16316
+   },
+   "lc": 1794499080,
+   "lu": 1794499080
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "lawn_mower.garden",
+    "pl": "demo",
+    "en": "Garden"
+   },
+   {
+    "ei": "lock.front_door",
+    "pl": "demo",
+    "en": "Front Door"
+   },
+   {
+    "ei": "sensor.phone_battery",
+    "pl": "demo",
+    "en": "Phone Battery"
+   },
+   {
+    "ei": "vacuum.robo",
+    "pl": "demo",
+    "en": "Robo"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "lawn_mower",
+    "lock",
+    "sensor",
+    "vacuum"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "lawn_mower": {
+     "_": {
+      "default": "mdi:robot-mower"
+     }
+    },
+    "lock": {
+     "_": {
+      "default": "mdi:lock",
+      "state": {
+       "jammed": "mdi:lock-alert",
+       "locking": "mdi:lock-clock",
+       "open": "mdi:lock-open-variant",
+       "opening": "mdi:lock-clock",
+       "unlocked": "mdi:lock-open-variant",
+       "unlocking": "mdi:lock-clock"
+      }
+     }
+    },
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "battery": {
+      "default": "mdi:battery-unknown",
+      "range": {
+       "0": "mdi:battery-alert",
+       "10": "mdi:battery-10",
+       "20": "mdi:battery-20",
+       "30": "mdi:battery-30",
+       "40": "mdi:battery-40",
+       "50": "mdi:battery-50",
+       "60": "mdi:battery-60",
+       "70": "mdi:battery-70",
+       "80": "mdi:battery-80",
+       "90": "mdi:battery-90",
+       "100": "mdi:battery"
+      }
+     }
+    },
+    "vacuum": {
+     "_": {
+      "default": "mdi:robot-vacuum"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.lawn_mower.entity_component._.state.docked": "Docked",
+    "component.lawn_mower.entity_component._.state.error": "שגיאה",
+    "component.lawn_mower.entity_component._.state.idle": "מצב סרק",
+    "component.lawn_mower.entity_component._.state.mowing": "Mowing",
+    "component.lawn_mower.entity_component._.state.paused": "מושהה",
+    "component.lawn_mower.entity_component._.state.returning": "חוזר",
+    "component.lock.entity_component._.state.jammed": "תקוע",
+    "component.lock.entity_component._.state.locked": "נעול",
+    "component.lock.entity_component._.state.locking": "נעילה",
+    "component.lock.entity_component._.state.open": "פתוח",
+    "component.lock.entity_component._.state.opening": "פותח",
+    "component.lock.entity_component._.state.unlocked": "פתוח",
+    "component.lock.entity_component._.state.unlocking": "ביטול נעילה",
+    "component.lock.entity_component._.state_attributes.changed_by.name": "השתנה על ידי",
+    "component.lock.entity_component._.state_attributes.code_format.name": "תבנית קוד",
+    "component.sensor.entity_component._.state.off": "כבוי",
+    "component.sensor.entity_component._.state.on": "מופעל",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "איפוס אחרון",
+    "component.sensor.entity_component._.state_attributes.options.name": "מצבים אפשריים",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "מצב מחלקה",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "מדידה",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "זווית מדידה",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "סה\"כ",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "סה\"כ גידול",
+    "component.sensor.entity_component.battery.name": "סוללה",
+    "component.vacuum.entity_component._.state.cleaning": "מנקה",
+    "component.vacuum.entity_component._.state.docked": "בתחנת עגינה",
+    "component.vacuum.entity_component._.state.error": "שגיאה",
+    "component.vacuum.entity_component._.state.idle": "מצב סרק",
+    "component.vacuum.entity_component._.state.off": "כבוי",
+    "component.vacuum.entity_component._.state.on": "מופעל",
+    "component.vacuum.entity_component._.state.paused": "מושהה",
+    "component.vacuum.entity_component._.state.returning": "חוזר לתחנת עגינה"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}
