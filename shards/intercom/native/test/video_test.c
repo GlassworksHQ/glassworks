@@ -299,7 +299,8 @@ static void script(void *arg)
 	(void)arg;
 	tmr_start(&timeout, 100, script, NULL);
 	static unsigned waited, seen;
-	assert(++waited < 80);
+	++waited;
+	assert(waited < 80);
 	switch (stage) {
 	case 0:
 		if (old_panel ? waited < 5 : received < 5 || fresh < 1) return;
@@ -360,7 +361,8 @@ static void events(enum bevent_ev ev, struct bevent *event, void *arg)
 		}
 		if (panel_call && !caller && ev == BEVENT_CALL_REMOTE_SDP && call_state(call) == CALL_STATE_ESTABLISHED) {
 			/* The caller stopped its camera, then started it. This side's never stops. */
-			assert(intercom_receiving(call) == (++changes == 2) && intercom_sending(call));
+			++changes;
+			assert(intercom_receiving(call) == (changes == 2) && intercom_sending(call));
 		}
 		break;
 	case BEVENT_CALL_INCOMING:
@@ -435,7 +437,8 @@ int main(int argc, char **argv)
 		FILE *f = fopen("picture.h264", "rb");
 		assert(f);
 		shot_size = fread(shot, 1, sizeof(shot), f);
-		assert(shot_size > 8192 && shot_size < sizeof(shot) && !fclose(f));
+		int closed = fclose(f);
+		assert(!closed && shot_size > 8192 && shot_size < sizeof(shot));
 	}
 	expect_video = !strcmp(argv[2], "video");
 	reinvite = !strcmp(argv[2], "reinvite");
