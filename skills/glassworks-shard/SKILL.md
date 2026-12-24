@@ -43,13 +43,13 @@ P entity '{"id":"shard_doorbell_show"}'                      # press a button; "
 P entity '{"id":"shard_doorbell_ask","args":{"question":"Let them in?"}}'
 P setting '{"key":"message","value":"Hi"}'
 P tap '{"x":720,"y":400}'                                    # in the screen's pixels
-P shape '{"id":"nspanel-gen2"}'                              # s1-plus, nspanel-gen2, mirror, tablet, upright
+P shape '{"id":"sonoff-nspanel-pro-gen2"}'                   # aqara-s1-plus, sonoff-nspanel-pro-gen2, lululemon-mirror, wide, upright
 P screensaver '{"on":true}'
 P skip '{"ms":60000}'                                        # move the panel's clock on, for timeouts
 P language '{"value":"de"}'
 ```
 
-After an edit, wait until `/state` has `"building": false` and check `trouble`. Look at the picture on `s1-plus`, `nspanel-gen2` (small and square) and `mirror` (tall) before you call a screen done. Studio has no sound and doesn't run native libraries.
+After an edit, wait until `/state` has `"building": false` and check `trouble`. Look at the picture on `aqara-s1-plus`, `sonoff-nspanel-pro-gen2` (small and square) and `lululemon-mirror` (tall) before you call a screen done. Studio has no sound and doesn't run native libraries.
 
 ## Rules a panel enforces
 

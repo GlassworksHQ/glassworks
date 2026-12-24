@@ -18,15 +18,19 @@ export function newestPackage(root: string): string {
 }
 
 /** The serials `adb devices` lists as ready. */
-export const ready = (said: string) => [...said.matchAll(/^(\S+)\tdevice$/gm)].map((m) => m[1]!);
+export const ready = (said: string) => [...said.matchAll(/^(\S+)\tdevice$/gm)].map((m) => m[1] ?? '');
 
 /** The Glassworks apps among `pm list packages`' lines. */
-export const glassworksApps = (said: string) => [...said.matchAll(/^package:(dev\.glassworks\.\S+)$/gm)].map((m) => m[1]!);
+export const glassworksApps = (said: string) => [...said.matchAll(/^package:(dev\.glassworks\.\S+)$/gm)].map((m) => m[1] ?? '');
+
+/** Whether a line of the panel's log is about shard [id]: "Shard doorbell started". */
+export const about = (line: string, id: string) => line.split(/\W+/).some((word, n, words) => word.toLowerCase() === 'shard' && words[n + 1] === id);
 
 const one = (found: string[], none: string, many: string) => {
-  if (!found.length) throw stop(none);
-  if (found.length > 1) throw stop(`${many}: ${found.join(', ')}`);
-  return found[0]!;
+  const [first, ...others] = found;
+  if (!first) throw stop(none);
+  if (others.length) throw stop(`${many}: ${found.join(', ')}`);
+  return first;
 };
 
 export function install(root: string, options: { panel?: string; app?: string }): void {
@@ -60,14 +64,17 @@ export function install(root: string, options: { panel?: string; app?: string })
   if (!took.startsWith('installed')) throw stop(`The panel didn't take it: ${took}`);
   tell('enable', 'id', id);
   // A shard loads when the app starts: start it again.
-  const home = on('shell', 'cmd', 'package', 'resolve-activity', '--brief', '-c', 'android.intent.category.LAUNCHER', app).trim().split('\n').pop()!.trim();
+  const home = on('shell', 'cmd', 'package', 'resolve-activity', '--brief', '-c', 'android.intent.category.LAUNCHER', app).trim().split('\n').at(-1)?.trim() ?? '';
   if (!home.includes('/')) throw stop(`${id} is installed and on, and starts when you next open Glassworks.`);
   const since = on('shell', 'date', "'+%m-%d %H:%M:%S.000'").trim();
   on('shell', 'am', 'force-stop', app);
   on('shell', 'am', 'start', '-n', home);
   for (let n = 0; n < 40; n++) {
-    const log = on('logcat', '-d', '-t', `'${since}'`).split('\n').filter((l) => new RegExp(`[Ss]hard ${id}\\b`).test(l));
-    if (log.some((l) => l.includes(`Shard ${id} started`))) return console.log(`${id} runs on ${serial}. Its log: adb -s ${serial} logcat -s Glassworks.Shards`);
+    const log = on('logcat', '-d', '-t', `'${since}'`).split('\n').filter((l) => about(l, id));
+    if (log.some((l) => l.includes(`Shard ${id} started`))) {
+      console.log(`${id} runs on ${serial}. Its log: adb -s ${serial} logcat -s Glassworks.Shards`);
+      return;
+    }
     const bad = log.find((l) => /refused|failed|didn't load|given up/.test(l));
     if (bad) throw stop(bad.trim());
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);

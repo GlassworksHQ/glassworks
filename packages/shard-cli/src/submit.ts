@@ -21,15 +21,16 @@ export interface Listing { description?: string; category?: string; license?: st
 export function entry(check: Check, listing: Listing, gwp: { url: string; sha256: string; size: number }) {
   const description = listing.description?.trim() ?? '';
   if (!description || description.length > 200 || description.startsWith('One or two sentences')) throw stop('listing.json: describe the shard in 1 to 200 characters.');
-  if (!(CATEGORIES as readonly string[]).includes(listing.category ?? '')) throw stop(`listing.json: category is one of ${CATEGORIES.join(', ')}.`);
+  const { category = '', source = '' } = listing;
+  if (!(CATEGORIES as readonly string[]).includes(category)) throw stop(`listing.json: category is one of ${CATEGORIES.join(', ')}.`);
   if (!listing.license) throw stop('listing.json: name the license, such as MIT.');
-  if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(listing.source ?? '') || listing.source!.startsWith('https://github.com/you/')) {
+  if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(source) || source.startsWith('https://github.com/you/')) {
     throw stop("listing.json: source is the shard's repository on GitHub, like https://github.com/you/doorbell-shard.");
   }
   return {
-    id: check.id, name: check.name, description, category: listing.category!, version: check.version, publisher: check.publisher,
+    id: check.id, name: check.name, description, category, version: check.version, publisher: check.publisher,
     apiVersion: check.apiVersion, minApp: check.minApp, minSdk: check.minSdk, abis: check.abis, uses: check.uses, requires: listing.requires ?? [],
-    key: check.fingerprint, publicKey: check.key, license: listing.license, source: listing.source!, ...(listing.homepage && { homepage: listing.homepage }), gwp,
+    key: check.fingerprint, publicKey: check.key, license: listing.license, source, ...(listing.homepage && { homepage: listing.homepage }), gwp,
   };
 }
 
