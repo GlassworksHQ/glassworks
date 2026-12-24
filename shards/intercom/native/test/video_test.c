@@ -480,7 +480,8 @@ static bool strange(enum bevent_ev ev, struct bevent *event, struct call *call)
 		return true;
 	case BEVENT_CALL_CLOSED:
 		if (swapped) assert(turned_down && !strcmp(bevent_get_text(event), "mediaenc failed"));
-		if (calls) assert(secure && strstr(bevent_get_text(event), strerror(EPERM)));
+		const char *refusal = strerror(EPERM);
+		if (calls) assert(secure && strstr(bevent_get_text(event), refusal));
 		result = 0;
 		return false;
 	default: return false;
