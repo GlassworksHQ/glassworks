@@ -390,6 +390,7 @@ class VitroView(
     internal fun removeScreenCheck(check: Runnable) { screenChecks -= check }
     override fun onConfigurationChanged(newConfig: Configuration?) {
         super.onConfigurationChanged(newConfig)
+        updateTheme(themeCatalog) // Auto follows Android: a phone or tablet goes dark at night. Unchanged, it does nothing.
         screenChecks.toList().forEach { it.run() }
     }
 
