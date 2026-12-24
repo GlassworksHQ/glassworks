@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -360,6 +361,23 @@ class MmpAddsTest {
             ShadowLooper.idleMainLooper()
             assertEquals("$name, $state", emptyList<String>(), calls)
             assertTrue("no menu", org.robolectric.Shadows.shadowOf(activity.application).latestPopupWindow?.isShowing != true)
+        }
+    }
+
+    /** The open list has its icons at the card's scale, 0.6 of its unit, 8 px from their names and in the names' color, the current one too. */
+    @Test
+    fun theListsIconsFollowTheCardsScale() {
+        store.putLocal(EntityState(den, "playing", mapOf("friendly_name" to "Den", "source" to "TV")))
+        val c = card(""""scale": 1.5, "shortcuts": {"attribute": "source", "list": [{"type": "source", "id": "TV", "name": "Television", "icon": "mdi:television"}, {"type": "source", "id": "Radio", "name": "Radio", "icon": "mdi:radio"}]}""")
+        tap(named(c, "TV"))
+        val rows = activity.shownDropdown().dropdownRows()
+        assertEquals(listOf("mdi:television", "mdi:radio"), rows.map { (it.getChildAt(0) as MdiIconView).icon })
+        for (row in rows) {
+            val icon = row.getChildAt(0) as MdiIconView
+            val name = row.getChildAt(1) as TextView
+            assertEquals(36 to 36, icon.width to icon.height)
+            assertEquals("${name.text}: the room between them", 8, name.left - icon.right)
+            assertEquals("${name.text}: one color", name.currentTextColor, icon.tintColor)
         }
     }
 
