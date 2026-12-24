@@ -210,8 +210,7 @@ class LogbookDetailDialogTest {
         val at = v.panel.top + 30f
         swipe(v, at, at + 90f)
         assertFalse("the first swipe closes it", d.isOpen)
-        // On its way out: the finger is on it again.
-        pass(40)
+        // It starts on its way out: the finger is on it again.
         val on = v.panel.top + v.panel.translationY + 20f
         assertTrue("still in sight, at $on", on < 780f)
         touch(v, MotionEvent.ACTION_DOWN, on, 0)
