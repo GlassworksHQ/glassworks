@@ -94,7 +94,7 @@ class TileLightFeaturesTest {
         ShadowLooper.idleMainLooper()
     }
 
-    private fun favorites(vararg f: String) = """{"light":{"favorite_colors":[${f.joinToString(",")}]}}"""
+    private fun favorites(f: List<String>) = """{"light":{"favorite_colors":[${f.joinToString(",")}]}}"""
 
     private fun shown(row: LightColorRow): List<View> {
         layout(activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0), 360)
@@ -111,7 +111,7 @@ class TileLightFeaturesTest {
         assertEquals(View.VISIBLE, row.visibility)
         assertEquals(0, row.childCount)
         assertTrue(row.height > 0)
-        answer(favorites("""{"rgbw_color":[0,120,40,90]}""", """{"color_temp_kelvin":2700}"""))
+        answer(favorites(listOf("""{"rgbw_color":[0,120,40,90]}""", """{"color_temp_kelvin":2700}""")))
         val two = shown(row)
         assertEquals(listOf(Color.rgb(51, 120, 74), Color.rgb(255, 167, 87)), two.map(::color))
         two[0].performClick()
@@ -123,12 +123,12 @@ class TileLightFeaturesTest {
         // Saved ones changed in Home Assistant.
         registryEvent!!(JSONObject().put("data", JSONObject().put("action", "update").put("entity_id", ID)))
         ShadowLooper.idleMainLooper()
-        answer(favorites("""{"rgb_color":[1,2,3]}"""))
+        answer(favorites(listOf("""{"rgb_color":[1,2,3]}""")))
         assertEquals(listOf(Color.rgb(1, 2, 3)), shown(row).map(::color))
         // None saved is none, not HA's own.
         registryEvent!!(JSONObject().put("data", JSONObject().put("action", "update").put("entity_id", ID)))
         ShadowLooper.idleMainLooper()
-        answer(favorites())
+        answer(favorites(emptyList()))
         assertEquals(0, row.childCount)
         assertEquals(View.VISIBLE, row.visibility)
     }
@@ -163,7 +163,7 @@ class TileLightFeaturesTest {
     fun asManyFitAsHasMathAllowsAndTheyShareTheRow() {
         light()
         val row = mount("light-color-favorites") as LightColorRow
-        answer(favorites(*(1..20).map { """{"rgb_color":[$it,0,0]}""" }.toTypedArray()))
+        answer(favorites((1..20).map { """{"rgb_color":[$it,0,0]}""" }))
         val pills = shown(row)
         assertEquals((row.width + 8) / 40, pills.size)
         assertEquals(0, pills.first().left)
@@ -198,7 +198,7 @@ class TileLightFeaturesTest {
     fun anUnavailableLightsFavoritesAreGrayAndATapOnOneDoesNothing() {
         light("unavailable")
         val row = mount("light-color-favorites") as LightColorRow
-        answer(favorites("""{"rgb_color":[255,0,0]}"""))
+        answer(favorites(listOf("""{"rgb_color":[255,0,0]}""")))
         val one = shown(row).single()
         assertFalse(one.isEnabled)
         assertEquals(Color.rgb(54, 54, 54), color(one))
