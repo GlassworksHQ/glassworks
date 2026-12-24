@@ -17,6 +17,7 @@ else
   # A truncated download is tried again, a bounded number of times; nothing after it is (#2836).
   bash tools/vitro-parity/sdk-install.sh emulator "$image"
 fi
+sed -s -n 's/^Pkg\.Revision/Installed revision of the emulator, then its image/p' "$ANDROID_HOME/emulator/source.properties" "$image_dir/source.properties" || true
 ANDROID_AVD_HOME=$(mktemp -d "$RUNNER_TEMP/parity-avd.XXXXXXXX")
 export ANDROID_AVD_HOME
 echo "Creating AVD. Cold boot, no AVD cache, snapshots disabled."
