@@ -29,6 +29,8 @@ const MANIFEST = { nativeCoreTypes: ['tile', 'entities', 'history-graph'], haOnl
 test('the lists are read from the source', () => {
   assert.deepEqual(cardTypes(CARDS()), ['entities', 'history-graph', 'map', 'tile']);
   assert.deepEqual(rowDomains(ROWS()), ['light', 'weather']);
+  // A longer name that starts the same isn't the list.
+  assert.deepEqual(rowDomains(`const DOMAIN_TO_ELEMENT_TYPES_OLD = {\n  fan: "fan",\n};\n${ROWS()}`), ['light', 'weather']);
   assert.throws(() => rowDomains('nothing'), /DOMAIN_TO_ELEMENT_TYPE/);
 });
 

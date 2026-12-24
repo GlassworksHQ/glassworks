@@ -1712,8 +1712,8 @@ function main(argv) {
   const wantSite = haveSite ? withSiteHaReads(haveSite, readsObj) : "";
   if (argv.includes("--check")) {
     // A new frontend's card types and row domains, which Vitro takes for HA's error card and simple row.
-    const create = (name) => fs.readFileSync(path.join(srcDir(sources().frontend), FE, "create-element", name), "utf8");
-    const unknown = unknownToVitro(create("create-card-element.ts"), create("create-row-element.ts"), JSON.parse(haveSite));
+    const create = path.join(srcDir(sources().frontend), FE, "create-element");
+    const unknown = unknownToVitro(parse(`${create}/create-card-element.ts`).text, parse(`${create}/create-row-element.ts`).text, JSON.parse(haveSite));
     if (unknown.length) {
       console.error(`branches.mjs: Home Assistant's frontend has what Vitro's lists don't:\n  ${unknown.join("\n  ")}`);
       return 1;

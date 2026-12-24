@@ -2,9 +2,19 @@
 // (branches.mjs --check runs it). Vitro draws HA's error card for a card type on neither of its lists, and HA's simple
 // row for a domain HA has no row for: a type or a domain a new frontend adds has to be put on them.
 
+/** Where [source] declares the `const` or `let` [name] (a longer name that starts with it isn't it), or -1. */
+function declaration(source, name) {
+  for (const start of [`const ${name}`, `let ${name}`]) {
+    for (let at = source.indexOf(start); at >= 0; at = source.indexOf(start, at + 1)) {
+      if (!/\w/.test(source.charAt(at + start.length))) return at;
+    }
+  }
+  return -1;
+}
+
 /** The strings of the `new Set([...])` named [name], or the keys of the object of that name. */
 function names(source, name) {
-  const at = source.search(new RegExp(`(?:const|let) ${name}\\b`));
+  const at = declaration(source, name);
   if (at < 0) throw new Error(`typelists.mjs: no ${name} in the source`);
   const body = source.slice(source.indexOf('=', at));
   if (/^=\s*new Set/.test(body)) return [...body.slice(0, body.indexOf(']')).matchAll(/"([^"]+)"/g)].map((m) => m[1]);
