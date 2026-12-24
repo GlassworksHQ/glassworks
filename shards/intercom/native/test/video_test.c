@@ -38,6 +38,7 @@ static unsigned fresh, received, stage;
 static unsigned changes;
 static bool showing = true; /* the peer: the caller's camera was on after the last change */
 static int result = 1;
+enum { PORT_TAKEN = 75 }; /* as in video_loopback.py */
 static struct tmr timeout;
 
 void renderer_close(struct renderer *r)
@@ -608,7 +609,8 @@ int main(int argc, char **argv)
 	assert(!conf_configure_buf((const uint8_t *)config, (size_t)len));
 	assert(!baresip_init(conf_config()));
 	assert(!net_add_address(baresip_network(), &lo));
-	assert(!ua_init("video test", true, false, false));
+	/* Someone took the port since it was found free: the script finds another. */
+	if (ua_init("video test", true, false, false)) return PORT_TAKEN;
 	assert(!conf_modules());
 	assert(!intercom_video_init());
 	assert(vidsrc_find(baresip_vidsrcl(), "camera"));

@@ -13,6 +13,7 @@ from pathlib import Path
 
 HOST = socket.gethostbyname("localhost")
 START = b"\x00\x00\x00\x01"
+PORT_TAKEN = 75  # as in video_test.c
 
 
 def picture():
@@ -115,17 +116,27 @@ def wait_for_pli(rtcp):
     raise AssertionError("no picture loss indication")
 
 
+def start(kind, ports):
+    """The test program, listening. Its port was free a moment ago: if something else has it by now, on another one."""
+    for _ in range(5):
+        with closing(udp()) as reserved:
+            port = reserved.getsockname()[1]
+        # run.sh enters the fresh host-test directory. Only local ports and test case
+        # names become arguments. There is no shell or caller-supplied executable.
+        panel = subprocess.Popen(  # nosec B603 - fixed executable, only test-generated arguments
+            ["./video_test", str(port), kind, *map(str, ports)], stdout=subprocess.PIPE)
+        if panel.stdout.readline() == b"ready\n":
+            return panel, port
+        panel.stdout.close()
+        assert panel.wait(timeout=5) == PORT_TAKEN
+    raise AssertionError("no free port")
+
+
 @contextmanager
 def receiver(kind, *ports):
-    with closing(udp()) as reserved:
-        port = reserved.getsockname()[1]
-    # run.sh enters the fresh host-test directory. Only local ports and test case
-    # names become arguments. There is no shell or caller-supplied executable.
-    with subprocess.Popen(  # nosec B603 - fixed executable, only test-generated arguments
-        ["./video_test", str(port), kind, *map(str, ports)], stdout=subprocess.PIPE
-    ) as panel:
+    panel, port = start(kind, ports)
+    with panel:
         try:
-            assert panel.stdout.readline() == b"ready\n"
             yield panel, port
         finally:
             if panel.poll() is None:
