@@ -57,6 +57,9 @@ class ShardOverlays {
     /** Whether a shard other than [id] shows an urgent card now (a call): a shard's controls wait for it (#2489). */
     fun urgentShowing(id: String): Boolean = active.values.any { it.host.id != id && it.isShowing && it.urgent }
 
+    /** Whether any shard shows an urgent card now: touches are for it (#3919). */
+    fun urgentShowing(): Boolean = active.values.any { it.isShowing && it.urgent }
+
     fun languageChanged() {
         active.values.forEach { it.close.text = panelText("panel.close") }
     }

@@ -5,6 +5,7 @@
 package dev.glassworks
 
 import android.content.Context
+import android.view.MotionEvent
 import android.widget.FrameLayout
 import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.pane.DoNotDisturb
@@ -20,6 +21,7 @@ import dev.glassworks.shards.ShardPane
 import dev.glassworks.shards.ShardPanel
 import dev.glassworks.shards.ShardServices
 import dev.glassworks.shards.ShardVolume
+import dev.glassworks.shards.TouchGestures
 import dev.glassworks.shards.WakeTouch
 
 /**
@@ -61,7 +63,8 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
                     list.map { it.urlPath }
                 },
                 microphoneHeld = { microphone?.holding?.holder != null },
-                urgentFromAnother = overlays::urgentShowing,
+                urgentFromAnother = { id -> overlays.urgentShowing(id) },
+                urgentShowing = { overlays.urgentShowing() },
             ).also { panel = it }
         }
     }
@@ -167,6 +170,8 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
         override fun back() = overlays.back()
         override fun languageChanged() { overlays.languageChanged() }
         override fun locationChanged(url: String?) = shardPanel.locationChanged(url)
+        override fun touched(ev: MotionEvent, dashboard: Boolean) = shardPanel.touched(ev, area, dashboard)
+        private val area = { TouchGestures.Area(root.width, root.height, resources.displayMetrics.density) }
 
         override fun detach() {
             overlays.detach(this)

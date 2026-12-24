@@ -6,7 +6,7 @@
 
 **Where shards run.** Use the GitHub or Kiln version of Glassworks to test or install a shard.
 The Google Play version can't install a shard: Play lets an app run only code that came with it from Play. It
-carries the official Photos and Intercom shards built in instead, which its Shards page turns on and off. Your own
+carries the official Photos, Intercom and Gestures shards built in instead, which its Shards page turns on and off. Your own
 shards run on the GitHub and Kiln versions.
 
 A **shard** is an add-on a panel owner installs: your code, running inside Glassworks, adding something Glassworks
@@ -272,7 +272,8 @@ app stops.
   kinds: `SCREEN` (`ScreenChanged`), `PRESENCE` (`PresenceChanged`, on a panel with a presence sensor), `VOICE`
   (`VoiceChanged`: idle, listening, thinking, speaking), `KEYS` (`KeyPressed`, on a panel with keys; the panel still
   does what the key does), `VIEW` (`ViewChanged`, the dashboard's path, such as `/lovelace/kitchen`) and `NOW_PLAYING`
-  (`NowPlaying`, the panel's own player). Each kind you ask for comes with its current value right away. The panel does
+  (`NowPlaying`, the panel's own player). `GESTURES` (`GestureMade`, from `apiVersion` 2) is below. Each kind you ask for
+  comes with its current value right away, where it has one. The panel does
   no work for a kind no shard listens to, so ask only for what you use.
   The controls move only the panel's own screen, never Home Assistant's state. `wakeScreen()` wakes it as a touch would,
   and keeps it on until `letScreenSleep()`, your stop, or ten minutes; it's refused while Home Assistant keeps the
@@ -281,6 +282,22 @@ app stops.
   Each returns `false` when the panel says no: setup, the settings menu, a pane's card or another shard's urgent card
   is in front, or you asked too often (six wakes, six views and two voice turns a minute). The panel's log names your
   shard for each.
+- **Touch gestures** (`apiVersion` 2). Listen for `PanelEventKind.GESTURES` and `GestureMade` says which deliberate
+  gesture someone made, never where else they touch:
+  - `CornerTaps(corner, count)`: two or more quick taps in a corner, sent once the run is over (0.4 seconds after the
+    last tap), so you never hear two taps before three. Never the top-left corner, where five taps open the settings.
+  - `CornerHold(corner)`: a corner held for a second.
+  - `CornerSequence(corners)`: different corners tapped one after another. It comes at each tap with the corners so far,
+    so compare the last ones with yours: `corners.takeLast(mine.size) == mine`.
+  - `FingerHold(fingers)`: two or three fingers held still for a second, anywhere.
+  - `TwoFingerSwipe(direction)`: two fingers swiped quickly side by side. A pinch, a turn or a slow drag isn't one.
+
+  The panel only watches. The dashboard gets every touch too, so a card under the fingers still reacts, and a two-finger
+  swipe may scroll the page or move a map. You hear nothing about the touch that wakes the screen or ends the
+  screensaver, nor while setup, the settings menu, a pane's card or an urgent shard card is in front. The first control
+  you use within two seconds of a gesture doesn't count toward its limit a minute, so people can flip through views as
+  fast as they like. Not every touchscreen follows two or three fingers: Android's
+  `PackageManager.FEATURE_TOUCHSCREEN_MULTITOUCH_DISTINCT` and `…_JAZZHAND` say so.
 - **Events** (`ShardEvent`) tell you when the language changes, a setting changes, something else holds the speaker,
   the microphone or the camera (`ClaimHeld`), and what you `listen` for. Ignore the ones you don't know. `ShardEvent`
   and `Setting` are open, and `Claim.Kind` may gain kinds: later SDKs add them, so keep an `else` branch in every
@@ -360,7 +377,7 @@ dependencies {
 overlay. Helpers act as the panel and Home Assistant do: `settingChanged`, `pressSettingsButton`, `languageChanged`,
 `claimHeld`, `volumeChanged`, `homeAssistantConnected`, `press` (a button entity) and `cameraFrame` (a frame for the
 analyzer your shard set on `camera`), and for the panel's own events
-`screenChanged`, `presenceChanged`, `voiceChanged`, `keyPressed`, `viewChanged` and `nowPlaying`, which fail the test
+`screenChanged`, `presenceChanged`, `voiceChanged`, `keyPressed`, `viewChanged`, `nowPlaying` and `gestureMade`, which fail the test
 unless your shard listens for their kind. `panel` records the controls your shard used. `peers.values` are what other
 panels running your shard publish. From the template's
 [`HelloShardTest`](../shards/hello/src/test/kotlin/dev/glassworks/shard/hello/HelloShardTest.kt):
@@ -448,11 +465,11 @@ from crashing every start:
 
 ## API versions
 
-The SDK has an **`apiVersion`**, 1 today. In a running shard, `context.apiVersion` is the panel's (and so is
+The SDK has an **`apiVersion`**, 2 today: 1 came with Glassworks 1.2, and 2 adds touch gestures. In a running shard, `context.apiVersion` is the panel's (and so is
 `ShardSdk.API_VERSION`, which isn't a constant). Your manifest names the one your shard needs:
 `shard { apiVersion }`, by default the newest the plugin knows.
 
-- **A panel with an older SDK refuses your shard** with a clear message ("needs shard SDK apiVersion 2"), instead of
+- **A panel with an older SDK refuses your shard** with a clear message ("needs shard SDK apiVersion 3"), instead of
   loading it and crashing.
 - **A panel with a newer SDK runs it.** The SDK only ever adds:
   - `Shard`, which you implement, only gains members with a body, compiled as JVM default methods, so your class never

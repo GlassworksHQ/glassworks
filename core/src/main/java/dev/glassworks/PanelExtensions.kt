@@ -5,6 +5,7 @@
 package dev.glassworks
 
 import android.content.Context
+import android.view.MotionEvent
 import android.widget.FrameLayout
 import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.manage.ManageExtensions
@@ -82,5 +83,11 @@ interface PanelExtensions {
 
         /** The page went to [url] ([Page.url]). */
         fun locationChanged(url: String?) {}
+
+        /**
+         * The activity's next touch, to watch and never take: the page gets it whatever this does. [dashboard] false
+         * for one that wakes the screensaver or is on something over it. Called before the screen policy hears of it.
+         */
+        fun touched(ev: MotionEvent, dashboard: Boolean) {}
     }
 }

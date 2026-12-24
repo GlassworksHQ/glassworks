@@ -30,3 +30,9 @@ dev/glassworks/shard/Setting$EntityPicker (Ljava/lang/String;Ljava/lang/String;L
 dev/glassworks/shard/Setting$ShownWhen (Ljava/lang/String;Ljava/util/List;Ljava/util/List;)V
 dev/glassworks/shard/Setting$TextList (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;I)V
 dev/glassworks/shard/Setting$TimeOfDay (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
+dev/glassworks/shard/ShardEvent$GestureMade (Ldev/glassworks/shard/TouchGesture;)V
+dev/glassworks/shard/TouchGesture$CornerHold (Ldev/glassworks/shard/ScreenCorner;)V
+dev/glassworks/shard/TouchGesture$CornerSequence (Ljava/util/List;)V
+dev/glassworks/shard/TouchGesture$CornerTaps (Ldev/glassworks/shard/ScreenCorner;I)V
+dev/glassworks/shard/TouchGesture$FingerHold (I)V
+dev/glassworks/shard/TouchGesture$TwoFingerSwipe (Ldev/glassworks/shard/SwipeDirection;)V

@@ -49,6 +49,8 @@ shard {
     version = shardVersion
     publisher = "Glassworks"
     main = "dev.glassworks.shard.intercom.IntercomShard"
+    // The oldest shard SDK it needs, so panels on Glassworks 1.2 can install it too.
+    apiVersion = 1
     uses = listOf("network", "microphone", "speaker")
 }
 

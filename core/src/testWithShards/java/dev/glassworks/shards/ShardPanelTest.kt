@@ -6,6 +6,8 @@ package dev.glassworks.shards
 
 import android.app.Application
 import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
 import dev.glassworks.PanelExtensions
 import dev.glassworks.pane.PanelSignals
 import dev.glassworks.shard.KeyPress
@@ -22,6 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.Duration
 
 /** The panel's own UI for its shards (#2489): events only for what one listens to, controls only as far as a touch. */
 @RunWith(RobolectricTestRunner::class)
@@ -59,6 +62,8 @@ class ShardPanelTest {
     private var voice = "idle"
     private var micHeld = false
     private var urgentOther = false
+    private var urgentAny = false
+    private var areas = 0
     private var now = 0L
     private val panel = ShardPanel(
         screen, voiceState = { voice },
@@ -66,6 +71,7 @@ class ShardPanelTest {
         dashboards = { listOf("dashboard-hall") },
         microphoneHeld = { micHeld },
         urgentFromAnother = { urgentOther },
+        urgentShowing = { urgentAny },
         clock = { now },
     ).apply {
         page = this@ShardPanelTest.page
@@ -85,6 +91,19 @@ class ShardPanelTest {
     private fun shard(id: String = "a"): Pair<ShardPanel.Controls, MutableList<ShardEvent>> {
         val heard = ArrayList<ShardEvent>()
         return panel.Controls(id) { heard += it }.also { it.running() } to heard
+    }
+
+    /** Holds the top right corner for over a second, as the activity passes it on. */
+    private fun hold(dashboard: Boolean = true, during: () -> Unit = {}) {
+        val at = SystemClock.uptimeMillis()
+        fun send(action: Int) = MotionEvent.obtain(at, SystemClock.uptimeMillis(), action, 1270f, 10f, 0).let {
+            panel.touched(it, { areas++; TouchGestures.Area(1280, 800, 1f) }, dashboard)
+            it.recycle()
+        }
+        send(MotionEvent.ACTION_DOWN)
+        during()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_100))
+        send(MotionEvent.ACTION_UP)
     }
 
     @After fun quiet() = PanelSignals.listen(null, emptySet())
@@ -308,6 +327,72 @@ class ShardPanelTest {
         assertFalse(a.startVoiceTurn())
         now += 60_000
         assertTrue(a.showView("/lovelace/0"))
+    }
+
+    @Test fun `gestures reach only a shard that listens for them, and touches cost nothing while none does`() {
+        val (a, heard) = shard("a")
+        val (b, other) = shard("b")
+        b.listen(setOf(PanelEventKind.KEYS))
+        hold()
+        assertEquals("nothing looked at the touch", 0, areas)
+        a.listen(setOf(PanelEventKind.GESTURES))
+        idle()
+        hold()
+        assertEquals(listOf("GestureMade(CornerHold(TOP_RIGHT))"), heard.map { "$it" })
+        assertTrue(other.isEmpty())
+        a.close()
+        areas = 0
+        hold()
+        assertEquals(1, heard.size)
+        assertEquals(0, areas)
+    }
+
+    @Test fun `a touch that wakes the panel, or with something in front, is no gesture`() {
+        val (a, heard) = shard()
+        a.listen(setOf(PanelEventKind.GESTURES))
+        hold(dashboard = false)
+        screen.on = false
+        hold(during = { screen.on = true })
+        panel.covered = { true }
+        hold()
+        panel.covered = { false }
+        urgentAny = true
+        hold()
+        urgentAny = false
+        hold(during = { panel.covered = { true } })
+        panel.covered = { false }
+        assertEquals("not even one that comes up during it", emptyList<ShardEvent>(), heard)
+        hold()
+        assertEquals(1, heard.size)
+    }
+
+    @Test fun `a control that answers a gesture has no limit, one for each gesture`() {
+        val (a, _) = shard()
+        a.listen(setOf(PanelEventKind.GESTURES))
+        repeat(ShardPanel.MAX_VIEWS) { assertTrue(a.showView("/lovelace/0")) }
+        assertFalse(a.showView("/lovelace/0"))
+        repeat(20) {
+            hold()
+            assertTrue(a.showView("/lovelace/0"))
+            assertFalse("only the first one answers it", a.showView("/lovelace/0"))
+        }
+        hold()
+        now += ShardPanel.ANSWER_MS + 1
+        assertFalse("too late to be an answer", a.showView("/lovelace/0"))
+        hold()
+        panel.covered = { true }
+        assertFalse("a gesture gets past nothing else", a.showView("/lovelace/0"))
+        panel.covered = { false }
+        assertFalse(a.showView("/config"))
+        assertTrue("a refusal didn't use it up", a.showView("/lovelace/0"))
+    }
+
+    @Test fun `answers to gestures leave the shard's own limit alone`() {
+        val (a, _) = shard()
+        a.listen(setOf(PanelEventKind.GESTURES))
+        repeat(10) { hold(); assertTrue(a.showView("/lovelace/0")) }
+        repeat(ShardPanel.MAX_VIEWS) { assertTrue(a.showView("/lovelace/0")) }
+        assertFalse(a.showView("/lovelace/0"))
     }
 
     @Test fun `a stopped shard hears nothing more and its controls refuse`() {
