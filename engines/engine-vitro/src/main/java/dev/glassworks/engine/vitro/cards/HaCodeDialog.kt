@@ -204,6 +204,9 @@ internal class EnterCodeView(
     /** The dialog (or sheet) itself, without the scrim. */
     val panel = CappedColumn(ctx)
 
+    /** How much of the window's height the dialog may take, and what it leaves free, px, with no keyboard open. */
+    private var keepsFree = 1f to 0
+
     /** The bottom-sheet drag handle bounds in [panel]'s coordinates, or null in centered dialog mode (#2212). */
     internal fun handleBounds(): Rect? = panel.handleBounds()
 
@@ -285,16 +288,44 @@ internal class EnterCodeView(
         if (wide) {
             // `min(var(--ha-dialog-width-sm, 320px), 95vw)`, centred; at most the window less 80 px tall.
             val w = min(ctx.px(320f), (ctx.context.resources.displayMetrics.widthPixels * 0.95f).toInt())
-            panel.capBelow = ctx.px(80f)
+            keepsFree = 1f to ctx.px(80f)
             addView(panel, LayoutParams(w, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         } else {
             // ha-bottom-sheet: `min(90vh, 100vh - 48px)`.
-            panel.capFraction = 0.9f
-            panel.capBelow = ctx.px(48f)
+            keepsFree = 0.9f to ctx.px(48f)
             addView(panel, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
         }
         if (autofocus) codeInput.requestFocus() else closeButton.requestFocus()
         updateClear()
+    }
+
+    /** The most height there has been at this width: with less, the keyboard is open. */
+    private var fullHeight = 0
+    private var fullHeightAt = 0
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val room = MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom
+        if (width != fullHeightAt) fullHeight = 0
+        fullHeightAt = width
+        fullHeight = maxOf(fullHeight, room)
+        makeRoom(room, keyboard = !numeric && room < fullHeight)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /**
+     * With the [keyboard] open the field stays whole, over its buttons: on a low screen HA's sheet leaves a part of it, with nothing
+     * of what's typed (30 of its 56 px on 960 x 480 with 266 px of keyboard, #4189). So the dialog takes all of the [room] over the
+     * keyboard, and where that isn't enough for its title too, the title goes; Cancel is there to close it.
+     */
+    private fun makeRoom(room: Int, keyboard: Boolean) {
+        panel.capFraction = if (keyboard) 1f else keepsFree.first
+        panel.capBelow = if (keyboard) 0 else keepsFree.second
+        val title = !keyboard || room >= ctx.px(HEADER + FIELD + FOOTER)
+        if (title == (headerChromeView.visibility == VISIBLE)) return
+        headerChromeView.visibility = if (title) VISIBLE else GONE
+        // Under the handle, where the title was.
+        panel.setPadding(0, if (title) 0 else ctx.px(16f), 0, 0)
     }
 
     override fun dispatchDraw(canvas: Canvas) {
@@ -563,6 +594,11 @@ internal class EnterCodeView(
     private companion object {
         const val SHEET_MAX_WIDTH = 870
         const val SHEET_MAX_HEIGHT = 500
+
+        /** The title bar's, the field's and the button bar's heights, CSS px. */
+        const val HEADER = 68f
+        const val FIELD = 56f
+        const val FOOTER = 68f
     }
 }
 
