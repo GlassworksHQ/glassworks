@@ -151,7 +151,9 @@ internal class LightColorRow(private val ctx: VitroCardContext) : ViewGroup(ctx.
     }
 
     /** One color: a light one has a border in the divider's color; pressed, it grows a tenth; disabled, it's gray and half clear. */
-    private class Pill(ctx: VitroCardContext, rgb: Int, off: Boolean) : View(ctx.context) {
+    private class Pill(private val ctx: VitroCardContext, rgb: Int, off: Boolean) : View(ctx.context) {
+        private val corners = ctx.featureCorners()
+
         init {
             isClickable = true
             isFocusable = true
@@ -160,10 +162,14 @@ internal class LightColorRow(private val ctx: VitroCardContext) : ViewGroup(ctx.
             fun shade(c: Int) = if (!off) c else (0.2126 * Color.red(c) + 0.7152 * Color.green(c) + 0.0722 * Color.blue(c)).roundToInt().let { Color.argb(Color.alpha(c), it, it, it) }
             // The color goes on under its see-through border.
             background = HaCardDrawable().apply {
-                cornerRadius = 12f * ctx.dp
+                corners.even?.let { cornerRadius = it * ctx.dp }
                 setColor(shade(rgb))
                 if (luminosity(rgb) > 0.8) setStroke(floor(ctx.dp).toInt().coerceAtLeast(1), shade(ctx.theme.dividerColor))
             }
+        }
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            if (corners.even == null) (background as HaCardDrawable).cornerRadii = corners.radii(w.toFloat(), h.toFloat(), ctx.dp)
         }
 
         override fun setPressed(pressed: Boolean) {

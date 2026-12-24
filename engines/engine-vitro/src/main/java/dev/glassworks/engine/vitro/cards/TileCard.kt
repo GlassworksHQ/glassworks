@@ -1242,10 +1242,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         const val WARNING_ORANGE = 0xFFFFA600.toInt()
         private const val BADGE_FADE_MS = 180L
 
-        /** The 10 dp rounded fill under HA 2026's tile features (dropdowns, cover buttons). */
-        /** HA's feature controls' fill: `--disabled-color` (#464646 dark, #bdbdbd light) at 20%, 12 px corners. */
-        fun featureFill(ctx: VitroCardContext) = GradientDrawable().apply {
-            cornerRadius = 12f * ctx.dp
+        /** HA's feature controls' fill: `--disabled-color` (#464646 dark, #bdbdbd light) at 20%, in [corners]. */
+        internal fun featureFill(ctx: VitroCardContext, corners: CssCorners = ctx.featureCorners()) = corners.shape(ctx.dp).apply {
             val base = ctx.theme.color("disabled-color")
             setColor(withAlpha(base, 0.2f))
         }

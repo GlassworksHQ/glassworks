@@ -4,15 +4,32 @@
 
 package dev.glassworks.engine.vitro
 
+import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.CssCorners
+import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
 
 /**
  * `--ha-tile-icon-border-radius` and `--ha-card-features-border-radius`, as Home Assistant's page took the same values in
@@ -64,5 +81,48 @@ class ThemeCornersTest {
         assertEquals(4f, most("50%"), 0f)
         assertEquals(1.8f, most("5%"), 0.01f)
         assertEquals("min() takes no list: square, as in Home Assistant", 0f, most("8px 16px"), 0f)
+    }
+
+    private val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+    private val store = EntityStore()
+
+    private fun tile(json: String, vars: Map<String, String> = emptyMap(), card: Map<String, String> = emptyMap()): TileCardView {
+        store.putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk", "brightness" to 128, "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness")))
+        val ctx = testContext(activity, store, theme = ThemeResolver.resolve(ThemeCatalog.parse(JSONObject().put("themes", JSONObject().put("T", JSONObject(vars))).put("default_theme", "T")), true, "T"), cardVars = card)
+        val tile = TileCardView(ctx, LovelaceParser.parseCard(JSONObject(json)))
+        activity.setContentView(FrameLayout(activity).apply { addView(tile, FrameLayout.LayoutParams(330, ViewGroup.LayoutParams.WRAP_CONTENT)) })
+        ShadowLooper.idleMainLooper()
+        tile.measure(View.MeasureSpec.makeMeasureSpec(330, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        tile.layout(0, 0, 330, tile.measuredHeight)
+        return tile
+    }
+
+    private fun drawn(tile: View) = Bitmap.createBitmap(tile.width, tile.height, Bitmap.Config.ARGB_8888).also { tile.draw(Canvas(it)) }
+
+    private val buttons = """{"type":"tile","entity":"light.desk","icon_tap_action":{"action":"toggle"},"features":[{"type":"light-brightness"},{"type":"toggle"}]}"""
+
+    /** Whether the shape behind the icon reaches the corner of its 36 px box, and a feature the corner of its. */
+    private fun cornersFilled(b: Bitmap): Pair<Boolean, Boolean> {
+        val card = b.getPixel(165, 3)
+        return (b.getPixel(11, 11) != card) to (b.getPixel(13, 57) != card)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aThemesCornersReachTheIconAndTheFeatures() {
+        val square = mapOf("ha-tile-icon-border-radius" to "0", "ha-card-features-border-radius" to "0")
+        assertEquals(false to false, cornersFilled(drawn(tile(buttons))))
+        assertEquals(true to true, cornersFilled(drawn(tile(buttons, vars = square))))
+        assertEquals("a card_mod's too", true to true, cornersFilled(drawn(tile(buttons, card = square))))
+        assertEquals("each its own", true to false, cornersFilled(drawn(tile(buttons, vars = square - "ha-card-features-border-radius"))))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aThemeWithHomeAssistantsOwnCornersDrawsTheSame() {
+        val plain = drawn(tile(buttons))
+        assertTrue(plain.sameAs(drawn(tile(buttons, vars = mapOf("ha-card-features-border-radius" to "12px")))))
+        assertTrue("nor does one that sets something else", plain.sameAs(drawn(tile(buttons, vars = mapOf("x" to "4px")))))
+        assertTrue("one it can't read", plain.sameAs(drawn(tile(buttons, vars = mapOf("ha-tile-icon-border-radius" to "calc(50% - 2px)")))))
     }
 }

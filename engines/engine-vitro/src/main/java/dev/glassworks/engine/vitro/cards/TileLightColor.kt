@@ -255,6 +255,8 @@ internal class TileLightColor(
             },
             cancel = { finish(null) },
         )
+        private val corners = ctx.featureCorners()
+
         /** The touch slid, rather than tapped. */
         private var panned = false
 
@@ -274,7 +276,6 @@ internal class TileLightColor(
             val h = height.toFloat()
             if (w <= 0 || h <= 0) return
             val preview = this !== expanded
-            val radius = 12f * ctx.dp
             // Pan the repeating spectrum under the marker without rebuilding it on every move.
             val span = if (isHue) trackWidth else w
             val hue = if (isHue) null else liveHue ?: reportedHue
@@ -304,7 +305,7 @@ internal class TileLightColor(
                 inactive -> 102
                 else -> 255
             }
-            canvas.drawRoundRect(0f, 0f, w, h, radius, radius, gradient)
+            corners.draw(canvas, w, h, ctx.dp, gradient)
             val handle = !preview && reported != null
             if (window != null && handle) window.draw(canvas, center, h, thickness)
             val fraction = value / 100f

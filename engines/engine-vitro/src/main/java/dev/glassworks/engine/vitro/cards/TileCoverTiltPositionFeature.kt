@@ -257,15 +257,15 @@ internal class CoverTiltPositionSlider(
         return true
     }
 
+    private val corners = ctx.featureCorners()
+
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
-        val radius = 12f * ctx.dp
         bounds.set(0f, 0f, w, h)
-        clipPath.reset()
-        clipPath.addRoundRect(bounds, radius, radius, Path.Direction.CW)
+        corners.path(bounds, ctx.dp, clipPath)
         canvas.save()
         canvas.clipPath(clipPath)
 

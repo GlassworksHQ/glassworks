@@ -4,10 +4,13 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
+import android.view.View
 import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 
@@ -62,6 +65,14 @@ internal class CssCorners private constructor(private val at: CssLength.Box, pri
         addRoundRect(box, radii(box.width(), box.height(), dp), Path.Direction.CW)
     }
 
+    private val scratch = Path()
+
+    /** Fills a box of [w] by [h] px from the canvas's origin with [paint]. */
+    fun draw(canvas: Canvas, w: Float, h: Float, dp: Float, paint: Paint) {
+        val r = even?.times(dp)
+        if (r != null) canvas.drawRoundRect(0f, 0f, w, h, r, r, paint) else canvas.drawPath(path(RectF(0f, 0f, w, h), dp, scratch), paint)
+    }
+
     companion object {
         fun of(css: Float): CssCorners = CssLength.Value(css, "px").let { CssCorners(CssLength.Box(it, it, it, it), CssLength.HA_ROOT_FONT_PX) }
 
@@ -82,6 +93,14 @@ internal class CssCorners private constructor(private val at: CssLength.Box, pri
  */
 internal fun VitroCardContext.cssVarCorners(name: String): CssCorners? =
     cssVar(name)?.let { CssCorners.parse(it, CssLength.HA_ROOT_FONT_PX * theme.fontScale) }
+
+/** `--ha-card-features-border-radius`: the corners of a card feature's controls, HA's 12 px without one. */
+internal fun VitroCardContext.featureCorners(): CssCorners = cssVarCorners("ha-card-features-border-radius") ?: FEATURE
+
+private val FEATURE = CssCorners.of(12f)
+
+/** [applyHaRipple] for a card feature's control, in its corners. */
+internal fun View.featureRipple(ctx: VitroCardContext) = applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark, ctx.featureCorners())
 
 /** `--ha-tile-icon-border-radius`: the shape behind a tile's icon, and its picture; null for HA's circle. */
 internal fun VitroCardContext.tileIconCorners(): CssCorners? = cssVarCorners("ha-tile-icon-border-radius")

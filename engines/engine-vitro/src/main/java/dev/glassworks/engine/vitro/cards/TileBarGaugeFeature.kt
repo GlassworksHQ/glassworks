@@ -9,6 +9,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.view.View
 import android.view.View.INVISIBLE
 import android.view.View.VISIBLE
@@ -84,6 +85,7 @@ internal class BarGauge(private val ctx: VitroCardContext) : View(ctx.context) {
         private set
     private val paint = Paint()
     private val clip = Path()
+    private val corners = ctx.featureCorners()
 
     fun show(part: Double, color: Int) {
         if (part == this.part && color == this.color) return
@@ -93,8 +95,7 @@ internal class BarGauge(private val ctx: VitroCardContext) : View(ctx.context) {
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        clip.rewind()
-        clip.addRoundRect(0f, 0f, w.toFloat(), h.toFloat(), 12f * ctx.dp, 12f * ctx.dp, Path.Direction.CW)
+        corners.path(RectF(0f, 0f, w.toFloat(), h.toFloat()), ctx.dp, clip)
     }
 
     override fun onDraw(canvas: Canvas) {

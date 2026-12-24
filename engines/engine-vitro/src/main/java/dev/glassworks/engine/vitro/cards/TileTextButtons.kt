@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.annotation.SuppressLint
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -139,7 +138,7 @@ internal class FeatureTextButton(private val ctx: VitroCardContext) : FrameLayou
         cssWrap()
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
-    private val fill = GradientDrawable().apply { cornerRadius = 12f * ctx.dp }
+    private val fill = ctx.featureCorners().shape(ctx.dp)
     private var said: String? = null
     private var indicator: View? = null
 
@@ -152,15 +151,14 @@ internal class FeatureTextButton(private val ctx: VitroCardContext) : FrameLayou
     var middle = 0f
 
     init {
-        val radius = 12f * ctx.dp
         addView(label)
         // `overflow: hidden`, with the button's corners: of two lines the first and last px are cut.
         outlineProvider = ViewOutlineProvider.BACKGROUND
         clipToOutline = true
-        background = GradientDrawable().apply { cornerRadius = radius }
+        background = ctx.featureCorners().shape(ctx.dp)
         // Over the text, but under what [working] shows.
         addView(View(ctx.context).apply { background = fill }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        applyHaRipple(this, radius, ctx.theme.dark)
+        featureRipple(ctx)
         isClickable = true
         isFocusable = true
         VitroAccess.role(this, A11yRole.BUTTON)

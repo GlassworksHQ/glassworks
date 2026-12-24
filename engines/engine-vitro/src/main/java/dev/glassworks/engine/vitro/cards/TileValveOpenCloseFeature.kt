@@ -87,11 +87,11 @@ internal fun TileCardView.buildValveOpenCloseFeature(entityId: String): View {
 
     // 1. Switch mode (`ha-control-switch`).
     val knob = FrameLayout(ctx.context).apply {
-        background = GradientDrawable().apply { cornerRadius = 12f * ctx.dp }
+        background = ctx.featureCorners().shape(ctx.dp)
     }
     val knobIcon = MdiIconView(ctx.context)
     knob.addView(knobIcon, FrameLayout.LayoutParams(ctx.px(20f), ctx.px(20f), Gravity.CENTER))
-    val switchTrack = GradientDrawable().apply { cornerRadius = 12f * ctx.dp }
+    val switchTrack = ctx.featureCorners().shape(ctx.dp)
     var switchChecked = false
     val switchBar = object : MirrorFrameLayout(ctx.context) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -102,7 +102,7 @@ internal fun TileCardView.buildValveOpenCloseFeature(entityId: String): View {
         background = switchTrack
         isClickable = true
         isFocusable = true
-        applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
+        featureRipple(ctx)
         contentDescription = HaText.ui("ui.card.common.toggle")
         VitroAccess.role(this, A11yRole.SWITCH) { switchChecked }
         addView(knob, FrameLayout.LayoutParams(0, MATCH_PARENT))
@@ -182,7 +182,7 @@ internal fun TileCardView.buildValveOpenCloseFeature(entityId: String): View {
         val icon = MdiIconView(ctx.context).apply { alpha = 0.95f }
         val box = FrameLayout(ctx.context).apply {
             background = featureFill(ctx)
-            applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
+            featureRipple(ctx)
             isFocusable = true
             VitroAccess.role(this, A11yRole.BUTTON)
             addView(icon, FrameLayout.LayoutParams(ctx.px(20f), ctx.px(20f), Gravity.CENTER))

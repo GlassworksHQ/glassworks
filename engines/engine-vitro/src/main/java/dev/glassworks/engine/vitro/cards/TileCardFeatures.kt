@@ -349,7 +349,7 @@ private fun TileCardView.buildFeatureView(
                 val btn = LinearLayout(ctx.context).apply {
                     gravity = Gravity.CENTER
                     background = featureFill(ctx)
-                    applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
+                    featureRipple(ctx)
                     contentDescription = HaText.ui(label)
                     addView(icon, LinearLayout.LayoutParams(size, size))
                     setGuardedClickListener { v -> if (v.isEnabled) ctx.callService("cover", service, data(), null) }
@@ -513,11 +513,11 @@ private fun TileCardView.buildFeatureView(
             // HA's features box keeps its padding round a feature that draws nothing ([bindFeatures]).
             if (domain !in TOGGLE_FEATURE_DOMAINS) return View(ctx.context).apply { visibility = GONE }
             val knob = FrameLayout(ctx.context).apply {
-                background = GradientDrawable().apply { cornerRadius = 12f * ctx.dp }
+                background = ctx.featureCorners().shape(ctx.dp)
             }
             // ha-control-switch's `.switch` is a flex row: off on the right in a right-to-left page, and the checked
             // knob's `translateX(-100%)` (`:dir(rtl)`) puts on on the left (#3104).
-            val track = GradientDrawable().apply { cornerRadius = 12f * ctx.dp }
+            val track = ctx.featureCorners().shape(ctx.dp)
             var switchChecked = false
             val bar = object : MirrorFrameLayout(ctx.context) {
                 override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -528,7 +528,7 @@ private fun TileCardView.buildFeatureView(
                 background = track
                 isClickable = true
                 isFocusable = true
-                applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
+                featureRipple(ctx)
                 contentDescription = HaText.ui("ui.card.common.toggle")
                 VitroAccess.role(this, A11yRole.SWITCH) { switchChecked }
             }
