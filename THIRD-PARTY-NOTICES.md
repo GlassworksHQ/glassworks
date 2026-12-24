@@ -885,6 +885,13 @@ built from pinned, hash-checked sources by `shards/intercom/native/build.sh` wit
 
 Android's own `libz`, `libaaudio`, `libOpenSLES`, `liblog` and `libc` are linked from the system, not shipped.
 
+### Scanner and Guest Wi-Fi
+
+The Scanner and Guest Wi-Fi shards (`shards/scanner`, `shards/guestwifi`, #941) each carry one library in their dex:
+
+- **ZXing core** 3.5.3 (`com.google.zxing:core`), Apache-2.0, "Copyright 2007 ZXing authors",
+  https://github.com/zxing/zxing: reads and draws barcodes and QR codes.
+
 ## 6. Not distributed by this project
 
 - **Silicon Labs `zigbeed`** (EmberZNet 8.2.2). This is Silicon Labs object code under the Silicon Labs

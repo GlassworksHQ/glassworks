@@ -1,0 +1,14 @@
+{
+  "wifi.show": "Show guest Wi-Fi",
+  "wifi.title": "Guest Wi-Fi",
+  "wifi.scan": "Scan with your phone's camera to join",
+  "wifi.none": "Set the network's name in this shard's settings first.",
+  "wifi.network": "Network name",
+  "wifi.password": "Password",
+  "wifi.hidden": "Hidden network",
+  "wifi.hidden.detail": "For a network that doesn't show its name.",
+  "wifi.readable": "Show the password too",
+  "wifi.readable.detail": "For guests who have to type it. Anyone at the panel can read it.",
+  "wifi.try": "See it on the panel",
+  "wifi.try.label": "Show"
+}

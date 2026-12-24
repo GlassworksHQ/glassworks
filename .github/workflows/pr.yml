@@ -1092,13 +1092,13 @@ jobs:
       - name: Build and test the photo screensaver against the published SDK
         run: ./gradlew -p shards/photos --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/photos-shard.key" assemble testDebugUnitTest
 
-      # One shard from each of the CLI's templates (packages/shard-cli), each built, tested and checked (checkShard) as its
-      # author would.
+      # The reference shards, and one shard from each of the CLI's templates (packages/shard-cli), each built, tested and
+      # checked (checkShard) as its author would.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
-      - name: The shard templates build, and pass their tests and checks
-        run: tools/shards/build-all.sh
+      - name: The reference shards and the shard templates build, and pass their tests and checks
+        run: tools/shards/build-all.sh scanner guestwifi sleepsounds
 
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
