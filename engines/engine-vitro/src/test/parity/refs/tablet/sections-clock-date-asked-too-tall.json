@@ -2,7 +2,7 @@
  "case": "sections-clock-date-asked-too-tall",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "89eaf756157d6fbeacf5ab57ae796b2a05bb10a72cc86fb7acb4abffbfb444c5",
+ "pngSha256": "da3d53162f2473fbba33feb0f8baa256a0f0cf88fe29012c61579302bacab790",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -59,6 +59,13 @@
    "w": 246,
    "h": 56,
    "type": "hui-tile-card"
+  },
+  {
+   "x": 910,
+   "y": 88,
+   "w": 246,
+   "h": 312,
+   "type": "hui-gauge-card"
   }
  ],
  "texts": [
@@ -169,6 +176,32 @@
    "weight": 400,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
+  },
+  {
+   "slot": 5,
+   "clipped": false,
+   "text": "74%",
+   "x": 82.86,
+   "y": 142.22,
+   "w": 79.53,
+   "h": 50,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 5,
+   "clipped": false,
+   "text": "Black ink",
+   "x": 95.08,
+   "y": 277,
+   "w": 55.84,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
   }
  ],
  "states": {
@@ -183,15 +216,42 @@
    },
    "lc": 1794494280,
    "lu": 1794494280
+  },
+  "sensor.printer_black_ink": {
+   "s": "74",
+   "a": {
+    "state_class": "measurement",
+    "marker_high_level": 100,
+    "marker_low_level": 15,
+    "marker_type": "ink",
+    "unit_of_measurement": "%",
+    "friendly_name": "Office Printer Black ink"
+   },
+   "lc": 1794495540,
+   "lu": 1794495540
   }
  },
  "templates": {},
  "display": {
-  "entities": [],
-  "devices": [],
+  "entities": [
+   {
+    "ei": "sensor.printer_black_ink",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Black ink",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Office Printer"
+   }
+  ],
   "requested": {
    "domains": [
-    "light"
+    "light",
+    "sensor"
    ],
    "platforms": []
   },
@@ -211,6 +271,11 @@
         }
        }
       }
+     }
+    },
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
      }
     }
    },
@@ -248,7 +313,16 @@
     "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbww": "RGBWW",
     "component.light.entity_component._.state_attributes.supported_color_modes.state.unknown": "Unknown",
     "component.light.entity_component._.state_attributes.supported_color_modes.state.white": "White",
-    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY"
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY",
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
    },
    "entity": {}
   }

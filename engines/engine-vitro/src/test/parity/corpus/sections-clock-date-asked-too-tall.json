@@ -1,5 +1,5 @@
 {
- "title": "Sections: a digital clock and a date asked for six rows take four, and an analog clock keeps its six (#4236)",
+ "title": "Sections: a digital clock and a date asked for six rows take four, an analog clock keeps its six, and a tall gauge has its name at the end (#4236)",
  "frames": [
   "s1",
   "tablet"
@@ -50,6 +50,15 @@
      {
       "type": "tile",
       "entity": "light.desk"
+     },
+     {
+      "type": "gauge",
+      "entity": "sensor.printer_black_ink",
+      "name": "Black ink",
+      "grid_options": {
+       "columns": 6,
+       "rows": 5
+      }
      }
     ]
    }
@@ -67,7 +76,34 @@
      ],
      "color_mode": "onoff"
     }
+   },
+   "sensor.printer_black_ink": {
+    "state": "74",
+    "last_changed": "-69m",
+    "attributes": {
+     "state_class": "measurement",
+     "marker_high_level": 100,
+     "marker_low_level": 15,
+     "marker_type": "ink",
+     "unit_of_measurement": "%",
+     "friendly_name": "Office Printer Black ink"
+    }
    }
-  }
+  },
+  "entities": [
+   {
+    "ei": "sensor.printer_black_ink",
+    "pl": "demo",
+    "di": "dev-office-printer",
+    "en": "Black ink",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-office-printer",
+    "name": "Office Printer"
+   }
+  ]
  }
 }

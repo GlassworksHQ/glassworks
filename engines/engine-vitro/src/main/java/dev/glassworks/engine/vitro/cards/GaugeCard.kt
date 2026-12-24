@@ -132,6 +132,20 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     }
 
     /**
+     * `ha-card.fixed-height`: in a section, with `rows` a number. The name is at the card's end then, and the gauge in the middle
+     * of what's left over it, where any other gauge is centered together with its name.
+     */
+    private val fixedHeight = ctx.cardLayout == "grid" && raw.optJSONObject("grid_options")?.opt("rows") is Number
+
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        if (!fixedHeight) return
+        val nameTop = col.height - col.paddingBottom - nameView.height
+        nameView.offsetTopAndBottom(nameTop - nameView.top)
+        dial.offsetTopAndBottom(col.paddingTop + Math.round((nameTop - col.paddingTop - dial.height) / 2f) - dial.top)
+    }
+
+    /**
      * HA's `hui-warning` in place of the gauge, titled [title] for an administrator (the icon alone for anyone
      * else), or the gauge again for null. The card shrinks to it, and it takes no action.
      */
