@@ -411,11 +411,12 @@ class ToggleCommandsTest {
         calls.clear()
         val row = all(confirmedCard).filterIsInstance<EntityRowView>().single()
         row.performClick()
+        // The dialog is up now. Its opening draws frames, and each moves the clock: after idle() a touch would hardly be early.
+        val now = android.os.SystemClock.uptimeMillis()
         idle()
         val confirmDialog = dev.glassworks.engine.vitro.cards.HaConfirmDialog.lastShown!!
         val confirmView = dev.glassworks.engine.vitro.cards.HaConfirmDialog.lastView!!
         assertTrue("confirmation dialog opened", confirmDialog.isShowing)
-        val now = android.os.SystemClock.uptimeMillis()
         val down = android.view.MotionEvent.obtain(now, now, android.view.MotionEvent.ACTION_DOWN, 10f, 10f, 0)
         val up = android.view.MotionEvent.obtain(now, now + 10, android.view.MotionEvent.ACTION_UP, 10f, 10f, 0)
         confirmView.confirmButton.dispatchTouchEvent(down)
