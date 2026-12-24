@@ -91,6 +91,7 @@ internal fun TileCardView.buildFeatures(
     }
     // HA's tile: the info row takes the height the features leave (centered in it), the features sit at the bottom.
     val rootCol = FeatureColumn(ctx.context, row).apply {
+        keepsInfoHeight = isTile
         addView(row, LinearLayout.LayoutParams(MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     }
 
