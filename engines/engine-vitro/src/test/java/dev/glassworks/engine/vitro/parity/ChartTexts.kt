@@ -24,7 +24,23 @@ internal object ChartTexts {
     const val LEFT_OUT = "charts whose texts weren't judged:"
 
     /** How many charts [notes] say weren't judged. */
-    fun leftOut(notes: List<String>): Int = notes.filter { it.startsWith(LEFT_OUT) }.sumOf { it.removePrefix(LEFT_OUT).trim().substringBefore(':').toInt() }
+    fun leftOut(notes: List<String>): Int = counted(notes, LEFT_OUT)
+
+    /** How a card's note begins that says how many of its charts' labels break a letter apart, too small to read ([REBREAK_CSS]). */
+    const val REBROKEN = "chart labels broken a letter apart, too small to read:"
+
+    /** How many labels [notes] say break a letter apart. */
+    fun rebroken(notes: List<String>): Int = counted(notes, REBROKEN)
+
+    private fun counted(notes: List<String>, what: String): Int =
+        notes.filter { it.startsWith(what) }.sumOf { it.removePrefix(what).trim().substringBefore(':').toInt() }
+
+    /**
+     * Under this size, CSS px, a label may break one letter earlier or later than the page's, with every letter there and each
+     * line in its place. A line ends where the letters' widths add up to its room, and GeckoView's canvas rounds each width: at
+     * 4 px "2.4 kW" was 20.01 px in the 20 there are, so one side kept the W and the other didn't, and nobody can read it.
+     */
+    const val REBREAK_CSS = 6.0
 
     /**
      * The smallest text that's compared, CSS px. A flow chart 150 px wide shrinks its names to .2 px, a letter a line: they
@@ -34,7 +50,7 @@ internal object ChartTexts {
     const val MIN_SIZE_CSS = 1.0
 
     /** A text on the screen, device px: the edge it hangs from ([x]) and its line's middle. */
-    class Item(val text: String, val x: Double, val cy: Double, val left: Double, val width: Double)
+    class Item(val text: String, val x: Double, val cy: Double, val left: Double, val width: Double, /** CSS px; null when the dump doesn't say. */ val size: Double? = null)
 
     /**
      * What's wrong with the chart texts of the card at [webSlot] and [vitroSlot] (x, y, w, h px): each text only one side
@@ -66,8 +82,30 @@ internal object ChartTexts {
             )
             if (off.isNotEmpty()) out += "drawn off its place: “${p.text}” in the chart, ${off.joinToString(" and ")}"
         }
-        page.filter { it !in paired }.forEach { out += "not in Vitro's chart: “${it.text}”" }
+        val lost = page.filter { it !in paired }.toMutableList()
+        val moved = rebroken(lost, left, limit, density)
+        if (moved.isNotEmpty()) notes?.add("$REBROKEN ${moved.size}: ${moved.joinToString()}")
+        lost.forEach { out += "not in Vitro's chart: “${it.text}”" }
         left.forEach { out += "extra in Vitro's chart: “${it.text}”" }
+        return out
+    }
+
+    /** Takes the labels out of [lost] and [extra] that only break a letter apart ([REBREAK_CSS]), two lines on each side, and names them. */
+    private fun rebroken(lost: MutableList<Item>, extra: MutableList<Item>, limit: Double, density: Float): List<String> {
+        fun small(i: Item) = i.size != null && i.size < REBREAK_CSS
+        fun there(p: Item, v: Item) = small(v) && abs(shift(p, v)) <= limit && abs(v.cy - p.cy) <= limit
+        val out = ArrayList<String>()
+        for (first in lost.filter(::small)) {
+            // Taken already, as the second line of a label.
+            if (first !in lost) continue
+            // The line under it that hangs from the same place.
+            val second = lost.filter { small(it) && it.cy > first.cy && it.cy - first.cy < 2 * first.size!! * density && abs(it.x - first.x) <= limit }.minByOrNull { it.cy } ?: continue
+            val v1 = extra.firstOrNull { there(first, it) && abs(it.text.length - first.text.length) == 1 } ?: continue
+            val v2 = extra.firstOrNull { it !== v1 && there(second, it) && v1.text + it.text == first.text + second.text } ?: continue
+            lost -= setOf(first, second)
+            extra -= setOf(v1, v2)
+            out += "“${first.text}|${second.text}” on the web, “${v1.text}|${v2.text}” in Vitro"
+        }
         return out
     }
 
@@ -107,7 +145,7 @@ internal object ChartTexts {
         val left = t.getDouble("x") * scale + dx - slot[0]
         val width = t.getDouble("w") * scale
         val x = when (t.optString("align")) { "right" -> left + width; "center" -> left + width / 2; else -> left }
-        return Item(text, x, t.getDouble("cy") * scale + dy - slot[1], left, width)
+        return Item(text, x, t.getDouble("cy") * scale + dy - slot[1], left, width, size)
     }
 
     /** The texts of [charts], each once: a chart can have several canvases, each listed with all of its texts. Null where one's couldn't be read. */

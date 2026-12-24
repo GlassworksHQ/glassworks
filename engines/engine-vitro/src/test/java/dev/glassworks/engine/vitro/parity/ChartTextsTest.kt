@@ -100,6 +100,49 @@ class ChartTextsTest {
         assertEquals("at a size one can read, they are judged", 1, ChartTexts.problems(sized(true, letters, 12.0), sized(false, lower, 12.0), slot, slot, 1.5f).size)
     }
 
+    private fun sized(web: Boolean, texts: List<T>, size: Double) = dump(web, texts).also { d ->
+        val all = d.getJSONArray("charts").getJSONObject(0).getJSONArray("texts")
+        for (i in 0 until all.length()) all.getJSONObject(i).run { if (web) put("font", "normal normal ${size}px Roboto") else put("size", size * 1.5) }
+    }
+
+    /** What the battery's "2.4 kWh" was in `w150/energy-sankey-vertical-light` (run 51479952167): one more letter on one side's line. */
+    private fun label(first: String, second: String, dx: Double = 0.0, dy: Double = 0.0) = listOf(
+        T("Battery", 96.7, 78.0, 13.25, "center"), T(first, 96.7 + dx, 82.2 + dy, 12.65, "center"), T(second, 96.7 + dx, 86.4 + dy, 2.3, "center"),
+    )
+
+    private fun broken(vitro: List<T>, size: Double = 4.186, page: List<T> = label("\u200E2.4\u00A0kW", "h"), notes: MutableList<String> = ArrayList()) =
+        ChartTexts.problems(sized(true, page, size), sized(false, vitro, size * 1.0057), slot, slot, 1.5f, notes)
+
+    @Test
+    fun aLabelTooSmallToReadMayBreakALetterApartAndIsCounted() {
+        val notes = ArrayList<String>()
+        assertEquals(emptyList<String>(), broken(label("\u200E2.4\u00A0k", "Wh"), notes = notes))
+        assertEquals(listOf("${ChartTexts.REBROKEN} 1: “2.4 kW|h” on the web, “2.4 k|Wh” in Vitro"), notes)
+        assertEquals(1, ChartTexts.rebroken(notes))
+        assertEquals("not a chart left out", 0, ChartTexts.leftOut(notes))
+        assertEquals("the other way round", emptyList<String>(), broken(label("2.4 kW", "h"), page = label("2.4 k", "Wh")))
+        val same = ArrayList<String>()
+        broken(label("2.4 kW", "h"), notes = same)
+        assertEquals("nothing to note", emptyList<String>(), same)
+    }
+
+    @Test
+    fun aLabelBrokenElsewhereFailsWhenItCanBeReadOrMoreIsWrong() {
+        assertEquals("from 6 px on", 4, broken(label("2.4 k", "Wh"), size = 6.0).size)
+        assertEquals("two letters apart", 4, broken(label("2.4 ", "kWh")).size)
+        assertEquals("a lost letter", 2, broken(label("2.4 k", "h")).size)
+        assertEquals("another letter", 4, broken(label("2.4 k", "Vh")).size)
+        assertEquals("an extra letter", 4, broken(label("2.4 k", "Whh")).size)
+        assertEquals("a lost space", 4, broken(label("2.4k", "Wh")).size)
+        assertEquals("a line that isn't there", 3, broken(label("2.4 k", "Wh").dropLast(1)).size)
+        assertEquals("off its place, down", 4, broken(label("2.4 k", "Wh", dy = 1.5)).size)
+        assertEquals("off its place, sideways", 4, broken(label("2.4 k", "Wh", dx = 1.5)).size)
+        // The page's "h", taken with "2.4 kW", isn't there a second time for two more lines of Vitro's.
+        val twice = label("2.4 k", "Wh") + T("hx", 96.7, 86.4, 4.0, "center") + T("yz", 96.7, 90.6, 4.0, "center")
+        assertEquals("a line counts once", 3, broken(twice, page = label("2.4 kW", "h") + T("xyz", 96.7, 90.6, 6.0, "center")).size)
+        assertEquals("the page's lines aren't one label", 4, broken(label("2.4 k", "Wh"), page = label("2.4 kW", "h").let { it.dropLast(1) + T("h", 60.0, 86.4, 2.3, "center") }).size)
+    }
+
     @Test
     fun anotherCardsChartAndADumpWithoutListsAreLeftOut() {
         val elsewhere = intArrayOf(600, 30, 450, 225)

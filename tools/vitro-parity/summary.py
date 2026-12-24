@@ -97,6 +97,8 @@ def markdown(report, artifact_url=None, limit=20):
     lines = ["## Vitro parity", "", ", ".join(f"{v} {k.replace('_', ' ')}" for k, v in sorted(counts.items())), ""]
     if report.get("chartsNotJudged"):
         lines += [f"{report['chartsNotJudged']} chart(s) off the screen whose texts weren't judged (their cards' notes say which).", ""]
+    if report.get("chartLabelsRebroken"):
+        lines += [f"{report['chartLabelsRebroken']} chart label(s) under 6 px broken a letter apart, not failed (their cards' notes say which).", ""]
     if not bad:
         return "\n".join(lines + ["No case fails.", ""] + stale_lines(report) + shifted_lines(report)).rstrip("\n") + "\n"
     where = f"[the report]({artifact_url})" if artifact_url else "the report artifact"

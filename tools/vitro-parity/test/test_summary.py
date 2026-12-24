@@ -39,6 +39,11 @@ class SummaryTest(unittest.TestCase):
         self.assertIn("2 chart(s) off the screen whose texts weren't judged", S.markdown(rep))
         self.assertNotIn("weren't judged", S.markdown({**rep, "chartsNotJudged": 0}))
 
+    def test_labels_broken_a_letter_apart_are_counted(self):
+        rep = {"results": [{"width": "w150", "case": "energy-sankey", "status": "match", "reasons": []}], "chartLabelsRebroken": 3}
+        self.assertIn("3 chart label(s) under 6 px broken a letter apart", S.markdown(rep))
+        self.assertNotIn("broken a letter", S.markdown({**rep, "chartLabelsRebroken": 0}))
+
     def test_the_strip_of_a_case(self):
         with tempfile.TemporaryDirectory() as d:
             self.report(d)
