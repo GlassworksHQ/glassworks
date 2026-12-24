@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.app.Dialog
 import android.graphics.Color
 import android.os.Looper
 import android.view.View
@@ -26,6 +27,7 @@ import dev.glassworks.engine.vitro.cards.TodoItem
 import dev.glassworks.engine.vitro.cards.TodoItemRow
 import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.updateCardsHidden
 import java.time.Duration
@@ -41,6 +43,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 
@@ -52,6 +55,7 @@ import org.robolectric.shadows.ShadowDialog
 @Config(sdk = [34], application = Application::class, qualifiers = "w720dp-h1280dp-port-mdpi")
 class WindowsBesideThePageTest {
     private val server = FakeHaServer()
+    private lateinit var controller: ActivityController<Activity>
     private lateinit var activity: Activity
     private lateinit var engine: VitroEngine
     private lateinit var page: Page
@@ -70,7 +74,8 @@ class WindowsBesideThePageTest {
     @Before
     fun setUp() {
         HaConfirmDialog.forget()
-        activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        controller = Robolectric.buildActivity(Activity::class.java).setup()
+        activity = controller.get()
         server.dashboardConfigs = mapOf("idle" to view("idle"), "wall-test" to view("living"), "web" to JSONObject("""{"strategy": {"type": "areas"}}"""))
         server.dashboards = JSONArray("""[{"url_path": "wall-test", "title": "Wall", "require_admin": false}, {"url_path": "idle", "title": "Idle", "require_admin": false}, {"url_path": "web", "title": "Web", "require_admin": false}]""")
         server.currentUser = JSONObject("""{"id": "wall-user", "name": "Wall Panel", "is_owner": false, "is_admin": false}""")
@@ -340,5 +345,76 @@ class WindowsBesideThePageTest {
         over.close()
         assertEquals(1, dialogs().size)
         assertEquals("Bread", editor.view!!.summaryField.editor.text.toString())
+    }
+
+    /**
+     * The screen goes off and on as Android does it (`ActivityThread`): the activity's window is hidden once the activity stopped,
+     * and still hidden as everyone hears of the start.
+     */
+    private fun offAndOn(asleep: () -> Unit = {}) {
+        val window = activity.window.decorView
+        controller.pause().stop()
+        window.visibility = View.INVISIBLE
+        later(1_000)
+        asleep()
+        controller.restart() // and its start
+        assertEquals("hidden as it starts", View.INVISIBLE, window.visibility)
+        window.visibility = View.VISIBLE
+        controller.resume()
+        later(1_000)
+    }
+
+    @Test
+    fun whatSomeoneTypedInANotificationIsThereAfterTheScreenWasOff() {
+        val over = notification()
+        all(over.shown!!).filterIsInstance<TodoItemRow>().first().performClick(); later(700)
+        val editor = all(over.shown!!).filterIsInstance<TodoListCardView>().single().editDialog!!
+        editor.view!!.summaryField.editor.setText("Bread")
+        // Something on the page changes meanwhile, which looks at its windows too.
+        offAndOn { dashboard.updateCardsHidden() }
+        assertEquals("still open", 1, dialogs().size)
+        assertEquals("Bread", editor.view!!.summaryField.editor.text.toString())
+        editor.view!!.saveButton.performClick()
+        wait("saved") { sent().contains("todo.update_item") }
+        over.close()
+    }
+
+    /** The energy's date picker, say, has its place at a card's button. A question of the page and one of the notification close all the same. */
+    @Test
+    fun aDialogAtItsButtonStaysAndAQuestionClosesAsTheScreenGoesOff() {
+        val button = all(dashboard).filterIsInstance<TileCardView>().first()
+        val picker = Dialog(activity).apply { setContentView(View(activity)); show() }
+        OpenWindows.add(OpenWindows.Window(activity, button, input = true, dialog = picker) {})
+        offAndOn { dashboard.updateCardsHidden() }
+        assertEquals("the picker", listOf<Dialog>(picker), dialogs())
+        picker.dismiss()
+        val over = notification()
+        for (v in listOf(dashboard, over.shown!!)) {
+            all(v).filterIsInstance<TileCardView>().first().performClick(); later(700)
+            assertEquals(1, dialogs().size)
+            offAndOn()
+            assertEquals("the question, " + (if (v === dashboard) "the page's" else "the notification's"), emptyList<Dialog>(), dialogs())
+            HaConfirmDialog.forget()
+        }
+        over.close()
+        assertEquals(emptyList<String>(), sent())
+    }
+
+    /** Whoever holds a window that's gone holds its activity. */
+    @Test
+    fun nothingIsLeftOfAPageThatGoes() {
+        val over = notification()
+        askCode(over.shown!!); code()
+        over.close()
+        // Other tests' windows are in there too, each with its own activity.
+        fun held() = org.robolectric.util.ReflectionHelpers.getField<List<OpenWindows.Window>>(OpenWindows, "open").count { OpenWindows.activityOf(it.context) === activity }
+        assertEquals("the notification's", 0, held())
+        // One that stays while the screen is off, up to the end of its activity.
+        all(dashboard).filterIsInstance<TodoItemRow>().first().performClick(); later(700)
+        assertEquals(1, held())
+        controller.pause().stop()
+        assertEquals("off", 1, held())
+        controller.destroy()
+        assertEquals("the page's", 0, held())
     }
 }

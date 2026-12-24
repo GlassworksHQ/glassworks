@@ -73,12 +73,13 @@ internal object OpenWindows {
     fun follow(page: VitroView) {
         if (!isPage(page)) return
         for (owner in listOf(page) + beside(page)) for (w in mine(owner)) when {
-            !inSight(owner) || w.over != spotOf(owner) || w.anchor?.isShown == false -> w.end()
+            !inSight(owner) || w.over != spotOf(owner) || w.anchor?.let(::shows) == false -> w.end()
             page.cover.dark -> if (w.input) w.hide(true) else w.end()
             page.cover.covered -> if (w.input && w.unsaved()) w.hide(true) else w.end()
             !page.activityShown -> if (!w.input) w.end()
             else -> w.hide(false)
         }
+        open.removeAll { it.gone }
     }
 
     /** [page] goes to another page, or goes: no window outlives it, nor one of a view beside it, and none asked for there opens later. */
@@ -86,7 +87,9 @@ internal object OpenWindows {
 
     private fun endAll(owner: VitroView) {
         visits[owner] = (visits[owner] ?: 0) + 1
-        mine(owner).forEach { it.end() }
+        val its = mine(owner)
+        its.forEach { it.end() }
+        open.removeAll(its) // nothing here holds on to an activity that goes
     }
 
     /** People use [view], beside [page] and made on a [BesideContext], until [letGo]. */
@@ -100,14 +103,24 @@ internal object OpenWindows {
 
     /** Whether somebody can see the dashboard one for [context] would open over, and [anchor] on it. */
     fun canOpen(context: Context, anchor: View? = null): Boolean {
-        if (anchor != null && !(anchor.isAttachedToWindow && anchor.isShown)) return false
+        if (anchor != null && !shows(anchor)) return false
         val owner = ownerOf(context, anchor) ?: return true
         val page = if (isPage(owner)) owner else inUse[owner]?.get() ?: return false
         return inSight(owner) && page.activityShown && !page.cover.covered && !page.cover.dark
     }
 
     /** The page's dashboard can be behind Home Assistant's own page; a view beside it is there while it's on the screen. */
-    private fun inSight(owner: VitroView): Boolean = if (isPage(owner)) owner.dashboardShown else owner.isAttachedToWindow && owner.isShown
+    private fun inSight(owner: VitroView): Boolean = if (isPage(owner)) owner.dashboardShown else shows(owner)
+
+    /**
+     * Whether [v] shows in its window. The activity's own window doesn't count: Android hides it as the screen goes off, and as
+     * it's on again shows it only after everyone heard of the start, when [follow] looks. [VitroView.activityShown] says it.
+     */
+    private fun shows(v: View): Boolean {
+        val window = activityOf(v.context)?.window?.peekDecorView()
+        return v.isAttachedToWindow && generateSequence(v) { it.parent as? View }.all { it === window || it.visibility == View.VISIBLE }
+    }
+
     private fun beside(page: VitroView): List<VitroView> = inUse.filterValues { it.get() === page }.keys.toList()
 
     /** The view on screen and the visit to its dashboard, for one that opens later: it doesn't, over another. */
