@@ -113,9 +113,31 @@ class PhotoViewTest {
                 val at = "$w x $h, $hours hours, minute $minute: $left $top $right $bottom"
                 assertTrue(at, left > 0 && top > 0 && right < w - 1 && bottom < h - 1)
                 assertTrue("it's large: $at", right - left > w / 3)
+                // A line too long would wrap, and its end go out of sight.
+                for (text in texts(view)) assertEquals("whole: $at", 1, text.layout.lineCount)
             }
             assertEquals("a place of its own each minute", 9, places.size)
             view.close()
+        }
+    }
+
+    @Test fun `the large clock still fits after the panel's time zone changes`() {
+        val before = java.util.TimeZone.getDefault()
+        try {
+            Settings.System.putString(app.contentResolver, Settings.System.TIME_12_24, "12")
+            context.prefs.edit().putString(PhotoKeys.SOURCE, PhotoKeys.NONE).commit()
+            for (zone in listOf("UTC", "America/New_York", "Asia/Tokyo")) {
+                java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone(zone))
+                val view = PhotoView(app, context, media, ImmichSource())
+                lay(view, 480, 480)
+                clock(view).draw(java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 22); set(java.util.Calendar.MINUTE, 47) }.time)
+                lay(view, 480, 480)
+                assertTrue(texts(view)[0].text.startsWith("10:47"))
+                assertEquals(zone, 1, texts(view)[0].layout.lineCount)
+                view.close()
+            }
+        } finally {
+            java.util.TimeZone.setDefault(before)
         }
     }
 

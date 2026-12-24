@@ -118,7 +118,7 @@ internal class PhotoClock(context: Context, private val language: () -> String) 
         date.text = SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, Skeleton.MONTH_WEEKDAY_DAY), locale).format(now)
         if (large) {
             // One size for every time of the day: the widest has four digits.
-            val widest = largeTime(context, locale, WIDEST)
+            val widest = largeTime(context, locale, widest())
             time.size(minOf(screenHeight * 0.42f, fitting(time, widest, screenWidth * LARGE_WIDTH)))
             date.size(minOf(edge * 0.075f, fitting(date, date.text, screenWidth * LARGE_WIDTH)))
         } else {
@@ -146,6 +146,9 @@ internal class PhotoClock(context: Context, private val language: () -> String) 
         return 100f * width / (full - small)
     }
 
+    /** Ten at night, in the time zone the panel has now. */
+    private fun widest(): Date = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 22); set(Calendar.MINUTE, 0) }.time
+
     private companion object {
         const val MINUTE_MS = 60_000L
 
@@ -158,10 +161,5 @@ internal class PhotoClock(context: Context, private val language: () -> String) 
 
         /** Its places in turn, in steps from its own: the first is its own. */
         val PLACES = listOf(0 to 0, 1 to 0, 1 to 1, 0 to 1, -1 to 1, -1 to 0, -1 to -1, 0 to -1, 1 to -1)
-
-        val WIDEST: Date = Calendar.getInstance().apply {
-            clear()
-            set(2026, Calendar.DECEMBER, 23, 22, 0)
-        }.time
     }
 }
