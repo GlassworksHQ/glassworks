@@ -35,7 +35,7 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
     internal val style = TileInfoStyle(ctx)
     protected val primary: TextView = style.primary.let { smallText(ctx, it.size, it.color, it.weight) }
     protected val secondary: TextView = style.secondary.let { smallText(ctx, it.size, it.color, it.weight) }
-    private val disc = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+    private val disc = ctx.tileIconCorners()?.shape(ctx.dp) ?: GradientDrawable().apply { shape = GradientDrawable.OVAL }
     protected val row = LinearLayout(ctx.context)
     private val info = LinearLayout(ctx.context)
 

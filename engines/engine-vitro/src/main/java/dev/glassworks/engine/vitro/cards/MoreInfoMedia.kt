@@ -476,7 +476,7 @@ internal class MediaCover(
         val request = generation
         if (next != null) load(next, image) { bitmap ->
             // Like an unchanged img src, a failed URL stays bound until the picture changes.
-            if (generation == request && bitmap != null) image.setImageDrawable(RoundedCoverDrawable(bitmap, radius))
+            if (generation == request && bitmap != null) image.setImageDrawable(RoundedCoverDrawable(bitmap, CssCorners.of(radius / ctx.dp), ctx.dp))
         }
     }
 
