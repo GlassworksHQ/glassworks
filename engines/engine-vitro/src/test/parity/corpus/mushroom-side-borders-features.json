@@ -28,8 +28,7 @@
     "card_mod": {
      "style": "ha-card { border-left: 7px solid #e91e63; }"
     },
-    "layout": "vertical",
-    "icon_color": "orange"
+    "layout": "vertical"
    },
    {
     "type": "custom:mushroom-template-card",

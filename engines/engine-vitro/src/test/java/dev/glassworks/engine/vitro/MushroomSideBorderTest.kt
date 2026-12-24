@@ -143,7 +143,7 @@ class MushroomSideBorderTest {
     @Test fun aVerticalCardsSymbolStaysInItsDisc() {
         for (type in listOf("template", "entity", "light")) for (css in listOf("", "ha-card { border-left: 7px solid red; }", "ha-card { border-right: 9px solid red; }")) {
             val c = card(type, css, """, "layout": "vertical"""")
-            val symbol = views(c).first { it is MdiIconView && it.isShown }
+            val symbol = views(c).first { it is MdiIconView && it.visibility == View.VISIBLE && it.width > 0 }
             fun middle(v: View) = Rect(0, 0, v.width, v.height).also { c.offsetDescendantRectToMyCoords(v, it) }.exactCenterX()
             val disc = generateSequence(symbol.parent as View) { it.parent as? View }.first { it.width >= 36 }
             assertEquals("$type $css", middle(disc), middle(symbol), 0.6f)
