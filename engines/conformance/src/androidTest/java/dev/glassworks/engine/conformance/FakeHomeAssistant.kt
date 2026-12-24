@@ -97,7 +97,7 @@ class FakeHomeAssistant {
             return
         }
         pages += p
-        val body = PAGE.replace("PATH", p.replace("<", "&lt;")).toByteArray()
+        val body = (if (p == KEYBOARD_PAGE) KEYBOARD else PAGE.replace("PATH", p.replace("<", "&lt;"))).toByteArray()
         out.write(
             ("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\n" +
                 "Content-Length: ${body.size}\r\nConnection: close\r\n\r\n").toByteArray(),
@@ -228,6 +228,12 @@ class FakeHomeAssistant {
         const val TOKEN = "conformance-token"
         const val HA_VERSION = "2026.11.0"
         private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+        /** A page with a field in a dialog at its bottom, as Home Assistant's own on a narrow screen. It says its sizes by the paths it asks for: `/said/height/top/bottom/focused`. */
+        const val KEYBOARD_PAGE = "/keyboard"
+        private const val KEYBOARD = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width, user-scalable=no, viewport-fit=cover, initial-scale=1'>" +
+            "<body style='margin:0;background:#8bc'><div style='position:fixed;left:0;right:0;bottom:0;background:#fff;padding:8px'><input id=f style='font-size:18px;padding:8px;width:60%'></div>" +
+            "<script>const f=document.getElementById('f');let last='';setInterval(()=>{const r=f.getBoundingClientRect(),now='/said/'+[innerHeight,Math.round(r.top),Math.round(r.bottom),document.activeElement.tagName].join('/');if(now!==last){last=now;fetch(now)}},200)</script>"
 
         /** The page a browser engine shows: a colored band and a line of text, so a capture isn't one flat color. */
         private const val PAGE = """<!doctype html><html><head><meta charset="utf-8">

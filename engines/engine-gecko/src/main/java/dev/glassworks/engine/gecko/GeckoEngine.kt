@@ -195,7 +195,7 @@ class GeckoEngine(
         private val host: PageHost,
         private val background: Int,
     ) : Page {
-        override val view = GeckoView(activity)
+        override val view = GeckoView(activity).apply { makeRoomForKeyboard() }
         private val main = Handler(Looper.getMainLooper())
         private var session: GeckoSession? = null
         override var canGoBack = false
@@ -573,6 +573,8 @@ internal fun geckoPrefs(
         // Kiosk niceties.
         "browser.tabs.warnOnClose" to false,
         "dom.disable_beforeunload" to true,
+        // The keyboard makes the page itself smaller, not only what's visible of it ([makeRoomForKeyboard]).
+        RESIZES_VISUAL to false,
     )
     if (lowRam) {
         // One content process, none prelaunched, no Fission site isolation, and in-process GPU compositing
