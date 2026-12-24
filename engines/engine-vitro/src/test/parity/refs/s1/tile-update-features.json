@@ -1,0 +1,256 @@
+{
+ "case": "tile-update-features",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "034f48059f6a419183b928c77ea7c3bf7fc5a989b51278799263839fddbb8fcd",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 362
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 346,
+   "type": "hui-vertical-stack-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Hallway Display",
+   "x": 56,
+   "y": 12.61,
+   "w": 100.05,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Update available",
+   "x": 56,
+   "y": 32,
+   "w": 94.52,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Router",
+   "x": 56,
+   "y": 130.61,
+   "w": 42.19,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "2026.11.0",
+   "x": 56,
+   "y": 150,
+   "w": 57.09,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Doorbell",
+   "x": 56,
+   "y": 248.61,
+   "w": 53.36,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Up-to-date",
+   "x": 56,
+   "y": 268,
+   "w": 59.36,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "update.doorbell": {
+   "s": "off",
+   "a": {
+    "friendly_name": "Doorbell",
+    "title": "Doorbell",
+    "auto_update": false,
+    "display_precision": 0,
+    "in_progress": false,
+    "update_percentage": null,
+    "skipped_version": null,
+    "release_summary": null,
+    "release_url": null,
+    "entity_picture": null,
+    "installed_version": "2026.11.0",
+    "latest_version": "2026.11.0",
+    "supported_features": 5
+   },
+   "lc": 1794499080,
+   "lu": 1794499080
+  },
+  "update.hallway_display": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Hallway Display",
+    "title": "Hallway Display",
+    "auto_update": false,
+    "display_precision": 0,
+    "in_progress": false,
+    "update_percentage": null,
+    "skipped_version": null,
+    "release_summary": null,
+    "release_url": null,
+    "entity_picture": null,
+    "installed_version": "2026.10.1",
+    "latest_version": "2026.11.0",
+    "supported_features": 5
+   },
+   "lc": 1794499080,
+   "lu": 1794499080
+  },
+  "update.router": {
+   "s": "off",
+   "a": {
+    "friendly_name": "Router",
+    "title": "Router",
+    "auto_update": false,
+    "display_precision": 0,
+    "in_progress": false,
+    "update_percentage": null,
+    "skipped_version": "2026.11.0",
+    "release_summary": null,
+    "release_url": null,
+    "entity_picture": null,
+    "installed_version": "2026.10.1",
+    "latest_version": "2026.11.0",
+    "supported_features": 5
+   },
+   "lc": 1794499080,
+   "lu": 1794499080
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "update.doorbell",
+    "pl": "demo",
+    "en": "Doorbell"
+   },
+   {
+    "ei": "update.hallway_display",
+    "pl": "demo",
+    "en": "Hallway Display"
+   },
+   {
+    "ei": "update.router",
+    "pl": "demo",
+    "en": "Router"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "update"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "update": {
+     "_": {
+      "default": "mdi:package-up",
+      "state": {
+       "off": "mdi:package"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.update.entity_component._.state.off": "Up-to-date",
+    "component.update.entity_component._.state.on": "Update available",
+    "component.update.entity_component._.state_attributes.auto_update.name": "Auto update",
+    "component.update.entity_component._.state_attributes.auto_update.state.false": "No",
+    "component.update.entity_component._.state_attributes.auto_update.state.true": "Yes",
+    "component.update.entity_component._.state_attributes.in_progress.name": "In progress",
+    "component.update.entity_component._.state_attributes.in_progress.state.false": "No",
+    "component.update.entity_component._.state_attributes.in_progress.state.true": "Yes",
+    "component.update.entity_component._.state_attributes.installed_version.name": "Installed version",
+    "component.update.entity_component._.state_attributes.latest_version.name": "Latest version",
+    "component.update.entity_component._.state_attributes.release_summary.name": "Release summary",
+    "component.update.entity_component._.state_attributes.release_url.name": "Release URL",
+    "component.update.entity_component._.state_attributes.skipped_version.name": "Skipped version",
+    "component.update.entity_component._.state_attributes.title.name": "Title"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

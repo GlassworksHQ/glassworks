@@ -6,7 +6,6 @@ package dev.glassworks.engine.vitro.cards
 
 import android.annotation.SuppressLint
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.data.EntityState
@@ -15,6 +14,7 @@ import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.ActionGestures
 import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.HaCardDrawable
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -158,7 +158,8 @@ internal class LightColorRow(private val ctx: VitroCardContext) : ViewGroup(ctx.
             isEnabled = !off
             alpha = if (off) 0.5f else 1f
             fun shade(c: Int) = if (!off) c else (0.2126 * Color.red(c) + 0.7152 * Color.green(c) + 0.0722 * Color.blue(c)).roundToInt().let { Color.argb(Color.alpha(c), it, it, it) }
-            background = GradientDrawable().apply {
+            // The color goes on under its see-through border.
+            background = HaCardDrawable().apply {
                 cornerRadius = 12f * ctx.dp
                 setColor(shade(rgb))
                 if (luminosity(rgb) > 0.8) setStroke(floor(ctx.dp).toInt().coerceAtLeast(1), shade(ctx.theme.dividerColor))

@@ -1,0 +1,36 @@
+{
+ "title": "Tile: a timer without presets shows none",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "timer.nap",
+  "features": [
+   {
+    "type": "timer-presets"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "timer.nap": {
+    "state": "idle",
+    "last_changed": "-10m",
+    "attributes": {
+     "restore": false,
+     "editable": true,
+     "duration": "0:20:00",
+     "friendly_name": "Nap"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "timer.nap",
+    "pl": "timer",
+    "en": "Nap"
+   }
+  ]
+ }
+}

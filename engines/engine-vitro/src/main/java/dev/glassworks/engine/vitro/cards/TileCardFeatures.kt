@@ -262,9 +262,18 @@ private fun TileCardView.buildFeatureView(
     return when (type) {
         "alarm-modes" -> buildAlarmModesFeature(cfg, entityId)
         "area-controls" -> View(ctx.context).apply { visibility = GONE }
+        "bar-gauge" -> buildBarGaugeFeature(cfg)
+        "button" -> buildButtonFeature(cfg, entityId)
+        "counter-actions" -> buildCounterActionsFeature(cfg, entityId)
+        "date-set" -> buildDateSetFeature(entityId)
+        "timer-actions" -> buildTimerActionsFeature(cfg, entityId)
+        "timer-presets" -> buildTimerPresetsFeature(cfg, entityId)
+        "update-actions" -> buildUpdateActionsFeature(cfg, entityId)
+        "lawn-mower-commands" -> buildLawnMowerCommandsFeature(cfg, entityId)
         "light-color-favorites" -> buildLightColorFavoritesFeature(entityId)
         "light-effect" -> buildLightEffectFeature(cfg, entityId)
         "lock-commands" -> buildLockCommandsFeature(entityId)
+        "lock-open-door" -> buildLockOpenDoorFeature(entityId)
         "media-player-source" -> buildMediaPlayerSourceFeature(cfg, entityId)
         "media-player-sound-mode" -> buildMediaPlayerSoundModeFeature(cfg, entityId)
         "media-player-volume-buttons" -> buildMediaPlayerVolumeButtonsFeature(cfg, entityId)

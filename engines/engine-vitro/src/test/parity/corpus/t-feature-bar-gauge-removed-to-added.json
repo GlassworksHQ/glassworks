@@ -1,0 +1,74 @@
+{
+ "title": "feature:bar-gauge: sensor.phone_battery appears (transition)",
+ "generated": "tools/vitro-parity/transitions.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "sensor.phone_battery": "64"
+ },
+ "transition": {
+  "states": {
+   "sensor.phone_battery": {
+    "state": "64",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Phone Battery",
+     "device_class": "battery",
+     "state_class": "measurement",
+     "unit_of_measurement": "%"
+    }
+   }
+  },
+  "source": []
+ },
+ "card": {
+  "type": "tile",
+  "entity": "sensor.phone_battery",
+  "features": [
+   {
+    "type": "bar-gauge"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.rain_barrel": {
+    "state": "12.5",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Rain Barrel",
+     "state_class": "measurement",
+     "unit_of_measurement": "L"
+    }
+   },
+   "sensor.solar_power": {
+    "state": "-250",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Solar Power",
+     "device_class": "power",
+     "state_class": "measurement",
+     "unit_of_measurement": "W"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.phone_battery",
+    "pl": "demo",
+    "en": "Phone Battery"
+   },
+   {
+    "ei": "sensor.rain_barrel",
+    "pl": "demo",
+    "en": "Rain Barrel"
+   },
+   {
+    "ei": "sensor.solar_power",
+    "pl": "demo",
+    "en": "Solar Power"
+   }
+  ]
+ }
+}
