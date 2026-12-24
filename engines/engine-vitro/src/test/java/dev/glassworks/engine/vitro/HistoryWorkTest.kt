@@ -63,6 +63,9 @@ class HistoryWorkTest {
     }
     private val work by lazy { HistoryWork(Handler(Looper.getMainLooper())) }
 
+    /** Jobs an earlier test in this process never let finish: they stay counted. */
+    private val left = GraphWork.pending.get()
+
     private fun until(what: String, there: () -> Boolean) {
         repeat(1_000) {
             main.idle()
@@ -72,7 +75,7 @@ class HistoryWorkTest {
         error("never: $what")
     }
 
-    private fun drain() = until("the graph threads are done") { GraphWork.pending.get() == 0 }.also { main.idle() }
+    private fun drain() = until("the graph threads are done") { GraphWork.pending.get() <= left }.also { main.idle() }
 
     /** What [meanwhile] does while the lines [view] needs for what [asks] sent are being made. */
     private fun whileMade(view: View, asks: () -> Unit, meanwhile: () -> Unit) {
@@ -213,7 +216,7 @@ class HistoryWorkTest {
             val info = show(MoreInfoHistoryView(ctx, ids[0], {}))
             send(true, ids[0], (900L downTo 1L).map { minute - it })
             main.idle()
-            assertEquals("nor More Info's, not even its answer", 1 to 0, hosts(info).size to GraphWork.pending.get())
+            assertEquals("nor More Info's, not even its answer", 1 to left, hosts(info).size to GraphWork.pending.get())
         } finally {
             hold.countDown()
         }
