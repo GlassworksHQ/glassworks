@@ -193,6 +193,7 @@ export function webScreenKey({ batch, casesById, release, fakeApp, dashboardTemp
     toast: batch.toast ?? null,
     popup: batch.popup ?? null,
     card_tap: batch.card_tap ?? null,
+    ...(batch.card_zoom ? { card_zoom: true } : {}),
     more_info: batch.more_info ?? null,
     more_info_tab: batch.more_info_tab ?? null,
     more_info_clean_areas: batch.more_info_clean_areas ?? null,

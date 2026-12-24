@@ -50,12 +50,12 @@ import { cameraCodecGaps, camerasConnecting, holdCameraControls, releaseCameraCo
 import { STRATEGY_DEVICE_KEYS, applyEntityEvent, followsAllEntities, pickKeys, snapshotStates, unmetExpectations, usesOriginalStates } from './lib/states.mjs';
 import { haMissing, imageOutcomes, imageResponse, noteSaved } from './lib/images.mjs';
 import { buildDisplay, capturedAreaIds, targetEntities, targetNames } from './lib/display.mjs';
-import { cardTap, tapPoint } from './lib/cardtap.mjs';
+import { cardTap, cardZoom, tapPoint } from './lib/cardtap.mjs';
 import { typePickerSearch } from './lib/pickersearch.mjs';
 import { wsRecorder, snapshotCalls, pendingOneShots, pendingFirstEvents, restHistoryRequest, keepCall, energyEntities } from './lib/wsdata.mjs';
 import { HARNESS, HARNESS_META, MARKER_KEY, MARKER_VALUE, cardElement, navigateFromWarmup, notOurs, warmup } from './lib/harness.mjs';
 import { FIXTURE_PREFIX, fixtureBody, fixtureFile, fixtureFrames, fixtureResources } from './lib/fixtures.mjs';
-import { awaitPanelReady, cardTapState, masonrySettle, moreInfoDialog } from './lib/devicepage.mjs';
+import { awaitPanelReady, cardTapState, cardZoomSettle, masonrySettle, moreInfoDialog } from './lib/devicepage.mjs';
 import { afterGrow, captureMode, capturedWithTouch } from './lib/pointer.mjs';
 import { installCaptureFonts, ROBOTO_FACES } from './lib/panel-fonts.mjs';
 import { interBytes } from './lib/inter.mjs';
@@ -1470,6 +1470,13 @@ async function capture() {
               // A graph still waiting for its history takes no tap, and its picture would pass for a tapped one.
               const state = await page.evaluate(cardTapState, tap);
               if (!state.touched) throw new Error(`the tap showed nothing: ${JSON.stringify(state)}`);
+            }
+            if (cardZoom(c)) {
+              for (let i = 0; await page.evaluate(cardZoomSettle, Boolean(c.more_info)); i++) {
+                if (i > 60) throw new Error("HA's charts aren't zoomed");
+                await page.waitForTimeout(200);
+              }
+              ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, 15000, Boolean(c.more_info), errorCardOk(c), false, c.panel));
             }
             if (c.panel && c.panel_action) {
               await panelAction(page, c.panel_action, c.panel_search);

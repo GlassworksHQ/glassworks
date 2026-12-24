@@ -65,6 +65,8 @@ internal class ChartZoomTouch(
                 mode = Mode.MAYBE
                 downX = ev.x
                 downY = ev.y
+                // A zoomed chart's until the finger's way is known: what's around it (a swipe-card, a sheet) would take it first.
+                if (pans && zoom().isZoomed) chart.parent?.requestDisallowInterceptTouchEvent(true)
                 second = taps.at != 0L && taps.place == place && ev.eventTime - taps.at < DOUBLE_TAP_MS
                 taps.clear()
             }
@@ -92,7 +94,10 @@ internal class ChartZoomTouch(
                 if (pans && zoom().isZoomed && dx > dy * SIDEWAYS) {
                     hold(Mode.PAN)
                     lastX = ev.x
-                } else mode = Mode.SPENT
+                } else {
+                    mode = Mode.SPENT
+                    if (pans) chart.parent?.requestDisallowInterceptTouchEvent(false)
+                }
             }
             Mode.PAN -> {
                 val width = plot().second

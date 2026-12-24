@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.cards.TimelineRow
 import dev.glassworks.engine.vitro.cards.inWindow
 import dev.glassworks.engine.vitro.cards.timeLabelsOf
 import dev.glassworks.engine.vitro.cards.TimelineState
+import dev.glassworks.engine.vitro.cards.ZoomableChart
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -66,6 +67,60 @@ class ChartZoomCostProbe {
         }
         val kept = HaGraph.downSample(raw, widthPx, start.toDouble(), end.toDouble(), false, true)
         return ChartLine(DoubleArray(kept.size) { kept[it][0] }, DoubleArray(kept.size) { kept[it][1] }, 0xFF4269D0.toInt(), 1.5f, step = true)
+    }
+
+    /**
+     * The same for a card's own chart (#3784), as its touch drives it: four sensors' week in one [ZoomableChart]. A step is the
+     * main thread's CPU time from one frame's callback to the next one's. `first` is the first zoom, which makes the slider and
+     * takes its room from the plot, and `last` the one that shows all of it again. Five rounds, each on a chart of its own.
+     */
+    @Test fun oneStepOfACard() {
+        assumeTrue("-e chart_zoom true", InstrumentationRegistry.getArguments().getString("chart_zoom") == "true")
+        val activity = ins.startActivitySync(Intent(ins.targetContext, ParityActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ParityActivity
+        try {
+            for (round in 0..4) {
+                lateinit var host: ZoomableChart
+                ins.runOnMainSync {
+                    val ctx = VitroCardContext(
+                        context = activity, haBase = "http://192.0.2.10:8123", store = EntityStore(), theme = ThemeResolver.resolve(ThemeCatalog(), true),
+                        resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+                        fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+                    )
+                    val width = minOf(activity.resources.displayMetrics.widthPixels, ctx.px(500f))
+                    val spec = LineChartSpec((1..4).map { line(it, width.toDouble()) }, start, end, "°C", 250f, false)
+                    host = ZoomableChart(ctx).apply { draw(spec.heightCss) { z, w, h -> HaLineChart.scene(spec.at(z), w, ctx, h) } }
+                    activity.root.removeAllViews()
+                    activity.root.addView(host, FrameLayout.LayoutParams(width, WRAP_CONTENT))
+                }
+                ins.waitForIdleSync()
+                val times = ArrayList<Double>()
+                val done = CountDownLatch(1)
+                ins.runOnMainSync {
+                    var step = 0
+                    var before = 0L
+                    Choreographer.getInstance().postFrameCallback(object : Choreographer.FrameCallback {
+                        override fun doFrame(now: Long) {
+                            val t = Debug.threadCpuTimeNanos()
+                            if (step > 0) times += (t - before) / 1e6
+                            before = t
+                            // One more frame each for the last window's drawing.
+                            if (step == STEPS + 2) return done.countDown()
+                            val share = if (step < STEPS / 2) 0.95 - 0.8 * step / (STEPS / 2) else 0.15
+                            val from = if (step < STEPS / 2) (1 - share) / 2 else 0.85 * (step - STEPS / 2) / (STEPS / 2)
+                            if (step == STEPS) host.show(0.0, 100.0) else if (step < STEPS) host.show(from * 100, (from + share) * 100)
+                            step++
+                            Choreographer.getInstance().postFrameCallback(this)
+                        }
+                    })
+                }
+                check(done.await(60, TimeUnit.SECONDS)) { "the steps never ended" }
+                val steps = times.drop(2).dropLast(2).sorted()
+                Log.i("ChartZoomCost", "card round $round: first %.1f, median %.1f, p95 %.1f, max %.1f, last %.1f ms".format(java.util.Locale.ROOT,
+                    times.take(2).max(), steps[steps.size / 2], steps[steps.size * 95 / 100], steps.last(), times.takeLast(2).max()))
+            }
+        } finally {
+            ins.runOnMainSync { activity.finish() }
+        }
     }
 
     @Test fun oneStep() {
@@ -182,4 +237,9 @@ class ChartZoomCostProbe {
 
     /** The scenes' part of the step in progress, ns. */
     private var built = 0L
+
+    private companion object {
+        /** A card's steps: half of them in, half along. */
+        const val STEPS = 120
+    }
 }

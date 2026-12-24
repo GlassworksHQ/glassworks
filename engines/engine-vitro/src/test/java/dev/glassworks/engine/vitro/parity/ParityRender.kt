@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.parity
 
 import dev.glassworks.engine.vitro.device.CardTapStep
+import dev.glassworks.engine.vitro.device.CardZoomStep
 import dev.glassworks.engine.vitro.cards.isBidiControl
 import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.panels.showRecorderPanel
@@ -1206,6 +1207,10 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                         asked.toList(), missing.toList(), http.missing.toList(), ws.unmatched.toList(), handedOff = reason)
                 }
                 val sheet = view.openSheet ?: error("${case.id}: the More Info sheet didn't open")
+                if (case.cardZoom && ref != null) {
+                    check(CardZoomStep.zoom(sheet)) { "${case.id}: no chart to zoom" }
+                    settle(view, ref, w, h)
+                }
                 val surface = sheet.surface
                 // Template collection reads the previous ref before HA can replace its measurements.
                 if (ref != null && !ParityFiles.collect) {
@@ -1316,6 +1321,10 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 val (x, y) = ParityViews.offsetIn(view, card)
                 val at = tap.point(x.toFloat(), y.toFloat(), card.width.toFloat(), card.height.toFloat())
                 CardTapStep.send(at) { view.dispatchTouchEvent(it) }
+                settle(view, ref, w, h)
+            }
+            if (case.cardZoom && ref != null) {
+                check(CardZoomStep.zoom(scroll?.getChildAt(0) ?: view)) { "${case.id}: no chart to zoom" }
                 settle(view, ref, w, h)
             }
             val islandTexts = HashMap<View, String>()

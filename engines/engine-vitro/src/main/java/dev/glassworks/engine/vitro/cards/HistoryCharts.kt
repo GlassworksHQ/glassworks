@@ -140,7 +140,12 @@ class LineChartSpec(
     val timeAxisPeriod: String? = null,
     /** The part of the time axis that shows. */
     val zoom: ChartZoom = ChartZoom.WHOLE,
-)
+) {
+    /** This with another window, and its y axis at least [paddingYAxis] wide: the same lines, not a copy. */
+    fun at(zoom: ChartZoom, paddingYAxis: Float = this.paddingYAxis) = LineChartSpec(
+        lines, xMin, xMax, unit, heightCss, containLabel, minYAxis, maxYAxis, paddingYAxis, minInterval, labelMinutes, fitYData, windowStart, timeAxisPeriod, zoom,
+    )
+}
 
 object HaLineChart {
     /** The y labels and the width `_formatYAxisLabel` reports for them (`measureTextWidth + 5`, at least 25; 0 with none). */
