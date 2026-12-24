@@ -17,7 +17,7 @@ import dev.glassworks.KioskService
 import dev.glassworks.MainActivity
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.StoredAuth
-import dev.glassworks.engine.gecko.GeckoPinHarness
+import dev.glassworks.device.PanelDevice
 import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.engine.vitro.VitroEngine
 import dev.glassworks.engine.vitro.camera.CameraStreamFactories
@@ -184,6 +184,14 @@ class PocketModeTest {
         assertEquals(emptyList<String?>(), started())
     }
 
+    @Test fun theServiceOfAPanelThatsUpStops() {
+        KioskPrefs(app).urlSetting = "$base/"
+        app.glassworksRuntime.device = GeckoShadows.allocate(PanelDevice::class.java) // as KioskService leaves it once it's up
+        choose(pocket = true)
+        app.glassworksRuntime.device = null
+        assertEquals(KioskService::class.java.name, shadowOf(app).nextStoppedService?.component?.className)
+    }
+
     /** Android ends an app whose service stops between startForegroundService and startForeground. */
     @Test fun aServiceStillOnItsWayKeepsItsPromiseAndEnds() {
         KioskPrefs(app).urlSetting = "$base/"
@@ -316,6 +324,23 @@ class PocketModeTest {
         assertEquals("$base/lovelace/0?external_auth=1", loads().last())
         assertEquals(2, loads().size)
         assertTrue("a new page", first !== session)
+    }
+
+    /** The wait for a page that never says it's ready ran on after the page was gone, and showed the empty one for good. */
+    @Test fun aPageEndedBeforeItWasReadyComesBackToo() {
+        val a = pocket()
+        val first = session
+        first.progressDelegate!!.onPageStart(first, "$base/lovelace/0?external_auth=1")
+        first.progressDelegate!!.onPageStop(first, true)
+        idle()
+        opened!!.pause().stop()
+        first.contentDelegate!!.onKill(first)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(5))
+        assertTrue("still covered", loading(a).isShowing)
+        opened!!.restart().resume()
+        idle()
+        assertTrue("a new page", first !== session)
+        assertEquals(2, loads().size)
     }
 
     @Test fun aPageThatRecoversByItselfIsNotLoadedAgain() {

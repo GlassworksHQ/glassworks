@@ -87,15 +87,17 @@ open class KioskService : Service() {
             onRefused = { t, e -> Log.w("Glassworks", "foreground service types $t (${KioskForeground.names(t)}) refused", e) },
             startWith = { Platform.startForeground(this, NOTIFICATION_ID, notification, it) },
         )
-        promote()
-        if (PocketMode.on(this)) {
-            // Asked for just before Glassworks Pocket was picked, or brought back by Android after it. Only now: a service
-            // that ends before it's in the foreground, as its start promised, takes the app down with it.
-            pocket = true
+        pocket = PocketMode.on(this)
+        if (pocket) {
+            // Asked for just before Glassworks Pocket was picked, or brought back by Android after it. The foreground first:
+            // a service that ends before it, when its start promised it, takes the app down. Android may refuse it to one
+            // it brought back in the background, which promised nothing.
+            runCatching { promote() }
             Log.i("Glassworks", "KioskService: the app is Glassworks Pocket now, ending")
             stopSelf()
             return
         }
+        promote()
         // The one-time setup check must precede discovery, but can wait until we are foreground.
         glassworks.paneDefinitions(this)
         glassworks.screen.start(this)
@@ -288,8 +290,11 @@ open class KioskService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (pocket) {
+            runCatching { promote() }
+            return START_NOT_STICKY
+        }
         promote()
-        if (pocket) return START_NOT_STICKY
         ImprovController.handleIntent(intent) // --ez improv / release_device_owner (via ImprovActivity)
         return START_STICKY
     }

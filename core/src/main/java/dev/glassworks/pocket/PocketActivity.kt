@@ -158,14 +158,12 @@ class PocketActivity : Activity() {
         page = runtime.engine.open(this, pageHost, BACKGROUND).also { root.addView(it.view, 0, FrameLayout.LayoutParams(-1, -1)) }
     }
 
-    /** Again after a failure, in a new page if the last one's process is gone. */
-    private fun reopen() {
-        if (pageGone) newPage()
-        open()
-    }
-
-    /** The dashboard, or Home Assistant's login page while nobody is signed in to that Home Assistant. */
+    /**
+     * The dashboard, or Home Assistant's login page while nobody is signed in to that Home Assistant, in a new page if the
+     * last one's process is gone.
+     */
     private fun open() {
+        if (pageGone) newPage()
         val p = page ?: return
         handler.removeCallbacks(retry)
         failed = false
@@ -188,7 +186,7 @@ class PocketActivity : Activity() {
         super.onStart()
         visible = true
         // Back in front with the last load failed, or the page gone: now, not at the end of a wait nobody saw.
-        if (!handedOver && failed) reopen()
+        if (!handedOver && (failed || pageGone)) open()
     }
 
     override fun onResume() {
@@ -235,8 +233,10 @@ class PocketActivity : Activity() {
     /** A page is on screen: a page change keeps it there, with [bar], and doesn't bring [loading] back. */
     private var pageShown = false
 
-    /** The last load failed and [loading] says so, or its process is gone ([pageGone]). */
+    /** The last load failed and [loading] says so. */
     private var failed = false
+
+    /** The page's process is gone, and nothing can load in it any more: the next [open] makes a new one. */
     private var pageGone = false
 
     /** Home Assistant's own launch screen is up on the page, and no "ready" yet. */
@@ -353,10 +353,10 @@ class PocketActivity : Activity() {
             notDrawnAfterAll()
             Log.w(TAG, "Pocket: the page's process ${if (killed) "was ended" else "crashed"}; starting it over")
             handler.post {
-                failed = true
                 pageGone = true
+                handler.removeCallbacks(showAnyway) // it's about the page that went
                 showConnecting(prefs.url)
-                if (visible) reopen() // in the background, Android would only end it again: as it comes back
+                if (visible) open() // in the background, Android would only end it again: as it comes back
             }
         }
 
@@ -366,7 +366,8 @@ class PocketActivity : Activity() {
     private val around = object : PageAuth.Host, PageMessages.Host {
         override fun post(block: () -> Unit) { handler.post(block) }
         override val alive get() = !isDestroyed
-        override fun stopWaiting(reason: String) = reveal(reason, shown = false)
+        /** Not over a load that failed or a page that's gone: there's nothing to show, and [open] still has to come. */
+        override fun stopWaiting(reason: String) { if (!failed && !pageGone) reveal(reason, shown = false) }
         override fun signInFinishing(url: String) = showConnecting(url)
         override fun signInFailed(loginPage: String?) { loginPage?.let { page?.load(it) } }
 
