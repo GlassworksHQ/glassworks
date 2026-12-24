@@ -1570,6 +1570,33 @@
         ],
         "why": "a timestamp format Home Assistant doesn't have"
       },
+      "rowCardMod": {
+        "keys": {
+          "style": {
+            "keys": {
+              "hui-generic-entity-row": {
+                "keys": {
+                  "$": {
+                    "sheet": {
+                      ".text-content:not(.info)": {
+                        "keys": {
+                          "display": {
+                            "values": [
+                              "none"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "why": "a row's card_mod Vitro doesn't draw",
+        "note": "card-mod styles a row on its own (patch/hui-entities-card.ts). Hiding the state box is EntityRowConfig.hidesEnd: hui-generic-entity-row has one for every domain outside DOMAINS_INPUT_ROW but event, and for a toggle or valve row only while it shows text."
+      },
       "plainRow": {
         "keys": {
           "type": "any",
@@ -1590,13 +1617,14 @@
               false
             ]
           },
-          "color": "@badgeColor"
+          "color": "@badgeColor",
+          "card_mod": "@rowCardMod"
         }
       },
       "rowConfig": {
         "by": "type",
         "default": "(entity)",
-        "why": "a row type Vitro doesn't draw as HA does (cast, another domain's *-entity type or a custom row)",
+        "why": "a row type Vitro doesn't draw as HA does (cast, another domain's *-entity type or another custom row)",
         "own": {
           "alert": "toggle",
           "automation": "toggle",
@@ -1638,6 +1666,13 @@
         "note": "`own` is HA's DOMAIN_TO_ELEMENT_TYPE (create-row-element.ts): a row whose `type` is the one its entity's domain gets without it (climate-entity on a climate) is the same element, so it's checked as one without a type. Another domain's (sensor-entity on a light) isn't claimed. branches.mjs --check compares the table with each new frontend pin.",
         "cases": {
           "(entity)": "@plainRow",
+          "custom:mushroom-template-card": {
+            "keys": {
+              "type": "any"
+            },
+            "others": "any",
+            "note": "HA makes the card itself the row, with its config as written (createRowElement; applyDefaultColor leaves a custom type alone). Its own options are checked as any card's: the rows that are cards are among the entities card's children (CardRouter.builtChildren)."
+          },
           "divider": {
             "keys": {
               "type": "any"
@@ -2968,6 +3003,21 @@
                 }
               }
             }
+          },
+          "light-color-favorites": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "light-effect": {
+            "keys": {
+              "type": "any",
+              "effects": {
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on effects that aren't a list"
+              }
+            }
           }
         }
       },
@@ -3571,6 +3621,10 @@
         "pattern": "^[ \\t\\n\\r\\f]*(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)(?:[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?)?[ \\t\\n\\r\\f]*\\)|[rR][gG][bB][aA]?\\([ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%(?:[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?)?[ \\t\\n\\r\\f]*\\)|[rR][gG][bB][aA]?\\([ \\t\\n\\r\\f]*(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])[ \\t\\n\\r\\f]+(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])[ \\t\\n\\r\\f]+(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])(?:[ \\t\\n\\r\\f]*/[ \\t\\n\\r\\f]*(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE]))?[ \\t\\n\\r\\f]*\\)|[hH][sS][lL][aA]?\\([ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)(?:[dD][eE][gG]|[rR][aA][dD]|[gG][rR][aA][dD]|[tT][uU][rR][nN])?[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%(?:[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?)?[ \\t\\n\\r\\f]*\\)|[hH][sS][lL][aA]?\\([ \\t\\n\\r\\f]*(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)(?:[dD][eE][gG]|[rR][aA][dD]|[gG][rR][aA][dD]|[tT][uU][rR][nN])?|[nN][oO][nN][eE])[ \\t\\n\\r\\f]+(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])[ \\t\\n\\r\\f]+(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])(?:[ \\t\\n\\r\\f]*/[ \\t\\n\\r\\f]*(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE]))?[ \\t\\n\\r\\f]*\\)|[hH][wW][bB]\\([ \\t\\n\\r\\f]*(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)(?:[dD][eE][gG]|[rR][aA][dD]|[gG][rR][aA][dD]|[tT][uU][rR][nN])?|[nN][oO][nN][eE])[ \\t\\n\\r\\f]+(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])[ \\t\\n\\r\\f]+(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])(?:[ \\t\\n\\r\\f]*/[ \\t\\n\\r\\f]*(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE]))?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*$",
         "why": "Vitro parses CSS colors in hex, comma or space rgb()/hsl(), and hwb()"
       },
+      "cssColorMix": {
+        "paint": "mix",
+        "why": "Vitro mixes two plain colors in srgb, srgb-linear, oklab, oklch, hsl or hwb"
+      },
       "haColorVar": {
         "pattern": "^[ \\t\\n\\r\\f]*var\\([ \\t\\n\\r\\f]*--(?:primary|accent|red|pink|purple|deep-purple|indigo|blue|light-blue|cyan|teal|green|light-green|lime|yellow|amber|orange|deep-orange|brown|light-grey|grey|dark-grey|blue-grey|black|white|primary-text|secondary-text|disabled-text|disabled|info|success|warning|error|state-[a-z0-9_-]+)-color[ \\t\\n\\r\\f]*\\)[ \\t\\n\\r\\f]*$",
         "why": "Home Assistant theme and state color variables"
@@ -3616,9 +3670,10 @@
             ]
           },
           "@cssColorFunction",
+          "@cssColorMix",
           "@haColorVar"
         ],
-        "why": "HA's computeCssColor: a theme color name, CSS named color, hex, rgb()/hsl()/hwb(), or HA color var()"
+        "why": "HA's computeCssColor: a theme color name, CSS named color, hex, rgb()/hsl()/hwb(), color-mix(), or HA color var()"
       },
       "imageUrl": {
         "dataImage": {
@@ -3880,9 +3935,10 @@
               "transparent"
             ]
           },
-          "@cssColorFunction"
+          "@cssColorFunction",
+          "@cssColorMix"
         ],
-        "why": "Vitro parses a CSS color in hex, named color, transparent, comma or space rgb()/hsl(), or hwb()"
+        "why": "Vitro parses a CSS color in hex, named color, transparent, comma or space rgb()/hsl(), hwb(), or color-mix()"
       },
       "elementLayer": {
         "anyOf": [
@@ -6325,6 +6381,7 @@
       "barCardColor": {
         "anyOf": [
           "@cssColorFunction",
+          "@cssColorMix",
           {
             "pattern": "^[ \\t\\n\\r\\f]*[a-zA-Z]+[ \\t\\n\\r\\f]*$"
           },
@@ -6332,7 +6389,7 @@
             "pattern": "^[ \\t\\n\\r\\f]*var\\([ \\t\\n\\r\\f]*--[A-Za-z0-9_-]+[ \\t\\n\\r\\f]*(?:,[ \\t\\n\\r\\f]*(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[a-zA-Z]+|var\\([ \\t\\n\\r\\f]*--[A-Za-z0-9_-]+[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)?\\)[ \\t\\n\\r\\f]*$"
           }
         ],
-        "why": "bar-card sets `--bar-color` to the value as it is: Vitro reads hex, comma or space rgb()/hsl(), hwb(), CSS names and a var() of the theme"
+        "why": "bar-card sets `--bar-color` to the value as it is: Vitro reads hex, comma or space rgb()/hsl(), hwb(), color-mix(), CSS names and a var() of the theme"
       },
       "barCardHeight": {
         "anyOf": [
@@ -7227,6 +7284,7 @@
               false
             ]
           },
+          "attribute": "text",
           "unit": "@configString",
           "footer": "@entitiesHeaderFooter",
           "tap_action": "@haAction",

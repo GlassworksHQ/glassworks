@@ -42,16 +42,16 @@ class CardTapStepTest {
     }
 
     /** A page whose graph comes at [graphAt] ms and moves the tap's place down, and which answers the tap number [answers]. */
-    private inner class Page(private val graphAt: Long = 0, private val answers: Int = 1, private val dialog: Boolean = false, private val after: Long = 300) {
+    private inner class Page(private val graphAt: Long = 0, private val answers: Int = 1, private val dialog: Boolean = false, private val after: Long = 300, private val once: Boolean = false, private val silentAfterTap: Boolean = false) {
         var now = 0L
         val taps = ArrayList<Pair<Long, Float>>()
         private fun state(): JSONObject {
             val drawn = now >= graphAt
             val took = taps.getOrNull(answers - 1)?.let { now >= it.first + after } == true
             return JSONObject().put("at", JSONObject().put("x", 100).put("y", if (drawn) 222.3 else 123.9)).put("aimed", drawn).put("on", if (drawn) "rect.bar" else "ha-spinner.")
-                .put("touched", took && !dialog).put("dialog", took && dialog)
+                .put("once", once).put("touched", took && !dialog).put("dialog", took && dialog)
         }
-        fun run() = CardTapStep.tapPage(::state, { taps += now to it.y }, { now }, { now += it }).let { it.taps to it.problem }
+        fun run() = CardTapStep.tapPage({ if (silentAfterTap && taps.isNotEmpty()) null else state() }, { taps += now to it.y }, { now }, { now += it }).let { it.taps to it.problem }
     }
 
     /** #3950: a card is shorter while its spinner stands where the graph will, and a tap goes by its bottom. */
@@ -70,6 +70,12 @@ class CardTapStepTest {
         assertEquals("late, but the first tap's", 1 to null, Page(after = 3_800).run())
         assertEquals("the first one was lost", 2 to null, Page(answers = 2).run())
         assertEquals("both were", 2 to "web: the page didn't answer the tap", Page(answers = 3).run())
+        val once = Page(answers = 2, once = true)
+        assertEquals("a chart a second tap zooms", 1 to "web: the page didn't answer the tap", once.run())
+        assertEquals(1, once.taps.size)
+        val silent = Page(answers = 9, once = true, silentAfterTap = true)
+        assertEquals("nor when the page says nothing any more", 1 to "web: the page didn't answer the tap", silent.run())
+        assertEquals(1, silent.taps.size)
         val dialog = Page(dialog = true)
         assertEquals("a dialog is a tap that went elsewhere", 1 to "web: the tap opened a dialog", dialog.run())
         assertEquals("and isn't tapped through", 1, dialog.taps.size)
@@ -92,6 +98,16 @@ class CardTapStepTest {
         assertEquals("its place, without its history", false, CardTapStep.graphDrawn(card))
         chart.setGraph(listOf(MiniGraphChart.Series(null, null, null, 0, null, null)), 100.0, 5.0, true, false)
         assertEquals(true, CardTapStep.graphDrawn(card))
+    }
+
+    @Test
+    fun vitrosPlaceIsTheCardsOnceItHasItsHeight() {
+        var now = 0L
+        // Its history made the card taller after 250 ms: 47 px down was above the chart (a run on the emulator).
+        val at = CardTapStep.settledPlace({ android.graphics.PointF(799f, if (now < 250) 47f + now / 100 else 109f) }, { now }, { now += it })!!
+        assertEquals(109f, at.y, 0f)
+        now = 0
+        assertEquals("no card", null, CardTapStep.settledPlace({ null }, { now }, { now += it }))
     }
 
     @Test
