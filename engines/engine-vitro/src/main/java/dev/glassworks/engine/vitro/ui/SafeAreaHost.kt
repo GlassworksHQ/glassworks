@@ -186,9 +186,6 @@ internal open class InsetScrollView(context: Context) : ScrollView(context), Bot
     }
 }
 
-/** Vertical scroller for a native panel view's single card so tall content scrolls instead of clipping at the viewport. */
-internal class PanelScrollView(context: Context) : InsetScrollView(context)
-
 /**
  * A panel view's island card (a WebView that scrolls itself): hui-panel-view's card fills the view container less its
  * bottom inset (#2957), and nothing native scrolls under the bar, so the inset is the frame's bottom padding.
