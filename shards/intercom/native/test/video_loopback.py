@@ -29,7 +29,7 @@ def udp():
     return sock
 
 
-def negotiate(sip, peer, mode, sets, audio, rtp, rtcp, camera=False):
+def negotiate(sip, peer, mode, sets, audio, rtp, rtcp, camera=False, answer=None):
     local = f"{HOST}:{sip.getsockname()[1]}"
     target = f"sip:panel@{HOST}:{peer}"
     headers = [
@@ -84,7 +84,7 @@ def negotiate(sip, peer, mode, sets, audio, rtp, rtcp, camera=False):
         assert "m=video " not in response or "m=video 0 " in response
         return None
     video = response.split("m=video ")[1].split("m=")[0]
-    assert ("a=sendrecv" if camera else "a=recvonly") in video
+    assert f"a={answer or ('sendrecv' if camera else 'recvonly')}" in video
     if mode == "switch":
         assert video.split()[2:4] == ["101", "100"]
     elif mode in (0, 1):
@@ -201,6 +201,41 @@ def panels(kind):
               f"OK two panels, encrypted, both cameras, one stopped and started: {got} pictures")
 
 
+def strangers(stranger, panel):
+    """Someone on the network between two panels, who swaps in their own keys: refused, and never let hear the room."""
+    listens, dials = ("swapped", "swaps") if panel == "swapped" else ("early", "calls")
+    with receiver(listens) as (answers, port), receiver(dials, port) as (calls, _):
+        assert answers.wait(timeout=9) == 0 and calls.wait(timeout=5) == 0
+        print(f"OK {stranger}")
+
+
+def second_thoughts(kind):
+    """The panel starts its camera on a door station that refuses it, or that was just changing the call itself."""
+    with (closing(udp()) as sip, closing(udp()) as audio, closing(udp()) as rtp,
+          closing(udp()) as rtcp, receiver(kind) as (panel, port)):
+        ports = audio.getsockname()[1], rtp.getsockname()[1], rtcp.getsockname()[1]
+        negotiate(sip, port, 1, None, *ports, camera=True, answer="recvonly")
+        sdp = "\r\n".join([
+            "v=0", f"o=door 1 9 IN IP4 {HOST}", "s=Test", f"c=IN IP4 {HOST}", "t=0 0",
+            f"m=audio {ports[0]} RTP/AVP 0", "a=rtpmap:0 PCMU/8000", "a=sendrecv",
+            f"m=video {ports[1]} RTP/AVP 100", "a=rtpmap:100 H264/90000", "a=sendrecv",
+            "a=fmtp:100 packetization-mode=1;profile-level-id=42e01f", ""])
+        for status in ["488 Not Acceptable Here"] if kind == "refused" else ["491 Request Pending", "200 OK"]:
+            offer = ""
+            while not offer.startswith("INVITE "):
+                offer = sip.recv(16384).decode()
+            assert "a=sendrecv" in offer.split("m=video ")[1]
+            headers = [line for line in offer.splitlines()
+                       if line.startswith(("Via:", "From:", "To:", "Call-ID:", "CSeq:"))]
+            body = sdp if status == "200 OK" else ""
+            sip.sendto("\r\n".join([
+                f"SIP/2.0 {status}", *headers, f"Contact: <sip:door@{HOST}:{sip.getsockname()[1]}>",
+                *(["Content-Type: application/sdp"] if body else []), f"Content-Length: {len(body)}", "", body,
+            ]).encode(), (HOST, port))
+        assert panel.wait(timeout=7) == 0
+        print("OK a refused camera is given up" if kind == "refused" else "OK a camera started during another change goes out")
+
+
 def test(mode, sps, pps, idr):
     kind = "video" if mode in (0, 1, "switch") else mode
     with (closing(udp()) as sip, closing(udp()) as audio, closing(udp()) as rtp,
@@ -239,7 +274,10 @@ if __name__ == "__main__":
     Path("picture.h264").write_bytes(b"".join(START + nal for nal in frame))
     # Each case has its own ports and processes, so they run side by side.
     cases = [(outgoing,), *((test, m, *frame) for m in (0, 1, "switch", "reinvite", "audio", "unsupported")),
-             (camera, 0, *frame), (camera, 1, *frame), (panels, "peer"), (panels, "old")]
+             (camera, 0, *frame), (camera, 1, *frame), (panels, "peer"), (panels, "old"),
+             (strangers, "a stranger's keys, from a change that was refused, don't fit", "swapped"),
+             (strangers, "an early answer hears nothing, and the real one doesn't vouch for it", "calls"),
+             (second_thoughts, "refused"), (second_thoughts, "clash")]
     with ThreadPoolExecutor(4) as pool:
         for case in [pool.submit(*c) for c in cases]:
             case.result()

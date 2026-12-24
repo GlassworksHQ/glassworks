@@ -7,7 +7,8 @@
 static int holds(const struct plane *p)
 {
 	if (!p->data || !p->width || !p->height || !p->pixel) return 0;
-	return (size_t)(p->height - 1) * p->stride + (size_t)(p->width - 1) * p->pixel < p->size;
+	/* 64 bits: size_t would wrap on a 32-bit panel. */
+	return (uint64_t)(p->height - 1) * p->stride + (uint64_t)(p->width - 1) * p->pixel < p->size;
 }
 
 int plane_turn(const struct plane *src, const struct plane *dst, unsigned degrees, unsigned shrink,

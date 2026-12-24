@@ -338,6 +338,24 @@ class CallsTest {
         assertEquals("in call gate camera off", screenLog.last())
     }
 
+    @Test fun `a camera the other side doesn't take goes back to off, and can be tried again`() {
+        val calls = filmed()
+        calls.ringing("door")
+        assertNull(calls.answer(here = false))
+        sip.send(SipEvent.Established("door", media = BOTH.copy(sending = false)))
+        assertNull(calls.camera(true))
+        assertEquals("in call door camera on", screenLog.last())
+        log.clear()
+        sip.send(SipEvent.CameraRefused("gate"))
+        assertEquals("another call's", "in call door camera on", screenLog.last())
+        sip.send(SipEvent.CameraRefused("door"))
+        assertEquals("in call door camera off", screenLog.last())
+        assertEquals("nothing was filmed, and the offer is taken back", listOf("camera door false"), log)
+        assertNull(calls.camera(true))
+        sip.send(SipEvent.Video("door", BOTH))
+        assertEquals("film 921600", log.last())
+    }
+
     @Test fun `a call comes in, rings, is answered and hung up, and the claims follow it`() {
         sip.send(SipEvent.Incoming("c1", "sip:door@192.0.2.10", "Front door"))
         assertEquals(Calls.State.Ringing("c1", "Front door"), calls.state)

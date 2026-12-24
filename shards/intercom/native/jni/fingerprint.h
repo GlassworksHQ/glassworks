@@ -2,16 +2,24 @@
 #pragma once
 
 /*
- * The other side's a=fingerprint in [sdp], as a call between panels proves it: the session's, and only when no media
- * line names another. baresip checks each stream's DTLS certificate against its own media line's fingerprint first, so
- * one that differs from the signed one would carry a key nobody proved. NULL then, or without one.
+ * Who a call between panels is with. The other panel signs its a=fingerprint, and Kotlin checks that proof, but the
+ * keys come from DTLS handshakes that can end long before or after. So a call is bound to the first fingerprint it's
+ * given: the proof is checked against that one, every handshake must match it (patches/0006), and an SDP with another
+ * is refused. baresip alone compares a handshake with whatever SDP came last, a refused one too.
  */
-const char *intercom_fingerprint(const struct sdp_session *sdp);
 
-/*
- * The fingerprint each panel call was checked with, by call: a second call coming in must not stand in for the first.
- * [call] is only compared. A call that isn't here, or came without one, is never the same.
- */
-void fingerprint_keep(const void *call, const char *fingerprint);
-bool fingerprint_same(const void *call, const char *fingerprint);
+/* Calls on [ua] are between panels, from here on. NULL: none are. */
+void fingerprint_guard(struct ua *ua);
+/* On every SDP of a panel call, [remote] or this side's, before it's used. False: refuse it. A call this panel places
+ * is muted here until Kotlin has checked the answer's proof: an early answer (183) would start its sound. */
+bool fingerprint_admit(struct call *call, bool remote);
+
+/* The other side's a=fingerprint in [sdp]: the session's, and only when no media line names another. baresip takes a
+ * media line's first, so one that differs is a key nobody proved. NULL then, or without one. */
+const char *intercom_fingerprint(const struct sdp_session *sdp);
+/* The fingerprint [call] is bound to: the one in [sdp] if it had none yet. "" fits no handshake and no proof.
+ * [call] is only compared. */
+const char *fingerprint_bind(const void *call, const struct sdp_session *sdp);
+/* Whether [sdp] names the fingerprint [call] is bound to. */
+bool fingerprint_same(const void *call, const struct sdp_session *sdp);
 void fingerprint_forget(const void *call);

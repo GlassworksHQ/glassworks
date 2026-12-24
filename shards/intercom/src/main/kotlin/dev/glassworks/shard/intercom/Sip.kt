@@ -101,6 +101,8 @@ sealed class SipEvent {
     data class Established(val id: String, val panel: PanelCall? = null, val media: Media = Media.NONE) : SipEvent()
     /** The call's video changed: either side started or stopped its camera. */
     data class Video(val id: String, val media: Media) : SipEvent()
+    /** The other side didn't take the camera [Sip.camera] started. The call goes on. */
+    data class CameraRefused(val id: String) : SipEvent()
     data class VideoSize(val id: String, val width: Int, val height: Int) : SipEvent()
     /** The call's media is encrypted (DTLS-SRTP done). */
     data class Secure(val id: String) : SipEvent()

@@ -132,6 +132,7 @@ class Calls(
                 s is State.Calling && s.id == e.id -> established(e.id, shown(s.target), e.media)
             }
             is SipEvent.Video -> if (s is State.InCall && e.id == s.id) videoChanged(s, e.media)
+            is SipEvent.CameraRefused -> cameraLost(e.id)
             is SipEvent.VideoSize -> if (s is State.InCall && e.id == s.id && s.video != null) {
                 screen.videoSize(s.video, e.width, e.height)
             }
@@ -254,7 +255,10 @@ class Calls(
         filming = false
     }
 
-    /** The camera went away during call [id]: the privacy switch, another app, or it never opened. The call goes on. */
+    /**
+     * The camera went away during call [id]: the privacy switch, another app, it never opened, or the other side didn't
+     * take it. The call goes on.
+     */
     private fun cameraLost(id: String) {
         val s = state as? State.InCall ?: return
         if (s.id != id || s.camera?.on != true) return

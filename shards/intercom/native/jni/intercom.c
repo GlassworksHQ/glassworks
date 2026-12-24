@@ -42,6 +42,7 @@ enum {
 	EV_MESSAGE = 10,    /* a pairing message to the panel account; extra: its source address */
 	EV_VIDEO = 11,
 	EV_VIDEO_SIZE = 12,
+	EV_CAMERA_REFUSED = 13, /* the other side didn't take the camera nativeCall started */
 };
 
 static JavaVM *vm;
@@ -121,6 +122,11 @@ void intercom_video_size(const char *id, unsigned width, unsigned height)
 	emit_extra(EV_VIDEO_SIZE, call, w, h);
 }
 
+void intercom_camera_refused(struct call *call)
+{
+	emit(EV_CAMERA_REFUSED, call, NULL);
+}
+
 static int set_proof(struct call *call, const char *header);
 
 /*
@@ -143,12 +149,6 @@ static void sign_connecting(struct call *call)
 	}
 	(*env)->DeleteLocalRef(env, id);
 	(*env)->DeleteLocalRef(env, fp);
-}
-
-/* The other side's a=fingerprint on [call] (patches/0002), or NULL. */
-static const char *remote_fingerprint(const struct call *call)
-{
-	return intercom_fingerprint(call_sdp(call));
 }
 
 /*
@@ -184,7 +184,8 @@ static int find_proof(const struct pl *name, const struct pl *val, void *arg)
 	return 1;
 }
 
-/* A panel call's details for Kotlin: "<source address>\t<their fingerprint>\t<their X-Glassworks-Id>". */
+/* A panel call's details for Kotlin: "<source address>\t<their fingerprint>\t<their X-Glassworks-Id>". The fingerprint
+ * is the one every handshake must match (fingerprint.h), so the proof covers the keys, not just the last SDP. */
 static void panel_details(struct call *call, bool with_source, char *out, size_t size)
 {
 	char src[64] = "", hdr[512] = "";
@@ -192,9 +193,7 @@ static void panel_details(struct call *call, bool with_source, char *out, size_t
 	if (with_source && !call_msg_src(call, &sa)) re_snprintf(src, sizeof(src), "%j", &sa);
 	struct proof p = { hdr, sizeof(hdr), false };
 	(void)custom_hdrs_apply(call_get_custom_hdrs(call), find_proof, &p);
-	const char *fp = remote_fingerprint(call);
-	fingerprint_keep(call, fp);
-	re_snprintf(out, size, "%s\t%s\t%s", src, fp ? fp : "", p.found ? hdr : "");
+	re_snprintf(out, size, "%s\t%s\t%s", src, fingerprint_bind(call, call_sdp(call)), p.found ? hdr : "");
 }
 
 static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
@@ -209,23 +208,24 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
 	case BEVENT_REGISTER_FAIL:     emit(EV_REGISTER_FAILED, NULL, text); break;
 	case BEVENT_CALL_INCOMING:
 		intercom_media(call, panel, media, sizeof(media));
-		if (panel) { panel_details(call, true, details, sizeof(details)); emit_extra(EV_INCOMING, call, media, details); }
+		if (panel) { fingerprint_forget(call); panel_details(call, true, details, sizeof(details)); emit_extra(EV_INCOMING, call, media, details); }
 		else emit(EV_INCOMING, call, media);
 		break;
 	case BEVENT_CALL_OUTGOING:
+		if (panel) fingerprint_forget(call);
 		if (call && call == connecting) sign_connecting(call);
 		emit(EV_OUTGOING, call, text);
 		break;
 	case BEVENT_CALL_RINGING:      emit(EV_RINGING, call, text); break;
 	case BEVENT_CALL_REMOTE_SDP:
-		/* A panel call changed (a camera started or stopped). Nothing signs a re-INVITE, so it may only come with the
-		 * fingerprint the call was proven with: a new one would start a stream with a stranger's key. */
-		if (panel && call_state(call) == CALL_STATE_ESTABLISHED && !fingerprint_same(call, remote_fingerprint(call))) {
-			__android_log_write(ANDROID_LOG_WARN, TAG, "refused a change to a panel call: not the panel that was proven");
+		/* Nothing signs what comes after the first SDP (a camera started or stopped, an answer after an early one). */
+		if (panel && !fingerprint_admit(call, true)) {
+			__android_log_write(ANDROID_LOG_WARN, TAG, "refused a change to a panel call: not the panel it's with");
 			bevent_set_error(event, EPERM); /* baresip refuses the offer, and no media starts from it */
 			break;
 		}
 		intercom_limit(call);
+		intercom_agreed(call);
 		/* Both a new offer and the answer to a local re-INVITE arrive here
 		 * after SDP decode. Establishment itself is only signalled once. */
 		if (call_state(call) == CALL_STATE_ESTABLISHED) {
@@ -234,9 +234,11 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
 		}
 		break;
 	case BEVENT_CALL_LOCAL_SDP:
+		if (panel) (void)fingerprint_admit(call, false);
 		intercom_limit(call);
 		break;
 	case BEVENT_CALL_ESTABLISHED:
+		intercom_established(call);
 		intercom_media(call, panel, media, sizeof(media));
 		/*
 		 * A panel this one called: the answer's proof and fingerprint, for Kotlin to check. The microphone stays muted
@@ -478,6 +480,7 @@ static void *loop_main(void *arg)
 		ua_stop_all(true);
 		account = NULL;
 		panel_ua = NULL;
+		fingerprint_guard(NULL);
 		ua_close();
 		intercom_video_close();
 		module_app_unload();
@@ -740,11 +743,13 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativeLocal(JNIEnv *env, jobjec
 	int err = 0;
 	re_thread_enter();
 	if (panel_ua) { ua_destroy(panel_ua); panel_ua = NULL; }
+	fingerprint_guard(NULL);
 	if (a) {
 		err = ua_alloc(&panel_ua, a);
 		if (!err) err = intercom_panel_video(panel_ua);
 		if (!err) err = ua_add_xhdr_filter(panel_ua, PROOF_HEADER);
 		if (err && panel_ua) { ua_destroy(panel_ua); panel_ua = NULL; }
+		fingerprint_guard(panel_ua);
 	}
 	re_thread_leave();
 	if (a) (*env)->ReleaseStringUTFChars(env, aor, a);
@@ -812,11 +817,12 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativePanelPrepare(JNIEnv *env,
 	if (!running) return NULL;
 	char out[600] = "", fp[400];
 	re_thread_enter();
+	if (pending) intercom_closed(pending);
 	pending = mem_deref(pending);
 	if (panel_ua && !ua_call_alloc(&pending, panel_ua, VIDMODE_ON, NULL, NULL, NULL, true)) {
 		intercom_allow(pending, camera);
 		if (local_fingerprint(pending, true, fp, sizeof(fp))) str_ncpy(out, fp, sizeof(out));
-		else pending = mem_deref(pending);
+		else { intercom_closed(pending); pending = mem_deref(pending); }
 	}
 	re_thread_leave();
 	return out[0] ? jstr(env, out) : NULL;
@@ -840,7 +846,7 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativePanelConnect(JNIEnv *env,
 		connecting = pending;
 		err = call_connect(pending, &pl);
 		connecting = NULL;
-		if (err) mem_deref(pending);
+		if (err) { intercom_closed(pending); mem_deref(pending); }
 		pending = NULL; /* connected: the UA owns it now */
 	}
 	re_thread_leave();

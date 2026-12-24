@@ -76,6 +76,7 @@ PATCHES=(
   "baresip|0003-video-sender-stops-without-a-lost-wakeup.patch|9c34e4b7ec0eee494309010901c6d608e41bd848f62ac9746b97d6cf0bce437b"
   "baresip|0004-an-encrypted-stream-waits-for-its-rtp-keys.patch|3f44081c0a87a6f119688c64a215b39fb359c9ca89fd687c001d1e5e43e9c699"
   "baresip|0005-a-stream-that-only-sends-hears-rtcp.patch|62ab7265d0b13643cbc1aabf105d176664cf388711c5f33c0e91935b468e61a6"
+  "baresip|0006-the-application-names-the-dtls-peer.patch|7d1780c83e0098462b6d5ae57409f2a38729bea8a3ade7dd27fb93423711eb7d"
 )
 for p in "${PATCHES[@]}"; do
   IFS='|' read -r n f h <<<"$p"

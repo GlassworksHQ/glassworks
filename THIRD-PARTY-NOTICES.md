@@ -863,9 +863,9 @@ built from pinned, hash-checked sources by `shards/intercom/native/build.sh` wit
   auresamp, ice, stun, turn, srtp, dtls_srtp, in_band_dtmf, rtcpsummary, vumeter. Licence: BSD-3-Clause, Copyright (C)
   2020 - 2026, Baresip Foundation; Copyright (c) 2010 - 2024, Alfred E. Heggestad; Copyright (c) 2010 - 2021, Richard
   Aas; Copyright (c) 2010 - 2021, Creytiv.com. https://github.com/baresip/baresip
-  **Modified:** Glassworks carries five patches to it, `shards/intercom/native/patches/` (custom headers on a call's
-  2xx answer both ways, a `call_sdp()` getter, and three fixes to how a stream starts, stops and hears RTCP), each with
-  its upstream function and reason in its header.
+  **Modified:** Glassworks carries six patches to it, `shards/intercom/native/patches/` (custom headers on a call's
+  2xx answer both ways, a `call_sdp()` getter, three fixes to how a stream starts, stops and hears RTCP, and a way to
+  name the DTLS peer a call must have), each with its upstream function and reason in its header.
 - **re (libre)** 4.14.0 (tag commit `7e18b65d09696a1b0418888d82be2e44e2917af6`), `libre.so`: BSD-3-Clause, Copyright
   (C) 2020 - 2026, Baresip Foundation; Copyright (c) 2010 - 2024, Alfred E. Heggestad; Copyright (c) 2010 - 2020,
   Richard Aas; Copyright (c) 2010 - 2020, Creytiv.com. https://github.com/baresip/re

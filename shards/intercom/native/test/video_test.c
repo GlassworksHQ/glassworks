@@ -22,6 +22,12 @@ static bool loopback, expect_video, outgoing, reinvite;
 /* The camera: "camera" answers a plain SIP peer with it. "peer" and "caller" are two panels on an encrypted call, and
  * "old" is a panel whose Intercom has no video. */
 static bool sends, panel_call, caller, old_panel;
+/* A stranger between two panels. "swaps" sends on a panel's INVITE, with that panel's fingerprint, to "swapped", then
+ * a change with its own. "early" answers "calls" early with its own, then sends on the real panel's answer. */
+static bool swaps, swapped, calls, early;
+/* A door station that won't take the camera ("refused"), or offers something itself just then ("clash"). */
+static bool refused, clash;
+#define SOMEONE "SHA-256 00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF"
 static struct call *on;
 static struct tmr camera_tmr;
 static uint8_t shot[70000];
@@ -30,6 +36,7 @@ static uint64_t shot_pts = 1000;
 static bool want_key, rtp_keys;
 static unsigned fresh, received, stage;
 static unsigned changes;
+static bool showing = true; /* the peer: the caller's camera was on after the last change */
 static int result = 1;
 static struct tmr timeout;
 
@@ -222,8 +229,8 @@ static void turning(void)
 	assert(plane_turn(&src, &wide, 45, 1, 0, 0) == EINVAL && plane_turn(&src, &wide, 0, 3, 0, 0) == EINVAL);
 }
 
-/* The fingerprint a panel's proof covers, for an SDP with [session] and, on its media lines, [audio] and [video]. */
-static bool proves(const char *session, const char *audio, const char *video)
+/* The other side's SDP, with [session] and, on its media lines, [audio] and [video]. */
+static struct sdp_session *offered(const char *session, const char *audio, const char *video)
 {
 	struct sdp_session *sdp = NULL;
 	struct sdp_media *a = NULL, *v = NULL;
@@ -239,9 +246,16 @@ static bool proves(const char *session, const char *audio, const char *video)
 		&lo, &lo, session, audio, video));
 	mb->pos = 0;
 	assert(!sdp_decode(sdp, mb, true));
+	mem_deref(mb);
+	return sdp;
+}
+
+/* Whether a panel's proof can cover it: one fingerprint, for the session. */
+static bool proves(const char *session, const char *audio, const char *video)
+{
+	struct sdp_session *sdp = offered(session, audio, video);
 	const char *fp = intercom_fingerprint(sdp);
 	assert(!fp || !strcmp(fp, "SHA-256 AA:BB"));
-	mem_deref(mb);
 	mem_deref(sdp);
 	return fp;
 }
@@ -255,22 +269,28 @@ static void fingerprints(void)
 	assert(!proves(good, bad, "") && !proves(good, "", bad) && !proves(good, good, bad));
 	assert(!proves("", good, good) && !proves("", "", ""));
 
-	/* A second call has its own, and none stands in for another's. */
+	/* A call keeps the first it's given, a second call has its own, and none stands in for another's. */
 	int first, second, others[3];
-	fingerprint_keep(&first, "SHA-256 AA:BB");
-	fingerprint_keep(&second, "SHA-256 CC:DD");
-	assert(fingerprint_same(&first, "sha-256 aa:bb") && !fingerprint_same(&first, "SHA-256 CC:DD"));
-	assert(!fingerprint_same(&others[0], "SHA-256 AA:BB") && !fingerprint_same(NULL, "") && !fingerprint_same(&first, NULL));
-	fingerprint_keep(&others[0], NULL);
-	assert(!fingerprint_same(&others[0], "") && !fingerprint_same(&others[0], NULL));
-	fingerprint_keep(&others[1], "SHA-256 EE:FF");
-	fingerprint_keep(&others[2], "SHA-256 11:22"); /* no room: refused, and the others stay */
-	assert(!fingerprint_same(&others[2], "SHA-256 11:22") && fingerprint_same(&first, "SHA-256 AA:BB"));
+	struct sdp_session *a = offered(good, "", ""), *b = offered(bad, "", ""), *none = offered("", good, ""),
+		*mixed = offered(good, bad, "");
+	assert(!fingerprint_same(&first, a) && !fingerprint_same(NULL, a));
+	assert(!strcmp(fingerprint_bind(&first, a), "SHA-256 AA:BB") && !strcmp(fingerprint_bind(&second, b), "SHA-256 CC:DD"));
+	assert(!strcmp(fingerprint_bind(&first, b), "SHA-256 AA:BB"));
+	assert(fingerprint_same(&first, a) && !fingerprint_same(&first, b) && fingerprint_same(&second, b));
+	assert(!fingerprint_same(&first, none) && !fingerprint_same(&first, mixed) && !fingerprint_same(&first, NULL));
+	/* Without one it fits nothing, even when a good one comes later. No room: the same, and the others stay. */
+	assert(!*fingerprint_bind(&others[0], none) && !*fingerprint_bind(&others[0], a) && !fingerprint_same(&others[0], a));
+	assert(*fingerprint_bind(&others[1], a) && !*fingerprint_bind(&others[2], a) && !fingerprint_same(&others[2], a));
+	assert(!*fingerprint_bind(NULL, a) && fingerprint_same(&first, a));
 	fingerprint_forget(&first);
-	assert(!fingerprint_same(&first, "SHA-256 AA:BB") && fingerprint_same(&second, "SHA-256 CC:DD"));
+	assert(!fingerprint_same(&first, a) && fingerprint_same(&second, b));
 	fingerprint_forget(&second);
 	fingerprint_forget(&others[0]);
 	fingerprint_forget(&others[1]);
+	mem_deref(a);
+	mem_deref(b);
+	mem_deref(none);
+	mem_deref(mixed);
 }
 
 /* The encoder's stand-in: a keyframe when one is wanted, else a picture that builds on it. */
@@ -309,7 +329,8 @@ static void script(void *arg)
 			stage = 3;
 			return;
 		}
-		assert(intercom_sending(on) && !intercom_camera(on, false));
+		/* Two taps, the second before the first is answered: the last one counts, on both sides. */
+		assert(intercom_sending(on) && !intercom_camera(on, true) && !intercom_camera(on, false));
 		assert(intercom_picture(on, shot, shot_size, true, shot_pts) == ENOENT);
 		/* A new card needs a fresh picture from a side that now only sends, so it must hear a PLI. */
 		intercom_display(call_video(on), &sink);
@@ -317,7 +338,8 @@ static void script(void *arg)
 	case 1:
 		/* Its own camera is off, and the other one keeps coming. */
 		if (intercom_sending(on) || received < seen + 5) return;
-		assert(intercom_receiving(on) && !intercom_camera(on, true));
+		if (!call_refresh_allowed(on) || stream_ldir(video_strm(call_video(on))) != SDP_RECVONLY) return;
+		assert(intercom_receiving(on) && !intercom_camera(on, false) && !intercom_camera(on, true));
 		break;
 	case 2:
 		if (!intercom_sending(on) || fresh < 2 || received < seen + 5) return;
@@ -342,15 +364,117 @@ static bool lose(struct sa *src, struct mbuf *mb, void *arg)
 	return !rtcp_keys;
 }
 
+void intercom_camera_refused(struct call *call)
+{
+	assert(refused && call == on && !intercom_sending(call));
+	result = 0;
+	re_cancel();
+}
+
+/* "clash": the camera goes out once the other side takes the offer that clashed. */
+static void retried(void *arg)
+{
+	(void)arg;
+	tmr_start(&camera_tmr, 50, retried, NULL);
+	if (!intercom_sending(on) || !call_refresh_allowed(on)) return;
+	result = 0;
+	re_cancel();
+}
+
+static bool asked;
+/* Loses the stranger's handshakes until its change was refused, so they end when the SDP already names its own. */
+static bool lose_until_refused(struct sa *src, struct mbuf *mb, void *arg)
+{
+	(void)src; (void)mb; (void)arg;
+	return !asked || !call_refresh_allowed(on);
+}
+
+static void name_fingerprint(struct call *call, const char *fingerprint)
+{
+	assert(!sdp_session_set_lattr(call_sdp(call), true, "fingerprint", "%s", fingerprint));
+	assert(!sdp_media_set_lattr(stream_sdpmedia(audio_strm(call_audio(call))), true, "fingerprint", "%s", fingerprint));
+	assert(!sdp_media_set_lattr(stream_sdpmedia(video_strm(call_video(call))), true, "fingerprint", "%s", fingerprint));
+}
+
+static char own[128];
+
+static void change_sdp(void *arg)
+{
+	(void)arg;
+	asked = true;
+	assert(on && !call_modify(on));
+}
+
+static void answer_late(void *arg)
+{
+	struct call *call = arg;
+	name_fingerprint(call, SOMEONE);
+	assert(!intercom_answer(panel, call, true));
+}
+
+/* A panel call with a stranger in it. True: [ev] is done with. */
+static bool strange(enum bevent_ev ev, struct bevent *event, struct call *call)
+{
+	static bool secure, refusal;
+	switch (ev) {
+	case BEVENT_CALL_LOCAL_SDP:
+		if (swaps && call_state(call) == CALL_STATE_OUTGOING) {
+			name_fingerprint(call, SOMEONE);
+			struct stream *streams[] = {audio_strm(call_audio(call)), video_strm(call_video(call))};
+			for (unsigned i = 0; i < 2; i++) {
+				struct rtp_sock *rtp = stream_rtp_sock(streams[i]);
+				assert(!udp_register_helper(NULL, rtp_sock(rtp), 0, NULL, lose_until_refused, NULL));
+				assert(!udp_register_helper(NULL, rtcp_sock(rtp), 0, NULL, lose_until_refused, NULL));
+			}
+		}
+		else if (swaps) name_fingerprint(call, own);
+		return swaps || early;
+	case BEVENT_CALL_REMOTE_SDP:
+		if (swapped && call_state(call) == CALL_STATE_ESTABLISHED) refusal = true;
+		return swaps || early;
+	case BEVENT_CALL_INCOMING:
+		if (!early) return false;
+		assert(!call_progress_dir(call, SDP_SENDRECV, SDP_SENDRECV));
+		return true;
+	case BEVENT_CALL_ESTABLISHED:
+		assert(!calls); /* the real panel's proof never vouches for the stranger's keys */
+		on = call;
+		if (swaps) tmr_start(&camera_tmr, 50, change_sdp, NULL);
+		return true;
+	case BEVENT_CALL_MENC:
+		assert(!swapped); /* the refused change named this certificate, and it still isn't the panel's */
+		/* The stranger has the call's keys, and hears nothing of the room. */
+		if (calls) assert(audio_ismuted(call_audio(call)) && strcmp(fingerprint_bind(call, call_sdp(call)), SOMEONE));
+		if (early && !secure) tmr_start(&camera_tmr, 0, answer_late, call);
+		secure = true;
+		return true;
+	case BEVENT_CALL_CLOSED:
+		if (swapped) assert(refusal && !strcmp(bevent_get_text(event), "mediaenc failed"));
+		if (calls) assert(secure && strstr(bevent_get_text(event), strerror(EPERM)));
+		result = 0;
+		return false;
+	default: return false;
+	}
+}
+
 static void events(enum bevent_ev ev, struct bevent *event, void *arg)
 {
 	(void)arg;
 	struct call *call = bevent_get_call(event);
+	if ((swaps || swapped || calls || early) && strange(ev, event, call)) return;
+	/* As intercom.c does. */
+	if (panel_call && (ev == BEVENT_CALL_REMOTE_SDP || ev == BEVENT_CALL_LOCAL_SDP) &&
+	    !fingerprint_admit(call, ev == BEVENT_CALL_REMOTE_SDP)) {
+		assert(swapped || calls);
+		bevent_set_error(event, EPERM);
+		return;
+	}
 	switch (ev) {
 	case BEVENT_CALL_REMOTE_SDP:
 	case BEVENT_CALL_LOCAL_SDP:
 		intercom_limit(call);
-		if (caller && !old_panel && ev == BEVENT_CALL_LOCAL_SDP && call_state(call) == CALL_STATE_OUTGOING)
+		if (ev == BEVENT_CALL_REMOTE_SDP) intercom_agreed(call);
+		if (caller && !calls && !old_panel && ev == BEVENT_CALL_LOCAL_SDP && call_state(call) == CALL_STATE_OUTGOING)
 			assert(!udp_register_helper(NULL, rtp_sock(stream_rtp_sock(video_strm(call_video(call)))), 0,
 				NULL, lose, NULL));
 		if (reinvite && ev == BEVENT_CALL_REMOTE_SDP && call_state(call) == CALL_STATE_ESTABLISHED) {
@@ -360,20 +484,30 @@ static void events(enum bevent_ev ev, struct bevent *event, void *arg)
 			intercom_display(call_video(call), receiving ? &sink : NULL);
 		}
 		if (panel_call && !caller && ev == BEVENT_CALL_REMOTE_SDP && call_state(call) == CALL_STATE_ESTABLISHED) {
-			/* The caller stopped its camera, then started it. This side's never stops. */
-			++changes;
-			assert(intercom_receiving(call) == (changes == 2) && intercom_sending(call));
+			/* The caller stopped its camera, then started it, tapping about. This side's never stops. */
+			if (intercom_receiving(call) != showing) ++changes;
+			showing = intercom_receiving(call);
+			assert(intercom_sending(call));
 		}
 		break;
 	case BEVENT_CALL_INCOMING:
 		{
 			char media[32];
 			intercom_media(call, panel_call, media, sizeof(media));
+			if (panel_call) (void)fingerprint_bind(call, call_sdp(call));
 			if (sends && !old_panel) assert(!strcmp(media, "rc 921600"));
 			assert(!intercom_answer(panel, call, sends));
 		}
 		break;
 	case BEVENT_CALL_ESTABLISHED:
+		intercom_established(call);
+		if (panel_call && caller) audio_mute(call_audio(call), false);
+		if (refused || clash) {
+			on = call;
+			assert(!intercom_sending(call) && !intercom_camera(call, true));
+			if (clash) tmr_start(&camera_tmr, 50, retried, NULL);
+			break;
+		}
 		if (sends) {
 			on = call;
 			assert(intercom_sending(call) == !old_panel);
@@ -401,16 +535,28 @@ static void events(enum bevent_ev ev, struct bevent *event, void *arg)
 		break;
 	case BEVENT_CALL_CLOSED:
 		if (panel_call && !caller) {
-			printf("%u %u %u\n", received, fresh, changes);
+			if (!swapped && !early) printf("%u %u %u\n", received, fresh, showing ? changes : 0);
 			result = 0;
 		}
 		intercom_closed(call);
+		fingerprint_forget(call);
 		on = NULL;
 		if (outgoing) result = 0;
 		re_cancel();
 		break;
 	default: break;
 	}
+}
+
+/* This process's own a=fingerprint, off a call's SDP. */
+static void take_own(struct call *call)
+{
+	struct mbuf *mb = NULL;
+	struct pl text, fp;
+	assert(!sdp_encode(&mb, call_sdp(call), true));
+	pl_set_mbuf(&text, mb);
+	assert(!re_regex(text.p, text.l, "a=fingerprint:[^\r\n]+", &fp) && !pl_strcpy(&fp, own, sizeof(own)));
+	mem_deref(mb);
 }
 
 static void expire(void *arg)
@@ -429,9 +575,15 @@ int main(int argc, char **argv)
 	loopback = true;
 	assert(argc == 3 || argc == 4);
 	outgoing = !strcmp(argv[2], "outgoing");
-	caller = !strcmp(argv[2], "caller") || !strcmp(argv[2], "caller-old");
+	swaps = !strcmp(argv[2], "swaps");
+	swapped = !strcmp(argv[2], "swapped");
+	calls = !strcmp(argv[2], "calls");
+	early = !strcmp(argv[2], "early");
+	refused = !strcmp(argv[2], "refused");
+	clash = !strcmp(argv[2], "clash");
+	caller = !strcmp(argv[2], "caller") || !strcmp(argv[2], "caller-old") || swaps || calls;
 	old_panel = !strcmp(argv[2], "caller-old") || !strcmp(argv[2], "old");
-	panel_call = caller || !strcmp(argv[2], "peer") || !strcmp(argv[2], "old");
+	panel_call = caller || !strcmp(argv[2], "peer") || !strcmp(argv[2], "old") || swapped || early;
 	sends = panel_call || !strcmp(argv[2], "camera");
 	if (sends) {
 		FILE *f = fopen("picture.h264", "rb");
@@ -467,6 +619,8 @@ int main(int argc, char **argv)
 	}
 	assert(!ua_alloc(&panel, aor));
 	if (panel_call) {
+		/* A stranger does as it likes. */
+		if (!swaps && !early) fingerprint_guard(panel);
 		assert(!intercom_panel_video(panel) && list_count(account_vidcodecl(ua_account(panel))) == 1);
 		assert(list_count(baresip_vidcodecl()) == 4);
 	}
@@ -488,6 +642,7 @@ int main(int argc, char **argv)
 			pl_set_str(&uri, target);
 			assert(!ua_call_alloc(&call, panel, VIDMODE_ON, NULL, NULL, NULL, true));
 			intercom_allow(call, true);
+			take_own(call);
 			assert(!call_connect(call, &uri));
 		}
 		else assert(!intercom_dial(panel, target, false));
@@ -499,6 +654,7 @@ int main(int argc, char **argv)
 	bevent_unregister(events);
 	ua_stop_all(true);
 	ua_close();
+	fingerprint_guard(NULL);
 	intercom_video_close();
 	conf_close();
 	baresip_close();

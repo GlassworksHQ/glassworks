@@ -179,6 +179,13 @@ static struct vidsrc_st *source;
 static const struct call *camera;
 static bool dialling;
 
+/*
+ * The camera's last start or stop, until it's settled. baresip sends no offer while another is being answered and
+ * says nothing about it, and nobody hears when the other side refuses one: so it's looked after here.
+ */
+enum { LOOK_MS = 100, REFUSED_LOOKS = 40 }; /* 4 s without a word: a clash of offers is tried again within 3 */
+static struct { struct tmr tmr; struct call *call; bool unsent, agreed; unsigned quiet; } change;
+
 static void source_close(void *arg)
 {
 	if (source == arg) source = NULL;
@@ -199,7 +206,7 @@ static int source_open(struct vidsrc_st **out, const struct vidsrc *vs, struct v
 
 int intercom_picture(const struct call *call, uint8_t *data, size_t size, bool key, uint64_t pts_us)
 {
-	if (!call || call != camera || !source) return ENOENT;
+	if (!call || !source || !intercom_sending(call)) return ENOENT;
 	if (!source->started && !key) return EAGAIN;
 	struct vidpacket picture = {.buf = data, .size = size, .timestamp = pts_us, .keyframe = key};
 	source->send(&picture, source->arg);
@@ -251,6 +258,8 @@ void intercom_video_close(void)
 	source_module = mem_deref(source_module);
 	display = mem_deref(display);
 	camera = NULL;
+	tmr_cancel(&change.tmr);
+	change.call = NULL;
 }
 
 static enum sdp_dir allowed(const struct call *call)
@@ -281,7 +290,8 @@ bool intercom_receiving(const struct call *call)
 
 bool intercom_sending(const struct call *call)
 {
-	return call == camera && (negotiated(call) & SDP_SENDONLY);
+	bool asking = change.call == call && !change.agreed;
+	return call == camera && !asking && (negotiated(call) & SDP_SENDONLY);
 }
 
 /* What the other side takes, from the level it named: 1280x720 from level 3.1 on, 640x480 below it or without one.
@@ -343,15 +353,74 @@ int intercom_answer(struct ua *ua, struct call *call, bool with_camera)
 	return ua_answer(ua, call, VIDMODE_ON);
 }
 
+static void follow(void *arg);
+
+/* An account that's removed takes its calls with it, without a word. */
+static bool exists(const struct call *call)
+{
+	for (struct le *u = list_head(uag_list()); u; u = u->next)
+		for (struct le *c = list_head(ua_calls(u->data)); c; c = c->next) if (c->data == call) return true;
+	return false;
+}
+
+static int offer(struct call *call)
+{
+	change.call = call;
+	change.quiet = 0;
+	change.agreed = false;
+	change.unsent = !call_refresh_allowed(call);
+	int err = change.unsent ? 0 : call_set_video_dir(call, allowed(call));
+	if (err) change.call = NULL;
+	else tmr_start(&change.tmr, LOOK_MS, follow, NULL);
+	return err;
+}
+
+static void follow(void *arg)
+{
+	struct call *call = change.call;
+	(void)arg;
+	if (!call || !exists(call)) { change.call = NULL; return; }
+	bool idle = call_refresh_allowed(call), refused = false;
+	if (change.unsent && idle) refused = offer(call) != 0;
+	else if (!change.unsent && (change.agreed || call != camera)) {
+		change.call = NULL;
+		refused = !intercom_sending(call); /* it answered, without taking the camera */
+	}
+	else {
+		change.quiet = idle ? change.quiet + 1 : 0;
+		refused = change.quiet >= REFUSED_LOOKS;
+		if (!refused) tmr_start(&change.tmr, LOOK_MS, follow, NULL);
+	}
+	if (!refused) return;
+	change.call = NULL;
+	if (call != camera) return;
+	camera = NULL;
+	intercom_camera_refused(call);
+}
+
 int intercom_camera(struct call *call, bool on)
 {
 	if (!call_has_video(call)) return ENOTSUP;
 	camera = on ? call : NULL;
-	return call_set_video_dir(call, allowed(call));
+	int err = offer(call);
+	if (err) camera = NULL;
+	return err;
+}
+
+void intercom_agreed(const struct call *call)
+{
+	if (change.call == call && !change.unsent) change.agreed = true;
+}
+
+void intercom_established(const struct call *call)
+{
+	/* No video was agreed. If the other side adds some later, this side starts out not sending. */
+	if (camera == call && !call_has_video(call)) camera = NULL;
 }
 
 void intercom_closed(const struct call *call)
 {
 	intercom_display(call_video(call), NULL);
 	if (camera == call) camera = NULL;
+	if (change.call == call) change.call = NULL;
 }

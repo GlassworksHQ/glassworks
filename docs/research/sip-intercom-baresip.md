@@ -578,7 +578,9 @@ other side sends a PLI or FIR, baresip sets `picup` on the next picture, and the
 
 **Who may see it.** SDP says so: `sendrecv` only on a call placed or answered with the camera, `recvonly` otherwise.
 Start and Stop video send a re-INVITE, which re retries by itself when both sides do it at once (491). The camera
-opens once both sides agreed, and for a panel only after its answer is proven.
+opens once both sides agreed, and for a panel only after its answer is proven. baresip quietly sends nothing while an
+earlier offer is still being answered, and nobody hears when an offer is refused, so the bridge looks after both: the
+last tap is sent once it can be, and a camera the other side doesn't take goes back to off after about 4 seconds.
 
 **What we found in baresip 4.14.0** (each has a pinned patch and a test that fails without it, except the first, which
 is a race read in the source):
@@ -588,6 +590,15 @@ is a race read in the source):
 | `0003` | `vtx_thread` could miss its stop signal and wait for good, with re's loop waiting on it. Only a sender runs that thread. |
 | `0004` | A stream started when its RTCP handshake ended, even if RTP's hadn't. The SRTP layer comes with RTP's keys, so the first packets went out unencrypted. |
 | `0005` | A stream that only sends dropped all RTCP, so a lost picture was never asked for again once the other side stopped its own camera. |
+| `0006` | A finished DTLS handshake is compared with whatever the SDP says at that moment, even one the application refused. |
+
+**Whose keys a panel call has** (in the shard since 1.0). SIP between panels is plain UDP, so someone on the network
+path can change it. The proof signs one fingerprint, but it was compared with the SDP, and so was the handshake, each at
+its own time. Three ways around it: a media line's own `a=fingerprint`, which baresip takes first; a change with another
+fingerprint, which counted even when refused; and an early answer (183), which started the call before any proof. Now a
+panel call is bound to the first fingerprint it's given (`native/jni/fingerprint.c`): the proof is checked against that
+one, every handshake must match it (`0006`), and any SDP with another is refused, in every state. The microphone on a
+placed call is muted from the start until the answer is proven.
 
 **Verified on Linux** (`native/test/run.sh`, also in CI):
 
@@ -596,7 +607,13 @@ is a race read in the source):
   coming. The test holds RTP's handshake back until RTCP's is done, and checks that no picture leaves before RTP has
   its keys.
 - A panel on Intercom 1.0, whose panel account has no video, still gets the call, with sound.
-- Six runs in a row passed, and so did two with AddressSanitizer and UBSan.
+- Someone between two panels sends on an INVITE with the real panel's fingerprint, then a change with their own, and
+  holds the handshakes back until that change was refused. They don't get the call. Without `0006`'s check they do.
+- Someone answers a placed panel call early with their own keys, then sends on the real answer. The microphone stays
+  muted and the call ends.
+- Two taps before the first is answered end on the last one, on both sides. A refused camera goes back to off, and one
+  that clashed with the other side's change goes out on the retry.
+- Four runs in a row passed, and so did two with AddressSanitizer and UBSan.
 
 **Verified on an emulator** (x86_64, API 29, `VideoOnDeviceTest`, run by hand): `OMX.google.h264.encoder` took frames
 with interleaved chroma and padded rows at 1280×720, 640×352, 640×480, 720×1280 and 480×640, for all four turns. The

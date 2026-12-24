@@ -10,10 +10,16 @@ int intercom_panel_video(struct ua *ua);
 int intercom_dial(struct ua *ua, const char *uri, bool with_camera);
 int intercom_answer(struct ua *ua, struct call *call, bool with_camera);
 void intercom_allow(struct call *call, bool with_camera);
-/* Starts or stops the camera on a call that's on, with a re-INVITE. */
+/* Starts or stops the camera on a call that's on, with a re-INVITE. The last wish counts, whatever is still being
+ * answered. A start the other side doesn't take ends in intercom_camera_refused, on the loop. */
 int intercom_camera(struct call *call, bool on);
+void intercom_camera_refused(struct call *call);
+/* The call is on. */
+void intercom_established(const struct call *call);
 /* Keeps a call's video to what intercom_allow gave it. On every SDP, before it goes out. */
 void intercom_limit(struct call *call);
+/* The other side's SDP is taken: what this side offered last holds. */
+void intercom_agreed(const struct call *call);
 void intercom_closed(const struct call *call);
 bool intercom_receiving(const struct call *call);
 bool intercom_sending(const struct call *call);
