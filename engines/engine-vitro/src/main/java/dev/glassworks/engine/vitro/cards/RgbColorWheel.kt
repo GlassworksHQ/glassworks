@@ -216,6 +216,9 @@ internal class RgbColorWheelView(context: Context) : View(context) {
         /** Where the marker's shadow has gone: three deviations of the wider one past the ring. */
         private const val SHADOW_REACH = 17f + 3 * 3f
 
+        /** How far over the wheel a dragged marker's ring goes at its top edge, of the wheel's height: 25 up, and 2.5 times 17. */
+        const val MARKER_OVER = (400 / 16f + 2.5f * 17f) / 400f
+
         /**
          * How dark `#marker-shadow` is [distance] from its middle, 400-unit px: the ringed circle's two `feDropShadow`s, one
          * over the other, each blurred by its `stdDeviation`. An Android shadow layer has one blur, and none before API 28.
