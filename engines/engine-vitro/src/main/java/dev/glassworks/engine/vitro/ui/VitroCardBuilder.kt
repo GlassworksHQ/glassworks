@@ -159,7 +159,9 @@ internal fun VitroView.buildCard(
 internal fun VitroCardContext.forPanel(rootType: String): VitroCardContext {
     if (rootType == "horizontal-stack" || rootType == "vertical-stack" || rootType == "grid") return VitroCardContext(session, scope.copy(cardLayout = PANEL_LAYOUT))
     val shape = mapOf(CardShape.WIDTH to "0", CardShape.RADIUS to theme.panelRadius(), CardShape.SHADOW to "none")
-    return VitroCardContext(session, scope.copy(theme = theme.withCardShape(shape), cardVars = shape + cardVars))
+    // `layout="panel"`: the flow card is 400 px tall without it.
+    val layout = if (rootType == "energy-sankey") PANEL_LAYOUT else scope.cardLayout
+    return VitroCardContext(session, scope.copy(theme = theme.withCardShape(shape), cardVars = shape + cardVars, cardLayout = layout))
 }
 
 /** HA's `layout` of a panel view's one card, here only round a stack ([forPanel]), whose own cards get none. */
@@ -384,7 +386,7 @@ internal fun VitroView.buildCardWithVars(
             })
             override fun horizontalStack(b: CardBuild): View = stackHost(card, ctx, ::applyStackPadding, HorizontalStackRow(context, horizontalGap).apply {
                 gapBetweenShown(horizontalGap, vertical = false)
-                val stretch = card.childCards.size >= 2 || (ctx.viewType == "panel" && card.hasPanelEmptyState())
+                val stretch = card.childCards.size >= 2 || ctx.viewType == "panel"
                 val childH = if (stretch) MATCH_PARENT else WRAP_CONTENT
                 card.childCards.forEach { child ->
                     addView(wrapVisibility(child, buildCard(child, ctx, false), ctx), LinearLayout.LayoutParams(0, childH, 1f))

@@ -82,6 +82,8 @@ data class CardModStyle(
     val fixedWidth: String? = null,
     /** `height:` on a pinned card, raw CSS (`120px`, `50%`), or null for the card's own. */
     val fixedHeight: String? = null,
+    /** `height` is `!important`: without it a card's own `height: 100%` wins where that has a height to take. */
+    val heightImportant: Boolean = false,
     /** `min-height:` on the card, raw CSS, or null for none (`auto`, `0`): read where the card's CSS height matters. */
     val minHeight: String? = null,
     /** `max-height:` on the card, raw CSS, or null for none (`none`, `auto`, `initial`, `unset`). */
@@ -1313,6 +1315,7 @@ object ThemeResolver {
             // An explicit `height: auto` is kept: the card's content height, unlike no height (a 100% card's viewport).
             // `initial` and `unset` are `auto` too: height isn't inherited, so both reset it to its initial value.
             fixedHeight = prop("height")?.let { if (it.trim().lowercase(Locale.ROOT) in NO_INSET) "auto" else it },
+            heightImportant = declList.any { (name, value) -> name == "height" && IMPORTANT.containsMatchIn(value) },
             minHeight = prop("min-height")?.takeUnless { it.trim().lowercase(Locale.ROOT) in NO_INSET || ZERO_LENGTH.matches(it.trim()) },
             maxHeight = prop("max-height")?.takeUnless { it.trim().lowercase(Locale.ROOT).let { v -> v in NO_INSET || v == "none" } },
             fixedToViewport = position == "fixed",

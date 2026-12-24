@@ -63,7 +63,7 @@ internal fun VitroView.pinIfFixed(
 /**
  * Panel view: single full-width card. A full-viewport island (custom panel card or iframe) fills the viewport
  * and manages its own scrolling, while a native card or container (such as `custom:mod-card` wrapping a stack)
- * keeps its content height inside a scroller so tall panels scroll instead of clipping, as HA's hui-panel-view does.
+ * is in a scroller, so tall panels scroll instead of clipping, and is as tall as the view where HA's is ([fillsPanel]).
  */
 internal fun VitroView.buildPanelView(view: ViewConfig, ctx: VitroCardContext): View {
     val card = view.cards.first()
@@ -76,8 +76,9 @@ internal fun VitroView.buildPanelView(view: ViewConfig, ctx: VitroCardContext): 
         IslandPanelFrame(context).apply { addView(wrapped, LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
     } else {
         PanelScrollView(context).apply {
-            // hui-empty-state-card sets both :host and ha-card to height: 100%. Keep tall content scrollable.
-            isFillViewport = card.hasPanelEmptyState()
+            fills = card.fillsPanel()
+            // The warning over the card scrolls with it: a height of its own isn't known apart there.
+            if (fills && view.cards.size == 1) modStyle = layoutStyle(card, ctx).takeIf { it.heightImportant }
             isVerticalScrollBarEnabled = false
             addView(wrapped, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }

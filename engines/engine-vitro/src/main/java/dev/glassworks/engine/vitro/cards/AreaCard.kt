@@ -483,5 +483,6 @@ internal object AreaCardSpec : CardSpec(
     },
     gridDefaults = { areaGridSize(raw, minimum = false) },
     gridMinimums = { areaGridSize(raw, minimum = true) },
+    fullHeight = true,
     configError = { if (!truthy("area")) "Specify an area" else null },
 )

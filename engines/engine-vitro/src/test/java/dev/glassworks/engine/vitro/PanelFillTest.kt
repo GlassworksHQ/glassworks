@@ -9,6 +9,10 @@ import android.app.Application
 import android.graphics.Rect
 import android.view.View
 import android.view.View.MeasureSpec
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -73,7 +77,7 @@ class PanelFillTest {
             """{"type":"media-control","entity":"media_player.a"}""", """{"type":"clock"}""", """{"type":"date"}""", """{"type":"energy-sankey"}""",
             """{"type":"entity-filter","entities":["light.a"],"conditions":[{"condition":"state","state":"on"}]}""",
             """{"type":"conditional","conditions":[],"card":{"type":"entities","entities":["light.a"]}}""",
-            """{"type":"custom:mushroom-template-card","primary":"Hi"}""", """{"type":"custom:mushroom-light-card","entity":"light.a"}""",
+            """{"type":"custom:mushroom-template-card","primary":"Hi"}""", """{"type":"custom:mushroom-light-card","entity":"light.a","fill_container":true}""",
         )) panel(card) { scroll -> assertEquals(card, 480, cards(scroll).last().height) }
     }
 
@@ -93,6 +97,7 @@ class PanelFillTest {
     @Test
     fun aVerticalStacksCardsAndCardsWithoutAFullHeightKeepTheirOwn() {
         panel("""{"type":"vertical-stack","cards":[{"type":"entities","entities":["light.a"]}]}""") { scroll -> assertEquals(72, cards(scroll).single().height) }
+        panel("""{"type":"custom:mushroom-light-card","entity":"light.a"}""") { scroll -> assertTrue("`height: auto` without fill_container", cards(scroll).single().height in 1 until 100) }
         panel("""{"type":"custom:stack-in-card","cards":[{"type":"entities","entities":["light.a"]}]}""") { scroll -> assertTrue(cards(scroll).all { it.height < 480 }) }
     }
 
@@ -115,6 +120,37 @@ class PanelFillTest {
         fun card(height: String) = """{"type":"entities","entities":["light.a"],"card_mod":{"style":"ha-card { height: $height; }"}}"""
         panel(card("260px !important")) { assertEquals(260, cards(it).single().height) }
         panel(card("260px")) { assertEquals(480, cards(it).single().height) }
+    }
+
+    /** One row that changes is measured again with what holds it, for the card's own height and the view's; no other row is. */
+    @Test
+    fun aRowThatChangesHasNoOtherMeasuredAgain() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            class Row(var css: Int) : View(activity.get()) {
+                var measures = 0
+                override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                    measures++
+                    setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), css)
+                }
+            }
+            val rows = List(5) { Row(40) }
+            val card = LinearLayout(activity.get()).apply { orientation = LinearLayout.VERTICAL }
+            for (row in rows) card.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            val scroll = PanelScrollView(activity.get()).apply { fills = true }
+            scroll.addView(card, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            fun measure() = scroll.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(480, MeasureSpec.EXACTLY))
+            measure()
+            assertEquals(480, card.measuredHeight)
+            rows.forEach { it.measures = 0 }
+            scroll.requestLayout()
+            measure()
+            assertEquals("nothing changed in the card", listOf(0, 0, 0, 0, 0), rows.map { it.measures })
+            rows[2].css = 60
+            rows[2].requestLayout()
+            measure()
+            assertEquals("the others keep their measure", listOf(0, 0, 0, 0), (rows - rows[2]).map { it.measures })
+            assertTrue("twice at most: ${rows[2].measures}", rows[2].measures in 1..2)
+        }
     }
 
     /** The view's height changes (the header shows, a keyboard): the card follows, shorter too. */
