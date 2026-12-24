@@ -106,11 +106,14 @@ class DialogInputTest {
     fun aWindowAskedTwiceCountsATouchOnce() {
         val panel = panel()
         val dialog = Dialog(panel)
+        dialog.setContentView(View(panel))
+        dialog.show()
         repeat(2) { dialog.window!!.asksForInput(panel) }
         touch({ e -> dialog.window!!.callback.dispatchTouchEvent(e) }, MotionEvent.ACTION_DOWN)
         dialog.window!!.callback.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_TAB))
         assertEquals(1, panel.touches.size)
         assertEquals(1, panel.keys.size)
+        dialog.dismiss()
     }
 
     @Test
