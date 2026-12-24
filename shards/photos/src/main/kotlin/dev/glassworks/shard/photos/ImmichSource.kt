@@ -146,6 +146,6 @@ internal class ImmichSource(
         /** Calls to Immich in any minute, as Core paces Home Assistant's media. */
         const val CALLS_PER_MINUTE = 12
 
-        private const val USER_AGENT = "glassworks-photos/1.1"
+        private const val USER_AGENT = "glassworks-photos/1.2"
     }
 }

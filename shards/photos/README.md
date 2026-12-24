@@ -83,7 +83,7 @@ night. For a clock that stays on all night, leave out the panel's **Idle timeout
 
 ## How it works
 
-The host calls the factory only while the panel is idle. Touch, presence, voice, a timer, a notification or another shard overlay dismisses it. The shard stops its clock and worker when hidden. It reads image dimensions before decoding, limits decoded pixels to the screen area or two megapixels, whichever is smaller, and rotates and crops while drawing. Only the current photo and its replacement need decoded pixels, and only one video plays at a time, with Android's own player.
+The host calls the factory only while the panel is idle. Touch, presence, voice, a timer, a notification or another shard overlay dismisses it. The shard stops its clock, its worker, the light sensor and a video when hidden. It reads image dimensions before decoding, limits decoded pixels to the screen area or two megapixels, whichever is smaller, and rotates and crops while drawing. Only the current photo and its replacement need decoded pixels, and only one video plays at a time, with Android's own player.
 
 The clock moves a little each minute, as it draws the new time, so bright digits don't stay in one place all night.
 

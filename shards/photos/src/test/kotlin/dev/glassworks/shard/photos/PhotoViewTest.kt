@@ -144,6 +144,19 @@ class PhotoViewTest {
         }
     }
 
+    @Test fun `the small clock fits a square screen in every language, with its words for the hours`() {
+        val view = show(PhotoKeys.HA, 480, 480, hours = "12")
+        for (language in listOf("en", "de", "es", "fr", "it", "nl", "pl", "pt-BR", "sv")) {
+            context.words.language = language
+            clock(view).draw(java.util.Calendar.getInstance().apply { clear(); set(2026, java.util.Calendar.SEPTEMBER, 23, 22, 47) }.time)
+            lay(view, 480, 480)
+            for (text in texts(view)) {
+                val room = text.width.toFloat()
+                assertTrue("$language: ${text.text}", text.paint.measureText(text.text.toString()) <= room)
+            }
+        }
+    }
+
     @Test fun `the small clock moves inside its margin, and only with the time`() {
         val view = show(PhotoKeys.HA)
         val clock = clock(view)
@@ -203,6 +216,7 @@ class PhotoViewTest {
         val view = show(PhotoKeys.HA)
         val until = System.nanoTime() + 10_000_000_000L
         while (Color.red(draw(view).getPixel(720, 5)) !in 30..60 && System.nanoTime() < until) { main.idle(); Thread.sleep(20) }
+        assertTrue("the white photo is there", Color.red(draw(view).getPixel(720, 5)) in 30..60)
         val text = texts(view)[0].currentTextColor
         // Large text wants 3 to 1. Beside the clock, not under it.
         val behind = draw(view).getPixel(1400, clock(view).top + 10)

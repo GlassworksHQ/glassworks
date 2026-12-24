@@ -17,11 +17,20 @@ import android.os.Looper
  * Dark and light have a gap between them ([DARK_LUX], [LIGHT_LUX]), so a photo's own glow on the wall can't switch it
  * back and forth. Someone passing the sensor doesn't count as night either: it has to stay dark for [DARK_FOR_MS].
  */
-internal class RoomLight(context: Context, private val changed: () -> Unit) {
-    private val sensors = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+internal class RoomLight(private val context: Context, private val changed: () -> Unit) {
+    private var sensors = manager(context)
 
-    /** Asked for each time: a panel can list its sensors late after it starts. */
-    private val sensor: Sensor? get() = sensors?.getDefaultSensor(Sensor.TYPE_LIGHT)
+    /**
+     * Asked for each time: a panel can list its sensors late after it starts. A SensorManager reads that list once, when
+     * it's made, so without a light sensor on it a new one is asked, which takes a context of its own.
+     */
+    private val sensor: Sensor? get() = light() ?: run {
+        sensors = manager(context.createConfigurationContext(context.resources.configuration))
+        light()
+    }
+
+    private fun light() = sensors?.getDefaultSensor(Sensor.TYPE_LIGHT)
+    private fun manager(of: Context) = of.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
     private val main = Handler(Looper.getMainLooper())
 
     /** Whether the panel has a light sensor. */
@@ -47,9 +56,8 @@ internal class RoomLight(context: Context, private val changed: () -> Unit) {
     fun start() {
         val sensor = sensor
         if (listening || sensor == null) return
-        listening = true
         first = true
-        sensors?.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL, main)
+        listening = sensors?.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL, main) == true
     }
 
     fun stop() {

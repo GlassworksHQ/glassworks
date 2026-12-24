@@ -122,7 +122,8 @@ class BlueprintCatalogTest {
         assertEquals(listOf(20, 120, 20, 100), listOf("night_idle", "day_idle", "night_brightness", "day_brightness").map { inputs.getValue(it)["default"] })
         val body = l.yaml.readText().substringAfter("\nmode:")
         assertTrue("no entity id in the body", Regex("""entity_id:\s*\[?\s*[a-z_]+\.""").find(body) == null)
-        assertTrue("it sets the entities it was given", "entity_id: \"{{ idle_move }}\"" in body && "entity_id: \"{{ brightness_move }}\"" in body)
+        assertTrue("it sets the entities it was given", "entity_id: \"{{ idle_move }}\"" in body && "entity_id: \"{{ brightness_move }}\"" in body &&
+            "entity_id: \"{{ look_move }}\"" in body)
         assertTrue("it checks each entity's kind", "state_attr(e, 'device_class') == 'duration'" in body && "state_attr(e, 'unit_of_measurement') == '%'" in body)
     }
 
