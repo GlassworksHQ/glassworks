@@ -14,22 +14,22 @@ import android.view.animation.PathInterpolator
 import dev.glassworks.engine.vitro.cards.AnimatorScale
 
 /**
- * HA's `highlightElement` (common/dom/highlight-element.ts, frontend 20261125.5): a [width] px outline in [color] around
- * a child of [parent], which fades over 1.5 s. Where animations are off it stands for as long, then goes.
+ * HA's `highlightElement` (common/dom/highlight-element.ts, frontend 20261125.5) on its sources pane: a [widthPx] outline
+ * in [outlineColor] just inside the pane's edges (`ha-filter-pane`'s `outline-offset`), which fades over 1.5 s. Where
+ * animations are off it stands for as long, then goes.
  */
-internal class PaneHighlight(private val parent: ViewGroup, private val color: Int, private val width: Float) {
-    private val outline = GradientDrawable().apply { setStroke(Math.round(width).coerceAtLeast(1), color) }
+internal class PaneHighlight(private val parent: ViewGroup, outlineColor: Int, widthPx: Int) {
+    private val outline = GradientDrawable().apply { setStroke(widthPx, outlineColor) }
     private var fade: ValueAnimator? = null
 
     /** Whether it's around something now (tests). */
     internal var shown = false
         private set
 
-    fun over(child: View) {
+    /** [pane] and its end [border], which is part of HA's pane. */
+    fun over(pane: View, border: View) {
         clear()
-        val w = Math.round(width).coerceAtLeast(1)
-        // An outline lies around its element's box, not in it.
-        outline.setBounds(child.left - w, child.top - w, child.right + w, child.bottom + w)
+        outline.setBounds(minOf(pane.left, border.left), pane.top, maxOf(pane.right, border.right), pane.bottom)
         outline.alpha = 255
         parent.overlay.add(outline)
         shown = true

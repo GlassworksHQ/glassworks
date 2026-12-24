@@ -161,6 +161,13 @@ class LogbookPanelViewTest {
         changeSources(v).performClick()
         assertTrue(v.highlight.shown)
         assertTrue("it stays open", v.sourcesPaneView === pane)
+        val bmp = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888)
+        v.draw(android.graphics.Canvas(bmp))
+        val at = android.graphics.Rect(0, 0, pane.width, pane.height).also { v.offsetDescendantRectToMyCoords(pane, it) }
+        val primary = testTheme().primaryColor
+        assertEquals("its start edge", primary, bmp.getPixel(at.left, at.centerY()))
+        assertEquals("its end border", primary, bmp.getPixel(at.right, at.centerY()))
+        assertTrue("2 px of it", bmp.getPixel(at.left + 2, at.centerY()) != primary)
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
         assertFalse(v.highlight.shown)
     }

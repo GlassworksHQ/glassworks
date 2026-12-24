@@ -228,7 +228,7 @@ internal abstract class RecorderPanelView(
         toolbar.addView(pill, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
     }
 
-    internal val highlight = PaneHighlight(main, theme.primaryColor, 2f * ctx.dp)
+    internal val highlight = PaneHighlight(main, theme.primaryColor, ctx.px(2f))
 
     /** The chip opens or closes the pane on a wide screen (`_toggleSources`); on a narrow one, HA's sheet. */
     private fun showSources(show: Boolean) {
@@ -587,7 +587,7 @@ internal abstract class RecorderPanelView(
             // `_openSources`: the pane on a wide screen (already open: `highlight()`), HA's sheet on a narrow one.
             setOnClickListener {
                 val open = main.getChildAt(0) as? SourcesPaneView
-                if (!wide) toFrontend() else if (open != null) highlight.over(open) else showSources(true)
+                if (!wide) toFrontend() else if (open != null) highlight.over(open, main.getChildAt(1)) else showSources(true)
             }
         }
         lineBox(ctx, change, 14f, 1.2f)
