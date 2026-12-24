@@ -124,6 +124,8 @@ export function cards(ctx) {
 
   function screen(p) {
     const m = of(p);
+    // A panel with no screen to show here has no empty frame for one either.
+    if (!m.shot && !m.why && !m.drawing && !can(p, 'screen')) return null;
     const name = fill(words.screenOf, { name: p.name });
     if (m.shot) return h('button', { class: 'fscreen has', type: 'button', 'data-f': p.origin + ':screen', 'aria-label': name, onclick: () => { enlarge(p); look([p], 'full'); } },
       h('img', { src: m.shot.url, alt: '' }), h('span', {}, when(m.shot)));

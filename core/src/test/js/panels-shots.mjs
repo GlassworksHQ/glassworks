@@ -9,7 +9,7 @@
 // Touches nothing else: no real panel or Home Assistant, a temporary Chrome profile. Illustrative values only.
 //
 //   ./gradlew :kiosk:testDebugUnitTest --tests '*ManagePageMockups*' -Ps1MockupDir=/tmp/shots
-//   node core/src/test/js/panels-shots.mjs /tmp/shots/manage/13-all-panels.html /tmp/shots/panels
+//   node core/src/test/js/panels-shots.mjs /tmp/shots/manage/13-all-panels.html /tmp/shots/panels [fleet|sign-in]
 //
 // Chrome: CHROME=<path>, else Google Chrome's macOS path.
 
@@ -22,7 +22,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const [pageFile, out] = process.argv.slice(2);
+// A third argument runs one part only, so the two can run side by side: `fleet` (looking after several panels) or `sign-in`
+// (the sign-ins, the handoff and copying).
+const [pageFile, out, part = ''] = process.argv.slice(2);
 const csp = readFileSync(pageFile.replace(/\.html$/, '.csp'), 'utf8').trim();
 const csrfOnPage = /data-csrf="([^"]*)"/.exec(readFileSync(pageFile, 'utf8'))?.[1] ?? '';
 // The real page always carries one: without it, the fake would take an empty form token the real panel refuses.
@@ -331,6 +333,8 @@ async function shot(name) {
   const height = Math.max(Math.ceil(s.height), 600);
   await call('Emulation.setDeviceMetricsOverride', { width: viewport.width, height, deviceScaleFactor: viewport.mobile ? 2 : 1, mobile: viewport.mobile });
   await sleep(150);
+  // A Manage click opened a tab in front of this one: a picture of a tab in the background takes Chrome some 15 s.
+  await call('Page.bringToFront');
   const { data } = await call('Page.captureScreenshot', { format: 'png' });
   await call('Emulation.setDeviceMetricsOverride', { width: viewport.width, height: 900, deviceScaleFactor: viewport.mobile ? 2 : 1, mobile: viewport.mobile });
   writeFileSync(join(out, name + '.png'), Buffer.from(data, 'base64'));
@@ -368,6 +372,19 @@ try {
   assert.equal(await js("[...document.querySelectorAll('#gw-list .fcard')].find((r) => r.textContent.includes('Garage')).querySelector('.chip').textContent"), 'Not a panel');
   assert.equal(await js("[...document.querySelectorAll('#gw-list .fcard')].find((r) => r.textContent.includes('Office')).querySelector('.chip').textContent"), 'Not on your network');
   assert.equal(await js("[...document.querySelectorAll('#gw-list .fcard')].find((r) => r.textContent.includes('Porch')).querySelector('.chip').textContent"), 'Refused', 'answered hello, then 401: Refused, not Down');
+  if (part !== 'sign-in') await fleet();
+  if (part !== 'fleet') await signInAndCopy();
+} finally {
+  cdp.close();
+  browser.kill();
+  proxy.close();
+  inner.close();
+  await sleep(300);
+  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+}
+
+/** Looking after several panels: their health and screens, their actions, one setting on many, their backups. */
+async function fleet() {
   // How each panel is doing, from the panel itself.
   await until("document.querySelectorAll('#gw-list .ftiles').length === 2", 'both panels\' health');
   const of = (name) => `[...document.querySelectorAll('#gw-list .fcard')].find((r) => r.textContent.includes('${name}'))`;
@@ -444,8 +461,22 @@ try {
   await until(listed + ' && ' + of('Bedroom') + "?.textContent.includes('older Glassworks')", 'the older panel');
   assert.equal(await js(of('Bedroom') + ".querySelectorAll('.fscreen button, summary').length"), 0);
   olderBedroom = false;
+  await look(390, 'light');
+  await call('Page.navigate', { url: PAGE });
+  await until(listed + " && document.querySelectorAll('#gw-list .ftiles').length === 2", 'the panels on a phone');
+  assert.ok(await js('document.documentElement.scrollWidth <= innerWidth'), 'no sideways scrolling on a phone');
+  await shot('25-fleet-phone');
+  await look(1440, 'dark');
   await call('Page.navigate', { url: PAGE });
   await until(listed + " && !document.getElementById('gw-copy').hidden", 'the panels again');
+  assert.deepEqual(refused, [], 'the CSP blocked nothing the page did');
+  assert.ok(!contacted.has('203.0.113.7:8099') && !tokenInUrl, 'nothing off the network, no token in an address');
+  assert.ok(!tokenTo.has('garage-panel.local:8099'), 'no token to a device that is not a panel');
+  console.log('ok: fleet');
+}
+
+/** The sign-ins and their ends, the handoff to a panel's own page, and copying settings. */
+async function signInAndCopy() {
 
   // Manage on Bedroom while the token needs a slow renewal (6 s, past the click's activation): the new tab opened during
   // the click still gets the sign-in, and the post says which page it came from.
@@ -711,11 +742,4 @@ try {
   assert.ok(!haAddressSent, "no copy sent a panel's own Home Assistant address");
   assert.ok(!tokenInUrl, 'no access token in any URL');
   console.log('ok: CSP served and nothing refused; PKCE verified; the token went to', [...tokenTo].sort().join(', ') + '; nothing went to 203.0.113.7');
-} finally {
-  cdp.close();
-  browser.kill();
-  proxy.close();
-  inner.close();
-  await sleep(300);
-  rmSync(profile, { recursive: true, force: true });
 }
