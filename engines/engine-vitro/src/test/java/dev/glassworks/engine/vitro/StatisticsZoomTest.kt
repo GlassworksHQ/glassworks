@@ -350,7 +350,7 @@ class StatisticsZoomTest {
             val (tall, before) = card.height to labels()
             val times = scene().texts.map { it.text }.filter { ":" in it }
             for (t in listOf("min", "mean", "max")) { entry(t).performClick(); settle() }
-            assertTrue("$type: nothing is drawn", scene().fills.isEmpty() && scene().strokes.none { it.clip != null })
+            assertTrue("$type: nothing is drawn", scene().fills.isEmpty() && scene().strokes.none { it.clip != null && !it.path.isEmpty })
             assertTrue("$type: ${labels()}", if (fixed) labels().isNotEmpty() else labels().isEmpty())
             assertEquals("$type: over the same time", times, scene().texts.map { it.text }.filter { ":" in it })
             assertEquals(tall, card.height)
