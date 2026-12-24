@@ -255,7 +255,7 @@ class ViewInCardTest {
         later(10)
         assertNull(holder())
         assertTrue(asks[0].closed)
-        assertTrue("found again", seen(text("1 notification")) && seen(text("Show all")))
+        assertTrue("found again", seen(text("1 notification")) && seen(text("  ·  Show all")))
     }
 
     /** TalkBack presses a card without a touch. */
@@ -265,7 +265,7 @@ class ViewInCardTest {
         val view = thermostat()
         asks.single().answer(view, null)
         later(10)
-        holder()!!.requestSendAccessibilityEvent(view, android.view.accessibility.AccessibilityEvent.obtain(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_CLICKED))
+        holder()!!.onRequestSendAccessibilityEvent(view, android.view.accessibility.AccessibilityEvent.obtain(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_CLICKED))
         later(60_000)
         assertTrue(seen(view))
     }

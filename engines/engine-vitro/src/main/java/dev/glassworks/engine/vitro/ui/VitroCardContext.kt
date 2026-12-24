@@ -244,7 +244,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     val showToast: (HaToast) -> Unit get() = session.showToast
     val navigateReplace: (path: String) -> Unit get() = if (scope.lookOnly) { _ -> } else scope.telling(CardScope.Opens.ADDRESS, session.navigateReplace)
     val moreInfoInFrontend: (entityId: String, view: String?, reason: String) -> Boolean
-        get() = if (scope.lookOnly) { _, _, _ -> false } else { id, view, reason -> scope.opens?.invoke(CardScope.Opens.MORE_INFO); session.moreInfoInFrontend(id, view, reason) }
+        get() = if (scope.lookOnly) { _, _, _ -> false } else scope.beside?.opens?.let { hear -> { id, view, reason -> hear(CardScope.Opens.MORE_INFO); session.moreInfoInFrontend(id, view, reason) } } ?: session.moreInfoInFrontend
     /** The main thread, for the card's own updates: one that throws is logged and dropped ([GuardedHandler]). */
     val main: Handler get() = session.main
 
@@ -308,7 +308,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         when (action.action) {
             "none" -> Unit
             "toggle" -> defaultEntityId?.let(::toggleEntity) ?: missing("ui.panel.lovelace.cards.actions.no_entity_toggle")
-            "assist" -> { scope.opens?.invoke(CardScope.Opens.ASSIST); session.openAssist(action.startListening, action.pipelineId) }
+            "assist" -> { scope.beside?.opens?.invoke(CardScope.Opens.ASSIST); session.openAssist(action.startListening, action.pipelineId) }
             // HA's handleAction: the action's own `entity`, else the card's.
             "more-info" -> (action.entity ?: defaultEntityId)?.let(openMoreInfo) ?: missing("ui.panel.lovelace.cards.actions.no_entity_more_info")
             "navigate" -> action.navigationPath?.let { navigationPath(it, pageUrl()) }

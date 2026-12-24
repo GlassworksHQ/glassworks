@@ -73,16 +73,20 @@ data class CardScope(
      * 1.6. It shows in cards whose text sets none itself: Markdown and glance.
      */
     val normalLines: Boolean = false,
-    /** Nobody can use the card: it's in a view over the screensaver ([IdleBlock]), where it acts on nothing ([VitroCardContext]). Controls that only move it around go, and cameras show stills: a stream would run all night. */
-    val lookOnly: Boolean = false,
-    /** Hears before a card opens something on the page, when the card is in a view beside it that people use ([BlockOpens]). */
-    val opens: ((what: Opens) -> Unit)? = null,
+    /** Set for a card in a view beside the page ([IdleBlock]). */
+    val beside: Beside? = null,
 ) {
+    /** A view beside the page. [opens] hears before one of its cards opens something on the page; null when nobody can use them. */
+    class Beside(val opens: ((what: Opens) -> Unit)?)
+
     /** What a card opens on the page: something at an address (a pop-up's `#hash` too), More Info, or Assist. */
     enum class Opens { ADDRESS, MORE_INFO, ASSIST }
 
-    /** [act], once [opens] heard. */
-    fun <T> telling(what: Opens, act: (T) -> Unit): (T) -> Unit = opens?.let { hear -> { to: T -> hear(what); act(to) } } ?: act
+    /** Nobody can use the card: it's in a view over the screensaver ([IdleBlock]), where it acts on nothing ([VitroCardContext]). Controls that only move it around go, and cameras show stills: a stream would run all night. */
+    val lookOnly: Boolean get() = beside != null && beside.opens == null
+
+    /** [act], once [Beside.opens] heard. */
+    fun <T> telling(what: Opens, act: (T) -> Unit): (T) -> Unit = beside?.opens?.let { hear -> { to: T -> hear(what); act(to) } } ?: act
 
     /** The screen's density, read once for [context] (a font copy reads its own). */
     val dp: Float = context.resources.displayMetrics.density

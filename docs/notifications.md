@@ -202,7 +202,9 @@ data:
 
 - **It's a notification like any other:** it has a title, a message, buttons and a priority, joins the stack at the top right, and waits in the list during Do not disturb. A `normal` one moves to the list after 15 seconds, unless someone touches its cards. Then it stays until they close it or its `timeout` runs out.
 - **Tall views scroll** inside the notification, and its buttons stay in place. The cards are 360 dp wide, about as wide as on a phone.
-- **More Info and pop-ups** opened from the cards come up as usual. The notification steps aside until you close them.
+- **More Info and pop-ups** opened from the cards come up as usual. The notification steps aside until you close them. A few things open in Home Assistant's own page instead, such as More Info for a person, or Assist. Then the notification moves to the list, and you can open it again from there.
+- **Updates with the same `tag`** change the text around the cards. The cards themselves stay put, even while someone is using them.
+- **A `critical` one** still takes the whole screen as an alert. Its view opens full screen from the alert's button.
 - **Needs [Vitro](vitro.md)**, and a view where Vitro draws every card itself. When it can't show the view that way, or the panel uses the browser engine, the view opens as `half` instead, so the notification is never lost. That includes views with a card that needs a browser, and cards that pick their own entities, such as `auto-entities`.
 - **Live activities:** with `"size": "card"`, tapping an expanded [live activity](#live-activities) that has a `url` opens the view in a notification.
 
