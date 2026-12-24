@@ -190,7 +190,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     /** HA's tile's `ha-tile-container` (its info row and features), placed against the card's edge in [measureCard]. */
     internal var tileContainer: LinearLayout? = null
     internal var featureTracks: TileFeatureViews? = null
-    internal val containerMarginPx: Float get() = drawnBorderPx - ctx.theme.cardBorderWidthDp * ctx.dp
+    internal val containerMarginPx: Float get() = drawnBorderPx - cardTheme.cardBorderWidthDp * ctx.dp
 
     /** A Mushroom card's content column, where mushroom-card's host is ([exactInfoBoxes]); null for a tile. */
     private var mushroomColumn: View? = null
@@ -245,8 +245,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
         if (!verticalInfo) tileContainer?.let {
-            dev.glassworks.engine.vitro.ui.ExactOrigin.alignTile(this, it, ctx.theme.cardBorderWidthDp, 10f)
-            dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileText(this, ctx.theme.cardBorderWidthDp, 10f, titleView, stateView)
+            dev.glassworks.engine.vitro.ui.ExactOrigin.alignTile(this, it, cardTheme.cardBorderWidthDp, 10f)
+            dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileText(this, cardTheme.cardBorderWidthDp, 10f, titleView, stateView)
         }
         layOutFromOriginY()
         spillIcon()

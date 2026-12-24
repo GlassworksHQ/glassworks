@@ -1,0 +1,87 @@
+{
+ "title": "card_mod sets ha-card's own variables on a Mushroom light, a mini-graph and a mini-media-player card (#3992)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.desk",
+    "card_mod": {
+     "style": "ha-card { --ha-card-background: #223344; --ha-card-border-radius: 24px; --ha-card-border-width: 2px; }"
+    }
+   },
+   {
+    "type": "custom:mini-graph-card",
+    "entities": [
+     "sensor.den_temperature"
+    ],
+    "name": "Den",
+    "hours_to_show": 24,
+    "card_mod": {
+     "style": "ha-card { --ha-card-background: #223344; --ha-card-border-radius: 24px; --ha-card-border-width: 2px; }"
+    }
+   },
+   {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den",
+    "card_mod": {
+     "style": "ha-card { --ha-card-background: #223344; --ha-card-border-radius: 24px; --ha-card-border-width: 2px; }"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   },
+   "sensor.den_temperature": {
+    "state": "21.4",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Den temperature"
+    }
+   },
+   "media_player.den": {
+    "state": "playing",
+    "last_changed": "-4m",
+    "attributes": {
+     "volume_level": 0.31,
+     "is_volume_muted": false,
+     "device_class": "speaker",
+     "supported_features": 152511,
+     "friendly_name": "Den speaker",
+     "media_content_type": "music",
+     "media_title": "Evening Tide",
+     "media_artist": "The Placeholder Trio"
+    }
+   }
+  },
+  "history": {
+   "sensor.den_temperature": {
+    "wave": {
+     "min": 19.6,
+     "max": 23.4,
+     "period": "24h",
+     "step": "10m",
+     "decimals": 2,
+     "phase": 4.4
+    }
+   }
+  }
+ }
+}

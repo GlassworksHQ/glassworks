@@ -105,7 +105,7 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
         if (row.measuredWidth <= 0) return false
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val card = dev.glassworks.engine.vitro.ui.GridCardLayout.exactWidth(this)?.takeIf { kotlin.math.abs(it - w) < 1f } ?: w.toFloat()
-        val container = card - paddingLeft - paddingRight - 2 * drawnBorderPx + 2 * ctx.theme.cardBorderWidthDp * ctx.dp
+        val container = card - paddingLeft - paddingRight - 2 * drawnBorderPx + 2 * cardTheme.cardBorderWidthDp * ctx.dp
         val delta = container - row.measuredWidth
         var changed = false
         for (t in listOf(primary, secondary)) {

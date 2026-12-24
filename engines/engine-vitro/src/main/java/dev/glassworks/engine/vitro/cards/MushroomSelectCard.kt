@@ -130,7 +130,7 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
         // 746.7 + 0.5, which snaps to 747, one short of rounding the track first.
         val track = (layoutParams as? HaGridLayout.LayoutParams)?.exactWidthCss?.times(ctx.dp)
         val fraction = if (track != null && track.isFinite() && Math.round(track) == width) track - width else 0f
-        val overhang = ctx.theme.cardBorderWidthDp * ctx.dp - drawnBorderPx
+        val overhang = cardTheme.cardBorderWidthDp * ctx.dp - drawnBorderPx
         val shift = Math.round(fraction + overhang) - Math.round(overhang)
         // The dropdown fills to the host's end, so its box (and the fill, and its touch target) ends there too
         // (#2786: [18, 729) in GeckoView at 497.8 CSS px, not 730). From its measured width, so a card laid out again

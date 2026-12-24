@@ -1,0 +1,42 @@
+{
+ "title": "ha-card's border variables with values that aren't any: a 3 px border in the text's color (#3992)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entities",
+  "title": "Den",
+  "entities": [
+   "light.desk",
+   "light.shelf"
+  ],
+  "card_mod": {
+   "style": "ha-card { --ha-card-border-width: none; --ha-card-border-color: nope; }"
+  }
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   },
+   "light.shelf": {
+    "state": "off",
+    "last_changed": "-50m",
+    "attributes": {
+     "friendly_name": "Shelf",
+     "supported_color_modes": [
+      "onoff"
+     ]
+    }
+   }
+  }
+ }
+}

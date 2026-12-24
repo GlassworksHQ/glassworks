@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.plainCardColor
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import android.animation.ValueAnimator
@@ -61,7 +62,7 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         ctx.context,
         track = ctx.theme.backgroundColor,
         textColor = ctx.theme.primaryTextColor,
-        needleStroke = ctx.theme.cardBackgroundColor,
+        needleStroke = ctx.theme.plainCardColor,
     )
     // hui-gauge-card's `.title`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` (hui-gauge-card.ts:384-394).
     private val nameView = graphLabel(ctx, 14f, ctx.theme.primaryTextColor, cut = true).apply {

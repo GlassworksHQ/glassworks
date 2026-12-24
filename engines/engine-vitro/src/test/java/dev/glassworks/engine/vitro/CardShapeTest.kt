@@ -1,0 +1,168 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardShape
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.drawnBorderPx
+import dev.glassworks.engine.vitro.ui.withCardShape
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Duration
+
+/** The `--ha-card-*` variables a card_mod sets on a card or round it (ha-card.ts, [CardShape]). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w480dp-h800dp-mdpi")
+class CardShapeTest {
+    private lateinit var activity: Activity
+    private val store = EntityStore()
+
+    @Before fun setUp() {
+        activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        store.putLocal(EntityState("sensor.a", "5", mapOf("friendly_name" to "A")))
+    }
+
+    private fun idle() = repeat(3) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200)) }
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+    private fun tile(css: String, more: String = "") = """{"type": "tile", "entity": "sensor.a"$more, "card_mod": {"style": "$css"}}"""
+
+    private fun show(vararg cards: String, type: String = "masonry"): List<CardSurface> {
+        val vv = VitroView(activity, store, Color.BLACK).apply {
+            holdFirstBuildForStatesMs = 0
+            useTestSession(accessToken = { FakeHaServer.TOKEN })
+            setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"type": "$type", "cards": [${cards.joinToString()}]}]}""")), null)
+        }
+        activity.setContentView(FrameLayout(activity).apply { addView(vv, FrameLayout.LayoutParams(480, 600)) })
+        idle()
+        return all(vv).filterIsInstance<CardSurface>()
+    }
+
+    private val CardSurface.fill get() = (background as? GradientDrawable)?.color?.defaultColor
+    private val CardSurface.corner get() = (background as GradientDrawable).cornerRadius
+    private val page: ResolvedTheme = ThemeResolver.resolve(ThemeCatalog())
+    private fun shape(name: String, value: String) = page.withCardShape(mapOf(name to value))
+
+    @Test fun aCardsOwnVariablesShapeIt() {
+        val card = show(tile("ha-card { --ha-card-background: #223344; --ha-card-border-radius: 28px; --ha-card-border-width: 4px; }")).single()
+        assertEquals(0xFF223344.toInt(), card.fill)
+        assertEquals(28f, card.corner)
+        assertEquals(4, card.drawnBorderSides[0])
+        assertEquals("a tile's container runs out by the variable", 4f, card.cardTheme.cardBorderWidthDp)
+    }
+
+    @Test fun thePropertyWins() {
+        val card = show(tile("ha-card { background: #112233; border-radius: 6px; --ha-card-background: #223344; --ha-card-border-radius: 28px; }")).single()
+        assertEquals(0xFF112233.toInt(), card.fill)
+        assertEquals(6f, card.corner)
+    }
+
+    @Test fun aStacksReachItsCardsAndTheInnerOneWins() {
+        val stack = """{"type": "vertical-stack", "cards": [{"type": "tile", "entity": "sensor.a"}, ${tile("ha-card { --ha-card-background: #112233; }")}],
+            "card_mod": {"style": ":host { --ha-card-background: #223344; --ha-card-border-radius: 28px; }"}}"""
+        assertEquals(listOf(0xFF223344.toInt(), 0xFF112233.toInt()), show(stack).map { it.fill })
+        assertEquals(listOf(28f, 28f), show(stack).map { it.corner })
+        // hui-stack-card.ts `:host([ispanel]) #root`: the view's own shape again, but for the background.
+        assertEquals(listOf(12f, 12f), show(stack, type = "panel").map { it.corner })
+        assertEquals(0xFF223344.toInt(), show(stack, type = "panel").first().fill)
+    }
+
+    @Test fun cardsThatSetTheSameShareOneTheme() {
+        val css = "ha-card { --ha-card-background: #4e4b4b10; }"
+        val (a, b, plain, other) = show(tile(css), tile(css, """, "name": "B""""), """{"type": "tile", "entity": "sensor.a"}""", """{"type": "tile", "entity": "sensor.a"}""")
+        assertSame(a.cardTheme, b.cardTheme)
+        assertNotSame(a.cardTheme, plain.cardTheme)
+        assertSame("a card without variables keeps the page's", plain.cardTheme, other.cardTheme)
+        assertEquals(emptyMap<String, String>(), plain.cardTheme.cardShape)
+        assertSame("what it has already", a.cardTheme, a.cardTheme.withCardShape(mapOf(CardShape.BACKGROUND to "#4e4b4b10")))
+    }
+
+    /** A template's answers: on, the same again, another line, off, on. */
+    @Test fun aTemplatedOneComesAndGoes() {
+        val card = show("""{"type": "tile", "entity": "sensor.a"}""").single()
+        val plain = card.background
+        card.applyStyleCss("ha-card { --ha-card-background: #223344; --ha-card-border-radius: 28px; --ha-card-border-width: 4px; }")
+        val on = card.background
+        assertEquals(listOf(0xFF223344.toInt(), 28f, 4, 4f), listOf(card.fill, card.corner, card.drawnBorderPx(), card.cardTheme.cardBorderWidthDp))
+        card.applyStyleCss("/* 21:05 */ ha-card { --ha-card-background: #223344; --ha-card-border-radius: 28px; --ha-card-border-width: 4px; }")
+        assertSame("the same values: the same surface, not drawn again", on, card.background)
+        card.applyStyleCss("ha-card { }")
+        assertSame(plain, card.background)
+        assertEquals(listOf(1, 1f), listOf(card.drawnBorderPx(), card.cardTheme.cardBorderWidthDp))
+        card.applyStyleCss("ha-card { --ha-card-background: #223344; }")
+        assertEquals(listOf(0xFF223344.toInt(), 12f), listOf(card.fill, card.corner))
+    }
+
+    private fun CardSurface.drawnBorderPx() = drawnBorderSides[0]
+
+    /** As the card is built its template hasn't answered: what may change waits, for the cards inside it too. */
+    @Test fun aTemplateWaitsForItsAnswer() {
+        val own = mapOf(CardShape.BACKGROUND to "red", CardShape.RADIUS to "28px", "x" to "1")
+        fun settled(css: String) = CardShape.settled(own) { css }.keys
+        assertEquals(setOf(CardShape.BACKGROUND, CardShape.RADIUS), settled("ha-card { --ha-card-background: red; --ha-card-border-radius: 28px }"))
+        assertEquals(setOf(CardShape.RADIUS), settled("ha-card { --ha-card-background: {{ x }}; --ha-card-border-radius: 28px }"))
+        assertEquals(emptySet<String>(), settled("ha-card { {% if x %} --ha-card-background: red; {% endif %} --ha-card-border-radius: 28px }"))
+    }
+
+    /** One the browser can't read isn't the fallback's: each property has its initial value (captured: `cardmod-shape-invalid`). */
+    @Test fun aValueThatIsNotOne() {
+        assertEquals(Color.TRANSPARENT, shape(CardShape.BACKGROUND, "\"rgba(0, 0, 0, 0.0)\"").cardBackgroundColor)
+        assertEquals(0f, shape(CardShape.RADIUS, "28").cardBorderRadiusDp)
+        shape(CardShape.WIDTH, "4").let { assertEquals(listOf(3f, 0f), listOf(it.cardBorderDrawnDp, it.cardBorderWidthDp)) }
+        assertEquals("none", shape(CardShape.SHADOW, "'none'").cardShadowCss)
+        assertEquals(page.primaryTextColor, shape(CardShape.COLOR, "nope").cardBorderColor)
+        // Empty (a `var()` of nothing) is the fallback; what only Vitro can't read leaves the theme's.
+        assertEquals(page.cardBackgroundColor, shape(CardShape.BACKGROUND, "").cardBackgroundColor)
+        assertEquals(page.cardBorderRadiusDp, shape(CardShape.RADIUS, "50%").cardBorderRadiusDp)
+        assertEquals(page.cardBackgroundColor, shape(CardShape.BACKGROUND, "url(/local/a.png)").cardBackgroundColor)
+    }
+
+    /** The initial width an invalid one leaves is rounded; a written one, `medium` too, is floored (border.rs, prim_store/borders.rs). */
+    @Test fun theBorderOfAnInvalidWidthIsRoundedAsGeckoViewPaintsIt() {
+        val densities = listOf(1f, 1.5f, 1.75f, 2f, 2.25f, 2.625f)
+        fun at(width: String) = shape(CardShape.WIDTH, width).let { theme -> densities.map(theme::drawnBorderPx) }
+        assertEquals(listOf(3, 5, 5, 6, 7, 8), at("nope"))
+        assertEquals(listOf(3, 4, 5, 6, 6, 7), at("3px"))
+        assertEquals(at("3px"), at("medium"))
+    }
+
+    @Test fun lengthsAndGradients() {
+        assertEquals(14f, shape(CardShape.RADIUS, "1rem").cardBorderRadiusDp)
+        assertEquals(24f, shape(CardShape.RADIUS, "calc(12px * 2)").cardBorderRadiusDp)
+        assertEquals(5f, shape(CardShape.WIDTH, "thick").cardBorderDrawnDp)
+        assertNotNull(shape(CardShape.BACKGROUND, "linear-gradient(90deg, red, blue)").cardBackgroundLayers)
+        assertEquals("none", shape(CardShape.SHADOW, "none").cardShadowCss)
+    }
+
+    /** What a card of the page's theme reads, a theme of its own sets again; the rest stays. */
+    @Test fun aThemePropertyWinsToo() {
+        val themed = ThemeResolver.resolve(ThemeCatalog()).copy(cardMod = dev.glassworks.engine.vitro.theme.CardModStyle(borderRadiusDp = 6f), cardBorderRadiusDp = 6f)
+        val own = themed.withCardShape(mapOf(CardShape.RADIUS to "28px", CardShape.BACKGROUND to "red"))
+        assertEquals(listOf(6f, Color.RED), listOf(own.cardBorderRadiusDp, own.cardBackgroundColor))
+    }
+}
