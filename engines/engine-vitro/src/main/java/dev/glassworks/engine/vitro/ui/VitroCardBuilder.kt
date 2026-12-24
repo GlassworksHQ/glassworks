@@ -19,6 +19,7 @@ import android.widget.FrameLayout
 import android.widget.FrameLayout.LayoutParams
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.CardCorners
 import dev.glassworks.engine.vitro.cards.CardBuild
 import dev.glassworks.engine.vitro.cards.CardBuilder
 import dev.glassworks.engine.vitro.cards.CardHost
@@ -143,7 +144,7 @@ internal fun VitroView.buildCard(
         if (conditions.isEmpty()) return makeCard(card, parentCtx, fillViewport, layout, islandGrid, ignoreStackCardMod).also { scheduler.made?.add(it) }
         // Hidden, it loads nothing, nor does a card in it: [wrapConditions] opens and closes its gate.
         val gate = CardGate(parentCtx.scope.gate, shown = parentCtx.holds(conditions))
-        val ctx = VitroCardContext(parentCtx.session, parentCtx.scope.copy(gate = gate))
+        val ctx = VitroCardContext(parentCtx.session, parentCtx.scope.withGate(gate))
         return makeCard(card, ctx, fillViewport, layout, islandGrid, ignoreStackCardMod).also {
             it.setTag(R.id.vitro_card_gate, gate)
             scheduler.made?.add(it)
@@ -230,16 +231,24 @@ internal fun VitroView.makeCard(
     // `font-family` on the card: every text inside it, the cards it stacks included, inherits it (as from ha-card).
     val fontCtx = stackMod.fontFamily?.let(themedCtx::withFontFamily) ?: themedCtx
     // A stack that is a panel view's one card gives its cards the view's shape back, whatever it sets itself.
-    val own = if (parentCtx.cardLayout == PANEL_LAYOUT && stackMod.customProperties.isNotEmpty()) stackMod.customProperties - CardShape.RESTORED else stackMod.customProperties
+    val set = if (parentCtx.cardLayout == PANEL_LAYOUT && stackMod.customProperties.isNotEmpty()) stackMod.customProperties - CardShape.RESTORED else stackMod.customProperties
+    // Corners a template still has to say aren't set yet ([takeCorners]), and the card's own answers need a scope of its own.
+    val waits = CardCorners.waits(ThemeResolver.cardModStyleString(card.raw.optJSONObject("card_mod")))
+    val own = if (CardCorners.NAMES.none { it in set }) set else {
+        set - (CardCorners.NAMES - CardShape.settled(set, CardCorners.NAMES) { ThemeResolver.cardStyle(card.raw, themedCtx.styleVars()) }.keys)
+    }
     val scope = if (own.isEmpty()) outerVars else outerVars + own
     // The card's own scope: the custom properties in force for it and its `layout`, fixed for as long as the card
     // lives (a getter that reads them after the build sees what the build did). Shared when nothing changes.
-    val ctx = if (fontCtx.scope.cardVars === scope && fontCtx.scope.cardLayout == layout) {
+    val ctx = if (!waits && fontCtx.scope.cardVars === scope && fontCtx.scope.cardLayout == layout) {
         fontCtx
     } else {
         val child = fontCtx.scope.forChild(scope, layout)
         val theme = child.theme.withCardShape(CardShape.settled(own) { ThemeResolver.cardStyle(card.raw, themedCtx.styleVars()) })
-        VitroCardContext(fontCtx.session, if (theme === child.theme) child else child.withTheme(theme))
+        VitroCardContext(fontCtx.session, if (theme === child.theme) child else child.withTheme(theme)).also {
+            it.scope.corners.templated = waits
+            it.scope.corners.inherit(fontCtx.scope, scope)
+        }
     }
     // Children built later (a refresh, a filter that changes) are built in this card's scope.
     val childBuilder: CardBuilder = { child ->

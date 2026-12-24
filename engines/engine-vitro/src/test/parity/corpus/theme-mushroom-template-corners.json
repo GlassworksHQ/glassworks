@@ -1,0 +1,76 @@
+{
+ "title": "A theme's corners on Mushroom's template card, which draws Home Assistant's own tile icon and features: an icon, a picture, a picture with a weather icon, and a card_mod of its own (#3878)",
+ "frames": [
+  "s1"
+ ],
+ "theme_vars": {
+  "ha-tile-icon-border-radius": "10px",
+  "ha-card-features-border-radius": "4px",
+  "mush-icon-border-radius": "0px"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:mushroom-template-card",
+    "primary": "Desk lamp",
+    "secondary": "On",
+    "icon": "mdi:desk-lamp",
+    "color": "amber",
+    "icon_tap_action": {
+     "action": "toggle"
+    },
+    "entity": "light.desk",
+    "features": [
+     {
+      "type": "light-brightness"
+     },
+     {
+      "type": "toggle"
+     }
+    ]
+   },
+   {
+    "type": "custom:mushroom-template-card",
+    "primary": "Album",
+    "icon": "mdi:album",
+    "picture": "/local/vitro-harness-fixtures/images/album.png"
+   },
+   {
+    "type": "custom:mushroom-template-card",
+    "primary": "Weather",
+    "icon": "weather-sunny",
+    "picture": "/local/vitro-harness-fixtures/images/album.png"
+   },
+   {
+    "type": "custom:mushroom-template-card",
+    "primary": "Desk lamp",
+    "icon": "mdi:desk-lamp",
+    "color": "amber",
+    "icon_tap_action": {
+     "action": "toggle"
+    },
+    "entity": "light.desk",
+    "card_mod": {
+     "style": "ha-card { --ha-tile-icon-border-radius: 4px 16px; }"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 128
+    }
+   }
+  }
+ }
+}
