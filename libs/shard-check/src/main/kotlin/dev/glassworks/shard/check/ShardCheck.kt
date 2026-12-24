@@ -15,7 +15,7 @@ import java.util.zip.ZipFile
  * @property message What's wrong, in a sentence.
  * @property fix What to do about it; empty when there's nothing to do.
  */
-public class Finding(public val level: Level, public val rule: String, public val message: String, public val fix: String = "") {
+public class Finding internal constructor(public val level: Level, public val rule: String, public val message: String, public val fix: String = "") {
     /** How much a [Finding] matters. */
     public enum class Level {
         /** It fails on a panel, or the manifest isn't true. The build and a submission stop here. */
@@ -39,7 +39,7 @@ public class Finding(public val level: Level, public val rule: String, public va
  * @property findings What was found, errors first.
  * @property compatibility Each frame Glassworks runs on, and whether the shard runs there.
  */
-public class Report(public val shard: ShardPackage, public val findings: List<Finding>, public val compatibility: List<Compatibility>) {
+public class Report internal constructor(public val shard: ShardPackage, public val findings: List<Finding>, public val compatibility: List<Compatibility>) {
     /** Whether nothing stops it: no [Finding.Level.ERROR]. */
     public val passed: Boolean get() = findings.none { it.level == Finding.Level.ERROR }
 }
@@ -53,13 +53,14 @@ public class Report(public val shard: ShardPackage, public val findings: List<Fi
  */
 public object ShardCheck {
     /**
-     * Opens and checks [file]. [requires] is the hardware the shard is useless without, for [Compatibility]. Throws
-     * `ShardRefusal` for a package a panel would refuse, or an [IOException] for one whose code can't be read.
+     * Opens and checks [file]. [requires] is the hardware the shard is useless without, for [Compatibility]. [accept] are
+     * rules whose findings its author has looked at ([Finding.rule]): they're reported at [Finding.Level.REVIEW] and stop
+     * nothing. Throws `ShardRefusal` for a package a panel would refuse, or an [IOException] for one whose code can't be read.
      */
-    public fun check(file: File, requires: List<String> = emptyList()): Report {
+    public fun check(file: File, requires: List<String> = emptyList(), accept: List<String> = emptyList()): Report {
         val shard = ShardPackage.open(file)
         val code = ZipFile(file).use { Code.read(it, shard) }
-        val findings = Rules(shard, code).run().sortedWith(compareBy({ it.level }, { it.rule }))
+        val findings = Rules(shard, code).run(accept).sortedWith(compareBy({ it.level }, { it.rule }))
         return Report(shard, findings, Compatibility.of(shard.manifest, requires))
     }
 }

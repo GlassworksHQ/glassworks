@@ -166,7 +166,7 @@ RULES = {
         'packages/shard-cli', 'skills/glassworks-shard', 'tools/shards/build-all.sh')),
     # The intercom shard (#940): its native build (cached on its own inputs) and the shard on the shard libraries.
     'intercom': Rule("intercom: the intercom shard's native build and tests", when=(
-        'shards/intercom', 'libs/shard-sdk', 'libs/shard-sdk-testing', 'libs/shard-format', 'libs/zip-listing', 'libs/shard-gradle-plugin', 'libs/esphome-api',
+        'shards/intercom', 'libs/shard-sdk', 'libs/shard-sdk-testing', 'libs/shard-format', 'libs/shard-check', 'libs/zip-listing', 'libs/shard-gradle-plugin', 'libs/esphome-api',
         '!**/*.md', '!libs/*/src/{test,androidTest}/**')),
     'wake_word': Rule('wake-word', when=(
         'libs/voice', 'libs/esphome-api', 'build-logic', 'tools/voice',

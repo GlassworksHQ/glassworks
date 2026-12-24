@@ -54,6 +54,13 @@ public abstract class ShardExtension {
      */
     public abstract val requires: ListProperty<String>
 
+    /**
+     * Rules of `checkShard` whose findings you've looked at and that don't apply, by id: `own-camera` for a video library
+     * that could open a camera and never does here. They stay in the report, for whoever reviews a submission, and stop
+     * nothing. By default none. Not in the manifest.
+     */
+    public abstract val accept: ListProperty<String>
+
     /** Its icon, an SVG. By default `src/main/shard/icon.svg`. */
     public abstract val icon: RegularFileProperty
 

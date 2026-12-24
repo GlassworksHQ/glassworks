@@ -79,5 +79,16 @@ class HomeAddress : Quiet() {
 }
 
 class Secret : Quiet() {
-    val key = "-----BEGIN PRIVATE KEY-----"
+    val key = "-----BEGIN PRIVATE KEY-----\nMADEUPMADEUPMADEUPMADEUPMADEUPMADEUPMADEUPMADEUP\n-----END PRIVATE KEY-----"
 }
+
+/** Reads the owner's key, and has none of its own. */
+class ReadsKeys : Quiet() {
+    fun body(pem: String) = pem.replace("-----BEGIN PRIVATE KEY-----", "").replace("-----END PRIVATE KEY-----", "")
+}
+
+private class NotPublic : Quiet()
+
+abstract class NotWhole : Quiet()
+
+val notPublic: kotlin.reflect.KClass<*> = NotPublic::class

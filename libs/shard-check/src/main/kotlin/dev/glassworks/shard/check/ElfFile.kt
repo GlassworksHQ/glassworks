@@ -54,12 +54,15 @@ internal class ElfFile(bytes: ByteArray) {
         val names = at(headers[b.getInt(table + if (wide) 40 else 24)])
         val row = if (wide) 24 else 16
         val out = HashSet<String>()
+        var left = MAX_NAMES
         for (n in 1 until length(table) / row) {
             val symbol = at(table) + n * row
             if (half(symbol + if (wide) 6 else 14) != 0) continue
             var end = names + b.getInt(symbol)
             val start = end
             while (b.get(end).toInt() != 0) end++
+            left -= end - start + 1
+            if (left < 0) throw IOException("a native library with too many names")
             out += String(b.array(), start, end - start, Charsets.UTF_8)
         }
         return out
@@ -69,6 +72,9 @@ internal class ElfFile(bytes: ByteArray) {
         const val MAGIC = 0x464C457F
         const val PT_LOAD = 1
         const val SHT_DYNSYM = 11
+
+        /** Characters in all. A linker lets names share an ending, so they can come to more than the file. */
+        const val MAX_NAMES = 1 shl 26
         val MACHINES = mapOf(40 to "armeabi-v7a", 183 to "arm64-v8a", 3 to "x86", 62 to "x86_64")
     }
 }

@@ -4,12 +4,21 @@ package dev.glassworks.shard.check
 
 import dev.glassworks.shard.check.Compatibility.Verdict
 
+/**
+ * [text] without what would end its line, hide or turn it round where it's shown: a package's names are a stranger's, and
+ * a report goes to a terminal, a build log and a pull request.
+ */
+internal fun plain(text: String): String = text.replace(UNSEEN, "\uFFFD")
+
+/** Control characters, line and paragraph separators, and what turns text round. Not what joins emoji or Persian letters. */
+private val UNSEEN = Regex("[\\p{Cc}\\u2028\\u2029\\u200E\\u200F\\u202A-\\u202E\\u2066-\\u2069]")
+
 /** A [Report] as people and programs read it. */
 public object ReportText {
     /** For a terminal. */
     public fun plain(report: Report): String = buildString {
         val m = report.shard.manifest
-        appendLine("${m.name} ${m.version} (${m.id}), by ${m.publisher}")
+        appendLine("${plain(m.name)} ${m.version} (${m.id}), by ${plain(m.publisher)}")
         appendLine("Key ${report.shard.publisher.fingerprint}. Uses ${m.uses.joinToString().ifEmpty { "nothing" }}.")
         for (f in report.findings) {
             appendLine()
@@ -69,7 +78,7 @@ public object ReportText {
 
     private fun mark(v: Verdict) = when (v) { Verdict.RUNS -> "✓"; Verdict.DEPENDS -> "~"; Verdict.NO -> "✗" }
 
-    private fun escape(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(Regex("([\\\\|`*_\\[\\]@#])"), "\\\\$1")
+    private fun escape(s: String) = plain(s).replace("&", "&amp;").replace("<", "&lt;").replace(Regex("([\\\\|`*_\\[\\]@#])"), "\\\\$1")
 
     /** JSON already written, kept as it is by [value]. */
     private class Raw(val text: String)
@@ -87,7 +96,7 @@ public object ReportText {
         append('"')
         for (c in s) when {
             c == '"' || c == '\\' -> append('\\').append(c)
-            c < ' ' || c == ' ' || c == ' ' -> append("\\u%04x".format(c.code))
+            c < ' ' || c == '\u2028' || c == '\u2029' -> append("\\u%04x".format(c.code))
             else -> append(c)
         }
         append('"')

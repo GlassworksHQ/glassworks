@@ -10,10 +10,12 @@ import dev.glassworks.esphome.EventEntity
 import dev.glassworks.shard.Claim
 import dev.glassworks.shard.OverlayHost
 import dev.glassworks.shard.Setting
+import dev.glassworks.shard.SettingsHost
 import dev.glassworks.shard.Shard
 import dev.glassworks.shard.ShardCamera
 import dev.glassworks.shard.ShardContext
 import dev.glassworks.shard.ShardEvent
+import dev.glassworks.shard.ShardStatus
 import dev.glassworks.shard.ShardTheme
 import dev.glassworks.shard.testing.FakeHomeAssistantMedia
 import dev.glassworks.shard.testing.FakeShardAssets
@@ -34,6 +36,8 @@ internal class Kept(val files: File) {
  */
 internal class Session(
     private val config: StudioConfig, classes: File, private val kept: Kept, val screen: StudioScreen, private val log: (String) -> Unit,
+    /** Runs when the shard changes something the page shows, on whatever thread it does. */
+    private val changed: () -> Unit,
 ) {
     val fake = FakeShardContext(org.robolectric.RuntimeEnvironment.getApplication(), config.id, kept.files.apply { mkdirs() }, FakeShardAssets(config.assets))
     val words = StudioWords(config.words, log).also { it.chosen = kept.language }
@@ -141,7 +145,18 @@ internal class Session(
         override val microphone: Claim = Microphone()
         override val camera: ShardCamera = Camera()
 
-        override fun entitiesChanged() { fake.entitiesChanged(); recheck() }
+        override val status: ShardStatus = object : ShardStatus {
+            override fun show(text: String, state: ShardStatus.State) { fake.status.show(text, state); changed() }
+            override fun clear() { fake.status.clear(); changed() }
+        }
+        override val settings: SettingsHost = object : SettingsHost {
+            override fun show(items: List<Setting>) { fake.settings.show(items); changed() }
+            override fun progress(key: String, fraction: Float?) { fake.settings.progress(key, fraction); changed() }
+            override fun finished(key: String, result: String, ok: Boolean) { fake.settings.finished(key, result, ok); changed() }
+        }
+
+        override fun publishStates() { fake.publishStates(); changed() }
+        override fun entitiesChanged() { fake.entitiesChanged(); recheck(); changed() }
 
         override fun sendEvent(entity: EventEntity, type: String) {
             if (type !in entity.eventTypes) log("${entity.objectId} fired \"$type\", which isn't one of its eventTypes. Home Assistant drops it.")
