@@ -63,6 +63,9 @@ interface PanelExtensions {
     }
 
     interface Layer {
+        /** The screensaver is on screen now. */
+        val screensaverShowing: Boolean get() = false
+
         fun bindIdle(prefs: KioskPrefs)
         fun pause()
         fun dismiss()

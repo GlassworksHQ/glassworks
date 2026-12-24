@@ -22,5 +22,6 @@ internal fun VitroCardContext.holds(conds: List<VisibilityCondition>, by: Visibi
     return VisibilityCondition.allHold(
         conds, now(), store::get, windowWidthDp(), windowHeightDp(), haUser().optString("id", "").ifEmpty { null }, scope.viewColumns, by,
         anErrorHides = !HaRelease.has(HaChange.CONDITION_ERROR_SIBLINGS, haConfig()),
+        aStrayHides = !HaRelease.has(HaChange.CONDITION_LIST_LEFTOVERS, haConfig()),
     )
 }

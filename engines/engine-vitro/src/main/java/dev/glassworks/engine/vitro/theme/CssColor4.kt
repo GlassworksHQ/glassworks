@@ -20,7 +20,7 @@ import kotlin.math.roundToInt
  * non-finite values (e.g. overflowing exponents or hues) and trailing dots (`1.`) as browsers do.
  */
 internal object CssColor4 {
-    /** Parses a trimmed, lowercased CSS color function (`rgb()`, `rgba()`, `hsl()`, `hsla()`, `hwb()`), or null. */
+    /** Parses a trimmed, lowercased CSS color function (`rgb()`, `rgba()`, `hsl()`, `hsla()`, `hwb()`, `color-mix()`), or null. */
     fun parseFunction(s: String): Int? {
         val open = s.indexOf('(')
         if (open <= 0 || !s.endsWith(')')) return null
@@ -31,6 +31,7 @@ internal object CssColor4 {
             "rgb", "rgba" -> parseRgb(inner)
             "hsl", "hsla" -> parseHsl(inner)
             "hwb" -> parseHwb(inner)
+            "color-mix" -> CssColorMix.parse(s)
             else -> null
         }
     }
@@ -153,7 +154,7 @@ internal object CssColor4 {
 
     private fun isCssSpace(c: Char): Boolean = c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\u000c'
 
-    private fun trimCss(s: String): String {
+    fun trimCss(s: String): String {
         var start = 0
         var end = s.length
         while (start < end && isCssSpace(s[start])) start++

@@ -378,4 +378,167 @@ class TileForecastFeaturesTest {
         val hours = TileForecastCommon.hourLabels(1_000_000_000, nowMs)
         assertTrue("huge hours_to_show produces <= 5 hour labels", hours.size in 4..5)
     }
+
+    @Test
+    fun hugeDaysToShowWithTwiceDailyDoesNotOverflow() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore().apply {
+            putLocal(EntityState("weather.home", "cloudy", mapOf("supported_features" to 4, "temperature" to 18.0)))
+        }
+        val subs = mutableListOf<WsSub>()
+        val session = testSession(
+            store = store,
+            subscribeWs = { msg, onEv, onErr ->
+                val sub = WsSub(msg, onEv, onErr)
+                subs += sub
+                ({ sub.unsubscribed = true })
+            },
+        )
+        val t = tile(
+            activity,
+            store,
+            session,
+            """{"type":"tile","entity":"weather.home","features":[{"type":"temperature-forecast","forecast_type":"twice_daily","days_to_show":2147483647},{"type":"precipitation-forecast","forecast_type":"twice_daily","days_to_show":2147483647}]}""",
+        )
+        mount(activity, t)
+        val td = JSONArray()
+            .put(JSONObject().put("datetime", "2026-11-12T12:00:00Z").put("temperature", 20.0).put("templow", 12.0).put("precipitation", 1.5))
+            .put(JSONObject().put("datetime", "2026-11-12T20:00:00Z").put("temperature", 14.0).put("templow", 8.0).put("precipitation", 0.0))
+            .put(JSONObject().put("datetime", "2026-11-13T12:00:00Z").put("temperature", 22.0).put("templow", 13.0).put("precipitation", 2.0))
+        subs[0].onEvent(JSONObject().put("forecast", td))
+        subs[1].onEvent(JSONObject().put("forecast", td))
+        ShadowLooper.idleMainLooper()
+        val tempView = all(t).filterIsInstance<TileTemperatureForecastFeatureView>().single()
+        val precipView = all(t).filterIsInstance<TilePrecipitationForecastFeatureView>().single()
+        assertEquals(3, tempView.plottedCountForTests)
+        assertEquals(3, precipView.plottedCountForTests)
+    }
+
+    @Test
+    fun rtlForecastBarsAndHourlyLineMirrorWithTheirLabelsWhileLtrStaysUnchanged() {
+        val nowMs = 1794499680000L // 2026-11-12T16:08:00Z
+
+        fun topHalfInk(view: View, xStart: Int, xEnd: Int, yEnd: Int): Int {
+            val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bmp))
+            var count = 0
+            for (x in xStart.coerceIn(0, bmp.width) until xEnd.coerceIn(0, bmp.width)) {
+                for (y in 0 until yEnd.coerceIn(0, bmp.height)) {
+                    if (bmp.getPixel(x, y) != 0) count++
+                }
+            }
+            return count
+        }
+
+        fun runOrientation(rtl: Boolean) {
+            dev.glassworks.engine.vitro.data.HaLocale.set(
+                dev.glassworks.engine.vitro.data.FrontendLocale(language = if (rtl) "he" else "en"),
+                notify = false,
+            )
+            val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+            val store = EntityStore().apply {
+                putLocal(
+                    EntityState(
+                        "weather.home",
+                        "cloudy",
+                        mapOf("supported_features" to 7, "temperature" to 30.0, "temperature_unit" to "°C", "precipitation_unit" to "mm"),
+                    ),
+                )
+            }
+            val subs = mutableListOf<WsSub>()
+            val session = testSession(
+                store = store,
+                now = { nowMs },
+                subscribeWs = { msg, onEv, onErr ->
+                    val sub = WsSub(msg, onEv, onErr)
+                    subs += sub
+                    ({ sub.unsubscribed = true })
+                },
+            )
+            val t = tile(
+                activity,
+                store,
+                session,
+                """{"type":"tile","entity":"weather.home","features":[
+                    {"type":"temperature-forecast","forecast_type":"daily","days_to_show":5,"color":"#ff0000"},
+                    {"type":"precipitation-forecast","forecast_type":"daily","days_to_show":5,"color":"#0000ff"},
+                    {"type":"temperature-forecast","forecast_type":"twice_daily","days_to_show":2,"color":"#ff0000"},
+                    {"type":"temperature-forecast","forecast_type":"hourly","hours_to_show":6,"color":"#ff0000"},
+                    {"type":"precipitation-forecast","forecast_type":"hourly","hours_to_show":6,"color":"#0000ff"}
+                ]}""",
+            )
+            mount(activity, t)
+
+            // Asymmetric daily: day 0 is hot (28..30) and very rainy (10mm); days 1..4 are cold (0..2) and dry (0mm).
+            val daily = JSONArray()
+                .put(JSONObject().put("datetime", "2026-11-12T12:00:00Z").put("temperature", 30.0).put("templow", 28.0).put("precipitation", 10.0))
+                .put(JSONObject().put("datetime", "2026-11-13T12:00:00Z").put("temperature", 2.0).put("templow", 0.0).put("precipitation", 0.0))
+                .put(JSONObject().put("datetime", "2026-11-14T12:00:00Z").put("temperature", 2.0).put("templow", 0.0).put("precipitation", 0.0))
+                .put(JSONObject().put("datetime", "2026-11-15T12:00:00Z").put("temperature", 2.0).put("templow", 0.0).put("precipitation", 0.0))
+                .put(JSONObject().put("datetime", "2026-11-16T12:00:00Z").put("temperature", 2.0).put("templow", 0.0).put("precipitation", 0.0))
+            // Asymmetric twice_daily: slot 0 is hot (28..30), slots 1..3 are cold (0..2).
+            val twiceDaily = JSONArray()
+                .put(JSONObject().put("datetime", "2026-11-12T12:00:00Z").put("temperature", 30.0).put("templow", 28.0))
+                .put(JSONObject().put("datetime", "2026-11-12T20:00:00Z").put("temperature", 2.0).put("templow", 0.0))
+                .put(JSONObject().put("datetime", "2026-11-13T12:00:00Z").put("temperature", 2.0).put("templow", 0.0))
+                .put(JSONObject().put("datetime", "2026-11-13T20:00:00Z").put("temperature", 2.0).put("templow", 0.0))
+            // Asymmetric hourly: now is 30C -> drops steeply to 0C; slot 0 (17:00) has 10mm rain, slots 1..5 have 0mm.
+            val hourly = JSONArray()
+                .put(JSONObject().put("datetime", "2026-11-12T17:00:00Z").put("temperature", 28.0).put("precipitation", 10.0))
+                .put(JSONObject().put("datetime", "2026-11-12T18:00:00Z").put("temperature", 4.0).put("precipitation", 0.0))
+                .put(JSONObject().put("datetime", "2026-11-12T19:00:00Z").put("temperature", 2.0).put("precipitation", 0.0))
+                .put(JSONObject().put("datetime", "2026-11-12T20:00:00Z").put("temperature", 1.0).put("precipitation", 0.0))
+                .put(JSONObject().put("datetime", "2026-11-12T21:00:00Z").put("temperature", 0.5).put("precipitation", 0.0))
+                .put(JSONObject().put("datetime", "2026-11-12T22:00:00Z").put("temperature", 0.0).put("precipitation", 0.0))
+            subs[0].onEvent(JSONObject().put("forecast", daily))
+            subs[1].onEvent(JSONObject().put("forecast", daily))
+            subs[2].onEvent(JSONObject().put("forecast", twiceDaily))
+            subs[3].onEvent(JSONObject().put("forecast", hourly))
+            subs[4].onEvent(JSONObject().put("forecast", hourly))
+            ShadowLooper.idleMainLooper()
+
+            val root = t.parent as View
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.AT_MOST),
+            )
+            root.layout(0, 0, 360, root.measuredHeight)
+
+            val tempViews = all(t).filterIsInstance<TileTemperatureForecastFeatureView>()
+            val precipViews = all(t).filterIsInstance<TilePrecipitationForecastFeatureView>()
+            val cases = listOf(
+                "daily temperature" to tempViews[0],
+                "daily precipitation" to precipViews[0],
+                "twice_daily temperature" to tempViews[1],
+                "hourly temperature" to tempViews[2],
+                "hourly precipitation" to precipViews[1],
+            )
+            for ((name, feature) in cases) {
+                val chart = all(feature).filterIsInstance<android.widget.FrameLayout>().single().getChildAt(0)
+                val labels = all(feature).filterIsInstance<ForecastLabelsRow>().single()
+                val label0 = labels.getChildAt(0)
+                val labelLast = labels.getChildAt(labels.childCount - 1)
+                val w = chart.width
+                val topBand = (chart.height * 0.45f).toInt()
+                val leftInk = topHalfInk(chart, 0, w / 5, topBand)
+                val rightInk = topHalfInk(chart, w - w / 5, w, topBand)
+                if (rtl) {
+                    assertTrue("$name RTL: day/hour 0 label must sit on the right", label0.left > labelLast.left)
+                    assertTrue("$name RTL: day/hour 0 bar/line must draw on the right (right=$rightInk, left=$leftInk)", rightInk > 0)
+                    assertEquals("$name RTL: leftmost slot must have no top-half bar/line ink (left=$leftInk, right=$rightInk)", 0, leftInk)
+                } else {
+                    assertTrue("$name LTR: day/hour 0 label must sit on the left", label0.left < labelLast.left)
+                    assertTrue("$name LTR: day/hour 0 bar/line must draw on the left (left=$leftInk, right=$rightInk)", leftInk > 0)
+                    assertEquals("$name LTR: rightmost slot must have no top-half bar/line ink (right=$rightInk, left=$leftInk)", 0, rightInk)
+                }
+            }
+        }
+
+        try {
+            runOrientation(rtl = true)
+            runOrientation(rtl = false)
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(), notify = false)
+        }
+    }
 }

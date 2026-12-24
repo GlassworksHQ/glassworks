@@ -1,5 +1,5 @@
 {
- "title": "feature:temperature-forecast: hours_to_show = 6 (branch sweep)",
+ "title": "feature:temperature-forecast: hours_to_show = 6, with forecast_type = \"hourly\" (branch sweep)",
  "generated": "tools/vitro-parity/sweep.py",
  "frames": [
   "s1"
@@ -19,6 +19,7 @@
   "features": [
    {
     "type": "temperature-forecast",
+    "forecast_type": "hourly",
     "hours_to_show": 6
    }
   ]
@@ -172,6 +173,48 @@
      }
     ],
     "hourly": [
+     {
+      "condition": "partlycloudy",
+      "datetime": "@D+0 11:00",
+      "temperature": 17.8,
+      "precipitation": 0.4,
+      "precipitation_probability": 20
+     },
+     {
+      "condition": "cloudy",
+      "datetime": "@D+0 12:00",
+      "temperature": 19.2,
+      "precipitation": 1.6,
+      "precipitation_probability": 55
+     },
+     {
+      "condition": "rainy",
+      "datetime": "@D+0 13:00",
+      "temperature": 18.5,
+      "precipitation": 3.1,
+      "precipitation_probability": 85
+     },
+     {
+      "condition": "rainy",
+      "datetime": "@D+0 14:00",
+      "temperature": 17.1,
+      "precipitation": 2.0,
+      "precipitation_probability": 70
+     },
+     {
+      "condition": "cloudy",
+      "datetime": "@D+0 15:00",
+      "temperature": 16.0,
+      "precipitation": 0.5,
+      "precipitation_probability": 30
+     },
+     {
+      "condition": "partlycloudy",
+      "datetime": "@D+0 16:00",
+      "temperature": 15.2,
+      "precipitation": 0.0,
+      "precipitation_probability": 10
+     },
      {
       "condition": "partlycloudy",
       "datetime": "@D+0 17:00",

@@ -1,5 +1,6 @@
 // A color of a card's own CSS (Bubble Card's `styles`), as the Vitro engine takes one (theme/CssPaint.kt): a CSS color name,
-// hex, `rgb()`, `hsl()`, `hwb()`, a `var()` of one, or `rgba(var(--x), .4)`. Read once, front to back.
+// hex, `rgb()`, `hsl()`, `hwb()`, a `var()` of one, `rgba(var(--x), .4)`, or a `color-mix()` of two. Read once, front to
+// back.
 
 import { trim } from "./vitroCssSheet";
 
@@ -7,10 +8,16 @@ const SPACE = " \t\n\r\f";
 const LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const DIGITS = "0123456789";
 
+const MIX = "color-mix(";
+/** The spaces Vitro mixes in, and whether each has a hue. */
+const MIX_SPACES: Record<string, boolean> = { srgb: false, "srgb-linear": false, oklab: false, oklch: true, hsl: true, hwb: true };
+
 type Component = "number" | "percentage" | "none";
 
 class Reader {
   at = 0;
+  /** Whether a `var()` was read. */
+  themed = false;
   constructor(
     readonly text: string,
     private readonly names: ReadonlySet<string>,
@@ -46,11 +53,13 @@ class Reader {
   paint(depth: number): boolean {
     this.run(SPACE);
     if (this.eat("#")) return [3, 4, 6, 8].includes(this.run(DIGITS + "abcdefABCDEF").length);
+    if (this.text.slice(this.at, this.at + MIX.length).toLowerCase() === MIX) return this.mix(depth);
     const word = this.run(LETTERS).toLowerCase();
     if (!this.eat("(")) return word === "transparent" || this.names.has(word);
     if (word === "var") return this.variable(depth);
     this.run(SPACE);
     if ((word === "rgb" || word === "rgba") && this.eat("var(")) {
+      this.themed = true;
       this.run(SPACE);
       if (!this.name()) return false;
       this.run(SPACE);
@@ -115,7 +124,49 @@ class Reader {
     return unit === "" || (hue && ["deg", "rad", "grad", "turn"].includes(unit)) ? "number" : null;
   }
 
+  /** `color-mix(in <space> [<way> hue], <paint> [<%>], <paint> [<%>])`, whose shares may stand before the paints too. */
+  private mix(depth: number): boolean {
+    if (depth >= 5) return false;
+    this.at += MIX.length;
+    const how = this.until(",()")
+      .toLowerCase()
+      .split(/[ \t\n\r\f]+/)
+      .filter(Boolean);
+    if (how[0] !== "in" || !(how[1] in MIX_SPACES)) return false;
+    const plain = how.length === 2;
+    if (!plain && !(how.length === 4 && MIX_SPACES[how[1]] && ["shorter", "longer", "increasing", "decreasing"].includes(how[2]!) && how[3] === "hue")) return false;
+    let none = 0;
+    for (let i = 0; i < 2; i++) {
+      if (!this.eat(",")) return false;
+      this.run(SPACE);
+      let share = this.percent();
+      const before = share !== null;
+      if (before && this.run(SPACE) === "") return false;
+      if (!this.paint(depth + 1)) return false;
+      const gap = this.text[this.at - 1] === ")" || SPACE.includes(this.text[this.at] ?? "x");
+      this.run(SPACE);
+      if (!before) {
+        share = this.percent();
+        if (share !== null && !gap) return false;
+      }
+      if (share === 0) none++;
+      this.run(SPACE);
+    }
+    return this.eat(")") && none < 2;
+  }
+
+  /** A share from 0 to 100, or null and nothing read. */
+  private percent(): number | null {
+    const from = this.at;
+    this.eat("+");
+    const share = this.run(DIGITS + ".");
+    if (/^(?:[0-9]{1,6}(?:\.[0-9]{1,6})?|\.[0-9]{1,6})$/.test(share) && Number(share) <= 100 && this.eat("%")) return Number(share);
+    this.at = from;
+    return null;
+  }
+
   private variable(depth: number): boolean {
+    this.themed = true;
     this.run(SPACE);
     if (depth >= 5 || !this.name()) return false;
     this.run(SPACE);
@@ -127,9 +178,13 @@ class Reader {
   }
 }
 
-/** Whether a `paint` spec takes `text`: a "color", a "background" or a "border". */
+/** Whether a `paint` spec takes `text`: a "color", a "background", a "border", or a "mix": a `color-mix()` of plain colors. */
 export function cssPaint(text: string, kind: string, names: ReadonlySet<string>): boolean {
   const bare = trim(text).toLowerCase();
+  if (kind === "mix") {
+    const mixed = new Reader(text, names);
+    return bare.startsWith(MIX) && mixed.paint(0) && mixed.done() && !mixed.themed;
+  }
   if ((kind !== "color" && bare === "none") || (kind === "border" && bare === "0")) return true;
   const r = new Reader(text, names);
   if (kind === "border") {

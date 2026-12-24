@@ -89,11 +89,16 @@ class BubbleFrameTest {
         }
     }
 
+    @Test fun aMixedColorIsOneLikeAnyOther() {
+        assertEquals(0xFF800080.toInt(), border("2px solid color-mix(in srgb, red, blue)")!!.second)
+        assertFalse(frame("button", "bubble-box-shadow", "0 0 4px color-mix(in srgb, red, blue)").unreadable)
+    }
+
     @Test fun whatVitroDoesntDrawIsUnreadable() {
-        for (css in listOf("2px dashed red", "1em solid red", "2px solid color-mix(in srgb, red, blue)", "2px solid red blue")) {
+        for (css in listOf("2px dashed red", "1em solid red", "2px solid oklch(0.7 0.1 150)", "2px solid red blue")) {
             assertTrue(css, frame("button", "bubble-border", css).unreadable)
         }
-        for (css in listOf("inset 0 0 4px red", "0 0 4px red, inset 0 0 4px red", "0 0 1em red", "0 0 4px color-mix(in srgb, red, blue)")) {
+        for (css in listOf("inset 0 0 4px red", "0 0 4px red, inset 0 0 4px red", "0 0 1em red", "0 0 4px oklch(0.7 0.1 150)")) {
             assertTrue(css, frame("button", "bubble-box-shadow", css).unreadable)
         }
     }

@@ -1648,7 +1648,7 @@ class WebFallbackTest {
     @Test fun autoEntitiesMatchingARowVitroDoesntDrawOpensTheViewInHomeAssistantsFrontend() {
         // The config passes the strict rule, but what it matches (a row with a color Vitro doesn't read) doesn't.
         withEntity("weather.garden", "closed")
-        server.dashboardConfig = autoEntitiesView("""{"domain": "weather", "options": {"color": "color-mix(in srgb, red, blue)"}}""")
+        server.dashboardConfig = autoEntitiesView("""{"domain": "weather", "options": {"color": "oklch(0.7 0.1 150)"}}""")
         assertNull("the config alone is native", WebFallback.viewReason(LovelaceParser.parseView(0, server.dashboardConfig.getJSONArray("views").getJSONObject(0))))
         page().load("$base/wall-test/auto")
         awaitMain("fallback") { pageFallback() != null }
@@ -1691,7 +1691,7 @@ class WebFallbackTest {
     @Test fun anAutoEntitiesViewWhoseLateStatesMatchARowVitroDoesntDrawOpensInHomeAssistantsFrontend() {
         withEntity("weather.garden", "closed")
         server.holdEntitySnapshot = true
-        server.dashboardConfig = autoEntitiesView("""{"domain": "weather", "options": {"color": "color-mix(in srgb, red, blue)"}}""")
+        server.dashboardConfig = autoEntitiesView("""{"domain": "weather", "options": {"color": "oklch(0.7 0.1 150)"}}""")
         page().load("$base/wall-test/auto")
         awaitEveryEntitySubscribed()
         idle()
@@ -1721,7 +1721,7 @@ class WebFallbackTest {
     @Test fun statesThatLandAfterTheWaitRanOutAndMatchARowVitroDoesntDrawOpenTheViewInHomeAssistantsFrontend() {
         withEntity("weather.garden", "closed")
         server.holdEntitySnapshot = true
-        server.dashboardConfig = autoEntitiesView("""{"domain": "weather", "options": {"color": "color-mix(in srgb, red, blue)"}}""")
+        server.dashboardConfig = autoEntitiesView("""{"domain": "weather", "options": {"color": "oklch(0.7 0.1 150)"}}""")
         page().load("$base/wall-test/auto")
         awaitEveryEntitySubscribed()
         waitRunsOut()
@@ -1734,7 +1734,7 @@ class WebFallbackTest {
     }
 
     @Test fun anEntityThatAppearsAndMatchesARowVitroDoesntDrawSendsTheViewOnScreenToHomeAssistantsFrontend() {
-        server.dashboardConfig = autoEntitiesView("""{"domain": "light"}, {"domain": "weather", "options": {"color": "color-mix(in srgb, red, blue)"}}""")
+        server.dashboardConfig = autoEntitiesView("""{"domain": "light"}, {"domain": "weather", "options": {"color": "oklch(0.7 0.1 150)"}}""")
         val p = page()
         p.load("$base/wall-test/auto")
         awaitMain("ready") { host.messages("ready").isNotEmpty() }
@@ -1751,7 +1751,7 @@ class WebFallbackTest {
 
     @Test fun theMatchedRowsAreDecidedFromTheStatesOfNow() {
         val view = LovelaceParser.parseView(0, JSONObject(
-            """{"cards": [{"type": "vertical-stack", "cards": [{"type": "custom:auto-entities", "filter": {"include": [{"domain": "light"}, {"domain": "weather", "options": {"color": "color-mix(in srgb, red, blue)"}}]}}]}]}""",
+            """{"cards": [{"type": "vertical-stack", "cards": [{"type": "custom:auto-entities", "filter": {"include": [{"domain": "light"}, {"domain": "weather", "options": {"color": "oklch(0.7 0.1 150)"}}]}}]}]}""",
         ))
         val lamp = EntityState("light.lamp", "on", mapOf("friendly_name" to "Lamp"))
         val garden = EntityState("weather.garden", "closed", mapOf("friendly_name" to "Garden"))
@@ -1767,7 +1767,7 @@ class WebFallbackTest {
         // A rule's own `options` are what the config can't check: a row option Vitro doesn't draw on a matched row
         // goes to HA's frontend.
         val options = LovelaceParser.parseView(0, JSONObject(
-            """{"cards": [{"type": "custom:auto-entities", "filter": {"include": [{"domain": "light", "options": {"color": "color-mix(in srgb, red, blue)"}}]}}]}""",
+            """{"cards": [{"type": "custom:auto-entities", "filter": {"include": [{"domain": "light", "options": {"color": "oklch(0.7 0.1 150)"}}]}}]}""",
         ))
         assertNull(WebFallback.viewReason(options))
         assertNotNull(WebFallback.matchedRowsReason(options, IslandScripts.ANY, listOf(lamp)) { lamp.takeIf { l -> l.entityId == it } })
@@ -1784,7 +1784,7 @@ class WebFallbackTest {
         }
         assertNull(reason("""{"secondary_info": "last-changed"}"""))
         assertNull(reason("""{"state_color": false}"""))
-        assertNotNull(reason("""{"color": "color-mix(in srgb, red, blue)"}"""))
+        assertNotNull(reason("""{"color": "oklch(0.7 0.1 150)"}"""))
     }
 
     @Test fun autoEntitiesCanDrawAMatchedCoverAsATile() {
@@ -1803,7 +1803,7 @@ class WebFallbackTest {
         // The outer card matches lights; its `card:` is another auto-entities that adds weathers to the lights it's given.
         val view = LovelaceParser.parseView(0, JSONObject(
             """{"cards": [{"type": "custom:auto-entities", "filter": {"include": [{"domain": "light"}]},
-                "card": {"type": "custom:auto-entities", "filter": {"include": [{"domain": "weather", "options": {"color": "color-mix(in srgb, red, blue)"}}]}}}]}""",
+                "card": {"type": "custom:auto-entities", "filter": {"include": [{"domain": "weather", "options": {"color": "oklch(0.7 0.1 150)"}}]}}}]}""",
         ))
         val lamp = EntityState("light.lamp", "on", mapOf("friendly_name" to "Lamp"))
         val garden = EntityState("weather.garden", "closed", mapOf("friendly_name" to "Garden"))
@@ -1818,7 +1818,7 @@ class WebFallbackTest {
         val deep = LovelaceParser.parseView(0, JSONObject(
             """{"cards": [{"type": "vertical-stack", "cards": [{"type": "custom:auto-entities", "filter": {"include": [{"domain": "light"}]},
                 "card": {"type": "custom:auto-entities", "filter": {"include": [{"domain": "switch"}]},
-                  "card": {"type": "custom:auto-entities", "filter": {"include": [{"domain": "weather", "options": {"color": "color-mix(in srgb, red, blue)"}}]}}}}]}]}""",
+                  "card": {"type": "custom:auto-entities", "filter": {"include": [{"domain": "weather", "options": {"color": "oklch(0.7 0.1 150)"}}]}}}}]}]}""",
         ))
         assertNull(reason(deep, lamp))
         assertNotNull(reason(deep, lamp, garden))

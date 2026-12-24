@@ -80,6 +80,8 @@ internal class IdleDisplay(
 
     private var interrupted = false
 
+    val showing: Boolean get() = active != null
+
     // A long call or notification can cover the entire delay without ever waking the display.
     // Count from the first uncovered tick, even if there wasn't a view to dismiss.
     private fun interrupted(): Boolean {

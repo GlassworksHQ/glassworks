@@ -566,7 +566,7 @@ class VitroEngine(
             vitroView, store, logTag, { testDashboard(activity.applicationContext) }, { clarityHttp }, ::watchRuntimeEntity,
         )
 
-        /** The selected view's own entities, and whether it follows every entity (an empty filter). */
+        /** The selected view's own entities, and whether it follows every entity. */
         private var selectedRefs: Set<String> = emptySet()
         private var selectedFollowsAll = false
 
@@ -636,7 +636,7 @@ class VitroEngine(
             val all = dashboardEntities
             val extra = runtimeEntities + vitroView.sidebar.entityIds
             when {
-                selectedFollowsAll -> c.followEntities(emptySet())
+                selectedFollowsAll -> c.followEntities(null)
                 all != null -> c.followEntities(all + extra, first = selectedRefs, additive = !replace)
                 else -> c.followEntities(selectedRefs + extra, additive = additive)
             }
@@ -884,7 +884,7 @@ class VitroEngine(
             // one answer per server, so only a cold start (or another HA) waits, and only when they land after the config.
             vitroView.holdFirstBuildForResourcesMs = FIRST_RESOURCES_WAIT_MS
             vitroView.onViewSelected = selected@{ v ->
-                // An empty filter subscribes to every entity, which auto-entities' runtime filters need.
+                // Every entity: what auto-entities' runtime filters need.
                 selectedFollowsAll = CardRouter.followsAllEntities(v) || v.index in walkedViews
                 selectedRefs = if (selectedFollowsAll) emptySet() else CardRouter.referencedEntities(v)
                 // A new config (another dashboard, a lovelace_updated): its entities, once.
@@ -1271,6 +1271,10 @@ class VitroEngine(
         }
 
         override fun post(message: JSONObject) {
+            if (message.optString("type") == "moreInfo") {
+                main.post { openMoreInfoInFront(message) }
+                return
+            }
             handleFromHost(message)
             fallbackPage?.post(message)
         }
@@ -1290,11 +1294,16 @@ class VitroEngine(
                     val cfg = m.optJSONObject("config") ?: return
                     main.post { vitroView.applyKiosk(cfg) }
                 }
-                "navigate" -> {
-                    val u = m.optString("url", "").ifEmpty { return }
+                "navigate" -> m.optString("url").takeIf { it.isNotEmpty() }?.let { u ->
                     main.post { loadPage(u, if (m.optBoolean("replace", false)) PageVisit.REPLACE else PageVisit.PUSH) }
                 }
             }
+        }
+
+        /** In the page in front as it opens, which a change queued before it may have made the other one. A hidden page opens no dialog. */
+        private fun openMoreInfoInFront(m: JSONObject) {
+            if (fallbackInFront()) fallbackPage?.post(m)
+            else m.optString("entityId").takeIf { it.isNotEmpty() }?.let(vitroView::openMoreInfo)
         }
 
         /**
@@ -1582,14 +1591,14 @@ class VitroEngine(
                 val path = pendingViewPath
                 val view = config.views.getOrNull(config.viewIndex(path, c.currentUser.optString("id", "").ifEmpty { null })) ?: return
                 val (follow, first) = when {
-                    CardRouter.followsAllEntities(view) -> emptySet<String>() to emptySet()
+                    CardRouter.followsAllEntities(view) -> null to emptySet<String>()
                     else -> {
                         val refs = CardRouter.referencedEntities(view)
                         CardRouter.dashboardEntities(config, MAX_DASHBOARD_ENTITIES)?.let { it to refs } ?: (refs to emptySet())
                     }
                 }
                 if (c.followEntitiesIfUnscoped(follow, first)) {
-                    Log.i(logTag, "Config in: following ${if (follow.isEmpty()) "every entity" else "${follow.size} entities, the view's ${first.size} first"}")
+                    Log.i(logTag, "Config in: following ${if (follow == null) "every entity" else "${follow.size} entities, the view's ${first.size} first"}")
                 }
             }
 
