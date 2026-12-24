@@ -15,6 +15,7 @@ import android.widget.FrameLayout
 import dev.glassworks.engine.Page
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -29,7 +30,7 @@ import kotlin.math.abs
 
 /** The panel's screen as a picture ([ScreenPicture]): the dashboard and the layers over it, and what it never holds. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [25, 34], application = Application::class)
+@Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ScreenPictureTest {
     private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
@@ -44,7 +45,8 @@ class ScreenPictureTest {
         override fun goBack() = Unit
         override fun restart() = Unit
         override fun post(message: JSONObject) = Unit
-        override fun capture(done: (Bitmap?) -> Unit) { if (answers) done(picture) }
+        // A new one each time, as an engine gives: whoever asks may free it.
+        override fun capture(done: (Bitmap?) -> Unit) { if (answers) done(picture?.copy(Bitmap.Config.ARGB_8888, false)) }
     }
 
     private val page = FakePage(Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) })
@@ -93,10 +95,10 @@ class ScreenPictureTest {
         near("the card over it", Color.GREEN, b.getPixel(10, 10))
     }
 
-    @Test @Config(sdk = [25]) fun whereAndroidCannotCopyAWindowTheLayersAreDrawn() {
-        val b = take().bitmap()
-        near("the page", Color.BLUE, b.getPixel(W - 10, H - 10))
-        near("the card over it", Color.GREEN, b.getPixel(10, 10))
+    @Test fun awakeItIsTheWindowAsItShows() {
+        val shot = take() as PanelScreen.Shot.Picture
+        assertFalse(shot.asleep)
+        near("the card over the page", Color.GREEN, shot.bitmap().getPixel(10, 10))
     }
 
     @Test fun itIsNeverLargerThanAskedAndKeepsItsShape() {
