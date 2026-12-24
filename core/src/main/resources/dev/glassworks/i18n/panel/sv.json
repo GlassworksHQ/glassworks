@@ -37,5 +37,7 @@
   "panel.http.bad_request": "Felaktig begäran",
   "panel.http.error": "Något gick fel på panelen.",
   "panel.http.too_many": "För många öppna anslutningar. Försök igen om en stund.",
-  "panel.http.busy": "Panelen är upptagen. Försök igen om en stund."
+  "panel.http.busy": "Panelen är upptagen. Försök igen om en stund.",
+  "panel.screensaver.name": "Skärmsläckare",
+  "panel.screensaver.close": "stänga"
 }

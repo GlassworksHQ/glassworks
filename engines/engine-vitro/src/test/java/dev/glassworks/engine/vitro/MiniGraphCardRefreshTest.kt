@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.os.SystemClock
+import android.view.View
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.MiniGraphCardView
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -122,6 +123,32 @@ class MiniGraphCardRefreshTest {
         assertEquals("not due: no read", 2, reads)
         ShadowLooper.idleMainLooper(4, TimeUnit.MINUTES)
         assertEquals("the refresh, five minutes after the last read", 3, reads)
+    }
+
+    /** A kept view that comes back would have all its graphs read at once: each reads as it comes into sight. */
+    @Test
+    fun aCardBackOnThePageOutOfSightReadsOnlyAsItsSeen() {
+        fun check(way: String, out: (MiniGraphCardView, Boolean) -> Unit) {
+            val (_, card) = shown()
+            val root = card.parent as FrameLayout
+            reads = 0
+            out(card, true)
+            root.removeView(card)
+            root.addView(card)
+            ShadowLooper.idleMainLooper(11, TimeUnit.MINUTES)
+            assertEquals("$way: back on the page, out of sight", 0, reads)
+            out(card, false)
+            ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+            assertEquals("$way: in sight", 1, reads)
+            root.removeView(card)
+            root.addView(card)
+            assertEquals("$way: back on the page, in sight", 2, reads)
+            // Off the page, or it would go on reading beside the next one.
+            root.removeView(card)
+        }
+        check("culled") { card, away -> card.setCulled(away) }
+        check("in a hidden view") { card, away -> card.setViewHidden(away) }
+        check("not shown") { card, away -> card.visibility = if (away) View.GONE else View.VISIBLE }
     }
 
     private companion object {

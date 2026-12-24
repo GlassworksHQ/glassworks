@@ -325,9 +325,8 @@ Encryption is automatic: a panel without a key lets HA 2026.11+ provision one wh
 (the API and the other entities stay). It turns off and on without a restart: Home Assistant
 reconnects to read the panel's voice features again.
 
-Not yet tested on the panel. The previous Wyoming satellite was verified there (HA connected,
-`announce` TTS played, wake-word inference used about 40% of one core); remove its Wyoming entry
-from HA when switching.
+The voice assistant works on the panel over ESPHome. If you used the older Wyoming satellite, remove its
+Wyoming entry from HA.
 
 ## Music Assistant: native Sendspin player
 

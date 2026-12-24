@@ -382,7 +382,7 @@ class VitroView(
     internal fun cardContext(theme: ResolvedTheme, viewIndex: Int, viewType: String? = null): VitroCardContext? {
         val s = session ?: return null
         val build = ViewBuildTag(resourcesList, viewIndex, walkGen(), serverGeneration)
-        return VitroCardContext(s, CardScope(context, theme, build, viewType = viewType, sidebarOpen = { sidebar.docked }, sidebarDock = { sidebar.dock }))
+        return VitroCardContext(s, CardScope(context, theme, build, viewType = viewType, sidebar = SidebarNow({ sidebar.docked }, { sidebar.dock })))
     }
 
     private val screenChecks = LinkedHashSet<Runnable>()
@@ -407,7 +407,7 @@ class VitroView(
      * meanwhile draws again, as the browser swaps a `font-display: swap` font in. Weakly held: the font loader lives
      * as long as the process.
      */
-    private val fontListener: () -> Unit = run {
+    internal val fontListener: () -> Unit = run {
         val self = java.lang.ref.WeakReference(this)
         lateinit var listener: () -> Unit
         listener = {
