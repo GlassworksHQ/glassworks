@@ -74,4 +74,15 @@ class HaUrlsTest {
         assertNull(HaUrls.cameraProxy("camera.../../x"))
         assertNull(HaUrls.cameraProxy("camera."))
     }
+
+    @Test
+    fun aViewsAddressNamesItsDashboardAndView() {
+        fun view(path: String) = HaUrls.view("http://homeassistant.local:8123$path")
+        assertEquals(HaUrls.View("panel-cards", "washer"), view("/panel-cards/washer"))
+        assertEquals(HaUrls.View("panel-cards", null), view("/panel-cards"))
+        assertEquals("the default dashboard", HaUrls.View(null, "0"), view("/lovelace/0?kiosk"))
+        assertEquals(HaUrls.View(null, null), view("/"))
+        assertNull("a pop-up on it", view("/lovelace/0#lamp"))
+        assertNull(view("/config/devices/dashboard"))
+    }
 }

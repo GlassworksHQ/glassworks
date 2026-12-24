@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.HaCardDrawable
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -111,11 +112,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
     }
     private var temp: ColorTempSliderView? = null
     private var tempRange: Pair<Int, Int>? = null
-    private val bar = LinearLayout(ctx.context).apply {
-        orientation = HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        // [build] orders it from the page's start; Android's row stays left to right.
-        layoutDirection = LAYOUT_DIRECTION_LTR
+    private val bar = LightModeBar(ctx.context, ctx.dp).apply {
         background = GradientDrawable().apply {
             cornerRadius = 28f * ctx.dp
             setColor(0x1A8B9197)
@@ -243,10 +240,6 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         setOnGuardedClick { if (isEnabled) onClick() }
     }
 
-    private fun separator() = View(ctx.context).apply {
-        setBackgroundColor(CardSurface.withAlpha(ctx.theme.primaryTextColor, 0.15f))
-    }
-
     /** Builds `.controls` for the light's capabilities, again only when they change. */
     private fun build(caps: Caps, s: EntityState) {
         val key = "$caps ${s.attributes["min_color_temp_kelvin"]} ${s.attributes["max_color_temp_kelvin"]}"
@@ -284,11 +277,10 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
             whites = if (caps.whites == 0) null else LightWhiteSliders(ctx, caps.whites, ::pickChannel).also {
                 controls.addView(it, LayoutParams(whitesWidth(), WRAP_CONTENT))
             }
-            val b = ctx.px(48f)
-            // `ha-icon-button-group`'s flex row, in HA's order from the start: the right end in RTL.
-            val buttons = ArrayList<Pair<View, LayoutParams>>()
-            fun sep() = buttons.add(separator() to LayoutParams(ctx.px(1f).coerceAtLeast(1), ctx.px(40f)).apply { setMargins(ctx.px(1f), 0, ctx.px(1f), 0) })
-            fun button(v: View) = buttons.add(v to LayoutParams(b, b))
+            // `ha-icon-button-group`'s flex row, in HA's order from the start: the right end in RTL. Null: a line.
+            val buttons = ArrayList<View?>()
+            fun sep() = buttons.add(null)
+            fun button(v: View) = buttons.add(v)
             if (caps.brightness) button(power)
             if (caps.color || caps.colorTemp) {
                 sep()
@@ -300,8 +292,8 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
                 sep()
                 button(white)
             }
-            for ((v, lp) in if (pageRtl(bar)) buttons.asReversed() else buttons) bar.addView(v, lp)
-            add(bar, LayoutParams(WRAP_CONTENT, b).apply { gravity = Gravity.CENTER_HORIZONTAL })
+            for (v in if (pageRtl(bar)) buttons.asReversed() else buttons) if (v != null) bar.addView(v) else bar.addLine(CardSurface.withAlpha(ctx.theme.primaryTextColor, 0.15f))
+            add(bar, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL })
             add(favorites, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL })
         }
     }
@@ -627,11 +619,11 @@ internal class FavoriteColorsView(private val ctx: VitroCardContext) : ViewGroup
             favorites.forEachIndexed { i, f ->
                 val rgb = favoriteRgb(f)
                 addView(View(ctx.context).apply {
-                    val light = luminosity(rgb) > 0.8
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
+                    // The color goes on under its border, see-through on a light one and there without a color on the others.
+                    background = HaCardDrawable().apply {
+                        cornerRadius = size / 2f
                         setColor(rgb)
-                        setStroke(ctx.px(1f).coerceAtLeast(1), if (light) ctx.theme.dividerColor else Color.TRANSPARENT)
+                        if (luminosity(rgb) > 0.8) setStroke(ctx.px(1f).coerceAtLeast(1), ctx.theme.dividerColor)
                     }
                     contentDescription = HaText.ui("ui.dialogs.more_info_control.light.favorite_color.set", "number" to (i + 1))
                     isClickable = true

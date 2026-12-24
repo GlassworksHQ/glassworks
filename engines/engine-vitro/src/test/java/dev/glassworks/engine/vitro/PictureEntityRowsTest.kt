@@ -9,6 +9,7 @@ import android.app.Application
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
+import dev.glassworks.engine.vitro.cards.PictureAspect
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -130,18 +131,18 @@ class PictureEntityRowsTest {
         val inner = freeNumeric.width - freeNumeric.paddingLeft - freeNumeric.paddingRight
         assertEquals(Math.round(inner / (16f / 9f)), freeNumeric.height - freeNumeric.paddingTop - freeNumeric.paddingBottom)
 
-        assertNull(PictureCardView.parseAspectRatioOrNull(969))
-        assertNull(PictureCardView.parseAspectRatioOrNull(""))
-        assertNull(PictureCardView.parseAspectRatioOrNull("0:0"))
-        assertNull(PictureCardView.parseAspectRatioOrNull("0%"))
-        assertNull(PictureCardView.parseAspectRatioOrNull("-2:1"))
-        assertNull(PictureCardView.parseAspectRatioOrNull("wide"))
-        assertNull(PictureCardView.parseAspectRatioOrNull("16:9:3"))
-        assertEquals(16f / 9f, PictureCardView.parseAspectRatioOrNull("16:9")!!, 1e-5f)
-        assertEquals(4f / 3f, PictureCardView.parseAspectRatioOrNull("4x3")!!, 1e-5f)
-        assertEquals(2f, PictureCardView.parseAspectRatioOrNull("50%")!!, 1e-5f)
-        assertEquals(1.5f, PictureCardView.parseAspectRatioOrNull("1.5")!!, 1e-5f)
-        assertEquals(0.5f, PictureCardView.parseAspectRatioOrNull(".5")!!, 1e-5f)
+        assertNull(PictureAspect.parseOrNull(969))
+        assertNull(PictureAspect.parseOrNull(""))
+        assertNull(PictureAspect.parseOrNull("0:0"))
+        assertNull(PictureAspect.parseOrNull("0%"))
+        assertNull(PictureAspect.parseOrNull("-2:1"))
+        assertNull(PictureAspect.parseOrNull("wide"))
+        assertNull(PictureAspect.parseOrNull("16:9:3"))
+        assertEquals(16f / 9f, PictureAspect.parseOrNull("16:9")!!, 1e-5f)
+        assertEquals(4f / 3f, PictureAspect.parseOrNull("4x3")!!, 1e-5f)
+        assertEquals(2f, PictureAspect.parseOrNull("50%")!!, 1e-5f)
+        assertEquals(1.5f, PictureAspect.parseOrNull("1.5")!!, 1e-5f)
+        assertEquals(0.5f, PictureAspect.parseOrNull(".5")!!, 1e-5f)
     }
 
     @Test

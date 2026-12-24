@@ -458,6 +458,23 @@ class EntityRowViewTest {
         for (row in rows) row.drawnTexts().last().let { st -> assertTrue("${st.text} fits", (0 until st.layout.lineCount).all { st.layout.getLineMax(it) <= st.clipWidth + 1f }) }
     }
 
+    /** The device run at 150 px (#4115): what GeckoView breaks a line after with no blank there, and what it doesn't. */
+    @Test
+    fun aStateBreaksAfterAQuestionMarkButNotAfterADot() {
+        val texts = mapOf(
+            "News?page=two" to listOf("News?", "page=two"), "Ready!start now" to listOf("Ready!", "start", "now"), "This|that and so" to listOf("This|", "that", "and", "so"),
+            "Wait\u2026more text" to listOf("Wait\u2026", "more", "text"), "50%off today" to listOf("50%off", "today"), "Living.room.lamp on" to listOf("Living.room.lamp", "on"),
+            "Warm(ish)room" to listOf("Warm(ish)room"),
+        )
+        texts.keys.forEachIndexed { i, t -> put("sensor.t$i", t, "friendly_name" to "State") }
+        val d = activity.resources.displayMetrics.density
+        val rows = all(render("""{"type": "entities", "entities": [${texts.keys.indices.joinToString { "\"sensor.t$it\"" }}]}""", widthPx = (150 * d).roundToInt()).first).filterIsInstance<EntityRowView>()
+        for ((row, want) in rows.zip(texts.values)) {
+            val l = row.drawnTexts().last().layout
+            assertEquals(want, (0 until l.lineCount).map { l.text.substring(l.getLineStart(it), l.getLineEnd(it)).trim() })
+        }
+    }
+
     /** The same beside two lines, where the state is a view of its own. */
     @Test
     fun aHyphenatedStateBesideTwoLinesWrapsAfterItsHyphen() {
@@ -475,6 +492,25 @@ class EntityRowViewTest {
         put("sensor.mode", "Off", "friendly_name" to "Mode")
         repeat(3) { idle() }
         assertEquals("Off", state.layout.text.toString())
+    }
+
+    /** The device run at 324 px (#4110): an event's type and a state beside two lines wrap by the row's exact width too, as #4010 has it. */
+    @Test
+    fun anEventAndAStateBesideTwoLinesWrapByTheExactWidth() {
+        put("event.bell", "2026-11-09T07:05:00+00:00", "friendly_name" to "Bell", "event_type" to "客廳的燈被打開了兩次")
+        put("sensor.date", "9 novembre 2026 alle ore 01:05", "friendly_name" to "Datetime")
+        val d = activity.resources.displayMetrics.density
+        val card = render("""{"type": "entities", "entities": ["event.bell", {"entity": "sensor.date", "secondary_info": "entity-id"}]}""", widthPx = (324 * d).roundToInt()).first
+        fun lines(start: String) = all(card).filterIsInstance<android.widget.TextView>().single { it.text.startsWith(start) }.layout.let { l ->
+            (0 until l.lineCount).map { l.text.substring(l.getLineStart(it), l.getLineEnd(it)).trim() }
+        }
+        assertEquals(listOf("客廳的燈被打開了兩", "次"), lines("客廳"))
+        assertEquals(listOf("9 novembre 2026 alle", "ore 01:05"), lines("9 nov"))
+        // A plain row's state that would only just fit on one line wraps the same.
+        put("sensor.zh", "客廳的燈被打開了兩次", "friendly_name" to "Bell")
+        val plain = all(render("""{"type": "entities", "entities": ["sensor.zh"]}""", widthPx = (324 * d).roundToInt()).first).filterIsInstance<EntityRowView>().single()
+        assertEquals(2, plain.drawnTexts().last().layout.lineCount)
+        assertEquals(Math.round(2 * 22.4f * d), plain.height)
     }
 
     /** A row sets its end's bounds in every measure: once they're set, measuring it again asks for no layout. */
@@ -584,9 +620,9 @@ class EntityRowViewTest {
     }
 
     @Test
-    fun aSlashBreaksBeforeADigitOnlyWhenNoNumberComesBeforeIt() {
-        // UAX #14 rev. 53's LB25 holds `NU (SY | IS)* × NU` only: "1/2" stays whole, but a unit like HA's "L/100km" or
-        // "kWh/100km" (no number before its slash) breaks after the slash, as GeckoView breaks it.
+    fun aSlashNeverBreaksBeforeADigit() {
+        // The device run at 150 px (#4116): GeckoView keeps "6.5 L/100km" on one line that runs off the card, as UAX #14
+        // revision 49 has it (LB25, `SY × NU`), whatever comes before the slash.
         put("sensor.fuel", "6.5", "friendly_name" to "Average Fuel Consumption", "unit_of_measurement" to "L/100km")
         put("sensor.energy", "17.2", "friendly_name" to "Average Energy Consumption", "unit_of_measurement" to "kWh/100km")
         put("sensor.ratio", "1/2", "friendly_name" to "Mix Ratio Between Tanks")
@@ -599,27 +635,8 @@ class EntityRowViewTest {
             """{"type": "entities", "entities": ["sensor.fuel", "sensor.energy", "sensor.ratio", "sensor.dose", "sensor.odd", "sensor.wan_he"]}""",
             widthPx = (150 * d).roundToInt(),
         )
-        val paint = EntityRowView.paint(ctx())
-        fun width(t: CharSequence) = Math.ceil(android.text.Layout.getDesiredWidth(t, paint).toDouble()).toInt()
-        val states = all(card).filterIsInstance<EntityRowView>().map { it.drawnTexts().last() }
-        for (st in states.take(2)) {
-            val text = st.text.toString()
-            val head = text.substring(0, text.indexOf('/') + 1)
-            val tail = text.substring(head.length)
-            // min-width: auto is the wider of the two runs the slash leaves, not the whole state.
-            assertEquals("$text: the state's div shrinks to its widest run", maxOf(width(head), width(tail)), st.clipWidth)
-            assertTrue("$text: narrower than the whole state", st.clipWidth < width(text))
-            assertEquals("$text wraps in two lines", 2, st.layout.lineCount)
-            assertEquals("$text: after its slash", tail, text.substring(st.layout.getLineStart(1), st.layout.getLineEnd(1)))
-            // Android's own line breaker breaks there too, at the same width.
-            val l = android.text.StaticLayout.Builder.obtain(text, 0, text.length, paint, st.clipWidth)
-                .setBreakStrategy(android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY).setIncludePad(false).build()
-            assertEquals("$text: StaticLayout's lines", listOf(head, tail),
-                (0 until l.lineCount).map { text.substring(l.getLineStart(it), l.getLineEnd(it)) })
-        }
-        for (st in states.drop(2)) {
-            val text = st.text.toString()
-            assertEquals("$text holds after its slash", width(text), st.clipWidth)
+        for (st in all(card).filterIsInstance<EntityRowView>().map { it.drawnTexts().last() }) {
+            assertEquals("${st.text} holds after its slash", 1, st.layout.lineCount)
         }
     }
 

@@ -10,6 +10,7 @@ import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.GuardedHandler
 import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.camera.CameraPlayers
+import dev.glassworks.engine.vitro.cards.LockRequests
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.ForecastDay
 import dev.glassworks.engine.vitro.data.HaLocale
@@ -38,13 +39,8 @@ class VitroSession(
     val store: EntityStore,
     val accessToken: () -> String?,
     val haConfig: () -> JSONObject = { JSONObject() },
-    val callService: (domain: String, service: String, data: JSONObject?, target: JSONObject?) -> Unit,
-    /**
-     * [callService] that reports whether Home Assistant accepted the call (false too when it never reached HA).
-     * Without one (tests) it calls [callService] and reports nothing. The answer comes on the socket's thread: a card
-     * asks through [VitroCardContext.callServiceThen], which passes it on to the main one.
-     */
-    val callServiceThen: (domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (Boolean) -> Unit) -> Unit =
+    callService: (domain: String, service: String, data: JSONObject?, target: JSONObject?) -> Unit,
+    callServiceThen: (domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (Boolean) -> Unit) -> Unit =
         { domain, service, data, target, _ -> callService(domain, service, data, target) },
     val callWs: (msg: JSONObject, done: (success: Boolean, result: Any?, error: JSONObject?) -> Unit) -> Unit = { _, done -> done(false, null, null) },
     val navigate: (path: String) -> Unit,
@@ -227,7 +223,10 @@ class VitroSession(
      * page it leaves is no step in the history. The default (tests, no engine) is [navigate].
      */
     val navigateReplace: (path: String) -> Unit = navigate,
-    /** A lock must distinguish a lost response from an explicit refusal. Test sessions may supply just [callServiceThen]. */
+    /**
+     * A lock must distinguish a lost response from an explicit refusal. Test sessions may supply just [callServiceThen].
+     * More Info's own request for a lock goes out here and waits for the answer: it takes nothing back, itself included.
+     */
     val callServiceWithOutcome: (String, String, JSONObject?, JSONObject?, (ServiceCallOutcome) -> Unit) -> Unit =
         { domain, service, data, target, done ->
             callServiceThen(domain, service, data, target) { ok ->
@@ -244,6 +243,23 @@ class VitroSession(
     val followWhile: (entityIds: Set<String>) -> () -> Unit = { ids -> ids.forEach(watchEntity); { } },
     val openAssist: (startListening: Boolean, pipelineId: String) -> Unit = { _, _ -> },
 ) {
+    /** Calls a service. A lock's takes back an earlier request for it that still waits ([LockRequests.called]). */
+    val callService: (domain: String, service: String, data: JSONObject?, target: JSONObject?) -> Unit = { domain, service, data, target ->
+        LockRequests.called(store, domain, data, target)
+        callService(domain, service, data, target)
+    }
+
+    /**
+     * [callService] that reports whether Home Assistant accepted the call (false too when it never reached HA).
+     * Without one (tests) it calls [callService] and reports nothing. The answer comes on the socket's thread: a card
+     * asks through [VitroCardContext.callServiceThen], which passes it on to the main one.
+     */
+    val callServiceThen: (domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (Boolean) -> Unit) -> Unit =
+        { domain, service, data, target, done ->
+            LockRequests.called(store, domain, data, target)
+            callServiceThen(domain, service, data, target, done)
+        }
+
     internal var cameraTalk: dev.glassworks.engine.vitro.camera.CameraTalkPage? = null
     /** Unique per-session identifier used to scope unsigned `media-source://` bitmap cache keys without retaining the session. */
     internal val id: Long = nextSessionId.incrementAndGet()

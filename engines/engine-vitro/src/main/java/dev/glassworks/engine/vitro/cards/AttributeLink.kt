@@ -43,7 +43,7 @@ internal object AttributeLink {
     }
 
     /**
-     * [text] with a line break wherever the next piece, up to a slash or a hyphen GeckoView breaks after, no longer fits
+     * [text] with a line break wherever the next piece, up to a slash, a hyphen or a "?" GeckoView breaks after, no longer fits
      * [width]: the pieces the row's own width was worked out from ([RowTextWidth.widestRun]).
      */
     internal fun broken(text: String, width: Int, measure: (Int, Int) -> Float): String {

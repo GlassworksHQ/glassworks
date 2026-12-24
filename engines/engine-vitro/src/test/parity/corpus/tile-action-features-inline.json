@@ -1,0 +1,68 @@
+{
+ "title": "Tile: a button's and a counter's features beside them (inline)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "input_button.ring_doorbell",
+    "features_position": "inline",
+    "features": [
+     {
+      "type": "button"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "counter.visits",
+    "features_position": "inline",
+    "features": [
+     {
+      "type": "counter-actions"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "counter.visits": {
+    "state": "3",
+    "last_changed": "-10m",
+    "attributes": {
+     "editable": true,
+     "initial": 0,
+     "step": 1,
+     "minimum": 0,
+     "maximum": 10,
+     "friendly_name": "Visits"
+    }
+   },
+   "input_button.ring_doorbell": {
+    "state": "unknown",
+    "last_changed": "-10m",
+    "attributes": {
+     "editable": true,
+     "icon": "mdi:doorbell",
+     "friendly_name": "Ring doorbell"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "counter.visits",
+    "pl": "demo",
+    "en": "Visits"
+   },
+   {
+    "ei": "input_button.ring_doorbell",
+    "pl": "demo",
+    "en": "Ring doorbell"
+   }
+  ]
+ }
+}

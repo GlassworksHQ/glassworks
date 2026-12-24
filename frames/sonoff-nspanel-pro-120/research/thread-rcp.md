@@ -5,7 +5,7 @@ evidence: verified
 
 # Can the NSPanel Pro 120 run a Thread radio and return to Zigbee?
 
-**Status (2026-12-15): functional flash-and-return cycle passed on one panel (no flash read-back); Thread traffic untested.**
+**Status (2026-12-15): functional flash-and-return cycle passed on one panel (no flash read-back); Thread traffic untested in this note.** Thread roles and forwarding have been tested on a panel since: see [radio.md](../docs/radio.md).
 - **The RCP runs:** our 115200 no-flow OpenThread RCP boots on the radio, answers Spinel and reboots into Gecko 2.5.2 on request (step 6).
 - **Rollback works:** SONOFF's EZSP 8.0.2 reinstalled from that menu.
 - **The other bench's RCP too:** its image did the same at 115200 RTS/CTS.

@@ -259,11 +259,11 @@ class VitroGodFileRatchetTest {
             "cards/ThermostatDial.kt" to 1441, // lowered from 1479: ClimateTargets and RingTouch moved out (#3642, #3706)
             "theme/ThemeResolver.kt" to 1745,
             "model/LovelaceModel.kt" to 1115, // lowered from 1544: VisibilityCondition moved to VisibilityCondition.kt
-            "cards/CalendarCard.kt" to 1417, // lowered from 1481: its header moved to CalendarHeader.kt (#1860)
+            "cards/CalendarCard.kt" to 1412, // lowered from 1481: its header moved to CalendarHeader.kt (#1860), its days to CalendarDays.kt
             "cards/CustomButtonCard.kt" to 1440,
             "cards/TileCard.kt" to 1410,
             "clarity/VitroClarity.kt" to 1354,
-            "cards/EntityRowControls.kt" to 1026, // lowered from 1110: its slider with the state moved to SliderAndState.kt
+            "cards/EntityRowControls.kt" to 989, // lowered from 1026: what a script takes moved to ScriptServices.kt
             "cards/WebIslandCardView.kt" to 1258,
             "ui/VitroView.kt" to 1282, // raised from 1230: #1515 and #1520 (no native card renders unseen) took it to 1232
             "cards/MoreInfoControls.kt" to 1009,

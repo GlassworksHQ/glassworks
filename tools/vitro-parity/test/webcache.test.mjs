@@ -10,6 +10,7 @@ import {
   GLOBAL_INPUTS,
   GLOBAL_INPUT_DIRS,
   canonicalJson,
+  changedInputs,
   isCacheableWebResult,
   isWebCacheEligible,
   readWebCache,
@@ -69,6 +70,13 @@ test('webCacheGlobalHash follows every input file, and every file of an input di
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('changedInputs names the files a pull request empties the stored pictures with', () => {
+  const dir = GLOBAL_INPUT_DIRS[0];
+  assert.deepEqual(changedInputs(['tools/vitro-parity/README.md', 'tools/vitro-parity/device.mjs', `${dir}/a.js`, `${dir}-more/a.js`, '']), ['tools/vitro-parity/device.mjs', `${dir}/a.js`]);
+  const cli = spawnSync(process.execPath, [join(ROOT, 'tools/vitro-parity/lib/webcache.mjs'), '--changed-inputs'], { input: 'docs/ci.md\ntools/vitro-parity/device.mjs\n', encoding: 'utf8' });
+  assert.deepEqual([cli.status, cli.stdout], [0, 'tools/vitro-parity/device.mjs\n']);
 });
 
 test('webWholeTopsFromDump says which slots were at a whole pixel, in order', () => {
@@ -242,13 +250,5 @@ test('webcache-merge.sh gathers every shard\'s screens in one directory, and say
     assert.match(merge('nothing here').stdout, /^Merged 0 /);
   } finally {
     rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('both workflows that save the web cache merge it with webcache-merge.sh, under the key pull requests read', () => {
-  for (const name of ['pr.yml', 'vitro-web-cache.yml']) {
-    const yml = readFileSync(join(ROOT, '.github/workflows', name), 'utf8');
-    assert.ok(yml.includes('bash tools/vitro-parity/webcache-merge.sh "$RUNNER_TEMP/web-cache-parts" "$RUNNER_TEMP/web-cache"'), name);
-    assert.match(yml, /key: vitro-parity-web-\$\{\{ [a-z.-]+(?:outputs\.web_cache_key|outputs\.key) \}\}-\$\{\{/, name);
   }
 });

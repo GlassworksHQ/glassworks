@@ -1,0 +1,132 @@
+{
+ "title": "Tile: a counter's, a button's, a date's and an update's features in the light theme",
+ "frames": [
+  "s1"
+ ],
+ "dark": false,
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "counter.laps",
+    "features": [
+     {
+      "type": "counter-actions",
+      "actions": [
+       "increment",
+       "decrement"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "input_button.ring_doorbell",
+    "features": [
+     {
+      "type": "button"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "input_datetime.birthday",
+    "features": [
+     {
+      "type": "date-set"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "update.router",
+    "features": [
+     {
+      "type": "update-actions"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "counter.laps": {
+    "state": "10",
+    "last_changed": "-10m",
+    "attributes": {
+     "editable": true,
+     "initial": 0,
+     "step": 1,
+     "minimum": 0,
+     "maximum": 10,
+     "friendly_name": "Laps"
+    }
+   },
+   "input_button.ring_doorbell": {
+    "state": "unknown",
+    "last_changed": "-10m",
+    "attributes": {
+     "editable": true,
+     "icon": "mdi:doorbell",
+     "friendly_name": "Ring doorbell"
+    }
+   },
+   "input_datetime.birthday": {
+    "state": "2026-07-09",
+    "last_changed": "-10m",
+    "attributes": {
+     "has_date": true,
+     "has_time": false,
+     "year": 2026,
+     "month": 7,
+     "day": 9,
+     "timestamp": 1783555200,
+     "editable": true,
+     "friendly_name": "Birthday"
+    }
+   },
+   "update.router": {
+    "state": "off",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Router",
+     "title": "Router",
+     "auto_update": false,
+     "display_precision": 0,
+     "in_progress": false,
+     "update_percentage": null,
+     "skipped_version": "2026.11.0",
+     "release_summary": null,
+     "release_url": null,
+     "entity_picture": null,
+     "installed_version": "2026.10.1",
+     "latest_version": "2026.11.0",
+     "supported_features": 5
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "counter.laps",
+    "pl": "demo",
+    "en": "Laps"
+   },
+   {
+    "ei": "input_button.ring_doorbell",
+    "pl": "demo",
+    "en": "Ring doorbell"
+   },
+   {
+    "ei": "input_datetime.birthday",
+    "pl": "demo",
+    "en": "Birthday"
+   },
+   {
+    "ei": "update.router",
+    "pl": "demo",
+    "en": "Router"
+   }
+  ]
+ }
+}
