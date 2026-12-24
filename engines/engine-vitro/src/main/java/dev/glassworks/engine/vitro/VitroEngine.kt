@@ -1384,7 +1384,7 @@ class VitroEngine(
         }
 
         /** The dashboard at [urlPath] was edited: a load reads it again, and its header still knows whose it is. */
-        private fun readAgain(urlPath: String?) = displayedDashboard.let { shown -> forgetDisplayed(urlPath); if (displayedDashboard == null) rereading = shown }
+        private fun readAgain(urlPath: String?) = (currentOrigin to urlPath).let { if (it == (displayedDashboard ?: rereading)) { displayedDashboard = null; rereading = it } }
 
         private fun showVitroLayer() {
             val left = fallbackInFront()

@@ -996,6 +996,19 @@ class AbsoluteQueryLinkTest {
         }
     }
 
+    @Test fun aSecondEditAndDoneBeforeTheFirstAnswerKeepsTheHeaderWorking() {
+        val edits = Edits()
+        edits.doneOn()
+        edits.doneOn(other)
+        val loads = edits.fp.loads.size
+        edits.tap(HeaderAction.EDIT)
+        assertEquals(loads + 1, edits.fp.loads.size)
+        assertEquals(other, edits.fp.loads.last())
+        connectHelper(edits.fpHost, other).says("ready")
+        edits.answer()
+        assertFallback(edits.page, edits.fp)
+    }
+
     @Test fun assistOpensWhileTheEditedDashboardIsStillRead() {
         val requests = ArrayList<Boolean>()
         host.assist = { requests.add(it) }
