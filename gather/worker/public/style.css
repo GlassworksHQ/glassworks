@@ -476,6 +476,9 @@ main {
 .catalog > .line {
   padding: 0 8px;
 }
+#pickFrame {
+  display: none;
+}
 .search {
   position: relative;
   display: block;
@@ -522,7 +525,10 @@ main {
 }
 .frame {
   width: 100%;
-  height: 44px;
+  height: auto;
+  min-height: 44px;
+  line-height: 1.25;
+  white-space: normal;
   justify-content: flex-start;
   gap: 11px;
   padding: 0 10px;
@@ -543,6 +549,7 @@ main {
   box-shadow: inset 0 0 0 1px var(--accent-line);
 }
 .frame img {
+  flex: none;
   width: 30px;
   height: 26px;
   object-fit: contain;
@@ -571,15 +578,14 @@ main {
 .art {
   width: 168px;
   height: 120px;
-  display: grid;
-  place-items: center;
 }
 .art:has(img[hidden]) {
   display: none;
 }
 #panelArt {
-  max-width: 100%;
-  max-height: 100%;
+  display: block;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
   filter: drop-shadow(0 14px 18px #000a);
 }
@@ -596,6 +602,7 @@ main {
 }
 .detail h2 {
   font-size: 26px;
+  line-height: 1.2;
   letter-spacing: -0.035em;
 }
 #stage {
@@ -2045,6 +2052,7 @@ summary {
   /* iOS zooms the page into any field under 16px. */
   #chat textarea,
   #sheet input,
+  #filter,
   #myName {
     font-size: 16px;
   }
@@ -2123,9 +2131,41 @@ main > #status {
   .catalog {
     position: static;
     height: auto;
-    max-height: 260px;
+    padding: 10px 16px;
     border-right: 0;
     border-bottom: 1px solid var(--line);
+  }
+  #pickFrame {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    height: 52px;
+    padding: 0 14px;
+    border: 1px solid var(--line-2);
+    border-radius: 12px;
+    background: var(--surface);
+    text-align: left;
+  }
+  #pickFrame > span:first-child {
+    display: grid;
+    min-width: 0;
+  }
+  #pickFrame b {
+    overflow: hidden;
+    color: var(--text);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #pickHint {
+    flex: none;
+    color: var(--accent);
+  }
+  .catalog > .line,
+  #start:not(.picking) :is(.search, #frames),
+  #start.picking .detail {
+    display: none;
   }
   .detail {
     padding: 16px;
@@ -2135,8 +2175,11 @@ main > #status {
     padding: 18px;
   }
   .art {
-    width: 120px;
-    height: 84px;
+    width: 100%;
+    height: 140px;
+  }
+  #panelArt {
+    object-position: left;
   }
   .hero {
     margin: 24px 16px;

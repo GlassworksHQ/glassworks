@@ -1775,12 +1775,7 @@ function drawFrames() {
   other.prepend(icon('plus'));
   const waiting = workspace.rooms.filter((r) => r.frame === 'other').length;
   if (waiting) other.append(piece('span', waiting, 'count'));
-  other.onclick = () => {
-    selected = 'other';
-    view = 'overview';
-    drawFrames();
-    drawDetail();
-  };
+  other.onclick = () => choose('other');
   nav.append(other);
   const stages = ['alpha', 'beta', 'stable', 'development', 'planned'];
   for (const stage of stages) {
@@ -1800,16 +1795,30 @@ function drawFrames() {
       }
       const count = workspace.rooms.filter((r) => r.frame === frame.id).length;
       if (count) button.append(piece('span', count, 'count'));
-      button.onclick = () => {
-        selected = frame.id;
-        view = 'overview';
-        drawFrames();
-        drawDetail();
-      };
+      button.onclick = () => choose(frame.id);
       nav.append(button);
     }
   }
   if (nav.childElementCount === 1) nav.append(piece('p', 'No matching frames.'));
+}
+// Phones show one frame at a time, so the list folds away behind the current one.
+function pickFrame(open) {
+  el('start').classList.toggle('picking', open);
+  el('pickFrame').setAttribute('aria-expanded', String(open));
+  el('pickHint').textContent = open ? 'Close' : 'Change';
+}
+el('pickFrame').onclick = () => pickFrame(el('pickFrame').getAttribute('aria-expanded') !== 'true');
+function choose(id) {
+  const picking = el('pickFrame').getAttribute('aria-expanded') === 'true';
+  if (picking) el('filter').value = '';
+  selected = id;
+  view = 'overview';
+  drawFrames();
+  drawDetail();
+  if (!picking) return;
+  pickFrame(false);
+  el('pickFrame').focus();
+  scrollTo(0, 0);
 }
 let recipes = [];
 function checkLinks(frame) {
@@ -1868,6 +1877,7 @@ function drawDetail() {
   el('source').hidden = fresh;
   checkLinks(frame);
   const sessions = workspace.rooms.filter((r) => r.frame === frame.id);
+  el('picked').textContent = frame.name;
   el('panelArt').hidden = !frame.image;
   if (frame.image) el('panelArt').src = '/frames/' + frame.id + '.webp';
   el('description').textContent = frame.summary || '';

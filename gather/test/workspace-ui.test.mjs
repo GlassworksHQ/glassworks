@@ -36,6 +36,17 @@ test('a directory error can be retried without signing out or requiring a live c
   assert.equal(el('name').textContent, 'Example panel');
   assert.match(el('source').textContent, /Saved catalog/);
   assert.equal(el('checks').textContent, 'No checks available.');
+
+  // The phone picker opens over the page, then folds away on a choice.
+  assert.equal(el('picked').textContent, 'Example panel');
+  window.scrollTo = () => {};
+  el('pickFrame').click();
+  assert.equal(el('pickFrame').getAttribute('aria-expanded'), 'true');
+  assert.ok(el('start').classList.contains('picking'));
+  el('frames').querySelector('.frame.new').click();
+  assert.equal(el('picked').textContent, 'A new device');
+  assert.equal(el('pickFrame').getAttribute('aria-expanded'), 'false');
+  assert.ok(!el('start').classList.contains('picking'));
 });
 
 test('dashboard uses frame metadata and scopes linked work and files to the selected frame', async (t) => {
