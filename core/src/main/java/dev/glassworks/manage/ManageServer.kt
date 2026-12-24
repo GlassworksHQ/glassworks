@@ -38,7 +38,8 @@ import java.util.concurrent.atomic.AtomicReference
 class ManageServer(
     private val host: ManageHost,
     /** The HA address the panel uses, or null. Sessions are tied to it. */
-    private val haBase: () -> String?,
+    /** The panel's Home Assistant address, whichever it is now. Everything below asks [haBase] instead. */
+    address: () -> String?,
     /** Setup is done: `/` is the Manage page, not the QR sign-in. */
     private val setUp: () -> Boolean,
     private val sessions: SessionStore,
@@ -74,6 +75,12 @@ class ManageServer(
     private val random = SecureRandom()
 
     private val pin = ManagePin(pin, monoMs)
+
+    /**
+     * The panel's Home Assistant, which vouches for people here: null while it isn't the one the settings PIN was set with
+     * ([PinLock.trustsHome]), as for a panel with none, so pointing the panel at another one gets nobody around the PIN.
+     */
+    private val haBase: () -> String? = { address()?.takeIf { pin?.trustsHome() != false } }
 
     /**
      * The requests whose body the server streams to this page instead of reading it ([dev.glassworks.web.HttpServer]'s
@@ -414,7 +421,8 @@ class ManageServer(
         val ha = haBase()
         val haOk = ha != null && signIn.isLocal(ha)
         val extra = preCookie(req)
-        return html(status, pages.signIn(name(), next, haOk, problem), formTargets = listOfNotNull(ha?.let(::origin)), extra = extra)
+        val why = problem ?: if (pin.homeMoved) manageText("manage.pin.homeMoved") else null
+        return html(status, pages.signIn(name(), next, haOk, why), formTargets = listOfNotNull(ha?.let(::origin)), extra = extra)
     }
 
     private fun startHa(req: HttpRequest): HttpResponse {

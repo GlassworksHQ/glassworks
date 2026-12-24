@@ -67,7 +67,9 @@ internal class PinPad(context: Context) : ViewGroup(context) {
     /** What's wrong with the last try, over the usual [hint] until the next digit. */
     private var problem: String? = null
     private var hint = ""
-    private var busy = false
+    /** Checking or saving a PIN: a new one can't be canceled any more. */
+    var busy = false
+        private set
     /** Grows as the pad opens and closes: an answer for an earlier one is dropped. */
     private var turn = 0
 
@@ -85,12 +87,16 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         visibility = GONE
     }
 
-    /** Asks for the PIN of [lock]. [address]: the Manage page's, for whoever forgot it. */
-    fun ask(lock: PinLock, address: String?, opened: () -> Unit, canceled: () -> Unit) {
+    /** Asks for the PIN of [lock]. [address]: the Manage page's, for whoever forgot it; [home]: a Home Assistant administrator can still change it there. */
+    fun ask(lock: PinLock, address: String?, home: Boolean, opened: () -> Unit, canceled: () -> Unit) {
         open(settingsText("settings.pin.enter"), settingsText("settings.pin.enterHint"), canceled)
         this.lock = lock
         length = PinLock.LENGTH
-        help.text = if (address == null) settingsText("settings.pin.forgot") else settingsText("settings.pin.forgotAt", "address" to address)
+        help.text = when {
+            !home -> settingsText("settings.pin.forgotMoved")
+            address == null -> settingsText("settings.pin.forgot")
+            else -> settingsText("settings.pin.forgotAt", "address" to address)
+        }
         onEnter = { pin ->
             work { answer ->
                 Thread({
@@ -114,7 +120,8 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         var first: String? = null
         fun start(why: String?) {
             first = null
-            open(if (set) settingsText("settings.pin.change") else settingsText("settings.pin.choose"), settingsText("settings.pin.chooseHint"), closed)
+            // While it saves, Cancel would close the pad as if nothing changed.
+            open(if (set) settingsText("settings.pin.change") else settingsText("settings.pin.choose"), settingsText("settings.pin.chooseHint")) { if (!busy) closed() }
             length = item.digits ?: PinLock.LENGTH
             help.text = settingsText("settings.pin.keep")
             off.visibility = if (set) VISIBLE else GONE

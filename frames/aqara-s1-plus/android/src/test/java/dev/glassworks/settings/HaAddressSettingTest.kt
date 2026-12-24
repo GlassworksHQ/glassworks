@@ -7,6 +7,7 @@ import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsPlace
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,7 +26,7 @@ class HaAddressSettingTest {
     private val app = RuntimeEnvironment.getApplication()
     private val prefs get() = KioskPrefs(app)
 
-    private fun addressItem(): SettingsItem.Text {
+    private fun addressItem(pin: PinLock? = null, local: (String) -> Boolean = { true }): SettingsItem.Text {
         val core = CoreSettings(
             prefs = prefs,
             version = "1.0.0",
@@ -33,6 +34,8 @@ class HaAddressSettingTest {
             deviceSettings = null,
             licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") {},
             hardware = MenuFixture.S1_HARDWARE,
+            pin = pin,
+            localHome = local,
         )
         return core.sections().getValue(SettingsPlace.DASHBOARD).items
             .filterIsInstance<SettingsItem.Text>()
@@ -43,6 +46,29 @@ class HaAddressSettingTest {
         var result: String? = "unset"
         SettingsChange.change(item, input) { result = it }
         return result
+    }
+
+    /** Home Assistant's administrators are the way back from a forgotten PIN, so its address stays one they can sign in through. */
+    @Test
+    fun withAPinTheAddressStaysOnTheNetworkAndTheOneSavedHereCounts() {
+        prefs.urlSetting = "http://homeassistant.local:8123"
+        val pin = PinLock(app.getSharedPreferences("kiosk", android.content.Context.MODE_PRIVATE), home = { prefs.settingBase })
+        assertNull(pin.set("2580"))
+        val item = addressItem(pin) { "example.com" !in it }
+        fun saved(input: String): String? {
+            val answer = java.util.concurrent.LinkedBlockingQueue<java.util.Optional<String>>()
+            SettingsChange.change(item, input) { answer += java.util.Optional.ofNullable(it) }
+            return answer.poll(10, java.util.concurrent.TimeUnit.SECONDS)!!.orElse(null)
+        }
+        assertTrue(saved("https://ha.example.com")!!.startsWith("With a settings PIN"))
+        assertEquals("http://homeassistant.local:8123", prefs.urlSetting)
+        assertNull(saved("192.0.2.20/lovelace/0"))
+        assertEquals("http://192.0.2.20:8123/lovelace/0", prefs.urlSetting)
+        assertTrue("changed past the PIN", pin.trustsHome())
+        prefs.urlSetting = "http://192.0.2.66:8123"
+        assertFalse("changed any other way", pin.trustsHome())
+        assertNull(pin.clear())
+        assertNull(saved("https://ha.example.com"))
     }
 
     @Test

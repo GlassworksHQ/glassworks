@@ -32,7 +32,8 @@ class PinLockTest {
     private var wayBack = true
 
     /** The app's lock, as each start of the app makes it. */
-    private fun lock() = PinLock(store, { wayBack }, { log += it }, { uptime })
+    private var home: String? = "http://homeassistant.local:8123"
+    private fun lock() = PinLock(store, { wayBack }, { home }, { log += it }, { uptime })
 
     @Test fun offUntilSetThenOnlyTheRightPinPasses() {
         val l = lock()
@@ -169,13 +170,47 @@ class PinLockTest {
         val prefs = KioskPrefs(app)
         assertFalse(prefs.haSeen)
         assertTrue(prefs.lanPairingOpen)
+        assertFalse("without a PIN, setup changes everything", prefs.lanSetupLimited)
         lock().set("2580")
         assertFalse(prefs.lanPairingOpen)
         prefs.armLanSetup()
-        assertTrue("allowed from the menu", prefs.lanPairingOpen && prefs.lanSetupArmed)
-        prefs.closeLanSetup()
-        assertFalse(prefs.lanPairingOpen)
-        lock().clear()
+        assertTrue("allowed from Home Assistant or a setup page: Wi-Fi only", prefs.lanPairingOpen && prefs.lanSetupArmed && prefs.lanSetupLimited)
+        prefs.armLanSetup(settings = true)
         assertTrue(prefs.lanPairingOpen)
+        assertFalse("allowed from the menu: everything", prefs.lanSetupLimited)
+        prefs.closeLanSetup()
+        assertTrue(!prefs.lanPairingOpen && prefs.lanSetupLimited)
+        lock().clear()
+        assertTrue(prefs.lanPairingOpen && !prefs.lanSetupLimited)
+    }
+
+    /** A panel without its own clock starts years ago after a power cut: a window from before is over, not years long. */
+    @Test fun aClockThatWentBackOpensNoOldWindow() {
+        val prefs = KioskPrefs(app)
+        lock().set("2580")
+        val later = System.currentTimeMillis() + 365L * 24 * 3600 * 1000
+        store.edit().putLong("lan_setup_until", later).putLong("lan_setup_settings_until", later).commit()
+        assertTrue(!prefs.lanPairingOpen && !prefs.lanSetupArmed && prefs.lanSetupLimited)
+        assertEquals(0L, prefs.lanSetupUntil)
+    }
+
+    /** Its administrators get past the PIN, so another Home Assistant's must not. */
+    @Test fun itRemembersTheHomeAssistantItWasSetWith() {
+        val l = lock()
+        assertTrue("no PIN, nothing to get past", l.trustsHome())
+        l.set("2580")
+        assertTrue(l.trustsHome())
+        for (other in listOf("http://192.0.2.66:8123", "https://homeassistant.local:8123", null)) { home = other; assertFalse("$other", lock().trustsHome()) }
+        home = "http://homeassistant.local:8123"
+        assertTrue("back at its old address", lock().trustsHome())
+        home = "http://192.0.2.10:8123"
+        l.trustHome()
+        assertTrue("changed by someone past the PIN", lock().trustsHome())
+        home = "http://192.0.2.11:8123"
+        l.set("1470")
+        assertTrue("and with a new PIN", lock().trustsHome())
+        home = "http://192.0.2.12:8123"
+        l.clear()
+        assertTrue(lock().trustsHome())
     }
 }

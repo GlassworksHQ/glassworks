@@ -68,6 +68,10 @@ class PinPadTest {
     private fun tap(o: View, digits: String) { for (d in digits) views(o).filterIsInstance<TextView>().first { it.isShown && it.text.toString() == d.toString() }.performClick() }
     private fun done(o: View) {
         views(o).first { it.isShown && it.contentDescription == "Done" }.performClick()
+        saved(o)
+    }
+    /** Waits until the pad has its answer, which comes from another thread. */
+    private fun saved(o: View) {
         val until = System.currentTimeMillis() + 10_000
         do { Mockup.idle(); Thread.sleep(5) } while ("Checking…" in words(o) && System.currentTimeMillis() < until)
         Mockup.idle()
@@ -96,11 +100,24 @@ class PinPadTest {
         assertTrue("Back leaves the keypad, not the menu", o.isShowing && lock.isSet && "Settings PIN" in words(o))
         row(o).performClick()
         views(o).filterIsInstance<TextView>().first { it.isShown && it.text.toString() == "Turn off" }.performClick()
-        val until = System.currentTimeMillis() + 5_000
-        while (lock.isSet && System.currentTimeMillis() < until) Thread.sleep(5)
-        Mockup.idle()
+        saved(o)
         assertFalse(lock.isSet)
         assertTrue(words(o).toString(), "Settings PIN" in words(o))
+    }
+
+    /** Once it saves, it's too late to cancel: the pad must not close as if nothing changed. */
+    @Test fun aPinBeingSavedIsNotCanceled() {
+        val o = menu()
+        o.previewSection(CoreSettings.SECURITY); Mockup.idle()
+        row(o).performClick()
+        tap(o, "2580"); done(o); tap(o, "2580")
+        views(o).first { it.isShown && it.contentDescription == "Done" }.performClick()
+        assertTrue(words(o).toString(), "Checking…" in words(o))
+        views(o).filterIsInstance<TextView>().first { it.isShown && it.text.toString() == "Cancel" }.performClick()
+        o.back()
+        assertTrue("still saving: ${words(o)}", "Checking…" in words(o))
+        saved(o)
+        assertTrue(words(o).toString(), lock.isSet && "Settings PIN" in words(o))
     }
 
     /** Something else closed the menu (a notification) while a PIN was being chosen: the next opening is whole. */

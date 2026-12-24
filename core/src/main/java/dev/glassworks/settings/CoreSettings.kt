@@ -69,10 +69,12 @@ class CoreSettings(
     /** Current screen brightness (0.01..1) for the manual Brightness slider. */
     private val brightnessLevel: () -> Float = { prefs.manualBrightness.takeIf { it > 0f } ?: 1f },
     private val screensavers: (() -> List<Pair<String, String>>)? = { emptyList() },
-    /** The Network page's Wi-Fi row ([WifiSettings.item]), or null to leave the page out. */
-    private val wifi: SettingsItem? = null,
     /** The PIN in front of managing the panel; null leaves its row out. */
     private val pin: PinLock? = null,
+    /** Whether a Home Assistant address is on the local network. */
+    private val localHome: (String) -> Boolean = { dev.glassworks.manage.HaSignIn.isLocal(it) },
+    /** The Network page's Wi-Fi row ([WifiSettings.item]), or null to leave the page out. */
+    private val wifi: SettingsItem? = null,
 ) {
     class Live(
         /** Full screen: the page hides or shows HA's header and sidebar. */
@@ -109,12 +111,14 @@ class CoreSettings(
                 val v = raw.trim()
                 if (v.isEmpty() || v.equals(KioskPrefs.AUTO, ignoreCase = true)) {
                     prefs.urlSetting = KioskPrefs.AUTO
+                    pin?.trustHome()
                     done(null)
                 } else {
                     val normalized = HaUrls.normalizeDashboardUrl(v)
                     if (normalized == null) done(HA_ADDRESS_ERROR)
-                    else {
+                    else pinned(normalized, done) {
                         prefs.urlSetting = normalized
+                        pin?.trustHome()
                         done(null)
                     }
                 }
@@ -379,8 +383,25 @@ class CoreSettings(
         ) { v, done ->
             Thread({ done(if (v == null) lock.clear() else v.second?.let { lock.set(it) }) }, "gw-pin").start()
         },
-        SettingsItem.Note { if (hardware.touch) settingsText("settings.pin.hint") else settingsText("settings.pin.hintCode") },
+        SettingsItem.Note {
+            when {
+                !lock.trustsHome() -> settingsText("settings.pin.moved")
+                hardware.touch -> settingsText("settings.pin.hint")
+                else -> settingsText("settings.pin.hintCode")
+            }
+        },
     )
+
+    /**
+     * [save] for the Home Assistant address [url], unless a PIN is set and it isn't on the local network: Manage takes no Home
+     * Assistant sign-in through such an address, and that is the way back for whoever forgets the PIN. Finding out can take a
+     * name lookup, so off the main thread.
+     */
+    private fun pinned(url: String, done: (String?) -> Unit, save: () -> Unit) {
+        if (pin?.isSet != true) return save()
+        val base = dev.glassworks.auth.OAuth.origin(url)
+        Thread({ if (base != null && localHome(base)) save() else done(settingsText("settings.pin.homeAway")) }, "gw-pin-home").start()
+    }
 
     /**
      * "Allow setup over the network" (#34): pairing for the setup page at `/setup` is open until Home Assistant
@@ -401,7 +422,7 @@ class CoreSettings(
         },
         label = settingsText("settings.security.allow"),
         needsCode = true,
-    ) { done -> prefs.armLanSetup(); done(null) }
+    ) { done -> prefs.armLanSetup(settings = true); done(null) }
 
     private fun setupTime(ms: Long) = java.text.SimpleDateFormat("HH:mm", Locale.ENGLISH).format(java.util.Date(ms))
 

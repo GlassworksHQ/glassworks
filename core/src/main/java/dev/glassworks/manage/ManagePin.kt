@@ -19,6 +19,8 @@ internal class ManagePin(private val lock: PinLock?, private val monoMs: () -> L
 
     val isSet: Boolean get() = lock?.isSet == true
     val id: String? get() = lock?.id
+    /** The panel's Home Assistant isn't the one the PIN was set with ([PinLock.trustsHome]). */
+    val homeMoved: Boolean get() = lock?.trustsHome() == false
     val waiting: Boolean get() = (lock?.waitMs() ?: 0) > 0
 
     fun codeGiven(browser: String) = synchronized(owing) {
