@@ -67,3 +67,9 @@ test('device.mjs watches the setup, every app start and every screen, and not wh
   for (const p of ['/begin', '/png', '/result', '/probe/request']) assert.ok(steps.includes(`'${p}'`), p);
   for (const p of ['/next', '/probe/next', '/island/state']) assert.ok(!steps.includes(`'${p}'`), p);
 });
+
+test('both picture jobs have the same limit', () => {
+  const yml = readFileSync(new URL('../../../.github/workflows/pr.yml', import.meta.url), 'utf8');
+  const limit = (job) => yml.split(`\n  ${job}:\n`)[1].match(/\n {4}timeout-minutes: (\d+)/)[1];
+  assert.equal(limit('vitro-parity'), limit('vitro-parity-big'));
+});
