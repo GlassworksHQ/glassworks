@@ -51,6 +51,9 @@ More on each step:
 | | Shows how to |
 |---|---|
 | [`hello`](../shards/hello) | Add an entity, a setting, an overlay, an asset and words in two languages |
+| [`guestwifi`](../shards/guestwifi) | Keep a secret, and lay out a card for wide and narrow panels |
+| [`scanner`](../shards/scanner) | Use the camera, and send an event with what it saw |
+| [`sleepsounds`](../shards/sleepsounds) | Play sound, and give way to voice and calls |
 | [`photos`](../shards/photos) | Be the screensaver, show Home Assistant's pictures and talk to a server |
 | [`intercom`](../shards/intercom) | Ship native code, and use the microphone |
 
