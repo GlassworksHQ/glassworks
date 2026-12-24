@@ -113,36 +113,14 @@ internal fun TileCardView.buildFeatures(
     }
     val views = TileFeatureViews(rootCol, inlinePairs)
     if (built.any { it is TileLightColor || it is CoverTiltPositionSlider || (isTile && it is CoverRow) }) featureTracks = views
-    refreshFeatureLayout = { syncFeatureVisibility(views) }
+    refreshFeatureLayout = rootCol::syncRows
     return views
 }
 
 /** Keeps [features] ([buildFeatures]) current with [s], the entity's state. */
 internal fun TileCardView.bindFeatures(features: TileFeatureViews, s: EntityState?) {
     featureBinders.forEach { it(s) }
-    syncFeatureVisibility(features)
-}
-
-/** Updates inline-pair columns and empty-features padding after any feature changes visibility. */
-internal fun TileCardView.syncFeatureVisibility(features: TileFeatureViews) {
-    for (p in features.inlinePairs) {
-        // A slot that keeps its room while it draws nothing (an unsupported trend graph, INVISIBLE) holds its place.
-        val leftVis = p.left.visibility != GONE
-        val rightVis = p.right.visibility != GONE
-        val bothVis = leftVis && rightVis
-        p.line.visibility = if (leftVis || rightVis) VISIBLE else GONE
-        p.gutter.visibility = if (bothVis) VISIBLE else GONE
-        p.rightWrap.visibility = if (rightVis) VISIBLE else GONE
-        p.rightWrap.setPaddingRelative(if (bothVis) p.dividerW else 0, 0, 0, 0)
-    }
-    // A feature the entity doesn't support draws nothing; with none shown, HA's features box stays, empty,
-    // with its 12 px bottom padding, and the info centres above it.
-    if (inlineFeatures == null && features.rootCol.childCount > 1) {
-        // A feature that keeps its room while it draws nothing ([View.INVISIBLE], an unsupported trend graph) counts.
-        val anyShown = (1 until features.rootCol.childCount).any { features.rootCol.getChildAt(it).visibility != GONE }
-        // The top inset is the template card's (`feature-only`, [buildMushroomTemplate]): kept as it is.
-        features.rootCol.setPadding(0, features.rootCol.paddingTop, 0, if (anyShown) 0 else ctx.px(12f))
-    }
+    features.rootCol.syncRows()
 }
 
 /** Snap from the final column origin, after the tile aligns its content. */
@@ -180,16 +158,15 @@ private fun View.snapTrack(start: Double, track: Double): Double {
 // remaining width in half, then takes the divider out of the second column's start.
 private fun InlineFeaturePair.layoutColorAxes(start: Double, track: Double) {
     if (line.visibility == GONE || (left !is TileLightColor && right !is TileLightColor)) return
-    val both = gutter.visibility != GONE
-    val share = if (both) ((track - gapPx) / 2).coerceAtLeast(0.0) else track
+    val share = ((track - gapPx) / 2).coerceAtLeast(0.0)
     val rtl = pageRtl(line)
     val x = line.snapTrack(start, track)
     if (left is TileLightColor && left.visibility != GONE) {
-        val near = if (rtl) x + track - share else x
-        left.layoutAxes(left.snapTrack(near, share), share)
+        val slot = leftWrap.snapTrack(if (rtl) x + track - share else x, share)
+        left.layoutAxes(left.snapTrack(slot, share), share)
     }
     if (right is TileLightColor && right.visibility != GONE) {
-        val span = if (both) (share - dividerW).coerceAtLeast(0.0) else share
+        val span = (share - dividerW).coerceAtLeast(0.0)
         val slot = rightWrap.snapTrack(if (rtl) x else x + track - share, share)
         val near = if (rtl) slot else slot + (share - span)
         right.layoutAxes(right.snapTrack(near, span), span)
@@ -262,9 +239,18 @@ private fun TileCardView.buildFeatureView(
     return when (type) {
         "alarm-modes" -> buildAlarmModesFeature(cfg, entityId)
         "area-controls" -> View(ctx.context).apply { visibility = GONE }
+        "bar-gauge" -> buildBarGaugeFeature(cfg)
+        "button" -> buildButtonFeature(cfg, entityId)
+        "counter-actions" -> buildCounterActionsFeature(cfg, entityId)
+        "date-set" -> buildDateSetFeature(entityId)
+        "timer-actions" -> buildTimerActionsFeature(cfg, entityId)
+        "timer-presets" -> buildTimerPresetsFeature(cfg, entityId)
+        "update-actions" -> buildUpdateActionsFeature(cfg, entityId)
+        "lawn-mower-commands" -> buildLawnMowerCommandsFeature(cfg, entityId)
         "light-color-favorites" -> buildLightColorFavoritesFeature(entityId)
         "light-effect" -> buildLightEffectFeature(cfg, entityId)
         "lock-commands" -> buildLockCommandsFeature(entityId)
+        "lock-open-door" -> buildLockOpenDoorFeature(entityId)
         "media-player-source" -> buildMediaPlayerSourceFeature(cfg, entityId)
         "media-player-sound-mode" -> buildMediaPlayerSoundModeFeature(cfg, entityId)
         "media-player-volume-buttons" -> buildMediaPlayerVolumeButtonsFeature(cfg, entityId)

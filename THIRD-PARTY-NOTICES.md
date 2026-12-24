@@ -1008,3 +1008,11 @@ Android's own `libz`, `libaaudio`, `libOpenSLES`, `liblog` and `libc` are linked
 | libstdc++, libgcc_s | GPL-3.0-or-later WITH GCC-exception-3.1 | installer, radio bundle | The Ubuntu GCC cross source packages: `gcc-11-cross` for the static copies in `otbr-agent`/`ot-ctl`, and those named in `sisdk/NOTICE.txt` for `sisdk/lib/`. All are on https://launchpad.net/ubuntu |
 
 Questions about source: open an issue at https://github.com/GlassworksHQ/glassworks/issues.
+
+## Gather development tools
+
+Gather uses [Miniflare 4.20260730.0](https://www.npmjs.com/package/miniflare/v/4.20260730.0)
+(MIT) and [Wrangler 4.116.0](https://www.npmjs.com/package/wrangler/v/4.116.0)
+(MIT OR Apache-2.0) from the [Cloudflare Workers SDK](https://github.com/cloudflare/workers-sdk).
+These local development dependencies are not shipped to owners. See
+[MIT](LICENSES/MIT.txt) and [Apache-2.0](LICENSES/Apache-2.0.txt).

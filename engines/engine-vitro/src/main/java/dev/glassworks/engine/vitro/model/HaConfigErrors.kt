@@ -76,7 +76,7 @@ object HaConfigErrors {
         val BUBBLE_ENTITY_TYPES: Set<String> get() = HaConfigErrors.BUBBLE_ENTITY_TYPES
         fun hasImage(raw: JSONObject, truthy: (String) -> Boolean): Boolean = HaConfigErrors.hasImage(raw, truthy)
         fun lengthOf(v: Any?): Int? = HaConfigErrors.lengthOf(v)
-        fun conditionsError(raw: JSONObject): String? = HaConfigErrors.conditionsError(raw)
+        fun conditionsError(raw: JSONObject): String? = ConditionsError.of(raw)
         fun processConfigEntities(entities: JSONArray, checkEntityId: Boolean = true): String? =
             HaConfigErrors.processConfigEntities(entities, checkEntityId)
         fun entityFilterError(raw: JSONObject): String? = HaConfigErrors.entityFilterError(raw)
@@ -93,16 +93,6 @@ object HaConfigErrors {
         is JSONArray -> v.length()
         is String -> v.length
         else -> null
-    }
-
-    /** hui-conditional-base's validateConfig (`validateConditionalConfig` aside). */
-    internal fun conditionsError(raw: JSONObject): String? {
-        val c = raw.opt("conditions")
-        return when {
-            c == null || c == JSONObject.NULL || c == false || c == "" -> "No conditions configured"
-            c !is JSONArray -> "Conditions need to be an array"
-            else -> null
-        }
     }
 
     /** `processConfigEntities` (with its entity id check unless [checkEntityId] is off): what it throws for the first entry it refuses. */

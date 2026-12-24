@@ -155,7 +155,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       if (typeof d.get === 'function' && d.configurable) {
         Object.defineProperty(proto, '_controlsVisible', {
           ...d,
-          get() { return window.__gwOverlayHeld ? false : d.get.call(this); },
+          get() { return window.__gwOverlayHeld ? Boolean(window.__gwOverlayShown) : d.get.call(this); },
         });
         Object.defineProperty(proto, '__gwOverlayHold', { value: true });
       }
@@ -168,7 +168,7 @@ export async function pageProbe(opts, topLevelViewCards) {
           p._showControls = () => {};
           heldPlayers.push(p);
         }
-        if (p._controlsVisible) p._hideControls();
+        if (window.__gwOverlayShown) p._controlsVisible = true; else if (p._controlsVisible) p._hideControls();
       } catch (e) { /* not HA's player */ }
     }
     if (heldPlayers.length) window.__gwOverlayHeld = true;
@@ -176,7 +176,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       // HA's timer may already have cleared the flag while Lit still has the old class on screen.
       // A subsequent probe reads false through the held accessor even if Lit last rendered Live and fullscreen.
       const captured = !dialogMode || (cameraDialog && inHost(p, dialogOwner));
-      if (captured && p.shadowRoot?.querySelector('.overlay.visible')) p.requestUpdate?.();
+      if (captured && Boolean(p.shadowRoot?.querySelector('.overlay.visible')) !== Boolean(window.__gwOverlayShown)) p.requestUpdate?.();
       try { await p.updateComplete; } catch (e) { /* not HA's player */ }
     }
     // Removing .visible starts the badge and fullscreen button's opacity transitions. Finish animations
@@ -602,10 +602,12 @@ export async function pageProbe(opts, topLevelViewCards) {
     if (!cameraWait && opts.freeze && player?.shadowRoot) {
       const persistentBadge = status?.connecting || status?.unavailable || status?.disconnected;
       const controls = player.shadowRoot.querySelectorAll('ha-camera-stream-badge, .overlay .control');
-      if ([...controls].some((el) => {
+      // Held up for a case that compares them (#2424), they're awaited, not their going.
+      const up = Boolean(window.__gwOverlayShown);
+      if (up ? !controls.length || [...controls].some((el) => Number(getComputedStyle(el).opacity) < 1) : [...controls].some((el) => {
         if (el.localName === 'ha-camera-stream-badge' && persistentBadge) return false;
         return !el.classList.contains('pinned') && Number(getComputedStyle(el).opacity) > 0;
-      })) cameraWait = 'controls still visible';
+      })) cameraWait = up ? 'controls not up yet' : 'controls still visible';
     }
     // A fresh More Info tab can present the stream before the dashboard snapshots under its scrim
     // arrive (#3255). HA 20261125.5's hui-image renders the progress container even before intersection,
@@ -1106,13 +1108,14 @@ export async function pageProbe(opts, topLevelViewCards) {
     let clamp = 0;
     let clampEll = null;
     let block = null;
+    let clampBlocked = false;
     const topLayer = (el) => { try { return el.matches(':popover-open') || el.matches(':modal'); } catch { return false; } };
     for (let e = box; e && e.nodeType === 1; e = up(e)) {
       const es = getComputedStyle(e);
       const lc = parseInt(es.webkitLineClamp || es.getPropertyValue('-webkit-line-clamp'), 10);
       const own = !block && es.display !== 'inline' && es.display !== 'contents';
       if (own) block = e;
-      if (lc > 0 && !clamp) {
+      if (lc > 0 && !clamp && !clampBlocked) {
         clamp = lc;
         // A clamped block draws its ellipsis whatever its text-overflow says: at its own content edge.
         const cr = e.getBoundingClientRect();
@@ -1121,6 +1124,9 @@ export async function pageProbe(opts, topLevelViewCards) {
           width: ellipsisWidth(es), slack: 0, rtl: es.direction === 'rtl',
         };
       }
+      // CSS -webkit-line-clamp only clamps lines in the same block formatting context; it does not descend across
+      // flex, grid, table, or inline-block containers (such as <ha-alert>'s shadow .issue-type/.content inside .description).
+      if (/(flex|grid|table|inline-block)/.test(es.display)) clampBlocked = true;
       // `overflow` doesn't apply to a non-replaced inline box, nor to one with no box (`display: contents`): HA's
       // `#states > div > * { overflow: clip visible }` clips a block row host (the number rows') at its padding box,
       // and clips nothing on an inline one (`hui-sensor-entity-row`, the script, scene, lock and select rows, which
@@ -2038,6 +2044,19 @@ export function moreInfoDialog(opts) {
     }
     // performance.now(): holdClock stands Date.now() still in the capture and the device run.
     if (nowMs() - (window.__gwCameraTalkAt || 0) < 300) return null;
+    // `more_info_camera_zoom` (#2424): two taps in the middle of the picture, HA's own way, and the player's controls stay
+    // up through the capture instead of hidden (below).
+    window.__gwOverlayShown = Boolean(opts.moreInfoCameraZoom);
+    if (opts.moreInfoCameraZoom) {
+      const player = sr.querySelector('ha-camera-player');
+      const box = player?.shadowRoot?.querySelector('.viewport')?.getBoundingClientRect();
+      if (!box?.width) return null;
+      if (player._zoom?.scale !== 2) {
+        player._doubleClick({ clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 });
+        window.__gwCameraTalkAt = nowMs();
+        return null;
+      }
+    }
     return open;
   }
   const picks = opts && Array.isArray(opts.moreInfoCleanAreas) ? opts.moreInfoCleanAreas : null;

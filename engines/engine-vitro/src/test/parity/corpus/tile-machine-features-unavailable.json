@@ -1,0 +1,113 @@
+{
+ "title": "Tile: a lawn mower's commands, a vacuum's fan speed, a door and a sensor when unavailable",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "lawn_mower.garden",
+    "features": [
+     {
+      "type": "lawn-mower-commands"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "vacuum.robo",
+    "features": [
+     {
+      "type": "vacuum-fan-speed"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "lock.front_door",
+    "features": [
+     {
+      "type": "lock-open-door"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "sensor.phone_battery",
+    "features": [
+     {
+      "type": "bar-gauge"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "lawn_mower.garden": {
+    "state": "unavailable",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Garden",
+     "supported_features": 15
+    }
+   },
+   "vacuum.robo": {
+    "state": "unavailable",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Robo",
+     "fan_speed_list": [
+      "min",
+      "medium",
+      "high",
+      "max"
+     ],
+     "supported_features": 16316
+    }
+   },
+   "lock.front_door": {
+    "state": "unavailable",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Front Door",
+     "supported_features": 1
+    }
+   },
+   "sensor.phone_battery": {
+    "state": "unavailable",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Phone Battery",
+     "device_class": "battery",
+     "state_class": "measurement",
+     "unit_of_measurement": "%"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "lawn_mower.garden",
+    "pl": "demo",
+    "en": "Garden"
+   },
+   {
+    "ei": "vacuum.robo",
+    "pl": "demo",
+    "en": "Robo"
+   },
+   {
+    "ei": "lock.front_door",
+    "pl": "demo",
+    "en": "Front Door"
+   },
+   {
+    "ei": "sensor.phone_battery",
+    "pl": "demo",
+    "en": "Phone Battery"
+   }
+  ]
+ }
+}

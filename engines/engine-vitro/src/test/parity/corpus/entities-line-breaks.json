@@ -1,0 +1,77 @@
+{
+ "title": "Entities: a state's line ends after a question mark, a bar or an ellipsis, not before a number after a slash, nor after a dot (#4115, #4116)",
+ "card": {
+  "type": "entities",
+  "entities": [
+   "sensor.fuel",
+   "sensor.ratio",
+   "sensor.page",
+   "sensor.shout",
+   "sensor.both",
+   "sensor.dots",
+   "sensor.sum",
+   "sensor.name"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.fuel": {
+    "state": "6.5",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Fuel use",
+     "unit_of_measurement": "L/100km"
+    }
+   },
+   "sensor.ratio": {
+    "state": "1/2",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Ratio"
+    }
+   },
+   "sensor.page": {
+    "state": "News?page=two",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Page"
+    }
+   },
+   "sensor.shout": {
+    "state": "Ready!start now",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Shout"
+    }
+   },
+   "sensor.both": {
+    "state": "This|that and so",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Both"
+    }
+   },
+   "sensor.dots": {
+    "state": "Wait…more text",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Dots"
+    }
+   },
+   "sensor.sum": {
+    "state": "50%off today",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Sum"
+    }
+   },
+   "sensor.name": {
+    "state": "Living.room.lamp on",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Name"
+    }
+   }
+  }
+ }
+}

@@ -482,6 +482,20 @@ class ChartTapsTest {
         assertEquals("Front door: Locked", showing())
     }
 
+    @Test fun aStatisticsGraphsBoxGoesAtOnceWithItsCard() {
+        sensor("sensor.in", "Inside", "kWh")
+        statistics = JSONObject().put("sensor.in", rowsOf(hour, List(6) { mapOf("change" to it + 1.0) }))
+        val card = StatisticsGraphCardView(ctx, LovelaceParser.parseCard(JSONObject("{\"type\": \"statistics-graph\", \"chart_type\": \"bar\", \"days_to_show\": 1, \"stat_types\": \"change\", \"entities\": [\"sensor.in\"]}")))
+        show(card)
+        waitFor { charts(card).single().builtScene?.plot != null }
+        val chart = charts(card).single()
+        tap(chart, chart.builtScene!!.xOf(now - 3.0 * hour + 5 * 60_000), 100f)
+        assertTrue(showing() != null)
+        card.visibility = View.GONE
+        idle()
+        assertNull("it would float over the next view", showing())
+    }
+
     @Test fun anHoursBarStandsInItsMiddleOnlyWhenTheCardSaysHour() {
         sensor("sensor.in", "Inside", "kWh")
         statistics = JSONObject().put("sensor.in", rowsOf(hour, List(6) { mapOf("change" to it + 1.0) }))

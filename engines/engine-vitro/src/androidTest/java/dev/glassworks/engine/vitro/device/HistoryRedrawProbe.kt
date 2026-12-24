@@ -34,11 +34,11 @@ import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 
 /**
- * What a history graph card costs the main thread while nobody touches it (#3784): its redraw each `minute`, one new
- * `value`, and a `tap`. For a sensor's day, four sensors' day and four sensors' week, a value a minute each. `held` is the
+ * What a history graph card costs the main thread while nobody touches it: its redraw each `minute`, one new
+ * `value`, and a `tap`. From a sensor's four hours to four sensors' week, a value a minute each. `held` is the
  * longest the main thread worked between two frames (CPU ms), `all` its work altogether, and `drawn` how long until the
  * chart shows it (wall ms). Five times each, of which the first isn't counted. No Home Assistant, no network. Opt in with
- * `-e chart_zoom true`.
+ * `-e history_redraw true`.
  */
 class HistoryRedrawProbe {
     private val ins = InstrumentationRegistry.getInstrumentation()
@@ -81,10 +81,10 @@ class HistoryRedrawProbe {
     }
 
     @Test fun aRedrawAValueAndATap() {
-        assumeTrue("-e chart_zoom true", InstrumentationRegistry.getArguments().getString("chart_zoom") == "true")
+        assumeTrue("-e history_redraw true", InstrumentationRegistry.getArguments().getString("history_redraw") == "true")
         val activity = ins.startActivitySync(Intent(ins.targetContext, ParityActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ParityActivity
         try {
-            for ((sensors, days) in listOf(1 to 1, 4 to 1, 4 to 7)) {
+            for ((sensors, hours) in listOf(1 to 4, 1 to 8, 1 to 14, 1 to 24, 4 to 24, 4 to 168)) {
                 val ids = (1..sensors).map { "sensor.t$it" }
                 var stream: ((JSONObject, Boolean) -> Unit)? = null
                 lateinit var card: HistoryGraphCardView
@@ -95,7 +95,7 @@ class HistoryRedrawProbe {
                         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, now = { clock }, subscribeWsFresh = { _, onEvent, _ -> stream = onEvent; { } },
                     )
                     for (id in ids) ctx.store.putLocal(EntityState(id, "20", mapOf("unit_of_measurement" to "°C")))
-                    card = HistoryGraphCardView(ctx, LovelaceParser.parseCard(JSONObject().put("type", "history-graph").put("hours_to_show", days * 24).put("entities", JSONArray(ids))))
+                    card = HistoryGraphCardView(ctx, LovelaceParser.parseCard(JSONObject().put("type", "history-graph").put("hours_to_show", hours).put("entities", JSONArray(ids))))
                     activity.root.removeAllViews()
                     activity.root.addView(card, FrameLayout.LayoutParams(minOf(activity.resources.displayMetrics.widthPixels, ctx.px(500f)), ViewGroup.LayoutParams.WRAP_CONTENT))
                 }
@@ -103,7 +103,7 @@ class HistoryRedrawProbe {
                 ids.forEachIndexed { n, id ->
                     val r = Random(n)
                     var v = 20.0
-                    states.put(id, JSONArray((days * 1440 downTo 1).map { v += r.nextDouble() - 0.5; JSONObject().put("s", String.format(Locale.ROOT, "%.1f", v)).put("lu", (clock - it * 60_000L) / 1000.0) }))
+                    states.put(id, JSONArray((hours * 60 downTo 1).map { v += r.nextDouble() - 0.5; JSONObject().put("s", String.format(Locale.ROOT, "%.1f", v)).put("lu", (clock - it * 60_000L) / 1000.0) }))
                 }
                 ins.runOnMainSync { checkNotNull(stream) { "the card asked for no history" }(JSONObject().put("states", states), true) }
                 var chart: ZoomableChart? = null
@@ -128,7 +128,7 @@ class HistoryRedrawProbe {
                 for ((name, way) in ways) {
                     val costs = (0..4).map { way() }.drop(1)
                     fun mid(of: (Cost) -> Double) = costs.map(of).sorted()[2]
-                    Log.i("HistoryRedraw", "%d sensors, %d days, %s: held %.1f (most %.1f), all %.1f, drawn %.0f ms".format(Locale.ROOT, sensors, days, name, mid { it.held }, costs.maxOf { it.held }, mid { it.all }, mid { it.drawn }))
+                    Log.i("HistoryRedraw", "%d sensors, %d hours, %s: held %.1f (most %.1f), all %.1f, drawn %.0f ms".format(Locale.ROOT, sensors, hours, name, mid { it.held }, costs.maxOf { it.held }, mid { it.all }, mid { it.drawn }))
                 }
             }
         } finally {

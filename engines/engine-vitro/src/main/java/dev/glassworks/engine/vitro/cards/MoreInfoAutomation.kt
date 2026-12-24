@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.hebrewLine
 import kotlin.math.roundToInt
 import org.json.JSONObject
 
@@ -80,16 +81,22 @@ internal class MoreInfoAutomationView(private val ctx: VitroCardContext, private
         })
     }
 
-    /** Both ends inherit the page direction and sit on GeckoView’s normal line box, its baseline too (#4007). */
+    /**
+     * Both ends inherit the page direction and sit on GeckoView’s normal line box, its baseline too (#4007): a taller one (#4103)
+     * with Hebrew or Thai in it, as `line-height: normal` counts every font it draws with ([hebrewLine]).
+     */
     private fun styleLine(tv: android.widget.TextView) {
         val fm = tv.paint.fontMetrics
-        val (line, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize)
-        tv.minHeight = line.toInt()
+        val (own, ownAbove) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize)
+        val fonts = listOfNotNull(hebrewLine(tv.text, tv.textSize), HaControlSelectMenu.fallbackLine(tv.paint, tv.text))
+        val above = fonts.maxOf { it[0].toFloat() }.coerceAtLeast(ownAbove)
+        val line = (above + fonts.maxOf { it[1].toFloat() }.coerceAtLeast(own - ownAbove)).roundToInt()
+        if (tv.minHeight != line) tv.minHeight = line
         // A TextView given only an end keeps itself at the top, and TOP or CENTER_VERTICAL is TOP.
         tv.gravity = (tv.gravity and Gravity.VERTICAL_GRAVITY_MASK.inv()) or Gravity.CENTER_VERTICAL
         if (tv !is GeckoCutText) return
         tv.pageParagraph = true
-        tv.setNormalLineBox(line.toInt(), above.roundToInt())
+        tv.setNormalLineBox(line, above.roundToInt())
     }
 
     fun update(s: EntityState?) {
@@ -103,6 +110,7 @@ internal class MoreInfoAutomationView(private val ctx: VitroCardContext, private
         val at = (s?.attributes?.get("last_triggered") as? String)?.let { EntityStore.parseIsoEpochSeconds(it) }
         lastValue.text = if (at == null) HaText.ui("ui.components.relative_time.never")
         else HaFormat.capitalize(HaFormat.relativeTime((at * 1000).toLong(), ctx.now()))
+        styleLine(lastValue)
     }
 
     internal val runButton: HaButton get() = run

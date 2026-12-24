@@ -9,7 +9,6 @@
   "input_boolean.house_guest_mode": "on",
   "input_number.house_boost_minutes": "20.0"
  },
- "route": "island",
  "card": {
   "type": "vertical-stack",
   "cards": [

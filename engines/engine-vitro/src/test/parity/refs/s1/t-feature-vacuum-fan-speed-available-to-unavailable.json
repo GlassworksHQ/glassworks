@@ -1,0 +1,162 @@
+{
+ "case": "t-feature-vacuum-fan-speed-available-to-unavailable",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "cb7dfb515b0cf1fda672f753299bd393703468ad731f3f39f04d784df5313a0e",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 262,
+  "height": 136
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 246,
+   "h": 120,
+   "type": "hui-tile-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Robo",
+   "x": 56,
+   "y": 17.61,
+   "w": 32.97,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Unavailable",
+   "x": 56,
+   "y": 37,
+   "w": 65.86,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "vacuum.robo": {
+   "s": "unavailable",
+   "a": {
+    "friendly_name": "Robo",
+    "fan_speed_list": [
+     "min",
+     "medium",
+     "high",
+     "max"
+    ],
+    "supported_features": 16316
+   },
+   "lc": 1794499620,
+   "lu": 1794499620
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "vacuum.robo",
+    "pl": "demo",
+    "en": "Robo"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "vacuum"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "vacuum": {
+     "_": {
+      "default": "mdi:robot-vacuum"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.vacuum.entity_component._.state.cleaning": "Cleaning",
+    "component.vacuum.entity_component._.state.docked": "Docked",
+    "component.vacuum.entity_component._.state.error": "Error",
+    "component.vacuum.entity_component._.state.idle": "Idle",
+    "component.vacuum.entity_component._.state.off": "Off",
+    "component.vacuum.entity_component._.state.on": "On",
+    "component.vacuum.entity_component._.state.paused": "Paused",
+    "component.vacuum.entity_component._.state.returning": "Returning to dock"
+   },
+   "entity": {}
+  }
+ },
+ "statesBefore": {
+  "vacuum.robo": {
+   "s": "cleaning",
+   "a": {
+    "friendly_name": "Robo",
+    "fan_speed": "medium",
+    "fan_speed_list": [
+     "min",
+     "medium",
+     "high",
+     "max"
+    ],
+    "supported_features": 16316
+   },
+   "lc": 1794499080,
+   "lu": 1794499080
+  }
+ },
+ "controls": {
+  "total": 1,
+  "enabled": 0
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

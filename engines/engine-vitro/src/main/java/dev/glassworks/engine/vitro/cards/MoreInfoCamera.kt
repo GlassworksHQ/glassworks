@@ -194,7 +194,7 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                 topMargin = ctx.px(8f); marginStart = ctx.px(8f)
             })
         }
-        overlay = CameraPlayerOverlay(ctx, badge, image, streamHost) { full ->
+        overlay = CameraPlayerOverlay(ctx, badge, image, streamHost, host::dialogEndFraction) { full ->
             fullscreen = full
             host.cameraFullscreen(if (full) ({ overlay.setFullscreen(false) }) else null)
             frame.updateRow()

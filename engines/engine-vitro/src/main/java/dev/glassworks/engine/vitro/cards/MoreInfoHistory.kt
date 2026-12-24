@@ -61,6 +61,7 @@ internal class MoreInfoHistoryView(
     private var stream: HaGraph.Stream? = null
     private var unsubscribe: (() -> Unit)? = null
     private var stateHistory: HistoryResult? = null
+    private val work = HistoryWork(ctx.main)
     private var generation = 0
     private var prepareGeneration = 0
     private var started = false
@@ -264,16 +265,30 @@ internal class MoreInfoHistoryView(
         historyMode = true
         val s = HaGraph.Stream(HOURS)
         stream = s
+        var apart = false
         // Built again for each connection: a reconnect asks for the window as it is then, and the stream starts over.
         unsubscribe = ctx.subscribeWsFresh({
             HaGraph.historyStreamMessage(listOf(entityId), HOURS, ctx.now()) { ctx.store[it] != null }
         }, { ev, first ->
             ctx.main.post {
                 if (stream !== s) return@post
-                if (first) s.restart()
-                val combined = s.process(ev, ctx.now())
-                stateHistory = HaHistory.compute({ ctx.store[it] }, combined, listOf(entityId), temperatureUnit())
-                render()
+                val state = ctx.store[entityId]
+                val unit = temperatureUnit()
+                val at = ctx.now()
+                val join = {
+                    if (first) s.restart()
+                    HaHistory.compute({ id -> state.takeIf { id == entityId } }, s.process(ev, at), listOf(entityId), unit)
+                }
+                val joined = { history: HistoryResult ->
+                    if (stream === s) {
+                        stateHistory = history
+                        render()
+                    }
+                }
+                // Once a long history is read off the main thread, all that follows is too: each answer joins the last.
+                val news = ev.optJSONObject("states")?.optJSONArray(entityId)?.length() ?: 0
+                apart = apart || !light(HistoryWork.values(stateHistory) + news)
+                if (apart) GraphWork.run(ctx.main, join, joined) else joined(join())
             }
         }, { error ->
             ctx.main.post {
@@ -283,6 +298,7 @@ internal class MoreInfoHistoryView(
                 // The error stays until a new subscription delivers: the minute tick mustn't redraw the old history.
                 stateHistory = null
                 settledEmpty = false
+                work.drop()
                 // HA's alert: "Unable to load history: <message>".
                 val why = error?.optString("message")?.takeIf { it.isNotEmpty() } ?: error?.optString("code").orEmpty()
                 taps.close()
@@ -366,6 +382,9 @@ internal class MoreInfoHistoryView(
         }
     }
 
+    /** Whether so many [values] are read, or drawn, on the main thread. */
+    private fun light(values: Int) = HistoryWork.light(values, first = charts.childCount == 0)
+
     /** `state-history-charts up-to-now`, without names: a timeline for text states, a line chart per unit. */
     private fun render() {
         val history = stateHistory ?: return
@@ -379,8 +398,6 @@ internal class MoreInfoHistoryView(
             info.visibility = VISIBLE
             return
         }
-        settledEmpty = false
-        info.visibility = GONE
         // up-to-now: the window ends now, or at the newest state when the server is ahead of the clock.
         val newest = max(
             history.timeline.maxOfOrNull { it.data.lastOrNull()?.lastChanged ?: 0.0 } ?: 0.0,
@@ -404,9 +421,16 @@ internal class MoreInfoHistoryView(
         // dots then share (`computeTimeLineGenericColor`'s one map). The chart draws later, so its states claim theirs here.
         for (r in history.timeline) for (st in r.data) HaTimelineChart.stateColor(ctx, r.entityId, st.state)
         val states = history.line.flatMap { it.data }.associate { it.entityId to ctx.store[it.entityId] }
-        work.run({
+        work.run(light(HistoryWork.values(history)), {
             history.line.map { u -> stateHistoryLineSpec(ctx, u, start, end, width, emptyMap(), emptyMap(), false, tempUnit, null, null, false, now, states::get).first }
-        }) { specs -> if (stateHistory != null && statistics == null) place(Content(history, specs, start, end)) }
+        }) { specs ->
+            when {
+                !started || stateHistory == null -> Unit
+                // Another width meanwhile: these are sampled for the old one, and as high as it asks.
+                chartWidthCss() != width -> render()
+                else -> place(Content(history, specs, start, end))
+            }
+        }
     }
 
     /** What the state history's charts are drawn from, the last [render]'s. */
@@ -415,7 +439,6 @@ internal class MoreInfoHistoryView(
     }
 
     private var content: Content? = null
-    private val work = HistoryWork(ctx.main)
 
     private fun paddingOf(c: Content): Float = max(
         c.specs.withIndex().maxOfOrNull { (i, it) -> "line:${c.history.line[i].unit}".let { kind -> axisWidths.of(kind, it.at(zoomOf(kind))) } } ?: 0f,
@@ -425,7 +448,7 @@ internal class MoreInfoHistoryView(
     /** A zoom is over: only what it did to the axes' width is left to see to, not the history. */
     private fun zoomed() {
         val c = content ?: return
-        if (statistics == null && paddingOf(c) != c.padding) place(c)
+        if (stateHistory != null && statistics == null && paddingOf(c) != c.padding) place(c)
     }
 
     private fun place(c: Content) {

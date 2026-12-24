@@ -90,8 +90,8 @@ if [[ -n "${DEVICE_CASES_FILE:-}" ]]; then
 fi
 if [[ -n "${WEB_CACHE_DIR:-}" ]]; then
   args+=(--web-cache "$WEB_CACHE_DIR" --web-cache-mode "${WEB_CACHE_MODE:-read}")
-  # The run that saved the set: the last part of its cache key.
-  if [[ "${WEB_CACHE_FROM:-}" =~ -([0-9]+)$ ]]; then args+=(--web-cache-from "${BASH_REMATCH[1]}"); fi
+  # The run that stored the set.
+  if [[ "${WEB_CACHE_FROM:-}" =~ ^[0-9]+$ ]]; then args+=(--web-cache-from "$WEB_CACHE_FROM"); fi
 fi
 node tools/vitro-parity/device.mjs \
   --apk engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk \

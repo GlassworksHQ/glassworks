@@ -1,0 +1,72 @@
+{
+ "title": "The same with a theme whose own card border is 3 px wide (#4013)",
+ "frames": [
+  "s1"
+ ],
+ "theme_vars": {
+  "p1-color": "#e91e63",
+  "ha-card-border-width": "3px"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:mushroom-template-card",
+    "primary": "Bins go out tomorrow",
+    "secondary": "Paper and plastic",
+    "icon": "mdi:recycle",
+    "card_mod": {
+     "style": "ha-card { border-left: 4px solid var(--p1-color); background: var(--secondary-background-color); }"
+    }
+   },
+   {
+    "type": "custom:mushroom-entity-card",
+    "entity": "switch.pump",
+    "card_mod": {
+     "style": "ha-card { border-right: 3px solid #FF9800; }"
+    }
+   },
+   {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.desk",
+    "use_light_color": true,
+    "show_brightness_control": true,
+    "card_mod": {
+     "style": "ha-card { border-left: 4px solid var(--not-there); border-bottom: 5px solid #888; }"
+    }
+   },
+   {
+    "type": "custom:mushroom-template-card",
+    "primary": "Bins go out tomorrow",
+    "icon": "mdi:home",
+    "layout": "vertical",
+    "card_mod": {
+     "style": "ha-card { border-top: 4px solid var(--p1-color); border-left: none; }"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 128
+    }
+   },
+   "switch.pump": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Pond pump"
+    }
+   }
+  }
+ }
+}

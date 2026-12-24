@@ -1,0 +1,28 @@
+/* Gather's strip (Share.tsx), loaded with it: in view wherever the page is scrolled, and over a sheet, so Stop sharing always is */
+.gather-sharing {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  pointer-events: auto;
+  gap: 8px 16px;
+  padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+  background: linear-gradient(var(--well), var(--well)), var(--bg);
+  border-bottom: 1px solid var(--edge);
+  line-height: 1.45;
+}
+.gather-sharing .btn { flex: none; padding: 5px 13px; font-size: 13px; }
+.gather-sharing [role=status], .gather-ask { min-width: 0; color: var(--muted); }
+.gather-ask { flex: 0 1 780px; }
+.gather-ask b { font-weight: 500; color: var(--fg); }
+.gather-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.gather-live { display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: var(--green); vertical-align: 1px; }
+html:has(.gather-sharing) { scroll-padding-top: 64px; }
+body:has(.gather-sharing) .rail { top: 60px; }
+/* an open sheet locks the page by making body a scroller of its own, and a sticky strip then goes with the page */
+body[data-scroll-locked]:has(.gather-sharing) { overflow: clip !important; margin-right: 0 !important; }
+body:has(.gather-sharing) .sheet { max-height: calc(100dvh - 112px); }
+@media (max-width: 760px) {
+  .gather-sharing { justify-content: space-between; }
+  .gather-sharing > [role=status] { flex: 1; }
+  .gather-ask { flex: 1 0 100%; }
+}

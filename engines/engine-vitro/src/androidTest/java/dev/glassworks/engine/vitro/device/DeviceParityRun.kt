@@ -752,7 +752,7 @@ class DeviceParityRun {
                 if (engine == "vitro") controlsHold = onMain {
                     val root = page.view
                     val sheet = VitroDump.vitroView(root)?.openSheet
-                    CameraControlsHold.hold(VitroDump.all(root) + (sheet?.let { VitroDump.all(it) } ?: emptySequence()))
+                    CameraControlsHold.hold(VitroDump.all(root) + (sheet?.let { VitroDump.all(it) } ?: emptySequence()), zoomed = batch.optBoolean("moreInfoCameraZoom"))
                 } as AutoCloseable
                 // A More Info History/Activity tab switch (#2226): measured from openMoreInfo, tapping the header
                 // History button once shown and extending the deadline past any in-flight retry click so the abort

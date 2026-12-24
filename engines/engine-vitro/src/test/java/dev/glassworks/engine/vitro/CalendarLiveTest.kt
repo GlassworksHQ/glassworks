@@ -200,7 +200,7 @@ class CalendarLiveTest {
         answer("calendar.a")
         // Another view shown over it: the cached one stays attached, hidden, and lets its subscriptions go.
         (c.parent as View).visibility = View.GONE
-        idle()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(dev.glassworks.engine.vitro.ui.CardGate.KEEP_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertTrue(subs.isEmpty() && !c.midnightPosted)
         now += 8 * 3_600_000L
         (c.parent as View).visibility = View.VISIBLE
@@ -599,7 +599,7 @@ class CalendarLiveTest {
         show(c)
         answer("calendar.a", dentist)
         (c.parent as View).visibility = View.GONE
-        idle()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(dev.glassworks.engine.vitro.ui.CardGate.KEEP_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
         registry = own("#884422")
         colorAnswers = Colors.HOLD
         (c.parent as View).visibility = View.VISIBLE
