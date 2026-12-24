@@ -467,7 +467,7 @@ class VitroEngine(
             if (linkState.clearsHistoryOnHandBack(url, closedView, currentUrl, ::sameDisplayedView)) {
                 currentUrl = null; if (history.lastOrNull()?.let { sameDisplayedView(url, it) } == true) history.removeLast()
             }
-            if (forgetDash) forgetDisplayed(LovelaceParser.parseRoute(url).first)
+            if (forgetDash) readAgain(LovelaceParser.parseRoute(url).first)
             load(url)
         }
         private fun finishEdit(url: String): Unit = if (FallbackReturn.handsBack(url, proxyOrigin, ::isWebDashboard)) handBackNow(url, null, forgetDash = true)
@@ -514,7 +514,7 @@ class VitroEngine(
             Log.i(logTag, "Vitro can draw this dashboard now: it takes the page back")
             val key = OAuth.origin(url) to LovelaceParser.parseRoute(url).first
             frontendDashboards.edited(key)
-            forgetDisplayed(key.second) // its views are from before the edit
+            readAgain(key.second) // its views are from before the edit
             load(url)
         }
 
@@ -553,6 +553,11 @@ class VitroEngine(
 
         /** The origin and dashboard path of the config [vitroView] shows, set when it arrives. */
         private var displayedDashboard: Pair<String?, String?>? = null
+            set(value) { field = value; rereading = null }
+        /** The dashboard on screen as it was before an edit, until HA answers with it as it is now ([readAgain], #4117). */
+        private var rereading: Pair<String?, String?>? = null
+        /** The header works meanwhile: on [currentUrl], where the edit ended, for the view on screen may be another. */
+        private fun rereads() = rereading != null && rereading == (currentOrigin to currentDashboardPath)
         private var configured: (String?, DashboardConfig) -> Unit = { _, _ -> } // a dashboard's config, as HA's answer to the client
 
         /** Bumped for every new client: callbacks of a client that was replaced or closed are dropped. */
@@ -908,15 +913,16 @@ class VitroEngine(
             }
             vitroView.panelFrontendReason = { v -> NativePanels.frontendReason(v, client?.currentUser?.optBoolean("is_admin") == true) }
             vitroView.onAssist = { listen, pipeline ->
-                if (!disposed && nativeActive && ownsRoute()) {
+                if (!disposed && nativeActive && (ownsRoute() || rereads())) {
                     currentUrl?.let { assist.open(it, listen, pipeline, client) }
                 }
             }
-            vitroView.bindFrontend(::reload, { currentUrl }, { displayedDashboard?.second }, { if (nativeActive && ownsRoute()) moveOnPage(it) }) { visit ->
-                if (disposed || !nativeActive || !ownsRoute()) return@bindFrontend
-                val v = visit.view
+            vitroView.bindFrontend(::reload, { currentUrl }, { (displayedDashboard ?: rereading)?.second }, { if (nativeActive && ownsRoute()) moveOnPage(it) }) { visit ->
+                val again = visit.action != null && rereads()
+                if (disposed || !nativeActive || !(ownsRoute() || again)) return@bindFrontend
+                val v = visit.view.takeUnless { again }
                 val path = v?.let { it.path ?: it.index.toString() }.orEmpty()
-                val url = buildViewUrl(currentOrigin, currentDashboardPath, path) ?: return@bindFrontend
+                val url = (if (again) currentUrl?.let(FrontendLinks::withoutFragment) else buildViewUrl(currentOrigin, currentDashboardPath, path)) ?: return@bindFrontend
                 leaveNativeDashboard()
                 toolbarVisit = visit.action?.let { HeaderHandoff(url, it) }
                 linkState.popUpView = if (visit.popUpOnly) visit.linkUrl?.let(FrontendLinks::withoutFragment) else null
@@ -938,7 +944,7 @@ class VitroEngine(
                 main.post { if (!disposed && displayedDashboard != null) subscribeSelectedView(replace = true) }
             }
             vitroView.bindSidebar(
-                client = { client }, displayed = { displayedDashboard?.second },
+                client = { client }, displayed = { (displayedDashboard ?: rereading)?.second },
                 root = { currentDashboardPath?.takeUnless { it == NO_DASHBOARD } },
             ) show@{ action ->
                 val url = currentUrl ?: return@show
@@ -1376,6 +1382,9 @@ class VitroEngine(
         private fun forgetDisplayed(urlPath: String?) {
             if (displayedDashboard == (currentOrigin to urlPath)) displayedDashboard = null
         }
+
+        /** The dashboard at [urlPath] was edited: a load reads it again, and its header still knows whose it is. */
+        private fun readAgain(urlPath: String?) = displayedDashboard.let { shown -> forgetDisplayed(urlPath); if (displayedDashboard == null) rereading = shown }
 
         private fun showVitroLayer() {
             val left = fallbackInFront()
