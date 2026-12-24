@@ -1,0 +1,71 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.pocket
+
+import android.app.Activity
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.util.Log
+import dev.glassworks.GlassworksRuntime
+import dev.glassworks.KioskPrefs
+import dev.glassworks.glassworksRuntime
+
+/**
+ * What an app that offers Glassworks Pocket declares for it in its manifest ([dev.glassworks.AppParts.pocket]).
+ * The two entries are activity aliases, by name: Android remembers a home-screen icon and the Home app by it.
+ */
+class PocketParts(
+    /** Pocket's activity. Not exported: only [pocketEntry] and the app itself start it. */
+    val activity: Class<out Activity>,
+    /** The wall panel's way in from the launcher and as the Home app, on until someone picks Pocket. */
+    val panelEntry: String,
+    /** Pocket's way in from the launcher, off until someone picks it. */
+    val pocketEntry: String,
+)
+
+/**
+ * Glassworks Pocket (#1878, docs/principles.md): the app's other mode, the dashboard in an ordinary app on a phone
+ * instead of on a wall panel. In it the app is [PocketActivity] alone. There's no service, nothing starts with the
+ * device, and Android's own bars, Back and rotation stay. A panel never enters it by itself, and nothing here touches
+ * a panel's launcher entries until someone picks Pocket.
+ */
+object PocketMode {
+    private const val TAG = "Glassworks"
+
+    /** The app runs as Pocket: it was picked ([choose]), in an app that has it. */
+    fun on(context: Context): Boolean = KioskPrefs(context).pocket && context.glassworksRuntime.app.pocket != null
+
+    /**
+     * Makes the app Pocket, or a wall panel again, from its next start: the caller restarts it, because the engine is
+     * picked once per process. False when nothing changed: it already is, this app has no Pocket (the frames' own apps,
+     * the legacy build), or Home Assistant's address isn't known yet, which Pocket has no screen to ask for.
+     */
+    fun choose(context: Context, runtime: GlassworksRuntime, pocket: Boolean): Boolean {
+        val parts = runtime.app.pocket ?: return false.also { Log.w(TAG, "This app has no Glassworks Pocket") }
+        val prefs = KioskPrefs(context)
+        if (prefs.pocket == pocket) return false
+        if (pocket && prefs.haBase == null) return false.also { Log.w(TAG, "Glassworks Pocket needs Home Assistant's address first") }
+        prefs.pocket = pocket
+        syncEntries(context, parts)
+        if (pocket) context.stopService(Intent(context, runtime.components.service))
+        Log.i(TAG, "Mode: ${if (pocket) "Glassworks Pocket" else "wall panel"}, from the next start")
+        return true
+    }
+
+    /** The activity that shows the dashboard in the app's mode. */
+    fun activity(context: Context, runtime: GlassworksRuntime): Class<out Activity> =
+        runtime.app.pocket?.activity?.takeIf { on(context) } ?: runtime.components.mainActivity
+
+    /** One launcher entry on, the mode's, and the other off. On first: at no moment is the app without a way in. */
+    internal fun syncEntries(context: Context, parts: PocketParts) {
+        val (enter, leave) = if (on(context)) parts.pocketEntry to parts.panelEntry else parts.panelEntry to parts.pocketEntry
+        fun set(name: String, state: Int) =
+            context.packageManager.setComponentEnabledSetting(ComponentName(context.packageName, name), state, PackageManager.DONT_KILL_APP)
+        set(enter, PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
+        set(leave, PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
+    }
+}

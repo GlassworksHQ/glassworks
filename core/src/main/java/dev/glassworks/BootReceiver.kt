@@ -4,11 +4,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import dev.glassworks.pocket.PocketMode
 
 /** Brings the kiosk up after boot / app update (in addition to being the HOME activity). */
 open class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         Log.i("Glassworks", "BootReceiver: ${intent.action}")
+        if (PocketMode.on(context)) return // an ordinary app: it starts when it's opened
         try {
             KioskService.start(context)
         } catch (e: Exception) {

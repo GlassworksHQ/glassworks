@@ -468,6 +468,14 @@ class VitroSentinel(
             runCatching { current?.onSetupShown() }
         }
 
+        /**
+         * The app isn't on screen any more, in Glassworks Pocket, where that's how every visit ends: Android may freeze or
+         * end it from here, and neither is a failed start. A crash still is.
+         */
+        fun leftScreen() {
+            runCatching { current?.settle("it left the screen") }
+        }
+
         /** The app is about to restart itself ([beforeRestart]). */
         fun restarting() {
             runCatching { current?.beforeRestart() }

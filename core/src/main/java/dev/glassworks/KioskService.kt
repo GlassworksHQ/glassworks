@@ -26,6 +26,7 @@ import dev.glassworks.platform.WifiDriverRecovery
 import dev.glassworks.platform.WifiRadio
 import dev.glassworks.platform.NetworkUp
 import dev.glassworks.platform.Platform
+import dev.glassworks.pocket.PocketMode
 import dev.glassworks.setup.CaptivePortal
 import dev.glassworks.setup.LanSetup
 import dev.glassworks.setup.PortalAddresses
@@ -334,6 +335,7 @@ open class KioskService : Service() {
         private const val REQ_PANEL_SETTINGS = 11
 
         fun start(context: Context) {
+            if (PocketMode.on(context)) return // Glassworks Pocket has no service
             val i = Intent(context, context.glassworks.components.service)
             Log.i("Glassworks", "Requesting KioskService from ${context.javaClass.simpleName}")
             KioskForeground.startService(

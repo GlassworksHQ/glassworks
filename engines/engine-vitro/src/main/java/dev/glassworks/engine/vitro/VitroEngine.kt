@@ -1169,7 +1169,8 @@ class VitroEngine(
         // one (subviewBack), and the page on screen is none (backInHistory).
         override val canGoBack: Boolean
             get() = if (fallbackInFront()) fallbackPage?.canGoBack == true || leadsBack()
-            else assist.showing || vitroView.sidebar.open || vitroView.header.menu.open || vitroView.onSubview || history.any { it != currentUrl }
+            else assist.showing || vitroView.sidebar.open || vitroView.header.menu.open || vitroView.openSheet != null || vitroView.popUps.showing ||
+                vitroView.onSubview || history.any { it != currentUrl }
 
         /**
          * Home: the dashboard as a new start. Vitro's history goes, so Back on it doesn't reopen the page Home left (or
