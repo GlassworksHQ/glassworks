@@ -301,17 +301,11 @@ internal class EnterCodeView(
         updateClear()
     }
 
-    /** The most height there has been at this width: with less, the keyboard is open. */
-    private var fullHeight = 0
-    private var fullHeightAt = 0
+    private val keyboardRoom = KeyboardRoom()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val width = MeasureSpec.getSize(widthMeasureSpec)
         val room = MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom
-        if (width != fullHeightAt) fullHeight = 0
-        fullHeightAt = width
-        fullHeight = maxOf(fullHeight, room)
-        makeRoom(room, keyboard = !numeric && room < fullHeight)
+        makeRoom(room, keyboard = keyboardRoom.taken(MeasureSpec.getSize(widthMeasureSpec), room) && !numeric)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 

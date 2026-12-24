@@ -5,6 +5,8 @@
   "photos.hint": "Wpisz nazwę folderu w My media w Home Assistant. Zostaw pole puste, żeby pokazać zdjęcia z folderu głównego.",
   "photos.interval": "Zmieniaj zdjęcie co",
   "photos.clock": "Pokaż zegar",
+  "photos.night": "Tryb nocny wygaszacza ekranu",
+  "photos.nightHint": "Przyciemnia zdjęcia i pokazuje zegar ciepłymi, przygaszonymi cyframi. Może go też przełączać Home Assistant.",
   "photos.missing": "Nie udało się wczytać zdjęć z Home Assistant",
   "photos.immich": "Immich",
   "photos.none": "Bez zdjęć, tylko zegar",

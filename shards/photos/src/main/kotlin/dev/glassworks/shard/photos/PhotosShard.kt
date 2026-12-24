@@ -6,6 +6,9 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import dev.glassworks.esphome.ApiEntity
+import dev.glassworks.esphome.EntityCategory
+import dev.glassworks.esphome.SwitchEntity
 import dev.glassworks.immich.ImmichException
 import dev.glassworks.shard.HomeAssistantMedia
 import dev.glassworks.shard.Screensaver
@@ -72,6 +75,19 @@ class PhotosShard internal constructor(
         hide()
     }
 
+    /**
+     * Night mode, for automations. The shard's own and not its setting's entity, which would take the setting's name in the
+     * panel's language: the docs and the Panel night mode blueprint call it by this one.
+     */
+    override fun entities(): List<ApiEntity> = listOf(
+        SwitchEntity(shard.objectId(PhotoKeys.NIGHT), name = "Screensaver night mode", icon = "mdi:weather-night", category = EntityCategory.CONFIG,
+            get = { shard.prefs.getBoolean(PhotoKeys.NIGHT, false) },
+            set = { on ->
+                shard.prefs.edit().putBoolean(PhotoKeys.NIGHT, on).apply()
+                onEvent(ShardEvent.SettingChanged(PhotoKeys.NIGHT))
+            }),
+    )
+
     override fun onEvent(event: ShardEvent) {
         if (event !is ShardEvent.LanguageChanged && event !is ShardEvent.SettingChanged) return
         main.post {
@@ -83,7 +99,12 @@ class PhotosShard internal constructor(
             } else if (event is ShardEvent.LanguageChanged) {
                 settings()
             }
-            showing?.refresh()
+            if (key == PhotoKeys.NIGHT) {
+                showing?.updateNight()
+                shard.publishStates()
+            } else {
+                showing?.refresh()
+            }
         }
     }
 
