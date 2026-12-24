@@ -33,7 +33,7 @@ Glassworks panels do not run their own internal clock schedules—following our 
 
 Keep a few details in mind:
 
-- Setting an idle timeout above 0 switches **Screen mode** to `presence` so the timeout takes effect. Leave panels you want to stay on continuously (`always`) out of this automation.
+- Setting an idle timeout above 0 switches **Screen mode** to `presence` so the timeout takes effect. Leave panels you want to stay on continuously (`always`) out of **Idle timeout**.
 - **Screensaver night mode** simply follows the night. If you change that switch by hand, the automation sets it back within a minute.
 - **Max auto brightness** caps automatic room-light brightness only—manual brightness set via the `Screen` light entity and high/critical notification wake-ups are not capped.
 - On panels added to Home Assistant in earlier releases, make sure the **Idle timeout** entity is enabled on the panel's device page first. **Max auto brightness** starts enabled automatically.

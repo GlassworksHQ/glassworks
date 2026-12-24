@@ -4,6 +4,7 @@ package dev.glassworks.shard.photos
 
 import android.os.Looper
 import dev.glassworks.esphome.EntityCategory
+import dev.glassworks.esphome.ProtoMessage
 import dev.glassworks.esphome.SwitchEntity
 import dev.glassworks.immich.ImmichHttp
 import dev.glassworks.shard.Setting
@@ -135,6 +136,13 @@ class PhotosShardTest {
         assertEquals("Off", night.shownState())
         prefs.edit().putBoolean(PhotoKeys.NIGHT, true).commit()
         assertEquals("the panel's setting shows", "On", night.shownState())
+        // Home Assistant turns it off: a switch command is the entity's key and the state, which is false when left out.
+        val told = context.publishStatesCount
+        night.command(ProtoMessage(ByteArray(0)))
+        main.idle()
+        assertFalse(prefs.getBoolean(PhotoKeys.NIGHT, true))
+        assertEquals("Off", night.shownState())
+        assertTrue("and Home Assistant hears it", context.publishStatesCount > told)
     }
 
     @Test fun `an answer for an address changed since never reaches the settings`() {
