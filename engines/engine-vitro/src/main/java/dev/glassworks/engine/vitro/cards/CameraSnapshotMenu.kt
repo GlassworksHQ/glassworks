@@ -46,6 +46,7 @@ internal class CameraSnapshotMenu(private val ctx: VitroCardContext, private val
             }
         }
         val window = PopupWindow(layer, MATCH_PARENT, MATCH_PARENT, true).apply {
+            asksForInput(ctx.context)
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             setOnDismissListener {
                 popup = null

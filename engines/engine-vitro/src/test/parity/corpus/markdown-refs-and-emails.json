@@ -1,0 +1,14 @@
+{
+ "title": "Markdown card: reference links, reference images, and email autolinks (#3868, #3870)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "markdown",
+  "title": "References and mail",
+  "content": "See the [manual][m], [guide][], and [notes].\n\nWrite me@example.com. or <ops@example.com> (not bad@x.co-).\n\n![Brand][logo]\n\n[m]: https://homeassistant.local/manual\n[guide]: /lovelace/guide\n[notes]: /lovelace/notes\n[logo]: /local/vitro-harness-fixtures/images/brand.png"
+ },
+ "fixture": {
+  "states": {}
+ }
+}

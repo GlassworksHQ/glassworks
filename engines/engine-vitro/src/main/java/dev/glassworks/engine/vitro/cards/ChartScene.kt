@@ -63,8 +63,8 @@ class ChartScene {
 
     fun plotted(area: RectF, from: Double, span: Double) { plot = area; this.from = from; this.span = span }
 
-    /** The time at [x] on the [plot], and where [time] is on it. */
-    fun timeAt(x: Float): Double = plot?.let { from + (x - it.left) / it.width() * span } ?: Double.NaN
+    /** The time at [x] on the [plot] (its start on one with no width left beside its labels), and where [time] is on it. */
+    fun timeAt(x: Float): Double = plot?.let { if (it.width() > 0f) from + (x - it.left) / it.width() * span else from } ?: Double.NaN
     fun xOf(time: Double): Float = plot?.let { (it.left + (time - from) / span * it.width()).toFloat() } ?: Float.NaN
 
     /** Over another scene ([ChartView.over]): the lines of these colors are drawn brighter there, as ECharts' touched ones are. */
