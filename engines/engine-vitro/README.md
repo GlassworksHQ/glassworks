@@ -258,7 +258,7 @@ color wheel, the thermostat dial, a chart or a row of options, or in content tha
 | Alert | Its icon, name and last change, a toggle while the alert is active (turning it off acknowledges it), then the history and the Activity section |
 | Event | Its icon and name, the time of the last event over its type, then the history and the Activity section |
 
-Some details only Home Assistant's frontend has. Tapping an Activity entry, or an entry of a logbook card, opens Home Assistant's own More-Info dialog for that entity, where the entry's detail is one tap away. Closing it brings back the dashboard.
+Tapping an entry of a logbook card, of the Activity page or of More Info's Activity section opens Home Assistant's "Activity details": what changed and when, and under "What happened" what led to it, step by step (`cards/LogbookDetailDialog.kt`). The facts show at once and the steps when Home Assistant answers. After 10 seconds without an answer, Home Assistant's warning takes the spinner's place, and steps that come later still show. Only administrators get a run's "View trace" link, which opens in Home Assistant's own page.
 
 An entity whose dialog Vitro doesn't draw as Home Assistant does opens Home Assistant's own dialog over the same view, in its frontend: person, valve, water heater, humidifier, text and the other domains with a dialog of their own, a group with members, and an entity with a custom More-Info element. Closing it, or Back, returns to the native view where it was.
 
