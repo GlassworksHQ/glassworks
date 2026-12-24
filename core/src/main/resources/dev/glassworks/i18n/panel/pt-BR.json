@@ -37,5 +37,7 @@
   "panel.http.bad_request": "Solicitação inválida",
   "panel.http.error": "Algo deu errado no painel.",
   "panel.http.too_many": "Muitas conexões abertas. Tente novamente em breve.",
-  "panel.http.busy": "O painel está ocupado. Tente novamente em um momento."
+  "panel.http.busy": "O painel está ocupado. Tente novamente em um momento.",
+  "panel.screensaver.name": "Protetor de tela",
+  "panel.screensaver.close": "fechar"
 }

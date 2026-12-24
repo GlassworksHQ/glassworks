@@ -4,8 +4,11 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.model.HaStringCompare
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import java.util.TimeZone
 import org.json.JSONObject
 
 /** One calendar event: times in epoch ms, an all-day event from its first day's local midnight. */
@@ -22,6 +25,18 @@ data class CalendarEvent(
     /** How it repeats (an iCalendar RRULE), for its details. */
     val rrule: String? = null,
 )
+
+/**
+ * HA's event order (`defaultEventOrder`, "start,-duration,allDay,title"): start, longer first, a timed one before an
+ * all-day one (FullCalendar compares `allDay` as 0 and 1), then the title as [titles] has it, the language's rules. Times
+ * are the calendar's, so an all-day event is 24 hours on the day the clocks change too.
+ */
+internal fun List<CalendarEvent>.inHaOrder(tz: TimeZone = HaLocale.timeZone(), titles: Comparator<String> = HaStringCompare(numeric = false)): List<CalendarEvent> {
+    fun wall(ms: Long) = ms + tz.getOffset(ms)
+    return sortedWith(
+        compareBy<CalendarEvent> { wall(it.startMs) }.thenByDescending { wall(it.endMs) - wall(it.startMs) }.thenBy { it.allDay }.thenBy(titles) { it.summary },
+    )
+}
 
 /**
  * The calendar card's events, as HA's `CalendarEventsController` keeps them (src/data/calendar-events-controller.ts): a

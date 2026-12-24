@@ -96,7 +96,7 @@
     },
     {
       "label": "Android",
-      "value": "8.1 (stock software 3.7.0)"
+      "value": "8.1 (stock software 3.7.0 and 4.5.3)"
     },
     {
       "label": "Size",
@@ -126,8 +126,8 @@
   "provides": ["microphone", "speaker", "bluetooth-le", "silabs-radio"],
   "panes": {
     "radio": {
-      "support": "alpha",
-      "note": "One EFR32MG21 on /dev/ttyS5. Off and Zigbee coordinator over TCP on 3.x and 4.x. The signed frame bundle on 4.5.3 adds experimental Zigbee repeater, Thread border router and Thread repeater roles. One protocol at a time. Firmware round trips verified, integrated roles awaiting panel tests."
+      "support": "beta",
+      "note": "One EFR32MG21 on /dev/ttyS5. Off and Zigbee coordinator over TCP on 3.x and 4.x. The signed frame bundle on 4.5.3 adds Zigbee repeater, Thread border router and Thread repeater roles. One protocol at a time. Switching between the roles is verified on a 4.5.3 panel."
     },
     "relay": {
       "support": "no",
@@ -135,7 +135,7 @@
     }
   },
   "install": {
-    "how": "Automatic browser install in Chrome or Edge over USB (no command line). Open the case to reach the internal micro-USB port and bridge UBOOT to GND once; Kiln backs up your stock software first, installs Glassworks, and supports one-click Undo. Verified on stock 3.7.0 (beta)."
+    "how": "Automatic browser install in Chrome or Edge over USB (no command line). Open the case to reach the internal micro-USB port and bridge UBOOT to GND once; Kiln backs up your stock software first, installs Glassworks, and supports one-click Undo. Verified on stock 3.7.0 and 4.5.3 (beta)."
   },
   "ratings": {
     "difficulty": {
@@ -173,6 +173,6 @@
       "value": "ha"
     }
   },
-  "ratingsNote": "Verified on a real NSPanel Pro 120 running stock 3.7.0 (install, warm Undo, frame agent, Bluetooth proxy, touch, SSH closed, Glassworks_NNNN hotspot overlay). Zigbee coordinator mode is in alpha. The research and bench log are in research/hardware.md.",
+  "ratingsNote": "Verified on a real NSPanel Pro 120 running stock 3.7.0 (install, warm Undo, frame agent, Bluetooth proxy, touch, SSH closed, Glassworks_NNNN hotspot overlay). The Zigbee and Thread radio is in beta. The research and bench log are in research/hardware.md.",
   "recovery": "recovery.json"
 }
