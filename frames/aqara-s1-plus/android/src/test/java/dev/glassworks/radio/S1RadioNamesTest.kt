@@ -30,7 +30,9 @@ class S1RadioNamesTest {
     @Test fun theRadioPanesTestsRunOnTheseNames() {
         val app = RepoFiles.source("dev/glassworks/s1/radio/RadioHelper.kt")
         val pane = RepoFiles.source("dev/glassworks/s1/radio/RadioHelper.kt", sourceSet = "test")
-        assertEquals("panes/zigbee-thread's test copy of the S1's names", app.readText(), pane.readText())
+        // The pane is MPL-2.0 and says so in its first lines; the S1's app is MIT.
+        fun code(text: String) = text.substring(text.indexOf("package "))
+        assertEquals("panes/zigbee-thread's test copy of the S1's names", code(app.readText()), code(pane.readText()))
     }
 
     @Test fun eachReadIsTheSamePropertyAsBefore() {

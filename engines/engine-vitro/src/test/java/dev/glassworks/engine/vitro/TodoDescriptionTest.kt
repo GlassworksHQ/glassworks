@@ -15,6 +15,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.HaAlert
+import dev.glassworks.engine.vitro.cards.MdLinkSpan
 import dev.glassworks.engine.vitro.cards.MdTypefaceSpan
 import dev.glassworks.engine.vitro.cards.TodoItem
 import dev.glassworks.engine.vitro.cards.TodoListCardView
@@ -208,7 +210,8 @@ class TodoDescriptionTest {
         val i = v.text.toString().indexOf(word) + 1
         val at = IntArray(2).also { v.getLocationInWindow(it) }
         val x = at[0] + v.totalPaddingLeft + v.layout.getPrimaryHorizontal(i) + 1
-        val y = at[1] + v.height / 2f
+        val line = v.layout.getLineForOffset(i)
+        val y = at[1] + v.totalPaddingTop + (v.layout.getLineTop(line) + v.layout.getLineBottom(line)) / 2f
         val t = SystemClock.uptimeMillis()
         for ((a, d) in listOf(MotionEvent.ACTION_DOWN to 0f, MotionEvent.ACTION_UP to dy)) {
             val e = MotionEvent.obtain(t, t + 40, a, x, y + d, 0)
@@ -314,6 +317,166 @@ class TodoDescriptionTest {
             val y = a[1] - c[1] + icon.height / 2
             val row = (0 until icon.width).map { bitmap.getPixel((a[0] - c[0] + it).coerceAtMost(card.width - 1), y) }
             assertTrue("$version: ink in the icon's middle row", row.distinct().size > 1)
+        }
+    }
+
+    @Test
+    fun referenceLinksAndEmailsWorkInTodoDescriptions() {
+        val base = ctx("2026.12.0").haBase
+        val card = card("See [spec][s] and [bad][j] or me@example.com\n\n[s]: $base/lovelace/filters\n[j]: javascript:alert(1)")
+        val text = all(card).filterIsInstance<TextView>().first { it.text.startsWith("See spec") }
+        assertFalse("definition hidden", all(card).filterIsInstance<TextView>().any { it.text.contains("[s]:") })
+        tap(card, text, "spec")
+        assertEquals(listOf("/lovelace/filters"), navigated)
+        assertNull(card.editDialog)
+
+        navigated.clear()
+        tap(card, text, "bad")
+        assertEquals("javascript: definition never navigates", emptyList<String>(), navigated)
+        assertNotNull("tap on blocked ref link opens the item", card.editDialog)
+        card.editDialog!!.close()
+        idleMainLooper(400, TimeUnit.MILLISECONDS)
+
+        val spanned = text.text as Spanned
+        val emailStart = text.text.toString().indexOf("me@example.com")
+        assertTrue("bare email is underlined as a link", spanned.getSpans(emailStart, emailStart + 14, UnderlineSpan::class.java).isNotEmpty())
+        tap(card, text, "me@example.com")
+        assertEquals("mailto tap never navigates", emptyList<String>(), navigated)
+        assertNotNull("tap on email opens the item", card.editDialog)
+    }
+
+    @Test
+    fun taskListCheckboxesAreDrawnAndTappingThemOpensTheItem() {
+        val card = card("- [ ] Spare\n- [x] Bulbs")
+        val texts = all(card).filterIsInstance<TodoText>().filter { it.isShown && it.text.toString() != "Filters" }
+        assertEquals(2, texts.size)
+        val firstSpanned = texts[0].text as Spanned
+        val secondSpanned = texts[1].text as Spanned
+        val firstBoxes = firstSpanned.getSpans(0, firstSpanned.length, android.text.style.ReplacementSpan::class.java)
+        val secondBoxes = secondSpanned.getSpans(0, secondSpanned.length, android.text.style.ReplacementSpan::class.java)
+        assertEquals("unchecked task item draws a checkbox span", 1, firstBoxes.size)
+        assertEquals("checked task item draws a checkbox span", 1, secondBoxes.size)
+        assertFalse("raw [ ] marker stripped", texts[0].text.toString().contains("[ ]"))
+        assertFalse("raw [x] marker stripped", texts[1].text.toString().contains("[x]"))
+        assertFalse("no U+FFFC in task text", texts[0].text.toString().contains('\uFFFC'))
+
+        // Both checkboxes actually draw ink on screen (unchecked border/fill and checked checkmark).
+        val bmp = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888).also { card.draw(Canvas(it)) }
+        val cardAt = IntArray(2).also { card.getLocationInWindow(it) }
+        for (tv in texts) {
+            val tvAt = IntArray(2).also { tv.getLocationInWindow(it) }
+            val bx = tvAt[0] - cardAt[0] + tv.totalPaddingLeft + tv.layout.getPrimaryHorizontal(0).toInt()
+            val by = tvAt[1] - cardAt[1] + tv.height / 2
+            val pixels = (0 until 24).map { dx -> bmp.getPixel((bx + dx).coerceIn(0, card.width - 1), by.coerceIn(0, card.height - 1)) }
+            assertTrue("checkbox span draws distinct pixels", pixels.distinct().size > 1)
+        }
+
+        // Tapping directly on the drawn checkbox opens the item like the rest of the description.
+        val at = IntArray(2).also { texts[0].getLocationInWindow(it) }
+        val x = at[0] + texts[0].totalPaddingLeft + texts[0].layout.getPrimaryHorizontal(0) + 6f
+        val y = at[1] + texts[0].height / 2f
+        val t = SystemClock.uptimeMillis()
+        for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val e = MotionEvent.obtain(t, t + 40, a, x, y, 0)
+            card.rootView.dispatchTouchEvent(e)
+            e.recycle()
+        }
+        idleMainLooper(400, TimeUnit.MILLISECONDS)
+        assertNotNull("tapping the task checkbox opens the item", card.editDialog)
+    }
+
+    @Test
+    fun githubAlertsInDescriptionsRenderAsAlertsInsteadOfQuotes() {
+        val card = card("> [!NOTE]\n> Bring the spare key")
+        val texts = all(card).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }
+        assertFalse("alert marker [!NOTE] is stripped", texts.any { it.text.toString().contains("[!NOTE]") })
+        assertTrue("alert body is shown", texts.any { it.text.toString().contains("Bring the spare key") })
+        assertTrue("renders an HaAlert view", all(card).any { it.javaClass.simpleName == "HaAlert" })
+
+        val afterThree = card("P1\n\nP2\n\nP3\n\n> [!WARNING]\n> Hidden after three lines")
+        assertFalse(
+            "alert after 3 lines is clamped out",
+            all(afterThree).filterIsInstance<TextView>().any { it.isShown && it.text.toString().contains("Hidden after three lines") },
+        )
+
+        val twoAlerts = card("> [!TIP]\n> First alert\n\n> [!CAUTION]\n> Second alert")
+        assertEquals(2, all(twoAlerts).count { it.isShown && it.javaClass.simpleName == "HaAlert" })
+
+        // Narrow card (150 dp): a tall multi-line alert measures unconstrained and is not capped by pass 1's row height,
+        // and honors CSS flexbox min-width: auto so its text view doesn't collapse narrower than its widest glyph.
+        val narrow = card("> [!WARNING]\n> First sentence of a long warning about the attic hatch that wraps past three lines in Home Assistant.")
+        narrow.layoutParams = narrow.layoutParams.apply { width = (150f * ctx("2026.12.0").dp).toInt() }
+        idleMainLooper(100, TimeUnit.MILLISECONDS)
+        val narrowAlert = all(narrow).single { it.javaClass.simpleName == "HaAlert" } as ViewGroup
+        assertTrue("narrow tall alert is not capped at default row height (${narrowAlert.height} px)", narrowAlert.height > 400)
+        val alertText = all(narrowAlert).filterIsInstance<TextView>().single()
+        val mWidth = alertText.paint.measureText("m")
+        assertTrue("narrow alert text (${alertText.width} px) is at least as wide as 'm' ($mWidth px)", alertText.width >= mWidth.toInt())
+    }
+
+    @Test
+    fun todoAlertKeepsInlineFormattingLinksCheckboxesLineBreaksAndDoesNotLeakCheckboxFlag() {
+        val base = ctx("2026.12.0").haBase
+        val md = "> [!NOTE]\n> See [manual]($base/lovelace/x) with **bold**, ~~old~~\n>\n> - [x] Done\n> - [ ] Todo\n\nPlain after"
+        val card = card(md)
+        val alert = all(card).single { it.javaClass.simpleName == "HaAlert" } as ViewGroup
+        val tv = all(alert).filterIsInstance<TextView>().single()
+        val spanned = tv.text as Spanned
+        assertTrue("bold span preserved inside alert", spanned.getSpans(0, spanned.length, MdTypefaceSpan::class.java).isNotEmpty())
+        assertTrue("strikethrough span preserved inside alert", spanned.getSpans(0, spanned.length, android.text.style.StrikethroughSpan::class.java).isNotEmpty())
+        val links = spanned.getSpans(0, spanned.length, MdLinkSpan::class.java)
+        assertEquals("link span preserved inside alert", 1, links.size)
+        assertEquals("/lovelace/x", links.single().href)
+        val boxes = spanned.getSpans(0, spanned.length, android.text.style.ReplacementSpan::class.java)
+        assertEquals("both task checkboxes preserved inside alert", 2, boxes.size)
+        assertTrue("list items in alert sit on separate lines (${tv.text})", tv.text.toString().contains('\n'))
+
+        // Tapping the link inside the alert navigates instead of opening the item editor.
+        tap(card, tv, "manual")
+        assertEquals(listOf("/lovelace/x"), navigated)
+        assertNull(card.editDialog)
+
+        // hasCheckbox inside an alert must not leak to the next block.
+        val blocks = TodoMarkdown(ctx("2026.12.0")).blocks(md).first
+        assertFalse("plain block after alert with checkboxes must not be marked checkboxed", blocks.last().checkboxed)
+
+        // Single-line `> [!NOTE] Hello` keeps "Hello" (deliberate improvement over HA's empty alert).
+        val singleLine = card("> [!NOTE] Hello")
+        assertTrue(
+            "single-line alert keeps its text",
+            all(singleLine).filterIsInstance<TextView>().any { it.isShown && it.text.toString().contains("Hello") },
+        )
+    }
+
+    @Test
+    fun taskCheckboxesAnnounceStateAndHaAlertMirrorsInRtl() {
+        val card = card("- [ ] Filters\n- [x] Bulbs")
+        val texts = all(card).filterIsInstance<TodoText>().filter { it.isShown && it.text.toString() != "Filters" }
+        assertEquals(2, texts.size)
+        val openDesc = texts[0].contentDescription?.toString()
+        val doneDesc = texts[1].contentDescription?.toString()
+        assertNotNull("unchecked task has TalkBack contentDescription", openDesc)
+        assertNotNull("checked task has TalkBack contentDescription", doneDesc)
+        assertTrue("TalkBack distinguishes checked vs unchecked ($openDesc vs $doneDesc)", openDesc!!.replace("Filters", "") != doneDesc!!.replace("Bulbs", ""))
+
+        // HaAlert mirrors icon to the right of its text in RTL pages (Hebrew).
+        val prevLocale = dev.glassworks.engine.vitro.data.HaLocale.current
+        dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "he"), notify = false)
+        try {
+            val rtlAlert = HaAlert(ctx("2026.12.0"), "warning").apply {
+                bind("Alert text")
+            }
+            val host = android.widget.FrameLayout(activity).apply {
+                addView(rtlAlert, android.widget.FrameLayout.LayoutParams(400, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+            activity.setContentView(host)
+            host.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST))
+            host.layout(0, 0, 400, host.measuredHeight)
+            val icon = rtlAlert.getChildAt(0)
+            val textView = rtlAlert.getChildAt(1)
+            assertTrue("HaAlert icon sits right of text in RTL (icon.left=${icon.left}, text.left=${textView.left})", icon.left > textView.left)
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(prevLocale, notify = false)
         }
     }
 }

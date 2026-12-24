@@ -31,6 +31,9 @@
 #   refract  Refract, Kiln's download Worker (kiln/workers/refract, its own lockfile, not a root
 #            workspace): typecheck and its tests in workerd. Its releases.json is kept in step with the
 #            frames' installer.json by Kiln's own tests (web: refract-releases.test.ts)
+#   gather   Gather (gather/) and Remote Bench (tools/remote-bench), which it embeds: the room Worker in workerd, the
+#            owner's and maintainer's pages, the paired AI's connector, the bench's gates against simulated
+#            hardware, and a deploy dry run. Nothing here deploys
 #   scripts  frames/aqara-s1-plus/tools/install.sh's off-device tests, the perf test's rubric, report and grade
 #            (tools/perf), the docs' relative links, the libraries' parity tables, and that every glassworks.dev brand image the
 #            Markdown uses is live (a 404 fails; an unreachable site only warns)
@@ -135,6 +138,7 @@ jobs:
       wake_word: ${{ steps.pick.outputs.wake_word }}
       web: ${{ steps.pick.outputs.web }}
       refract: ${{ steps.pick.outputs.refract }}
+      gather: ${{ steps.pick.outputs.gather }}
       perf: ${{ steps.pick.outputs.perf }}
       parity_ffmpeg: ${{ steps.pick.outputs.parity_ffmpeg }}
       perf_webrtc: ${{ steps.pick.outputs.perf_webrtc }}
@@ -1346,6 +1350,35 @@ jobs:
         run: npm run typecheck --prefix kiln/workers/refract
       - name: Tests (workerd, through Miniflare)
         run: npm test --prefix kiln/workers/refract
+
+  gather:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.gather != 'false') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            gather/worker/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix gather/worker
+      - name: Remote Bench typecheck and tests (simulated hardware)
+        run: npm run test:bench --prefix gather/worker
+      - name: Rooms, pages and connector (workerd, through Miniflare)
+        run: npm test --prefix gather/worker
+      - name: Checks owners run on their own
+        run: npm run test:checks --prefix gather/worker
+      - name: Two tabs and a paired AI against a local Worker
+        run: npm run test:live --prefix gather/worker
+      - name: Deploy dry run
+        run: npm run check --prefix gather/worker
 
   scripts:
     needs: changes

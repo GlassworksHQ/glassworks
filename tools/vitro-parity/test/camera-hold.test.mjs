@@ -84,6 +84,14 @@ test("the host capture hides and holds HA's camera overlay exactly as the device
   assert.deepEqual(host, [[false, false, 1], [false, false, 0], true, false]);
 });
 
+test("a case that compares the controls has HA's overlay held up through the capture, not hidden (#2424)", async () => {
+  const [shown, hidden] = [player(true), player(false)];
+  page([shown, hidden]);
+  globalThis.window.__gwOverlayShown = true;
+  await pageProbe({ freeze: true }, () => []);
+  assert.deepEqual([state(shown), state(hidden)], [[true, true, 0], [true, true, 0]]);
+});
+
 test("released after the capture, HA's player shows its overlay on the next status change again, as the device run's does (#2943)", async () => {
   const p = player(true);
   page([p]);

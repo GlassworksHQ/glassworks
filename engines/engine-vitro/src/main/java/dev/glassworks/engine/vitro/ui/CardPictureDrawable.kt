@@ -28,7 +28,7 @@ import kotlin.math.min
  * made once per size, so drawing is two fills.
  */
 internal class CardPictureDrawable(
-    private val source: Shrunk,
+    internal val bitmap: Bitmap,
     private val style: ViewImageBackground,
     private val dp: Float,
     fill: Int,
@@ -37,21 +37,6 @@ internal class CardPictureDrawable(
 ) : Drawable() {
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fill }
     private val picturePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    /** A picture, and its halves as they're asked for. */
-    class Shrunk(val full: Bitmap) {
-        private var last = full
-
-        /** The smallest half of a half of [full] that is still [w] by [h] px: filtering alone skips pixels past 2 to 1. */
-        fun noSmallerThan(w: Float, h: Float): Bitmap {
-            if (last.width < w && last !== full || last.height < h && last !== full) last = full
-            while (last.width >= 2 * w && last.height >= 2 * h && min(last.width, last.height) >= 2) {
-                last = Bitmap.createScaledBitmap(last, last.width / 2, last.height / 2, true)
-            }
-            return last
-        }
-    }
-
-    private var bitmap = source.full
     private val card = Path()
     private val picture = Path()
 
@@ -65,7 +50,7 @@ internal class CardPictureDrawable(
         val box = RectF(bounds)
         val radius = min(cornerRadiusPx, min(box.width(), box.height()) / 2f)
         card.addRoundRect(box, radius, radius, Path.Direction.CW)
-        val (natW, natH) = source.full.let { VitroImageCache.naturalSize(it) ?: (it.width to it.height) }
+        val (natW, natH) = VitroImageCache.naturalSize(bitmap) ?: (bitmap.width to bitmap.height)
         val (x, y, drawW, drawH) = style.place(w, h, natW * dp, natH * dp, dp) ?: return
         val left = box.left + border[0] + x
         val top = box.top + border[1] + y
@@ -77,7 +62,6 @@ internal class CardPictureDrawable(
         )
         if (shown.isEmpty) return
         // Where one picture covers it all, its edges don't take color from the far side, as they do between two.
-        bitmap = source.noSmallerThan(drawW, drawH)
         fun mode(repeats: Boolean) = if (repeats) Shader.TileMode.REPEAT else Shader.TileMode.CLAMP
         val shader = BitmapShader(bitmap, mode(shown.left < left || shown.right > left + drawW), mode(shown.top < top || shown.bottom > top + drawH))
         picturePaint.shader = shader
