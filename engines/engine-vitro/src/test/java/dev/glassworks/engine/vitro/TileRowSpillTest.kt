@@ -30,11 +30,13 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 
 /** A tile's rows of buttons that don't fit run past the card, as no box in HA's tile clips them, and take taps there. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TileRowSpillTest {
     private val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
     private val store = EntityStore()
