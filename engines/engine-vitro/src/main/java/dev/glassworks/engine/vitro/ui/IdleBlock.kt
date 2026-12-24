@@ -10,7 +10,6 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
-import dev.glassworks.engine.Page
 import dev.glassworks.engine.ViewBlock
 import dev.glassworks.engine.ViewProblem
 import dev.glassworks.engine.vitro.cards.LayoutCardView
@@ -28,17 +27,6 @@ import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONObject
-
-/** An engine's page whose dashboard views can also be drawn beside it ([IdleBlock]). */
-internal interface BlockPage : Page {
-    val vitroView: VitroView
-
-    /** [IdleBlock]'s `mayOpen`. */
-    fun mayOpenBlock(dashboard: String?): Boolean?
-
-    override fun openBlock(block: ViewBlock, done: (View?, ViewProblem?) -> Unit): AutoCloseable? =
-        IdleBlock(vitroView, block, ::mayOpenBlock, done).also { it.open() }
-}
 
 /**
  * A dashboard view as one see-through block over the screensaver (#3923), or in a notification, where people use it
