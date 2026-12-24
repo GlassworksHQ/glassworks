@@ -359,7 +359,7 @@ internal class CameraStreamBadge(
         onControls(controls)
         // Before 2026.12 an upgrade loading behind the stream also keeps it.
         val kept = if (streamState) status.pinned else status.connecting || status.upgrading != null
-        alpha = if (controls || kept) 1f else 0f
+        fadeControl(this, controls || kept, now = captureHold)
     }
 
     private fun updatePulse() {

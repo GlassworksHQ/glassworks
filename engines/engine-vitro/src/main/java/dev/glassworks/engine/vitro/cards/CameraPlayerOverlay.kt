@@ -6,11 +6,15 @@ package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
 import android.graphics.Paint
-import android.graphics.drawable.GradientDrawable
+import android.graphics.PixelFormat
+import android.graphics.RectF
+import android.graphics.drawable.Drawable
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.camera.CameraZoom
@@ -29,10 +33,15 @@ internal class CameraPlayerOverlay(
 ) : FrameLayout(ctx.context) {
     private val zoom = CameraZoom()
     private val inset = ctx.px(8f)
-    private val buttonSize = ctx.px(40f)
+    private val border = ctx.px(1f).coerceAtLeast(1)
+
+    /** `--ha-icon-button-size` and the `.control`'s border around it. */
+    private val buttonSize = ctx.px(40f) + 2 * border
     private var pictureWidth = 0f
     private var pictureHeight = 0f
     private var full = false
+    private var shown = true
+    private var moving: android.animation.ValueAnimator? = null
     private val fullscreen = control { setFullscreen(!full) }
     private val reset = control { resetZoom() }.apply {
         contentDescription = HaText.ui("ui.components.camera-player.reset_zoom")
@@ -45,16 +54,16 @@ internal class CameraPlayerOverlay(
         addView(reset, LinearLayout.LayoutParams(buttonSize, buttonSize))
         visibility = GONE
     }
-    private val hint = cssText(ctx, 12f, Color.WHITE, dev.glassworks.ui.Inter.REGULAR).apply {
+    private val hint = cssText(ctx, 12f, Color.WHITE, dev.glassworks.ui.Inter.MEDIUM).apply {
         text = HaText.ui("ui.components.camera-player.zoom_hint", "modifier" to "Ctrl")
-        setPadding(ctx.px(12f), 0, ctx.px(12f), 0)
+        setPadding(ctx.px(12f) + border, 0, ctx.px(12f) + border, 0)
         gravity = Gravity.CENTER
-        background = controlBackground(ctx, 999f)
+        background = ControlBackground(999f, border, 0x26ffffff)
         visibility = GONE
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
     private val hideHint = Runnable { hint.visibility = GONE }
-    private val touch = CameraPictureGesture(ctx.dp, zoom, badge::toggle, ::refresh)
+    private val touch = CameraPictureGesture(ctx.dp, zoom, badge::toggle) { held -> refresh(moves = !held) }
 
     init {
         VitroAccess.notAControl(this)
@@ -66,21 +75,21 @@ internal class CameraPlayerOverlay(
             marginEnd = inset
             topMargin = inset
         })
-        addView(hint, LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(28f), Gravity.TOP or Gravity.END).apply {
+        addView(hint, LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(28f) + 2 * border, Gravity.TOP or Gravity.END).apply {
             marginEnd = inset
             topMargin = inset
         })
         updateButton()
         badge.onControls = { visible ->
-            fullscreen.alpha = if (visible) 1f else 0f
-            group.alpha = fullscreen.alpha
+            shown = visible
+            for (v in arrayOf(fullscreen, group)) fadeControl(v, visible, now = badge.captureHold)
         }
         badge.holdControls = { hasFocus() || fullscreen.isHovered || reset.isHovered }
     }
 
     private fun control(action: () -> Unit) = MdiIconView(context).apply {
         glyphPx = ctx.px(22f).toFloat()
-        background = controlBackground(ctx, 999f)
+        background = ControlBackground(999f, border, 0x26ffffff)
         isFocusable = true
         setOnGuardedClick { action() }
         onFocusChangeListener = OnFocusChangeListener { _, focused -> if (focused) badge.reveal() }
@@ -117,30 +126,38 @@ internal class CameraPlayerOverlay(
     private fun resetZoom() {
         zoom.zoomAt(1f, 0f, 0f)
         badge.reveal()
-        refresh()
+        refresh(moves = true)
     }
 
-    private fun refresh() {
-        for (view in arrayOf(poster, stream)) {
-            view.pivotX = 0f
-            view.pivotY = 0f
-            view.scaleX = zoom.scale
-            view.scaleY = zoom.scale
-            view.translationX = zoom.x
-            view.translationY = zoom.y
+    /** `ha-camera-stream`'s `transition: transform`: the picture [moves] to its new place, but follows a finger. */
+    private fun refresh(moves: Boolean = false) {
+        moving?.cancel()
+        val from = floatArrayOf(stream.scaleX, stream.translationX, stream.translationY)
+        val to = floatArrayOf(zoom.scale, zoom.x, zoom.y)
+        fun place(t: Float) {
+            fun at(i: Int) = HaMotion.lerp(from[i], to[i], t)
+            for (view in arrayOf(poster, stream)) {
+                view.pivotX = 0f
+                view.pivotY = 0f
+                view.scaleX = at(0)
+                view.scaleY = at(0)
+                view.translationX = at(1)
+                view.translationY = at(2)
+            }
         }
+        moving = if (moves && !from.contentEquals(to)) HaMotion.run(this, FAST_MS, ::place)?.apply { interpolator = EASE_OUT } else { place(1f); null }
         val zoomed = zoom.scale > 1f
         // `camera-player-zoomed`: a finger pans the picture then, not the sheet.
         setTag(dev.glassworks.engine.vitro.R.id.vitro_sheet_swipe_locked, zoomed)
         group.visibility = if (zoomed) VISIBLE else GONE
         if (zoomed) {
-            map.fit()
+            map.fit(moves)
             badge.reveal()
         }
     }
 
     // The transparent controls can still get keyboard focus, but touches pass through to the picture.
-    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean = fullscreen.alpha == 0f
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean = !shown
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         // Keep the first finger on the picture even if it moves before the second lands.
@@ -163,40 +180,79 @@ internal class CameraPlayerOverlay(
             return false
         }
         hint.visibility = GONE
+        // A wheel has no finger that holds the picture.
         val delta = event.getAxisValue(MotionEvent.AXIS_VSCROLL).coerceIn(-1f, 1f)
         zoom.zoomAt(zoom.scale * kotlin.math.exp(0.25f * delta), event.x, event.y)
-        refresh()
+        refresh(moves = true)
         return true
     }
 
     fun release(dismissing: Boolean) {
         removeCallbacks(hideHint)
+        moving?.cancel()
         // A replacement body needs the header back. Keep it hidden through a fullscreen exit animation.
         if (full && !dismissing) expand(false)
     }
 }
 
-private fun controlBackground(ctx: VitroCardContext, radius: Float) = GradientDrawable().apply {
-    cornerRadius = radius
-    setColor(0x73000000)
-    setStroke(ctx.px(1f), 0x26ffffff)
+private const val FAST_MS = 150L
+private const val NORMAL_MS = 250L
+
+/** CSS' `ease-out` and `ease-in-out`. */
+private val EASE_OUT = PathInterpolator(0f, 0f, 0.58f, 1f)
+private val EASE_IN_OUT = PathInterpolator(0.42f, 0f, 0.58f, 1f)
+
+/** `.control` and the badge: `transition: opacity`. At once ([now]) for a picture of the page. */
+internal fun fadeControl(view: View, visible: Boolean, now: Boolean) {
+    val to = if (visible) 1f else 0f
+    if (view.getTag(dev.glassworks.engine.vitro.R.id.vitro_control_fade).let { it == to } && !now) return
+    view.setTag(dev.glassworks.engine.vitro.R.id.vitro_control_fade, to)
+    view.animate().cancel()
+    if (now || !view.isAttachedToWindow || !view.isShown) view.alpha = to
+    else view.animate().alpha(to).setDuration(NORMAL_MS).interpolator = EASE_IN_OUT
+}
+
+/** A `.control`: CSS paints the fill under the translucent [border] too, which a GradientDrawable's stroke doesn't. */
+private class ControlBackground(private val radius: Float, private val border: Int, edgeColor: Int) : Drawable() {
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x73000000 }
+    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = edgeColor
+        style = Paint.Style.STROKE
+        strokeWidth = border.toFloat()
+    }
+
+    override fun draw(canvas: Canvas) {
+        val box = RectF(bounds)
+        val r = minOf(radius, box.height() / 2, box.width() / 2)
+        canvas.drawRoundRect(box, r, r, fill)
+        box.inset(border / 2f, border / 2f)
+        canvas.drawRoundRect(box, r - border / 2f, r - border / 2f, edge)
+    }
+
+    override fun setAlpha(alpha: Int) = Unit
+    override fun setColorFilter(filter: ColorFilter?) = Unit
+    @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
 }
 
 /** HA draws the picture in the same direction in every locale. */
 private class Minimap(private val ctx: VitroCardContext, private val zoom: CameraZoom) : View(ctx.context) {
+    private val border = ctx.px(1f).coerceAtLeast(1)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x33ffffff }
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
         style = Paint.Style.STROKE
-        strokeWidth = 1.5f * ctx.dp
+        // Gecko draws a border's whole device pixels.
+        strokeWidth = ctx.px(1.5f).coerceAtLeast(1).toFloat()
     }
+    private var part = zoom.visiblePart()
+    private var moving: android.animation.ValueAnimator? = null
 
     init {
-        background = controlBackground(ctx, ctx.px(8f).toFloat()).apply { setStroke(ctx.px(1f), 0x4dffffff) }
+        background = ControlBackground(4f * ctx.dp, border, 0x4dffffff)
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
-    fun fit() {
+    fun fit(moves: Boolean) {
         val side = maxOf(zoom.pictureWidth, zoom.pictureHeight)
         if (side <= 0) return
         val w = ctx.px(64f * zoom.pictureWidth / side)
@@ -204,15 +260,27 @@ private class Minimap(private val ctx: VitroCardContext, private val zoom: Camer
         if (layoutParams.width != w || layoutParams.height != h) {
             layoutParams = layoutParams.apply { width = w; height = h }
         }
-        invalidate()
+        moving?.cancel()
+        val from = part
+        val to = zoom.visiblePart()
+        fun place(t: Float) {
+            part = FloatArray(4) { HaMotion.lerp(from[it], to[it], t) }
+            invalidate()
+        }
+        // It comes with its area in place.
+        moving = if (moves && isShown) HaMotion.run(this, FAST_MS, ::place)?.apply { interpolator = EASE_OUT } else { place(1f); null }
     }
 
     override fun onDraw(canvas: Canvas) {
-        val (x, y, w, h) = zoom.visiblePart()
+        // `.area` is placed in the map's padding box, inside its border.
+        val (x, y, w, h) = part
+        val across = width - 2f * border
+        val down = height - 2f * border
+        val area = RectF(border + x * across, border + y * down, border + (x + w) * across, border + (y + h) * down)
         val r = 2f * ctx.dp
+        canvas.drawRoundRect(area, r, r, fill)
         val half = edge.strokeWidth / 2
-        for (paint in arrayOf(fill, edge)) {
-            canvas.drawRoundRect(x * width + half, y * height + half, (x + w) * width - half, (y + h) * height - half, r, r, paint)
-        }
+        area.inset(half, half)
+        canvas.drawRoundRect(area, r - half, r - half, edge)
     }
 }
