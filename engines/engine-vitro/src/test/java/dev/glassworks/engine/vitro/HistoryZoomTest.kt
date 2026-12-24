@@ -404,6 +404,25 @@ class HistoryZoomTest {
         assertEquals("12.3% – 60%", range.createAccessibilityNodeInfo().stateDescription.toString())
     }
 
+    @Test fun theSlidersPercentIsTheNumberFormatsOwn() {
+        fun said(language: String, format: String = "language"): String {
+            HaLocale.set(FrontendLocale(language = language, numberFormat = format), notify = false)
+            val p = Panel("2026.11.0")
+            p.zoomer.show(12.34, 60.0)
+            return p.slider.getChildAt(1).createAccessibilityNodeInfo().stateDescription.toString()
+        }
+        try {
+            assertEquals("%12,3", said("tr"))
+            assertEquals("12,3\u00A0%", said("de"))
+            assertEquals("Home Assistant's own percent rule has no space there", "12,3\u00A0%", said("es"))
+            assertEquals("the numbers' format, not the words' language", "12.3%", said("tr", "comma_decimal"))
+            assertEquals("12,3\u00A0%", said("tr", "decimal_comma"))
+            assertEquals("12.3%", said("tr", "none"))
+        } finally {
+            HaLocale.set(FrontendLocale(), notify = false)
+        }
+    }
+
     /** `_chartsZoomChanged` lets go of the bar. */
     @Test fun aChartZoomedOutHidesTheBarWhateverHasTheFocus() {
         val p = Panel("2026.12.0")
