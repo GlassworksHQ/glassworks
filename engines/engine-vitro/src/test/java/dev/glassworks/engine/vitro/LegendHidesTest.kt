@@ -14,6 +14,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ChartLegendView
 import dev.glassworks.engine.vitro.cards.ChartTips
 import dev.glassworks.engine.vitro.cards.ChartView
+import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.cards.HistoryGraphCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -48,9 +49,24 @@ class LegendHidesTest {
             openMoreInfo = { opened += it }, subscribeWsFresh = { _, onEvent, _ -> stream = onEvent; { } }, callWs = { _, done -> done(false, null, null) }), viewIndex = -1)
     }
 
-    @After fun close() = ChartTips.close()
+    /** Jobs an earlier test in this process never let finish: they stay counted. */
+    private val left = GraphWork.pending.get()
 
-    private fun idle() = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200))
+    /** Nor does this one leave any, however it ends. */
+    @After fun close() {
+        idle()
+        ChartTips.close()
+    }
+
+    private fun idle() {
+        repeat(1_000) {
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20))
+            if (it > 8 && GraphWork.pending.get() <= left) return
+            Thread.sleep(2)
+        }
+        error("the graph threads never got done")
+    }
+
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } }.orEmpty())
     private fun chart(v: View) = all(v).filterIsInstance<ChartView>().single()
     private fun legend(v: View) = all(v).filterIsInstance<ChartLegendView>().single()
