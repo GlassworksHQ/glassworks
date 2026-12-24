@@ -57,13 +57,19 @@ class StackOriginTest {
      * [tile]'s height in GeckoView: 54 CSS px and as many for each feature (a 42 px row 12 px under the last), 100.8 when
      * it's vertical, in a border of 1 device px. With `features_position: inline` the first feature is beside the info, and
      * the others are under it two to a row. A `vertical-stack-in-card` takes the border off its own cards ([bare]),
-     * as `border: none` does. An entity HA doesn't have shows its warning, 84.25 px. A row whose features draw nothing
+     * as `border: none` does; a `border-bottom` adds its width ([borders]). An entity HA doesn't have shows its warning, 84.25 px. A row whose features draw nothing
      * ([lacking]) is its 12 px gap alone.
      */
     private fun tileHeight(tile: JSONObject, bare: Boolean, warned: Boolean): Double = when {
         warned -> 84.25
         else -> (if (tile.optBoolean("vertical")) 151.2 else 81.0 * (1 + featureRows(tile).size) - 63.0 * featureRows(tile).count { row -> row.all { it in lacking } }) +
-            if (bare || "border: none" in tile.optString("card_mod")) 0 else 2
+            if (bare) 0 else borders(tile.optString("card_mod"))
+    }
+
+    /** The top and bottom borders [style], a tile's card_mod, leaves it, device px: a `border-bottom` of its own is as wide as GeckoView draws it, floored. */
+    private fun borders(style: String): Int {
+        val top = if ("border: none" in style) 0 else 1
+        return top + (BORDER_BOTTOM.find(style)?.let { floor(it.groupValues[1].toInt() * 1.5).toInt() } ?: top)
     }
 
     /** The rows of features under the info, by type. */
@@ -193,5 +199,6 @@ class StackOriginTest {
 
     private companion object {
         const val IN_CARD = "custom:vertical-stack-in-card"
+        val BORDER_BOTTOM = Regex("""border-bottom: (\d+)px solid""")
     }
 }
