@@ -837,7 +837,7 @@ class EnergyChartsTest {
         val whole = chart.Layout(480f, 240f)
         val perHour = { l: EnergyChart.Layout -> l.x(six + 11 * hour) - l.x(six + 10 * hour) }
         assertEquals("half a bar's room at the start", perHour(whole) / 2, whole.x(six) - whole.grid.left, 0.01f)
-        // Half past ten to half past eleven, and a bit: one bar.
+        // Five past ten to a quarter past eleven: the bar of ten to eleven, 11 kWh.
         val one = chart.at(ChartZoom(42.0, 47.0)).Layout(480f, 240f)
         assertEquals(1, one.chart.stacked.single().points.size)
         assertEquals("no room at a zoomed end", one.grid.left, one.x(six + Math.round(24 * hour * 0.42)), 0.01f)
@@ -845,7 +845,7 @@ class EnergyChartsTest {
         val end = chart.at(ChartZoom(50.0, 100.0)).Layout(480f, 240f)
         assertEquals(end.grid.left, end.x(six + 12 * hour), 0.01f)
         assertEquals("an end that isn't zoomed keeps it", perHour(end) / 2, end.grid.right - end.x(six + 24 * hour), 0.01f)
-        assertTrue("only what shows sets the axis", one.y(13.0) > one.grid.top - 1 && whole.y(24.0) > whole.grid.top - 1 && one.y(24.0) < one.grid.top)
+        assertTrue("only what shows sets the axis", one.y(11.0) > one.grid.top - 1 && whole.y(24.0) > whole.grid.top - 1 && one.y(24.0) < one.grid.top)
     }
 
     /** `boundaryFilter`: a chart of lines keeps the next point past each end, so they reach both sides. */
