@@ -309,7 +309,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         // (where an ellipsis falls), the icon and the controls of a two-row card a px lower, and a card whose height
         // is its content's (in a stack) a px shorter (device parity run, every Mushroom card at every width). The
         // same rule as the tile's `ha-tile-container`.
-        val over = drawnBorderPx - ctx.theme.cardBorderWidthDp * ctx.dp
+        val over = laidBorderPx - cardTheme.cardBorderWidthDp * ctx.dp
         hostOver = over
         val near = floor(over + 0.5f).toInt()
         val far = -floor(-over + 0.5f).toInt()
