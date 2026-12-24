@@ -304,7 +304,9 @@ internal class ForecastLabelsRow(private val ctx: VitroCardContext) : ViewGroup(
                 for (i in 0 until n) {
                     val child = getChildAt(i)
                     val col = slotIndices[i]
-                    val left = (col * slotW).roundToInt()
+                    // CSS Grid `1fr` track with `text-align: center; white-space: nowrap`: centers when narrower than
+                    // the track, pins to the track start (`col * slotW`) when wider so text never overflows left.
+                    val left = (col * slotW + max(0f, (slotW - child.measuredWidth) / 2f)).roundToInt()
                     val top = ((h - child.measuredHeight) / 2f).roundToInt()
                     child.layout(left, top, left + child.measuredWidth, top + child.measuredHeight)
                 }

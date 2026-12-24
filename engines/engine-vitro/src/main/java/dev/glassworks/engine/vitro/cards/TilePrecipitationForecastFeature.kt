@@ -61,7 +61,8 @@ internal class TilePrecipitationForecastFeatureView(
             if (wPx <= 0f || hPx <= 0f) return
             val baseColor = customColor
                 ?: HaStateColor.rawCssColor(ctx, "var(--state-weather-rainy-color)")
-                ?: ctx.theme.color("state-weather-rainy-color")
+                ?: HaStateColor.property(ctx, "state-weather-rainy-color")
+                ?: ctx.theme.primaryColor
             paint.color = CardSurface.withAlpha(baseColor, PRECIP_MARK_OPACITY)
             if (isHourlyMode) drawHourly(canvas, wPx, hPx) else drawDaily(canvas, wPx, hPx)
         }

@@ -249,5 +249,23 @@ class TileForecastFeaturesTest {
         assertNotEquals(cold, hot)
         assertTrue(Color.blue(cold) > Color.red(cold))
         assertTrue(Color.red(hot) > Color.blue(hot))
+
+        // Hourly slot labels: narrow slot pins to col*slotW (never negative), wide slot centers inside the track.
+        val labelsRow = all(precipView).filterIsInstance<ForecastLabelsRow>().single()
+        labelsRow.measure(
+            View.MeasureSpec.makeMeasureSpec(120, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(40, View.MeasureSpec.AT_MOST),
+        )
+        labelsRow.layout(0, 0, 120, labelsRow.measuredHeight)
+        val firstNarrow = labelsRow.getChildAt(0)
+        assertEquals("label wider than slot pins to slot start", 0, firstNarrow.left)
+
+        labelsRow.measure(
+            View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(40, View.MeasureSpec.AT_MOST),
+        )
+        labelsRow.layout(0, 0, 900, labelsRow.measuredHeight)
+        val firstWide = labelsRow.getChildAt(0)
+        assertTrue("label narrower than slot centers inside track", firstWide.left > 10)
     }
 }
