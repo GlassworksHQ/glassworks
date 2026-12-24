@@ -205,7 +205,9 @@ class ShardPanel(
             val now = p.url
             if (!ViewPaths.allowed(path, dashboards()) || !ownHomeAssistant(now)) return@control false
             val origin = now?.let { dev.glassworks.auth.FrontendUrls.originOf(it) } ?: return@control false
-            p.show(origin.trimEnd('/') + path)
+            val url = origin.trimEnd('/') + path
+            // Already there: going again would only add a step for Back.
+            now == url || p.show(url)
         }
 
         override fun startVoiceTurn(): Boolean = control(Control.VOICE_TURN) {

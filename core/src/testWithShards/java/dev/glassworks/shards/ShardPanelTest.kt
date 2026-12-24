@@ -257,6 +257,18 @@ class ShardPanelTest {
         assertFalse("no activity", a.showView("/lovelace/0"))
     }
 
+    @Test fun `a view that already shows isn't opened again, one behind a query or a pop-up is`() {
+        val (a, _) = shard()
+        assertTrue("it shows, as asked", a.showView("/lovelace/0"))
+        assertTrue(page.shown.isEmpty())
+        for (there in listOf("/lovelace/0?edit=1", "/lovelace/0#lamp", "/config")) {
+            page.shown.clear()
+            page.url = "http://192.0.2.10:8123$there"
+            assertTrue(a.showView("/lovelace/0"))
+            assertEquals(there, listOf("http://192.0.2.10:8123/lovelace/0"), page.shown)
+        }
+    }
+
     @Test fun `only dashboard views are shown, on the panel's own Home Assistant`() {
         val (a, _) = shard()
         assertTrue(a.showView("/dashboard-hall/porch"))
