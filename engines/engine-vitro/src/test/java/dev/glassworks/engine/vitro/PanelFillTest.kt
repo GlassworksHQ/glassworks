@@ -66,7 +66,7 @@ class PanelFillTest {
     private fun cards(scroll: PanelScrollView) = ParityViews.all(scroll).filterIsInstance<CardSurface>().toList()
 
     private fun PanelScrollView.at(v: View) = Rect(0, 0, v.width, v.height).also { offsetDescendantRectToMyCoords(v, it) }
-    private fun PanelScrollView.text(t: String) = at(ParityViews.all(this).filterIsInstance<TextView>().first { it.isShown && it.text.toString() == t })
+    private fun PanelScrollView.text(t: String) = at(ParityViews.all(this).filterIsInstance<TextView>().first { it.visibility == View.VISIBLE && it.text.toString() == t })
 
     @Test
     fun theCardIsAsTallAsTheView() {
@@ -111,7 +111,7 @@ class PanelFillTest {
         panel("""{"type":"tile","entity":"fan.a","features":[{"type":"fan-speed"}]}""") { assertEquals("centered over its feature", (480 - 54) / 2, it.text("Fan").bottom, 6) }
         panel("""{"type":"media-control","entity":"media_player.a"}""") { scroll ->
             assertTrue("the name at the top", scroll.text("Speaker").top < 40)
-            val lowest = ParityViews.all(scroll).filterIsInstance<MdiIconView>().filter { it.isShown }.maxOf { scroll.at(it).bottom }
+            val lowest = ParityViews.all(scroll).filterIsInstance<MdiIconView>().filter { it.visibility == View.VISIBLE && it.height > 0 }.maxOf { scroll.at(it).bottom }
             assertTrue("its buttons at the bottom: $lowest", lowest > 440)
         }
     }
@@ -124,7 +124,7 @@ class PanelFillTest {
         panel(card("260px")) { assertEquals(480, cards(it).single().height) }
     }
 
-    /** One row that changes is measured again with what holds it, for the card's own height and the view's; no other row is. */
+    /** The card is asked for its own height before the view's: that measures the card twice, but not its rows. */
     @Test
     fun aRowThatChangesHasNoOtherMeasuredAgain() {
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
@@ -138,7 +138,7 @@ class PanelFillTest {
             val rows = List(5) { Row(40) }
             val card = LinearLayout(activity.get()).apply { orientation = LinearLayout.VERTICAL }
             for (row in rows) card.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            val scroll = PanelScrollView(activity.get()).apply { fills = true }
+            val scroll = PanelScrollView(activity.get()).apply { fill(true) }
             scroll.addView(card, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             fun measure() {
                 scroll.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(480, MeasureSpec.EXACTLY))
@@ -150,11 +150,22 @@ class PanelFillTest {
             scroll.requestLayout()
             measure()
             assertEquals("nothing changed in the card", listOf(0, 0, 0, 0, 0), rows.map { it.measures })
+            rows[2].requestLayout()
+            measure()
+            assertEquals("a new text in a row", listOf(0, 0, 1, 0, 0), rows.map { it.measures })
             rows[2].css = 60
             rows[2].requestLayout()
             measure()
-            assertEquals("the others keep their measure", listOf(0, 0, 0, 0), (rows - rows[2]).map { it.measures })
-            assertTrue("twice at most: ${rows[2].measures}", rows[2].measures in 1..2)
+            assertEquals("a taller row moves the ones under it, which measure once", listOf(0, 0, 2, 1, 1), rows.map { it.measures })
+            // Longer than the view now, and measured once from the next change on.
+            rows[0].css = 400
+            rows[0].requestLayout()
+            measure()
+            assertEquals(400 + 40 + 60 + 80, card.measuredHeight)
+            rows.forEach { it.measures = 0 }
+            rows[2].requestLayout()
+            measure()
+            assertEquals(listOf(0, 0, 1, 0, 0), rows.map { it.measures })
         }
     }
 

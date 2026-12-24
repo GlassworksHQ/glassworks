@@ -45,44 +45,64 @@ internal fun CardModStyle.panelHeightPx(viewHeight: Int, dp: Float): Int? {
 
 private val PANEL_HEIGHT = Regex("""(\d+(?:\.\d+)?)(px|%)""")
 
-/**
- * A native panel view's scroller: its card is as tall as the view when it [fills] it, and content taller than that scrolls.
- *
- * The card is measured for its own height first, as only that tells whether it's taller. Views keep a measure per size asked, so
- * when one row changes, the second one measures that row and what holds it again, and none of the others.
- */
+/** A native panel view's scroller: its card is as tall as the view when it fills it ([fill]), and content taller than that scrolls. */
 internal class PanelScrollView(context: Context) : InsetScrollView(context) {
-    /** The card fills the view, but for a height of its own ([modStyle]). */
-    var fills = false
-        set(value) {
-            field = value
-            isFillViewport = value
-        }
+    private var fills = false
+    private var exactly = false
+    private var height: CardModStyle? = null
 
-    /** The card is as tall as the view and no taller, whatever it is by itself: a flow card, which draws itself into any height. */
-    var exactly = false
+    /**
+     * What the child was last measured with: its width's spec, the view's height for it, and its own spec. As long as nothing in
+     * it or round it changed, that's all there is to ask it again.
+     */
+    private var lastWidth = 0
+    private var lastRoom = -1
+    private var lastSpec = 0
 
-    /** The card's card_mod, whose height counts ([panelHeightPx]); null for none. */
-    var modStyle: CardModStyle? = null
-
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val room = MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom
-        own = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) null
-        else modStyle?.panelHeightPx(room, resources.displayMetrics.density) ?: room.takeIf { exactly }
-        val fill = fills && own == null
-        if (isFillViewport != fill) isFillViewport = fill
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    /**
+     * [fills]: the card is as tall as the view, or taller for its content. [exactly]: never taller, whatever it is by itself (a flow
+     * card draws itself into any height). [height]: the card's card_mod, when its height counts ([panelHeightPx]).
+     */
+    fun fill(fills: Boolean, exactly: Boolean = false, height: CardModStyle? = null) {
+        this.fills = fills
+        this.exactly = exactly
+        this.height = height
+        // The view's background is the card's to carry, and to scroll, only where it covers the view (ViewBackdropController).
+        isFillViewport = fills && height == null
+        lastRoom = -1
+        requestLayout()
     }
 
-    private var own: Int? = null
-
     override fun measureChildWithMargins(child: View, widthSpec: Int, widthUsed: Int, heightSpec: Int, heightUsed: Int) {
-        val h = own?.takeIf { it != OWN_HEIGHT } ?: return super.measureChildWithMargins(child, widthSpec, widthUsed, heightSpec, heightUsed)
+        if (!fills && height == null || MeasureSpec.getMode(heightSpec) == MeasureSpec.UNSPECIFIED) {
+            return super.measureChildWithMargins(child, widthSpec, widthUsed, heightSpec, heightUsed)
+        }
         val lp = child.layoutParams as MarginLayoutParams
-        child.measure(
-            getChildMeasureSpec(widthSpec, paddingLeft + paddingRight + lp.leftMargin + lp.rightMargin + widthUsed, lp.width),
-            MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY),
-        )
+        val width = getChildMeasureSpec(widthSpec, paddingLeft + paddingRight + lp.leftMargin + lp.rightMargin + widthUsed, lp.width)
+        val room = (MeasureSpec.getSize(heightSpec) - paddingTop - paddingBottom - lp.topMargin - lp.bottomMargin).coerceAtLeast(0)
+        if (child.isLayoutRequested || width != lastWidth || room != lastRoom) {
+            lastSpec = heightFor(child, width, room)
+            lastWidth = width
+            lastRoom = room
+        }
+        child.measure(width, lastSpec)
+    }
+
+    /**
+     * The spec the card is measured with in the end. Only its own height tells whether it's taller than the view, so it's asked for
+     * that first, in the way that gives what's in it the same specs as the measure after it: `AT_MOST` for a card shorter than the
+     * view, as it was the last time. Then only the card itself measures twice, and its rows once.
+     */
+    private fun heightFor(child: View, width: Int, room: Int): Int {
+        val filled = MeasureSpec.makeMeasureSpec(room, MeasureSpec.EXACTLY)
+        val own = MeasureSpec.makeMeasureSpec(room, MeasureSpec.UNSPECIFIED)
+        height?.panelHeightPx(room, resources.displayMetrics.density)?.let { px ->
+            return if (px == OWN_HEIGHT) own else MeasureSpec.makeMeasureSpec(px, MeasureSpec.EXACTLY)
+        }
+        if (exactly) return filled
+        val wasTaller = MeasureSpec.getMode(lastSpec) == MeasureSpec.UNSPECIFIED && lastRoom >= 0
+        child.measure(width, if (wasTaller) own else MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST))
+        return if (child.measuredHeight < room) filled else own
     }
 
     companion object {

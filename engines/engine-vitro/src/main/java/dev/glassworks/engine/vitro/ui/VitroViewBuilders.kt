@@ -67,7 +67,9 @@ internal fun VitroView.pinIfFixed(
  */
 internal fun VitroView.buildPanelView(view: ViewConfig, ctx: VitroCardContext): View {
     val card = view.cards.first()
-    val built = buildCard(card, ctx.forPanel(card.type), fillViewport = true)
+    // hui-energy-sankey-card draws itself into the view's height: its `is-panel`, 400 px tall without it.
+    val flow = card.type == "energy-sankey"
+    val built = buildCard(card, ctx.forPanel(card.type), fillViewport = true, layout = if (flow) "panel" else null)
     val island = built.unwrapMarginFrame() is IslandCard
     val wrapped = wrapVisibility(card, built, ctx).let { if (view.cards.size > 1) PanelWarning(ctx, it, scrolls = !island) else it }
     // In a full-viewport frame or panel scroller: the cached-view switch shows and hides the container, the
@@ -76,12 +78,9 @@ internal fun VitroView.buildPanelView(view: ViewConfig, ctx: VitroCardContext): 
         IslandPanelFrame(context).apply { addView(wrapped, LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
     } else {
         PanelScrollView(context).apply {
-            fills = card.fillsPanel()
-            // The warning over the card scrolls with it: the card's own height isn't known apart there.
-            if (fills && view.cards.size == 1) {
-                exactly = card.type == "energy-sankey"
-                modStyle = layoutStyle(card, ctx).takeIf { it.heightImportant }
-            }
+            // The warning over a card scrolls with it: the card's own height isn't known apart there.
+            val alone = view.cards.size == 1
+            fill(card.fillsPanel(), exactly = flow && alone, height = layoutStyle(card, ctx).takeIf { it.heightImportant && alone })
             isVerticalScrollBarEnabled = false
             addView(wrapped, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }

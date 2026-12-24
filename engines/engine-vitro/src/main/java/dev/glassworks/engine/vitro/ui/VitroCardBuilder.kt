@@ -159,9 +159,7 @@ internal fun VitroView.buildCard(
 internal fun VitroCardContext.forPanel(rootType: String): VitroCardContext {
     if (rootType == "horizontal-stack" || rootType == "vertical-stack" || rootType == "grid") return VitroCardContext(session, scope.copy(cardLayout = PANEL_LAYOUT))
     val shape = mapOf(CardShape.WIDTH to "0", CardShape.RADIUS to theme.panelRadius(), CardShape.SHADOW to "none")
-    // `layout="panel"`: the flow card is 400 px tall without it.
-    val layout = if (rootType == "energy-sankey") PANEL_LAYOUT else scope.cardLayout
-    return VitroCardContext(session, scope.copy(theme = theme.withCardShape(shape), cardVars = shape + cardVars, cardLayout = layout))
+    return VitroCardContext(session, scope.copy(theme = theme.withCardShape(shape), cardVars = shape + cardVars))
 }
 
 /** HA's `layout` of a panel view's one card, here only round a stack ([forPanel]), whose own cards get none. */
