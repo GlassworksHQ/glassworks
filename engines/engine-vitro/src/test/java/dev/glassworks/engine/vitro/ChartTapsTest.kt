@@ -273,7 +273,9 @@ class ChartTapsTest {
         assertNull(inside.words.entityAt(inside.scene, p.left + 20f, inside.row(0) + 24f))
     }
 
-    private fun rowsOf(length: Long, vararg rows: Map<String, Double?>, from: Long = now - rows.size * length) = JSONArray(rows.mapIndexed { i, r ->
+    private fun rowsOf(length: Long, vararg rows: Map<String, Double?>, from: Long = now - rows.size * length) = rowsOf(length, rows.toList(), from)
+
+    private fun rowsOf(length: Long, rows: List<Map<String, Double?>>, from: Long = now - rows.size * length) = JSONArray(rows.mapIndexed { i, r ->
         JSONObject(r.filterValues { it != null }).put("start", from + i * length).put("end", from + (i + 1) * length)
     })
 
@@ -467,7 +469,7 @@ class ChartTapsTest {
 
     @Test fun anHoursBarStandsInItsMiddleOnlyWhenTheCardSaysHour() {
         sensor("sensor.in", "Inside", "kWh")
-        statistics = JSONObject().put("sensor.in", rowsOf(hour, *Array(6) { mapOf("change" to it + 1.0) }))
+        statistics = JSONObject().put("sensor.in", rowsOf(hour, List(6) { mapOf("change" to it + 1.0) }))
         for ((period, minutes) in listOf(null to 0.0, "auto" to 0.0, "hour" to 30.0)) {
             val card = StatisticsGraphCardView(ctx, LovelaceParser.parseCard(JSONObject().put("type", "statistics-graph").put("chart_type", "bar").put("days_to_show", 1).put("stat_types", "change")
                 .put("entities", JSONArray(listOf("sensor.in"))).apply { period?.let { put("period", it) } }))
