@@ -84,7 +84,8 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
 
     private val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     override val noticeSpot get() = column
-    private val chart = ChartView(ctx.context, ctx.dp)
+    private val host = ZoomableChart(ctx)
+    private val chart = host.chart
     private val legend = ChartLegendView(ctx)
     private val chips = Chips(ctx)
     private val words = energyMessage(ctx, "")
@@ -107,7 +108,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         val content = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(ctx.px(16f), if (title == null) ctx.px(16f) else 0, ctx.px(16f), ctx.px(16f))
-            addView(chart, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(host, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(legend, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         column.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -123,7 +124,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // `_getDefaultHeight`: half its width, 200 px at least and `--chart-max-height` (350) at most.
         val width = (MeasureSpec.getSize(widthMeasureSpec) - drawnBorderAcrossPx) / ctx.dp - 32f
-        chart.sizeInCard(this, (width / 2).coerceIn(200f, 350f))
+        host.sizeInCard(this, (width / 2).coerceIn(200f, 350f))
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }
 
@@ -224,35 +225,59 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         val make = redraw ?: return
         ChartTips.close(chart)
         showLegend()
-        aside(lines, make) { drawn ->
-            // Text is measured on the main thread only, which is quick; the lines are made aside again.
-            val at = chart.sceneSize()?.takeIf { kind == Kind.POWER }?.let { (w, h) -> drawn.Layout(w, h) } ?: return@aside place(drawn, null, null)
-            aside(lines, { at.scene(ctx) }) { place(drawn, at, it) }
-        }
+        aside(lines, make, ::place)
     }
 
-    /** [drawn] is on the chart from now on, as [scene] where it's laid out as [at]. */
-    private fun place(drawn: EnergyChart, at: EnergyChart.Layout?, scene: ChartScene?) {
-        chart.setSizedScene { w, h ->
-            if (scene != null && at != null && at.widthCss == w && at.heightCss == h) scene.also { laidOut = at }
-            else drawn.Layout(w, h).also { laidOut = it }.scene(ctx)
-        }
+    /** [drawn] is on the chart from now on, with the zoom the chart has. */
+    private fun place(drawn: EnergyChart) {
         val listens = onChart != null
         onChart = drawn
+        host.draw(chart.heightCss) { z, w, h -> scene(drawn, z, w, h) }
         // Once: a finger may be on it as it's drawn again.
-        if (!listens) chart.onTapAt(this, ChartDrag.on(ctx, chart) { x, y -> guardedCallback("energy") { box(x, y, dragged = true) } }) { x, y -> box(x, y, dragged = false) }
+        if (listens) return
+        chart.setOnClickListener { guardedCallback("energy") { box(Float.NaN, Float.NaN, dragged = false) } }
+        VitroAccess.role(chart, A11yRole.IMAGE)
+        host.listen(ChartDrag.on(ctx, chart) { x, y -> guardedCallback("energy") { box(x, y, dragged = true) } }) { x, y -> guardedCallback("energy") { box(x, y, dragged = false) } }
     }
 
     private var onChart: EnergyChart? = null
 
+    /** The power chart as the graph thread last drew it. */
+    private class Drawn(val of: EnergyChart, val layout: EnergyChart.Layout, val scene: ChartScene)
+
+    private var last: Drawn? = null
+    private var drawing = false
+
+    /**
+     * What shows of [drawn]. Each step of a zoom wants another one. The power chart's lines come from the graph thread, one
+     * at a time: until they're here what was drawn stays, and a step that's passed by then is left out.
+     */
+    private fun scene(drawn: EnergyChart, zoom: ChartZoom, w: Float, h: Float): ChartScene {
+        val had = last
+        if (had != null && had.of === drawn && had.layout.chart.zoom == zoom && had.layout.widthCss == w && had.layout.heightCss == h) return had.scene.also { laidOut = had.layout }
+        // Text is measured on the main thread only, which is quick.
+        val layout = if (kind == Kind.POWER && drawing) null else drawn.at(zoom).Layout(w, h)
+        if (kind != Kind.POWER || had == null) return layout!!.also { laidOut = it }.scene(ctx).also { if (kind == Kind.POWER) last = Drawn(drawn, layout, it) }
+        if (layout != null) {
+            drawing = true
+            GraphWork.run(ctx.main, { runCatching { layout.scene(ctx) } }) { made ->
+                drawing = false
+                guarded("energy") {
+                    last = Drawn(drawn, layout, made.getOrThrow())
+                    host.again()
+                }
+            }
+        }
+        return had.scene
+    }
+
     /** The box for a tap at [x] and [y], or for a finger that takes it along. */
     private fun box(x: Float, y: Float, dragged: Boolean) {
         val layout = laidOut ?: return
-        val drawn = onChart ?: return
         val said = tips
         // A tap that's nowhere asks for the last period there's something to say of.
-        val time = if (x.isNaN()) layout.times.lastOrNull { said?.tip(drawn, it) != null } else layout.timeAt(x, y)
-        val tip = time?.let { said?.tip(drawn, it) }
+        val time = if (x.isNaN()) layout.times.lastOrNull { layout.shows(it) && said?.tip(layout.chart, it) != null } else layout.timeAt(x, y)
+        val tip = time?.let { said?.tip(layout.chart, it) }
         if (tip == null) ChartTips.close()
         else if (x.isNaN()) ChartTips.show(ctx, chart, tip, layout.x(time), layout.grid.centerY(), layout.pointer(time, ctx.theme))
         else ChartTips.show(ctx, chart, tip, x, y, layout.pointer(time, ctx.theme), again = dragged)
@@ -348,8 +373,8 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
  * TalkBack reads what the chart says.
  */
 @SuppressLint("ClickableViewAccessibility")
-internal fun ChartView.onTapAt(card: CardSurface, drag: ChartDrag? = null, onTap: (Float, Float) -> Unit) {
-    onTapAt(drag) { x, y -> card.guardedCallback("energy") { onTap(x, y) } }
+internal fun ChartView.onTapAt(card: CardSurface, onTap: (Float, Float) -> Unit) {
+    onTapAt { x, y -> card.guardedCallback("energy") { onTap(x, y) } }
 }
 
 /** [ChartView.sizeInMeasure] from [card]'s measure pass, with the views between them measured again when it's another height. */

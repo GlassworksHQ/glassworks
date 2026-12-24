@@ -65,6 +65,15 @@ internal class ZoomableChart(
         redraw()
     }
 
+    /** [ChartView.sizeInCard]: its height without a slider as [card] measures itself. */
+    fun sizeInCard(card: View, heightCss: Float) {
+        naturalCss = heightCss
+        chart.sizeInCard(card, heightCss)
+    }
+
+    /** Draws it again: what its scene is made of has come. */
+    fun again() = redraw()
+
     private var words: ((ChartZoom) -> ChartTapWords)? = null
     private val said = ZoomedWords({ zoom }) { z -> words!!(z) }
     private var listens = false
@@ -74,6 +83,12 @@ internal class ZoomableChart(
     fun says(taps: ChartTaps, of: String, words: (ChartZoom) -> ChartTapWords) {
         this.words = words
         taps.add(chart, of, said, touches = false)
+        listen(taps.finger(chart)) { x, y -> taps.tap(chart, x, y) }
+    }
+
+    /** [onTap] is told of a tap, CSS px on the chart: at once, and the second of two zooms instead. [drag]: a finger along it. */
+    @SuppressLint("ClickableViewAccessibility")
+    fun listen(drag: ChartDrag?, onTap: (Float, Float) -> Unit) {
         // Once: a finger may be on it as it's drawn again.
         if (listens) return
         listens = true
@@ -83,7 +98,7 @@ internal class ZoomableChart(
         }, zoom = { zoom }, onZoom = {
             held = false
             change(it)
-        }, onEnd = { touched = false; settleLater() }, drag = taps.finger(chart), onTap = { x, y -> taps.tap(chart, x / ctx.dp, y / ctx.dp) })
+        }, onEnd = { touched = false; settleLater() }, drag = drag, onTap = { x, y -> onTap(x / ctx.dp, y / ctx.dp) })
         chart.setOnTouchListener { _, ev ->
             if (ev.actionMasked == MotionEvent.ACTION_DOWN) touched = true
             touch.onTouch(ev)

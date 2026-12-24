@@ -106,7 +106,7 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
         legend.expanded = truthy(config.raw.opt("expand_legend"))
         legend.onLabel = { ctx.openMoreInfo(it) }
         legend.onToggle = ::toggle
-        chart.onTapAt(this, onTap = ::tapped)
+        chart.onTapAt(this, ::tapped)
         draw()
     }
 
