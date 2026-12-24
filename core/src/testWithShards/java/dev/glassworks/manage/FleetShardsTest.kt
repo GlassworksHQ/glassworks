@@ -52,8 +52,8 @@ class FleetShardsTest {
 
     private val fleet = ManageFleet(host, { log += it }, apply = { item, raw -> var r: String? = PENDING; SettingsChange.change(item, raw) { r = it }; r }, pending = PENDING)
 
-    private fun install(id: String, offer: String): ManageFleet.Answer {
-        val body = "id=${HttpServer.enc(id)}&offer=${HttpServer.enc(offer)}".toByteArray()
+    private fun install(id: String, offer: String, uses: String = "Uses · Network"): ManageFleet.Answer {
+        val body = "id=${HttpServer.enc(id)}&offer=${HttpServer.enc(offer)}&uses=${HttpServer.enc(uses)}".toByteArray()
         return fleet.handle(HttpRequest("POST", ManageFleet.SHARDS, emptyMap(), mapOf("content-type" to "application/x-www-form-urlencoded"), body), "Alex")
     }
 
@@ -78,6 +78,13 @@ class FleetShardsTest {
         cards = listOf(card("photos", action("Install Photos 1.2.0", "install")))
         assertEquals("another version by now", 409, install("photos", "Install Photos 1.1.0").status)
         assertEquals(2, ran.size)
+    }
+
+    /** The same version, with more in what it uses than the person was shown. */
+    @Test fun aShardThatUsesSomethingElseByNowIsAskedAboutAgain() {
+        assertEquals(409, install("photos", "Install Photos 1.1.0", uses = "Uses · Microphone").status)
+        assertEquals(409, install("photos", "Install Photos 1.1.0", uses = "").status)
+        assertTrue(ran.isEmpty())
     }
 
     /** Not a way to anything else on that page: an upload, a link, Remove, or a shard no catalog lists. */

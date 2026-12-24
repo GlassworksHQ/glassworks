@@ -61,7 +61,7 @@ class ManageFleet(
         req.path == SCREEN && req.method == "POST" -> picture(if (req.form["size"] == "full") PanelScreen.FULL else PanelScreen.SMALL, who)
         req.path == IDENTIFY && req.method == "POST" -> identify(req.form["name"].orEmpty(), who)
         req.path == ACTION && req.method == "POST" -> action(req.form["action"].orEmpty(), who)
-        req.path == SHARDS && req.method == "POST" -> shard(req.form["id"].orEmpty(), req.form["offer"].orEmpty(), who)
+        req.path == SHARDS && req.method == "POST" -> shard(req.form["id"].orEmpty(), req.form["offer"].orEmpty(), req.form["uses"].orEmpty(), who)
         else -> problem(405, manageText("manage.error.notAllowed"))
     }
 
@@ -152,11 +152,13 @@ class ManageFleet(
     /**
      * Installs or updates the official shard [id], as its button on the Shards page does: only a catalog entry, which the
      * panel fetches itself and checks against the catalog's SHA-256 and Glassworks' key. An upload or a link can't come
-     * this way. [title] is the offer the person saw, with its version: another one now is asked about again.
+     * this way. [title] is the offer the person saw, with its version, and [uses] what it said the shard uses:
+     * another one now is asked about again.
      */
-    private fun shard(id: String, title: String, who: String): Answer {
-        val offer = offered(host.status()).firstOrNull { it.id == id }?.let(::offer) ?: return problem(409, manageText("manage.shards.notOffered"))
-        if (offer.title != title) return problem(409, manageText("manage.shards.changed"))
+    private fun shard(id: String, title: String, uses: String, who: String): Answer {
+        val card = offered(host.status()).firstOrNull { it.id == id }
+        val offer = card?.let(::offer) ?: return problem(409, manageText("manage.shards.notOffered"))
+        if (offer.title != title || card.usesLine != uses) return problem(409, manageText("manage.shards.changed"))
         return when (val why = apply(offer, SettingsItem.Action.RUN)) {
             null -> { log("$who: $title"); Answer(200, JSONObject().put("ok", true)) }
             pending -> { log("$who: $title (still going)"); Answer(202, JSONObject().put("pending", true)) }
