@@ -326,6 +326,25 @@ class CameraTwoWayHandOffTest {
         camera.sheet.dismiss()
     }
 
+    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi")
+    fun aFocusedBadgesOutlineGoesWithItWhenTheRowGrows() {
+        val camera = waitingCamera()
+        val live = dev.glassworks.engine.vitro.device.VitroDump.all(camera.sheet).filterIsInstance<CameraStreamBadge>().single()
+        val outline = org.robolectric.util.ReflectionHelpers.getField<Drawable>(live, "outline")
+        live.isFocusableInTouchMode = true
+        assertTrue(live.requestFocus())
+        val gap = live.top - outline.bounds.top
+        dev.glassworks.engine.vitro.device.VitroDump.all(camera.sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.CameraPlayerOverlay>().single().zoomMiddle()
+        val down = live.translationY.toInt()
+        assertTrue("the reset button is taller: $down", down > 0)
+        assertEquals("around it, over", live.top + down - gap, outline.bounds.top)
+        assertEquals("and under", live.bottom + down + gap, outline.bounds.bottom)
+        requireNotNull(badge(camera.sheet, "Reset zoom")).performClick()
+        settle()
+        assertEquals("and back", live.top - gap, outline.bounds.top)
+        camera.sheet.dismiss()
+    }
+
     @Test fun aScreenThatFailsMidCaptureLetsTheControlsGo() {
         // DeviceParityRun closes the hold in the screen's `finally`: a screen that fails halfway leaves no camera held for
         // the next, as its Talk player (TalkPlayerTest).

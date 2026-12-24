@@ -128,6 +128,10 @@ class MoreInfoLightTest {
         val ring = over(65f)
         // At the small wheel it's 2.5 px wide, and blended at its sides: far lighter than the violet inside it.
         assertTrue("$what: its ring, ${Integer.toHexString(ring)}", Color.green(ring) > 150)
+        // And its shadow is there right over the ring, and fades out: cut off, it'd be as light as the dialog at once.
+        val shades = (70..94 step 2).map { Color.green(over(it.toFloat())) }
+        assertTrue("$what: its shadow, $shades", if (shades.last() < 128) shades.first() < shades.last() else shades.last() - shades.first() >= 10)
+        assertTrue("$what: without a step, $shades", shades.zipWithNext().all { (a, b) -> kotlin.math.abs(a - b) <= 18 })
         touch(MotionEvent.ACTION_CANCEL, 0f)
     }
 

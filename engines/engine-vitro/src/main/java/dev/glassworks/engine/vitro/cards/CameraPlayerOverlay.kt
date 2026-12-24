@@ -140,7 +140,7 @@ internal class CameraPlayerOverlay(
             hint.visibility == VISIBLE -> hint.layoutParams.height
             else -> 0
         }
-        badge.translationY = ((across - badge.height).coerceAtLeast(0) / 2).toFloat()
+        badge.moveDown((across - badge.height).coerceAtLeast(0) / 2)
     }
 
     /** What two taps in the middle of the picture do, for the parity harness (`more_info_camera_zoom`, #2424). */
