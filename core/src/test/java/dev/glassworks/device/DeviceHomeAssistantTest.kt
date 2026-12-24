@@ -31,8 +31,8 @@ class DeviceHomeAssistantTest {
     )
 
     /** Home Assistant, in plaintext. Every message here is under 128 bytes, so each length is one byte. */
-    private class Client(port: Int) : AutoCloseable {
-        private val socket = SocketChannel.open(InetSocketAddress(InetAddress.getLoopbackAddress(), port)).socket().apply { soTimeout = 10_000 }
+    private class Client(server: ApiServer) : AutoCloseable {
+        private val socket = SocketChannel.open(InetSocketAddress(InetAddress.getLoopbackAddress(), server.localPort)).socket().apply { soTimeout = 10_000 }
         private val input = DataInputStream(socket.getInputStream())
 
         fun send(type: Int, w: ProtoWriter = ProtoWriter()) {
@@ -68,7 +68,7 @@ class DeviceHomeAssistantTest {
         link.bind(server)
         server.start()
         try {
-            Client(server.localPort).use { ha ->
+            Client(server).use { ha ->
                 ha.send(Msg.HELLO_REQUEST, ProtoWriter().string(1, "Home Assistant test").uint32(2, 1).uint32(3, 10))
                 ha.await(Msg.HELLO_RESPONSE)
                 ha.send(Msg.SUBSCRIBE_HA_STATES_REQUEST)
