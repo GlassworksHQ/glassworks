@@ -11,6 +11,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.ui.Inter
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -134,6 +135,13 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
         }
         // mushroom-number-value-control is always drawn (hasControls is true), disabled while unavailable.
         controls.visibility = if (s == null) GONE else VISIBLE
+    }
+    // mushroom-input-number `.value` sets no `font-size` of its own (Mushroom 5.3.0), so it inherits `ha-card`'s.
+    override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
+        if (!buttons) return
+        val sp = ctx.scaledSp(mod.fontSizeSp ?: 15f)
+        valueLabel.textSize = sp
+        valueLabel.cssTypeface = dev.glassworks.engine.vitro.ui.VitroFonts.typeface(ctx.context, Inter.MEDIUM, sp)
     }
 }
 

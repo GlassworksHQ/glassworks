@@ -1,0 +1,92 @@
+{
+ "title": "card-mod ha-card font-size on Mushroom cards and rem/em/% against HA's 14 px root (#3310, #3311)",
+ "expect": {
+  "sensor.room_temp": "21.5",
+  "light.desk": "on",
+  "climate.living": "heat"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:mushroom-entity-card",
+    "entity": "sensor.room_temp",
+    "card_mod": {
+     "style": "ha-card { font-size: 20px; }"
+    }
+   },
+   {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.desk",
+    "card_mod": {
+     "style": "ha-card { font-size: 150%; padding: 1em; }"
+    }
+   },
+   {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.desk",
+    "show_brightness_control": true,
+    "card_mod": {
+     "style": "ha-card { font-size: 2rem; }"
+    }
+   },
+   {
+    "type": "custom:mushroom-climate-card",
+    "entity": "climate.living",
+    "show_temperature_control": true,
+    "card_mod": {
+     "style": "ha-card { font-size: 150%; }"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk",
+    "card_mod": {
+     "style": "ha-card { font-size: 150%; padding: 1em; }"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.room_temp": {
+    "state": "21.5",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Living Temp",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature"
+    }
+   },
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-15m",
+    "attributes": {
+     "friendly_name": "Desk Lamp",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 166
+    }
+   },
+   "climate.living": {
+    "state": "heat",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Living Room",
+     "supported_features": 1,
+     "min_temp": 7,
+     "max_temp": 35,
+     "temperature": 21.0,
+     "current_temperature": 19.5,
+     "hvac_modes": [
+      "off",
+      "heat",
+      "cool"
+     ]
+    }
+   }
+  }
+ }
+}

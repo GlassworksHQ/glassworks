@@ -46,14 +46,11 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.ActionGestures
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
-import dev.glassworks.ui.Inter
-import dev.glassworks.engine.vitro.ui.VitroFonts
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.StateDraws
@@ -456,22 +453,14 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     private var modFont: String? = null // card-mod's last `font-size` ([onCardModApplied]); null: none
     private var modSizing = TileModSizing()
     override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
-        // ha-tile-info and Mushroom 5 set their own font sizes; a tile's icon strut and card_mod height/position (#3481)
-        // still need a new layout when changed. Other cards drawn here take font-size on their line boxes.
-        val resized = isTile && mod.tileSizing().let { s -> (s != modSizing).also { modSizing = s } }
-        if (mushroom != null || mod.fontSizeCss == modFont) return if (resized) requestLayout() else Unit
+        // ha-tile-info and Mushroom's mushroom-state-info set their own primary/secondary font sizes (#3310).
+        // Only HA's tile card needs a relayout here, for its icon strut (`ExactOrigin.tileSvgInsetAu`) and card_mod
+        // height/position (#3481).
+        if (!isTile) return
+        val resized = mod.tileSizing().let { s -> (s != modSizing).also { modSizing = s } }
+        if (mod.fontSizeCss == modFont) return if (resized) requestLayout() else Unit
         modFont = mod.fontSizeCss
-        if (isTile) return requestLayout()
-        val sp = mod.fontSizeSp
-        val scaled = ctx.scaledSp(sp ?: 14f)
-        val sub = ctx.scaledSp(sp?.let { (it * 0.75f).coerceAtLeast(12f) } ?: 12f)
-        titleView.textSize = scaled
-        titleView.cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, scaled)
-        stateView.textSize = sub
-        stateView.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sub)
-        val (primary, secondary) = tileLinePx(ctx, infoStyle, sp)
-        titleView.layoutParams?.let { it.height = tilePrimaryBoxPx(ctx, primary, fixedInfoTitle); titleView.layoutParams = it }
-        stateView.layoutParams?.let { it.height = secondary.roundToInt(); stateView.layoutParams = it }
+        requestLayout()
     }
 
     private fun buildTile() {
@@ -543,7 +532,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 minimumHeight = ctx.px(48f)
             }
             addView(titleView, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else MATCH_PARENT,
-                tilePrimaryBoxPx(ctx, tileLinePx(ctx, infoStyle, null).first, fixedInfo)))
+                tilePrimaryBoxPx(ctx, tileLinePx(ctx, infoStyle).first, fixedInfo)))
             // With hide_state, hui-tile-card still renders an empty `<span slot="secondary">` (lit's `nothing` is
             // truthy): in a fixed info height it keeps its 2 px gap at 0 px, so the 32 px primary sits 7 px down the
             // 48 px block, not 8.
