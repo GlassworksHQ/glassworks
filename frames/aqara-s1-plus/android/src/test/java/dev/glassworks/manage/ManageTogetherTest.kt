@@ -39,9 +39,9 @@ class ManageTogetherTest {
             for (s in secrets) assertFalse("$p has $s", r.text().contains(s))
         }
         for (s in secrets) assertFalse(b.get(ManageBackup.DOWNLOAD).text().contains(s))
-        val pin = JSONObject(b.get(ManageFleet.BACKUP, api).text()).getJSONArray("settings").let { a -> (0 until a.length()).map(a::getJSONObject) }
-            .single { it.getString("section") == ManagePages.SECURITY }
-        assertFalse("a PIN is only listed as one that isn't in the file", pin.has("value"))
+        val settings = JSONObject(b.get(ManageFleet.BACKUP, api).text()).getJSONArray("settings").let { a -> (0 until a.length()).map(a::getJSONObject) }
+        assertTrue("the file has the panel's other settings", settings.isNotEmpty())
+        assertEquals("not even that there is a PIN", emptyList<JSONObject>(), settings.filter { it.getString("section") == ManagePages.SECURITY })
     }
 
     /** An administrator's token from another panel's page changes settings, never the panel's own locks. */
