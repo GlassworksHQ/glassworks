@@ -353,8 +353,10 @@ class StatisticsZoomTest {
             for (t in listOf("min", "mean", "max")) { entry(t).performClick(); settle() }
             assertTrue("$type: nothing is drawn", scene().fills.isEmpty() && scene().strokes.none { it.clip != null && !it.path.isEmpty })
             assertTrue("$type: ${labels()}", if (fixed) labels().isNotEmpty() else labels().isEmpty())
-            assertEquals("$type: from the same minute", from, times()[0], 1.0)
-            assertEquals("$type: to the same minute", to, times()[1], 1.0)
+            // Without a bar there's no half a place's room at the ends either (`axisBand.ts`).
+            val room = if (type == "bar") 30.0 else 0.0
+            assertEquals("$type: from the same minute", from + room, times()[0], 1.0)
+            assertEquals("$type: to the same minute", to - room, times()[1], 1.0)
             assertEquals(tall, card.height)
             host(card).show(40.0, 60.0); settle()
             assertTrue("$type: zoomed as well", scene().fills.isEmpty())
