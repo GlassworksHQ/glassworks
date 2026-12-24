@@ -127,6 +127,18 @@ test('an archive that is not the pinned one fails the install, and never takes i
   assert.equal(existsSync(join(sdk.root, 'emulator', 'pinned')), false);
 });
 
+test('a pin list that cannot be read fails the install', (t) => {
+  const sdk = fakeSdk({ revisions: ['0.0.1', '8'] });
+  t.after(sdk.done);
+  mkdirSync(join(sdk.root, 'a-folder'));
+  for (const pins of ['missing', 'a-folder']) {
+    const path = join(sdk.root, pins);
+    const r = sdk.run({ SDK_PINS: path });
+    assert.equal(r.status, 1, pins);
+    assert.ok(r.stdout.includes(`::error::The pinned SDK builds can't be read from ${path}.`), r.stdout);
+  }
+});
+
 test('the pin list names both packages draw-ci.sh installs, and both caches follow it', () => {
   const lines = readFileSync(join(here, '..', 'sdk-pins.txt'), 'utf8').split('\n').filter((l) => l && !l.startsWith('#')).map((l) => l.split(' '));
   assert.deepEqual(lines.map((l) => l[0]), ['emulator', IMAGE]);

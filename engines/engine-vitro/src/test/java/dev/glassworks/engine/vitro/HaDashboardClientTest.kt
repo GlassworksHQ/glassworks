@@ -185,7 +185,7 @@ class HaDashboardClientTest {
         configRetryMs: LongArray = HaDashboardClient.CONFIG_RETRY_MS,
     ): HaDashboardClient {
         val c = newClient(connect = connect, configRetryMs = configRetryMs)
-        c.subscribeViewEntities(emptySet())
+        c.subscribeViewEntities(null)
         c.start(dashboardPath)
         awaitCondition("startup sequence") {
             server.commands("subscribe_entities").isNotEmpty() && listener.configs.isNotEmpty() &&
@@ -724,7 +724,7 @@ class HaDashboardClientTest {
             .put("sensor.washer_operation", JSONObject("{\"s\": \"run\", \"a\": {}, \"lc\": 1700000000.0, \"lu\": 1700000000.0}"))
         val clock = ManualClock()
         val c = newClient(connect = userDataConnect(JSONObject(), null), clock = clock)
-        c.subscribeViewEntities(emptySet())
+        c.subscribeViewEntities(null)
         c.start(null)
         awaitCondition("the view's request for its icons") { integrationIconAsks("home_connect") > 0 }
         c.roundTrip()
@@ -830,7 +830,7 @@ class HaDashboardClientTest {
         server.haConfig = JSONObject(server.haConfig.toString()).put("state", "NOT_RUNNING")
         val clock = ManualClock()
         val c = newClient(clock = clock)
-        c.subscribeViewEntities(emptySet())
+        c.subscribeViewEntities(null)
         c.start(null)
         awaitCondition("component_loaded followed") { server.eventSubscriptionId("component_loaded") != null }
         awaitCondition("the integration's words at connect") { HaDisplay.hasPlatformWords("home_connect") }
@@ -856,7 +856,7 @@ class HaDashboardClientTest {
     private fun startingClient(clock: ManualClock, connect: (String) -> HaSocket = server::connect, state: String = "NOT_RUNNING"): HaDashboardClient {
         server.haConfig = JSONObject(server.haConfig.toString()).put("state", state)
         val c = newClient(connect = connect, clock = clock)
-        c.subscribeViewEntities(emptySet())
+        c.subscribeViewEntities(null)
         c.start(null)
         awaitCondition("component_loaded followed") { server.eventSubscriptionId("component_loaded") != null }
         c.roundTrip()
@@ -1138,7 +1138,7 @@ class HaDashboardClientTest {
                 }
                 done(HaToken.Ok(FakeHaServer.TOKEN))
             })
-            c.subscribeViewEntities(emptySet())
+            c.subscribeViewEntities(null)
             // #1848: what a wait polls before its connection is made (the race, every run): nothing yet, never a throw.
             assertEquals("no connection 1 yet", emptyList<JSONObject>(), everyComponentsWordsOn(1))
             c.start(null)
@@ -1259,7 +1259,7 @@ class HaDashboardClientTest {
     private val wallUser = JSONObject("""{"id": "wall-user", "name": "Wall Panel", "is_owner": false, "is_admin": false}""")
 
     private fun started(path: String?): HaDashboardClient = newClient().also {
-        it.subscribeViewEntities(emptySet())
+        it.subscribeViewEntities(null)
         it.start(path)
     }
 
@@ -1684,7 +1684,7 @@ class HaDashboardClientTest {
             }
         }
         val c = newClient()
-        c.subscribeViewEntities(emptySet())
+        c.subscribeViewEntities(null)
         c.start(null)
         assertTrue("snapshot reached the store", inSnapshot.await(10, TimeUnit.SECONDS))
         try {
@@ -1764,7 +1764,7 @@ class HaDashboardClientTest {
         readerBarrier(c)
         assertEquals(2, server.commands("subscribe_entities").size)
         // Once the page has picked, an early follow changes nothing (a view that follows every entity keeps that).
-        c.followEntities(emptySet())
+        c.followEntities(null)
         awaitCondition("every entity") { server.commands("subscribe_entities").size == 3 }
         assertFalse(c.followEntitiesIfUnscoped(all, first = emptySet()))
         readerBarrier(c)
@@ -1812,6 +1812,30 @@ class HaDashboardClientTest {
         readerBarrier(c)
         assertTrue("every entity never asked for", server.commands("subscribe_entities").all { it.has("entity_ids") })
         assertTrue(store.isMissing("not-an-id"))
+    }
+
+    @Test
+    fun aPageThatNamesNoEntityAsksForNoneNeverForAll() {
+        val c = newClient()
+        c.followEntities(emptySet())
+        c.start(null)
+        awaitCondition("connected") { server.commands("lovelace/config").isNotEmpty() }
+        readerBarrier(c)
+        assertTrue("nothing asked", server.commands("subscribe_entities").isEmpty())
+        assertTrue("and nothing to wait for", store.anyAnswered)
+        assertFalse(store.answeredAll || store.isMissing("light.lounge_lamp"))
+        // One comes in (an island reads it), and it's asked for alone.
+        c.followEntities(setOf("light.lounge_lamp"), additive = true)
+        awaitCondition("its state") { store["light.lounge_lamp"] != null }
+        assertEquals(setOf("light.lounge_lamp"), ids(server.commands("subscribe_entities").single()))
+        // From every entity to none: that subscription ends.
+        c.followEntities(null)
+        awaitCondition("every entity") { store["sensor.unreferenced_power"] != null }
+        c.followEntities(emptySet())
+        val all = server.commands("subscribe_entities").last().getInt("id")
+        awaitCondition("it ends") { server.commands("unsubscribe_events").any { it.getInt("subscription") == all } }
+        readerBarrier(c)
+        assertEquals(2, server.commands("subscribe_entities").size)
     }
 
     @Test
@@ -1873,7 +1897,7 @@ class HaDashboardClientTest {
         c.followWhile(setOf("light.lounge_lamp", "not an id"))()
         readerBarrier(c)
         assertEquals(1, subs().size)
-        c.followEntities(emptySet())
+        c.followEntities(null)
         awaitCondition("every entity") { subs().size == 2 && store["sensor.unreferenced_power"] != null }
         c.followWhile(setOf("sensor.unreferenced_power"))()
         readerBarrier(c)
@@ -2024,7 +2048,7 @@ class HaDashboardClientTest {
         assertEquals(firstIds.toSet(), server.commands("unsubscribe_events").map { it.getInt("subscription") }.toSet())
         assertEquals(setOf("binary_sensor.front_door"), ids(server.commands("subscribe_entities")[2]))
         // A view that follows every entity, and back: each a replacement.
-        c.followEntities(emptySet())
+        c.followEntities(null)
         awaitCondition("every entity") { server.commands("subscribe_entities").size == 4 }
         assertFalse(server.commands("subscribe_entities")[3].has("entity_ids"))
         c.followEntities(setOf("binary_sensor.front_door"), additive = true)
@@ -2447,7 +2471,7 @@ class HaDashboardClientTest {
         // drop still waits its 1 s backoff rather than retrying at once.
         val c = newClient()
         c.networkAvailable()
-        c.subscribeViewEntities(emptySet())
+        c.subscribeViewEntities(null)
         c.start(null)
         awaitConnection(1)
         server.refuseConnections = true
@@ -3603,7 +3627,7 @@ class HaDashboardClientTest {
     fun aConfigBeforeTheHomePanelsFirstReadStartsNoGenerationOfItsOwn() {
         server.holdTypes += "config/entity_registry/list_for_display"
         val c = newClient()
-        c.subscribeViewEntities(emptySet())
+        c.subscribeViewEntities(null)
         c.start("home")
         awaitCondition("the Home panel started") { server.commands("frontend/subscribe_system_data").isNotEmpty() }
         val configAsked = server.commands("get_config").size
@@ -3623,7 +3647,7 @@ class HaDashboardClientTest {
     fun aDroppedConnectionWhileTheOverviewIsReadDeliversNothingThenTheOverview() {
         server.holdTypes += "get_states"
         val c = newClient()
-        c.subscribeViewEntities(emptySet())
+        c.subscribeViewEntities(null)
         c.start("home")
         awaitCondition("the overview's states asked for") { server.commands("get_states").isNotEmpty() }
         server.holdTypes -= "get_states"
@@ -3720,7 +3744,7 @@ class HaDashboardClientTest {
     fun theHomePanelWithNoAreaListYetGoesToHAsFrontendUntilTheNextConnection() {
         server.failAreaRegistry = true
         val c = newClient()
-        c.subscribeViewEntities(emptySet())
+        c.subscribeViewEntities(null)
         c.start("home")
         awaitCondition("failed") { listener.failedConfigs.isNotEmpty() }
         assertEquals("home" to "unknown_error", listener.failedConfigs.last())
@@ -3986,7 +4010,7 @@ class HaDashboardClientTest {
     private fun registriesOnClock(clock: ManualClock, sets: MutableList<JSONObject>): HaDashboardClient {
         withRegistries()
         val c = newClient(clock = clock)
-        c.subscribeViewEntities(emptySet())
+        c.subscribeViewEntities(null)
         c.start(null)
         awaitCondition("startup sequence") { server.commands("subscribe_entities").isNotEmpty() && listener.configs.isNotEmpty() }
         c.watchRegistries { sets += it }
@@ -4467,7 +4491,7 @@ class HaDashboardClientTest {
         // Nothing comes back, not even a close: HA's host lost power, or a router dropped the connection's state.
         val clock = ManualClock()
         val c = newClient(keepAliveMs = 150, pongTimeoutMs = 150, clock = clock)
-        c.subscribeViewEntities(emptySet())
+        c.subscribeViewEntities(null)
         c.start(null)
         awaitCondition("connected") { listener.connected.size == 1 && server.commands("subscribe_entities").isNotEmpty() }
         server.answerPings = false
@@ -4633,7 +4657,7 @@ class HaDashboardClientTest {
         server.failSystemDataKeys = setOf("security")
         server.holdTypes += "frontend/get_system_data"
         val c = newClient()
-        c.subscribeViewEntities(emptySet())
+        c.subscribeViewEntities(null)
         c.start("home")
         awaitCondition("subscribe_system_data answered and event pushed") {
             server.commands("frontend/subscribe_system_data").isNotEmpty() && server.commands("frontend/get_system_data").size >= 2

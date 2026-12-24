@@ -235,11 +235,15 @@ class IdleBlockTest {
         ctx.navigate("/idle/web")
         ctx.navigateReplace("/idle/web")
         ctx.openMoreInfo("sensor.garden")
+        ctx.replaceMoreInfo("sensor.garden")
         ctx.performAction(dev.glassworks.engine.vitro.model.ActionConfig("toggle"), "light.desk")
+        val details = dev.glassworks.engine.vitro.cards.LogbookDetails(ctx)
+        details.show(dev.glassworks.engine.vitro.cards.LogbookEntry("light.desk", "Desk", null, "on", 1_794_499_680.0), dev.glassworks.engine.vitro.cards.HaLogbook.Users.NONE)
         later(1_000)
         assertEquals(emptyList<JSONObject>(), server.commands("call_service"))
         assertEquals("told it didn't happen", listOf(false, false), answers)
         assertNull(main.openSheet)
+        assertNull("no window of its own", details.shown)
         assertEquals(at, main.currentViewIndex)
     }
 

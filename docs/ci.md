@@ -21,7 +21,10 @@ of that was jobs waiting for a runner (run 44246997798: 14 jobs queued at 05:50,
 
 It fails closed. Without a base commit, when `git diff` fails, or when `changes` itself fails, every job
 runs. A change to `pr.yml`, to `.github/actions`, to this selector or to a file every Gradle module or npm workspace builds
-with runs every job. Edits to `release.yml` and `test-build.yml` run the `core` unit tests (`app`, `app-tests-others`),
+with runs every job. One exception, on pull requests only: a `pr.yml` change that stays inside the text of jobs runs
+those jobs, every job that needs one of them or uses its YAML anchors, the jobs all of these wait for, the `core` tests that read the file, and what the
+pull request's other files need. A change above the jobs or to `changes`, a job added, removed, renamed or moved, and
+anything the selector can't read still run every job. Edits to `release.yml` and `test-build.yml` run the `core` unit tests (`app`, `app-tests-others`),
 and edits to other workflows only run `scripts`. The nightly run (and a manual run, `workflow_dispatch`) runs every job too, to catch
 anything the map misses. A manual run given a `base` (a commit or branch) checks only what changed since it, as a pull
 request against it would, the device parity run's selection included: a way to try a branch's CI without opening one
@@ -53,7 +56,7 @@ A pattern matches a path and everything under it. `*` stays within one folder, `
 | app-apk: FCast receiver interop (FUTO SDK) | `libs/urlcast`, `build-logic`, `!**/*.md` |
 | app-apk: DLNA renderer interop (async_upnp_client) | `libs/avtransport`, `build-logic`, `!**/*.md` |
 | libs-api23: lint at minSdk 23 | `libs`, `build-logic`, `!**/*.md`, `!libs/*/src/{test,androidTest}/**` |
-| api23 | `libs`, `core`, `pane-api`, `engines`, `panes`, `build-logic`, `frames/*/android`, `frames/*/panes`, `!**/*.md`, `!**/src/test/**`, `!**/src/androidTest/**`, `tools/legacy` |
+| api23 and api23-generic-lint | `libs`, `core`, `pane-api`, `engines`, `panes`, `build-logic`, `frames/*/android`, `frames/*/panes`, `!**/*.md`, `!**/src/test/**`, `!**/src/androidTest/**`, `tools/legacy` |
 | libs-publish | `libs`, `build-logic`, `!**/*.md`, `!libs/*/src/{test,androidTest}/**`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `shards/catalog.json`, `tools/release/check-lib-artifact.sh`, `tools/release/lib-consumer-check.sh`, `shards` |
 | intercom: the intercom shard's native build and tests | `shards/intercom`, `libs/shard-sdk`, `libs/shard-sdk-testing`, `libs/shard-format`, `libs/zip-listing`, `libs/shard-gradle-plugin`, `libs/esphome-api`, `!**/*.md`, `!libs/*/src/{test,androidTest}/**` |
 | wake-word | `libs/voice`, `libs/esphome-api`, `build-logic`, `tools/voice`, `!**/*.md`, `!libs/esphome-api/src/{test,androidTest}/**` |
@@ -140,7 +143,7 @@ the whole corpus. Nothing else starts an emulator outside this workflow
 (`tools/ci/test/test_changes.py`).
 
 A PR still gets the fast checks for the same code: the unit tests (`app-tests`, checked as `app`), lint's NewApi at minSdk 23
-(`pr.yml`'s `libs-api23` and `api23`). None of the emulator jobs is a required check, so a PR never waits
+(`pr.yml`'s `libs-api23`, `api23` and `api23-generic-lint`). None of the emulator jobs is a required check, so a PR never waits
 for them.
 
 A red emulator run on `main` (push, nightly or manual) opens one issue, **Emulator tests fail on main**,
@@ -166,11 +169,17 @@ the report job after every job.
 
 ## Cancelled runs
 
-A new push to a PR cancels that PR's older run (`concurrency` with the PR's number), and a new push to a
-branch the workflow runs on for pushes (`main`; also `exp/vitro`, whose own `pr.yml` adds it) cancels that
-branch's older push run (`concurrency` with the branch's ref): only the newest commit's results count, so the
-runners go to it. So that a cancelled run's changes still get tested, a push run picks its jobs by comparing with
-the newest commit on its branch whose push run finished (passed or failed), not with the push just before it. `core-emulators.yml` does the same for pushes to `main`.
+A new push to a PR cancels that PR's older run (`concurrency` with the PR's number), and a new push to `exp/vitro`,
+whose own `pr.yml` runs on pushes, cancels that branch's older push run: only the newest commit's results count, so the
+runners go to it.
+
+On `main` a push run that has started finishes. Merges that come meanwhile wait, and only the newest of them: GitHub keeps
+one waiting run per group and cancels the one before it. Before this, 91 of `main`'s last 100 runs were cancelled halfway
+by the next merge (2026-12-24). A push run picks its jobs by comparing with the newest commit on its branch whose push run
+finished (passed or failed), not with the push just before it, so it also tests the merges whose own run never started.
+When that run can't be found or fetched, it runs every job.
+
+`core-emulators.yml` still cancels its older push run on `main`.
 The nightly run and a manual run each get a group of their own (`github.run_id`), so nothing cancels or holds
 them. So does a rerun (attempt 2 on, by hand or by [Reruns](#reruns)): rerunning an older commit's jobs must not
 cancel the newer commit's run. A new push doesn't cancel a rerun either. A cancelled push run reports nothing
@@ -276,7 +285,7 @@ caches too. Every other Gradle job in `pr.yml` only reads, and names whose home 
 
 | Restores the home of | Jobs | Why it fits |
 |---|---|---|
-| `size-generic` | `app-apk`, `size`, `api23`, `libs-api23`, `libs-publish`, `intercom` | Release builds of the app and its libraries, and lint's own jars |
+| `size-generic` | `app-apk`, `size`, `api23`, `api23-generic-lint`, `libs-api23`, `libs-publish`, `intercom` | Release builds of the app and its libraries, and lint's own jars |
 | `app-tests-others` | `app-tests-kiosk`, `wake-word`, `immich-contract` | Every module's unit tests but the kiosk's and Vitro's |
 | `app-tests-vitro` | `vitro-parity-generated`, `vitro-parity-apk`, `vitro-parity` | Vitro and its tests |
 

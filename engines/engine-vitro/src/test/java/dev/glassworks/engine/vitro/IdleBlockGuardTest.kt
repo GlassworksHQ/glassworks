@@ -182,7 +182,7 @@ class IdleBlockGuardTest {
         for (v in all(block)) if (v.isClickable || v.hasOnClickListeners()) v.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null)
         later(1_000)
         assertEquals(emptyList<JSONObject>(), calls())
-        assertNull("no dialog on the page under it", ((page.view as ViewGroup).getChildAt(0) as dev.glassworks.engine.vitro.ui.VitroView).openSheet)
+        assertNull("no dialog on the page under it", main.openSheet)
     }
 
     // ---- It shows nothing that's no longer so
@@ -233,16 +233,34 @@ class IdleBlockGuardTest {
         val before = over.shown
         server.holdEntitySnapshot = true
         server.dashboardConfigs += "idle" to idle("""{"type": "entities", "entities": ["sensor.attic"]}""")
-        changed("lovelace_updated", JSONObject().put("url_path", "idle"))
-        wait("the new version waits") { server.commands("subscribe_entities").any { "sensor.attic" in it.toString() } }
+        // The clock moves only by the steps here, 0.9 s in all while the new version waits, which it does for up to 1.5 s.
+        fun edited() {
+            changed("lovelace_updated", JSONObject().put("url_path", "idle"))
+            heard()
+            later(600) // the block reads again half a second after it heard
+        }
+        fun still(what: String, cond: () -> Boolean) = awaitCondition(what, tick = { later(0) }, cond = cond)
+        edited()
+        still("the new version waits") { over.field<Any?>("coming") != null }
+        later(300)
+        still("for its entities") { server.commands("subscribe_entities").any { "sensor.attic" in it.toString() } }
         server.dashboardConfigs += "idle" to idle(lamp, garden)
-        changed("lovelace_updated", JSONObject().put("url_path", "idle"))
-        wait("the new version is dropped") { over.field<Any?>("coming") == null }
+        edited()
+        still("the new version is dropped") { over.field<Any?>("coming") == null }
         later(5_000)
         assertTrue("the same view", over.shown === before)
-        val store = ((page.view as ViewGroup).getChildAt(0) as dev.glassworks.engine.vitro.ui.VitroView).store
+        val store = main.store
         assertNotNull("its entities are still followed", store["sensor.garden"])
         assertNotNull(store["light.desk"])
+    }
+
+    private val main get() = (page.view as ViewGroup).getChildAt(0) as dev.glassworks.engine.vitro.ui.VitroView
+
+    /** Waits, with the clock standing still, until everything Home Assistant has said so far was read: it's read in order, and so is this answer. */
+    private fun heard() {
+        val read = java.util.concurrent.CountDownLatch(1)
+        main.session!!.callWs(JSONObject().put("type", "lovelace/config").put("url_path", "wall-test")) { _, _, _ -> read.countDown() }
+        assertTrue("read", read.await(10, java.util.concurrent.TimeUnit.SECONDS))
     }
 
     /** Home Assistant says it changed something, to everyone who listens for that on the newest connection. */
