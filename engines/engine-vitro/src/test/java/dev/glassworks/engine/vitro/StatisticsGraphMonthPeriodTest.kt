@@ -203,7 +203,7 @@ class StatisticsGraphMonthPeriodTest {
 
     /** A blank period is as none (frontend#57214): the recorder refuses it as it is (#2441). */
     @Test
-    fun aBlankPeriodAsksForHours() {
+    fun aBlankPeriodAsksForHours() = withGraphWork {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         for ((period, sent) in listOf("" to "hour", "\"period\": null," to "hour", "\"period\": \"\"," to "hour", "\"period\": \"auto\"," to "hour", "\"period\": \"day\"," to "day", "\"period\": \"5minute\"," to "5minute")) {
             val asked = ArrayList<JSONObject>()

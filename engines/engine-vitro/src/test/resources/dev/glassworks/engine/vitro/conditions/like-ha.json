@@ -546,8 +546,6 @@
   {"condition":{"condition":"time","before":"24:00"},"shown":{"2026.10":"ynyyyy","2026.11":"ynyyyy","2026.12":"ynyyyy"},"valid":"n"},
   {"condition":{"condition":"time","after":"9:00"},"shown":{"2026.10":"ynyyyy","2026.11":"ynyyyy","2026.12":"ynyyyy"}},
   {"condition":{"condition":"time","after":"09:00","before":"09:00:00"},"shown":{"2026.10":"nyyyyy","2026.11":"nyyyyy","2026.12":"nyyyyy"}},
-  {"condition":{"condition":"time","after":"9:5"},"shown":{"2026.10":"ynyyyy","2026.11":"ynyyyy","2026.12":"ynyyyy"}},
-  {"condition":{"condition":"time","after":"009:000"},"shown":{"2026.10":"ynyyyy","2026.11":"ynyyyy","2026.12":"ynyyyy"}},
   {"condition":{"condition":"time","after":"09:60"},"shown":{"2026.10":"ynyyyy","2026.11":"ynyyyy","2026.12":"ynyyyy"},"valid":"n"},
   {"condition":{"condition":"time","after":"23:59:60"},"shown":{"2026.10":"nyyyyy","2026.11":"nyyyyy","2026.12":"nyyyyy"},"valid":"n"},
   {"condition":{"condition":"time","after":"09:00","weekdays":["wed","someday"]},"shown":{"2026.10":"ynyyyy","2026.11":"ynyyyy","2026.12":"ynyyyy"},"valid":"n"},

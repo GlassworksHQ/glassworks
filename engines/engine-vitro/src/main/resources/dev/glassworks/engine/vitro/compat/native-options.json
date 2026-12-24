@@ -139,7 +139,7 @@
       "pattern": "^(?!([\\s\\S]*,)?\\s*[0-9a-f]{32}\\s*(,|$))",
       "why": "an entity named by its registry ID is one only Home Assistant can look up"
     },
-    "conditionEntity": {"anyOf": ["@conditionEntityText", {"list": "@conditionEntityText"}, {"range": [null, null]}]},
+    "conditionEntity": {"anyOf": ["@conditionEntityText", {"range": [null, null]}, {"list": {"anyOf": ["@conditionEntityText", {"range": [null, null]}]}}]},
     "visibility": {"list": "@condition"},
     "conditions": {"list": "@condition"},
     "condition": {
