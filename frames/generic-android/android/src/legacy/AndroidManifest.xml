@@ -14,4 +14,10 @@
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
 
     <uses-sdk tools:overrideLibrary="dev.glassworks.core,dev.glassworks.shard,dev.glassworks.paneapi,dev.glassworks.panes.assist,dev.glassworks.panes.timers,dev.glassworks.panes.sendspin,dev.glassworks.panes.notifications,dev.glassworks.panes.video,dev.glassworks.panes.bluetoothproxy,dev.glassworks.panes.camera,dev.glassworks.panes.diagnostics" />
+
+    <!-- No Glassworks Pocket (#1878) on Android 6-7: this build is for wall panels. -->
+    <application>
+        <activity android:name="dev.glassworks.pocket.PocketActivity" tools:node="remove" />
+        <activity-alias android:name="dev.glassworks.generic.Pocket" tools:node="remove" />
+    </application>
 </manifest>

@@ -37,6 +37,8 @@ class EnergyData(
     val compared: EnergyRange? = null,
     /** HA's `statsCompare` ([EnergyPart.COMPARE]): the statistics of the period it's compared with, null without one. */
     val statsCompare: Map<String, List<StatisticValue>>? = null,
+    /** Those of [parts] Home Assistant refused this time: what they'd hold isn't here, and isn't none either. */
+    val missing: Set<EnergyPart> = emptySet(),
 ) {
     /**
      * HA's `combineSources`: whether a type's sources are one, as chosen for the whole collection. Null while nobody has

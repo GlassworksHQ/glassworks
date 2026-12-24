@@ -12,6 +12,7 @@ import dev.glassworks.auth.StoredAuth
 import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.engine.PagePort
 import dev.glassworks.testing.FakeAndroidKeyStore
+import dev.glassworks.web.HaPageStorage
 import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.HttpServer
 import org.json.JSONObject
@@ -50,7 +51,7 @@ class PageAuthTest {
         override fun signInFailed(loginPage: String?) { said += "failed" }
         override fun state() = JSONObject().put("presence", true)
         override fun config() = JSONObject().put("hideHeader", false)
-        override val keepsPageStorage = false
+        override var keepsPageStorage = false
         override fun launching() { said += "launching" }
         override fun ready(why: String, settleMs: Long, signInPage: Boolean) { said += "ready $why $settleMs signIn=$signInPage" }
     }
@@ -87,6 +88,26 @@ class PageAuthTest {
         server.stop()
         Dashboards.clear()
         FakeAndroidKeyStore.uninstall()
+    }
+
+    /** #4057: the later of two choices wins, so the page's own time has to come with what it reports. */
+    @Test fun thePagesStorageIsKeptWithTheTimeThePageReadIt() {
+        val app = RuntimeEnvironment.getApplication()
+        around.keepsPageStorage = true
+        fun report(n: String, at: Long, port: Port = Port("$base/energy")) =
+            messages.onMessage(JSONObject().put("type", "pageStorage").put("json", """{"n":"$n"}""").put("at", at), port)
+        fun waitFor(n: String) {
+            val deadline = System.currentTimeMillis() + 10_000
+            while (HaPageStorage.of(app).items(base)?.optString("n") != n && System.currentTimeMillis() < deadline) Thread.sleep(10)
+            assertEquals(n, HaPageStorage.of(app).items(base)?.optString("n"))
+        }
+        report("one", 1_000)
+        waitFor("one")
+        report("another page's", 2_000, Port("http://192.0.2.10:8123/energy"))
+        report("a frame's", 3_000, Port("$base/energy", topLevel = false))
+        report("two", 4_000)
+        waitFor("two")
+        assertEquals(4_000L, HaPageStorage.of(app).changedAt(base, "n"))
     }
 
     private fun signIn() {

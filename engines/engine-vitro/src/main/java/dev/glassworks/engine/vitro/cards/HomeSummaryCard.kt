@@ -28,9 +28,8 @@ import dev.glassworks.engine.vitro.ui.setGuardedClickListener
  * summary's icon in its color (`HOME_SUMMARIES_ICONS`, `_COLORS`), its label ([HomeSummaries.label]) and what it says
  * of the home now ([HomeSummaries.state]), worked out again as states and HA's registries change. The `alerts`
  * summary washes the card in its red at 30% (`ha-card.alert::before`). The whole card runs its actions, and is a
- * button only when it has one. `energy` says today's energy use: its `EnergyCollectionController` reads the
- * `energy_home_dashboard` collection ([dev.glassworks.engine.vitro.energy.EnergyCollection]) for today while the card
- * is attached, and shows HA's skeleton of a line until the collection's first data (`secondaryLoading`).
+ * button only when it has one. `energy` says today's energy use: it reads a collection of its own
+ * ([dev.glassworks.engine.vitro.energy.EnergyCollection], [ENERGY_COLLECTION_KEY]) for today while the card is attached, and shows HA's skeleton of a line until the collection's first data (`secondaryLoading`).
  */
 class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig) :
     HaTileLikeCardView(ctx, config.raw.optBoolean("vertical", false)) {
@@ -170,8 +169,11 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
     }
 
     internal companion object {
-        /** The collection HA's energy summary reads (`collection_key: "energy_home_dashboard"`). */
-        const val ENERGY_COLLECTION_KEY = "energy_home_dashboard"
+        /**
+         * The summaries' own collection, always today's. HA's is `energy_home_dashboard`, which an energy card can name too:
+         * a period picked there would show that period's energy as today's (#4057). No card can name this one ([EnergyFeed.key]).
+         */
+        const val ENERGY_COLLECTION_KEY = "home-summary"
 
         /** Tests: runs once each render has read the store, as a change arriving just after the read would. */
         @Volatile var afterRead: (() -> Unit)? = null

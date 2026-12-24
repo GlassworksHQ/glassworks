@@ -5,8 +5,12 @@
   "photos.hint": "Wpisz nazwę folderu w My media w Home Assistant. Zostaw pole puste, żeby pokazać zdjęcia z folderu głównego.",
   "photos.interval": "Zmieniaj zdjęcie co",
   "photos.clock": "Pokaż zegar",
+  "photos.night": "Tryb nocny wygaszacza ekranu",
+  "photos.nightHint": "Przyciemnia zdjęcia i pokazuje zegar ciepłymi, przygaszonymi cyframi. Może go też przełączać Home Assistant.",
   "photos.missing": "Nie udało się wczytać zdjęć z Home Assistant",
   "photos.immich": "Immich",
+  "photos.none": "Bez zdjęć, tylko zegar",
+  "photos.noneHint": "Duży zegar na czarnym ekranie. Nic nie jest pobierane.",
   "photos.immichUrl": "Adres Immich",
   "photos.immichUrlHint": "Na przykład https://photos.example.com",
   "photos.immichKey": "Klucz API",
@@ -26,5 +30,6 @@
   "photos.errPermission": "Kluczowi API brakuje uprawnienia. Nadaj mu {permissions}.",
   "photos.errOther": "Immich wysłał odpowiedź, której Photos nie może użyć.",
   "photos.missingImmich": "Nie udało się wczytać zdjęć z Immich",
-  "photos.statusHa": "Zdjęcia z Home Assistant (My media)"
+  "photos.statusHa": "Zdjęcia z Home Assistant (My media)",
+  "photos.statusNone": "Zegar, bez zdjęć"
 }
