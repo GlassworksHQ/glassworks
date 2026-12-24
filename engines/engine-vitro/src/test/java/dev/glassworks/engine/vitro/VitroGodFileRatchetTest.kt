@@ -259,7 +259,7 @@ class VitroGodFileRatchetTest {
             "cards/ThermostatDial.kt" to 1441, // lowered from 1479: ClimateTargets and RingTouch moved out (#3642, #3706)
             "theme/ThemeResolver.kt" to 1745,
             "model/LovelaceModel.kt" to 1115, // lowered from 1544: VisibilityCondition moved to VisibilityCondition.kt
-            "cards/CalendarCard.kt" to 1417, // lowered from 1481: its header moved to CalendarHeader.kt (#1860)
+            "cards/CalendarCard.kt" to 1412, // lowered from 1481: its header moved to CalendarHeader.kt (#1860), its days to CalendarDays.kt
             "cards/CustomButtonCard.kt" to 1440,
             "cards/TileCard.kt" to 1410,
             "clarity/VitroClarity.kt" to 1354,

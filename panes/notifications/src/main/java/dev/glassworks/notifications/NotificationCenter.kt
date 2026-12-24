@@ -92,7 +92,7 @@ class NotificationCenter(
         when (val c = NotifyRequest.parse(message, title, data, haBase(), wall())) {
             is NotifyCommand.Clear -> if (store.clear(c.tag) != null) changed()
             is NotifyCommand.Post -> {
-                val n = c.notification
+                val n = store.asOpened(c.notification)
                 val p = store.post(if (!touch() && noTouchTimeout(n)) n.copy(timeoutS = ViewQueue.NO_TOUCH_VIEW_S) else n, doNotDisturb())
                 val d = p.entry.delivery
                 // Dropped at once to stay under the store's limit: it isn't on the panel, so it makes no noise.
@@ -118,7 +118,8 @@ class NotificationCenter(
     private fun noTouchTimeout(n: Notification): Boolean {
         // A live activity is a badge: it ends by its own timeout, and its `url` opens only on a tap.
         if (n.timeoutS != null || n.live != null) return false
-        val view = n.url != null && n.priority != Priority.CRITICAL
+        // In a card, it goes as a card does; [openLarger] gives it a timeout when it has to open instead.
+        val view = n.url != null && n.size != ViewSize.CARD && n.priority != Priority.CRITICAL
         return view || (n.tag == null && (n.priority == Priority.HIGH || n.priority == Priority.CRITICAL))
     }
 
@@ -145,6 +146,11 @@ class NotificationCenter(
     /** "Open the view" on a critical alert's stage: the alert closes and its view opens full screen (#230). */
     fun openView(id: Long) {
         if (store.openView(id) != null) changed()
+    }
+
+    /** The page can't draw the view in card [id]: it opens as half the screen ([NotificationStore.enlarge]). */
+    fun openLarger(id: Long): Unit = synchronized(lock) { // not between an update's look at how the view is open and its post
+        if (store.enlarge(id, ViewQueue.NO_TOUCH_VIEW_S.takeIf { !touch() }) != null) changed()
     }
 
     /**

@@ -62,6 +62,7 @@ A pattern matches a path and everything under it. `*` stays within one folder, `
 | wake-word | `libs/voice`, `libs/esphome-api`, `build-logic`, `tools/voice`, `!**/*.md`, `!libs/esphome-api/src/{test,androidTest}/**` |
 | web | anything but `site`, `**/*.md`, `tools/ci/test`, `.github/workflows`, `{libs,core,pane-api,engines,panes,testing,build-logic,frames/*/android,frames/*/panes}/**/{*.kt,*.java}`, `{libs,core,pane-api,engines,panes,testing,build-logic,frames/*/android,frames/*/panes}/**/src/{test,androidTest}/**`, `{libs,core,pane-api,engines,panes,testing,build-logic,frames/*/android,frames/*/panes}/**/src/*/res/**`, `engines/engine-vitro/src/main/resources/**`, `!testing/kotlin/dev/glassworks/testing/RepoFiles.kt`, `!core/src/main/res/font/**` |
 | refract | `kiln/workers` |
+| gather | `gather`, `tools/remote-bench`, `kiln/packages`, `kiln/apps/kiln/src/report`, `frames/*/design/{frame.json,render.webp}`, `!**/*.md` |
 | scripts: Clarity tests (ffmpeg, fast and slow sets) | `tools/perf`, `frames/*/budgets.json`, `frames/*/clarity`, `docs/perf.md`, `tools/vitro-camera-e2e`, `engines/engine-vitro/src/test/resources/clarity` |
 | scripts: ffmpeg for the parity harness's still video tests | `tools/vitro-parity`, `engines/engine-vitro/src/test/parity/fixtures/images/camera.png`, `engines/engine-vitro/src/test/parity/fixtures/videos` |
 | perf-webrtc | `tools/perf`, `frames/*/budgets.json`, `frames/*/clarity`, `engines/engine-gecko/src/main/assets/extension/content.js` |
@@ -90,6 +91,9 @@ Some rows need explaining.
 - **web** works the other way round. The npm workspaces read across the repo (the frames, the panes'
   `pane.json` and icons, the core's setup page and font, `RepoFiles.kt`). The row lists what can't reach
   them, and `web` runs for anything else.
+- **gather** covers [Gather](../gather/README.md) and Remote Bench, which it embeds. It runs for either of them, the
+  Kiln packages that talk to devices, and the frame data its catalog reads. It drives simulated hardware only and
+  never deploys: Gather is deployed by hand ([its README](../gather/README.md#deploy)).
 - **refract** runs only for `kiln/workers`. Refract's `releases.json` is written from the frames'
   `installer.json` `releases`, so a change there runs `web`, whose `refract-releases.test.ts` fails until
   `releases.json` is written again; that change then runs `refract` too. Once merged, `web-deploy.yml` deploys

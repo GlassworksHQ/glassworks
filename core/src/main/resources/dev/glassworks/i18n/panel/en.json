@@ -37,5 +37,7 @@
   "panel.http.bad_request": "Bad request",
   "panel.http.error": "Something went wrong on the panel.",
   "panel.http.too_many": "Too many open connections. Try again in a moment.",
-  "panel.http.busy": "The panel is busy. Try again in a moment."
+  "panel.http.busy": "The panel is busy. Try again in a moment.",
+  "panel.screensaver.name": "Screensaver",
+  "panel.screensaver.close": "close"
 }
