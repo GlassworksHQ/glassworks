@@ -116,6 +116,9 @@ class ManageServer(
     /** The last such yes, by session. */
     private val confirmed = java.util.concurrent.ConcurrentHashMap<String, Confirmed>()
 
+    /** How many times Home Assistant said no ([noLonger]). */
+    private val refusals = java.util.concurrent.atomic.AtomicLong()
+
     private val api = ManageApi(host, tokens, haBase, ::apply, PENDING, event, ::ask, ::answered, fleet)
 
     private val backup = ManageBackup(host, pages, event, ::apply, PENDING, ::ask, ::answered, monoMs)
@@ -602,6 +605,7 @@ class ManageServer(
         if (confirmed[s.id]?.let { now < it.againAt } == true) return null
         val k = kept[s.id]?.takeIf { !moved(it) && now < it.untilMs } ?: return noLonger(s, manageText("manage.remote.again"))
         if (!haCalls.tryAcquire()) return unsure(s, now)
+        val before = refusals.get()
         val who = try {
             val access = if (k.longLived) k.refreshToken else when (val t = signIn.gateway.refresh(k.haBase, k.clientId, k.refreshToken)) {
                 is HaGateway.Tokens.Ok -> t.accessToken
@@ -615,7 +619,8 @@ class ManageServer(
             WhoIs.NoAnswer -> unsure(s, now)
             WhoIs.Refused -> noLonger(s, manageText("manage.remote.again"))
             is WhoIs.Known -> if (who.user.isAdmin) {
-                confirmed[s.id] = Confirmed(now, now + CONFIRM_MS)
+                // A no that came while this yes was on its way is the newer answer: this one isn't kept.
+                synchronized(confirmed) { if (refusals.get() == before) confirmed[s.id] = Confirmed(now, minOf(now + CONFIRM_MS, k.untilMs)) }
                 null
             } else noLonger(s, manageText("manage.auth.notAdmin", "name" to who.user.name))
         }
@@ -628,7 +633,7 @@ class ManageServer(
     private fun unsure(s: Session, now: Long): String? = synchronized(confirmed) {
         val last = confirmed[s.id]
         if (last != null && remote.holds(s.id) && now - last.atMs < OUTAGE_MS) {
-            confirmed[s.id] = Confirmed(last.atMs, now + AGAIN_MS)
+            confirmed[s.id] = Confirmed(last.atMs, minOf(now + AGAIN_MS, last.atMs + OUTAGE_MS))
             return null
         }
         remote.end(s.id)
@@ -637,6 +642,7 @@ class ManageServer(
 
     /** Home Assistant said no: control ends, and another check still waiting for its answer can't extend it ([unsure]). */
     private fun noLonger(s: Session, why: String): String = synchronized(confirmed) {
+        refusals.incrementAndGet()
         confirmed.remove(s.id)
         remote.end(s.id)
         why
@@ -748,7 +754,7 @@ class ManageServer(
     }
 
     private fun pinDialog(problem: String?, next: String, remember: Boolean, status: Int) =
-        html(status, pages.pinDialog(name(), mapOf("next" to next) + if (remember) mapOf("remember" to "1") else emptyMap(), problem))
+        html(status, pages.pinDialog(name(), mapOf("next" to next) + if (remember) mapOf("remember" to "1") else emptyMap(), problem, pin.homeMoved))
 
     /** The PIN's dialog on the Security page ([SettingsItem.SignIn.digits]): a new one twice, or Turn off. */
     private fun changePin(req: HttpRequest, s: Session, viewer: ManagePages.Viewer, page: String, key: String): HttpResponse {

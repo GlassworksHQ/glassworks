@@ -224,8 +224,8 @@ class ManageRemoteTest {
         f.refreshAnswer = HaGateway.Tokens.Failed("no answer", unreachable = true)
         val tries = (ManageServer.OUTAGE_MS / 10_000).toInt()
         repeat(tries - 1) { f.monoMs += 10_000; assertEquals(200, send(ManageRemote.TOUCH, tap).status) }
-        repeat(8) { f.monoMs += 10_000; send(ManageRemote.TOUCH, tap) }
-        assertEquals(403, send(ManageRemote.TOUCH, tap).status)
+        f.monoMs += 10_000
+        assertEquals("not a minute more", 403, send(ManageRemote.TOUCH, tap).status)
         assertNull(f.banner)
     }
 

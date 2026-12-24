@@ -139,6 +139,23 @@ class PinPadTest {
         assertFalse(words(o).any { it.startsWith("Asked before this panel's settings open") })
     }
 
+    /**
+     * Before Android 12 `homeassistant.local` stands for whatever last answered to it, and Manage signs people in there: another
+     * one that announces itself doesn't count, though the setting still reads the same.
+     */
+    @Test @Config(application = KioskApp::class, sdk = [23, 30])
+    fun anotherHomeAssistantUnderTheSameNameIsNotTrusted() {
+        val prefs = KioskPrefs(app).also { it.urlSetting = "http://homeassistant.local:8123"; it.setHaUrl("http://192.168.7.10:8123", "mdns") }
+        val lock = (app.glassworks as dev.glassworks.GlassworksRuntime).pinLock(app)
+        assertNull(lock.set("2580"))
+        assertTrue(lock.trustsHome())
+        prefs.setHaUrl("http://192.168.7.66:8123", "mdns")
+        assertEquals("http://homeassistant.local:8123", prefs.settingBase)
+        assertFalse(lock.trustsHome())
+        prefs.setHaUrl("http://192.168.7.10:8123", "mdns")
+        assertTrue("the owner's is back", lock.trustsHome())
+    }
+
     /** The app's own diagnostics, settings API, backup and Log, with the PIN set through the app's own lock. */
     @Test @Config(application = KioskApp::class)
     fun thePinIsInNothingTheAppWrites() {

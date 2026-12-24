@@ -410,6 +410,7 @@
   "manage.pin.again": "The same PIN again",
   "manage.pin.current": "Current PIN",
   "manage.pin.enter": "Enter the settings PIN",
+  "manage.pin.forgotMoved": "Forgot it? Home Assistant's address isn't the one the PIN was set with, so an administrator can't change it until the old address is back.",
   "manage.pin.homeMoved": "Home Assistant's address isn't the one this panel's PIN was set with, so you can't sign in with it. Use the code the panel shows and the PIN. If the new address is right, set the PIN again under Security.",
   "manage.pin.forgot": "Forgot it? Cancel and sign in with Home Assistant as an administrator. You can change it there.",
   "manage.pin.label": "PIN",

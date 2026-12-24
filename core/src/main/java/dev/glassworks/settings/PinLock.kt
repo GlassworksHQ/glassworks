@@ -31,7 +31,10 @@ class PinLock(
     private val store: SharedPreferences,
     /** Someone could still get in without the PIN (Home Assistant's administrators, on the Manage page). None, no PIN. */
     private val wayBack: () -> Boolean = { true },
-    /** The panel's Home Assistant, as its setting names it: the PIN remembers which one it was set with ([trustsHome]). */
+    /**
+     * The address Manage signs people in at now ([dev.glassworks.KioskPrefs.haBase]), never the setting's name for it: before
+     * Android 12 a `.local` name stands for whatever last answered to it. The PIN remembers which one it was set with ([trustsHome]).
+     */
     private val home: () -> String? = { null },
     /** A line for the Log. Never gets a PIN. */
     private val log: (String) -> Unit = {},
