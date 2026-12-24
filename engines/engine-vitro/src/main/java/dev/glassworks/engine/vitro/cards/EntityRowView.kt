@@ -375,9 +375,11 @@ internal class EntityRowView(
         // Lines that break at blanks. A word longer than the row is cut in the layout (the row clips it) and stays one line.
         stateWraps = st.lineCount > 1 && width >= widest
         // The width rounds up, and a line that needs the last fraction of a px wraps earlier in GeckoView (#4010).
-        if (stateWraps && !rtl && width - 1 >= widest && RowTextWidth.overruns(st.laidOut(), st.paint, ctx.dp, exactEnd(w))) {
+        // So does one that only just fits on its own (#4110).
+        if (!rtl && width - 1 >= widest && EntityRowSupport.tight(content, ctx.dp, full) && RowTextWidth.overruns(st.laidOut(), st.paint, ctx.dp, exactEnd(w))) {
             endWidth = width - 1
             st.layOut(endWidth, dir, ellipsize = false)
+            stateWraps = st.lineCount > 1
         }
     }
 

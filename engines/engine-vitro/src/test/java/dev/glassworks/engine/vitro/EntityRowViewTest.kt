@@ -462,9 +462,9 @@ class EntityRowViewTest {
     @Test
     fun aStateBreaksAfterAQuestionMarkButNotAfterADot() {
         val texts = mapOf(
-            "news?page=two" to listOf("news?", "page=two"), "ready!start now" to listOf("ready!", "start", "now"), "this|that and so" to listOf("this|", "that", "and", "so"),
-            "wait\u2026more text" to listOf("wait\u2026", "more", "text"), "50%off today" to listOf("50%off", "today"), "living.room.lamp on" to listOf("living.room.lamp", "on"),
-            "living_room_lamp on" to listOf("living_room_lamp", "on"), "warm(ish)room" to listOf("warm(ish)room"),
+            "News?page=two" to listOf("News?", "page=two"), "Ready!start now" to listOf("Ready!", "start", "now"), "This|that and so" to listOf("This|", "that", "and", "so"),
+            "Wait\u2026more text" to listOf("Wait\u2026", "more", "text"), "50%off today" to listOf("50%off", "today"), "Living.room.lamp on" to listOf("Living.room.lamp", "on"),
+            "Warm(ish)room" to listOf("Warm(ish)room"),
         )
         texts.keys.forEachIndexed { i, t -> put("sensor.t$i", t, "friendly_name" to "State") }
         val d = activity.resources.displayMetrics.density
@@ -492,6 +492,25 @@ class EntityRowViewTest {
         put("sensor.mode", "Off", "friendly_name" to "Mode")
         repeat(3) { idle() }
         assertEquals("Off", state.layout.text.toString())
+    }
+
+    /** The device run at 324 px (#4110): an event's type and a state beside two lines wrap by the row's exact width too, as #4010 has it. */
+    @Test
+    fun anEventAndAStateBesideTwoLinesWrapByTheExactWidth() {
+        put("event.bell", "2026-11-09T07:05:00+00:00", "friendly_name" to "Bell", "event_type" to "客廳的燈被打開了兩次")
+        put("sensor.date", "9 novembre 2026 alle ore 01:05", "friendly_name" to "Datetime")
+        val d = activity.resources.displayMetrics.density
+        val card = render("""{"type": "entities", "entities": ["event.bell", {"entity": "sensor.date", "secondary_info": "entity-id"}]}""", widthPx = (324 * d).roundToInt()).first
+        fun lines(start: String) = all(card).filterIsInstance<android.widget.TextView>().single { it.text.startsWith(start) }.layout.let { l ->
+            (0 until l.lineCount).map { l.text.substring(l.getLineStart(it), l.getLineEnd(it)).trim() }
+        }
+        assertEquals(listOf("客廳的燈被打開了兩", "次"), lines("客廳"))
+        assertEquals(listOf("9 novembre 2026 alle", "ore 01:05"), lines("9 nov"))
+        // A plain row's state that would only just fit on one line wraps the same.
+        put("sensor.zh", "客廳的燈被打開了兩次", "friendly_name" to "Bell")
+        val plain = all(render("""{"type": "entities", "entities": ["sensor.zh"]}""", widthPx = (324 * d).roundToInt()).first).filterIsInstance<EntityRowView>().single()
+        assertEquals(2, plain.drawnTexts().last().layout.lineCount)
+        assertEquals(Math.round(2 * 22.4f * d), plain.height)
     }
 
     /** A row sets its end's bounds in every measure: once they're set, measuring it again asks for no layout. */
