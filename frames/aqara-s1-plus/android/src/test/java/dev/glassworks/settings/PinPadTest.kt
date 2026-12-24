@@ -145,14 +145,16 @@ class PinPadTest {
      */
     @Test @Config(application = KioskApp::class, sdk = [23, 30])
     fun anotherHomeAssistantUnderTheSameNameIsNotTrusted() {
-        val prefs = KioskPrefs(app).also { it.urlSetting = "http://homeassistant.local:8123"; it.setHaUrl("http://192.168.7.10:8123", "mdns") }
+        val prefs = KioskPrefs(app).also { it.urlSetting = "http://homeassistant.local:8123" }
         val lock = (app.glassworks as dev.glassworks.GlassworksRuntime).pinLock(app)
         assertNull(lock.set("2580"))
+        prefs.setHaUrl("http://192.0.2.10:8123", "mdns")
+        lock.trustHome()
         assertTrue(lock.trustsHome())
-        prefs.setHaUrl("http://192.168.7.66:8123", "mdns")
-        assertEquals("http://homeassistant.local:8123", prefs.settingBase)
+        prefs.setHaUrl("http://192.0.2.66:8123", "mdns")
+        assertEquals("the setting reads the same", "http://homeassistant.local:8123", prefs.settingBase)
         assertFalse(lock.trustsHome())
-        prefs.setHaUrl("http://192.168.7.10:8123", "mdns")
+        prefs.setHaUrl("http://192.0.2.10:8123", "mdns")
         assertTrue("the owner's is back", lock.trustsHome())
     }
 
