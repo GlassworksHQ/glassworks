@@ -97,7 +97,7 @@ class VitroAccessTest {
         assertFalse(node.isClickable)
         assertFalse(node.isFocusable)
         assertTrue(node.actionList.none { it.id == AccessibilityNodeInfo.ACTION_CLICK || it.id == AccessibilityNodeInfo.ACTION_FOCUS })
-        assertEquals("Android says how long it is", 2, node.collectionInfo.rowCount)
+        assertEquals("how many rows it has", 2, node.collectionInfo.rowCount)
         assertTrue("keys still scroll it", list.isFocusable)
         assertFalse("nor are the boxes round its rows", list.isClickable)
         // The target picker's rows are pressed through their list.

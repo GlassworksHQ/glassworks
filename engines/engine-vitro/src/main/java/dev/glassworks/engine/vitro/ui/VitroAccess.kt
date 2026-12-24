@@ -204,7 +204,7 @@ internal object VitroAccess {
 
     private val BUTTON = RoleDelegate(A11yRole.BUTTON, null, null)
 
-    /** A list is where its rows are, no stop of its own. Android says how many there are, and which one each is. */
+    /** A list is where its rows are, no stop of its own. TalkBack hears how many there are, which newer Androids leave open. */
     private val LIST = object : View.AccessibilityDelegate() {
         override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
             super.onInitializeAccessibilityNodeInfo(host, info)
@@ -212,6 +212,8 @@ internal object VitroAccess {
             info.isFocusable = false
             info.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
             info.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_FOCUS)
+            val rows = (host as? AdapterView<*>)?.adapter?.count ?: return
+            info.collectionInfo = AccessibilityNodeInfo.CollectionInfo.obtain(rows, 1, false)
         }
     }
 
