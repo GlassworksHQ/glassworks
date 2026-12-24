@@ -138,7 +138,11 @@ Every screen it draws that has a stored picture is compared with it. When all ma
 runs with the new key use the old set; the job summary names the key the pictures were drawn with. Any difference, a shard
 that didn't report, or too few judged screens leaves no note, and runs with that key draw every screen afresh. A change to
 what the pictures are drawn from (the fake home, Home Assistant's frontend, the pins, the fixtures) always ends the set, and
-no set older than 36 hours is used. Two such pull requests merged one after the other give a key neither of them proved. The
+no set older than 36 hours is used. A change that
+alters how one kind of screen is captured (one dialog, one panel) can slip past the sample, unless the pull request's own
+cases show it: put the `device-fresh` label on such a pull request before its draw, and it leaves no note. A note that is
+already there counts until the next full run on main, and the label then only makes the runs of the pull request that has it
+draw afresh. Two such pull requests merged one after the other give a key neither of them proved. The
 nightly draws everything afresh all the same, and `vitro-parity-web-cache` counts how many of its pictures differ from the set
 before it: that shows over time whether a kept set misses a change.
 
