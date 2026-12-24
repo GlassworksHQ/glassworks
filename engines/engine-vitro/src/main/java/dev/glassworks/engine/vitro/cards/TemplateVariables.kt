@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.whileShown
 import org.json.JSONObject
 
 /** True when [s] holds Jinja2 that has to go through HA's `render_template`. */
@@ -129,7 +130,7 @@ internal fun VitroCardContext.subscribeMushroomField(
         fun deliver(value: String) {
             main.post { if (generation == version) render(value) }
         }
-        cancel = subscribeWs(request, { event ->
+        cancel = whileShown.subscribeWs(request, { event ->
             deliver(event.opt("result")?.takeUnless { it == JSONObject.NULL }?.toString().orEmpty())
         }, { error -> if (error != null) deliver(template) })
     }
