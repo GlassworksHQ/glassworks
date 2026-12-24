@@ -2307,44 +2307,13 @@ jobs:
             cp frames/aqara-s1-plus/android/build/outputs/apk/release/kiosk-release-unsigned.apk "$RUNNER_TEMP/apk/head-$abi.apk"
           done
 
-      # Look up a cached size.json from the base commit's last APK-affecting commit (saved by pushes/nightly on main).
-      # On a hit (and when tools/size/parts.json didn't change), skip the base git worktree and base APK builds (~4 m).
-      - name: Base size cache key
-        id: base-key
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          parts_hash=$(sha256sum tools/size/parts.json | cut -c1-16)
-          inputs=(libs core pane-api engines panes build-logic frames/*/android frames/*/panes frames/*/design/frame.json frame-agent frames/aqara-s1-plus/tools/radio kiln/assets.lock.json THIRD-PARTY-NOTICES.md LICENSE LICENSES settings.gradle.kts build.gradle.kts gradle.properties gradle)
-          head_sha=$(git log -n 1 --format=%H HEAD -- "${inputs[@]}" 2>/dev/null || git rev-parse HEAD)
-          echo "head_key=apk-size-v1-s1-$head_sha-$parts_hash" >> "$GITHUB_OUTPUT"
-          if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null && git diff --quiet "$BASE" HEAD -- tools/size/parts.json; then
-            base_sha=$(git log -n 1 --format=%H "$BASE" -- "${inputs[@]}" 2>/dev/null || echo "$BASE")
-            echo "base_key=apk-size-v1-s1-$base_sha-$parts_hash" >> "$GITHUB_OUTPUT"
-            git show "$BASE:frames/aqara-s1-plus/budgets.json" > "$RUNNER_TEMP/size/base-budgets.json" 2>/dev/null || true
-          fi
-      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        id: base-cache
-        if: steps.base-key.outputs.base_key != ''
-        with:
-          path: ${{ runner.temp }}/base-size
-          key: ${{ steps.base-key.outputs.base_key }}
-      - name: Validate cached base size
-        id: base-size
-        if: steps.base-cache.outputs.cache-hit == 'true'
-        run: |
-          if python3 -c 'import json,os,sys; d=json.load(open(sys.argv[1])); want=sys.argv[2].split(); sys.exit(0 if d.get("frame")=="aqara-s1-plus" and all(a in d.get("abis",{}) for a in want) else 1)' \
-              "$RUNNER_TEMP/base-size/size.json" "$ABIS"; then
-            echo "hit=true" >> "$GITHUB_OUTPUT"
-            echo "Using cached base size report (${{ steps.base-key.outputs.base_key }}); skipping base APK builds."
-          fi
-
-      # The base: the PR's base commit, or the commit before a push. Skipped when the cached base size.json hit above.
+      # The base: the commit a pull request merges into, which the changes job compares with too. Elsewhere nobody reads
+      # the change column, so there is none, and the budget is checked all the same.
       - name: Release APKs of the base
-        if: steps.base-size.outputs.hit != 'true'
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          EVENT: ${{ github.event_name }}
         run: |
+          BASE=""; if [ "$EVENT" = pull_request ]; then BASE=$(git rev-parse HEAD^1); fi
           missing="$RUNNER_TEMP/size/base-missing"; : > "$missing"
           if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             echo "No base commit ($BASE); no change column."
@@ -2381,28 +2350,12 @@ jobs:
             args="$args --apk $abi=$RUNNER_TEMP/apk/head-$abi.apk"
             [ -f "$RUNNER_TEMP/apk/base-$abi.apk" ] && args="$args --base-apk $abi=$RUNNER_TEMP/apk/base-$abi.apk"
           done
-          [ -f "$RUNNER_TEMP/base-size/size.json" ] && args="$args --base-json $RUNNER_TEMP/base-size/size.json"
           [ -f "$RUNNER_TEMP/size/base-missing" ] && while IFS= read -r m; do [ -n "$m" ] && args="$args --base-missing $m"; done < "$RUNNER_TEMP/size/base-missing"
           base_budgets="$RUNNER_TEMP/base/frames/aqara-s1-plus/budgets.json"
-          [ -f "$base_budgets" ] || base_budgets="$RUNNER_TEMP/size/base-budgets.json"
           [ -f "$base_budgets" ] && args="$args --base-budgets $base_budgets"
           # shellcheck disable=SC2086 # $args is a list of options
           python3 tools/size/apksize.py report --frame aqara-s1-plus $args \
             --json "$RUNNER_TEMP/size/size.json" --md "$RUNNER_TEMP/size/size.md"
-
-      - name: Stage size.json for base cache
-        if: github.event_name != 'pull_request'
-        run: |
-          if [ -f "$RUNNER_TEMP/size/size.json" ]; then
-            mkdir -p "$RUNNER_TEMP/save-base-size"
-            cp "$RUNNER_TEMP/size/size.json" "$RUNNER_TEMP/save-base-size/size.json"
-          fi
-      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        if: github.event_name != 'pull_request' && steps.base-key.outputs.head_key != ''
-        continue-on-error: true
-        with:
-          path: ${{ runner.temp }}/save-base-size
-          key: ${{ steps.base-key.outputs.head_key }}
 
       - name: Job summary
         if: always()
@@ -2503,46 +2456,12 @@ jobs:
             fi
           done
 
-      # Look up a cached size.json from the base commit's last generic-APK-affecting commit (saved by main/nightly).
-      # On a hit (and when tools/size/parts.json didn't change), skip the base worktree and base APK builds (~5 m).
-      - name: Base size cache key
-        id: base-key
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          parts_hash=$(sha256sum tools/size/parts.json | cut -c1-16)
-          inputs=(frames/generic-android/android frames/generic-android/design/frame.json core pane-api panes libs engines build-logic LICENSE LICENSES THIRD-PARTY-NOTICES.md settings.gradle.kts build.gradle.kts gradle.properties gradle)
-          head_sha=$(git log -n 1 --format=%H HEAD -- "${inputs[@]}" 2>/dev/null || git rev-parse HEAD)
-          echo "head_key=apk-size-v1-generic-$head_sha-$parts_hash" >> "$GITHUB_OUTPUT"
-          if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null && git diff --quiet "$BASE" HEAD -- tools/size/parts.json; then
-            base_sha=$(git log -n 1 --format=%H "$BASE" -- "${inputs[@]}" 2>/dev/null || echo "$BASE")
-            echo "base_key=apk-size-v1-generic-$base_sha-$parts_hash" >> "$GITHUB_OUTPUT"
-            mkdir -p "$RUNNER_TEMP/generic-base"
-            git show "$BASE:frames/generic-android/budgets.json" > "$RUNNER_TEMP/generic-base/budgets.json" 2>/dev/null || true
-          fi
-      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        id: base-cache
-        if: steps.base-key.outputs.base_key != ''
-        with:
-          path: ${{ runner.temp }}/generic-base-size
-          key: ${{ steps.base-key.outputs.base_key }}
-      - name: Validate cached base size
-        id: base-size
-        if: steps.base-cache.outputs.cache-hit == 'true'
-        run: |
-          abis="$(jq -r '.abis[]' frames/generic-android/design/frame.json | paste -sd' ' -)"
-          if python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); want=sys.argv[2].split(); sys.exit(0 if d.get("frame")=="generic-android" and all(a in d.get("abis",{}) for a in want) else 1)' \
-              "$RUNNER_TEMP/generic-base-size/size.json" "$abis"; then
-            echo "hit=true" >> "$GITHUB_OUTPUT"
-            echo "Using cached base size report (${{ steps.base-key.outputs.base_key }}); skipping base APK builds."
-          fi
-
-      # The base, as the size job builds it: for the change column. Skipped when the cached base size.json hit above.
+      # The base, as the size job builds it: for a pull request's change column.
       - name: Release APKs of the base
-        if: steps.base-size.outputs.hit != 'true'
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          EVENT: ${{ github.event_name }}
         run: |
+          BASE=""; if [ "$EVENT" = pull_request ]; then BASE=$(git rev-parse HEAD^1); fi
           mkdir -p "$RUNNER_TEMP/generic-base"; missing="$RUNNER_TEMP/generic-base/missing"; : > "$missing"
           abis="$(jq -r '.abis[]' frames/generic-android/design/frame.json)"
           if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
@@ -2599,40 +2518,34 @@ jobs:
             args="$args --apk $a=$apk"
             [ -f "$RUNNER_TEMP/generic-base/$a.apk" ] && args="$args --base-apk $a=$RUNNER_TEMP/generic-base/$a.apk"
           done
-          [ -f "$RUNNER_TEMP/generic-base-size/size.json" ] && args="$args --base-json $RUNNER_TEMP/generic-base-size/size.json"
           [ -f "$RUNNER_TEMP/generic-base/missing" ] && while IFS= read -r m; do [ -n "$m" ] && args="$args --base-missing $m"; done < "$RUNNER_TEMP/generic-base/missing"
           base_budgets="$RUNNER_TEMP/generic-base/src/frames/generic-android/budgets.json"
-          [ -f "$base_budgets" ] || base_budgets="$RUNNER_TEMP/generic-base/budgets.json"
           [ -f "$base_budgets" ] && args="$args --base-budgets $base_budgets"
           # shellcheck disable=SC2086 # $args is a list of options
           python3 tools/size/apksize.py report --frame generic-android $args \
             --json "$RUNNER_TEMP/generic/size.json" --md "$RUNNER_TEMP/generic/size.md"
-
-      - name: Stage size.json for base cache
-        if: github.event_name != 'pull_request'
-        run: |
-          if [ -f "$RUNNER_TEMP/generic/size.json" ]; then
-            mkdir -p "$RUNNER_TEMP/save-generic-base-size"
-            cp "$RUNNER_TEMP/generic/size.json" "$RUNNER_TEMP/save-generic-base-size/size.json"
-          fi
-      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        if: github.event_name != 'pull_request' && steps.base-key.outputs.head_key != ''
-        continue-on-error: true
-        with:
-          path: ${{ runner.temp }}/save-generic-base-size
-          key: ${{ steps.base-key.outputs.head_key }}
 
       - name: Job summary
         if: always()
         run: |
           [ -f "$RUNNER_TEMP/generic/size.md" ] && cat "$RUNNER_TEMP/generic/size.md" >> "$GITHUB_STEP_SUMMARY" || true
 
-      # For size-comment.yml, next to the size job's apk-size (which says which PR).
+      # For size-comment.yml, next to the size job's apk-size. It says which PR too, for a run whose size job left nothing.
+      - name: Which PR
+        if: always() && github.event_name == 'pull_request'
+        env:
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/generic"
+          printf '{"pr": %d, "head_sha": "%s"}\n' "$PR" "$HEAD_SHA" > "$RUNNER_TEMP/generic/pr.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always() && github.event_name == 'pull_request'
         with:
           name: apk-size-generic
-          path: ${{ runner.temp }}/generic/size.json
+          path: |
+            ${{ runner.temp }}/generic/size.json
+            ${{ runner.temp }}/generic/pr.json
           retention-days: 7
           if-no-files-found: ignore
 

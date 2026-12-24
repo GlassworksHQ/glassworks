@@ -743,7 +743,7 @@ class WhatAPushIsComparedWith(unittest.TestCase):
         yml = (ROOT / '.github/workflows/pr.yml').read_text(encoding='utf-8')
         self.assertIn("GENERIC: ${{ steps.pick.outputs.size_generic != 'false' }}", yml)
         comment = (ROOT / '.github/workflows/size-comment.yml').read_text(encoding='utf-8')
-        read = re.search(r"skipped=\$\((python3 -c '.*') \"\$in/pr\.json\"\)", comment)[1]
+        read = re.search(r"skipped=\$\((python3 -c '.*') \"\$who\"\)", comment)[1]
         for generic, skipped in ((True, 'False'), (False, 'True')):
             with tempfile.TemporaryDirectory() as tmp:
                 pr = Path(tmp) / 'pr.json'
