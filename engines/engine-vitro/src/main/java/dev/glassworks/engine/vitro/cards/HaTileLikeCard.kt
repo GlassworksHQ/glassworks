@@ -120,6 +120,8 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
         // A box that changed asks for a layout of the lines: they measure again with it.
         if (exactLineBoxes(widthMeasureSpec)) super.measureCard(widthMeasureSpec, heightMeasureSpec)
+        // As [FeatureColumn]'s info.
+        row.keepMinimumHeight()
     }
 
     /**

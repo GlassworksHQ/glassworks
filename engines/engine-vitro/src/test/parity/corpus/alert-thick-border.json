@@ -1,0 +1,38 @@
+{
+ "title": "An alert card with a thick border (#4125)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "alert",
+  "entity": "binary_sensor.back_door",
+  "card_mod": {
+   "style": "ha-card { border: 4px solid orange; }"
+  }
+ },
+ "fixture": {
+  "states": {
+   "binary_sensor.back_door": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "device_class": "door",
+     "friendly_name": "Back Door"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "binary_sensor.back_door",
+    "pl": "zha",
+    "ai": "hallway"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "hallway",
+    "name": "Hallway"
+   }
+  ]
+ }
+}

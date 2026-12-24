@@ -42,6 +42,15 @@ internal class FeatureColumn(context: Context, private val row: View) : LinearLa
 
     init { orientation = VERTICAL }
 
+    /**
+     * The info is never less than its `min-height` (`.content`): what a slot of fixed height has no room for, inside a border
+     * thicker than usual, runs out at the bottom. Android would squeeze the row instead, and center its content higher up.
+     */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        row.keepMinimumHeight()
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) taken = isOutsideInfo(event.x, event.y)
@@ -81,6 +90,12 @@ internal class FeatureColumn(context: Context, private val row: View) : LinearLa
         val slot = inlineSlot?.takeIf { it.visibility != GONE } ?: return false
         return if (pageRtl(this)) x < row.left + slot.right else x >= row.left + slot.left
     }
+}
+
+/** Measures this again at its minimum height if its parent gave it less. */
+internal fun View.keepMinimumHeight() {
+    if (visibility != View.GONE && measuredHeight < minimumHeight)
+        measure(View.MeasureSpec.makeMeasureSpec(measuredWidth, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(minimumHeight, View.MeasureSpec.EXACTLY))
 }
 
 /** ha-tile-container and hui-card-features share these slots across tile and area cards. */
