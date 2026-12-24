@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.cards.LineState
 import dev.glassworks.engine.vitro.cards.LineUnit
 import dev.glassworks.engine.vitro.cards.MoreInfoHistoryView
 import dev.glassworks.engine.vitro.cards.StatisticsChartData
+import dev.glassworks.engine.vitro.cards.StatisticsGraphCardView
 import dev.glassworks.engine.vitro.cards.StatisticsWords
 import dev.glassworks.engine.vitro.cards.TimelineBars
 import dev.glassworks.engine.vitro.cards.TimelineRow
@@ -462,6 +463,22 @@ class ChartTapsTest {
         timeline.performClick()
         idle()
         assertEquals("Front door: Locked", showing())
+    }
+
+    @Test fun anHoursBarStandsInItsMiddleOnlyWhenTheCardSaysHour() {
+        sensor("sensor.in", "Inside", "kWh")
+        statistics = JSONObject().put("sensor.in", rowsOf(hour, *Array(6) { mapOf("change" to it + 1.0) }))
+        for ((period, minutes) in listOf(null to 0.0, "auto" to 0.0, "hour" to 30.0)) {
+            val card = StatisticsGraphCardView(ctx, LovelaceParser.parseCard(JSONObject().put("type", "statistics-graph").put("chart_type", "bar").put("days_to_show", 1).put("stat_types", "change")
+                .put("entities", JSONArray(listOf("sensor.in"))).apply { period?.let { put("period", it) } }))
+            show(card)
+            waitFor { charts(card).single().builtScene?.plot != null }
+            val chart = charts(card).single()
+            tap(chart, chart.builtScene!!.xOf(now - 3.0 * hour + 5 * 60_000), 100f)
+            assertEquals("$period", "December 10, 2025 at 7:00:00 AM – 8:00:00 AM", showing()!!.lines()[0])
+            val line = android.graphics.RectF().also { @Suppress("DEPRECATION") chart.over!!.strokes.single().path.computeBounds(it, true) }
+            assertEquals("$period", minutes, (chart.builtScene!!.timeAt(line.left) - (now - 3.0 * hour)) / 60_000, 3.0)
+        }
     }
 
     @Test fun moreInfosNewChartsKeepTheBox() {

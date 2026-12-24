@@ -311,7 +311,8 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
             maxYAxis = config.raw.optDouble("max_y_axis").takeIf { !it.isNaN() },
             fitYData = config.raw.optBoolean("fit_y_data", false),
             since202612 = HaRelease.has(HaChange.GRAPH_DOWN_SAMPLING, ctx.haConfig()),
-            period = period as? String,
+            // `_period`: undefined for the default, so a bar then stands on its hour's start, not in its middle.
+            period = (period as? String).takeIf { asked != null || picked != null },
             typeNames = statTypes.associateWith { t -> typeName(t) },
             picked = if (bars) picked?.let { StatisticsBarChart.toLastPlace(it, period, feed?.collection?.calendar()?.first?.local) } else picked,
             bars = bars,

@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
@@ -284,7 +285,8 @@ internal object ChartTips {
             background = GradientDrawable().apply {
                 setColor(ctx.theme.cardBackgroundColor)
                 cornerRadius = RADIUS * ctx.dp
-                setStroke(CardSurface.borderPx(1f, ctx.dp), ctx.theme.dividerColor)
+                // Over the box, as a page draws a border: half of a stroke's own is over what's behind the box.
+                setStroke(CardSurface.borderPx(1f, ctx.dp), ctx.theme.run { if (Color.alpha(cardBackgroundColor) == 255) WebIslandPage.over(dividerColor, cardBackgroundColor) else dividerColor })
             }
             contentDescription = whole.words
         }
@@ -297,7 +299,7 @@ internal object ChartTips {
             val main = ctx.theme.primaryTextColor
             var y = 0f
             fun put(text: String, x: Float, bold: Boolean, color: Int) {
-                canvas.drawText(if (rtl) "\u200F$text" else text, x, ChartView.baselineY(y + LINE / 2, SIZE, ctx.dp), paint.words(bold, color))
+                canvas.drawText(if (rtl) "\u200F$text" else text, x, floor((y + BASELINE) * ctx.dp + 0.5f) / ctx.dp, paint.words(bold, color))
             }
             // From the inline start: its left, or its right on a right-to-left page.
             fun from(start: Float, width: Float) = if (rtl) inner - start - width else start
@@ -332,6 +334,10 @@ internal object ChartTips {
         private companion object {
             const val SIZE = 12f
             const val LINE = 18f
+
+            /** From a line's top: Roboto's 1900 up and 500 down of 2048, in the middle of the line, as a page sets text and a chart doesn't. */
+            const val BASELINE = (LINE - SIZE * 2400f / 2048f) / 2 + SIZE * 1900f / 2048f
+
             const val PAD = 10f
             const val DOT = 10f
             const val DOT_GAP = 4f
