@@ -2,6 +2,8 @@
 
 package dev.glassworks.shard.check
 
+import dev.glassworks.shard.format.ShardManifest
+
 /** The public API a panel gives a shard, from the libraries' own dumps (`api/<name>.api`), which CI keeps true. */
 internal class SdkApi private constructor(private val classes: Map<String, Entry>) {
     private class Entry(val supertypes: List<String>, val methods: Set<String>)
@@ -27,6 +29,9 @@ internal class SdkApi private constructor(private val classes: Map<String, Entry
         )
 
         private fun plain(type: String) = type.removePrefix("L").removeSuffix(";")
+
+        /** The newest API this module knows. */
+        val newest: SdkApi by lazy { checkNotNull(of(ShardManifest.API_VERSION)) { "shard-check was built without the newest SDK's dump" } }
 
         /** The API of SDK [apiVersion], with esphome-api's, or null for a version newer than this module. */
         fun of(apiVersion: Int): SdkApi? {

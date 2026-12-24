@@ -9,6 +9,7 @@ import dalvik.system.DexClassLoader
 import dev.glassworks.setup.Backdrop
 import dev.glassworks.shard.Shard
 import dev.glassworks.shard.ShardContext
+import dev.glassworks.shard.TouchGesture
 import java.net.URL
 
 /** Shards the tests pack, each with one thing to find. Only named in dex: none is ever run. */
@@ -54,6 +55,11 @@ class PanelInternals : Quiet() {
 
 class NotInTheSdk : Quiet() {
     override fun start(context: ShardContext) = context.speaker.teleport()
+}
+
+/** Uses what SDK apiVersion 2 added. */
+class HearsGestures : Quiet() {
+    var last: TouchGesture? = null
 }
 
 class InheritedCall : Quiet() {

@@ -54,6 +54,7 @@ More on each step:
 | [`guestwifi`](../shards/guestwifi) | Keep a secret, and lay out a card for wide and narrow panels |
 | [`scanner`](../shards/scanner) | Use the camera, and send an event with what it saw |
 | [`sleepsounds`](../shards/sleepsounds) | Play sound, and give way to voice and calls |
+| [`gestures`](../shards/gestures) | Hear touch gestures, tell Home Assistant and flip through views |
 | [`photos`](../shards/photos) | Be the screensaver, show Home Assistant's pictures and talk to a server |
 | [`intercom`](../shards/intercom) | Ship native code, and use the microphone |
 
@@ -500,9 +501,10 @@ link to your own `.gwp` works too, as [Install](#install) says.
 
 ## API versions
 
-The SDK has an **`apiVersion`**, 2 today: 1 came with Glassworks 1.2, and 2 adds touch gestures. In a running shard, `context.apiVersion` is the panel's (and so is
-`ShardSdk.API_VERSION`, which isn't a constant). Your manifest names the one your shard needs:
-`shard { apiVersion }`, by default the newest the plugin knows.
+The SDK has an **`apiVersion`**, 2 today: 1 came with Glassworks 1.2, and 2 adds touch gestures. In a running shard,
+`context.apiVersion` is the panel's (and so is `ShardSdk.API_VERSION`, which isn't a constant). Your manifest names the
+one your shard needs: `shard { apiVersion }`, by default the newest the plugin knows. A shard made with
+`npx @glassworks/shard new` starts at 1, and `checkShard` tells you when it uses something newer.
 
 - **A panel with an older SDK refuses your shard** with a clear message ("needs shard SDK apiVersion 3"), instead of
   loading it and crashing.

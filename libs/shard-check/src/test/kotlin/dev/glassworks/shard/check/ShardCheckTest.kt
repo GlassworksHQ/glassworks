@@ -5,6 +5,7 @@ package dev.glassworks.shard.check
 import dev.glassworks.shard.check.Compatibility.Verdict
 import dev.glassworks.shard.check.Finding.Level
 import dev.glassworks.shard.check.fixtures.*
+import dev.glassworks.shard.format.ShardManifest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -53,7 +54,19 @@ class ShardCheckTest {
         // take() is Claim's, called on a ShardCamera.
         assertClean(Packages.report(InheritedCall::class, Quiet::class, uses = listOf("camera")))
         assertFinds(Level.ERROR, "packs-provided", Packages.report(Quiet::class, dev.glassworks.shard.Shard::class))
-        assertFinds(Level.WARNING, "newer-sdk", Packages.report(Quiet::class, apiVersion = 2))
+        assertFinds(Level.WARNING, "newer-sdk", Packages.report(Quiet::class, apiVersion = ShardManifest.API_VERSION + 1))
+    }
+
+    @Test fun `each apiVersion has its own surface, and the later ones only add`() {
+        val gesture = "Ldev/glassworks/shard/TouchGesture;"
+        assertFalse("Glassworks 1.2 has no gestures", checkNotNull(SdkApi.of(1)).has(gesture))
+        assertTrue(SdkApi.newest.has(gesture))
+        assertFinds(Level.ERROR, "sdk-version", Packages.report(HearsGestures::class, Quiet::class, apiVersion = 1))
+        assertClean(Packages.report(HearsGestures::class, Quiet::class, apiVersion = 2))
+        for (v in 1 until ShardManifest.API_VERSION) {
+            val lines = { n: Int -> checkNotNull(resource("sdk-$n.api")).lines().map { it.trimEnd() }.filter { it.startsWith("\tpublic") }.toSet() }
+            assertEquals("gone since $v", emptySet<String>(), lines(v) - lines(v + 1))
+        }
     }
 
     @Test fun `storage, secrets and addresses from the author's home are caught, and secrets never quoted`() {

@@ -23,6 +23,8 @@ shard {
     version = "0.1.0"
     publisher = "Glassworks"
     main = "dev.glassworks.shard.scanner.ScannerShard"
+    // All it uses is in SDK 1, so Glassworks 1.2 can run it.
+    apiVersion = 1
     uses = listOf("camera")
     requires = listOf("camera")
 }
