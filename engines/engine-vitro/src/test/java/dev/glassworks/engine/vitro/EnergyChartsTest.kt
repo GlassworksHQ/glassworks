@@ -894,6 +894,24 @@ class EnergyChartsTest {
         assertTrue("only what shows sets the axis", one.y(11.0) > one.grid.top - 1 && whole.y(24.0) > whole.grid.top - 1 && one.y(24.0) < one.grid.top)
     }
 
+    /**
+     * Up to Android 11 a path of nothing but `addRect` boxes is drawn as a Region of whole px, without its outline, and each box
+     * added costs more than the last. A series of bars with no rounded corner is one path of many boxes.
+     */
+    @Test
+    @Config(sdk = [29])
+    fun barsWithoutCornersAreDrawnAsTheirOwnShape() {
+        val hour = 3_600_000L
+        val bars = EnergySeries("a", "A", "s", EnergyColor("--energy-solar-color"), false, (0..23).map { EnergyPoint(six + it * hour + hour / 2, 1.0 + it) })
+        val scene = EnergyChart(listOf(bars), EnergyAxis(six, six + 24 * hour, null), "kWh").Layout(480f, 240f).scene(chartTestContext(six + 24 * hour))
+        val path = scene.fills.single().path
+        assertFalse(path.isEmpty)
+        val simple = android.graphics.Path::class.java.getField("isSimplePath").getBoolean(path)
+        val region = android.graphics.Path::class.java.getField("rects").get(path)
+        assertFalse("a Region of whole px", simple && region != null)
+        assertNull(region)
+    }
+
     /** `boundaryFilter`: a chart of lines keeps the next point past each end, so they reach both sides. */
     @Test
     fun aZoomedPowerLineReachesBothSides() {

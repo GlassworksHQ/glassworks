@@ -233,7 +233,6 @@ internal class EnergyChart(
             val (width, offsets) = bars
             val offset = offsets.getValue(d.series.stack)
             val path = Path()
-            // A year of days is thousands of bars, and most have no corner to round: as plain boxes they cost far less.
             val corners = FloatArray(8)
             for ((i, p) in d.points.withIndex()) {
                 if (p.y == 0.0) continue
@@ -243,10 +242,7 @@ internal class EnergyChart(
                 val top = y(max(d.from[i], d.to[i]))
                 val bottom = y(min(d.from[i], d.to[i]))
                 val r = if (p.cap == EnergyCap.TOP || p.cap == EnergyCap.BOTTOM) min(CORNER, min((right - left) / 2, bottom - top)) else 0f
-                if (r <= 0f) {
-                    path.addRect(left, top, right, bottom, Path.Direction.CW)
-                    continue
-                }
+                // Also with no corner to round: up to Android 11 a Path piles boxes added by addRect up in a Region.
                 val up = p.cap == EnergyCap.TOP
                 for (c in corners.indices) corners[c] = if (up == c < 4) r else 0f
                 path.addRoundRect(RectF(left, top, right, bottom), corners, Path.Direction.CW)
