@@ -3068,6 +3068,27 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
   document.addEventListener('visibilitychange', () => vitroReportVisibility(false));
 }
 
+// A swipe that starts on a card is never a tap on it (#4246). The panel's view takes a finger that scrolls it at its first
+// move, so the page heard a touch start and its cancel, with no move between. A browser that scrolls its own page always
+// reports a move first, and cards count on that: custom-card-helpers' action-handler, which many copy, takes the end or the
+// cancel of a touch that never moved for a tap, and a swipe switched the light it started on. So the page hears the move,
+// where the finger was last. On the window, in the capture phase: before any handler of the card's hears the cancel.
+let vitroTouchMoved = false;
+function vitroTouchCancelled(ev) {
+  if (vitroTouchMoved || typeof TouchEvent !== 'function') return;
+  vitroTouchMoved = true;
+  const target = (ev.composedPath && ev.composedPath()[0]) || ev.target;
+  const touches = Array.from(ev.changedTouches || []);
+  target.dispatchEvent(new TouchEvent('touchmove', {
+    bubbles: true, composed: true, cancelable: false, view: window, touches, targetTouches: touches, changedTouches: touches,
+  }));
+}
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('touchstart', () => { vitroTouchMoved = false; }, { capture: true, passive: true });
+  window.addEventListener('touchmove', () => { vitroTouchMoved = true; }, { capture: true, passive: true });
+  window.addEventListener('touchcancel', vitroTouchCancelled, { capture: true, passive: true });
+}
+
 function connectBridge() {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   sock = new WebSocket(proto + '//' + location.host + VITRO_BASE + '/__vitro/ws/' + "s0");
