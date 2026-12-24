@@ -354,6 +354,7 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
         place(row.value, x + indicator + (if (rtl) 3.5f else 0f), y, vw)
         baselines[row.value] = baselineFrom(row.value, y * dp, 1.2f)
         place(row.uom, x + indicator + vw + 3.5f, y + rowH - 2.24f * scale * fs, uw)
+        baselines[row.uom] = baselineFrom(row.uom, (y + rowH - 2.24f * scale * fs) * dp, 1.6f)
     }
 
     private fun measureBox(v: View, wCss: Float, hCss: Float) =

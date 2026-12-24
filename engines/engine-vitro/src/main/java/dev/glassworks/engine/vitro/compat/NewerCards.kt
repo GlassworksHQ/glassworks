@@ -18,10 +18,20 @@ import org.json.JSONObject
 internal object NewerCards {
     fun decision(view: ViewConfig, haConfig: JSONObject?): WebFallback.Decision? {
         if (!HaRelease.isPastLists(haConfig)) return null
-        fun walk(card: CardConfig): String? = card.type.takeIf(VitroSupport::isUnknownBuiltIn)
-            ?: CardRouter.producedCards(card, perEntity = false).firstNotNullOfOrNull { walk(it.value) }
         return CardRouter.viewRoots(view).firstNotNullOfOrNull { root ->
-            walk(root.card)?.let { WebFallback.unsupportedCard(it, CompatChecker.position(root)) }
+            unknownIn(root.card)?.let { WebFallback.unsupportedCard(it, CompatChecker.position(root)) }
         }
+    }
+
+    /** Why a pop-up with [content] opens in Home Assistant's frontend: closed, it isn't part of its view ([decision]). */
+    fun popUpReason(content: List<CardConfig>, haConfig: JSONObject?): String? {
+        if (!HaRelease.isPastLists(haConfig)) return null
+        return content.firstNotNullOfOrNull(::unknownIn)?.let { WebFallback.unsupportedCard(it).reason }
+    }
+
+    private fun unknownIn(card: CardConfig): String? = when {
+        card.drawsNothing -> null
+        VitroSupport.isUnknownBuiltIn(card.type) -> card.type
+        else -> CardRouter.producedCards(card, perEntity = false).firstNotNullOfOrNull { unknownIn(it.value) }
     }
 }

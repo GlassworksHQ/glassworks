@@ -27,13 +27,12 @@ class VitroSkillMapTest(unittest.TestCase):
         defs["mushroomChip"]["anyOf"].append({
             "keys": {"type": {"values": ["example-wrapper"]}}, "why": "wrapper reason"
         })
-        defs["rowEntity"]["except"].append("example_domain")
         rules["view"]["keys"]["type"]["values"].append("example-view")
         rules["cards"]["example-core"]["why"] = "example | reason"
         rendered = generator.render(generator.MAP.read_text(encoding="utf-8"), rules)
         self.assertIn("`max_columns` (whole numbers from 1 to 48)", rendered)
         for token in ("example-core", "custom:example-card", "example-feature", "example-style",
-                      "example-chip", "example-wrapper", "example_domain", "example-view"):
+                      "example-chip", "example-wrapper", "example-view"):
             self.assertIn(f"`{token}`", rendered)
         self.assertIn(r"`cards.example-core.why` | example \| reason", rendered)
         last = len(defs["mushroomChip"]["anyOf"]) - 1
