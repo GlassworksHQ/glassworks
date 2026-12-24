@@ -42,6 +42,9 @@ class BigPicturesTest {
 
     /** Six photos under each other, each a screen high; [scroll] px down. */
     private fun page(check: (scroll: ScrollView, rows: List<SizedPicture>) -> Unit) = Robolectric.buildActivity(Activity::class.java).also { it.get().setTheme(android.R.style.Theme_Black_NoTitleBar) }.setup().use { a ->
+        // A tablet's memory: room for all of them.
+        val memory = android.app.ActivityManager.MemoryInfo().apply { totalMem = 7_800 * mb }
+        org.robolectric.Shadows.shadowOf(a.get().getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager).setMemoryInfo(memory)
         val ctx = testContext(a.get(), EntityStore())
         val column = LinearLayout(a.get()).apply { orientation = LinearLayout.VERTICAL }
         val views = List(6) { View(a.get()).also { column.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, 720)) } }
@@ -91,6 +94,42 @@ class BigPicturesTest {
         val until = System.currentTimeMillis() + 5_000
         while (asked == 0 && System.currentTimeMillis() < until) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); Thread.sleep(10) }
         assertEquals("at the size pictures had before", 512, asked)
+    }
+
+    private val large: String by lazy {
+        val photo = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888)
+        "data:image/jpeg;base64," + java.io.ByteArrayOutputStream().also { photo.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray().let { android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) }
+    }
+
+    private fun until(done: () -> Boolean) {
+        val end = System.currentTimeMillis() + 10_000
+        while (!done() && System.currentTimeMillis() < end) { org.robolectric.shadows.ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS); Thread.sleep(5) }
+    }
+
+    /** On screen and within a screen of it a photo is sharp at once; farther down it's small until the page comes near. */
+    @Test fun aPhotoFarDownIsSharpOnceThePageIsNear() = page { scroll, rows ->
+        val seen = List(rows.size) { ArrayList<Int>() }
+        rows.forEachIndexed { i, row -> row.load(large) { b -> seen[i] += b!!.width } }
+        until { seen.all { it.isNotEmpty() } }
+        assertEquals("read once each", listOf(listOf(1440), listOf(1440), listOf(1440), listOf(480), listOf(480), listOf(480)), seen.map { it.toList() })
+        scroll.scrollTo(0, 2 * 720)
+        until { seen[3].size == 2 && seen[4].size == 2 }
+        assertEquals("the next two are sharp now, with the small one shown meanwhile", listOf(listOf(480, 1440), listOf(480, 1440), listOf(480)), seen.drop(3).map { it.toList() })
+        assertEquals("the ones above weren't read again", listOf(1, 1, 1), seen.take(3).map { it.size })
+    }
+
+    /** Another picture in the same card: the first one's late sharp copy isn't shown over it. */
+    @Test fun aCardThatShowsAnotherPictureDropsTheFirst() = page { _, rows ->
+        val seen = ArrayList<String>()
+        rows[0].load(large) { seen += "first" }
+        rows[0].load(large) { seen += "second" }
+        until { seen.isNotEmpty() }
+        assertEquals(listOf("second"), seen)
+        rows[0].clear()
+        rows[0].load(large) { seen += "third" }
+        rows[0].clear()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals("cleared: nothing comes any more", listOf("second"), seen)
     }
 
     @Test fun nearIsWithinAScreen() = page { scroll, rows ->
