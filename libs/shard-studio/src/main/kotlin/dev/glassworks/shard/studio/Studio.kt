@@ -345,7 +345,7 @@ internal class Studio(private val config: StudioConfig) {
         val kind = Claim.Kind.valueOf(claim.uppercase())
         if (on) heldByOthers += claim else heldByOthers -= claim
         when (kind) {
-            Claim.Kind.SPEAKER -> s.fake.speaker.available = !on
+            Claim.Kind.SPEAKER -> {} // a panel gives it all the same, and the event is all a shard gets
             Claim.Kind.MICROPHONE -> s.fake.microphone.available = !on
             else -> s.fake.camera.available = !on
         }
