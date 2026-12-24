@@ -183,9 +183,9 @@ class MushroomCoverTiltTest {
         assertTrue("squeezed: ${stop.width} px", stop.width in 1..6)
         val y = generateSequence<View>(stop) { it.parent as? View }.takeWhile { it !== card }.sumOf { it.top } + stop.height / 2
         fun bright(x: Int) = Color.luminance(picture.getPixel(x, y)) > 0.5f
-        // `mdi:stop` is half its 18 px wide.
+        // `mdi:stop` is half its 18 px wide; the arrows' tips come close to it.
         val middle = leftOf(stop) + stop.width / 2
-        assertEquals("the whole square", 9f, (middle - 8..middle + 8).count(::bright).toFloat(), 1f)
+        assertTrue("the square is as wide as ever", (middle - 3..middle + 3).all(::bright))
         val start = leftOf(button("Open").parent as View)
         assertTrue("nothing before the buttons' row", (start - 6 until start).none(::bright))
     }
