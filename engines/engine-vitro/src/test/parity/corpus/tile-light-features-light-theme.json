@@ -1,0 +1,199 @@
+{
+ "title": "Tile: a light's favorite colors and effect menu in the light theme",
+ "frames": [
+  "s1"
+ ],
+ "dark": false,
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.living_room",
+    "features": [
+     {
+      "type": "light-color-favorites"
+     },
+     {
+      "type": "light-effect"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "light.kitchen_ceiling",
+    "features": [
+     {
+      "type": "light-color-favorites"
+     },
+     {
+      "type": "light-effect"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "light.hall_lamp",
+    "features": [
+     {
+      "type": "light-color-favorites"
+     },
+     {
+      "type": "light-effect",
+      "effects": [
+       "Aurora"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.living_room": {
+    "state": "on",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Living Room Strip",
+     "supported_features": 44,
+     "supported_color_modes": [
+      "color_temp",
+      "rgbww"
+     ],
+     "color_mode": "rgbww",
+     "brightness": 200,
+     "rgb_color": [
+      255,
+      0,
+      128
+     ],
+     "hs_color": [
+      329.9,
+      100
+     ],
+     "effect_list": [
+      "none",
+      "rainbow",
+      "colorloop",
+      "Fireworks"
+     ],
+     "effect": "rainbow",
+     "min_color_temp_kelvin": 2000,
+     "max_color_temp_kelvin": 6535
+    }
+   },
+   "light.kitchen_ceiling": {
+    "state": "on",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Kitchen Ceiling",
+     "supported_features": 44,
+     "supported_color_modes": [
+      "color_temp",
+      "hs"
+     ],
+     "color_mode": "color_temp",
+     "color_temp_kelvin": 3000,
+     "brightness": 128,
+     "rgb_color": [
+      255,
+      177,
+      110
+     ],
+     "hs_color": [
+      27.8,
+      56.9
+     ],
+     "effect_list": [
+      "blink",
+      "breathe",
+      "candle",
+      "fire"
+     ],
+     "effect": null,
+     "min_color_temp_kelvin": 2000,
+     "max_color_temp_kelvin": 6535
+    }
+   },
+   "light.hall_lamp": {
+    "state": "off",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Hall Lamp",
+     "supported_features": 36,
+     "supported_color_modes": [
+      "hs"
+     ],
+     "color_mode": null,
+     "effect_list": [
+      "Aurora"
+     ],
+     "effect": null
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.living_room",
+    "pl": "demo",
+    "op": {
+     "light": {
+      "favorite_colors": [
+       {
+        "color_temp_kelvin": 2700
+       },
+       {
+        "color_temp_kelvin": 6500
+       },
+       {
+        "rgb_color": [
+         255,
+         0,
+         128
+        ]
+       },
+       {
+        "hs_color": [
+         210,
+         80
+        ]
+       },
+       {
+        "rgbw_color": [
+         0,
+         120,
+         40,
+         90
+        ]
+       },
+       {
+        "rgbww_color": [
+         60,
+         0,
+         120,
+         40,
+         180
+        ]
+       },
+       {
+        "rgb_color": [
+         255,
+         250,
+         235
+        ]
+       }
+      ]
+     }
+    }
+   },
+   {
+    "ei": "light.kitchen_ceiling",
+    "pl": "demo"
+   },
+   {
+    "ei": "light.hall_lamp",
+    "pl": "demo"
+   }
+  ]
+ }
+}

@@ -596,7 +596,14 @@
         "valve-position": {"keys": {"type": "any"}},
         "valve-position-favorite": {"keys": {"type": "any"}},
         "light-color": {"keys": {"type": "any", "controls": {"values": ["hue", "saturation", "hue_saturation"]}}},
+        "light-color-favorites": {"keys": {"type": "any"}},
         "light-color-temp": {"keys": {"type": "any"}},
+        "light-effect": {
+          "keys": {
+            "type": "any",
+            "effects": {"list": "text", "array": true, "why": "HA's filterModes throws on effects that aren't a list"}
+          }
+        },
         "alarm-modes": {
           "keys": {
             "type": "any",
@@ -863,6 +870,7 @@
       "pattern": "^[ \\t\\n\\r\\f]*(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)(?:[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?)?[ \\t\\n\\r\\f]*\\)|[rR][gG][bB][aA]?\\([ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%(?:[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?)?[ \\t\\n\\r\\f]*\\)|[rR][gG][bB][aA]?\\([ \\t\\n\\r\\f]*(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])[ \\t\\n\\r\\f]+(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])[ \\t\\n\\r\\f]+(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])(?:[ \\t\\n\\r\\f]*/[ \\t\\n\\r\\f]*(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE]))?[ \\t\\n\\r\\f]*\\)|[hH][sS][lL][aA]?\\([ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)(?:[dD][eE][gG]|[rR][aA][dD]|[gG][rR][aA][dD]|[tT][uU][rR][nN])?[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%(?:[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?)?[ \\t\\n\\r\\f]*\\)|[hH][sS][lL][aA]?\\([ \\t\\n\\r\\f]*(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)(?:[dD][eE][gG]|[rR][aA][dD]|[gG][rR][aA][dD]|[tT][uU][rR][nN])?|[nN][oO][nN][eE])[ \\t\\n\\r\\f]+(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])[ \\t\\n\\r\\f]+(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])(?:[ \\t\\n\\r\\f]*/[ \\t\\n\\r\\f]*(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE]))?[ \\t\\n\\r\\f]*\\)|[hH][wW][bB]\\([ \\t\\n\\r\\f]*(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)(?:[dD][eE][gG]|[rR][aA][dD]|[gG][rR][aA][dD]|[tT][uU][rR][nN])?|[nN][oO][nN][eE])[ \\t\\n\\r\\f]+(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])[ \\t\\n\\r\\f]+(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])(?:[ \\t\\n\\r\\f]*/[ \\t\\n\\r\\f]*(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE]))?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*$",
       "why": "Vitro parses CSS colors in hex, comma or space rgb()/hsl(), and hwb()"
     },
+    "cssColorMix": {"paint": "mix", "why": "Vitro mixes two plain colors in srgb, srgb-linear, oklab, oklch, hsl or hwb"},
     "haColorVar": {
       "pattern": "^[ \\t\\n\\r\\f]*var\\([ \\t\\n\\r\\f]*--(?:primary|accent|red|pink|purple|deep-purple|indigo|blue|light-blue|cyan|teal|green|light-green|lime|yellow|amber|orange|deep-orange|brown|light-grey|grey|dark-grey|blue-grey|black|white|primary-text|secondary-text|disabled-text|disabled|info|success|warning|error|state-[a-z0-9_-]+)-color[ \\t\\n\\r\\f]*\\)[ \\t\\n\\r\\f]*$",
       "why": "Home Assistant theme and state color variables"
@@ -879,9 +887,10 @@
         "@cssNamedOpaque",
         {"values": ["transparent"]},
         "@cssColorFunction",
+        "@cssColorMix",
         "@haColorVar"
       ],
-      "why": "HA's computeCssColor: a theme color name, CSS named color, hex, rgb()/hsl()/hwb(), or HA color var()"
+      "why": "HA's computeCssColor: a theme color name, CSS named color, hex, rgb()/hsl()/hwb(), color-mix(), or HA color var()"
     },
     "imageUrl": {
       "dataImage": {
@@ -1098,8 +1107,8 @@
       "why": "Vitro draws none and non-shearing 2D translate/rotate/scale transforms (px/% lengths, deg/rad/turn/grad angles) only"
     },
     "cssColorLiteral": {
-      "anyOf": ["@cssNamedOpaque", {"values": ["transparent"]}, "@cssColorFunction"],
-      "why": "Vitro parses a CSS color in hex, named color, transparent, comma or space rgb()/hsl(), or hwb()"
+      "anyOf": ["@cssNamedOpaque", {"values": ["transparent"]}, "@cssColorFunction", "@cssColorMix"],
+      "why": "Vitro parses a CSS color in hex, named color, transparent, comma or space rgb()/hsl(), hwb(), or color-mix()"
     },
     "elementLayer": {"anyOf": [{"range": [0, 999999], "integer": true}, {"values": ["auto"]}], "why": "Vitro draws a z-index of 0 or more: a negative one is behind the card in Home Assistant"},
     "elementFilter": {"pattern": "^[ \\t\\n\\r\\f]*opacity\\([ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*\\)[ \\t\\n\\r\\f]*$", "why": "Vitro draws an element's opacity() filter only"},
@@ -1989,10 +1998,11 @@
     "barCardColor": {
       "anyOf": [
         "@cssColorFunction",
+        "@cssColorMix",
         {"pattern": "^[ \\t\\n\\r\\f]*[a-zA-Z]+[ \\t\\n\\r\\f]*$"},
         {"pattern": "^[ \\t\\n\\r\\f]*var\\([ \\t\\n\\r\\f]*--[A-Za-z0-9_-]+[ \\t\\n\\r\\f]*(?:,[ \\t\\n\\r\\f]*(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[a-zA-Z]+|var\\([ \\t\\n\\r\\f]*--[A-Za-z0-9_-]+[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)?\\)[ \\t\\n\\r\\f]*$"}
       ],
-      "why": "bar-card sets `--bar-color` to the value as it is: Vitro reads hex, comma or space rgb()/hsl(), hwb(), CSS names and a var() of the theme"
+      "why": "bar-card sets `--bar-color` to the value as it is: Vitro reads hex, comma or space rgb()/hsl(), hwb(), color-mix(), CSS names and a var() of the theme"
     },
     "barCardHeight": {"anyOf": [{"range": [0, null]}, {"pattern": "^\\s*\\d+(\\.\\d+)?px\\s*$"}], "why": "a bar's height as a number or in px"},
     "barCardSeverity": {"note": "bar-card 3.2.0's severity range: `from`, `to`, `color`, `icon`, `hide`, and `text` for a state that isn't a number. The last range that matches wins. `value` is bar-card 1.x's key, which 3.2.0 doesn't read: such a range never matches", "keys": {"from": {"range": [null, null]}, "to": {"range": [null, null]}, "color": "@barCardColor", "icon": "@icon", "hide": "any", "text": "text", "value": "any"}},

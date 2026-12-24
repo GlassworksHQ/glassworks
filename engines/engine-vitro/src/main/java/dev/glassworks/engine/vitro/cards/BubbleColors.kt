@@ -42,7 +42,7 @@ internal class BubbleColors(
     /**
      * What a `background-color` of `var(--a, var(--b, …))` paints: the first of [names] that has a value, and nothing where
      * that's no color (a gradient, an image). The next name is only for one without a value (#3676). A color Vitro can't
-     * read (`color-mix()`) is passed over. Null when none is left.
+     * read (`oklch()`) is passed over. Null when none is left.
      */
     private fun paint(vararg names: String): Int? = names.firstNotNullOfOrNull { n -> v(n)?.let { ThemeResolver.parseColor(it) ?: if (UNREAD.containsMatchIn(it)) null else NONE } }
 

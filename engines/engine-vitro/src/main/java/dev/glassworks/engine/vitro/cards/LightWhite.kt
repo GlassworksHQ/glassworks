@@ -75,6 +75,11 @@ internal data class LightTint(
             val k = (n + hue / 60) % 6
             brightness - brightness * sat * maxOf(minOf(k, 4 - k, 1.0), 0.0)
         }
+        return of(rgb, marker)
+    }
+
+    /** [rgb] with the white channels mixed in (`rgbw2rgb`, `rgbww2rgb`). */
+    fun of(rgb: List<Double>, marker: Boolean = false): Int {
         val mixed = when {
             white != null -> matchMax(rgb + white, rgb.map { it + white })
             cold != null && warm != null -> {
