@@ -19,7 +19,7 @@ import kotlin.math.max
 internal object RowTextWidth {
     /**
      * The width of [text]'s widest run that can't wrap, by [width] of a part of it: broken at blanks and after a slash
-     * ([breaksAfterSlash]), and in Thai, Chinese or Japanese between words or characters too, as GeckoView's
+     * ([breaksAfterSlash]), after a hyphen, and in Thai, Chinese or Japanese between words or characters too, as GeckoView's
      * `LineBreaker` breaks them with no blank there (#4085). GeckoView finds Thai words by a model of its own, so it can
      * break one where Android's dictionary doesn't.
      */
@@ -39,9 +39,9 @@ internal object RowTextWidth {
         return widest
     }
 
-    /** Where a line of [text] may end when it has characters that wrap with no blank between them, else nothing. */
+    /** Where a line of [text] may end when it has characters that wrap with no blank between them, or a hyphen or dash, else nothing. */
     fun betweenChars(text: CharSequence): Set<Int> =
-        if (GeckoWrap.breaksBetweenChars(text)) GeckoWrap.lineBreaks(text.toString()).toHashSet() else emptySet()
+        if (text.any { it in DASHES } || GeckoWrap.breaksBetweenChars(text)) GeckoWrap.lineBreaks(text.toString()).toHashSet() else emptySet()
 
     /** [EntityRowSupport.shrinkEndWidth] unrounded, for a state of [text] in a row with [content] px inside its padding. */
     fun exactEnd(content: Int, density: Float, text: CharSequence, paint: TextPaint): Float {
@@ -71,6 +71,9 @@ internal object RowTextWidth {
             return sum.toFloat() / au
         }
     }
+
+    /** The hyphens and dashes a line may break at: "Semi-" over "automatic" (#4091). A no-break hyphen isn't one. */
+    private const val DASHES = "-\u2010\u2012\u2013\u2014"
 
     /** Less than half an app unit, for the float share of a width. */
     private const val ROUNDING = 0.01f
