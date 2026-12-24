@@ -421,6 +421,11 @@ class Home(unittest.TestCase):
         self.assertEqual(he["component.light.entity_component._.state.off"], "כבוי")
         self.assertEqual(he["component.climate.entity_component._.state_attributes.fan_mode.name"], "מצב מאורר")
 
+    def test_translations_in_spanish(self):
+        # The language of a 12-hour time whose "p. m." hangs below its line (#4003's case).
+        es = H.translations_for("entity_component", ["light"], "es")
+        self.assertEqual(es["component.light.entity_component._.state.off"], "Apagado")
+
     def test_the_users_profile_is_the_cases(self):
         self.assertIsNone(H.user_data("language"))
         self.case({"user_data": {"language": {"language": "fr", "number_format": "space_comma"}}})

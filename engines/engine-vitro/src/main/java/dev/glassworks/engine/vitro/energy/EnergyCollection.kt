@@ -77,7 +77,10 @@ class EnergyCollection(
     private val subscribers = ArrayList<Subscriber>()
 
     /** Every part a subscriber shows, and those the fetch on its way asks for (null: it hasn't got that far). */
-    private val wanted: Set<EnergyPart> get() = subscribers.flatMapTo(LinkedHashSet()) { it.parts }
+    private val wanted: Set<EnergyPart> get() = if (isActive) subscribers.flatMapTo(LinkedHashSet()) { it.parts } else lastWanted
+
+    /** What the last subscriber to leave showed: a fetch on its way reads that and no more. */
+    private var lastWanted: Set<EnergyPart> = emptySet()
     private var pendingParts: Set<EnergyPart>? = null
     private var revision = 0
     private var pendingRevision: Int? = null
@@ -252,6 +255,7 @@ class EnergyCollection(
                 done = true
                 subscribers -= subscriber
                 if (subscribers.isEmpty()) {
+                    lastWanted = parts
                     refreshTimeout?.invoke()
                     refreshTimeout = null
                     clearUpdatePeriodTimeout()
@@ -314,8 +318,15 @@ class EnergyCollection(
             if (requestRevision == revision) pendingParts = parts
             if (notFound) finish(EnergyData(periodStart, periodEnd, p, EnergyInfo.EMPTY, emptyMap(), emptyMap(), parts = EnergyPart.entries.toSet()))
             // Nobody shows more than what the settings say: no statistics are read.
-            else if (parts.isEmpty() && isActive) finish(EnergyData(periodStart, periodEnd, p, EnergyInfo.EMPTY, emptyMap(), emptyMap()))
-            else fetchData(Fetch(p, periodStart, periodEnd, parts, mode, EnergyRanges.compared(mode, periodStart, periodEnd, now(), zones())), { requestRevision == revision }, ::finish)
+            else if (parts.isEmpty()) finish(EnergyData(periodStart, periodEnd, p, EnergyInfo.EMPTY, emptyMap(), emptyMap()))
+            else fetchData(Fetch(p, periodStart, periodEnd, parts, mode, EnergyRanges.compared(mode, periodStart, periodEnd, now(), zones())), { requestRevision == revision }) { data ->
+                // The statistics failed, but not the settings: who shows those alone has them (Home Assistant's badges stay empty then).
+                if (data == null && requestRevision == revision) {
+                    val said = EnergyData(periodStart, periodEnd, p, EnergyInfo.EMPTY, emptyMap(), emptyMap())
+                    for (s in subscribers.toList()) if (s.parts.isEmpty()) s.onData(said)
+                }
+                finish(data)
+            }
         }
         val known = prefs
         if (known != null && !prefsStale) return withPrefs(known, false)

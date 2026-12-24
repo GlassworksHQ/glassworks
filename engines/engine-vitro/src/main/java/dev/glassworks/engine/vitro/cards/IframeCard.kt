@@ -137,7 +137,7 @@ class IframeCardView(
             col.addView(TextView(ctx.context).apply {
                 val sp = ctx.scaledSp(24f)
                 textSize = sp
-                cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sp)
+                cssTypeface = VitroFonts.typeface(ctx.headerText().context, Inter.REGULAR, sp)
                 setTextColor(ctx.theme.primaryTextColor)
                 includeFontPadding = false
                 maxLines = 1
