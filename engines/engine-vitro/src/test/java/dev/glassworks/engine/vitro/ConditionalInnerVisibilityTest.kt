@@ -97,6 +97,17 @@ class ConditionalInnerVisibilityTest {
         follows("the conditional's own visibility", masonry(conditional(outer, button(), """, "visibility": $inner""")))
     }
 
+    /** The inner card's conditions are answered as any card's: what HA's core turns down hides it (#3748, #3749), and a screen's shape counts (#3751). */
+    @Test
+    fun theInnerCardsConditionsAreAnsweredAsAnyCards() {
+        fun shows(visibility: String): Boolean = secret(show(masonry(conditional(outer, button(""", "visibility": $visibility"""))))) != null
+        assertEquals("an entity that's gone", false, shows("""[{"condition": "state", "entity": "light.gone", "state_not": "on"}]"""))
+        assertEquals("true without quotes", false, shows("""[{"condition": "state", "entity": "light.outer", "state": true}]"""))
+        assertEquals("the same as text", true, shows("""[{"condition": "state", "entity": "light.outer", "state": "on"}]"""))
+        assertEquals("this window is taller than wide", true, shows("""[{"condition": "screen", "media_query": "(orientation: portrait)"}]"""))
+        assertEquals(false, shows("""[{"condition": "screen", "media_query": "(orientation: landscape)"}]"""))
+    }
+
     @Test
     fun inEveryPlaceACardCanBe() {
         for (type in listOf("vertical-stack", "horizontal-stack", "grid")) follows(type, masonry("""{"type": "$type", "cards": [${own()}]}"""))

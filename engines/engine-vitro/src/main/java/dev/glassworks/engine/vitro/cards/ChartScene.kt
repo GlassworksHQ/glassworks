@@ -51,6 +51,9 @@ class ChartScene {
         val drawn: String get() = if (rtl) "\u200F$text" else text
     }
 
+    /** Where its series are drawn, for a touch on it. */
+    var plot: RectF? = null
+
     val strokes = ArrayList<Stroke>()
     val fills = ArrayList<Fill>()
     val rects = ArrayList<Rect>()

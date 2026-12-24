@@ -1,0 +1,108 @@
+{
+ "title": "Sections view with dense_section_placement: narrow sections fill the holes the wide ones leave, around a hidden one",
+ "view_config": {
+  "title": "Dense",
+  "type": "sections",
+  "max_columns": 3,
+  "dense_section_placement": true,
+  "sections": [
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "input_boolean.alpha"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "input_boolean.bravo"
+     },
+     {
+      "type": "tile",
+      "entity": "input_boolean.charlie"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "visibility": [
+     {
+      "condition": "state",
+      "entity": "input_boolean.alpha",
+      "state": "on"
+     }
+    ],
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "input_boolean.echo"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "input_boolean.delta"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "input_boolean.echo"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "input_boolean.alpha": {
+    "state": "off",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Alpha"
+    }
+   },
+   "input_boolean.bravo": {
+    "state": "on",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Bravo"
+    }
+   },
+   "input_boolean.charlie": {
+    "state": "off",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Charlie"
+    }
+   },
+   "input_boolean.delta": {
+    "state": "on",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Delta"
+    }
+   },
+   "input_boolean.echo": {
+    "state": "off",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Echo"
+    }
+   }
+  }
+ }
+}

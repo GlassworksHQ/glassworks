@@ -32,10 +32,12 @@ import dev.glassworks.engine.vitro.cards.lineBox
 import dev.glassworks.engine.vitro.cards.MdCascade
 import dev.glassworks.engine.vitro.cards.SwipeCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
+import dev.glassworks.engine.vitro.cards.headerText
 import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.clarity.BuildSplit
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaConfigErrors
 import dev.glassworks.engine.vitro.model.VisibilityCondition
@@ -216,7 +218,7 @@ internal fun VitroCardContext.styleVars(vars: Map<String, String> = theme.vars) 
     if (cardVars.isEmpty()) vars else vars + cardVars
 
 internal fun VitroView.layoutStyle(card: CardConfig, ctx: VitroCardContext): CardModStyle =
-    if (cardModStyles(card)) ThemeResolver.cardStyleForLayout(card.raw, ctx.styleVars(effectiveTheme(card, ctx).vars)) else CardModStyle()
+    if (cardModStyles(card)) effectiveTheme(card, ctx).let { ThemeResolver.cardStyleForLayout(card.raw, ctx.styleVars(it.vars), it) } else CardModStyle()
 
 @Suppress("TooGenericExceptionCaught") // contains StackOverflowError only: VitroFailures.containOrThrow rethrows any other Error
 internal fun VitroView.makeCard(
@@ -242,7 +244,7 @@ internal fun VitroView.makeCard(
     // inside it, as they do through the browser's shadow roots; `var()` in them sees the inherited ones.
     val outerVars = themedCtx.cardVars
     // With nothing inherited, the theme's own map: the same scope, and the parse is shared with the card's surface.
-    val stackMod = cardModAround(card, themedCtx.styleVars(), ignoreStackCardMod)
+    val stackMod = cardModAround(card, themedCtx.theme, themedCtx.styleVars(), ignoreStackCardMod)
     // `font-family` on the card: every text inside it, the cards it stacks included, inherits it (as from ha-card).
     val fontCtx = stackMod.fontFamily?.let(themedCtx::withFontFamily) ?: themedCtx
     val scope = if (stackMod.customProperties.isEmpty()) outerVars else outerVars + stackMod.customProperties
@@ -305,7 +307,7 @@ internal fun VitroView.stackHost(card: CardConfig, ctx: VitroCardContext, pad: (
 /**
  * The stacks' `h1.card-header`: `--ha-card-header-font-size` (24 px) in the normal weight, `line-height:
  * var(--ha-line-height-condensed)` (1.2), `letter-spacing: -0.012em`, `padding: 24px 16px 16px`, in
- * `--ha-card-header-color` (the primary text color), aligned by `--ha-stack-title-text-align` (start). It wraps between
+ * `--ha-card-header-color` (the primary text color), aligned by `--ha-stack-title-text-align` (start), in `--ha-card-header-font-family`. It wraps between
  * words, and a word wider than the stack runs on past it ([dev.glassworks.engine.vitro.cards.CssBlockText]).
  */
 internal fun VitroView.stackTitle(ctx: VitroCardContext, title: String): TextView {
@@ -313,7 +315,7 @@ internal fun VitroView.stackTitle(ctx: VitroCardContext, title: String): TextVie
     fun v(name: String) = vars[name]?.let { ThemeResolver.resolveValue(it, vars, 0).trim() }?.takeIf { it.isNotEmpty() }
     val size = v("ha-card-header-font-size")?.let { ThemeResolver.parseDimensionDp(it, 24f) } ?: 24f
     val color = v("ha-card-header-color")?.let(ThemeResolver::parseColor) ?: ctx.theme.primaryTextColor
-    return cssBlockText(ctx, size, color).apply {
+    return cssBlockText(ctx.headerText(), size, color).apply {
         text = title
         setCssLetterSpacing(-0.012f)
         // By gravity: a `textAlignment` does nothing in an app without `supportsRtl`, as none of ours has it. Start and end are
@@ -373,11 +375,7 @@ internal fun VitroView.buildCardWithVars(
     val verticalGap = cardGap(ctx, "vertical-stack-card-gap", "stack-card-gap")
     val horizontalGap = cardGap(ctx, "horizontal-stack-card-gap", "stack-card-gap")
     val gridGap = cardGap(ctx, "grid-card-gap")
-    fun applyStackPadding(v: View) {
-        stackMod.paddingInsets?.let { p ->
-            v.setPadding(ctx.px(p.left), ctx.px(p.top), ctx.px(p.right), ctx.px(p.bottom))
-        }
-    }
+    fun applyStackPadding(v: View) = applyStackBox(v, stackMod, ctx)
     val spec = CardSpecs[card.type]
     // Anything outside Vitro's supported set goes to an island on purpose (CardCompat), decided once per card.
     val built: View = testCards?.invoke(card, ctx) ?: if (card.inIsland(IslandScripts.of(ctx.resources))) {
@@ -457,14 +455,11 @@ internal fun VitroView.buildCardWithVars(
     // `margin` on the card insets it inside its slot, as an outer margin does in the browser.
     // Not around an island that applies card-mod: its `margin` is drawn there, and twice would double the inset.
     val margin = stackMod.marginInsets?.takeUnless { islandStyles } ?: return contained
-    return MarginCardFrame(context, contained).apply {
+    return marginFrame(context, card, contained, stackMod, ctx).apply {
         setPadding(px(margin.left), px(margin.top), px(margin.right), px(margin.bottom))
         addView(contained, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 }
-
-/** Outer wrapper holding a card's `card_mod` `margin` inset while exposing [inner] for panel/island routing. */
-internal class MarginCardFrame(context: android.content.Context, val inner: View) : FrameLayout(context)
 
 /** Unwraps any outer [MarginCardFrame] wrappers to reach the card view inside. */
 internal fun View.unwrapMarginFrame(): View {
@@ -487,25 +482,11 @@ internal fun VitroView.contain(card: CardConfig, built: View, ctx: VitroCardCont
 
 /**
  * Whether [card] shows now: the conditions [wrapVisibility] gives its view (its `visibility`, a conditional's
- * `conditions`) hold for the store's states, the time, the screen's width and the signed-in user, as its view
+ * `conditions`) hold for the store's states, the time, the window's size and the signed-in user, as its view
  * decides when it's built.
  */
 internal fun VitroView.shownNow(card: CardConfig, ctx: VitroCardContext): Boolean =
-    conditionsHoldNow(card.visibility + card.conditionalConditions(), ctx)
-
-/** HA's screen query follows the window, even when the card occupies just one narrow column. */
-internal fun VitroCardContext.windowWidthDp(): Int = with(context.resources) {
-    configuration.screenWidthDp.takeIf { it > 0 } ?: (displayMetrics.widthPixels / displayMetrics.density).toInt()
-}
-
-/** Whether every one of [conds] holds now, as [wrapConditions] checks them as it's built ([shownNow]). */
-internal fun VitroView.conditionsHoldNow(conds: List<VisibilityCondition>, ctx: VitroCardContext): Boolean {
-    if (conds.isEmpty()) return true
-    val widthDp = ctx.windowWidthDp()
-    val userId = ctx.haUser().optString("id", "").ifEmpty { null }
-    val nowMs = ctx.now()
-    return conds.all { VisibilityCondition.evaluateAt(it, nowMs, store::get, widthDp, userId, ctx.scope.viewColumns) }
-}
+    ctx.holds(card.visibility + card.conditionalConditions())
 
 internal fun VitroView.wrapVisibility(
     card: CardConfig,
@@ -591,7 +572,7 @@ internal fun VitroView.wrapConditions(
     // [snap]: no fade (the first attach's catch-up, which would otherwise keep a hidden card's room for the fade).
     fun check(snap: Boolean) {
         val contentMet = contentShown?.invoke() ?: true
-        val visible = contentMet && conditionsHoldNow(conds, ctx)
+        val visible = contentMet && ctx.holds(conds)
         if (visible != shown) {
             shown = visible
             // HA hides a section whose cards are all hidden with no fade of its own.
@@ -781,7 +762,8 @@ internal fun VitroView.scheduleTick() {
     val now = VitroClock.now()
     var delay = PERIODIC_CHECK_MS - now % PERIODIC_CHECK_MS + 250L
     if (checkBoundaries.isNotEmpty()) {
-        val cal = java.util.Calendar.getInstance().apply { timeInMillis = now }
+        // In the zone the conditions are read in: the profile's, which can be another one than the panel's.
+        val cal = java.util.Calendar.getInstance(HaLocale.timeZone()).apply { timeInMillis = now }
         // All from one clock sample: a second read could cross the boundary and push it to tomorrow.
         val nowSec = cal.get(java.util.Calendar.HOUR_OF_DAY) * 3_600 + cal.get(java.util.Calendar.MINUTE) * 60 +
             cal.get(java.util.Calendar.SECOND)

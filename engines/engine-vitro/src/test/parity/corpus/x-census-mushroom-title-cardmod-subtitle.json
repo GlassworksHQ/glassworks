@@ -8,7 +8,6 @@
  "expect": {
   "weather.sunny": "sunny"
  },
- "route": "island",
  "card": {
   "type": "custom:mushroom-title-card",
   "title": "Good evening",

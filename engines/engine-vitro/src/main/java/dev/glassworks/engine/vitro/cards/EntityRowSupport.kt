@@ -55,6 +55,7 @@ internal object EntityRowSupport {
         STATIC_TOGGLE(switches = true),
         DYNAMIC_TOGGLE(switches = true, comesAndGoes = true),
         GROUP(switches = true, comesAndGoes = true),
+        FAN(switches = true, comesAndGoes = true),
         VALVE(switches = true, comesAndGoes = true),
         PLAIN_STATE,
         SIMPLE_ENTITY,
@@ -67,7 +68,7 @@ internal object EntityRowSupport {
     }
 
     private val STATIC_TOGGLE_DOMAINS = setOf(
-        "light", "switch", "input_boolean", "fan", "automation", "siren",
+        "light", "switch", "input_boolean", "automation", "siren",
     )
     private val DYNAMIC_TOGGLE_DOMAINS = setOf("remote", "vacuum", "alert")
     private val STATES_OFF = setOf("closed", "locked", "off")
@@ -95,6 +96,7 @@ internal object EntityRowSupport {
             "update" -> RowMode.UPDATE
             "event" -> RowMode.EVENT
             "valve" -> RowMode.VALVE
+            "fan" -> RowMode.FAN
             // "Temporary. Once climate is rewritten, water heater should get its own row." (create-row-element.ts)
             "climate", "water_heater" -> RowMode.CLIMATE
             "humidifier" -> RowMode.HUMIDIFIER
@@ -160,6 +162,7 @@ internal object EntityRowSupport {
         RowMode.STATIC_TOGGLE -> true
         RowMode.DYNAMIC_TOGGLE -> isToggleStateShown(s)
         RowMode.GROUP -> groupCanToggle(store, s)
+        RowMode.FAN -> s == null || FanRow.turnsOnOrOff(s) && isToggleStateShown(s)
         RowMode.VALVE -> s == null || s.state == "open" || s.state == "closed" || s.isUnavailable
         else -> false
     }
@@ -258,7 +261,7 @@ internal object EntityRowSupport {
                     HaStateDisplay.Display(s.plainState(), null)
                 }
             }
-            RowMode.DYNAMIC_TOGGLE, RowMode.GROUP, RowMode.VALVE, RowMode.CLIMATE, RowMode.HUMIDIFIER -> HaStateDisplay.Display(s.plainState(), null)
+            RowMode.DYNAMIC_TOGGLE, RowMode.GROUP, RowMode.FAN, RowMode.VALVE, RowMode.CLIMATE, RowMode.HUMIDIFIER -> HaStateDisplay.Display(s.plainState(), null)
             RowMode.ATTRIBUTE -> attributeRowDisplay(rowCfg, s, nowMs, haConfig)
             RowMode.PLAIN_STATE, RowMode.STATIC_TOGGLE, RowMode.EVENT -> {
                 val isSensorTs = s.domain == "sensor" && s.deviceClass in setOf("timestamp", "uptime")

@@ -183,12 +183,12 @@ class AuditVitroDashboardTest(unittest.TestCase):
             "views": [{
                 "path": "overview",
                 "strategy": {"type": "original-states"},
-                "dense_section_placement": True,
+                "top_margin": True,
             }]
         })
         self.assertEqual(rc, 1)
         self.assertIn("-> BOOTS GECKOVIEW", out)
-        self.assertIn("dense_section_placement", out)
+        self.assertIn("top_margin", out)
         self.assertIn("FAIL:", out)
 
     def test_mixed_original_states_and_tier3_view_fails_overall(self):
@@ -233,6 +233,16 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual(err, "")
                 self.assertEqual("-> NATIVE" in out, case["route"] == "native", out)
 
+    def test_mushroom_card_mod_cases_match_engine_shared_cases(self):
+        cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
+        cases = [c for c in json.loads(cases_path.read_text(encoding="utf-8"))["cards"] if "(#4011)" in c["what"] or "(#4012)" in c["what"]]
+        self.assertGreater(len(cases), 15)
+        for case in cases:
+            with self.subTest(what=case["what"]):
+                rc, out, err = run_audit({"views": [{"cards": [case["card"]]}]})
+                self.assertEqual(err, "")
+                self.assertEqual("-> NATIVE" in out, case["route"] == "native", out)
+
     def test_auto_entities_inner_lists_match_engine_shared_cases(self):
         cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
         cases = json.loads(cases_path.read_text(encoding="utf-8"))["cards"]
@@ -246,6 +256,15 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual(rc, 0 if case["route"] == "native" else 1, out)
                 self.assertEqual("[HA FRONTEND]" in out, case["route"] == "frontend", out)
                 self.assertNotIn(auditor.MATCHED_ROWS_NOTE, out)
+
+    def test_a_card_mod_that_names_home_assistants_own_variables_stays(self):
+        """The same styles as CompatCheckerTest and vitroCompat.test.ts (#3984)."""
+        for style in ("ha-card { --ha-tile-info-primary-font-size: var(--ha-font-size-l); }",
+                      "ha-card { --ha-heading-card-title-font-size: var(--ha-font-size-xl); }",
+                      "ha-card { padding: var(--ha-space-4); border-radius: var(--ha-border-radius-pill, 9px); }",
+                      "ha-card { --grid-card-gap: var(--stack-card-gap); --stack-card-gap: var(--grid-card-gap); }"):
+            for kind in ("tile", "heading", "entities"):
+                self.assertIsNone(auditor.card_mod_reason({"type": kind, "card_mod": {"style": style}}, kind), f"{kind}: {style}")
 
     def test_a_named_theme_gets_a_note_on_its_other_card_mod_styles(self):
         tile = {"type": "tile", "entity": "light.a"}

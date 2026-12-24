@@ -41,7 +41,7 @@ internal fun cardHeader(
     centerLink: Boolean = false,
     onLink: () -> Unit,
 ): CardHeaderRow {
-    val tv = cssText(ctx, 24f, ctx.theme.primaryTextColor).apply {
+    val tv = cssText(ctx.headerText(), 24f, ctx.theme.primaryTextColor).apply {
         // The card's h1 inherits HA's `direction: rtl`: a wrapped Latin title's lines end on the right there too.
         (this as? dev.glassworks.engine.vitro.ui.GeckoCutText)?.pageParagraph = true
         text = title
@@ -67,7 +67,7 @@ internal fun cardHeader(
  * var(--ha-space-6)`.
  */
 internal fun haCardHeader(ctx: VitroCardContext, title: String): View {
-    val header = cssBlockText(ctx, 24f, ctx.theme.primaryTextColor).apply {
+    val header = cssBlockText(ctx.headerText(), 24f, ctx.theme.primaryTextColor).apply {
         text = title
         setCssLetterSpacing(-0.012f)
         setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))

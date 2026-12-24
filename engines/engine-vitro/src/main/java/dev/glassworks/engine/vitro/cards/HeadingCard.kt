@@ -21,6 +21,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.PausableTimer
+import dev.glassworks.engine.vitro.ui.holds
 import dev.glassworks.engine.vitro.ui.inlineLeft
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -31,6 +32,7 @@ import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONArray
 import org.json.JSONObject
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
@@ -356,7 +358,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // at the bottom (inheriting any custom properties set on an enclosing mod-card). Non-literal expressions like
         // `calc(...)` or `%` are rejected rather than taking the first numeric substring.
         val vars = if (ctx.cardVars.isEmpty()) ctx.theme.vars else ctx.theme.vars + ctx.cardVars
-        val modHeight = ThemeResolver.cardStyleForLayout(config.raw, vars)
+        val modHeight = ThemeResolver.cardStyleForLayout(config.raw, vars, ctx.theme)
             .fixedHeight?.let(::parseLiteralHeightDp)
         val cardMinHeight = maxOf(24f, modHeight ?: 0f)
         minimumHeight = (cardMinHeight * ctx.dp).roundToInt()
@@ -370,16 +372,17 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // whether it's a button badge: what the row's height reads, from the badges that show.
         val badgeConditions = (0 until badgeConfigs.length()).map { visibilityOf(badgeConfigs.optJSONObject(it)) }
         val badgeIsButton = (0 until badgeConfigs.length()).map { badgeConfigs.optJSONObject(it)?.optString("type") == "button" }
-        fun badgeShown(i: Int) = badgeConditions[i].all { c ->
-            VisibilityCondition.evaluateAt(c, ctx.now(), { id -> ctx.store[id] }, ctx.context.resources.configuration.screenWidthDp.takeIf { it > 0 } ?: 1024,
-                ctx.haUser().optString("id", "").ifEmpty { null }, ctx.scope.viewColumns)
-        }
+        fun badgeShown(i: Int) = ctx.holds(badgeConditions[i])
         // `.title` and its icon read `--primary-text-color`, a subtitle `--secondary-text-color`: a card_mod's on this
         // ha-card, else an enclosing card's, else the theme's (#3100: mod-card-panel-shape's headings are #6f7b90).
         val textVar = if (isSubtitle) "secondary-text-color" else "primary-text-color"
-        val textColor = (cardModVar(config.raw, vars, textVar) ?: ctx.cardVars[textVar])
+        val textColor = (if (isSubtitle) null else ctx.cssVarColor("ha-heading-card-title-color")) ?: (cardModVar(config.raw, vars, textVar) ?: ctx.cardVars[textVar])
             ?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) }
+            ?: ctx.cssVarColor(textVar)
             ?: if (isSubtitle) ctx.theme.secondaryTextColor else ctx.theme.primaryTextColor
+
+        // `--ha-heading-card-title-font-size` takes the line with it: 1.6 times the size. A subtitle has its own.
+        val sizeCss = if (isSubtitle) 14f else ctx.cssVarFontSize("ha-heading-card-title-font-size") ?: 16f
 
         // HA's `hui-heading-card`: [icon] heading ........ [entity badges]
         val row = HeadingRow(ctx)
@@ -392,7 +395,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             }
             // The heading's icon and a tap_action's chevron (`ha-icon-next`) are 18 px flex items of the row (`--mdc-icon-size`).
             val icons = !config.icon.isNullOrBlank() || ActionConfig.parse(config.raw.actionOf("tap_action"), "none").action != "none"
-            return maxOf(if (isSubtitle) 16.8f else 25.6f, if (icons) 18f else 0f, badgeHeight)
+            return maxOf(ctx.scaledSp(if (isSubtitle) 16.8f else 1.6f * sizeCss), if (icons) 18f else 0f, badgeHeight)
         }
         var rowHeight = 0f
         minCss = cardMinHeight
@@ -411,10 +414,10 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
                 LayoutParams(ctx.px(18f), ctx.px(18f)).apply { marginEnd = ctx.px(8f) })
         }
         // `.content .heading`: `white-space: nowrap; overflow: hidden; text-overflow: ellipsis` (hui-heading-card.ts:238-249).
-        val hView = cutTextView(ctx, if (isSubtitle) 14f else 16f, textColor, if (isSubtitle) Inter.MEDIUM else Inter.REGULAR).apply {
+        val hView = cutTextView(ctx, sizeCss, textColor, if (isSubtitle) Inter.MEDIUM else Inter.REGULAR).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            setCssLetterSpacing(0.1f / (if (isSubtitle) 14f else 16f))
+            setCssLetterSpacing(ctx.spacingEm(0.1f, sizeCss))
         }
         // `.content`'s line-height (`--ha-line-height-normal`, 1.6, or the subtitle's condensed 1.2), with the title's
         // baseline where GeckoView puts it in that line box. The line is centered in the row (a subtitle's 16.8 px line
@@ -496,7 +499,8 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         val showState = cfg.defaultOn("show_state")
         val colorSpec = cfg.text("color")
         val content = HaStateDisplay.contentOf(cfg.opt("state_content"))
-        val configuredName = cfg.text("name")
+        // `formatEntityName(stateObj, config.name)`: text, or the name picker's parts, read as it draws.
+        fun nameOf(s: EntityState) = HaEntityName.format(cfg.opt("name"), eid, s.friendlyName) ?: s.displayName
         val tap = ActionConfig.parse(cfg.actionOf("tap_action"), "none")
         val hold = ActionConfig.parse(cfg.actionOf("hold_action"), "none")
         val doubleTap = ActionConfig.doubleTap(cfg)
@@ -504,7 +508,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // HA's badge sets no `direction`: its state takes the page's, "C° 21.4" on a Hebrew page (#3027).
         val state = textView(ctx, 14f, ctx.theme.secondaryTextColor).apply {
             maxLines = 1
-            setCssLetterSpacing(0.1f / 14f)
+            setCssLetterSpacing(ctx.spacingEm(0.1f, 14f))
             transformationMethod = dev.glassworks.engine.vitro.ui.PageParagraph
         }
         // A flex row: from the right in a right-to-left page (#3027).
@@ -536,7 +540,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // draw again each second while on screen; null when it doesn't, or the state is hidden.
         val ticking: (EntityState, Long) -> String? = { s, now ->
             if (!showState) null
-            else HaStateDisplay.of(s, content, now, ctx.haConfig(), dashUnavailable = true, name = configuredName ?: s.displayName)
+            else HaStateDisplay.of(s, content, now, ctx.haConfig(), dashUnavailable = true, name = nameOf(s))
                 .takeIf { it.tickMs != null }?.text
         }
         fun render(s: EntityState?) {
@@ -555,7 +559,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             state.layoutParams = (state.layoutParams as LayoutParams).apply { marginStart = if (showIcon && showState) ctx.px(3f) else 0 }
             icon.setIcon(MdiIcons.resolveIconName(explicitIcon, s), s?.let(::iconColor) ?: ctx.theme.secondaryTextColor)
             if (s == null) { ctx.showRelativeOr(state, null, "…", ticking); return }
-            val name = configuredName ?: s.displayName
+            val name = nameOf(s)
             item.contentDescription = name
             ctx.showRelativeOr(state, s, HaStateDisplay.of(s, content, ctx.now(), ctx.haConfig(), dashUnavailable = true, name = name).text, ticking)
         }

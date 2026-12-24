@@ -7,6 +7,7 @@
 import manifest from "../../public/vitro-compat.json";
 import { buttonCardReasons, expandTemplates } from "./vitroButtonCard";
 import { stripCssComments } from "./vitroCss";
+import { TITLE_CARD, drawsTitle, findsNothing, noEffect, ownClasses, pathFindsNothing, splitTitle } from "./vitroMushroom";
 import { type HaReads, type NativeOptionsSchema, cardOptionReasons, confirmationNotes, gapReason, viewOptionReasons } from "./vitroNativeOptions";
 
 export { stripCssComments };
@@ -14,6 +15,9 @@ export { stripCssComments };
 export const VITRO_COMPAT = manifest;
 
 const CORE = new Set<string>(manifest.nativeCoreTypes);
+const HA_ONLY = new Set<string>(manifest.haOnlyCoreTypes);
+/** A type HA has no card for: it draws its error card, and so does Vitro (VitroSupport.isUnknownBuiltIn). */
+const isUnknownBuiltIn = (type: string) => type !== "" && !type.startsWith("custom:") && !CORE.has(type) && !HA_ONLY.has(type);
 const HACS = new Set<string>(manifest.nativeHacsTypes);
 const CONTAINERS = new Set<string>(manifest.containerTypes);
 /** Containers whose children are their `cards:` list (LovelaceParser.CARDS_FIELD_TYPES): all but `conditional` and `custom:mod-card`. */
@@ -38,6 +42,7 @@ const NO_SIDE_BORDER_TYPES = new Set<string>(manifest.noSideBorderTypes);
 const drawsSideBorders = (type: string) => (CORE.has(type) && !NO_SIDE_BORDER_TYPES.has(type)) || type === "custom:mod-card";
 const STACK_PROPERTIES = new Set<string>(manifest.stackProperties);
 const CARD_VARIABLES = new Set<string>(manifest.cardVariables);
+const CARD_VARIABLE_READERS: Record<string, string[]> = manifest.cardVariableReaders;
 const CASCADE_PROPERTIES = new Set<string>(manifest.cascadeProperties);
 const MARKDOWN_DISPLAY = new Set<string>(manifest.markdownDisplay);
 const PSEUDO_CLASSES = new Set<string>(manifest.pseudoClasses);
@@ -824,6 +829,7 @@ function verdict(card: Obj): Verdict {
   const notes = new Set<string>();
   // A built-in card Vitro has no renderer for (`map`, the gas and water flows): the island can't draw it, so its view opens in
   // HA's frontend (WebFallback). A custom card goes to its island.
+  if (isUnknownBuiltIn(type)) return { native: true, frontend: false, reasons: [], notes: [] };
   if (!type.startsWith("custom:") && !CORE.has(type)) return { native: false, frontend: true, reasons: [`the built-in \`${type}\` card`], notes: [] };
   // A shortcut whose default label or icon only HA's frontend knows, and an iframe of HA's own pages (WebFallback).
   const own = type === "shortcut" ? shortcutReason(card) : type === "iframe" && card.url && sameOriginIframe(optString(card, "url", "")) ? "an `iframe` card of a Home Assistant page" : null;
@@ -1600,7 +1606,7 @@ function checkCardMod(card: Obj, type: string, reasons: Set<string>, notes: Set<
       if (typeof v === "string") sheets.push([k, v]);
       else {
         // A nested selector map walks further into shadow roots than Vitro models.
-        reasons.add(`card_mod path \`${redactAttributeValues(k)}\` nests further into the card's shadow DOM, which Vitro doesn't model`);
+        if (!pathFindsNothing(type, k)) reasons.add(`card_mod path \`${redactAttributeValues(k)}\` nests further into the card's shadow DOM, which Vitro doesn't model`);
         sheets.push([k, ""]);
       }
     }
@@ -1608,6 +1614,10 @@ function checkCardMod(card: Obj, type: string, reasons: Set<string>, notes: Set<
   const allowed = has(CARD_MOD_SHEETS, type) ? CARD_MOD_SHEETS[type] : CARD_MOD_SHEETS["*"];
   const notApplied = has(CARD_MOD_NOT_APPLIED, type) ? CARD_MOD_NOT_APPLIED[type] : null;
   for (const [key, css] of sheets) {
+    if (pathFindsNothing(type, key)) {
+      notes.add(noEffect(redactAttributeValues(key), "path"));
+      continue;
+    }
     if (!allowed.includes(key)) {
       reasons.add(`card_mod path \`${redactAttributeValues(key)}\` styles the card's inner DOM, which Vitro doesn't model`);
       continue;
@@ -1634,8 +1644,21 @@ function checkCardMod(card: Obj, type: string, reasons: Set<string>, notes: Set<
       notes.add(`card_mod on \`${type}\`: known gap, ${plain(notApplied)}`);
     } else {
       checkSheet(card, type, key, css, sheet, reasons, reasons, notes);
+      if (sheet === "card") for (const name of unreadVariables(card, type, css)) notes.add(gap("card variable", `\`--${name}\` on \`${type}\``));
     }
   }
+}
+
+/** CardVariables.unread: the variables Vitro knows that a card's own sheet sets where neither it nor a card in it reads them. */
+function unreadVariables(card: Obj, type: string, css: string): string[] {
+  const passesOn = CONTAINERS.has(type) || type === "custom:auto-entities" || type === "entity-filter" || "card" in card || "cards" in card;
+  if (!css.includes("--ha-") || passesOn) return [];
+  const names = new Set([...stripCssComments(css).matchAll(/--(ha-[a-z0-9-]+)\s*:/g)].map((m) => m[1]));
+  return [...names].filter((name) => {
+    const readers = Object.entries(CARD_VARIABLE_READERS).find(([start]) => name.startsWith(start))?.[1];
+    const subtitle = card.heading_style === "subtitle" && name.startsWith("ha-heading-card-title-");
+    return CARD_VARIABLES.has(name) && readers !== undefined && (!readers.includes(type) || subtitle);
+  });
 }
 
 const TPL = "__vitro_tpl__";
@@ -1996,7 +2019,15 @@ function checkSheet(card: Obj, type: string, key: string, rawCss: string, sheet:
   for (const at of topLevelAtRules(css)) {
     if (!HARMLESS_AT_RULES.has(at)) reasons.add(`card_mod \`@${at}\` rules aren't evaluated natively`);
   }
-  const rules = cssRules(css).map(({ selector, decls }) => ({
+  let parsed = cssRules(css);
+  if (type === TITLE_CARD && sheet === "card") {
+    const selectors = (list: string) => splitTopLevel(list, ",");
+    const { own, rest } = splitTitle(parsed, selectors);
+    for (const d of own) if (!drawsTitle(d, selectors, isPlainCssColor)) propertyReasons.add(`card_mod \`${key}\` \`${d.name}: ${shownValue(d.value)}\` isn't supported here`);
+    parsed = rest;
+  }
+  const own = ownClasses(isObj(card.card_mod) ? card.card_mod.class : null);
+  const rules = parsed.map(({ selector, decls }) => ({
     selector, decls,
     verdicts: splitTopLevel(selector, ",")
       .map((p) => p.trim())
@@ -2008,6 +2039,10 @@ function checkSheet(card: Obj, type: string, key: string, rawCss: string, sheet:
           } else if (/^ha-card\./i.test(p) && p.split(".").slice(1).some((name) => LIVE_SURFACE_CLASSES[type]?.includes(name))) {
             notes.add(`card_mod on ${type}: Vitro cannot track a class that depends on state or layout`);
           }
+        }
+        if (sheet === "card" && findsNothing(type, p, own)) {
+          notes.add(noEffect(redactAttributeValues(key), `\`${redactAttributeValues(p)}\``));
+          return { kind: "benign" } as Sel;
         }
         return classifySelector(p, sheet);
       }),
@@ -2130,7 +2165,7 @@ function checkDeclarations(
       continue;
     }
     if (!checkable) continue;
-    const problem = asCard ? checkCardValue(name, value, pinned, position, shown, notes) : asCascade ? checkCascadeValue(sheet, name, value, position, shown, notes) : null;
+    const problem = asCard || (asStack && name !== "display") ? checkCardValue(name, value, pinned, position, shown, notes) : asCascade || asStack ? checkCascadeValue(sheet, name, value, position, shown, notes) : null;
     if (problem) reasons.add(`card_mod \`${key}\` ${shown()} ${problem}`);
   }
 }

@@ -60,7 +60,7 @@ internal class ThemedBubbles private constructor(private val cards: List<Themed>
         var parent: CardConfig? = null
         for (card in c.around) {
             if (card.theme != null && card.theme != theme.name) theme = resolve(card.theme)
-            val mod = cardModAround(card, if (outer.isEmpty()) theme.vars else theme.vars + outer, inModCard = parent?.type == "custom:mod-card")
+            val mod = cardModAround(card, theme, if (outer.isEmpty()) theme.vars else theme.vars + outer, inModCard = parent?.type == "custom:mod-card")
             if (mod.customProperties.isNotEmpty()) outer = outer + mod.customProperties
             parent = card
         }

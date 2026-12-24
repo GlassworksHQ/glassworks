@@ -9,9 +9,9 @@ import android.view.ViewGroup
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.holds
 import dev.glassworks.engine.vitro.ui.releaseBuildListeners
 import dev.glassworks.engine.vitro.ui.releaseIslandsIn
-import dev.glassworks.engine.vitro.ui.windowWidthDp
 import org.json.JSONObject
 
 /**
@@ -36,7 +36,7 @@ internal fun layoutCardShows(ctx: VitroCardContext, child: CardConfig): Boolean 
     val dock = ctx.scope.sidebarDock()
     if (show.opt("sidebar") == "shown" && dock == "auto" || show.opt("sidebar") == "hidden" && dock == "docked") return false
     val query = (show.opt("mediaquery") as? String)?.takeIf { it.isNotEmpty() } ?: return true
-    return VisibilityCondition.evaluateAt(VisibilityCondition.Screen(query), 0L, { null }, ctx.windowWidthDp(), null)
+    return ctx.holds(listOf(VisibilityCondition.Screen(query)))
 }
 
 /** [card] is hidden now. It's built again when it comes back: a web card's page closes once it leaves the screen. */

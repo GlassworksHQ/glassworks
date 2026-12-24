@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -164,6 +166,27 @@ class MushroomClimateRtlTest {
         val enOff = enViews.first { it.contentDescription == "off" }
         assertTrue("heat sits left of cool in English (${x(enHeat)} vs ${x(enCool)})", x(enHeat) < x(enCool))
         assertTrue("cool sits left of off in English (${x(enCool)} vs ${x(enOff)})", x(enCool) < x(enOff))
+    }
+
+    /**
+     * shared/button-group.ts: in a narrow card the modes shrink beside the button that switches controls, and the last one's
+     * icon still shows whole, over the gap before that button.
+     */
+    @Test
+    fun aSqueezedModesIconReachesOverTheGapBesideIt() {
+        val card = climateCard()
+        show(card, 200)
+        all(card).first { it.contentDescription == "HVAC modes" }.performClick()
+        ShadowLooper.idleMainLooper()
+        val off = all(card).first { it.contentDescription == "off" }
+        val next = all(card).first { it.contentDescription == "Temperature" }
+        assertTrue("squeezed: ${off.width} px", off.width in 1..20)
+        val picture = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888).also { card.draw(Canvas(it)) }
+        val end = x(off) - x(card) + off.width
+        assertTrue("a gap before the next button", x(next) - x(card) >= end + 4)
+        val top = IntArray(2).also(off::getLocationInWindow)[1] - IntArray(2).also(card::getLocationInWindow)[1]
+        val gap = (top until top + off.height).flatMap { y -> (end until end + 4).map { picture.getPixel(it, y) } }
+        assertTrue("the icon goes on past its button", gap.toSet().size > 1)
     }
 
     @Test
