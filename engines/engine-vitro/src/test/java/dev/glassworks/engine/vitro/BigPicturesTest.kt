@@ -41,7 +41,7 @@ class BigPicturesTest {
     }
 
     /** Six photos under each other, each a screen high; [scroll] px down. */
-    private fun page(check: (scroll: ScrollView, rows: List<SizedPicture>) -> Unit) = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+    private fun page(check: (scroll: ScrollView, rows: List<SizedPicture>) -> Unit) = Robolectric.buildActivity(Activity::class.java).also { it.get().setTheme(android.R.style.Theme_Black_NoTitleBar) }.setup().use { a ->
         val ctx = testContext(a.get(), EntityStore())
         val column = LinearLayout(a.get()).apply { orientation = LinearLayout.VERTICAL }
         val views = List(6) { View(a.get()).also { column.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, 720)) } }
@@ -78,6 +78,19 @@ class BigPicturesTest {
         assertEquals(1 * mb, pictures.used)
         pictures.drop(rows[0])
         assertEquals("three still show it", 1 * mb, pictures.used)
+    }
+
+    /** A card squeezed to nothing, or hidden: its picture is asked for as before, not waited on for a size it never gets. */
+    @Test fun aCardWithoutASizeLoadsAllTheSame() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+        val ctx = testContext(a.get(), EntityStore())
+        val view = View(a.get())
+        a.get().setContentView(LinearLayout(a.get()).apply { addView(view, LinearLayout.LayoutParams(0, 100)) })
+        var asked = 0
+        val png = "data:image/png;base64," + java.io.ByteArrayOutputStream().also { photo().compress(Bitmap.CompressFormat.PNG, 90, it) }.toByteArray().let { android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) }
+        SizedPicture(ctx, view) { PictureBox(view.width, view.height, fills = true, most = 1440) }.load(png) { if (it != null) asked = maxOf(it.width, it.height) }
+        val until = System.currentTimeMillis() + 5_000
+        while (asked == 0 && System.currentTimeMillis() < until) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); Thread.sleep(10) }
+        assertEquals("at the size pictures had before", 512, asked)
     }
 
     @Test fun nearIsWithinAScreen() = page { scroll, rows ->

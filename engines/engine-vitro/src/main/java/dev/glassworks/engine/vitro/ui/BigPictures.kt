@@ -139,8 +139,10 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         view.removeOnLayoutChangeListener(this)
         view.addOnLayoutChangeListener(this)
         val go = { if (ask == asked) begin(ask) }
-        // A card being built has no size yet: the layout in the same frame gives it one.
-        if (view.width > 0) go() else if (view.isAttachedToWindow) first = go else ctx.main.post { if (view.isAttachedToWindow && view.width == 0) first = go else go() }
+        // A card being built has no size yet: the layout in the same frame gives it one. One that has none after it (squeezed away)
+        // loads as before.
+        fun waits() = view.isAttachedToWindow && !view.isLaidOut
+        if (view.isLaidOut) go() else if (waits()) first = go else ctx.main.post { if (waits()) first = go else go() }
     }
 
     /** Shows nothing more, and lets go of what it holds. */
@@ -215,7 +217,7 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
     fun near(): Boolean = away() <= view.rootView.height
 
     override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
-        first?.let { if (r > l) { first = null; it() }; return }
+        first?.let { first = null; it(); return }
         if ((r - l != or - ol || b - t != ob - ot) && wants()) { pictures.await(this); if (near()) sharpen() }
     }
 }
