@@ -119,7 +119,7 @@ object EntityFilterConfig {
 
     /** The card's `conditions`, each entity-less state or numeric_state one aimed at [id] (`addEntityToCondition`). */
     fun conditionsFor(conditions: JSONArray, id: String): List<VisibilityCondition> =
-        VisibilityCondition.parseList(JSONArray((0 until conditions.length()).mapNotNull { conditions.optJSONObject(it)?.let { c -> aimAt(c, id) } }))
+        VisibilityCondition.parseList(JSONArray((0 until conditions.length()).mapNotNull { conditions.optJSONObject(it)?.let { c -> aimAt(c, id) } }), by = VisibilityCondition.By.PAGE)
 
     /**
      * Every entity id whose state change can affect which rows pass (`hui-entity-filter-card.ts` `_haveEntitiesChanged`):

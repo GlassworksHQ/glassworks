@@ -38,6 +38,7 @@ revision_of() {
 # Puts package $1 on its pinned revision; one without a pin stays as it is.
 pin() {
   local pkg revision archive sha dir work new
+  [[ -f "$pins" && -r "$pins" ]] || { echo "::error::The pinned SDK builds can't be read from $pins."; return 1; }
   read -r pkg revision archive sha < <(awk -v p="$1" '$1 == p' "$pins") || return 0
   dir="$root/${pkg//;//}"
   if [[ "$(revision_of "$dir")" == "$revision" ]]; then return 0; fi
