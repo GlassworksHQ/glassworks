@@ -1811,6 +1811,10 @@ summary {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+#end {
+  gap: 0;
+  white-space: pre;
+}
 #rename {
   font-size: 12px;
   letter-spacing: 0;
@@ -2138,10 +2142,6 @@ main > #status {
     margin: 24px 16px;
     padding: 24px;
   }
-  #room {
-    height: auto;
-    min-height: calc(100dvh - var(--top));
-  }
   .roombar {
     flex-wrap: wrap;
     padding: 10px 16px;
@@ -2153,16 +2153,23 @@ main > #status {
   .roomgrid {
     display: flex;
     flex-direction: column;
-    height: auto;
+  }
+  .thread {
+    flex: 1;
   }
   .rail {
     border-right: 0;
     border-bottom: 1px solid var(--line);
     padding: 8px 12px;
-    overflow: visible;
+    flex: none;
+    max-height: 60%;
+    gap: 8px;
   }
+  /* Joining as an AI needs an answer, so that card shows on phones too. */
   .rail h4,
-  .people {
+  #roster,
+  #peopleActions,
+  .people:not(:has(#agentPanel:not([hidden], [data-idle]))) {
     display: none;
   }
   #channels {
@@ -2178,14 +2185,6 @@ main > #status {
     padding-left: 16px;
     padding-right: 16px;
   }
-  .scroll {
-    overflow: visible;
-  }
-  .composer {
-    position: sticky;
-    bottom: 0;
-    background: var(--bg);
-  }
   .card,
   #review {
     margin-left: 0;
@@ -2193,7 +2192,8 @@ main > #status {
   .dock {
     border-left: 0;
     border-top: 1px solid var(--line);
-    height: 45vh;
+    flex: none;
+    height: 38%;
   }
   .grid2,
   .grid3 {

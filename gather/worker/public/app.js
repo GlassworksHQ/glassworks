@@ -260,6 +260,8 @@ function renderAgent() {
     card = el('agentPanel');
   card.replaceChildren();
   card.hidden = false;
+  // Nothing to decide: phones leave this out to save space.
+  card.toggleAttribute('data-idle', !a || a.stage === 'connected');
   const detach = () => send({ op: 'detach' });
   if (!a) {
     if (room.role !== 'maintainer') {
