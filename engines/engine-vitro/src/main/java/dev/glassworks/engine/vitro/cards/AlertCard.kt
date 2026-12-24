@@ -145,7 +145,7 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
         // text that fits only there keeps a letter more ("Locked · 3 hr.…", "Open · 5 min. ago · Ha…": device run, w150).
         val over = drawnBorderPx - ctx.theme.cardBorderWidthDp * ctx.dp
         val far = -kotlin.math.floor(-over + 0.5f).toInt()
-        (row.layoutParams as MarginLayoutParams).let { lp -> if (lp.rightMargin != far) lp.setMargins(0, 0, far, 0) }
+        (row.layoutParams as MarginLayoutParams).let { lp -> if (lp.rightMargin != far) lp.setMargins(0, lp.topMargin, far, lp.bottomMargin) }
         hostInset = 0
         if (empty && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) {
             // The empty host of a card that rendered nothing: no height of its own outside a grid cell.
