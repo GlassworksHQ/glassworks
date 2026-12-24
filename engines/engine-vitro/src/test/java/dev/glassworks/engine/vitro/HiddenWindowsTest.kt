@@ -113,7 +113,7 @@ class HiddenWindowsTest {
         store.putLocal(EntityState("light.lamp", "off", mapOf("friendly_name" to "Lamp"), lastChanged = 1.7e9))
         store.putLocal(EntityState("input_datetime.day", "2026-12-24", mapOf("friendly_name" to "Day", "has_date" to true, "has_time" to false)))
         store.putLocal(EntityState("todo.home", "1", mapOf("supported_features" to 127)))
-        vv = VitroView(activity, store, 0xFF000000.toInt())
+        vv = VitroView(activity, store, 0xFF000000.toInt()).also(OpenWindows::page)
         vv.holdFirstBuildForStatesMs = 0
         vv.useTestSession(accessToken = { FakeHaServer.TOKEN }, callService = { d, s, _, _ -> did += "$d.$s" }, callWs = ::ws)
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"path": "one", "cards": [
@@ -358,6 +358,27 @@ class HiddenWindowsTest {
         assertEquals(0, ShadowDialog.getShownDialogs().count { !shadowOf(it).hasBeenDismissed() })
     }
 
+    /** One of its views shown over the photos, say, on the same activity (#3923): only looked at, and no business of the page's windows. */
+    @Test fun aSecondViewBesideThePageOpensAndClosesNothing() {
+        val w = todo("Bread")
+        vv.cover.set(true)
+        val other = VitroView(activity, store, 0).also { v ->
+            v.holdFirstBuildForStatesMs = 0
+            v.useTestSession(accessToken = { FakeHaServer.TOKEN }, callService = { d, s, _, _ -> did += "$d.$s" }, callWs = ::ws)
+            v.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"path": "one", "cards": []}, {"path": "two", "cards": [
+                {"type": "tile", "entity": "light.lamp", "tap_action": {"action": "toggle", "confirmation": {"text": "Sure?"}}},
+                {"type": "entities", "entities": ["input_datetime.day"]}, {"type": "todo-list", "entity": "todo.home"}]}]}""")), "two")
+        }
+        activity.addContentView(other, ViewGroup.LayoutParams(480, 800)); idle(600)
+        assertTrue("built", all(other).any { it is TileCardView })
+        assertTrue("still open", w.showing())
+        assertEquals("under the photos", View.GONE, w.dialog!!.window!!.decorView.visibility)
+        fun open() = ShadowDialog.getShownDialogs().count { !shadowOf(it).hasBeenDismissed() }
+        for (v in all(other)) if (v.isClickable) { v.performClick(); idle(600); assertEquals("from ${v.javaClass.simpleName}", 1, open()) }
+        vv.cover.set(false); idle(600)
+        assertTrue(w.showing() && w.dialog.window!!.decorView.visibility == View.VISIBLE)
+    }
+
     /** `loadPage`: another dashboard can have the same view number. */
     @Test fun anotherPageClosesThemAll() {
         for (open in listOf(::confirmation, ::code, ::date, ::color, { todo("Bread") })) {
@@ -378,6 +399,7 @@ class HiddenWindowsTest {
         store.putLocal(EntityState("alarm_control_panel.home", "armed_away", mapOf("friendly_name" to "Home", "code_format" to "number", "supported_features" to 3)))
         val answers = ArrayList<() -> Unit>()
         val slow = VitroView(activity, store, 0xFF000000.toInt()).also { v ->
+            OpenWindows.page(v)
             v.holdFirstBuildForStatesMs = 0
             v.useTestSession(accessToken = { FakeHaServer.TOKEN }, callService = { d, s, _, _ -> did += "$d.$s" },
                 callWs = { m, done -> if (m.optString("type") == "config/entity_registry/get") answers += { done(true, JSONObject(), null) } else done(true, JSONObject(), null) })

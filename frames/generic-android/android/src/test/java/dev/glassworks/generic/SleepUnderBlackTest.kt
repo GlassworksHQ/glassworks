@@ -8,6 +8,7 @@ import dev.glassworks.engine.Page
 import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.glassworksRuntime
+import java.lang.invoke.MethodHandles
 import java.lang.reflect.Proxy
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -46,7 +47,7 @@ class SleepUnderBlackTest {
         val field = MainActivity::class.java.getDeclaredField("page").apply { isAccessible = true }
         val real = field.get(h.activity) as Page
         field.set(h.activity, Proxy.newProxyInstance(javaClass.classLoader, arrayOf(Page::class.java)) { _, m, args ->
-            if (m.name == "setDark") { told += if (args[0] == true) "dark" else "light"; null } else m.invoke(real, *(args ?: emptyArray()))
+            if (m.name == "setDark") { told += if (args[0] == true) "dark" else "light"; null } else MethodHandles.publicLookup().unreflect(m).bindTo(real).invokeWithArguments(args.orEmpty().toList())
         })
     }
 

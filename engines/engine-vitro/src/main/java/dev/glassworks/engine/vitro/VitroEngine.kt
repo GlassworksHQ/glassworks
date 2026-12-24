@@ -241,7 +241,7 @@ class VitroEngine(
         private val cameraTalk = CameraTalkPage(host) { main.post(it) }
         private val touchScreen = activity.touchScreen()
         private val store = EntityStore()
-        private val vitroView = VitroView(activity, store, backgroundColor)
+        private val vitroView = VitroView(activity, store, backgroundColor).also(dev.glassworks.engine.vitro.ui.OpenWindows::page)
         private var fallbackPage: Page? = null
         @Volatile private var client: HaDashboardClient? = null
         private val signIn = VitroSignIn(main)

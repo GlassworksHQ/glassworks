@@ -53,6 +53,7 @@ internal object OpenWindows {
     }
 
     private val open = ArrayList<Window>(2)
+    /** Each activity's page ([page]). */
     private val pages = WeakHashMap<Activity, WeakReference<VitroView>>()
     private val visits = WeakHashMap<VitroView, Int>()
 
@@ -64,7 +65,7 @@ internal object OpenWindows {
 
     /** [owner]'s dashboard came into sight or went out of it, or shows another view. */
     fun follow(owner: VitroView) {
-        activityOf(owner.context)?.let { if (pages[it]?.get() !== owner) pages[it] = WeakReference(owner) }
+        if (!isPage(owner)) return
         for (w in mine(owner)) when {
             !owner.dashboardShown || w.over != spotOf(owner) || w.anchor?.isShown == false -> w.end()
             owner.cover.dark -> if (w.input) w.hide(true) else w.end()
@@ -84,12 +85,16 @@ internal object OpenWindows {
     fun canOpen(context: Context, anchor: View? = null): Boolean {
         if (anchor != null && !(anchor.isAttachedToWindow && anchor.isShown)) return false
         val owner = ownerOf(context, anchor) ?: return true
-        return owner.dashboardShown && owner.activityShown && !owner.cover.covered && !owner.cover.dark
+        return isPage(owner) && owner.dashboardShown && owner.activityShown && !owner.cover.covered && !owner.cover.dark
     }
 
     /** The view on screen and the visit to its dashboard, for one that opens later: it doesn't, over another. */
     fun spot(context: Context, anchor: View? = null): Any? = ownerOf(context, anchor)?.let(::spotOf)
     private fun spotOf(owner: VitroView): Any = owner.currentViewIndex to (visits[owner] ?: 0)
+
+    /** [owner] is its activity's page. Another dashboard view beside it is only looked at, over the photos say: none opens from that one. */
+    fun page(owner: VitroView) { activityOf(owner.context)?.let { pages[it] = WeakReference(owner) } }
+    private fun isPage(owner: VitroView): Boolean = activityOf(owner.context)?.let { pages[it]?.get() }.let { it == null || it === owner }
 
     private fun mine(owner: VitroView): List<Window> {
         if (open.isEmpty()) return emptyList()
