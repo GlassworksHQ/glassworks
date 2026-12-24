@@ -143,33 +143,43 @@ class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, conf
             }
         })
 
-        /** Where each part goes on lines [width] wide; the lines' height. */
-        private fun place(width: Int, at: (View, Int, Int) -> Unit): Int {
+        /** ha-tile-info's exact lines, px: the title's 22.4 CSS px over these, 14.4 each. */
+        private val above = 1.6f * 14f * ctx.dp * ctx.theme.fontScale
+        private val line = 1.2f * 12f * ctx.dp * ctx.theme.fontScale
+
+        /** The top of line [n], px down from here: snapped from the title's exact bottom, not lines of whole px (21.6 at 1.5x). */
+        private fun lineTop(n: Int): Int = Math.round(above + n * line) - Math.round(above)
+
+        /** Which line each part goes on, lines [width] wide, and where on it; how many lines there are. */
+        private fun place(width: Int, at: (TextView, Int, Int) -> Unit): Int {
             var x = 0f
-            var y = 0
-            var line = 0
+            var n = 0
             for (i in 0 until childCount) {
-                val c = getChildAt(i)
+                val c = getChildAt(i) as TextView
                 // An operator has a space on each side (`white-space: pre`).
-                val space = if (i % 2 == 1) wide(c as TextView, " ") else 0f
-                val w = wide(c as TextView, c.text.toString()) + 2 * space
-                if (x > 0 && x + w > width) { x = 0f; y += line; line = 0 }
-                at(c, Math.round(x + space), y)
+                val space = if (i % 2 == 1) wide(c, " ") else 0f
+                val w = wide(c, c.text.toString()) + 2 * space
+                if (x > 0 && x + w > width) { x = 0f; n++ }
+                at(c, Math.round(x + space), n)
                 x += w
-                line = max(line, c.measuredHeight)
             }
-            return y + line
+            return if (childCount == 0) 0 else n + 1
         }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val w = MeasureSpec.getSize(widthMeasureSpec)
             for (i in 0 until childCount) getChildAt(i).measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-            setMeasuredDimension(w, place(w) { _, _, _ -> })
+            setMeasuredDimension(w, lineTop(place(w) { _, _, _ -> }))
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             val w = r - l
-            place(w) { c, x, y -> (if (pageRtl(this)) w - x - c.measuredWidth else x).let { c.layout(it, y, it + c.measuredWidth, y + c.measuredHeight) } }
+            place(w) { c, x, n ->
+                val left = if (pageRtl(this)) w - x - c.measuredWidth else x
+                val lineAu = GeckoSnap.au(line, ctx.dp)
+                val baseline = GeckoSnap.snap(GeckoSnap.au(above + n * line, ctx.dp) + GeckoSnap.baselineInLine(c.paint, lineAu, ctx.dp), ctx.dp) - Math.round(above)
+                c.layout(left, baseline - c.baseline, left + c.measuredWidth, baseline - c.baseline + c.measuredHeight)
+            }
         }
     }
 

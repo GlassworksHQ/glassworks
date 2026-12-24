@@ -3,6 +3,18 @@
 
 import { batchView, halves, splitFixture } from './batches.mjs';
 
+/**
+ * On which side [screen]'s first draw may go on once it holds a count of cards something knows, instead of waiting 15 s
+ * for more (`byCount`, DeviceParityRun): Vitro's, for HA's page has just shown its own, and HA's when it's a whole view,
+ * from its committed reference. Not a transition, a dialog, a panel or another screen of one slot, nor any redraw:
+ * those wait as planned. [c0]: its first case.
+ */
+export function countKnown(screen, c0) {
+  const vitro = !screen.redrawn && !screen.transition && !screen.more_info && !screen.dialog
+    && !(c0.panel || c0.chrome || c0.toast || c0.popup);
+  return { vitro, web: vitro && !!c0.view_config && screen.expectSlots === -1 };
+}
+
 /** Split a retry into halves, named frontend cases, or individual cards after a crash. */
 export function splitBatch(b, byId, why, named = []) {
   const halved = why === 'frontend' || why === 'overflow' || why === 'unframed';
@@ -68,6 +80,7 @@ export function redrawNote(id, why, r, counts) {
   if (why === 'blank') return `${id}: drawing it once more for a capture that isn't blank${changes}`;
   if (why === 'texts') return `${id}: HA's page went on without its texts: drawing it once more${changes}`;
   if (why === 'count') return `${id}: Vitro drew ${r?.dump?.slots?.length ?? 0} slots, HA's page another count, after one side was taken as soon as its known count was there: drawing it once more, with the full wait${changes}`;
+  if (why === 'reuse') return `${id}: it differs from the reused picture: drawing it once more, to tell an old picture from one bad draw${changes}`;
   if (why === 'unsettled') {
     return `${id}: its islands hadn't gone still when the island wait ended (${r.islands.outcome})${changes}: drawing it once more`;
   }

@@ -58,7 +58,7 @@ This folder defines the **Generic Android** frame (`design/frame.json`, [format]
 
 **Status: stable.** You can install Glassworks on any Android 8+ tablet or phone straight from Chrome or Edge at [kiln.glassworks.dev/android](https://kiln.glassworks.dev/android), with a separate legacy build available for Android 6 and 7 devices (including the lululemon Studio Mirror). On a Google Pixel Tablet, dashboard loading, Home Assistant ESPHome adoption, automatic pane hiding, and in-place updates are all verified; hardware testing for wake words, Sendspin audio, and the ambient light sensor is still underway.
 
-**Tested devices:** the [Google Pixel Tablet](../google-pixel-tablet/README.md), tested by Glassworks on stock Android, and the [Samsung Galaxy Tab A 10.1 (2016)](../samsung-galaxy-tab-a-10-1-2016/README.md), tested by the community on LineageOS. Tried Glassworks on another device? Tell us how it went with a [device report](https://github.com/GlassworksHQ/glassworks/issues/new?template=device-report.yml), even if everything worked: it's how a device becomes a tested device. If you installed with Kiln, **Tell us how it goes** on its Done screen sends one for you, without a GitHub account.
+**Tested devices:** the [Google Pixel Tablet](../google-pixel-tablet/README.md), tested by Glassworks on stock Android, the [Samsung Galaxy Tab A 10.1 (2016)](../samsung-galaxy-tab-a-10-1-2016/README.md), tested by the community on LineageOS, and the [Samsung Galaxy Tab A 10.1 (2019)](../samsung-galaxy-tab-a-10-1-2019/README.md), Wi-Fi, tested by the community on stock Android 11. Tried Glassworks on another device? Tell us how it went with a [device report](https://github.com/GlassworksHQ/glassworks/issues/new?template=device-report.yml), even if everything worked: it's how a device becomes a tested device. If you installed with Kiln, **Tell us how it goes** on its Done screen sends one for you, without a GitHub account.
 
 *(For reference, the Aqara S1 Plus APK also automatically falls back to generic behavior if installed on non-S1 hardware, naming itself after the device model and hiding unsupported panes.)*
 
@@ -96,7 +96,7 @@ On the Manage page's Overview screen, the legacy build displays a **Legacy** bad
 
 The app automatically adapts to the device without requiring custom per-device code:
 
-- **Orientation:** Follows Android's auto-rotate or user rotation lock (Kiln locks the Mirror to portrait at first boot), while recognized frames like the Pixel Tablet and the Galaxy Tab A 10.1 (2016) use the orientation defined in their `frame.json`. You can override orientation anytime under **Screen → Rotation** on the device, in Manage, or via the disabled-by-default **Screen rotation** entity in Home Assistant.
+- **Orientation:** Follows Android's auto-rotate or user rotation lock (Kiln locks the Mirror to portrait at first boot), while recognized frames like the Pixel Tablet and the Galaxy Tab A 10.1 (2016 and 2019) use the orientation defined in their `frame.json`. You can override orientation anytime under **Screen → Rotation** on the device, in Manage, or via the disabled-by-default **Screen rotation** entity in Home Assistant.
 - **Phone screens:** On a phone, setup and settings rearrange to fit, whichever way it's held. Held upright, setup shows its steps across the top and stacks its buttons. Settings opens on its list of pages and goes back to it with **‹ Settings** or the Back button.
 - **Touchless setup:** When no touchscreen input device is detected, first-boot setup automatically switches to network setup from a phone or computer ([Set up over the network](../../docs/manage.md#set-up-over-the-network)).
 
@@ -240,7 +240,7 @@ Local release signing reads environment variables (if none are set, Gradle build
 | Time zone | Not supported | Aqara S1 Plus only |
 | Diagnostics | Stable | Included in both builds (no CPU temperature sensor without a frame-defined thermal zone) |
 | Bluetooth proxy | Depends on device | Requires Bluetooth LE; included in both builds |
-| Notifications | Stable | Included in both builds |
+| Notifications | Stable | Included in both builds. [Live activities](../../docs/notifications.md#live-activities) are new and not checked on a device yet |
 | Video | Depends on device | Requires a speaker. Plays a link from Home Assistant or a phone (FCast): video full screen, audio as a glow along the bottom edge (on a touchscreen, pull it up for the controls); off by default |
 | Camera | Depends on device | Requires a camera; included in both builds |
 | Wall base | Not supported | Aqara S1 Plus only |

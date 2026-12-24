@@ -71,6 +71,13 @@
     "starting",
     "iframe"
   ],
+  "haOnlyCoreTypes": [
+    "distribution",
+    "error",
+    "map",
+    "recovery-mode",
+    "timer-list"
+  ],
   "nativeHacsTypes": [
     "custom:mushroom-entity-card",
     "custom:mushroom-light-card",
@@ -140,6 +147,98 @@
     "debug": "card-mod's console logging",
     "prepend": "card-mod's load order"
   },
+  "mushroomCardParts": [
+    "ha-card",
+    "ha-icon",
+    "ha-state-icon",
+    "div",
+    "mushroom-badge-icon",
+    "mushroom-card",
+    "mushroom-shape-avatar",
+    "mushroom-shape-icon",
+    "mushroom-state-info",
+    "mushroom-state-item",
+    "mushroom-button",
+    "mushroom-button-group",
+    "mushroom-climate-hvac-modes-control",
+    "mushroom-climate-temperature-control",
+    "mushroom-cover-buttons-control",
+    "mushroom-cover-position-control",
+    "mushroom-cover-tilt-position-control",
+    "mushroom-fan-direction-control",
+    "mushroom-fan-oscillate-control",
+    "mushroom-fan-percentage-control",
+    "mushroom-humidifier-humidity-control",
+    "mushroom-light-brightness-control",
+    "mushroom-light-color-control",
+    "mushroom-light-color-temp-control",
+    "mushroom-lock-buttons-control",
+    "mushroom-media-player-media-control",
+    "mushroom-media-player-volume-control",
+    "mushroom-number-value-control",
+    "mushroom-select-option-control",
+    "mushroom-vacuum-commands-control",
+    ".actions",
+    ".cleaning",
+    ".fill-container",
+    ".not-found",
+    ".pulse",
+    ".returning",
+    ".spin",
+    ".unavailable"
+  ],
+  "mushroomTemplateParts": [
+    "ha-card",
+    "ha-icon",
+    "ha-ripple",
+    "ha-state-icon",
+    "ha-tile-badge",
+    "ha-tile-icon",
+    "ha-tile-info",
+    "hui-card-features",
+    "div",
+    "span",
+    "svg",
+    "g",
+    "path",
+    "circle",
+    "#info",
+    ".background",
+    ".container",
+    ".content",
+    ".row",
+    ".horizontal",
+    ".vertical",
+    ".multiline",
+    ".feature-only",
+    ".features-below",
+    ".features-inline",
+    ".fixed-height",
+    ".fixed-info-height",
+    ".has-features-below",
+    ".weather",
+    ".cloud-back",
+    ".cloud-front",
+    ".moon",
+    ".rain",
+    ".snow",
+    ".sun"
+  ],
+  "mushroomTitleParts": [
+    "ha-card",
+    "ha-icon",
+    "div",
+    "h1",
+    "h2",
+    ".actionable",
+    ".header",
+    ".subtitle",
+    ".title",
+    ".align-center",
+    ".align-end",
+    ".align-justify",
+    ".align-start"
+  ],
   "cardModNotApplied": {
     "custom:mushroom-chips-card": "the chips card doesn't apply its card_mod yet (padding, background, `--chip-*` and color variables); #792"
   },
@@ -225,6 +324,13 @@
     "iframe"
   ],
   "stackProperties": [
+    "background",
+    "background-color",
+    "border",
+    "border-width",
+    "border-color",
+    "border-radius",
+    "display",
     "padding",
     "padding-top",
     "padding-right",
@@ -241,8 +347,81 @@
     "vertical-stack-card-gap",
     "horizontal-stack-card-gap",
     "stack-card-gap",
-    "grid-card-gap"
+    "grid-card-gap",
+    "ha-card-header-font-family",
+    "ha-switch-background-color",
+    "ha-switch-border-color",
+    "ha-switch-thumb-background-color",
+    "ha-switch-thumb-border-color",
+    "ha-switch-checked-background-color",
+    "ha-switch-checked-border-color",
+    "ha-switch-checked-thumb-background-color",
+    "ha-switch-checked-thumb-border-color",
+    "ha-slider-thumb-color",
+    "ha-heading-card-title-font-size",
+    "ha-heading-card-title-color",
+    "ha-tile-info-primary-font-size",
+    "ha-tile-info-primary-font-weight",
+    "ha-tile-info-primary-line-height",
+    "ha-tile-info-primary-letter-spacing",
+    "ha-tile-info-primary-color",
+    "ha-tile-info-secondary-font-size",
+    "ha-tile-info-secondary-font-weight",
+    "ha-tile-info-secondary-line-height",
+    "ha-tile-info-secondary-letter-spacing",
+    "ha-tile-info-secondary-color"
   ],
+  "cardVariableReaders": {
+    "ha-card-header-font-family": [
+      "alarm-panel",
+      "entities",
+      "glance",
+      "history-graph",
+      "iframe",
+      "logbook",
+      "markdown",
+      "shopping-list",
+      "statistics-graph",
+      "todo-list",
+      "energy-usage-graph",
+      "energy-solar-graph",
+      "energy-gas-graph",
+      "energy-water-graph",
+      "energy-devices-detail-graph",
+      "energy-devices-graph",
+      "power-sources-graph",
+      "energy-distribution",
+      "energy-sources-table",
+      "energy-sankey",
+      "power-sankey",
+      "water-sankey",
+      "gas-sankey",
+      "water-flow-sankey",
+      "gas-flow-sankey",
+      "custom:bar-card",
+      "custom:clock-weather-card"
+    ],
+    "ha-switch-": [
+      "entities"
+    ],
+    "ha-slider-thumb-color": [
+      "entities"
+    ],
+    "ha-heading-card-title-": [
+      "heading"
+    ],
+    "ha-tile-info-": [
+      "tile",
+      "area",
+      "toggle-group",
+      "shortcut",
+      "alert",
+      "home-summary",
+      "updates",
+      "repairs",
+      "discovered-devices"
+    ]
+  },
   "cascadeProperties": [
     "font-size",
     "font-weight",
@@ -540,6 +719,8 @@
         "background",
         "background-color",
         "background-image",
+        "background-size",
+        "background-repeat",
         "border",
         "border-width",
         "border-style",
@@ -861,6 +1042,44 @@
   "nativeOptions": {
     "version": 1,
     "about": "What each card Vitro draws natively supports: every option and value it draws exactly as Home Assistant does. A card whose config has anything else falls back (an island for a custom card, HA's frontend for a built-in one). Read by compat/NativeOptions.kt in the engine, site/src/lib/vitroCompat.ts and the audit script; the format is in NativeOptions.kt.",
+    "bubbleMenus": {
+      "select": [
+        ""
+      ],
+      "input_select": [
+        ""
+      ],
+      "climate": [
+        "hvac_modes",
+        "fan_modes",
+        "swing_modes",
+        "swing_horizontal_modes",
+        "preset_modes"
+      ],
+      "humidifier": [
+        "available_modes"
+      ],
+      "water_heater": [
+        "operation_list"
+      ],
+      "fan": [
+        "preset_modes",
+        "direction"
+      ],
+      "vacuum": [
+        "fan_speed_list"
+      ],
+      "remote": [
+        "activity_list"
+      ],
+      "light": [
+        "effect_list"
+      ],
+      "media_player": [
+        "source_list",
+        "sound_mode_list"
+      ]
+    },
     "defs": {
       "navigationPath": {
         "pattern": "^(?:#[^\\\\\\x00-\\x1f\\x7f]*|/(?!/)[^\\\\\\x00-\\x1f\\x7f]*|(?![A-Za-z][A-Za-z0-9+.-]*:|[/ ]|[^?]*//|.*[?&](?:edit|conversation|more-info-entity-id)=)[^#\\\\\\x00-\\x1f\\x7f]+)$",
@@ -1193,6 +1412,10 @@
         "pattern": "^",
         "why": "the dialog's words are text, and an exemption names a user by its ID"
       },
+      "mediaQuery": {
+        "pattern": "^(\\s*(([sS][cC][rR][eE][eE][nN]|[aA][lL][lL])\\s+[aA][nN][dD]\\s+)?\\(\\s*(([mM][iI][nN]|[mM][aA][xX])-([wW][iI][dD][tT][hH]|[hH][eE][iI][gG][hH][tT])\\s*:\\s*[0-9]+(\\.[0-9]+)?[pP][xX]|[oO][rR][iI][eE][nN][tT][aA][tT][iI][oO][nN]\\s*:\\s*([pP][oO][rR][tT][rR][aA][iI][tT]|[lL][aA][nN][dD][sS][cC][aA][pP][eE]))\\s*\\)(\\s+[aA][nN][dD]\\s+\\(\\s*(([mM][iI][nN]|[mM][aA][xX])-([wW][iI][dD][tT][hH]|[hH][eE][iI][gG][hH][tT])\\s*:\\s*[0-9]+(\\.[0-9]+)?[pP][xX]|[oO][rR][iI][eE][nN][tT][aA][tT][iI][oO][nN]\\s*:\\s*([pP][oO][rR][tT][rR][aA][iI][tT]|[lL][aA][nN][dD][sS][cC][aA][pP][eE]))\\s*\\))*\\s*(,\\s*(([sS][cC][rR][eE][eE][nN]|[aA][lL][lL])\\s+[aA][nN][dD]\\s+)?\\(\\s*(([mM][iI][nN]|[mM][aA][xX])-([wW][iI][dD][tT][hH]|[hH][eE][iI][gG][hH][tT])\\s*:\\s*[0-9]+(\\.[0-9]+)?[pP][xX]|[oO][rR][iI][eE][nN][tT][aA][tT][iI][oO][nN]\\s*:\\s*([pP][oO][rR][tT][rR][aA][iI][tT]|[lL][aA][nN][dD][sS][cC][aA][pP][eE]))\\s*\\)(\\s+[aA][nN][dD]\\s+\\(\\s*(([mM][iI][nN]|[mM][aA][xX])-([wW][iI][dD][tT][hH]|[hH][eE][iI][gG][hH][tT])\\s*:\\s*[0-9]+(\\.[0-9]+)?[pP][xX]|[oO][rR][iI][eE][nN][tT][aA][tT][iI][oO][nN]\\s*:\\s*([pP][oO][rR][tT][rR][aA][iI][tT]|[lL][aA][nN][dD][sS][cC][aA][pP][eE]))\\s*\\))*\\s*)*)?$",
+        "why": "Vitro reads a width or a height in px and the orientation in a media query"
+      },
       "visibility": {
         "list": "@condition"
       },
@@ -1207,7 +1430,7 @@
             "keys": {
               "condition": "any",
               "entity": "any",
-              "entity_id": "any",
+              "entity_id": "text",
               "state": "any",
               "state_not": "any",
               "attribute": "any"
@@ -1217,7 +1440,7 @@
             "keys": {
               "condition": "any",
               "entity": "any",
-              "entity_id": "any",
+              "entity_id": "text",
               "above": "any",
               "below": "any",
               "attribute": "any"
@@ -1226,7 +1449,7 @@
           "screen": {
             "keys": {
               "condition": "any",
-              "media_query": "any"
+              "media_query": "@mediaQuery"
             }
           },
           "view_columns": {
@@ -1292,72 +1515,9 @@
       },
       "rowEntity": {
         "entity": [
-          "automation",
-          "fan",
-          "input_boolean",
-          "light",
-          "siren",
-          "switch",
-          "alarm_control_panel",
-          "binary_sensor",
-          "calendar",
-          "counter",
-          "plant",
-          "schedule",
-          "sensor",
-          "sun",
-          "todo",
-          "zone",
-          "input_number",
-          "number",
-          "input_select",
-          "select",
-          "script",
-          "scene",
-          "button",
-          "input_button",
-          "lock",
-          "cover",
-          "device_tracker",
-          "person",
-          "group",
-          "remote",
-          "vacuum",
-          "alert",
-          "event",
-          "update",
-          "timer",
-          "climate",
-          "water_heater",
-          "humidifier",
-          "valve",
-          "text",
-          "input_text",
-          "date",
-          "time",
-          "datetime",
-          "input_datetime",
-          "media_player",
-          "ai_task",
-          "air_quality",
-          "assist_satellite",
-          "camera",
-          "conversation",
-          "geo_location",
-          "image",
-          "infrared",
-          "lawn_mower",
-          "notify",
-          "persistent_notification",
-          "proximity",
-          "radio_frequency",
-          "stt",
-          "tag",
-          "tts",
-          "wake_word"
+          "*"
         ],
-        "why": "HA draws this domain's row with its own control or picture",
-        "note": "HA draws a weather row with its own picture; Vitro would draw plain state text. The text, date and time rows are InputRows', media_player's is MediaPlayerRow's. climate, water_heater and humidifier are ClimateRowState's, valve a toggle. The number, select, script, scene, button and lock rows are drawn by EntityRowControls, cover by CoverRowButtons; device_tracker, person, group, remote, vacuum, alert, event, update and timer are drawn by EntityRowSupport / EntitiesCardView."
+        "note": "A domain HA has no row for gets its simple row (`_domain_not_found`, create-row-element.ts), and so it does here, whatever it is. A Home Assistant newer than rowConfig's `own` (2026.12) may have given one a row: the simple row is a fair guess until Vitro follows, and branches.mjs --check compares the table with each new frontend pin. The text, date and time rows are InputRows', media_player's is MediaPlayerRow's, weather's is WeatherRow's. climate, water_heater and humidifier are ClimateRowState's, valve a toggle. The number, select, script, scene, button and lock rows are drawn by EntityRowControls, cover by CoverRowButtons; device_tracker, person, group, remote, vacuum, alert, event, update and timer are drawn by EntityRowSupport / EntitiesCardView."
       },
       "rowSecondaryInfo": {
         "list": "text",
@@ -1410,8 +1570,36 @@
         ],
         "why": "a timestamp format Home Assistant doesn't have"
       },
+      "rowCardMod": {
+        "keys": {
+          "style": {
+            "keys": {
+              "hui-generic-entity-row": {
+                "keys": {
+                  "$": {
+                    "sheet": {
+                      ".text-content:not(.info)": {
+                        "keys": {
+                          "display": {
+                            "values": [
+                              "none"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "why": "a row's card_mod Vitro doesn't draw",
+        "note": "card-mod styles a row on its own (patch/hui-entities-card.ts). Hiding the state box is EntityRowConfig.hidesEnd: hui-generic-entity-row has one for every domain outside DOMAINS_INPUT_ROW but event, and for a toggle or valve row only while it shows text."
+      },
       "plainRow": {
         "keys": {
+          "type": "any",
           "entity": "@rowEntity",
           "name": "@name",
           "icon": "@icon",
@@ -1429,15 +1617,62 @@
               false
             ]
           },
-          "color": "@badgeColor"
+          "color": "@badgeColor",
+          "card_mod": "@rowCardMod"
         }
       },
       "rowConfig": {
         "by": "type",
         "default": "(entity)",
-        "why": "a row type Vitro doesn't draw as HA does (cast, another explicit *-entity type or a custom row)",
+        "why": "a row type Vitro doesn't draw as HA does (cast, another domain's *-entity type or another custom row)",
+        "own": {
+          "alert": "toggle",
+          "automation": "toggle",
+          "button": "button",
+          "climate": "climate",
+          "cover": "cover",
+          "date": "date",
+          "datetime": "datetime",
+          "event": "event",
+          "fan": "fan",
+          "group": "group",
+          "humidifier": "humidifier",
+          "input_boolean": "toggle",
+          "input_button": "input-button",
+          "input_datetime": "input-datetime",
+          "input_number": "input-number",
+          "input_select": "input-select",
+          "input_text": "input-text",
+          "light": "toggle",
+          "lock": "lock",
+          "media_player": "media-player",
+          "number": "number",
+          "remote": "toggle",
+          "scene": "scene",
+          "script": "script",
+          "select": "select",
+          "sensor": "sensor",
+          "siren": "toggle",
+          "switch": "toggle",
+          "text": "text",
+          "time": "time",
+          "timer": "timer",
+          "update": "update",
+          "vacuum": "toggle",
+          "valve": "valve",
+          "water_heater": "climate",
+          "weather": "weather"
+        },
+        "note": "`own` is HA's DOMAIN_TO_ELEMENT_TYPE (create-row-element.ts): a row whose `type` is the one its entity's domain gets without it (climate-entity on a climate) is the same element, so it's checked as one without a type. Another domain's (sensor-entity on a light) isn't claimed. branches.mjs --check compares the table with each new frontend pin.",
         "cases": {
           "(entity)": "@plainRow",
+          "custom:mushroom-template-card": {
+            "keys": {
+              "type": "any"
+            },
+            "others": "any",
+            "note": "HA makes the card itself the row, with its config as written (createRowElement; applyDefaultColor leaves a custom type alone). Its own options are checked as any card's: the rows that are cards are among the entities card's children (CardRouter.builtChildren)."
+          },
           "divider": {
             "keys": {
               "type": "any"
@@ -1846,6 +2081,7 @@
               "entity": "@stateEntity",
               "name": "@name",
               "icon": "@icon",
+              "image": "@imageUrl",
               "show_state": {
                 "values": [
                   true,
@@ -1880,6 +2116,7 @@
               "entity": "@stateEntity",
               "name": "@name",
               "icon": "@icon",
+              "image": "@imageUrl",
               "show_state": {
                 "values": [
                   true,
@@ -2309,6 +2546,94 @@
             },
             "note": "hui-trend-graph-card-feature (frontend 20261125.1): a numeric sensor's history over any positive hours_to_show; HA's window collapses at 0, which Vitro leaves to HA"
           },
+          "temperature-forecast": {
+            "keys": {
+              "type": "any",
+              "forecast_type": {
+                "values": [
+                  "daily",
+                  "twice_daily",
+                  "hourly",
+                  ""
+                ]
+              },
+              "days_to_show": {
+                "range": [
+                  1,
+                  null
+                ]
+              },
+              "hours_to_show": {
+                "range": [
+                  1,
+                  null
+                ]
+              },
+              "color": {
+                "anyOf": [
+                  "@cssColor",
+                  {
+                    "values": [
+                      ""
+                    ]
+                  }
+                ]
+              },
+              "show_labels": {
+                "values": [
+                  true,
+                  false
+                ]
+              }
+            }
+          },
+          "precipitation-forecast": {
+            "keys": {
+              "type": "any",
+              "forecast_type": {
+                "values": [
+                  "daily",
+                  "twice_daily",
+                  "hourly",
+                  ""
+                ]
+              },
+              "days_to_show": {
+                "range": [
+                  1,
+                  null
+                ]
+              },
+              "hours_to_show": {
+                "range": [
+                  1,
+                  null
+                ]
+              },
+              "precipitation_type": {
+                "values": [
+                  "amount",
+                  "probability"
+                ]
+              },
+              "color": {
+                "anyOf": [
+                  "@cssColor",
+                  {
+                    "values": [
+                      ""
+                    ]
+                  }
+                ]
+              },
+              "show_labels": {
+                "values": [
+                  true,
+                  false
+                ]
+              }
+            }
+          },
           "select-options": {
             "keys": {
               "type": "any",
@@ -2562,6 +2887,65 @@
               "type": "any"
             }
           },
+          "area-controls": {
+            "keys": {
+              "type": "any",
+              "controls": {
+                "list": {
+                  "anyOf": [
+                    "text",
+                    {
+                      "keys": {
+                        "entity_id": "text"
+                      }
+                    }
+                  ]
+                },
+                "array": true,
+                "why": "HA maps the controls array and cannot map a single string or object"
+              }
+            }
+          },
+          "media-player-source": {
+            "keys": {
+              "type": "any",
+              "sources": {
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on sources that aren't a list"
+              }
+            }
+          },
+          "media-player-sound-mode": {
+            "keys": {
+              "type": "any",
+              "sound_modes": {
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on sound_modes that aren't a list"
+              }
+            }
+          },
+          "media-player-volume-buttons": {
+            "keys": {
+              "type": "any",
+              "step": {
+                "range": [
+                  0,
+                  null
+                ],
+                "exclusive": [
+                  "min"
+                ]
+              },
+              "show_mute_button": {
+                "values": [
+                  true,
+                  false
+                ]
+              }
+            }
+          },
           "media-player-volume-slider": {
             "keys": {
               "type": "any",
@@ -2617,6 +3001,21 @@
                     "return_home"
                   ]
                 }
+              }
+            }
+          },
+          "light-color-favorites": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "light-effect": {
+            "keys": {
+              "type": "any",
+              "effects": {
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on effects that aren't a list"
               }
             }
           }
@@ -2984,9 +3383,26 @@
           "separator-dash",
           "separator-slash",
           "separator-dot",
+          "separator-comma",
           "separator-new-line"
-        ],
-        "why": "HA 2026.12's presets and separator-comma aren't drawn yet"
+        ]
+      },
+      "clockDateFormat": {
+        "anyOf": [
+          {
+            "values": [
+              "short",
+              "medium",
+              "long",
+              "full",
+              "iso"
+            ]
+          },
+          {
+            "list": "@clockDatePart",
+            "array": true
+          }
+        ]
       },
       "todoOptions": {
         "keys": {
@@ -3205,6 +3621,10 @@
         "pattern": "^[ \\t\\n\\r\\f]*(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)(?:[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?)?[ \\t\\n\\r\\f]*\\)|[rR][gG][bB][aA]?\\([ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%(?:[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?)?[ \\t\\n\\r\\f]*\\)|[rR][gG][bB][aA]?\\([ \\t\\n\\r\\f]*(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])[ \\t\\n\\r\\f]+(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])[ \\t\\n\\r\\f]+(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])(?:[ \\t\\n\\r\\f]*/[ \\t\\n\\r\\f]*(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE]))?[ \\t\\n\\r\\f]*\\)|[hH][sS][lL][aA]?\\([ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)(?:[dD][eE][gG]|[rR][aA][dD]|[gG][rR][aA][dD]|[tT][uU][rR][nN])?[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%(?:[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?)?[ \\t\\n\\r\\f]*\\)|[hH][sS][lL][aA]?\\([ \\t\\n\\r\\f]*(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)(?:[dD][eE][gG]|[rR][aA][dD]|[gG][rR][aA][dD]|[tT][uU][rR][nN])?|[nN][oO][nN][eE])[ \\t\\n\\r\\f]+(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])[ \\t\\n\\r\\f]+(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])(?:[ \\t\\n\\r\\f]*/[ \\t\\n\\r\\f]*(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE]))?[ \\t\\n\\r\\f]*\\)|[hH][wW][bB]\\([ \\t\\n\\r\\f]*(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)(?:[dD][eE][gG]|[rR][aA][dD]|[gG][rR][aA][dD]|[tT][uU][rR][nN])?|[nN][oO][nN][eE])[ \\t\\n\\r\\f]+(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])[ \\t\\n\\r\\f]+(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])(?:[ \\t\\n\\r\\f]*/[ \\t\\n\\r\\f]*(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE]))?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*$",
         "why": "Vitro parses CSS colors in hex, comma or space rgb()/hsl(), and hwb()"
       },
+      "cssColorMix": {
+        "paint": "mix",
+        "why": "Vitro mixes two plain colors in srgb, srgb-linear, oklab, oklch, hsl or hwb"
+      },
       "haColorVar": {
         "pattern": "^[ \\t\\n\\r\\f]*var\\([ \\t\\n\\r\\f]*--(?:primary|accent|red|pink|purple|deep-purple|indigo|blue|light-blue|cyan|teal|green|light-green|lime|yellow|amber|orange|deep-orange|brown|light-grey|grey|dark-grey|blue-grey|black|white|primary-text|secondary-text|disabled-text|disabled|info|success|warning|error|state-[a-z0-9_-]+)-color[ \\t\\n\\r\\f]*\\)[ \\t\\n\\r\\f]*$",
         "why": "Home Assistant theme and state color variables"
@@ -3250,9 +3670,10 @@
             ]
           },
           "@cssColorFunction",
+          "@cssColorMix",
           "@haColorVar"
         ],
-        "why": "HA's computeCssColor: a theme color name, CSS named color, hex, rgb()/hsl()/hwb(), or HA color var()"
+        "why": "HA's computeCssColor: a theme color name, CSS named color, hex, rgb()/hsl()/hwb(), color-mix(), or HA color var()"
       },
       "imageUrl": {
         "dataImage": {
@@ -3461,9 +3882,26 @@
         ],
         "why": "Vitro draws URLs, supported data: images, and media-source:// images (string or { media_content_id } object)"
       },
-      "aspectRatio": {
+      "aspectRatioText": {
         "pattern": "^(\\d+(\\.\\d*)?|\\.\\d+)(%|[x:](\\d+(\\.\\d*)?|\\.\\d+))?$",
-        "why": "a ratio HA's parseAspectRatio and Vitro read alike: 16:9, 16x9, 1.78, 50%"
+        "why": "a ratio HA's parseAspectRatio and Vitro read alike: 16:9, 16x9, 1.78, 50%",
+        "note": "hui-iframe-card's getCardSize throws on a number (`aspect_ratio.replace`)"
+      },
+      "aspectRatio": {
+        "anyOf": [
+          {
+            "pattern": "^(\\d+(\\.\\d*)?|\\.\\d+)(%|[x:](\\d+(\\.\\d*)?|\\.\\d+))?$"
+          },
+          {
+            "range": [
+              null,
+              null
+            ],
+            "numberOnly": true
+          }
+        ],
+        "why": "a ratio HA's parseAspectRatio and Vitro read alike: 16:9, 16x9, 1.78, 50%",
+        "note": "a number (YAML reads an unquoted 16:9 as one) is no ratio: parseAspectRatio skips anything but a string, here and in 2026.10"
       },
       "elementPosition": {
         "pattern": "^[ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px)[ \\t\\n\\r\\f]*$",
@@ -3497,9 +3935,67 @@
               "transparent"
             ]
           },
-          "@cssColorFunction"
+          "@cssColorFunction",
+          "@cssColorMix"
         ],
-        "why": "Vitro parses a CSS color in hex, named color, transparent, comma or space rgb()/hsl(), or hwb()"
+        "why": "Vitro parses a CSS color in hex, named color, transparent, comma or space rgb()/hsl(), hwb(), or color-mix()"
+      },
+      "elementLayer": {
+        "anyOf": [
+          {
+            "range": [
+              0,
+              999999
+            ],
+            "integer": true
+          },
+          {
+            "values": [
+              "auto"
+            ]
+          }
+        ],
+        "why": "Vitro draws a z-index of 0 or more: a negative one is behind the card in Home Assistant"
+      },
+      "elementFilter": {
+        "pattern": "^[ \\t\\n\\r\\f]*opacity\\([ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*\\)[ \\t\\n\\r\\f]*$",
+        "why": "Vitro draws an element's opacity() filter only"
+      },
+      "elementFontSize": {
+        "pattern": "^[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(px|%)[ \\t\\n\\r\\f]*$",
+        "why": "Vitro reads an element's font size in px or % only"
+      },
+      "elementFontFamily": {
+        "pattern": "^[ \\t\\n\\r\\f]*(([rR][oO][bB][oO][tT][oO]|[sS][aA][nN][sS]-[sS][eE][rR][iI][fF]|[sS][eE][rR][iI][fF]|[mM][oO][nN][oO][sS][pP][aA][cC][eE]|[aA][rR][iI][aA][lL]|[cC][aA][lL][iI][bB][rR][iI]|[cC][aA][nN][dD][aA][rR][aA]|[cC][oO][mM][iI][cC] [sS][aA][nN][sS] [mM][sS]|[cC][oO][uU][rR][iI][eE][rR] [nN][eE][wW]|[cC][oO][uU][rR][iI][eE][rR]|[gG][eE][oO][rR][gG][iI][aA]|[hH][eE][lL][vV][eE][tT][iI][cC][aA] [nN][eE][uU][eE]|[hH][eE][lL][vV][eE][tT][iI][cC][aA]|[lL][uU][cC][iI][dD][aA] [cC][oO][nN][sS][oO][lL][eE]|[sS][eE][gG][oO][eE] [uU][iI]|[tT][aA][hH][oO][mM][aA]|[tT][iI][mM][eE][sS] [nN][eE][wW] [rR][oO][mM][aA][nN]|[tT][iI][mM][eE][sS]|[tT][rR][eE][bB][uU][cC][hH][eE][tT] [mM][sS]|[vV][eE][rR][dD][aA][nN][aA])|\"([rR][oO][bB][oO][tT][oO]|[aA][rR][iI][aA][lL]|[cC][aA][lL][iI][bB][rR][iI]|[cC][aA][nN][dD][aA][rR][aA]|[cC][oO][mM][iI][cC] [sS][aA][nN][sS] [mM][sS]|[cC][oO][uU][rR][iI][eE][rR] [nN][eE][wW]|[cC][oO][uU][rR][iI][eE][rR]|[gG][eE][oO][rR][gG][iI][aA]|[hH][eE][lL][vV][eE][tT][iI][cC][aA] [nN][eE][uU][eE]|[hH][eE][lL][vV][eE][tT][iI][cC][aA]|[lL][uU][cC][iI][dD][aA] [cC][oO][nN][sS][oO][lL][eE]|[sS][eE][gG][oO][eE] [uU][iI]|[tT][aA][hH][oO][mM][aA]|[tT][iI][mM][eE][sS] [nN][eE][wW] [rR][oO][mM][aA][nN]|[tT][iI][mM][eE][sS]|[tT][rR][eE][bB][uU][cC][hH][eE][tT] [mM][sS]|[vV][eE][rR][dD][aA][nN][aA])\"|'([rR][oO][bB][oO][tT][oO]|[aA][rR][iI][aA][lL]|[cC][aA][lL][iI][bB][rR][iI]|[cC][aA][nN][dD][aA][rR][aA]|[cC][oO][mM][iI][cC] [sS][aA][nN][sS] [mM][sS]|[cC][oO][uU][rR][iI][eE][rR] [nN][eE][wW]|[cC][oO][uU][rR][iI][eE][rR]|[gG][eE][oO][rR][gG][iI][aA]|[hH][eE][lL][vV][eE][tT][iI][cC][aA] [nN][eE][uU][eE]|[hH][eE][lL][vV][eE][tT][iI][cC][aA]|[lL][uU][cC][iI][dD][aA] [cC][oO][nN][sS][oO][lL][eE]|[sS][eE][gG][oO][eE] [uU][iI]|[tT][aA][hH][oO][mM][aA]|[tT][iI][mM][eE][sS] [nN][eE][wW] [rR][oO][mM][aA][nN]|[tT][iI][mM][eE][sS]|[tT][rR][eE][bB][uU][cC][hH][eE][tT] [mM][sS]|[vV][eE][rR][dD][aA][nN][aA])')([ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*(([rR][oO][bB][oO][tT][oO]|[sS][aA][nN][sS]-[sS][eE][rR][iI][fF]|[sS][eE][rR][iI][fF]|[mM][oO][nN][oO][sS][pP][aA][cC][eE]|[aA][rR][iI][aA][lL]|[cC][aA][lL][iI][bB][rR][iI]|[cC][aA][nN][dD][aA][rR][aA]|[cC][oO][mM][iI][cC] [sS][aA][nN][sS] [mM][sS]|[cC][oO][uU][rR][iI][eE][rR] [nN][eE][wW]|[cC][oO][uU][rR][iI][eE][rR]|[gG][eE][oO][rR][gG][iI][aA]|[hH][eE][lL][vV][eE][tT][iI][cC][aA] [nN][eE][uU][eE]|[hH][eE][lL][vV][eE][tT][iI][cC][aA]|[lL][uU][cC][iI][dD][aA] [cC][oO][nN][sS][oO][lL][eE]|[sS][eE][gG][oO][eE] [uU][iI]|[tT][aA][hH][oO][mM][aA]|[tT][iI][mM][eE][sS] [nN][eE][wW] [rR][oO][mM][aA][nN]|[tT][iI][mM][eE][sS]|[tT][rR][eE][bB][uU][cC][hH][eE][tT] [mM][sS]|[vV][eE][rR][dD][aA][nN][aA])|\"([rR][oO][bB][oO][tT][oO]|[aA][rR][iI][aA][lL]|[cC][aA][lL][iI][bB][rR][iI]|[cC][aA][nN][dD][aA][rR][aA]|[cC][oO][mM][iI][cC] [sS][aA][nN][sS] [mM][sS]|[cC][oO][uU][rR][iI][eE][rR] [nN][eE][wW]|[cC][oO][uU][rR][iI][eE][rR]|[gG][eE][oO][rR][gG][iI][aA]|[hH][eE][lL][vV][eE][tT][iI][cC][aA] [nN][eE][uU][eE]|[hH][eE][lL][vV][eE][tT][iI][cC][aA]|[lL][uU][cC][iI][dD][aA] [cC][oO][nN][sS][oO][lL][eE]|[sS][eE][gG][oO][eE] [uU][iI]|[tT][aA][hH][oO][mM][aA]|[tT][iI][mM][eE][sS] [nN][eE][wW] [rR][oO][mM][aA][nN]|[tT][iI][mM][eE][sS]|[tT][rR][eE][bB][uU][cC][hH][eE][tT] [mM][sS]|[vV][eE][rR][dD][aA][nN][aA])\"|'([rR][oO][bB][oO][tT][oO]|[aA][rR][iI][aA][lL]|[cC][aA][lL][iI][bB][rR][iI]|[cC][aA][nN][dD][aA][rR][aA]|[cC][oO][mM][iI][cC] [sS][aA][nN][sS] [mM][sS]|[cC][oO][uU][rR][iI][eE][rR] [nN][eE][wW]|[cC][oO][uU][rR][iI][eE][rR]|[gG][eE][oO][rR][gG][iI][aA]|[hH][eE][lL][vV][eE][tT][iI][cC][aA] [nN][eE][uU][eE]|[hH][eE][lL][vV][eE][tT][iI][cC][aA]|[lL][uU][cC][iI][dD][aA] [cC][oO][nN][sS][oO][lL][eE]|[sS][eE][gG][oO][eE] [uU][iI]|[tT][aA][hH][oO][mM][aA]|[tT][iI][mM][eE][sS] [nN][eE][wW] [rR][oO][mM][aA][nN]|[tT][iI][mM][eE][sS]|[tT][rR][eE][bB][uU][cC][hH][eE][tT] [mM][sS]|[vV][eE][rR][dD][aA][nN][aA])'))*[ \\t\\n\\r\\f]*$",
+        "why": "Vitro draws Roboto, the generic families, and desktop fonts no Android has, which GeckoView draws in the page's own font (checked in the system images of Android 6, 10 and 14, and on an Android 10 emulator)"
+      },
+      "elementFontWeight": {
+        "values": [
+          "normal",
+          "bold",
+          100,
+          200,
+          300,
+          400,
+          500,
+          600,
+          700,
+          800,
+          900,
+          "100",
+          "200",
+          "300",
+          "400",
+          "500",
+          "600",
+          "700",
+          "800",
+          "900"
+        ]
+      },
+      "elementTextShadow": {
+        "pattern": "^[ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)px)[ \\t\\n\\r\\f]+(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)px)([ \\t\\n\\r\\f]+(0|([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)px))?([ \\t\\n\\r\\f]+([a-zA-Z]+|#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([ \\t\\n\\r\\f]*[0-9]{1,3}[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[0-9]{1,3}[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[0-9]{1,3}[ \\t\\n\\r\\f]*(,[ \\t\\n\\r\\f]*([01](\\.[0-9]+)?|\\.[0-9]+)[ \\t\\n\\r\\f]*)?\\)))?[ \\t\\n\\r\\f]*$",
+        "why": "Vitro draws one text-shadow: two offsets, a blur and a color"
       },
       "elementStyle": {
         "keys": {
@@ -3511,11 +4007,19 @@
               1
             ]
           },
+          "z-index": "@elementLayer",
+          "pointer-events": {
+            "values": [
+              "auto",
+              "none"
+            ]
+          },
+          "filter": "@elementFilter",
           "width": "@elementSize",
           "height": "@elementSize",
           "transform": "@elementTransform"
         },
-        "why": "Vitro reads only the element's left, top, width, height, opacity and 2D transform"
+        "why": "Vitro reads only the element's left, top, width, height, opacity, layer and 2D transform"
       },
       "stateIconStyle": {
         "keys": {
@@ -3527,14 +4031,24 @@
               1
             ]
           },
+          "z-index": "@elementLayer",
+          "pointer-events": {
+            "values": [
+              "auto",
+              "none"
+            ]
+          },
+          "filter": "@elementFilter",
           "--mdc-icon-size": "@cssPx",
           "color": "text",
+          "--iron-icon-width": "text",
+          "--iron-icon-height": "text",
           "width": "@elementSize",
           "height": "@elementSize",
           "transform": "@elementTransform"
         },
         "why": "Vitro reads only a state icon's left, top, width, height, opacity, --mdc-icon-size, transform and (ignored) color",
-        "note": "HA's state-badge sets `:host { color: var(--state-icon-color); }` directly, so inline `style.color` on hui-state-icon-element has no effect (verified in HA source and picture-elements-transform-sizing s1 capture)."
+        "note": "`--iron-icon-*`: ha-icon.ts (frontend 20261125.5) makes an `iron-icon`, which its frontend doesn't define, for an icon of an old-style icon set only; nothing else reads them. HA's state-badge sets `:host { color: var(--state-icon-color); }` directly, so inline `style.color` on hui-state-icon-element has no effect (verified in HA source and picture-elements-transform-sizing s1 capture)."
       },
       "iconElementStyle": {
         "keys": {
@@ -3546,6 +4060,14 @@
               1
             ]
           },
+          "z-index": "@elementLayer",
+          "pointer-events": {
+            "values": [
+              "auto",
+              "none"
+            ]
+          },
+          "filter": "@elementFilter",
           "--mdc-icon-size": "@cssPx",
           "color": "@cssColorLiteral",
           "width": "@elementSize",
@@ -3564,13 +4086,31 @@
               1
             ]
           },
-          "font-size": "@cssPx",
+          "z-index": "@elementLayer",
+          "pointer-events": {
+            "values": [
+              "auto",
+              "none"
+            ]
+          },
+          "filter": "@elementFilter",
+          "font-size": "@elementFontSize",
+          "font-family": "@elementFontFamily",
+          "font-weight": "@elementFontWeight",
+          "direction": {
+            "values": [
+              "ltr",
+              "rtl"
+            ]
+          },
+          "background-color": "@cssColorLiteral",
+          "text-shadow": "@elementTextShadow",
           "color": "@cssColorLiteral",
           "width": "@elementSize",
           "height": "@elementSize",
           "transform": "@elementTransform"
         },
-        "why": "Vitro reads only a state label's left, top, width, height, opacity, font-size, color and 2D transform"
+        "why": "Vitro reads only a state label's left, top, width, height, opacity, layer, 2D transform, color, background-color, font-size, font-weight, font-family, direction and one text-shadow"
       },
       "pictureGlanceEntity": {
         "anyOf": [
@@ -3956,7 +4496,24 @@
           "cards": "any",
           "column_span": "@columnCount",
           "title": "text",
-          "visibility": "@visibility"
+          "visibility": "@visibility",
+          "background": {
+            "anyOf": [
+              "@bool",
+              {
+                "keys": {
+                  "color": "@cssColor",
+                  "opacity": {
+                    "range": [
+                      0,
+                      100
+                    ],
+                    "numberOnly": true
+                  }
+                }
+              }
+            ]
+          }
         }
       },
       "bubbleText": {
@@ -4094,7 +4651,7 @@
         "why": "Vitro reads px, vh and vw here"
       },
       "bubblePlainSubButton": {
-        "note": "handleDefaultSubButton (components/sub-button/types/default). With a select or input_select entity Bubble makes it a menu; one that takes its card's select entity is checked by BubbleSubButtons.menuReason",
+        "note": "handleDefaultSubButton (components/sub-button/types/default). With a select or input_select entity, or a select_attribute, Bubble makes it a menu (components/dropdown), which BubbleSubButtons.menuReason checks",
         "keys": {
           "sub_button_type": "any",
           "entity": {
@@ -4120,6 +4677,7 @@
               "input_button",
               "input_datetime",
               "input_number",
+              "input_select",
               "input_text",
               "lawn_mower",
               "light",
@@ -4131,6 +4689,7 @@
               "scene",
               "schedule",
               "script",
+              "select",
               "sensor",
               "siren",
               "sun",
@@ -4146,8 +4705,9 @@
               "weather",
               "zone"
             ],
-            "why": "Bubble makes a select entity's sub-button a menu"
+            "why": "a kind of entity Vitro hasn't checked on a Bubble Card"
           },
+          "select_attribute": "text",
           "name": "@bubbleName",
           "icon": "@bubbleIcon",
           "force_icon": "@bool",
@@ -4255,10 +4815,7 @@
           "screen": {
             "keys": {
               "condition": "any",
-              "media_query": {
-                "pattern": "^\\s*((screen|all)\\s+and\\s+)?\\(\\s*(min|max)-width\\s*:\\s*[0-9]+(\\.[0-9]+)?px\\s*\\)(\\s+and\\s+\\(\\s*(min|max)-width\\s*:\\s*[0-9]+(\\.[0-9]+)?px\\s*\\))*\\s*$",
-                "why": "Vitro reads a minimum and a maximum width in px here"
-              }
+              "media_query": "@mediaQuery"
             }
           },
           "view_columns": {
@@ -4307,9 +4864,10 @@
       "bubbleSubButton": {
         "by": "sub_button_type",
         "default": "default",
-        "why": "Vitro draws Bubble's plain sub-buttons, not its menus and sliders",
+        "why": "Vitro draws Bubble's plain sub-buttons and its menus, not its sliders",
         "cases": {
-          "default": "@bubblePlainSubButton"
+          "default": "@bubblePlainSubButton",
+          "select": "@bubblePlainSubButton"
         }
       },
       "bubbleSubItem": {
@@ -4337,7 +4895,10 @@
         ]
       },
       "bubbleSubMenu": {
-        "gap": "a sub-button on a select entity, which opens a menu"
+        "gap": "a sub-button's menu of a list Vitro doesn't draw: an alarm's modes, which can need a code, or a list this kind of entity doesn't have"
+      },
+      "bubbleMenuStack": {
+        "gap": "a sub-button's menu with its icon over or under its text, where Bubble squeezes the arrow"
       },
       "bubbleShortStack": {
         "gap": "a sub-button with its icon over or under its text in the layout `large-2-rows`, where it's too short for both"
@@ -5820,6 +6381,7 @@
       "barCardColor": {
         "anyOf": [
           "@cssColorFunction",
+          "@cssColorMix",
           {
             "pattern": "^[ \\t\\n\\r\\f]*[a-zA-Z]+[ \\t\\n\\r\\f]*$"
           },
@@ -5827,7 +6389,7 @@
             "pattern": "^[ \\t\\n\\r\\f]*var\\([ \\t\\n\\r\\f]*--[A-Za-z0-9_-]+[ \\t\\n\\r\\f]*(?:,[ \\t\\n\\r\\f]*(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[a-zA-Z]+|var\\([ \\t\\n\\r\\f]*--[A-Za-z0-9_-]+[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)?\\)[ \\t\\n\\r\\f]*$"
           }
         ],
-        "why": "bar-card sets `--bar-color` to the value as it is: Vitro reads hex, comma or space rgb()/hsl(), hwb(), CSS names and a var() of the theme"
+        "why": "bar-card sets `--bar-color` to the value as it is: Vitro reads hex, comma or space rgb()/hsl(), hwb(), color-mix(), CSS names and a var() of the theme"
       },
       "barCardHeight": {
         "anyOf": [
@@ -6259,6 +6821,69 @@
           "margin": "@cssMarginBox",
           "padding": "@cssBox"
         }
+      },
+      "serviceName": {
+        "pattern": "^[a-z0-9_]+\\.[a-z0-9_]+$",
+        "why": "a service as `domain.name`"
+      },
+      "miniMediaTtsTarget": {
+        "list": {
+          "pattern": "^(all|group|[a-z_]+\\.[a-z0-9_]+)$"
+        }
+      },
+      "miniMediaShortcuts": {
+        "array": true,
+        "list": {
+          "why": "a shortcut needs its `type` and `id`, a script or service as `domain.name`",
+          "anyOf": [
+            {
+              "keys": {
+                "type": {
+                  "values": [
+                    "script",
+                    "service"
+                  ]
+                },
+                "id": "@serviceName",
+                "name": "text",
+                "icon": "@icon",
+                "image": "@imageUrl",
+                "cover": {
+                  "pattern": "^(/(?!/)|https?://)[^\\s'\"()\\\\]*$",
+                  "why": "the card writes it into `url(…)` without quotes: a path or an http address without spaces, quotes or parentheses"
+                },
+                "data": {
+                  "keys": {},
+                  "others": "any"
+                }
+              },
+              "required": [
+                "type",
+                "id"
+              ]
+            },
+            {
+              "keys": {
+                "type": {
+                  "pattern": "^(?!(script|service)$)."
+                },
+                "id": "text",
+                "name": "text",
+                "icon": "@icon",
+                "image": "@imageUrl",
+                "cover": {
+                  "pattern": "^(/(?!/)|https?://)[^\\s'\"()\\\\]*$",
+                  "why": "the card writes it into `url(…)` without quotes: a path or an http address without spaces, quotes or parentheses"
+                },
+                "data": "any"
+              },
+              "required": [
+                "type",
+                "id"
+              ]
+            }
+          ]
+        }
       }
     },
     "common": {
@@ -6659,6 +7284,7 @@
               false
             ]
           },
+          "attribute": "text",
           "unit": "@configString",
           "footer": "@entitiesHeaderFooter",
           "tap_action": "@haAction",
@@ -6796,7 +7422,8 @@
           },
           "chart_type": {
             "values": [
-              "line"
+              "line",
+              "bar"
             ]
           },
           "unit": "text",
@@ -7076,52 +7703,118 @@
         }
       },
       "clock": {
-        "keys": {
-          "title": "text",
-          "clock_style": {
-            "values": [
-              "digital"
-            ],
-            "why": "the analog clock isn't drawn"
+        "by": "clock_style",
+        "default": "digital",
+        "cases": {
+          "digital": {
+            "keys": {
+              "title": "text",
+              "clock_style": "any",
+              "clock_size": {
+                "values": [
+                  "small",
+                  "medium",
+                  "large"
+                ]
+              },
+              "show_seconds": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "time_format": {
+                "values": [
+                  "language",
+                  "system",
+                  "12",
+                  "24"
+                ]
+              },
+              "time_zone": {
+                "pattern": "^(UTC|GMT|[A-Z][A-Za-z_-]+(/[A-Za-z0-9_+-]+){1,2})$",
+                "why": "HA passes the zone to Intl as it is (no local/server)"
+              },
+              "no_background": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "date_format": "@clockDateFormat",
+              "seconds_motion": "any",
+              "border": "any",
+              "ticks": "any",
+              "face_style": "any"
+            }
           },
-          "clock_size": {
-            "values": [
-              "small",
-              "medium",
-              "large"
-            ]
-          },
-          "show_seconds": {
-            "values": [
-              true,
-              false
-            ]
-          },
-          "time_format": {
-            "values": [
-              "language",
-              "system",
-              "12",
-              "24"
-            ]
-          },
-          "time_zone": {
-            "pattern": "^(UTC|GMT|[A-Z][A-Za-z_-]+(/[A-Za-z0-9_+-]+){1,2})$",
-            "why": "HA passes the zone to Intl as it is (no local/server)"
-          },
-          "no_background": {
-            "values": [
-              true,
-              false
-            ]
-          },
-          "date_format": {
-            "list": "@clockDatePart"
-          },
-          "seconds_motion": "any",
-          "border": "any",
-          "ticks": "any",
-          "face_style": "any"
+          "analog": {
+            "keys": {
+              "title": "text",
+              "clock_style": "any",
+              "clock_size": {
+                "values": [
+                  "small",
+                  "medium",
+                  "large"
+                ]
+              },
+              "show_seconds": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "time_format": {
+                "values": [
+                  "language",
+                  "system",
+                  "12",
+                  "24"
+                ]
+              },
+              "time_zone": {
+                "pattern": "^(UTC|GMT|[A-Z][A-Za-z_-]+(/[A-Za-z0-9_+-]+){1,2})$",
+                "why": "HA passes the zone to Intl as it is (no local/server)"
+              },
+              "no_background": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "date_format": "@clockDateFormat",
+              "seconds_motion": {
+                "values": [
+                  "continuous",
+                  "tick"
+                ]
+              },
+              "border": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "ticks": {
+                "values": [
+                  "none",
+                  "quarter",
+                  "hour",
+                  "minute"
+                ]
+              },
+              "face_style": {
+                "values": [
+                  "markers",
+                  "numbers",
+                  "numbers_upright",
+                  "roman",
+                  "roman_upright"
+                ]
+              }
+            }
+          }
         }
       },
       "date": {
@@ -7134,9 +7827,7 @@
               "large"
             ]
           },
-          "date_format": {
-            "list": "@clockDatePart"
-          },
+          "date_format": "@clockDateFormat",
           "time_zone": "text",
           "no_background": {
             "values": [
@@ -8374,7 +9065,7 @@
             "pattern": "^[A-Za-z][A-Za-z0-9+.\\-]*://",
             "why": "a Home Assistant page needs HA's origin (X-Frame-Options: SAMEORIGIN)"
           },
-          "aspect_ratio": "@aspectRatio",
+          "aspect_ratio": "@aspectRatioText",
           "title": "text",
           "allow": "text",
           "disable_sandbox": "@bool",
@@ -10119,7 +10810,7 @@
         }
       },
       "custom:bar-card": {
-        "note": "bar-card 3.2.0 (BarCardView, cards/BarCard.kt and cards/BarCardModel.kt, ported from its source at the 3.2.0 tag): the header, the bars in rows of `columns`, horizontal or vertical (`direction: up`), each with its icon, indicator, name, min/max and value inside, outside or off, the value as bar-card keeps it (the state's own digits, `decimal`'s toFixed, `limit_value`, `complementary`, a space before the unit), the last matching severity range's color, icon and `hide`, change animation (`animation.state: on`, throttled for low panel CPU), and a full bar for a state that isn't a number. Parity cases bar-card*. `target`, `width`, `stack` and `entity_row` go to the island. `align`, `title_position`, `padding`, `show_icon`, `rounding` and `entity_config` are bar-card 1.x keys 3.2.0 doesn't read",
+        "note": "bar-card 3.2.0 (BarCardView, cards/BarCard.kt and cards/BarCardModel.kt, ported from its source at the 3.2.0 tag): the header, the bars in rows of `columns`, horizontal or vertical (`direction: up`), each with its icon, indicator, name, min/max and value inside, outside or off, the value as bar-card keeps it (the state's own digits, `decimal`'s toFixed, `limit_value`, `complementary`, a space before the unit), the last matching severity range's color, icon and `hide`, change animation (`animation.state: on`, throttled for low panel CPU), and a full bar for a state that isn't a number. Parity cases bar-card*. `target`, `width`, `stack` and `entity_row` go to the island. `align`, `title_position`, `padding`, `show_icon`, `rounding` and `entity_config` are bar-card 1.x keys 3.2.0 doesn't read. A `toggle` works on a valve or a button, where bar-card's own old command table sends one that doesn't exist (on purpose, #3758)",
         "keys": {
           "entity": {
             "entity": [
@@ -10210,7 +10901,7 @@
         }
       },
       "custom:mini-media-player": {
-        "note": "mini-media-player 1.16.12 (src/main.ts, src/style.ts, src/model.ts, src/components/mediaControls.js, powerstrip.js, progress.js), measured in HA's frontend by tools/vitro-parity/debug/mini-media-probe.mjs (docs/research/vitro-mini-media-player.md). Its theme variables are MmpTheme's. Not drawn: artwork material (colors from the art), adaptive_color, info scroll, a speaker_group that lists speakers, shortcuts, tts, sound_mode, icon_image, idle_view after, hide.sound_mode false",
+        "note": "mini-media-player 1.16.12 (src/main.ts, src/style.ts, src/model.ts, src/components/mediaControls.js, powerstrip.js, progress.js), measured in HA's frontend by tools/vitro-parity/debug/mini-media-probe.mjs (docs/research/vitro-mini-media-player.md). Its theme variables are MmpTheme's. Not drawn: artwork material (colors from the art), adaptive_color, info scroll, the speakers of a platform other than sonos, media_player and heos, sound_mode, icon_image, idle_view after, hide.sound_mode false",
         "keys": {
           "entity": {
             "entity": [
@@ -10233,43 +10924,125 @@
             "why": "the card writes it into `url(…)` without quotes: a path or an http address without spaces, quotes or parentheses"
           },
           "speaker_group": {
-            "why": "a list of speakers to group isn't drawn yet",
-            "keys": {
-              "platform": "text",
-              "show_group_count": {
-                "values": [
-                  true,
-                  false
-                ]
-              },
-              "supports_master": {
-                "values": [
-                  true,
-                  false
-                ]
-              },
-              "icon": "any",
-              "expanded": {
-                "values": [
-                  false
-                ]
-              },
-              "sync_volume": {
-                "values": [
-                  false
-                ]
-              },
-              "entities": {
-                "list": {
-                  "values": []
+            "why": "speakers to group on sonos, media_player or heos, or only the group's size",
+            "anyOf": [
+              {
+                "keys": {
+                  "platform": {
+                    "pattern": "^[a-z_]+$"
+                  },
+                  "show_group_count": {
+                    "values": [
+                      true,
+                      false
+                    ]
+                  },
+                  "supports_master": {
+                    "values": [
+                      true,
+                      false
+                    ]
+                  },
+                  "icon": "any",
+                  "group_mgmt_entity": {
+                    "entity": [
+                      "media_player"
+                    ]
+                  },
+                  "expanded": {
+                    "values": [
+                      false
+                    ]
+                  },
+                  "sync_volume": {
+                    "values": [
+                      false
+                    ]
+                  },
+                  "entities": {
+                    "list": {
+                      "values": []
+                    },
+                    "array": true
+                  }
                 },
-                "array": true
+                "notNull": [
+                  "entities",
+                  "platform",
+                  "show_group_count"
+                ]
+              },
+              {
+                "keys": {
+                  "platform": {
+                    "values": [
+                      "sonos",
+                      "media_player",
+                      "heos"
+                    ]
+                  },
+                  "show_group_count": {
+                    "values": [
+                      true,
+                      false
+                    ]
+                  },
+                  "supports_master": {
+                    "values": [
+                      true,
+                      false
+                    ]
+                  },
+                  "icon": "@icon",
+                  "group_mgmt_entity": {
+                    "entity": [
+                      "media_player"
+                    ]
+                  },
+                  "expanded": {
+                    "values": [
+                      true,
+                      false
+                    ]
+                  },
+                  "sync_volume": {
+                    "values": [
+                      true,
+                      false
+                    ]
+                  },
+                  "entities": {
+                    "list": {
+                      "keys": {
+                        "entity_id": {
+                          "entity": [
+                            "media_player"
+                          ]
+                        },
+                        "name": "text",
+                        "volume_offset": {
+                          "range": [
+                            -100,
+                            100
+                          ]
+                        }
+                      },
+                      "required": [
+                        "entity_id"
+                      ]
+                    },
+                    "array": true
+                  }
+                },
+                "required": [
+                  "entities"
+                ],
+                "notNull": [
+                  "platform",
+                  "show_group_count",
+                  "supports_master"
+                ]
               }
-            },
-            "notNull": [
-              "entities",
-              "platform",
-              "show_group_count"
             ]
           },
           "artwork": {
@@ -10621,6 +11394,154 @@
               "text"
             ],
             "note": "not an option of mini-media-player 1.16.12 (it reads hide.artwork_border), which never reads it"
+          },
+          "shortcuts": {
+            "keys": {
+              "buttons": "@miniMediaShortcuts",
+              "list": "@miniMediaShortcuts",
+              "hide_when_off": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "columns": {
+                "range": [
+                  1,
+                  6
+                ],
+                "integer": true
+              },
+              "column_height": {
+                "range": [
+                  0,
+                  1000
+                ]
+              },
+              "label": "text",
+              "attribute": "text",
+              "align_text": {
+                "values": [
+                  "left",
+                  "center",
+                  "right"
+                ]
+              }
+            }
+          },
+          "tts": {
+            "why": "a text field for one of the card's platforms, with a service it can send to",
+            "anyOf": [
+              {
+                "keys": {
+                  "platform": {
+                    "values": [
+                      "alexa",
+                      "sonos",
+                      "ga"
+                    ]
+                  },
+                  "entity_id": "@miniMediaTtsTarget",
+                  "language": "text",
+                  "type": "text",
+                  "volume": {
+                    "range": [
+                      null,
+                      null
+                    ],
+                    "numberOnly": true
+                  },
+                  "data": {
+                    "keys": {},
+                    "others": "any"
+                  }
+                },
+                "required": [
+                  "platform"
+                ]
+              },
+              {
+                "keys": {
+                  "platform": {
+                    "values": [
+                      "webos"
+                    ]
+                  },
+                  "entity_id": {
+                    "entity": [
+                      "*"
+                    ]
+                  },
+                  "language": "text",
+                  "type": "text",
+                  "volume": "any",
+                  "data": {
+                    "keys": {
+                      "entity_id": {
+                        "entity": [
+                          "*"
+                        ]
+                      }
+                    },
+                    "others": "any"
+                  }
+                },
+                "required": [
+                  "platform"
+                ]
+              },
+              {
+                "keys": {
+                  "platform": {
+                    "values": [
+                      "service"
+                    ]
+                  },
+                  "entity_id": "@miniMediaTtsTarget",
+                  "language": "text",
+                  "type": "any",
+                  "volume": "any",
+                  "data": {
+                    "keys": {
+                      "service": "@serviceName",
+                      "message_field": {
+                        "pattern": "."
+                      },
+                      "service_data": {
+                        "keys": {},
+                        "others": "any"
+                      }
+                    },
+                    "others": "any",
+                    "required": [
+                      "service"
+                    ]
+                  }
+                },
+                "required": [
+                  "platform",
+                  "data"
+                ]
+              },
+              {
+                "keys": {
+                  "platform": {
+                    "pattern": "^(?!(alexa|sonos|ga|webos|service)$)[a-z0-9_]+$"
+                  },
+                  "entity_id": "@miniMediaTtsTarget",
+                  "language": "text",
+                  "type": "any",
+                  "volume": "any",
+                  "data": {
+                    "keys": {},
+                    "others": "any"
+                  }
+                },
+                "required": [
+                  "platform"
+                ]
+              }
+            ]
           }
         }
       },
@@ -11013,6 +11934,7 @@
         "layout": "any",
         "dense_section_placement": {
           "values": [
+            true,
             false
           ]
         },

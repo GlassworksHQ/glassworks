@@ -839,6 +839,53 @@ class SelectionWorkflowTest(unittest.IsolatedAsyncioTestCase):
             _, result = await run("schedule", json.dumps({"sizes": [2] * 10, "seconds": [40] * 10}))
             self.assertIn("count=10\nbig=true", result)
 
+    async def test_the_labels_as_they_are_now_beat_the_events(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            stubs, args = os.path.join(tmp, "stubs.bash"), os.path.join(tmp, "args")
+            with open(stubs, "w", encoding="utf-8") as f:
+                f.write('gh() { [[ "$2" == */labels ]] || { echo 0; return; }; printf "%s" "$NOW"; return "$ANSWER"; }\n'
+                        'python3() { printf "%s\\n" "$*" >> "$ARGS"; }\n'
+                        'timeout() { cat >/dev/null; echo \'{"sizes":[],"seconds":[]}\'; }\n')
+            env = dict(os.environ, BASH_ENV=stubs, EVENT="pull_request", REPO="o/r", PR="1", WEB_CACHE_KEY="k", ARGS=args,
+                       GITHUB_OUTPUT=os.path.join(tmp, "out"), GITHUB_STEP_SUMMARY=os.path.join(tmp, "md"), RUNNER_TEMP=tmp)
+            # (labels now, gh's exit code, the event's labels): the flag the selection gets.
+            for now, answer, event, flag in [("", "0", "device-full", "--pr-no-full"),
+                                             ("device-full\n", "0", "", "--full-label"),
+                                             ("", "1", "device-full", "--full-label"),
+                                             ("", "1", "", "--pr-no-full")]:
+                with self.subTest(now=now, answer=answer, event=event):
+                    open(args, "w").close()
+                    proc = await asyncio.create_subprocess_exec(
+                        "bash", "tools/vitro-parity/select-ci.sh", cwd=ROOT,
+                        env=dict(env, NOW=now, ANSWER=answer, LABELS=event),
+                        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+                    await asyncio.wait_for(proc.communicate(), timeout=30)
+                    with open(args, encoding="utf-8") as fh:
+                        self.assertIn(flag, fh.readline().split())
+
+    async def test_device_fresh_turns_reuse_off_and_lifts_the_warm_cap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            stubs, args, out = (os.path.join(tmp, n) for n in ("stubs.bash", "args", "out"))
+            with open(stubs, "w", encoding="utf-8") as f:
+                # A saved set exists (total_count 1), so only the label keeps the shards uncapped.
+                f.write('gh() { [[ "$2" == */labels ]] && printf "%s" "$NOW" || echo 1; }\n'
+                        'python3() { :; }\n'
+                        'timeout() { cat >/dev/null; printf "%s\\n" "$*" >> "$ARGS"; echo \'{"sizes":[],"seconds":[]}\'; }\n')
+            env = dict(os.environ, BASH_ENV=stubs, EVENT="pull_request", REPO="o/r", PR="1", WEB_CACHE_KEY="k", ARGS=args, LABELS="",
+                       GITHUB_OUTPUT=out, GITHUB_STEP_SUMMARY=os.path.join(tmp, "md"), RUNNER_TEMP=tmp)
+            for now, fresh in [("area: ci\ndevice-fresh\n", True), ("area: ci\n", False)]:
+                with self.subTest(now=now):
+                    for path in (args, out):
+                        open(path, "w").close()
+                    proc = await asyncio.create_subprocess_exec(
+                        "bash", "tools/vitro-parity/select-ci.sh", cwd=ROOT, env=dict(env, NOW=now),
+                        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+                    await asyncio.wait_for(proc.communicate(), timeout=30)
+                    with open(out, encoding="utf-8") as fh:
+                        self.assertEqual("web_fresh=true" in fh.read().splitlines(), fresh)
+                    with open(args, encoding="utf-8") as fh:
+                        self.assertEqual("--max-shards" in fh.readline(), not fresh)
+
 
 class CorpusTest(unittest.TestCase):
     cases = A.load_cases(A.ROOT)
@@ -872,8 +919,7 @@ internal object CustomButtonCardSpec : CardSpec(
 
     def test_island_cards_use_the_island_renderer_but_still_follow_routing_changes(self):
         mushroom = "custom:mushroom-template-card"
-        islands = {"x-census-mushroom-template-cardmod-horizontal-stripe",
-                   "x-census-mushroom-template-cardmod-nav-vertical"}
+        islands = {"x-census-mushroom-template-cardmod-horizontal-stripe"}
         cases = {key: self.cases[key] for key in islands | {"mushroom-template-color"}}
         self.assertEqual(A.cases_for_types(cases, {mushroom}), {"mushroom-template-color": [mushroom]})
         self.assertEqual(A.cases_for_types(cases, {A.ISLAND}), {key: ["an island"] for key in islands})

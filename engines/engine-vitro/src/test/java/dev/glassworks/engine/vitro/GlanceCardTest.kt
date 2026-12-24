@@ -626,7 +626,7 @@ class GlanceCardTest {
     @Test
     fun glanceChecksTheThemeInheritedFromItsStackAndSkipsHiddenIcons() {
         val host = VitroView(activity, EntityStore(), android.graphics.Color.BLACK)
-        host.setThemes(palette("color-mix(in srgb, blue 25%, red)").copy(defaultTheme = "default"))
+        host.setThemes(palette("oklch(0.7 0.1 150)").copy(defaultTheme = "default"))
         fun route(show: Boolean) = host.fallbackDecision(LovelaceParser.parseView(0, JSONObject("""
             {"cards":[{"type":"vertical-stack","theme":"palette","cards":[
               {"type":"glance","color":"red","show_icon":$show,"entities":["switch.patio"]}
@@ -634,6 +634,8 @@ class GlanceCardTest {
         """)))
         assertEquals("glance", route(true)?.cardType)
         assertNull(route(false))
+        host.setThemes(palette("color-mix(in srgb, blue 25%, red)").copy(defaultTheme = "default"))
+        assertNull("a mix is one it reads", route(true))
     }
 
     @Test

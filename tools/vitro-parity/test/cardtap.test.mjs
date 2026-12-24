@@ -19,7 +19,7 @@ test('a tap is two shares, on a card alone', () => {
 });
 
 test('only a card whose page says that it was touched takes one', () => {
-  assert.throws(() => cardTap({ id: 'a', card: { type: 'tile' }, card_tap: { x: 0, y: 0 } }), /knows only mini-graph-card/);
+  assert.throws(() => cardTap({ id: 'a', card: { type: 'tile' }, card_tap: { x: 0, y: 0 } }), /knows only custom:mini-graph-card, history-graph, statistics-graph/);
 });
 
 test('it lands at its share of the height, or as many widths over the bottom', () => {
@@ -83,4 +83,33 @@ test("touched is a bar's or a point's times, not a legend name's, and no dialog"
   assert.deepEqual([cardTapState(tap).touched, cardTapState(tap).dialog], [false, true]);
   globalThis.document = { querySelectorAll: () => [] };
   assert.deepEqual(cardTapState(tap), { at: null, aimed: false, on: null, touched: false, dialog: false });
+});
+
+test("a chart of Home Assistant's is aimed at once its canvas is there, and touched while its tooltip shows", (t) => {
+  const was = [globalThis.document, globalThis.getComputedStyle];
+  t.after(() => { [globalThis.document, globalThis.getComputedStyle] = was; });
+  const chart = (canvas, tip) => {
+    // The dot, the words' element without a box, and the tooltip.
+    const marker = tip && { getBoundingClientRect: () => box(0, 0, tip.width ?? 10, 10), style: { visibility: tip.visibility, opacity: '1' }, parentElement: { style: { opacity: '1' }, parentElement: { style: tip, parentElement: null } } };
+    const base = el('ha-chart-base', '', null, {
+      shadowRoot: {
+        querySelector: () => canvas && { getBoundingClientRect: () => canvas },
+        querySelectorAll: (q) => (q === '*' || !marker ? [] : [marker]),
+      },
+    });
+    globalThis.getComputedStyle = (e) => e.style;
+    const card = el('hui-history-graph-card', '', box(100, 24, 400, 300), { shadowRoot: { querySelectorAll: () => [base] } });
+    globalThis.document = { querySelectorAll: () => [card] };
+    const { at, aimed, touched, once } = cardTapState({ x: 0.5, y: 0.5 });
+    assert.deepEqual([at, once], [{ x: 300, y: 174 }, true]);
+    return [aimed, touched];
+  };
+  assert.deepEqual(chart(null, null), [false, false]);
+  assert.deepEqual(chart(box(116, 40, 368, 0), null), [false, false]);
+  const canvas = box(116, 40, 368, 200);
+  assert.deepEqual(chart(canvas, null), [true, false]);
+  assert.deepEqual(chart(canvas, { visibility: 'hidden', opacity: '1' }), [true, false]);
+  assert.deepEqual(chart(canvas, { visibility: 'visible', opacity: '0.4' }), [true, false]);
+  assert.deepEqual(chart(canvas, { visibility: 'visible', opacity: '1', width: 0 }), [true, false]);
+  assert.deepEqual(chart(canvas, { visibility: 'visible', opacity: '1' }), [true, true]);
 });

@@ -10,7 +10,6 @@
    "arm": "short"
   }
  ],
- "route": "frontend",
  "card": {
   "type": "clock",
   "date_format": "short"

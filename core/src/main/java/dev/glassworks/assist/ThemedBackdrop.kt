@@ -33,9 +33,8 @@ class ThemedBackdrop(private val palette: Themes.Palette) : Drawable() {
         paint.color = Color.BLACK
         paint.alpha = alpha
         val stops = BackdropMath.FALLBACK_STOPS
-        val strength = if (palette.darkGround) 1f else 4.5f
         for ((g, colour) in BackdropMath.GLOWS.zip(listOf(palette.a, palette.b))) {
-            val peak = (g.alpha * strength).coerceAtMost(0.6f)
+            val peak = peak(g, palette)
             val colors = IntArray(stops.size) { i ->
                 Color.argb((peak * BackdropMath.falloff(stops[i]) * 255f).roundToInt(), Color.red(colour), Color.green(colour), Color.blue(colour))
             }
@@ -53,4 +52,31 @@ class ThemedBackdrop(private val palette: Themes.Palette) : Drawable() {
 
     @Deprecated("Deprecated in Java")
     override fun getOpacity() = if (alpha == 255) PixelFormat.OPAQUE else PixelFormat.TRANSLUCENT
+
+    companion object {
+        /** A light's strength at its brightest: stronger on a light ground, to show on it. */
+        private fun peak(g: BackdropMath.Glow, p: Themes.Palette) = (g.alpha * if (p.darkGround) 1f else 4.5f).coerceAtMost(0.6f)
+
+        /**
+         * The ground as the lights color it, from none of a light to [reach] of its strength. Every step counts, not just
+         * the brightest: red fading into green is darkest partway. The two lights don't overlap to speak of.
+         */
+        private fun lit(p: Themes.Palette, reach: Float) = BackdropMath.GLOWS.zip(listOf(p.a, p.b)).flatMap { (g, light) ->
+            (0..STEPS).map { Themes.mix(p.ground, light, peak(g, p) * reach * it / STEPS) }
+        }
+
+        /** Whether the ground's text ([Themes.Palette.ink]) still reads, 4.5:1, all over the lights: not on some custom grounds. */
+        fun textReads(p: Themes.Palette): Boolean = lit(p, 1f).all { Themes.contrast(p.ink, it) >= 4.5 }
+
+        /**
+         * [color], mixed toward the ground's text until it reads, 4.5:1, over the lights: all of them, or where they are
+         * at most [reach] of their strength. On the plain ground where [textReads] gives the lights up.
+         */
+        fun readable(color: Int, p: Themes.Palette, reach: Float = 1f): Int {
+            val grounds = if (textReads(p)) lit(p, reach) else listOf(p.ground)
+            return (0..20).map { Themes.mix(color, p.ink, it / 20f) }.firstOrNull { c -> grounds.all { Themes.contrast(c, it) >= 4.5 } } ?: p.ink
+        }
+
+        private const val STEPS = 16
+    }
 }

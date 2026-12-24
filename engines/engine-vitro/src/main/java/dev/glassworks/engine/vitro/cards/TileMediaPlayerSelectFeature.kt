@@ -1,0 +1,227 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.View.GONE
+import android.view.View.VISIBLE
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.cards.TileCardView.Companion.featureFill
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaRelease
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.ActionGestures
+import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.mirrorChildren
+import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.rtlByHand
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.ui.Inter
+import org.json.JSONObject
+
+internal const val MEDIA_SELECT_SOURCE = 2048
+internal const val MEDIA_SELECT_SOUND_MODE = 65536
+
+/**
+ * HA's `hui-media-player-source-card-feature` (identical across HA 2026.10, 2026.11, and 2026.12):
+ * `HuiModeSelectCardFeatureBase` with `_allowIconsStyle = false`, `_hideLabel = false`,
+ * `_showDropdownOptionIcons = false`, `SELECT_SOURCE` bit (does not hide on empty `source_list`),
+ * optional `sources` filter, calling `media_player.select_source`.
+ */
+internal fun TileCardView.buildMediaPlayerSourceFeature(cfg: JSONObject?, entityId: String): View =
+    buildMediaPlayerDropdownFeature(
+        entityId = entityId,
+        bit = MEDIA_SELECT_SOURCE,
+        requireNonEmptyModes = false,
+        attribute = "source",
+        modesAttribute = "source_list",
+        configured = cfg?.optJSONArray("sources")?.let { a ->
+            (0 until a.length()).mapNotNull { i -> a.opt(i)?.takeIf { it != JSONObject.NULL }?.toString() }
+        }?.takeIf { it.isNotEmpty() },
+        service = "select_source",
+        labelKey = "ui.card.media_player.source",
+    )
+
+/**
+ * HA's `hui-media-player-sound-mode-card-feature` (identical across HA 2026.10, 2026.11, and 2026.12):
+ * `HuiModeSelectCardFeatureBase` with `_allowIconsStyle = false`, `_hideLabel = false`,
+ * `_showDropdownOptionIcons = false`, `SELECT_SOUND_MODE` bit AND non-empty `sound_mode_list`,
+ * optional `sound_modes` filter, calling `media_player.select_sound_mode`.
+ */
+internal fun TileCardView.buildMediaPlayerSoundModeFeature(cfg: JSONObject?, entityId: String): View =
+    buildMediaPlayerDropdownFeature(
+        entityId = entityId,
+        bit = MEDIA_SELECT_SOUND_MODE,
+        requireNonEmptyModes = true,
+        attribute = "sound_mode",
+        modesAttribute = "sound_mode_list",
+        configured = cfg?.optJSONArray("sound_modes")?.let { a ->
+            (0 until a.length()).mapNotNull { i -> a.opt(i)?.takeIf { it != JSONObject.NULL }?.toString() }
+        }?.takeIf { it.isNotEmpty() },
+        service = "select_sound_mode",
+        labelKey = "ui.card.media_player.sound_mode",
+    )
+
+/**
+ * `HuiModeSelectCardFeatureBase`'s dropdown with its label shown over the value (`_hideLabel = false`), for an entity of
+ * [domain]. [slotIcon] is the icon slot's (`_dropdownIconPath`), shown while the entity has no value; with one, the value
+ * and each option show their attribute icon too.
+ */
+internal fun TileCardView.buildMediaPlayerDropdownFeature(
+    entityId: String,
+    bit: Int,
+    requireNonEmptyModes: Boolean,
+    attribute: String,
+    modesAttribute: String,
+    configured: List<String>?,
+    service: String,
+    labelKey: String?,
+    domain: String = "media_player",
+    slotIcon: String? = null,
+): View {
+    val ctx = cardContext
+    val popup = HaDropdownPopup()
+    var currentOptions: List<Pair<String, String>> = emptyList()
+    var currentValue: String? = null
+
+    fun rawModes(s: EntityState): List<String> =
+        (s.attributes[modesAttribute] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty()
+
+    fun supported(s: EntityState?): Boolean =
+        s != null && s.domain == domain && supports(s, bit) && (!requireNonEmptyModes || rawModes(s).isNotEmpty())
+
+    fun modeLabel(s: EntityState, mode: String): String =
+        HaDisplay.attributeLabel(s, attribute, mode, HaRelease.has(HaChange.GROUP_ATTRIBUTE_VALUES, ctx.haConfig())) ?: mode
+
+    fun pick(value: String) {
+        val cur = ctx.store[entityId] ?: return
+        if (cur.state == "unavailable" || !supported(cur) || value !in filterModes(rawModes(cur), configured)) return
+        val old = cur.attributes[attribute]?.toString()
+        if (value == old || value.isEmpty()) return
+        ctx.callOptimistic(
+            cur.copy(attributes = cur.attributes + (attribute to value)),
+            domain,
+            service,
+            JSONObject().put("entity_id", entityId).put(attribute, value),
+        )
+    }
+
+    val labelView = cutTextView(ctx, 12f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        setCssLetterSpacing(0.4f / 12f)
+        gravity = (if (rtlByHand(this)) Gravity.LEFT else Gravity.START) or Gravity.CENTER_VERTICAL
+    }
+    val valueView = cutTextView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        setCssLetterSpacing(HaSelectMenuBox.VALUE_LETTER_SPACING_EM)
+        gravity = (if (rtlByHand(this)) Gravity.LEFT else Gravity.START) or Gravity.CENTER_VERTICAL
+    }
+    val content = LinearLayout(ctx.context).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_VERTICAL
+        // Match HA's ha-control-select-menu (line-height: 1.4 on both lines, matching HaControlSelectMenu).
+        addView(labelView, LinearLayout.LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 12f, 1.4f)))
+        addView(valueView, LinearLayout.LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 14f, 1.4f)))
+    }
+    val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.primaryTextColor) }
+    val leading = slotIcon?.let { MdiIconView(ctx.context) }
+    fun iconOf(mode: String): String? =
+        if (slotIcon == null) null
+        else ctx.store[entityId]?.let { HaDisplay.attributeIcon(it, attribute, mode, HaRelease.has(HaChange.GROUP_ATTRIBUTE_VALUES, ctx.haConfig())) }
+    val box = object : HaSelectMenuBox(ctx.context, featureFill(ctx)), ReadsTileOriginY {
+        private val insets = FeatureIconInsets(ctx)
+        override fun readOriginY(card: View) {
+            insets.place(arrow, card, this)
+            leading?.let { insets.place(it, card, this) }
+        }
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            mirrorChildren(this)
+        }
+    }.apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        // ha-control-select-menu without leading icon: 20px start, 10px end; zero top/bottom padding so the 1.4
+        // line-height 2-line column (36.4px) centers inside the 42px tile feature row without clamping at 30px.
+        setPaddingRelative(ctx.px(20f), 0, ctx.px(10f), 0)
+        applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
+        isClickable = true
+        isFocusable = true
+        leading?.let { addView(it, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginEnd = ctx.px(10f) }) }
+        addView(content, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        addView(arrow, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginStart = ctx.px(10f) })
+        setGuardedClickListener {
+            if (!isEnabled || currentOptions.isEmpty()) return@setGuardedClickListener
+            popup.options(this, ctx.theme, currentOptions, currentValue, icon = ::iconOf) { v -> pick(v) }
+        }
+        ActionGestures.guardTap(this)
+    }
+
+    renewingSubscription {
+        { popup.dismiss() }
+    }
+
+    featureBinders += { s ->
+        val show = supported(s)
+        box.visibility = if (show) VISIBLE else GONE
+        if (s != null && show) {
+            val unavailable = s.state == "unavailable"
+            val labelText = labelKey?.let { HaText.ui(it) } ?: HaDisplay.attributeName(s, attribute)
+            val options = filterModes(rawModes(s), configured).map { it to modeLabel(s, it) }
+            val rawCurrent = s.attributes[attribute]?.toString()
+            val selectedLabel = options.firstOrNull { it.first == rawCurrent }?.second
+            currentOptions = options
+            currentValue = rawCurrent
+
+            val fg = if (unavailable) disabledColor(ctx) else ctx.theme.primaryTextColor
+            val hasValue = selectedLabel != null
+            labelView.setTextIfChanged(labelText)
+            labelView.setTextColor(fg)
+            // .select-no-value .label inherits <button class="select-anchor">'s UA font-size (13.3333px = 40/3 px)
+            // and 0.25px letter-spacing when no matching option is selected.
+            val labelSizeCss = if (hasValue) 12f else 40f / 3f
+            labelView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, labelSizeCss * ctx.theme.fontScale)
+            labelView.setCssLetterSpacing(if (hasValue) 0.4f / 12f else 0.25f / labelSizeCss)
+            val labelBoxH = lineBoxPx(ctx, labelSizeCss, 1.4f)
+            val labelLp = labelView.layoutParams as LinearLayout.LayoutParams
+            if (labelLp.height != labelBoxH) {
+                labelLp.height = labelBoxH
+                labelView.layoutParams = labelLp
+            }
+            (labelView as? GeckoCutText)?.rtlEllipsis = pageRtl(box)
+            (valueView as? GeckoCutText)?.rtlEllipsis = pageRtl(box)
+            valueView.setTextIfChanged(selectedLabel.orEmpty())
+            valueView.setTextColor(fg)
+            valueView.visibility = if (hasValue) VISIBLE else GONE
+            arrow.setIcon("mdi:menu-down", fg)
+            if (leading != null) {
+                // A value without an icon of its own leaves the icon's box empty, with the 10 px after it.
+                val glyph = if (rawCurrent.isNullOrEmpty()) slotIcon else iconOf(rawCurrent)
+                leading.visibility = if (glyph != null) VISIBLE else GONE
+                glyph?.let { leading.setIcon(it, fg) }
+                box.setPaddingRelative(ctx.px(if (glyph != null) 10f else 20f), box.paddingTop, ctx.px(10f), box.paddingBottom)
+            }
+            box.contentDescription = labelText
+            box.isEnabled = !unavailable
+            box.isClickable = true
+        } else {
+            popup.dismiss()
+        }
+    }
+    return box
+}

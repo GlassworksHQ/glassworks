@@ -247,6 +247,8 @@ internal class ElementBox(
     context: Context,
     val content: View,
     internal val spillTouch: Boolean = false,
+    /** The element's own `direction`; null: the page's. Its content starts at that side. */
+    private val rtl: Boolean? = null,
 ) : FrameLayout(context), FlexMinWidth {
     init {
         clipChildren = false
@@ -278,7 +280,7 @@ internal class ElementBox(
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        val x = inlineLeft(pageRtl(this), right - left, 0, content.measuredWidth)
+        val x = inlineLeft(rtl ?: pageRtl(this), right - left, 0, content.measuredWidth)
         content.layout(x, 0, x + content.measuredWidth, content.measuredHeight)
     }
 }

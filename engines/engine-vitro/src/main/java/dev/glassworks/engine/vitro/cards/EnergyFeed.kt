@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.web.HaPageStorage
 
 /**
  * A card's subscription to its energy collection, as HA's `EnergyCollectionController`: from [start] (the card is on a
@@ -33,6 +34,7 @@ internal class EnergyFeed(
     private var wanted = false
     private var configWatch: (() -> Unit)? = null
     private var subscription: (() -> Unit)? = null
+    private var pageWatch: (() -> Unit)? = null
 
     /** The collection while the card follows it, for a card that changes its period. */
     var collection: EnergyCollection? = null
@@ -57,12 +59,18 @@ internal class EnergyFeed(
         this.collection = collection
         before(collection)
         subscription = collection.subscribe(parts, energy, onData)
+        // The page HA's web UI was just left on tells its last choices a moment after this card is back.
+        pageWatch = HaPageStorage.of(ctx.context).watch {
+            ctx.main.post { if (this.collection === collection && collection.follow(kept.period(key), kept.combine(key))) collection.refresh() }
+        }
     }
 
     fun stop() {
         wanted = false
         configWatch?.invoke()
         configWatch = null
+        pageWatch?.invoke()
+        pageWatch = null
         subscription?.invoke()
         subscription = null
         collection = null

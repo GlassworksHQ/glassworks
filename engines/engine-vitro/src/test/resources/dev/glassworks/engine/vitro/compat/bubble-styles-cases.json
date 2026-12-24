@@ -90,7 +90,7 @@
    "why": "a value of the property `color`"
   },
   {
-   "css": ".bubble-icon { color: color-mix(in srgb, red, blue) }",
+   "css": ".bubble-icon { color: oklch(0.7 0.1 150) }",
    "why": "a value of the property `color`"
   },
   {

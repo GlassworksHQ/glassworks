@@ -54,7 +54,8 @@ object VitroFonts {
     )
     private val INTER_FAMILIES = setOf("inter", "inter var", "inter variable", "inter display")
     private val SERIF_FAMILIES = setOf("serif", "ui-serif", "noto serif", "droid serif")
-    private val MONO_FAMILIES = setOf("monospace", "ui-monospace", "droid sans mono", "courier", "courier new")
+    /** Not Courier: no Android has it, and GeckoView draws a name the device doesn't have in the page's own font (#3993). */
+    private val MONO_FAMILIES = setOf("monospace", "ui-monospace", "droid sans mono")
 
     /** The view theme's body font list. Set from the view's theme before its cards are built. */
     var family: String = HA_DEFAULT

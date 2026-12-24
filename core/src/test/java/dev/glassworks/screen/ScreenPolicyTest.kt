@@ -1582,4 +1582,22 @@ class ScreenPolicyTest {
         assertEquals(ScreenPolicy.VISIBLE_FLOOR, unstartedMirror.currentBrightness(savedManual = 0.01f), 0.0001f)
         assertEquals(0.65f, unstartedMirror.currentBrightness(savedManual = 0.65f), 0.0001f)
     }
+
+    /** A touch on a live badge over the screensaver: the screen stays on 30 s more, and the idle count that shows the screensaver runs on. */
+    @Test fun aQuietTouchPutsOffSleepWithoutEndingTheScreensaver() {
+        val screen = policy(sleepMode = SleepMode.BACKLIGHT_OFF)
+        var ends = 0
+        screen.onIdle = { if (it == 0L) ends++ }
+        screen.start(context)
+        try {
+            advance(110_000)
+            ends = 0
+            screen.keepAwakeQuietly()
+            advance(28_000)
+            assertFalse("past the 120 s timeout, still on", screen.blackout)
+            assertEquals("nothing ended the idle period", 0, ends)
+            advance(4_000)
+            assertTrue(screen.blackout)
+        } finally { screen.stop() }
+    }
 }

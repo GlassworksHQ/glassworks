@@ -1,0 +1,312 @@
+{
+ "title": "feature:precipitation-forecast: show_labels = true (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "show_labels",
+   "arm": "true"
+  }
+ ],
+ "expect": {
+  "weather.forecast_home": "cloudy"
+ },
+ "card": {
+  "type": "tile",
+  "entity": "weather.forecast_home",
+  "features": [
+   {
+    "type": "precipitation-forecast",
+    "show_labels": true
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "weather.forecast_home": {
+    "state": "cloudy",
+    "last_changed": "-159m",
+    "attributes": {
+     "temperature": 16.7,
+     "temperature_unit": "°C",
+     "precipitation_unit": "mm",
+     "friendly_name": "Home",
+     "supported_features": 7
+    }
+   }
+  },
+  "forecast": {
+   "weather.forecast_home": {
+    "daily": [
+     {
+      "condition": "partlycloudy",
+      "datetime": "@D+0 12:00",
+      "temperature": 14.7,
+      "templow": 9.1,
+      "precipitation": 0.4,
+      "precipitation_probability": 25
+     },
+     {
+      "condition": "rainy",
+      "datetime": "@D+1 12:00",
+      "temperature": 12.5,
+      "templow": 8.7,
+      "precipitation": 6.1,
+      "precipitation_probability": 85
+     },
+     {
+      "condition": "cloudy",
+      "datetime": "@D+2 12:00",
+      "temperature": 11.2,
+      "templow": 6.4,
+      "precipitation": 0.8,
+      "precipitation_probability": 40
+     },
+     {
+      "condition": "sunny",
+      "datetime": "@D+3 12:00",
+      "temperature": 19.5,
+      "templow": 7.2,
+      "precipitation": 0,
+      "precipitation_probability": 5
+     },
+     {
+      "condition": "partlycloudy",
+      "datetime": "@D+4 12:00",
+      "temperature": 24.3,
+      "templow": 12.0,
+      "precipitation": 0.1,
+      "precipitation_probability": 15
+     },
+     {
+      "condition": "fog",
+      "datetime": "@D+5 12:00",
+      "temperature": 10.8,
+      "templow": 4.9,
+      "precipitation": 2.2,
+      "precipitation_probability": 60
+     },
+     {
+      "condition": "lightning-rainy",
+      "datetime": "@D+6 12:00",
+      "temperature": 12.0,
+      "templow": 5.3,
+      "precipitation": 11.5,
+      "precipitation_probability": 95
+     }
+    ],
+    "twice_daily": [
+     {
+      "condition": "partlycloudy",
+      "datetime": "@D+0 12:00",
+      "is_daytime": true,
+      "temperature": 14.7,
+      "templow": 10.2,
+      "precipitation": 0.4,
+      "precipitation_probability": 25
+     },
+     {
+      "condition": "cloudy",
+      "datetime": "@D+0 22:00",
+      "is_daytime": false,
+      "temperature": 10.2,
+      "templow": 7.1,
+      "precipitation": 0.0,
+      "precipitation_probability": 10
+     },
+     {
+      "condition": "rainy",
+      "datetime": "@D+1 12:00",
+      "is_daytime": true,
+      "temperature": 12.5,
+      "templow": 9.0,
+      "precipitation": 4.5,
+      "precipitation_probability": 85
+     },
+     {
+      "condition": "rainy",
+      "datetime": "@D+1 22:00",
+      "is_daytime": false,
+      "temperature": 9.0,
+      "templow": 6.4,
+      "precipitation": 1.6,
+      "precipitation_probability": 60
+     },
+     {
+      "condition": "sunny",
+      "datetime": "@D+2 12:00",
+      "is_daytime": true,
+      "temperature": 18.0,
+      "templow": 11.0,
+      "precipitation": 0.0,
+      "precipitation_probability": 5
+     },
+     {
+      "condition": "clear-night",
+      "datetime": "@D+2 22:00",
+      "is_daytime": false,
+      "temperature": 11.0,
+      "templow": 6.0,
+      "precipitation": 0.0,
+      "precipitation_probability": 0
+     },
+     {
+      "condition": "partlycloudy",
+      "datetime": "@D+3 12:00",
+      "is_daytime": true,
+      "temperature": 21.5,
+      "templow": 13.0,
+      "precipitation": 0.2,
+      "precipitation_probability": 20
+     },
+     {
+      "condition": "cloudy",
+      "datetime": "@D+3 22:00",
+      "is_daytime": false,
+      "temperature": 13.0,
+      "templow": 8.5,
+      "precipitation": 0.8,
+      "precipitation_probability": 35
+     }
+    ],
+    "hourly": [
+     {
+      "condition": "partlycloudy",
+      "datetime": "@D+0 11:00",
+      "temperature": 17.8,
+      "precipitation": 0.4,
+      "precipitation_probability": 20
+     },
+     {
+      "condition": "cloudy",
+      "datetime": "@D+0 12:00",
+      "temperature": 19.2,
+      "precipitation": 1.6,
+      "precipitation_probability": 55
+     },
+     {
+      "condition": "rainy",
+      "datetime": "@D+0 13:00",
+      "temperature": 18.5,
+      "precipitation": 3.1,
+      "precipitation_probability": 85
+     },
+     {
+      "condition": "rainy",
+      "datetime": "@D+0 14:00",
+      "temperature": 17.1,
+      "precipitation": 2.0,
+      "precipitation_probability": 70
+     },
+     {
+      "condition": "cloudy",
+      "datetime": "@D+0 15:00",
+      "temperature": 16.0,
+      "precipitation": 0.5,
+      "precipitation_probability": 30
+     },
+     {
+      "condition": "partlycloudy",
+      "datetime": "@D+0 16:00",
+      "temperature": 15.2,
+      "precipitation": 0.0,
+      "precipitation_probability": 10
+     },
+     {
+      "condition": "partlycloudy",
+      "datetime": "@D+0 17:00",
+      "temperature": 16.4,
+      "precipitation": 0.0,
+      "precipitation_probability": 10
+     },
+     {
+      "condition": "cloudy",
+      "datetime": "@D+0 18:00",
+      "temperature": 15.2,
+      "precipitation": 0.2,
+      "precipitation_probability": 25
+     },
+     {
+      "condition": "rainy",
+      "datetime": "@D+0 19:00",
+      "temperature": 14.0,
+      "precipitation": 1.4,
+      "precipitation_probability": 75
+     },
+     {
+      "condition": "rainy",
+      "datetime": "@D+0 20:00",
+      "temperature": 13.1,
+      "precipitation": 2.8,
+      "precipitation_probability": 90
+     },
+     {
+      "condition": "rainy",
+      "datetime": "@D+0 21:00",
+      "temperature": 12.3,
+      "precipitation": 0.9,
+      "precipitation_probability": 65
+     },
+     {
+      "condition": "cloudy",
+      "datetime": "@D+0 22:00",
+      "temperature": 11.5,
+      "precipitation": 0.0,
+      "precipitation_probability": 20
+     },
+     {
+      "condition": "clear-night",
+      "datetime": "@D+0 23:00",
+      "temperature": 10.6,
+      "precipitation": 0.0,
+      "precipitation_probability": 5
+     },
+     {
+      "condition": "clear-night",
+      "datetime": "@D+1 00:00",
+      "temperature": 9.8,
+      "precipitation": 0.0,
+      "precipitation_probability": 5
+     },
+     {
+      "condition": "clear-night",
+      "datetime": "@D+1 03:00",
+      "temperature": 8.5,
+      "precipitation": 0.0,
+      "precipitation_probability": 10
+     },
+     {
+      "condition": "partlycloudy",
+      "datetime": "@D+1 06:00",
+      "temperature": 9.2,
+      "precipitation": 0.1,
+      "precipitation_probability": 15
+     },
+     {
+      "condition": "sunny",
+      "datetime": "@D+1 09:00",
+      "temperature": 14.1,
+      "precipitation": 0.0,
+      "precipitation_probability": 5
+     },
+     {
+      "condition": "sunny",
+      "datetime": "@D+1 12:00",
+      "temperature": 19.6,
+      "precipitation": 0.0,
+      "precipitation_probability": 5
+     },
+     {
+      "condition": "partlycloudy",
+      "datetime": "@D+1 15:00",
+      "temperature": 21.2,
+      "precipitation": 0.4,
+      "precipitation_probability": 30
+     }
+    ]
+   }
+  }
+ }
+}

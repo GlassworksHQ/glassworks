@@ -606,6 +606,33 @@ class EnergyCollectionTest {
         assertEquals("a card that comes back has its energy", 1.75, card.last().usedTotal(), 1e-9)
     }
 
+    /** The statistics failing is no reason for a badge of the power right now to stay empty beside a card that needs them. */
+    @Test fun theSettingsReachABadgeWhenAnotherCardsStatisticsFail() {
+        val c = collection()
+        val (badge, card) = ArrayList<EnergyData>() to ArrayList<EnergyData>()
+        c.subscribe(energy = false) { badge += it }
+        c.subscribe { card += it }
+        failInfo = true
+        runDue()
+        assertEquals(1, badge.last().prefs.sources.size)
+        assertTrue("the card waits for its energy", card.isEmpty())
+        failInfo = false
+        c.refresh()
+        runDue()
+        assertEquals(1.75, card.single().usedTotal(), 1e-9)
+    }
+
+    @Test fun aBadgeThatLeavesWhileTheSettingsAreReadStartsNoStatistics() {
+        val c = collection()
+        hold = true
+        val off = c.subscribe(energy = false) { }
+        runDue()
+        off()
+        release()
+        runDue()
+        assertEquals(listOf("energy/get_prefs"), types())
+    }
+
     @Test fun aHomeWithoutACo2SignalAsksForNoFossilFuel() {
         val c = fullHome(co2 = emptyList())
         val got = ArrayList<EnergyData>()

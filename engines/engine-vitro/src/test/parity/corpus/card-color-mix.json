@@ -1,0 +1,92 @@
+{
+  "title": "Mixed colors in the cards' own config and card_mod (#4069)",
+  "frames": [],
+  "dark": true,
+  "card": {
+    "type": "vertical-stack",
+    "cards": [
+      {
+        "type": "tile",
+        "entity": "switch.fan",
+        "color": "color-mix(in oklch, #ff9800 40%, #e91e63)"
+      },
+      {
+        "type": "glance",
+        "entities": [
+          "switch.fan",
+          "switch.pump"
+        ],
+        "state_color": true,
+        "color": "color-mix(in srgb, lime, blue 35%)"
+      },
+      {
+        "type": "entities",
+        "entities": [
+          {
+            "entity": "switch.fan",
+            "color": "color-mix(in hsl longer hue, red, blue)"
+          },
+          {
+            "entity": "light.hall_lamp",
+            "color": "color-mix(in srgb, #03a9f4 50%, transparent)"
+          }
+        ]
+      },
+      {
+        "type": "custom:mushroom-title-card",
+        "title": "Hall",
+        "subtitle": "Upstairs",
+        "card_mod": {
+          "style": ".title { color: color-mix(in oklab, tomato 60%, white) !important; }"
+        }
+      },
+      {
+        "type": "custom:bubble-card",
+        "card_type": "button",
+        "entity": "switch.fan",
+        "show_state": true,
+        "styles": ".bubble-button-background { background-color: color-mix(in srgb, var(--primary-color) 40%, black) !important; }\n.bubble-name { color: color-mix(in srgb, yellow 80%, var(--primary-color)) !important; }"
+      }
+    ]
+  },
+  "fixture": {
+    "states": {
+      "switch.fan": {
+        "state": "on",
+        "last_changed": "-90m",
+        "attributes": {
+          "friendly_name": "Fan"
+        }
+      },
+      "switch.pump": {
+        "state": "off",
+        "last_changed": "-90m",
+        "attributes": {
+          "friendly_name": "Pump"
+        }
+      },
+      "light.hall_lamp": {
+        "state": "on",
+        "last_changed": "-90m",
+        "attributes": {
+          "friendly_name": "Hall lamp",
+          "supported_color_modes": [
+            "onoff"
+          ],
+          "color_mode": "onoff",
+          "supported_features": 0
+        }
+      },
+      "sensor.hall_temperature": {
+        "state": "21.4",
+        "last_changed": "-90m",
+        "attributes": {
+          "friendly_name": "Hall temperature",
+          "unit_of_measurement": "°C",
+          "device_class": "temperature",
+          "state_class": "measurement"
+        }
+      }
+    }
+  }
+}

@@ -103,8 +103,12 @@ class CssBackground(val layers: List<Layer>, val color: Int?) {
         private val WS = Regex("""\s+""")
         private val LEN = Regex("""^(-?[\d.]+)(px|%)?$""")
 
-        /** Parses a `background` value; null when it holds no gradient (a plain color or an image). */
-        fun parse(spec: String?): CssBackground? {
+        /**
+         * Parses a `background` value; null when it holds no gradient (a plain color or an image).
+         * With [strict], every comma-separated layer must parse (an unsupported gradient or trailing token rejects
+         * the whole value instead of being skipped).
+         */
+        fun parse(spec: String?, strict: Boolean = false): CssBackground? {
             // Theme YAML can fold a long value over several lines: whitespace runs are one space, as in CSS.
             val s = spec?.replace(WS, " ")?.trim().orEmpty()
             if ("gradient(" !in s.lowercase(Locale.ROOT)) return null
@@ -113,22 +117,37 @@ class CssBackground(val layers: List<Layer>, val color: Int?) {
             var color: Int? = null
             for ((i, raw) in parts.withIndex()) {
                 var p = raw.trim()
+                if (p.isEmpty()) {
+                    if (strict) return null
+                    continue
+                }
                 var m = FN.find(p)
+                var layerColor: Int? = null
                 if (m == null && i == parts.lastIndex) {
                     // The final layer may carry the background color, alone (`..., #0a0b0f`) or next to its image
                     // (`linear-gradient(transparent, #fff) #123456`).
-                    val toks = splitTopLevel(p, ' ').map { it.trim() }
+                    val toks = splitTopLevel(p, ' ').map { it.trim() }.filter { it.isNotEmpty() }
                     val image = toks.firstOrNull { FN.matches(it) }
-                    toks.filter { it !== image }.firstNotNullOfOrNull { CssColors.parse(it) }?.let { color = it }
+                    val others = toks.filter { it !== image }
+                    if (strict && others.size > 1) return null
+                    others.firstNotNullOfOrNull { CssColors.parse(it) }?.let { color = it; layerColor = it }
+                    if (strict && others.isNotEmpty() && layerColor == null) return null
                     if (image != null) {
                         p = image
                         m = FN.find(p)
                     }
                 }
-                if (m == null) continue
+                if (m == null) {
+                    if (strict && layerColor == null) return null
+                    continue
+                }
                 if (m.groupValues[1].isNotEmpty()) return null
                 val layer = if (m.groupValues[2].equals("linear", true)) linear(m.groupValues[3]) else radial(m.groupValues[3])
-                layer?.let(layers::add)
+                if (layer == null) {
+                    if (strict) return null
+                    continue
+                }
+                layers.add(layer)
             }
             return if (layers.isEmpty()) null else CssBackground(layers, color)
         }

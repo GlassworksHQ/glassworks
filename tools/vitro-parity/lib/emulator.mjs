@@ -134,9 +134,9 @@ export function displayWarning(physical, sizePx) {
  * adbd as root: an emulator boots it as the shell user, and so does every reboot. Fails (through [fail]) on an image
  * whose adbd can't be root (a Play Store image), which can't set the clock.
  */
-export async function rootAdbd({ adb, shell, sleep, fail }) {
+export async function rootAdbd({ adb, shell, sleep, fail, withTimeout }) {
   await adb('root').catch(() => {});
-  await adb('wait-for-device');
+  await withTimeout(adb('wait-for-device'), 120000);
   await sleep(1500);
   const whoami = (await shell('id -u')).trim();
   if (whoami !== '0') fail('adbd could not restart as root: an image without root (Play Store images) cannot set the clock');

@@ -7,6 +7,8 @@ package dev.glassworks.engine.vitro.cards
 import android.graphics.drawable.GradientDrawable
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.model.BubbleMenu
+import dev.glassworks.engine.vitro.model.BubbleSubButtons
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssPaint
@@ -93,7 +95,7 @@ internal class BubbleStyles private constructor(private val won: Map<String, Map
 internal class BubbleLook private constructor(private val styles: BubbleStyles?, uses: BubbleUses?, page: (String) -> String?) {
     /**
      * Whether a color in these styles, of a part the card has ([BubbleUses]), names a variable that holds something Vitro
-     * doesn't read as one (a gradient, `color-mix()`): the card is a web card then, never half styled. A card without
+     * doesn't read as one (a gradient, `oklch()`): the card is a web card then, never half styled. A card without
      * `styles` never is: it takes the theme's colors as [BubbleColors] always has.
      */
     var unreadable = false
@@ -132,7 +134,7 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
         // One may name another of the same element's. Two that name each other end past CssPaint's depth: unreadable.
         val inside = { name: String -> own[name]?.value ?: outside(name) }
         return own.mapValues { (name, d) ->
-            if (name.endsWith("radius")) d.value else when (val o = outcome(styles?.paint(name, d)?.paint, inside)) {
+            if (LENGTHS.any(name::endsWith)) d.value else when (val o = outcome(styles?.paint(name, d)?.paint, inside)) {
                 is CssPaint.Outcome.Color -> hex(o.argb)
                 CssPaint.Outcome.Unset -> ""
                 CssPaint.Outcome.Unreadable -> NO_COLOR
@@ -232,6 +234,9 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
 
         private val SYMBOLS = setOf(Character.MATH_SYMBOL, Character.CURRENCY_SYMBOL, Character.MODIFIER_SYMBOL, Character.OTHER_SYMBOL)
 
+        /** How the names of the variables that hold a length end. */
+        private val LENGTHS = listOf("radius", "width")
+
         /** A value no color is read from, for one that isn't known or isn't read. */
         private const val NO_COLOR = "?"
 
@@ -314,8 +319,14 @@ internal class BubbleUses(private val raw: org.json.JSONObject, private val enti
             if (media) add(CIRCLE)
         }
         val subs = raw.opt("sub_button").let { it is org.json.JSONArray && it.length() > 0 || it is org.json.JSONObject }
+        val menus = subs && BubbleSubButtons.of(raw)?.all.orEmpty().any { BubbleMenu.isMenu(it.raw, it.raw.text("entity") ?: entity) }
         val own = !separator && entity != null && (media || button != "name")
         if (subs) add(listOf("bubble-sub-button-background-color") + CIRCLE)
+        if (menus) {
+            add(listOf("bubble-select-arrow-background-color") + CIRCLE)
+            add(listOf("bubble-select-list-background-color", "bubble-select-main-background-color", "bubble-main-background-color"))
+            add(listOf("bubble-select-list-item-accent-color", "bubble-list-item-accent-color") + ACCENT)
+        }
         if (own && button != "state" && !media) add(listOf("bubble-button-accent-color") + ACCENT)
         if (own && (icon || media || button != "state") || subs) { add(listOf("bubble-icon-color")); add(ACCENT); add(listOf("bubble-light-color", "bubble-light-white-color")) }
     }

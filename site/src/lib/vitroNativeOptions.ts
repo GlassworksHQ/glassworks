@@ -19,6 +19,8 @@ export interface NativeOptionsSchema {
   cards: Record<string, Spec>;
   view: Spec;
   ignored: IgnoredOptions;
+  /** The lists a Bubble Card sub-button's menu can have, by the kind of entity (BubbleMenu.LISTS): "" for a select's own options. */
+  bubbleMenus: Record<string, string[]>;
   rowConfirmation: { asks: string[]; asksTypes: string[]; customThatDont: string[]; note: string };
   [key: string]: unknown;
 }
@@ -147,7 +149,8 @@ export class Walk {
       const domains = spec.entity as string[];
       const domain = typeof value === "string" && value.includes(".") ? value.slice(0, value.indexOf(".")).trim() : "";
       const ok = domain !== "" && domains.some((d) => d === "*" || d === domain);
-      if (!ok) this.fail(path, domain !== "" && SAFE.test(domain) ? `a \`${domain}\` entity` : "this entity", why);
+      if (ok && /\{\{|\{%|\[\[\[/.test(value as string)) this.fail(path, "this entity", why);
+      else if (!ok) this.fail(path, domain !== "" && SAFE.test(domain) ? `a \`${domain}\` entity` : "this entity", why);
     } else if (has(spec, "keys")) {
       if (!isObj(value)) return this.fail(path, "not an object", why);
       const keys = spec.keys as Obj;
@@ -188,8 +191,12 @@ export class Walk {
       if (!isObj(value)) return this.fail(path, "not an object", why);
       const field = String(spec.by);
       const raw = value[field];
-      const picked = raw === null || raw === undefined ? (typeof spec.default === "string" ? spec.default : "") : typeof raw === "object" ? JSON.stringify(raw) : String(raw);
+      let picked = raw === null || raw === undefined ? (typeof spec.default === "string" ? spec.default : "") : typeof raw === "object" ? JSON.stringify(raw) : String(raw);
       const cases = spec.cases as Obj;
+      // `"own"`: a row type that names the one the entity's domain gets anyway is the default (NativeOptions.kt).
+      const own = has(spec, "own") ? (spec.own as Obj) : {};
+      const domain = typeof value.entity === "string" && value.entity.includes(".") ? value.entity.slice(0, value.entity.indexOf(".")).trim() : "";
+      if (!has(cases, picked) && has(own, domain) && picked === `${own[domain]}-entity`) picked = String(spec.default);
       if (!has(cases, picked)) this.fail(join(path === "" ? field : `${path}.${field}`, shown(picked)), null, why);
       else this.check(value, cases[picked], path, extra);
     } else {

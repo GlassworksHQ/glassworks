@@ -187,7 +187,7 @@ internal class EntityRowView(
     }
 
     /** How wide the name is drawn: a squeezed name keeps its 8 px, as the TextView was laid out that wide from where it starts. */
-    private val nameShown: Int get() = if (squeezed) nameWidth + nameMarginEnd else nameWidth
+    private val nameShown: Int get() = if (squeezed) nameWidth + nameMarginEnd else max(nameWidth, ceil(name.cutBox).toInt())
 
     fun setIcon(name: String, color: Int) {
         val mayBeStandIn = MdiIcons.isLoading
@@ -374,7 +374,16 @@ internal class EntityRowView(
         st.layOut(width, dir, ellipsize = false)
         // Lines that break at blanks. A word longer than the row is cut in the layout (the row clips it) and stays one line.
         stateWraps = st.lineCount > 1 && width >= widest
+        // The width rounds up, and a line that needs the last fraction of a px wraps earlier in GeckoView (#4010).
+        if (stateWraps && !rtl && width - 1 >= widest && RowTextWidth.overruns(st.laidOut(), st.paint, ctx.dp, exactEnd(w))) {
+            endWidth = width - 1
+            st.layOut(endWidth, dir, ellipsize = false)
+        }
     }
+
+    /** The state's width in a row [w] px wide before it's rounded up to whole px, by GeckoView's advances. */
+    private fun exactEnd(w: Int): Float =
+        RowTextWidth.exactEnd((w - padStart - padEnd).coerceAtLeast(0), ctx.dp, state!!.text, state.paint)
 
     /** The state wraps at its blanks over more than one line ([fitState]). */
     private var stateWraps = false
@@ -432,6 +441,9 @@ internal class EntityRowView(
         fitState(w)
         val used = padStart + padEnd + iconMarginStart + iconSize + iconMarginEnd + nameMarginEnd + endWidth
         nameWidth = (w - used).coerceAtLeast(0)
+        // What the state's exact width leaves the name: "T…" fits where whole px are a fraction short (#4010).
+        val whole = rtl || showingSwitch || state == null || nameWidth <= 0 || name.desiredWidth(dir) <= nameWidth
+        name.cutBox = if (whole) 0f else nameWidth + endWidth - exactEnd(w)
         // [squeezes], with the name's cut made once for its width and kept for its layout ([RowText.cutKeep]).
         val byHand = rtl && dev.glassworks.engine.vitro.ui.rtlByHand(this)
         squeezed = when {
@@ -592,6 +604,10 @@ internal class EntityRowView(
             return true
         }
 
+        /** The exact width the text is cut to, px, where that's more than the whole px it's laid out in. */
+        var cutBox = 0f
+            set(v) { if (field != v) { field = v; keptFor = -1; laidWidth = -1 } }
+
         /** The width [kept] was found for, or -1. */
         private var keptFor = -1
         private var kept = GeckoTextCut.WHOLE
@@ -620,7 +636,7 @@ internal class EntityRowView(
          */
         fun cutKeep(width: Int): Int {
             if (keptFor == width) return kept
-            kept = NativeCut.keep(text, paint, width.toFloat(), plainWidth())
+            kept = NativeCut.keep(text, paint, max(width.toFloat(), cutBox), plainWidth())
             keptFor = width
             prefixRtl = null
             return kept
@@ -643,24 +659,8 @@ internal class EntityRowView(
          * Measured once per text: every measure of the row asks for it ([fitState]).
          */
         fun minContentWidth(): Int {
-            if (minContent < 0) minContent = widestRun()
+            if (minContent < 0) minContent = ceil(RowTextWidth.widestRun(text) { from, to -> Layout.getDesiredWidth(text, from, to, paint) }.toDouble()).toInt()
             return minContent
-        }
-
-        private fun widestRun(): Int {
-            val t = text
-            var widest = 0f
-            var start = 0
-            for (i in 0..t.length) {
-                if (i == t.length || Character.isWhitespace(t[i])) {
-                    if (i > start) widest = max(widest, Layout.getDesiredWidth(t, start, i, paint))
-                    start = i + 1
-                } else if (breaksAfterSlash(t, i)) {
-                    widest = max(widest, Layout.getDesiredWidth(t, start, i + 1, paint))
-                    start = i + 1
-                }
-            }
-            return ceil(widest.toDouble()).toInt()
         }
 
         /** How many lines the laid-out text has (1 before a layout). */
@@ -735,7 +735,8 @@ internal class EntityRowView(
                     }
                 }
             }
-            val b = StaticLayout.Builder.obtain(text, 0, text.length, paint, w)
+            val laid = if (ellipsize) text else RowTextWidth.breakable(text)
+            val b = StaticLayout.Builder.obtain(laid, 0, laid.length, paint, w)
                 .setAlignment(alignment)
                 .setTextDirection(dir)
                 .setLineSpacing(0f, 1f)
@@ -795,13 +796,15 @@ internal class EntityRowView(
         }
 
         /**
-         * How far [drawLines] draws each line below its place in the layout, px, for lines [pitch] px apart: each line's
-         * box grows to the pitch, half the growth above it.
+         * How far [drawLines] draws each line below its place in the layout, px, for lines [pitch] px apart: the text's own
+         * font is centered in each line box, as CSS places a baseline whatever face draws the glyphs. Android makes a
+         * line taller for a Thai or Chinese face, and only the lines that have one (#4086).
          */
         fun lineShift(pitch: Float): (Int) -> Float {
             val l = layout ?: return { 0f }
-            val extra = pitch - (l.getLineBottom(0) - l.getLineTop(0))
-            return { i -> (i + 0.5f) * extra }
+            val fm = primaryMetrics ?: primary.fontMetricsInt.also { primaryMetrics = it }
+            val first = (pitch - (fm.descent - fm.ascent)) / 2f - fm.ascent
+            return { i -> i * pitch + first - l.getLineBaseline(i) }
         }
     }
 

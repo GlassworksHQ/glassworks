@@ -91,11 +91,11 @@ class CompatCheckerTest {
     @Test
     fun anInteractionStateInsideNotStillMatchesAtRest() {
         // `:not(:hover)` matches the card at rest: the rule isn't harmless, even if every alternative mentions :hover.
-        val css = "ha-card:is(:hover, :not(:hover)) .x { opacity: .2 }"
+        val css = "ha-card:is(:hover, :not(:hover)) .content { opacity: .2 }"
         val v = verdict("""{"type": "custom:mushroom-template-card", "card_mod": {"style": ${style(css)}}}""")
         assertTrue(v.reasons.toString(), v.reasons.isNotEmpty())
         // `:is(:hover, :focus)` still only matches while touched.
-        assertNative("""{"type": "custom:mushroom-template-card", "card_mod": {"style": ${style("ha-card:is(:hover, :focus) .x { opacity: .2 }")}}}""")
+        assertNative("""{"type": "custom:mushroom-template-card", "card_mod": {"style": ${style("ha-card:is(:hover, :focus) .content { opacity: .2 }")}}}""")
     }
 
     @Test
@@ -189,6 +189,30 @@ class CompatCheckerTest {
         assertEquals(first.reasons.toList(), again.reasons.toList())
         assertEquals(first.notes.toList(), again.notes.toList())
         assertTrue(first.reasons.isNotEmpty() || first.notes.isNotEmpty())
+    }
+
+    /** The same cases as vitroCompat.test.ts. */
+    @Test
+    fun aVariableIsNotedOnACardThatDoesntReadIt() {
+        val cases = listOf(
+            Triple("""{"type": "heading", "heading": "Hall"}""", "--ha-heading-card-title-font-size: 20px", false),
+            Triple("""{"type": "heading", "heading": "Hall", "heading_style": "subtitle"}""", "--ha-heading-card-title-font-size: 20px", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-tile-info-primary-color: red", false),
+            Triple("""{"type": "button", "entity": "light.a"}""", "--ha-tile-info-primary-color: red", true),
+            Triple("""{"type": "entities", "entities": ["light.a"]}""", "--ha-switch-thumb-border-color: red; --ha-slider-thumb-color: red; --ha-card-header-font-family: serif", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-switch-thumb-border-color: red", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-header-font-family: serif", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "color: red; /* --ha-slider-thumb-color: red; */", false),
+            Triple("""{"type": "markdown", "title": "A", "content": "x"}""", "--ha-card-header-font-family: serif", false),
+            Triple("""{"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.a"}]}""", "--ha-tile-info-primary-color: red", false),
+            Triple("""{"type": "custom:stack-in-card", "cards": [{"type": "tile", "entity": "light.a"}]}""", "--ha-tile-info-primary-color: red", false),
+            Triple("""{"type": "entity-filter", "entities": ["light.a"], "state_filter": ["on"]}""", "--ha-switch-thumb-border-color: red", false),
+        )
+        for ((json, css, noted) in cases) {
+            val card = JSONObject(json).put("card_mod", JSONObject().put("style", "ha-card { $css }"))
+            val notes = CardCompat.check(LovelaceParser.parseCard(card)).notes.filter { "`--ha-" in it }
+            assertEquals("$json with $css: $notes", noted, notes.isNotEmpty())
+        }
     }
 
     @Test
@@ -328,11 +352,11 @@ class CompatCheckerTest {
         assertNull(dev.glassworks.engine.vitro.compat.WebFallback.cardReason(card("""{"type": "tile", "entity": "input_select.a", "features": [{"type": "select-options"}]}""")))
         // fan-speed draws HA's slider or its speed buttons, as the fan's step decides (tile-fan, tile-fan-speeds).
         assertNull(dev.glassworks.engine.vitro.compat.WebFallback.cardReason(card("""{"type": "tile", "entity": "fan.a", "features": [{"type": "fan-speed"}, {"type": "toggle"}]}""")))
-        // Inline features, alarm-modes, lock-commands and the slice-4 styles are native; light-effect isn't drawn yet.
+        // Inline features, alarm-modes, lock-commands and the slice-4 styles are native; a custom one isn't.
         assertNull(dev.glassworks.engine.vitro.compat.WebFallback.cardReason(card("""{"type": "tile", "entity": "light.desk", "features_position": "inline", "features": [{"type": "light-brightness"}]}""")))
         assertNull(dev.glassworks.engine.vitro.compat.WebFallback.cardReason(card("""{"type": "tile", "entity": "alarm_control_panel.a", "features": [{"type": "alarm-modes"}, {"type": "toggle"}]}""")))
         assertNull(dev.glassworks.engine.vitro.compat.WebFallback.cardReason(card("""{"type": "tile", "entity": "lock.front", "features": [{"type": "lock-commands"}]}""")))
-        assertFrontend("""{"type": "tile", "entity": "light.desk", "features": [{"type": "light-effect"}]}""", "`features[0].type: light-effect`")
+        assertFrontend("""{"type": "tile", "entity": "light.desk", "features": [{"type": "custom:clock-feature"}]}""", "`features[0].type: custom:clock-feature`")
     }
 
     @Test
@@ -374,8 +398,8 @@ class CompatCheckerTest {
     @Test
     fun unmodeledShadowPathsFallBack() {
         assertIsland(
-            """{"type": "custom:mushroom-template-card", "card_mod": {"style": {"mushroom-shape-icon$": ${style(".shape { --icon-size: 64px }")}}}}""",
-            "card_mod path `mushroom-shape-icon$`",
+            """{"type": "custom:mushroom-template-card", "card_mod": {"style": {"ha-tile-icon$": ${style(".shape { --icon-size: 64px }")}}}}""",
+            "card_mod path `ha-tile-icon$`",
         )
         assertIsland(
             """{"type": "markdown", "content": "x", "card_mod": {"style": {"ha-markdown$": {"ha-markdown-element$": "p { color: red }"}}}}""",
@@ -417,13 +441,13 @@ class CompatCheckerTest {
         // The browser reads `"/*"` as a string, so the `@media` after it applies; read as a comment up to the real one,
         // it hid the at-rule and the card stayed native.
         assertIsland(mushroom("""ha-card { --label: "/*"; } @media (max-width: 1px) { ha-card { padding: 0 } } /* note */"""), "`@media`")
-        assertIsland(mushroom("""ha-card { --label: '/*'; } ha-card .primary { font-size: 20px } /* note */"""), "reaches inside the card")
+        assertIsland(mushroom("""ha-card { --label: '/*'; } ha-card .content { font-size: 20px } /* note */"""), "reaches inside the card")
         // A real comment still goes, the at-rule in it included.
         assertNative(mushroom("/* @media (max-width: 1px) { } */ ha-card { opacity: 0.5 }"))
         // Nor does a brace or a `;` in a string open a block or end a selector.
         assertNative(mushroom("""ha-card { --label: "/* { */"; opacity: 0.5 }"""))
         assertNative(mushroom("""ha-card[data-label="a;b{"] { opacity: 0.5 }"""))
-        assertIsland(mushroom("""ha-card { --label: "{"; } ha-card .primary { font-size: 20px }"""), "reaches inside the card")
+        assertIsland(mushroom("""ha-card { --label: "{"; } ha-card .content { font-size: 20px }"""), "reaches inside the card")
     }
 
     @Test
@@ -502,7 +526,7 @@ class CompatCheckerTest {
 
     @Test
     fun cardOptionsVitroCannotDrawFallBack() {
-        assertFrontend("""{"type": "tile", "entity": "light.a", "features": [{"type": "light-color-favorites"}]}""", "`features[0].type: light-color-favorites`")
+        assertFrontend("""{"type": "tile", "entity": "light.a", "features": [{"type": "custom:clock-feature"}]}""", "`features[0].type: custom:clock-feature`")
         assertFrontend("""{"type": "entities", "entities": [{"type": "custom:multiple-entity-row", "entity": "light.a"}]}""", "`entities[0].type: custom:multiple-entity-row`")
         assertFrontend("""{"type": "entities", "entities": [{"type": "cast", "dashboard": "lovelace"}]}""", "`entities[0].type: cast`")
         assertFrontend("""{"type": "entities", "entities": ["light.a"], "footer": {"type": "custom:banner"}}""", "`footer.type: custom:banner`")
@@ -540,6 +564,23 @@ class CompatCheckerTest {
             "```\n    ```\n- [ ] a\n```", "> ```\n> - [ ] a\n> ```", "- ```\n  - [ ] a\n  ```", "> a\n>\n> [!NOTE]", "> a\n> [!NOTE]",
             "> - [!NOTE]", "- [ ]", "a\n2. [ ] b", "- - -", "* a\n\n      - [ ] code",
         )) assertNull(text, reason(text))
+    }
+
+    @Test
+    fun aCardModThatNamesHomeAssistantsOwnVariablesStays() {
+        // The same styles in vitroCompat.test.ts and test_audit_vitro_dashboard.py (#3984).
+        for (style in listOf(
+            "ha-card { --ha-tile-info-primary-font-size: var(--ha-font-size-l); }", "ha-card { --ha-heading-card-title-font-size: var(--ha-font-size-xl); }",
+            "ha-card { padding: var(--ha-space-4); border-radius: var(--ha-border-radius-pill, 9px); }", "ha-card { --grid-card-gap: var(--stack-card-gap); --stack-card-gap: var(--grid-card-gap); }",
+        )) for (type in listOf("tile", "heading", "entities")) {
+            val raw = JSONObject().put("type", type).put("card_mod", JSONObject().put("style", style))
+            when (type) {
+                "tile" -> raw.put("entity", "light.a")
+                "heading" -> raw.put("heading", "A")
+                else -> raw.put("entities", org.json.JSONArray().put("light.a"))
+            }
+            assertNull("$type: $style", dev.glassworks.engine.vitro.compat.WebFallback.cardReason(dev.glassworks.engine.vitro.model.LovelaceParser.parseCard(raw)))
+        }
     }
 
     // ---- Routing ----
@@ -581,7 +622,7 @@ class CompatCheckerTest {
 
     @Test
     fun aNativeTypeOutsideTheSetIsTierThree() {
-        val c = card("""{"type": "custom:mushroom-template-card", "card_mod": {"style": {"mushroom-shape-icon$": ".shape { color: red }"}}}""")
+        val c = card("""{"type": "custom:mushroom-template-card", "card_mod": {"style": {"ha-tile-icon$": ".shape { color: red }"}}}""")
         assertEquals(CardTier.WEB_ISLAND, CardRouter.tier(c))
         assertEquals(CardTier.NATIVE_HACS, CardRouter.tier(card("""{"type": "custom:mushroom-template-card"}""")))
         // A built-in card stays native: the island has no HA frontend to draw it.
@@ -689,7 +730,7 @@ class CompatCheckerTest {
         assertFalse(ThemeResolver.isHostSelector("ha-card.active>div"))
         assertFalse(ThemeResolver.isHostSelector("ha-card#x + ha-card"))
         assertIsland(
-            """{"type": "custom:mushroom-template-card", "card_mod": {"style": ${style("ha-card.big .primary { font-size: 20px }")}}}""",
+            """{"type": "custom:mushroom-template-card", "card_mod": {"class": "big", "style": ${style("ha-card.big .content { font-size: 20px }")}}}""",
             "reaches inside the card",
         )
     }
@@ -698,10 +739,10 @@ class CompatCheckerTest {
     fun anInteractionStateInsideNotMatchesAtRest() {
         // `:not(:hover)` is true at rest, so its rule applies; a plain `:hover` rule never does on a touch panel.
         assertIsland(
-            """{"type": "custom:mushroom-template-card", "card_mod": {"style": ${style("ha-card:not(:hover) .shape { opacity: 0.5 }")}}}""",
+            """{"type": "custom:mushroom-template-card", "card_mod": {"style": ${style("ha-card:not(:hover) .content { opacity: 0.5 }")}}}""",
             "reaches inside the card",
         )
-        assertNative("""{"type": "custom:mushroom-template-card", "card_mod": {"style": ${style("ha-card:hover .shape { opacity: 0.5 }")}}}""")
+        assertNative("""{"type": "custom:mushroom-template-card", "card_mod": {"style": ${style("ha-card:hover .content { opacity: 0.5 }")}}}""")
     }
 
     @Test
@@ -919,7 +960,7 @@ class CompatCheckerTest {
         assertTrue(ThemeResolver.isHostSelector("ha-card.warning"))
         assertEquals(null, ThemeResolver.parseCardMod("ha-card.warning::before { opacity: 0 }").opacity)
         assertIsland(
-            """{"type": "custom:mushroom-template-card", "card_mod": {"style": ${style("ha-card.warning::before { opacity: 0 }")}}}""",
+            """{"type": "custom:mushroom-template-card", "card_mod": {"style": ${style("ha-card::before { opacity: 0 }")}}}""",
             "pseudo-element `::before`",
         )
     }
@@ -1029,7 +1070,7 @@ class CompatCheckerTest {
         val mushroom = "/hacsfiles/lovelace-mushroom/mushroom.js?hacstag=1"
         val cardMod = "/hacsfiles/lovelace-card-mod/card-mod.js?hacstag=1"
         // A native Mushroom card with an unsupported selector: the island needs Mushroom's script.
-        val styled = card("""{"type": "custom:mushroom-template-card", "card_mod": {"style": ${style("ha-card .shape { color: red }")}}}""")
+        val styled = card("""{"type": "custom:mushroom-template-card", "card_mod": {"style": ${style("ha-card .content { color: red }")}}}""")
         assertTrue("a card_mod selector is a card_mod reason", styled.compat.cardModOnly)
         assertTrue(styled.compat.inIsland(res(mushroom, cardMod)))
         assertFalse(styled.compat.inIsland(res(cardMod)))
@@ -1042,7 +1083,7 @@ class CompatCheckerTest {
         assertEquals(1, CompatChecker.check(view).islands.size)
 
         // A card_mod-only fallback also needs card-mod: without it, HA ignores card_mod and draws the card plain.
-        val pathOnly = card("""{"type": "custom:mushroom-template-card", "card_mod": {"style": {"mushroom-shape-icon$": ".shape { color: red }"}}}""")
+        val pathOnly = card("""{"type": "custom:mushroom-template-card", "card_mod": {"style": {"ha-tile-icon$": ".shape { color: red }"}}}""")
         assertTrue(pathOnly.compat.cardModOnly)
         assertTrue(pathOnly.compat.inIsland(res(mushroom, cardMod)))
         assertFalse(pathOnly.compat.inIsland(res(mushroom)))
@@ -1051,7 +1092,7 @@ class CompatCheckerTest {
         // A plain style too, though the island page could apply it itself (cardModFallback): HA wouldn't show it, and
         // an island costs a browser page per card (the census's Mushroom title card restyled inside).
         assertFalse(styled.compat.inIsland(res(mushroom)))
-        val title = card("""{"type": "custom:mushroom-title-card", "title": "Today", "card_mod": {"style": ${style(".header { padding: 0 !important; } .title { font-size: clamp(30px, 6vw, 44px) !important; }")}}}""")
+        val title = card("""{"type": "custom:mushroom-title-card", "title": "Today", "card_mod": {"style": ${style(".header { padding: 0 !important; } .title { text-transform: uppercase; }")}}}""")
         assertTrue(title.compat.cardModOnly)
         assertFalse(title.compat.inIsland(res(mushroom)))
         assertTrue(title.compat.inIsland(res(mushroom, cardMod)))

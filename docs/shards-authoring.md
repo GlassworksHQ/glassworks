@@ -222,7 +222,8 @@ app stops.
   `Screensaver`: its `create(context, media)` makes the view, and its `onHidden()` (empty unless you override it)
   cleans up. The owner picks one under Screen on the panel or Manage. None is the default. Core calls `create` on the
   main thread with an activity context and a read-only `HomeAssistantMedia` reader. Return a new full-screen view.
-  Core takes the first touch, and presence, voice, a timer, a notification or a shard overlay ends the idle view.
+  Running timers and live activities stay on top of it and keep their own touches. Core takes the first touch
+  anywhere else, and presence, voice, a timer that finishes, a notification or a shard overlay ends the idle view.
   Cancel work and release the view in `onHidden`. A screensaver never extends the screen’s power deadline.
   Always on still allows the screensaver. The delay appears only when a provider is selected and defaults
   to two minutes. If the panel sleeps sooner or at the same time, sleep wins. The first touch only dismisses

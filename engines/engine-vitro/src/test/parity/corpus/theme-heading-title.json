@@ -1,0 +1,36 @@
+{
+ "title": "A theme that sizes and colors heading titles, and not subtitles (#3878)",
+ "frames": [
+  "s1"
+ ],
+ "text_rows": true,
+ "theme_vars": {
+  "ha-heading-card-title-font-size": "22px",
+  "ha-heading-card-title-color": "#ff9800"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "heading",
+    "heading": "Living room",
+    "icon": "mdi:sofa"
+   },
+   {
+    "type": "heading",
+    "heading": "Lamps",
+    "heading_style": "subtitle"
+   },
+   {
+    "type": "heading",
+    "heading": "Set by card_mod",
+    "card_mod": {
+     "style": "ha-card { --ha-heading-card-title-font-size: calc(14px * 2); --ha-heading-card-title-color: #4caf50; }"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {}
+ }
+}

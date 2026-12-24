@@ -38,6 +38,7 @@ import dev.glassworks.edge.Side
 import dev.glassworks.edge.Stretch
 import dev.glassworks.timers.TimerLook
 import dev.glassworks.timers.TimerTexts
+import dev.glassworks.ui.GlassPill
 import dev.glassworks.ui.Inter
 import java.util.Locale
 import kotlin.math.hypot
@@ -65,7 +66,15 @@ class TimerOverlay(
     /** The orb layers the timer-done stage shares with the critical alert (#118). */
     orbs: OrbBakes = OrbBakes(),
 ) : FrameLayout(context), dev.glassworks.IdleInterruption {
-    override val interruptsIdle: Boolean get() = done.showing || TimerBoard.timers.isNotEmpty()
+    /** A running timer stays over the screensaver, as a live badge does; a finished one ends it. */
+    override val interruptsIdle: Boolean get() = done.showing
+
+    override fun takesTouchOverIdle(x: Float, y: Float): Boolean {
+        if (!isShown || !runCatching { touch() }.getOrDefault(true)) return false
+        val at = IntArray(2)
+        fun View.within(hit: (Float, Float) -> Boolean) = visibility == View.VISIBLE && run { getLocationInWindow(at); hit(x - at[0], y - at[1]) }
+        return dock.within(dock::onBody) || listOf(chip, peek).any { v -> v.within { px, py -> px >= 0 && px < v.width && py >= 0 && py < v.height } }
+    }
 
     private val dp = resources.displayMetrics.density
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -94,7 +103,8 @@ class TimerOverlay(
 
     /**
      * Publishes the visible timer dock (or collapsed edge chip) rectangle in this view's coordinates whenever it moves,
-     * resizes, hides, or clears (null when nothing sits on the dashboard), so other bottom-edge UI can keep clearance.
+     * resizes, hides, or clears (null when nothing sits on the dashboard), so other UI can keep clearance. "Hide timers"
+     * is part of it while it is up.
      */
     var onDockBounds: ((RectF?) -> Unit)? = null
 
@@ -132,6 +142,7 @@ class TimerOverlay(
     /** uptimeMillis until which the group is animating (the ticks then leave its position alone). */
     private var settleAt = 0L
     private var lastPublishedBounds: RectF? = null
+    private var lastClear: RectF? = null
 
     private val tick = Runnable { refresh() }
     private val chipEnd = Runnable { showChip(false) }
@@ -516,7 +527,11 @@ class TimerOverlay(
         if (next != lastPublishedBounds) {
             lastPublishedBounds = next?.let { RectF(it) }
             edgeLights?.dockBounds = next
-            cb?.invoke(next)
+        }
+        val clear = next?.let { b -> RectF(b).apply { if (chip.visibility == View.VISIBLE) union(chip.x, chip.y, chip.x + chip.width, chip.y + chip.height) } }
+        if (clear != lastClear) {
+            lastClear = clear
+            cb?.invoke(clear)
         }
     }
 
@@ -524,7 +539,7 @@ class TimerOverlay(
         removeCallbacks(chipEnd)
         for (r in rings.values) r.highlighted = false
         for (pv in pills.values) pv.highlighted = false
-        if (!show || mode != DockState.Mode.EXPANDED) { chip.visibility = View.GONE; return }
+        if (!show || mode != DockState.Mode.EXPANDED) { chip.visibility = View.GONE; publishDockBounds(); return }
         chip.edge = activeEdge()
         chip.below = anchor.v < 0
         chip.visibility = View.VISIBLE
@@ -538,6 +553,7 @@ class TimerOverlay(
                 else -> bx + (dock.bodyW - chip.width) / 2f
             }
             chip.y = if (chip.below) by + dock.bodyH + gap else by - chip.height - gap
+            publishDockBounds()
             chip.animate().alpha(1f).setDuration(180).start()
         }
         postDelayed(chipEnd, CHIP_MS)
@@ -676,7 +692,7 @@ class TimerOverlay(
             return super.dispatchTouchEvent(e)
         }
 
-        private fun onBody(x: Float, y: Float): Boolean {
+        fun onBody(x: Float, y: Float): Boolean {
             val p = pad
             return x >= p && x < p + bodyW && y >= p && y < p + bodyH
         }
@@ -1018,7 +1034,7 @@ class TimerOverlay(
         const val PREFS = "timers"
         const val KEY_ANCHOR = "anchor"
         const val GAP_DP = 16f
-        const val PILL_GAP_DP = 10f
+        const val PILL_GAP_DP = GlassPill.BETWEEN_DP
         const val PILL_STACK_GAP_DP = 8f
         const val PILL_PAD_DP = 12f
         const val EDGE_MARGIN_DP = 18f

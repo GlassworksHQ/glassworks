@@ -674,9 +674,9 @@ object ParityGates {
 
     /**
      * [s] as both engines' texts are compared: whitespace collapsed, and without bidi controls, which neither draws (a
-     * Hebrew number's LRM in HA's text, a page-direction mark in Vitro's), as the host's reader leaves them out (#3220).
+     * Hebrew number's LRM in HA's text, a page-direction mark in Vitro's), or a zero-width space (where Vitro lets a line end), as the host's reader leaves them out (#3220).
      */
-    private fun norm(s: String) = s.filterNot { it.isBidiControl() }.replace(Regex("[\\s\\u00A0]+"), " ").trim()
+    private fun norm(s: String) = s.filterNot { it.isBidiControl() || it == '\u200B' }.replace(Regex("[\\s\\u00A0]+"), " ").trim()
 
     /**
      * Whether [p]'s two sides show the same text as pairing reads it ([norm]: bidi controls and spaces aside), so its

@@ -140,6 +140,8 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
             shardPanel.covered = covered
         }
 
+        override val screensaverShowing: Boolean get() = display?.showing == true
+
         override fun bindIdle(prefs: KioskPrefs) {
             dismiss()
             val id = prefs.screensaver

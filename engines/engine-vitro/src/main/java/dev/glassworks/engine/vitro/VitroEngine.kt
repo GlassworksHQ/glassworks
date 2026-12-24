@@ -74,6 +74,7 @@ import dev.glassworks.engine.vitro.ui.gaveUpReason
 import dev.glassworks.engine.vitro.ui.IdleBlock
 import dev.glassworks.engine.vitro.ui.islandPagesGone
 import dev.glassworks.engine.vitro.ui.learnedViewReason
+import dev.glassworks.engine.vitro.ui.newerCardReason
 import dev.glassworks.engine.vitro.ui.matchedNeedFrontend
 import dev.glassworks.engine.vitro.ui.retryIslandGiveUps
 import dev.glassworks.engine.vitro.ui.svgNeedsFrontend
@@ -854,8 +855,9 @@ class VitroEngine(
             CompatWarmup.warmTheme()
             stopPageCallbacks = VitroPageCallbacks.register(
                 activity, { vitroView.activityShown = it; if (!it) cameraTalk.hide() },
-                { cameraTalk.setResumed(it); assist.setResumed(it) }, ::dispose,
+                { cameraTalk.setResumed(it); assist.setResumed(it) }, ::dispose, vitroView.keptViews,
             )
+            vitroView.keptViews.home = { viewOf(configuredDashboard()?.let { homeInstead(it, overviewHome) }, displayedDashboard, vitroView.dashboard, currentUserId()) }
             networkWake.start()
             // The device's zone is read once and kept (HaLocale.deviceTimeZone): this hears it change.
             HaLocale.watchDeviceZone(activity)
@@ -1274,6 +1276,10 @@ class VitroEngine(
         }
 
         override fun post(message: JSONObject) {
+            if (message.optString("type") == "moreInfo") {
+                main.post { openMoreInfoInFront(message) }
+                return
+            }
             handleFromHost(message)
             fallbackPage?.post(message)
         }
@@ -1293,11 +1299,16 @@ class VitroEngine(
                     val cfg = m.optJSONObject("config") ?: return
                     main.post { vitroView.applyKiosk(cfg) }
                 }
-                "navigate" -> {
-                    val u = m.optString("url", "").ifEmpty { return }
+                "navigate" -> m.optString("url").takeIf { it.isNotEmpty() }?.let { u ->
                     main.post { loadPage(u, if (m.optBoolean("replace", false)) PageVisit.REPLACE else PageVisit.PUSH) }
                 }
             }
+        }
+
+        /** In the page in front as it opens, which a change queued before it may have made the other one. A hidden page opens no dialog. */
+        private fun openMoreInfoInFront(m: JSONObject) {
+            if (fallbackInFront()) fallbackPage?.post(m)
+            else m.optString("entityId").takeIf { it.isNotEmpty() }?.let(vitroView::openMoreInfo)
         }
 
         /**
@@ -1472,7 +1483,7 @@ class VitroEngine(
             drawing = VitroDrawing.of(
                 front ?: nativeDrawn, index, dashboard, currentUserId(), IslandScripts.of(view.resourcesList), view.islandBudget,
                 runCatching { view.haOrigin() }.getOrNull(),
-            ) { v -> view.entityReason(v) ?: view.gaveUpReason(v) ?: view.learnedViewReason(v) }
+            ) { v -> view.newerCardReason(v) ?: view.entityReason(v) ?: view.gaveUpReason(v) ?: view.learnedViewReason(v) }
         }
 
         /** A dashboard Vitro leaves whole to HA's frontend, for [reason]. */

@@ -22,6 +22,11 @@ import string
 import sys
 from pathlib import Path
 
+# HA's card types Vitro has no renderer for. Any other type without `custom:` is unknown to HA too, which draws its error
+# card, and so does Vitro (VitroSupport.isUnknownBuiltIn).
+CARD_ROWS = {"custom:mushroom-template-card"}  # custom cards Vitro draws as an entities row
+HA_ONLY_CARD_TYPES = {"distribution", "error", "map", "recovery-mode", "timer-list"}
+
 NATIVE_CORE_TYPES = {
     "tile",
     "entities",
@@ -408,11 +413,17 @@ def css_sheet(text: str):
         at = close + 1
 
 
+_MIX = "color-mix("
+# The spaces Vitro mixes in, and whether each has a hue.
+_MIX_SPACES = {"srgb": False, "srgb-linear": False, "oklab": False, "oklch": True, "hsl": True, "hwb": True}
+
+
 class _Paint:
     """A color of a card's own CSS, read once front to back (theme/CssPaint.kt)."""
 
     def __init__(self, text: str):
         self.text, self.at = text, 0
+        self.themed = False  # whether a var() was read
 
     def run(self, chars: str) -> str:
         start = self.at
@@ -438,6 +449,8 @@ class _Paint:
         start = self.at
         if self.eat("#"):
             return len(self.run(string.hexdigits)) in (3, 4, 6, 8)
+        if self.text[self.at:self.at + len(_MIX)].lower() == _MIX:
+            return self.mix(depth)
         word = self.run(string.ascii_letters).lower()
         if not self.eat("("):
             return word == "transparent" or word in NATIVE_OPTIONS["defs"]["cssNamedOpaque"]["values"]
@@ -445,6 +458,7 @@ class _Paint:
             return self.variable(depth)
         self.run(CSS_SPACE)
         if word in ("rgb", "rgba") and self.eat("var("):
+            self.themed = True
             self.run(CSS_SPACE)
             if not self.name():
                 return False
@@ -463,7 +477,52 @@ class _Paint:
             self.at += 1
         return self.eat(")") and re.search(NATIVE_OPTIONS["defs"]["cssColorFunction"]["pattern"], self.text[start:self.at]) is not None
 
+    def mix(self, depth: int) -> bool:
+        """`color-mix(in <space> [<way> hue], <paint> [<%>], <paint> [<%>])`, whose shares may stand before the paints too."""
+        if depth >= 5:
+            return False
+        self.at += len(_MIX)
+        start = self.at
+        while self.at < len(self.text) and self.text[self.at] not in ",()":
+            self.at += 1
+        how = [w for w in re.split(r"[ \t\n\r\f]+", self.text[start:self.at].lower()) if w]
+        if len(how) not in (2, 4) or how[0] != "in" or how[1] not in _MIX_SPACES:
+            return False
+        if len(how) == 4 and not (_MIX_SPACES[how[1]] and how[2] in ("shorter", "longer", "increasing", "decreasing") and how[3] == "hue"):
+            return False
+        none = 0
+        for _ in range(2):
+            if not self.eat(","):
+                return False
+            self.run(CSS_SPACE)
+            share = self.percent()
+            before = share is not None
+            if before and not self.run(CSS_SPACE):
+                return False
+            if not self.paint(depth + 1):
+                return False
+            gap = self.text[self.at - 1] == ")" or self.text[self.at:self.at + 1] in tuple(CSS_SPACE)
+            self.run(CSS_SPACE)
+            if not before:
+                share = self.percent()
+                if share is not None and not gap:
+                    return False
+            none += share == 0
+            self.run(CSS_SPACE)
+        return self.eat(")") and none < 2
+
+    def percent(self):
+        """A share from 0 to 100, or None and nothing read."""
+        start = self.at
+        self.eat("+")
+        share = self.run(string.digits + ".")
+        if re.fullmatch(r"[0-9]{1,6}(?:\.[0-9]{1,6})?|\.[0-9]{1,6}", share) and float(share) <= 100 and self.eat("%"):
+            return float(share)
+        self.at = start
+        return None
+
     def variable(self, depth: int) -> bool:
+        self.themed = True
         self.run(CSS_SPACE)
         if depth >= 5 or not self.name():
             return False
@@ -476,8 +535,11 @@ class _Paint:
 
 
 def css_paint(text: str, kind: str) -> bool:
-    """Whether a `paint` spec takes the text: a color, a `background` or a `border`."""
+    """Whether a `paint` spec takes the text: a color, a `background`, a `border`, or a `mix`: a color-mix() of plain colors."""
     bare = text.strip(CSS_SPACE).lower()
+    if kind == "mix":
+        r = _Paint(text)
+        return bare.startswith(_MIX) and r.paint(0) and r.done() and not r.themed
     if kind != "color" and bare == "none" or kind == "border" and bare == "0":
         return True
     r = _Paint(text)
@@ -581,6 +643,8 @@ class _Walk:
             domain = value.split(".", 1)[0].strip() if isinstance(value, str) and "." in value else ""
             if not domain or not any(d in ("*", domain) for d in spec["entity"]):
                 self.fail(path, f"a `{domain}` entity" if domain and SAFE.match(domain) else "this entity", why)
+            elif re.search(r"\{\{|\{%|\[\[\[", value):
+                self.fail(path, "this entity", why)
         elif "keys" in spec:
             if not isinstance(value, dict):
                 return self.fail(path, "not an object", why)
@@ -644,6 +708,11 @@ class _Walk:
                 picked = json.dumps(raw)
             else:
                 picked = str(raw)
+            # "own": a row type that names the one the entity's domain gets anyway is the default (NativeOptions.kt).
+            entity = value.get("entity")
+            domain = entity.split(".", 1)[0].strip() if isinstance(entity, str) and "." in entity else ""
+            if picked not in spec["cases"] and domain in spec.get("own", {}) and picked == f"{spec['own'][domain]}-entity":
+                picked = spec["default"]
             case = spec["cases"].get(picked)
             if case is None:
                 self.fail(_join(f"{path}.{field}" if path else field, _shown(picked)), why=why)
@@ -916,6 +985,38 @@ def _is_html(s: str) -> bool:
     return bool(_HTML.search(s)) or any(not decodes(m) for m in re.findall(r"&(#[0-9]+|#[xX][0-9a-fA-F]+);", s))
 
 
+_ONE_URL = re.compile(r"""url\(\s*(?:"([^"\\]+)"|'([^'\\]+)'|([^\s"'()\\]+))\s*\)""", re.I)
+_PICTURE_SIDE = r"(?:auto|0|(?:\d+(?:\.\d+)?|\.\d+)(?:px|%))"
+_PICTURE_LAYOUT = {
+    "background-size": re.compile(rf"cover|contain|{_PICTURE_SIDE}(?:\s+{_PICTURE_SIDE})?", re.A),
+    "background-repeat": re.compile(r"repeat|no-repeat|repeat-x|repeat-y"),
+}
+
+
+def button_card_picture_reason(texts: list) -> str | None:
+    """A picture in a style the engine doesn't draw (ButtonCardPicture): it draws one `url()` behind the card."""
+    card = []
+    for styles in (t["styles"] for t in texts if isinstance(t.get("styles"), dict)):
+        parts = {**styles, **(styles["custom_fields"] if isinstance(styles.get("custom_fields"), dict) else {})}
+        for part, entries in parts.items():
+            for e in entries if isinstance(entries, list) else []:
+                for name, value in e.items() if isinstance(e, dict) else ():
+                    value = strip_css_comments(str(value)).strip().rstrip(";").removesuffix("!important").strip()
+                    name = name.lower()
+                    if part == "card":
+                        card.append((name, value.lower()))
+                    if name in ("background", "background-image") and "url(" in value.lower() and "var(" not in value.lower():
+                        one = _ONE_URL.fullmatch(value)
+                        if part != "card" or not one or next(g for g in one.groups() if g).strip().lower().startswith("media-source:"):
+                            return "a picture in its styles it doesn't draw natively"
+    for name, value in card:
+        if name in _PICTURE_LAYOUT and "var(" not in value and value not in ("initial", "unset", "inherit", "revert") and not _PICTURE_LAYOUT[name].fullmatch(value):
+            return f"a {name} it doesn't draw natively"
+    if any(n in _PICTURE_LAYOUT for n, _ in card) and any(n in ("background", "background-image") and ("gradient(" in v or "var(" in v) for n, v in card):
+        return "a gradient it lays out by background-size or background-repeat"
+    return None
+
+
 def button_card_reason(card: dict, templates: dict) -> str | None:
     cfg = expand_button_card(card, templates)
     if cfg is None:
@@ -986,7 +1087,7 @@ def button_card_reason(card: dict, templates: dict) -> str | None:
     parts = [p for t in texts for p in (t["name"] if isinstance(t.get("name"), list) else [t.get("name")]) if isinstance(p, dict)]
     if any(isinstance(p.get("text"), str) and _is_html(p["text"]) for p in parts):
         return "HTML in its texts"
-    return None
+    return button_card_picture_reason(texts)
 
 
 TEMPLATES: dict = {}
@@ -1012,17 +1113,30 @@ SWIPE_CARD_PARAMETERS = {
 
 
 def bubble_sub_reasons(card: dict) -> list[str]:
-    """What no option says alone (BubbleSubButtons.menuReason and shortReason): a sub-button that takes its card's `select`
-    or `input_select` entity is a menu, and one in `large-2-rows` is too short for an icon over or under its text."""
+    """What no option says alone (BubbleSubButtons.menuReason and shortReason): a menu of a list Vitro doesn't know, or with
+    its icon over or under its text, for which one in `large-2-rows` is too short too. One without an entity takes its card's."""
     given = card.get("sub_button")
     sections = [given.get("main"), given.get("bottom")] if isinstance(given, dict) else [given]
     items = [b for section in sections if isinstance(section, list) for b in section]
     buttons = [b for i in items for b in (i["group"] if isinstance(i, dict) and isinstance(i.get("group"), list) else [i])]
     buttons = [b for b in buttons if isinstance(b, dict)]
-    select = re.match(r"(input_)?select\.", card["entity"] if isinstance(card.get("entity"), str) else "")
-    menu = select and any(b.get("entity") is None and b.get("sub_button_type") is None for b in buttons)
-    short = card.get("card_layout") == "large-2-rows" and any(b.get("content_layout") in ("icon-top", "icon-bottom") for b in buttons)
-    return [gap_reason("custom:bubble-card", "sub_button", name) for name, given in (("bubbleSubMenu", menu), ("bubbleShortStack", short)) if given]
+    lists = NATIVE_OPTIONS["bubbleMenus"]
+
+    def domain(b: dict) -> str:
+        return str(b.get("entity") or card.get("entity") or "").split(".")[0]
+
+    def is_menu(b: dict) -> bool:
+        if b.get("sub_button_type") is None:
+            return domain(b) in ("select", "input_select") or bool(b.get("select_attribute"))
+        return b["sub_button_type"] == "select"
+
+    menus = [b for b in buttons if is_menu(b)]
+    stacked = [b for b in buttons if b.get("content_layout") in ("icon-top", "icon-bottom")]
+    unknown = any(str(b.get("select_attribute") or "") not in lists.get(domain(b), []) for b in menus)
+    gaps = ["bubbleSubMenu"] if unknown else ["bubbleMenuStack"] if any(b in menus for b in stacked) else []
+    if card.get("card_layout") == "large-2-rows" and stacked:
+        gaps.append("bubbleShortStack")
+    return [gap_reason("custom:bubble-card", "sub_button", name) for name in gaps]
 
 
 def swipe_card_reason(card: dict) -> str | None:
@@ -1254,7 +1368,7 @@ def _is_plain_css_color(raw: str) -> bool:
     if s in _CSS_NAMED_COLORS or _CSS_HEX_COLOR.match(s):
         return True
     m = _CSS_RGB_COLOR.match(s) or _CSS_HSL_COLOR.match(s)
-    return m is not None and all(_CSS_CHANNEL.match(m.group(i)) for i in (1, 2, 3))
+    return m is not None and all(_CSS_CHANNEL.match(m.group(i)) for i in (1, 2, 3)) or "var(" not in s and css_paint(s, "color")
 
 
 def _mg_num(v):
@@ -1606,9 +1720,96 @@ def mod_rule_applies(selectors: str) -> bool | None:
     return applies
 
 
-def unsupported_sheet(css, card_type: str, own: bool) -> bool:
+MUSHROOM_PARTS = {"custom:mushroom-template-card": "mushroomTemplateParts", "custom:mushroom-title-card": "mushroomTitleParts",
+                  "custom:mushroom-chips-card": None, "custom:mushroom-empty-card": None}
+
+
+def finds_nothing(card_type: str, selector: str, own: set) -> bool:
+    """MushroomParts.findsNothing: the selector needs a tag or class that Mushroom 5's card doesn't have."""
+    if not card_type.startswith("custom:mushroom-") or card_type not in COMPAT["nativeHacsTypes"]:
+        return False
+    key = MUSHROOM_PARTS.get(card_type, "mushroomCardParts")
+    if key is None or "\\" in selector or "__tpl__" in selector:
+        return False
+    parts = COMPAT[key]
+    s = re.sub(r"\[[^\]]*\]", "", selector)
+    while re.search(r"\([^()]*\)", s):
+        s = re.sub(r"\([^()]*\)", "", s)
+    for mark, name in re.findall(r"(::?|[.#])?([a-zA-Z_][\w-]*)", s):
+        if (mark == "" and name.lower() not in parts or mark == "#" and f"#{name}" not in parts
+                or mark == "." and f".{name}" not in parts and name not in own and not name.startswith("type-")):
+            return True
+    return False
+
+
+# MushroomTitleCss: the selectors for the title card's own parts, their specificity, and Mushroom's rules after card-mod's.
+TITLE_HOLDERS = {":host": (0, 10), "ha-card": (1, 1), ".header": (1, 10), "ha-card.header": (1, 11), "div": (2, 1)}
+TITLE_TARGETS = {"ha-card": ("card", 1), ".header": ("card", 10), "ha-card.header": ("card", 11), ".title": ("text", 10), "h1": ("text", 1),
+                 "h1.title": ("text", 11), ".subtitle": ("text", 10), "h2": ("text", 1), "h2.subtitle": ("text", 11)}
+TITLE_LENGTH = re.compile(r"[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:px|r?em|%|vw|vh)|[+-]?0+(?:\.0+)?")
+
+
+def title_target(selector: str):
+    steps = selector.split()
+    if not steps or steps[-1] not in TITLE_TARGETS:
+        return None
+    part, weight = TITLE_TARGETS[steps[-1]]
+    level = -1
+    for step in steps[:-1]:
+        at, more = TITLE_HOLDERS.get(step, (-1, 0))
+        if at <= level or part == "card" and at > 0:
+            return None
+        level = at
+        weight += more
+    return part, weight
+
+
+def title_length(value: str) -> bool:
+    fn = re.fullmatch(r"(clamp|min|max)\((.*)\)", value, re.S)
+    if fn:
+        args = [arg for arg, _ in css_parts(fn[2], ",") if arg]
+        return all(map(title_length, args)) and (fn[1] != "clamp" or len(args) == 3)
+    return bool(TITLE_LENGTH.fullmatch(value))
+
+
+def draws_title(part: str, weight: int, prop: str, value: str, important: bool) -> bool:
+    if part == "card":
+        own = 10 if (prop.startswith(("padding", "background")) or prop in ("box-shadow", "text-align", "display")
+                     or prop.startswith("border") and not prop.endswith("radius")) else -1
+    elif prop.startswith("margin") or prop == "white-space":
+        own = 11
+    else:
+        own = 10 if prop in ("color", "font-size", "font-weight", "line-height", "letter-spacing") else -1
+    if not important and weight <= own:
+        return True
+    unknown = "var(" in value or "__tpl__" in value
+    if part == "card":
+        if own < 0:  # What isn't Mushroom's (a margin, a position) works as on any card.
+            return not (prop == "animation" and value != "none" or prop.startswith(("border-image", "animation-")))
+        if prop.startswith("padding"):
+            sides = value.split()
+            # A share is of the card's width: the web view works it out.
+            return "%" not in value and (unknown or title_length(value) or len(sides) <= 4 and all(map(title_length, sides)))
+        return prop.startswith(("background", "border", "box-shadow")) and value in ("none", "0", "0px", "transparent")
+    if prop == "color":
+        return unknown or value in ("inherit", "unset", "currentcolor") or css_paint(value, "color")
+    if prop == "font-family":
+        return value not in ("initial", "revert", "revert-layer")
+    if prop in ("font-size", "line-height", "letter-spacing"):
+        return (unknown or title_length(value) and not (prop == "letter-spacing" and "%" in value)
+                or prop != "font-size" and value == "normal" or prop == "line-height" and bool(re.fullmatch(r"[+-]?(?:\d+\.?\d*|\.\d+)", value)))
+    if prop == "font-weight":
+        return unknown or value in ("normal", "bold") or value.isascii() and value.isdigit() and 1 <= int(value) <= 1000
+    if prop == "margin":
+        return value in ("0", "0px")
+    return prop in COMPAT["benignProperties"] or value in COMPAT["benignValues"].get(prop, ())
+
+
+def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset()) -> bool:
     if not isinstance(css, str):
         return True
+    title = own and card_type == "custom:mushroom-title-card"
+    targets = []
     # Preserve a value for templated declarations, like CardCompat.checkSheetUncached.
     text = JINJA.sub(lambda m: "__tpl__" if m[0].startswith("{{") else " ", strip_css_comments(css))
     depth = 0
@@ -1636,6 +1837,11 @@ def unsupported_sheet(css, card_type: str, own: bool) -> bool:
             elif name != "charset":
                 return True
         elif delimiter == "{":
+            if own and not was_in_rule and card_type.startswith("custom:mushroom-"):
+                found = [sel for sel, _ in css_parts(part, ",") if sel and not finds_nothing(card_type, sel, classes)]
+                targets = [t for t in map(title_target, found) if t] if title else []
+                part = ", ".join(sel for sel in found if not (title and title_target(sel)))
+                applies = bool(part)
             if mod:
                 applies = mod_rule_applies(part)
                 class_rule = bool(re.search(r"\.[\w-]", part))
@@ -1647,6 +1853,11 @@ def unsupported_sheet(css, card_type: str, own: bool) -> bool:
                 selectors = (sel.strip() for sel in part.split(","))
                 if any(sel and not OWN_CARD_SELECTOR.match(sel) for sel in selectors):
                     return True
+        elif was_in_rule and targets and part:
+            name, _, raw = part.partition(":")
+            prop, value = name.strip().lower(), IMPORTANT.sub("", raw).strip().lower()
+            if prop and value and not all(draws_title(*t, prop, value, bool(IMPORTANT.search(raw))) for t in targets):
+                return True
         elif was_in_rule and applies and card_type not in COMPAT["cardModNotApplied"]:
             name, _, raw = part.partition(":")
             prop = name.strip().lower()
@@ -1679,11 +1890,16 @@ def card_mod_reason(card: dict, card_type: str):
     if not isinstance(cm, dict):
         return None
     style = cm.get("style")
+    names = cm.get("class")
+    classes = set(names.split(" ") if isinstance(names, str) else map(str, names) if isinstance(names, list) else ())
     if isinstance(style, dict):
-        unsupported = any(not supported_style_key(card_type, k) or unsupported_sheet(v, card_type, k == ".")
-                          for k, v in style.items())
+        # A path whose first step isn't in the card (`mushroom-shape-icon$`) reaches nothing (MushroomParts.pathFindsNothing).
+        first = {k: next(filter(None, re.split(r"[$ ]", str(k))), ".") for k in style}
+        reached = {k: v for k, v in style.items() if first[k] == "." or not finds_nothing(card_type, first[k], set())}
+        unsupported = any(not supported_style_key(card_type, k) or unsupported_sheet(v, card_type, k == ".", classes)
+                          for k, v in reached.items())
     else:
-        unsupported = isinstance(style, str) and unsupported_sheet(style, card_type, True)
+        unsupported = isinstance(style, str) and unsupported_sheet(style, card_type, True, classes)
     if unsupported:
         return "card_mod uses an unsupported selector, at-rule or declaration"
     # card-mod's ID for each browser, which only its own script has (CardModTemplate.named).
@@ -1760,6 +1976,13 @@ def produced_cards(card: dict, ctype: str, per_entity: bool) -> list[tuple[str, 
         out = [(f"{ctype}[{i}]", i, c) for i, c in kids]
     elif ctype in ("conditional", "custom:mod-card") and isinstance(card.get("card"), dict):
         out = [(f"{ctype}[0]", 0, card["card"])]
+    elif ctype == "entities":
+        # A row that is a card, a conditional row's included (EntityRowConfig.CARD_ROWS).
+        for i, row in enumerate(as_list(card.get("entities"))):
+            while isinstance(row, dict) and row.get("type") == "conditional":
+                row = row.get("row")
+            if isinstance(row, dict) and row.get("type") in CARD_ROWS:
+                out.append((f"entities[{i}]", i, row))
     if ctype == "entity-filter":
         inner = dict(card["card"]) if isinstance(card.get("card"), dict) else {}
         inner.setdefault("type", "entities")
@@ -2057,6 +2280,194 @@ def _has_auto_entities_dynamic_options(card: dict) -> bool:
     return isinstance(include, list) and any(isinstance(r, dict) and is_dyn(r.get("options")) for r in include)
 
 
+_GRADIENT_FN = re.compile(r"^(repeating-)?(linear|radial)-gradient\((.*)\)$", re.I | re.S)
+_GRADIENT_LEN = re.compile(r"^-?[\d.]+(?:px|%)?$")
+_GRADIENT_KEYWORDS = {
+    "to", "at", "circle", "ellipse", "closest-side", "closest-corner", "farthest-side", "farthest-corner",
+    "left", "right", "top", "bottom", "center",
+}
+
+
+def _split_top_level(s: str, sep: str) -> list[str]:
+    out = []
+    cur = []
+    depth = 0
+    for ch in s:
+        if ch == "(":
+            depth += 1
+            cur.append(ch)
+        elif ch == ")":
+            depth = max(0, depth - 1)
+            cur.append(ch)
+        elif depth == 0 and ch == sep:
+            out.append("".join(cur))
+            cur = []
+        else:
+            cur.append(ch)
+    out.append("".join(cur))
+    return out
+
+
+def _is_gradient_color(tok: str) -> bool:
+    t = tok.strip().lower()
+    if not t:
+        return False
+    if t in ("transparent", "currentcolor"):
+        return True
+    if re.fullmatch(r"#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})", t):
+        return True
+    if re.match(r"^(?:rgb|rgba|hsl|hsla|hwb|oklch|oklab|lab|lch|color|color-mix|var)\(", t):
+        return True
+    return bool(re.fullmatch(r"[a-z]+", t)) and t not in _GRADIENT_KEYWORDS
+
+
+def _valid_gradient_stops(args: list[str]) -> bool:
+    stops = 0
+    last_hint = False
+    for a in args:
+        toks = [x.strip() for x in _split_top_level(a.strip(), " ") if x.strip()]
+        if not toks:
+            continue
+        if _is_gradient_color(toks[0]):
+            if len(toks) > 3 or any(not _GRADIENT_LEN.fullmatch(p) for p in toks[1:]):
+                return False
+            stops += 1
+            last_hint = False
+        elif len(toks) == 1 and _GRADIENT_LEN.fullmatch(toks[0]) and stops > 0 and not last_hint:
+            last_hint = True
+        else:
+            return False
+    return stops >= 2 and not last_hint
+
+
+def _valid_radial_position(pos: str) -> bool:
+    toks = [t for t in pos.strip().split() if t]
+    if not toks or len(toks) > 2:
+        return False
+    return all(t in ("left", "center", "right", "top", "bottom") or _GRADIENT_LEN.fullmatch(t) for t in toks)
+
+
+def _valid_linear_gradient(body: str) -> bool:
+    args = [x.strip() for x in _split_top_level(body, ",")]
+    if not args:
+        return False
+    first = args[0].lower()
+    has_dir = bool(re.fullmatch(r"-?[\d.]+(?:deg|turn|rad)", first)) or (
+        first.startswith("to ") and all(w in ("top", "bottom", "left", "right") for w in first[3:].split())
+    )
+    return _valid_gradient_stops(args[1:] if has_dir else args)
+
+
+def _valid_radial_gradient(body: str) -> bool:
+    args = [x.strip() for x in _split_top_level(body, ",")]
+    if not args:
+        return False
+    head = args[0].lower()
+    first_tok = (_split_top_level(head, " ")[0] if head else "").strip()
+    is_shape = not _is_gradient_color(head) and not _is_gradient_color(first_tok)
+    if is_shape:
+        if head.startswith("at "):
+            shape_part, pos_part = "", head[3:].strip()
+        elif " at " in head:
+            shape_part, pos_part = head.split(" at ", 1)
+            shape_part, pos_part = shape_part.strip(), pos_part.strip()
+        else:
+            shape_part, pos_part = head, ""
+        for tok in shape_part.split():
+            if tok not in ("circle", "ellipse", "closest-side", "closest-corner", "farthest-side", "farthest-corner") and not _GRADIENT_LEN.fullmatch(tok):
+                return False
+        if pos_part and not _valid_radial_position(pos_part):
+            return False
+    return _valid_gradient_stops(args[1:] if is_shape else args)
+
+
+def _is_supported_strict_gradient(raw: str) -> bool:
+    s = re.sub(r"\s+", " ", raw).strip()
+    parts = _split_top_level(s, ",")
+    layers = 0
+    for i, part in enumerate(parts):
+        p = part.strip()
+        if not p:
+            return False
+        m = _GRADIENT_FN.fullmatch(p)
+        layer_color = False
+        if m is None and i == len(parts) - 1:
+            toks = [x.strip() for x in _split_top_level(p, " ") if x.strip()]
+            image = next((t for t in toks if _GRADIENT_FN.fullmatch(t)), None)
+            others = [t for t in toks if t is not image]
+            if len(others) > 1:
+                return False
+            if len(others) == 1:
+                if not _is_gradient_color(others[0]):
+                    return False
+                layer_color = True
+            if image is not None:
+                p = image
+                m = _GRADIENT_FN.fullmatch(p)
+        if m is None:
+            if not layer_color:
+                return False
+            continue
+        if m.group(1):
+            return False
+        ok = _valid_linear_gradient(m.group(3)) if m.group(2).lower() == "linear" else _valid_radial_gradient(m.group(3))
+        if not ok:
+            return False
+        layers += 1
+    return layers > 0
+
+
+def _clock_selector_matches(selectors: str, classes: set[str]) -> bool:
+    for selector, _ in css_parts(selectors.lower(), ","):
+        s = " ".join(selector.split())
+        if not s or not mod_rule_applies(s):
+            continue
+        needed = re.findall(r"\.([\w-]+)", s)
+        if all(c in classes for c in needed):
+            return True
+    return False
+
+
+def _has_unsupported_analog_face_background(card: dict) -> bool:
+    """WebFallback.hasUnsupportedAnalogFaceBackground for static `card_mod` on an analog clock."""
+    cm = card.get("card_mod")
+    if not isinstance(cm, dict):
+        return False
+    style = cm.get("style")
+    css = style if isinstance(style, str) else (style.get(".") if isinstance(style, dict) else None)
+    if not isinstance(css, str) or "{{" in css or "{%" in css:
+        return False
+    classes = {"no-background"} if card.get("no_background") is True else set()
+    last = None
+    depth = 0
+    in_host = False
+    for part, delimiter in css_parts(strip_css_comments(css)):
+        if delimiter == "{":
+            depth += 1
+            if depth == 1:
+                in_host = _clock_selector_matches(part, classes)
+        elif delimiter == "}":
+            if depth == 1 and in_host and ":" in part:
+                k, v = part.split(":", 1)
+                if k.strip().lower() == "--ha-clock-card-analog-face-background":
+                    last = re.sub(r"\s*!\s*important\s*$", "", v, flags=re.I).strip()
+            depth = max(0, depth - 1)
+            if depth == 0:
+                in_host = False
+        elif depth == 1 and in_host and ":" in part:
+            k, v = part.split(":", 1)
+            if k.strip().lower() == "--ha-clock-card-analog-face-background":
+                last = re.sub(r"\s*!\s*important\s*$", "", v, flags=re.I).strip()
+    if not last:
+        return False
+    lower = last.lower()
+    if "var(" in lower:
+        return False
+    if "url(" in lower or "image-set(" in lower or "conic-gradient" in lower or "repeating-" in lower:
+        return True
+    return "gradient(" in lower and not _is_supported_strict_gradient(last)
+
+
 def own_frontend_reasons(card: dict, ctype: str) -> list[str]:
     """WebFallback's own card rules: a `shortcut` whose default label or icon only HA's frontend knows (a page's title,
     an action's name), and an `iframe` of HA's own pages, which a loopback island page can't frame."""
@@ -2278,6 +2689,11 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             warnings.append(f"  WARN  {loc}: the pop-up opens in Home Assistant's frontend: {why}")
         return
 
+    # A type HA has no card for is its error card (VitroSupport.isUnknownBuiltIn): nothing else in its config is read.
+    if ctype and not ctype.startswith("custom:") and ctype not in NATIVE_CORE_TYPES and ctype not in HA_ONLY_CARD_TYPES:
+        counts["tier1"] += 1
+        return
+
     follower = energy_follower(card)
     if follower:
         counts["tier3"] += 1
@@ -2296,6 +2712,8 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
                          for t in re.findall(r"<([a-zA-Z][a-zA-Z0-9-]*)", str(card.get("content") or ""))
                          if t.lower() in UNDRAWN_MARKDOWN_TAGS]
             frontend += markdown_form_reasons(str(card.get("content") or ""))
+        if ctype == "clock" and card.get("clock_style") == "analog" and _has_unsupported_analog_face_background(card):
+            frontend.append("a gradient or image on the analog clock face")
         if ctype == "entity-filter" and _has_unsafe_entity_filter_regex(card):
             frontend.append("an entity-filter regex with nested quantifiers")
         if ctype == "custom:auto-entities" and _has_unsafe_auto_entities_regex(card):

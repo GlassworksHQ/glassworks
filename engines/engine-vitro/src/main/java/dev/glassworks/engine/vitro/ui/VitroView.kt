@@ -111,6 +111,7 @@ class VitroView(
     private var moreInfoEntityId: String? = null
     /** The built views, in the order they were last shown, and what goes with each ([ViewCache]). Main thread. */
     internal val viewCache = ViewCache()
+    internal val keptViews = KeptViews(this)
 
     /**
      * Views the user came from, newest last; [goBack] pops it. Capped at [MAX_BACK_STACK].
@@ -1236,10 +1237,9 @@ class VitroView(
          * unless Android's animations are off. On a layer of its own the whole card would be drawn into it again for each frame: such a card keeps
          * what stands still in it on a layer instead ([dev.glassworks.engine.vitro.cards.EnergyFlowView]).
          */
-        internal fun keepsMoving(card: CardConfig, context: Context): Boolean =
-            movesInside(card, context) && dev.glassworks.engine.vitro.cards.AnimatorScale.animating(context)
-
+        internal fun keepsMoving(card: CardConfig, context: Context): Boolean = movesInside(card, context) && dev.glassworks.engine.vitro.cards.AnimatorScale.animating(context)
         private fun movesInside(card: CardConfig, context: Context): Boolean = card.type == "energy-distribution" ||
+            (card.type == "clock" && dev.glassworks.engine.vitro.cards.analogClockMoves(card.raw)) ||
             (card.type == "custom:clock-weather-card" && dev.glassworks.engine.vitro.cards.ClockWeatherCardModel.moves(card.raw, dev.glassworks.engine.vitro.cards.MeteoconView.allMove(context))) ||
             card.childCards.any { movesInside(it, context) }
 
