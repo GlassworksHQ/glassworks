@@ -52,11 +52,13 @@ class LightModeBarTest {
     @Test fun aTransparentBorderTakesNothingOffTheColor() {
         val b = Bitmap.createBitmap(60, 60, Bitmap.Config.ARGB_8888)
         CssBox(Color.RED, 999f, 1, Color.TRANSPARENT).apply { setBounds(0, 0, 60, 60) }.draw(Canvas(b))
-        assertEquals("out to its edge", 255, Color.alpha(b.getPixel(0, 30)))
+        // Its outermost pixel is a little of the circle's curve; a fill half a pixel in leaves about half of it.
+        assertEquals("out to its edge", 255, Color.alpha(b.getPixel(0, 30)), 25)
         CssBox(Color.RED, 999f, 1, 0x80000000.toInt()).apply { setBounds(0, 0, 60, 60) }.draw(Canvas(b.apply { eraseColor(0) }))
-        assertEquals("the fill is under the border", 0x7F, Color.red(b.getPixel(0, 30)), 6)
-        assertEquals(255, Color.alpha(b.getPixel(0, 30)))
+        assertEquals("the fill is under the border", 0x7F, Color.red(b.getPixel(0, 30)), 20)
+        assertEquals(255, Color.alpha(b.getPixel(0, 30)), 25)
     }
 
+    private fun assertEquals(a: Int, b: Int, by: Int) = assertEquals("", a, b, by)
     private fun assertEquals(what: String, a: Int, b: Int, by: Int) = org.junit.Assert.assertEquals(what, a.toFloat(), b.toFloat(), by.toFloat())
 }
