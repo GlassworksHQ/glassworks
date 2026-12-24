@@ -234,8 +234,7 @@ object MdiIcons {
             "script" -> if (st == "on") "mdi:script-text-play" else "mdi:script-text"
             "automation" -> if (st == "off") "mdi:robot-off" else "mdi:robot"
             "todo" -> "mdi:clipboard-list"
-            "schedule", "datetime" -> "mdi:calendar-clock"
-            "input_datetime" -> inputDatetimeIcon(entity)
+            "schedule", "datetime", "input_datetime" -> "mdi:calendar-clock"
             "date" -> "mdi:calendar"
             "time" -> "mdi:clock"
             "timer" -> "mdi:timer-outline"
