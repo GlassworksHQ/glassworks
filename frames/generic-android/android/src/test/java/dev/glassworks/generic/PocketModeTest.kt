@@ -515,4 +515,39 @@ class PocketModeTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
         assertEquals(0, tips().size)
     }
+
+    @Test fun theSettingsStayOpenAfterThePhoneWasTurnedWhileTheyWereClosed() {
+        val a = pocket()
+        fun wait() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        fun turn(qualifiers: String): Int {
+            RuntimeEnvironment.setQualifiers(qualifiers)
+            opened!!.configurationChange(app.resources.configuration)
+            wait()
+            return a.window.decorView.width
+        }
+        val upright = turn("+port")
+        settings()
+        wait()
+        @Suppress("DEPRECATION") a.onBackPressed()
+        wait()
+        assertTrue("the window turned", turn("+land") != upright)
+        settings()
+        wait()
+        assertTrue("Opens with" in texts(a))
+        turn("+port")
+        assertFalse("turned while open: closed, its sidebar may be another", "Opens with" in texts(a))
+    }
+
+    @Test fun theSettingsLeaveWithThePageUnderThem() {
+        val a = pocket()
+        settings()
+        assertEquals("no focus behind them", android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS, loading(a).descendantFocusability)
+        assertEquals(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, loading(a).importantForAccessibility)
+        session.progressDelegate!!.onPageStart(session, "$base/lovelace/0?external_auth=1")
+        session.progressDelegate!!.onPageStop(session, false)
+        idle()
+        assertFalse("Opens with" in texts(a))
+        assertEquals("the loading screen is read out", android.view.View.IMPORTANT_FOR_ACCESSIBILITY_AUTO, loading(a).importantForAccessibility)
+        assertEquals(android.view.ViewGroup.FOCUS_BEFORE_DESCENDANTS, loading(a).descendantFocusability)
+    }
 }

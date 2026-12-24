@@ -82,7 +82,6 @@ class PocketActivity : Activity() {
     private val authListener: (Boolean) -> Unit = { signedIn ->
         Log.i(TAG, "Pocket: ${if (signedIn) "signed in" else "signed out"}")
         auth.redirectGuard.reset()
-        menu.finish()
         showConnecting(prefs.url)
         newPage()
         open()
@@ -170,6 +169,7 @@ class PocketActivity : Activity() {
     /** An empty page with no history, under everything else, in place of the one there was. */
     private fun newPage() {
         notDrawnAfterAll()
+        menu.finish() // it's over the old page's sidebar
         pageGone = false
         page?.let { root.removeView(it.view); it.close() }
         page = runtime.engine.open(this, pageHost, BACKGROUND).also { root.addView(it.view, 0, FrameLayout.LayoutParams(-1, -1)) }
@@ -202,7 +202,10 @@ class PocketActivity : Activity() {
     override fun onStart() {
         super.onStart()
         visible = true
-        if (!handedOver) homeAssistantApp = HomeAssistantApp.installed(this) != null
+        if (!handedOver && homeAssistantApp != (HomeAssistantApp.installed(this) != null)) {
+            homeAssistantApp = !homeAssistantApp
+            page?.post(JSONObject().put("type", "config").put("config", around.config())) // a sidebar beside the page draws its rows again
+        }
         // Back in front with the last load failed, or the page gone: now, not at the end of a wait nobody saw.
         if (!handedOver && (failed || pageGone)) open()
     }
@@ -355,6 +358,7 @@ class PocketActivity : Activity() {
     private fun showConnecting(url: String) = cover(LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, prefs.shownHost(url)))
 
     private fun cover(state: LoadingOverlay.State) {
+        menu.finish()
         pageShown = false
         hideBar()
         loading.show(state)

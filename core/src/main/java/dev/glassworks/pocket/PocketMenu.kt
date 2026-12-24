@@ -7,10 +7,12 @@ package dev.glassworks.pocket
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.view.FocusFinder
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.PathInterpolator
@@ -27,7 +29,11 @@ internal class PocketMenu(context: Context) : FrameLayout(context) {
     private val dp = resources.displayMetrics.density
 
     /** As wide as what it covers: cuts the page off at the sidebar's edge as it slides. */
-    private val frame = FrameLayout(context)
+    private val frame = object : FrameLayout(context) {
+        /** A tap between the page's rows isn't one beside it. Not clickable: that would make it a stop for the keyboard and TalkBack. */
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(event: MotionEvent) = true
+    }
     private var page: View? = null
     private var place: SidebarPlace? = null
     private var overSidebar = false
@@ -36,17 +42,20 @@ internal class PocketMenu(context: Context) : FrameLayout(context) {
     /** 0 out of sight, 1 in place. */
     private var progress = 0f
 
-    /** It leaves with the sidebar under it, and not back into it. */
+    /** It leaves with the sidebar under it, and not back into it: from this [progress] and this far into its slide in. */
     private var leaving = false
+    private var leftAt = 1f
+    private var leftFrom = 0f
 
-    /** What's behind it, silent for TalkBack meanwhile, with what each view was before. */
-    private var hushed = emptyList<Pair<View, Int>>()
+    /** What's behind it, with what each was before: silent for TalkBack meanwhile, and no place for the keyboard to land. */
+    private class Hushed(val view: View, val accessibility: Int, val focusability: Int?)
+    private var hushed = emptyList<Hushed>()
 
     val isOpen get() = page != null && target > 0f
     private var target = 0f
 
     init {
-        visibility = GONE
+        visibility = INVISIBLE // never GONE: laid out while it's closed, it knows its size as it opens
         addView(frame)
         setOnClickListener { dismiss() }
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -58,7 +67,7 @@ internal class PocketMenu(context: Context) : FrameLayout(context) {
         finish()
         place = from
         overSidebar = from != null && from.view.width >= MIN_SIDEBAR_DP * dp
-        page = content.apply { isClickable = true } // a tap between its rows isn't one beside it
+        page = content
         frame.addView(content, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         leaving = false
         progress = 0f
@@ -72,7 +81,6 @@ internal class PocketMenu(context: Context) : FrameLayout(context) {
     /** One step back: into the sidebar it came from, or away. True when it was open. */
     fun back(): Boolean {
         if (!isOpen) return false
-        leaving = !overSidebar
         move(0f, SLIDE_MS)
         return true
     }
@@ -83,6 +91,8 @@ internal class PocketMenu(context: Context) : FrameLayout(context) {
         // A sidebar that stays beside the page has nowhere to go: back into it then.
         if (place?.close?.invoke() == false && overSidebar) { back(); return }
         leaving = true
+        leftAt = progress
+        leftFrom = page?.translationX ?: 0f
         move(0f, LEAVE_MS)
     }
 
@@ -96,9 +106,12 @@ internal class PocketMenu(context: Context) : FrameLayout(context) {
         page = null
         target = 0f
         frame.removeAllViews()
-        for ((view, was) in hushed) view.importantForAccessibility = was
+        for (h in hushed) {
+            h.view.importantForAccessibility = h.accessibility
+            h.focusability?.let { (h.view as ViewGroup).descendantFocusability = it }
+        }
         hushed = emptyList()
-        visibility = GONE
+        visibility = INVISIBLE
     }
 
     private fun move(to: Float, ms: Long) {
@@ -130,7 +143,8 @@ internal class PocketMenu(context: Context) : FrameLayout(context) {
         val under = place?.view?.takeIf { overSidebar }
         val width = under?.width ?: minOf((OWN_WIDTH_DP * dp).toInt(), if (room > 0) (room * 0.88f).toInt() else Int.MAX_VALUE)
         val left = when {
-            under != null -> intArrayOf(0, 0).also(under::getLocationInWindow)[0] - intArrayOf(0, 0).also((parent as View)::getLocationInWindow)[0] - (parent as View).paddingLeft
+            // Where it's going to be: it may still be sliding in.
+            under != null -> intArrayOf(0, 0).also(under::getLocationInWindow)[0] - under.translationX.toInt() - intArrayOf(0, 0).also((parent as View)::getLocationInWindow)[0] - (parent as View).paddingLeft
             rtl -> room - width
             else -> 0
         }
@@ -141,9 +155,16 @@ internal class PocketMenu(context: Context) : FrameLayout(context) {
     private fun draw() {
         val width = frame.layoutParams.width.toFloat()
         val side = if (rtl) -1f else 1f
-        // From the sidebar's inner edge as its next page, or from the screen's edge as a drawer.
-        frame.translationX = if (leaving || !overSidebar) -side * width * (1f - progress) else 0f
-        page?.translationX = if (leaving || !overSidebar) 0f else side * width * (1f - progress)
+        if (!overSidebar) {
+            frame.translationX = -side * width * (1f - progress) // from the screen's edge, as a drawer
+        } else if (leaving) {
+            val left = if (leftAt > 0f) progress / leftAt else 0f
+            frame.translationX = -side * width * (1f - left)
+            page?.translationX = leftFrom * left
+        } else {
+            frame.translationX = 0f
+            page?.translationX = side * width * (1f - progress) // from the sidebar's inner edge, as its next page
+        }
         if (overSidebar && !leaving) place?.view?.translationX = -side * ASIDE * width * progress
         // Over an open drawer the page is dimmed already.
         setBackgroundColor(if (overSidebar) Color.TRANSPARENT else (DIM * progress).toInt() shl 24)
@@ -151,8 +172,12 @@ internal class PocketMenu(context: Context) : FrameLayout(context) {
 
     private fun hush() {
         val beside = (parent as? ViewGroup)?.let { p -> (0 until p.childCount).map(p::getChildAt).filter { it !== this } }.orEmpty()
-        hushed = beside.map { it to it.importantForAccessibility }
-        for (view in beside) view.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        hushed = beside.map { Hushed(it, it.importantForAccessibility, (it as? ViewGroup)?.descendantFocusability) }
+        for (view in beside) {
+            view.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            // The sidebar draws its rows again as Home Assistant changes, and would take the focus with them.
+            (view as? ViewGroup)?.descendantFocusability = FOCUS_BLOCK_DESCENDANTS
+        }
     }
 
     /** Tab and the arrow keys stay in it while it's open. */

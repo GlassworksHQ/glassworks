@@ -89,11 +89,13 @@ internal class SidebarRows(
     fun build(panels: List<SidebarPanel>, user: JSONObject?, notices: Int, problems: Int?, app: List<SidebarRow> = emptyList()): View {
         val list = column()
         for (panel in panels) list.row(panel.path, panel.label(), panel.icon)
+        // On a low screen (a phone on its side) the app's rows would leave the pages no room: with the pages then, to scroll.
+        val low = context.resources.configuration.screenHeightDp < LOW_SCREEN_DP
+        if (low && app.isNotEmpty()) list.appRows(app)
         val fixed = column()
         if (problems != null) fixed.row("config", HaText.ui("panel.config"), "mdi:cog", problems)
         fixed.row(null, HaText.ui("ui.notification_drawer.title"), "mdi:bell", notices)
-        // On a low screen (a phone on its side) they'd leave the pages no room: with the pages then, to scroll.
-        if (app.isNotEmpty()) (if (context.resources.configuration.screenHeightDp < LOW_SCREEN_DP) list else fixed).appRows(app)
+        if (!low && app.isNotEmpty()) fixed.appRows(app)
         fixed.row("profile", (user?.opt("name") as? String).orEmpty(), null, user = user)
         // ha-sidebar.ts's safe area (#2208): the host's `padding-bottom`, the menu's height and `padding-top` from the
         // top inset, and each `ha-list-nav`'s `margin-left` from the left one (physical sides, as HA's CSS has them).
