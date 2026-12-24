@@ -5,7 +5,7 @@
  * All panels' own styles (panels.js and its parts), over the Manage page's (ManagePages.MANAGE_CSS). */
 #gw-list{padding-bottom:22px}#gw-panels [hidden]{display:none}
 .lh .lk{background:none;border:0;padding:0;font:inherit;color:var(--muted);text-decoration:underline;text-underline-offset:3px;cursor:pointer}.lh .lk:hover{color:var(--fg)}.row .pill{white-space:nowrap}
-.lh{gap:6px 16px;flex-wrap:wrap}.lh .fsum{flex:1}
+.lh{gap:6px 16px;flex-wrap:wrap}.lh .fsum{flex:1 0 auto}
 .pill.sm:disabled{opacity:.45;cursor:not-allowed}.pill.sm{white-space:nowrap}
 .pill:focus-visible,.lk:focus-visible,.fscreen:focus-visible,.fitem:focus-visible,.gsr>.row:focus-visible,#gw-panels input:focus-visible,#gw-panels select:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
 #gw-panels input[type=checkbox]{width:20px;height:20px;accent-color:var(--sky);flex:none;margin:0}
