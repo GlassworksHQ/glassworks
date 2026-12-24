@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
 // content.js's "ready" for the connecting screen (#63, round 4 panel run), run under node:test with
 // the browser, the DOM, frames and timers stubbed. Run by ContentScriptReadyTest (or by hand:
 // CONTENT_JS=engines/engine-gecko/src/main/assets/extension/content.js node --test this file).
@@ -541,6 +545,8 @@ test("the copy starts when the app's config asks for it, from the reply or a lat
   p.items.a = "2";
   p.advance(5_000);
   assert.equal(p.storage().length, 2);
+  // When the page was read: a pick on the panel after that is the later one, whenever the app stores this.
+  assert.ok(p.posted.filter((m) => m.type === "pageStorage").every((m) => typeof m.at === "number" && m.at > 0));
 });
 
 test("Home Assistant's localStorage is sent without credentials, and again only when it changes", () => {

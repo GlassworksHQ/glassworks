@@ -151,6 +151,7 @@ class S1Panes : AppParts {
             onPage = host::openInPage
             onPageArea = host::placePage
             capturePage = host::capturePage
+            openBlock = host::openBlock
             onMoreInfo = host::openMoreInfo
             onActivity = host::userActivity
             onDoNotDisturb = { on -> panePrefs.notifications.doNotDisturb = on }

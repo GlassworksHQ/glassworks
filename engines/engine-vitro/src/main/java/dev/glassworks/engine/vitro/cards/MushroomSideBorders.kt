@@ -17,20 +17,29 @@ import kotlin.math.floor
  * ([CardSurface.borderPastTopPx]).
  */
 
-/** Places [container] in this card's border: [over] is the top border's width less the variable, px. */
+/**
+ * Places [container] in this card's border: [over] is the top border's width less the variable, px. A template card's row with
+ * features stands in a column with them, both in Mushroom's one `.container`: there the column moves in by the sides.
+ */
 internal fun CardSurface.placeInBorder(container: View, over: Float) {
     val near = floor(over + 0.5f).toInt()
     val far = -floor(-over + 0.5f).toInt()
-    setMargins(container, near + borderPastTopPx(LEFT), near, far + borderPastTopPx(RIGHT), far + borderPastTopPx(BORDER_BOTTOM))
+    val column = (container.parent as? View)?.takeIf { it !== this }
+    val (left, right, bottom) = Triple(borderPastTopPx(LEFT), borderPastTopPx(RIGHT), borderPastTopPx(BORDER_BOTTOM))
+    if (column == null) return setMargins(container, near + left, near, far + right, far + bottom)
+    setMargins(container, near, near, far, far)
+    setMargins(column, left, 0, right, bottom)
 }
 
 /**
- * The same for the entity card's column, which lies on the whole surface of a card whose sides are alike. In a card as high as
- * its content ([freeHeight]) it reaches past the bottom by what it runs past both borders (#4107).
+ * The same for the entity card's column, which lies on the whole surface of a card with an ordinary border: its sides alike and
+ * as wide as the variable, less the part of a px GeckoView leaves out ([over] above -1). A thicker one moves the column in, a
+ * thinner one or none lets it run out (#4125). In a card as high as its content ([freeHeight]) it reaches past the bottom by what it runs past both
+ * borders (#4107).
  */
 internal fun CardSurface.placeColumnInSides(column: View, over: Float, freeHeight: Boolean) {
     val apart = borderPastTopPx(LEFT) != 0 || borderPastTopPx(RIGHT) != 0 || borderPastTopPx(BORDER_BOTTOM) != 0
-    if (apart) placeInBorder(column, over) else setMargins(column, 0, 0, 0, if (freeHeight) floor(over + 0.5f).toInt() - floor(-over + 0.5f).toInt() else 0)
+    if (apart || over >= 0.5f || over <= -1f) placeInBorder(column, over) else setMargins(column, 0, 0, 0, if (freeHeight) floor(over + 0.5f).toInt() - floor(-over + 0.5f).toInt() else 0)
 }
 
 /** The left and the right border's width over the top's, px: the middle of what's inside them is half their difference off. */

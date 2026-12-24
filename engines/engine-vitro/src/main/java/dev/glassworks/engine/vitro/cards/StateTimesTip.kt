@@ -82,6 +82,7 @@ internal class StateTimesTip(private val ctx: VitroCardContext, private val time
         // Kept on the screen by [place]; a window that's going takes no popup.
         runCatching {
             popup = PopupWindow(box, box.measuredWidth, box.measuredHeight, true).apply {
+                asksForInput(time.context)
                 isOutsideTouchable = true
                 elevation = 4f * ctx.dp
                 setOnDismissListener { popup = null }

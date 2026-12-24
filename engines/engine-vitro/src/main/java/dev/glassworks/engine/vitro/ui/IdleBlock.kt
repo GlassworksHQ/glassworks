@@ -28,15 +28,17 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONObject
 
 /**
- * A dashboard view as one see-through block over the screensaver (#3923), on the page's own connection.
+ * A dashboard view as one see-through block over the screensaver (#3923), or in a notification, where people use it
+ * ([ViewBlock.use]), on the page's own connection.
  *
  * The view's cards are built by a second, bare [VitroView] that shares [page]'s [VitroSession] (states, sign-in, the
  * socket), so there's no second connection and [page] keeps its dashboard. The block has a set width and is as tall as
  * its cards. No badges, sidebar, header, footer, pop-ups or pinned cards. Native cards only: a web card is a surface of
  * its own, which can't be see-through over a picture.
  *
- * It's up for hours with nobody there to notice, so it never shows what may no longer be so: it's read again when Home
- * Assistant is back, changes a dashboard, or changes who may open one, and it goes when that isn't answered in [AWAY_MS]. [done] hears of each change. Main thread.
+ * It can be up for hours with nobody there to notice, so it never shows what may no longer be so: it's read again when Home
+ * Assistant is back, changes a dashboard, or changes who may open one, and it goes when that isn't answered in [AWAY_MS].
+ * [done] hears of each change. Main thread.
  */
 internal class IdleBlock(
     private val page: VitroView,
@@ -46,6 +48,8 @@ internal class IdleBlock(
      * while Home Assistant hasn't said who that is and what they may open.
      */
     private val mayOpen: (dashboard: String?) -> Boolean?,
+    /** [BlockOpens]' question. */
+    private val inFrontend: (CardScope.Opens) -> Boolean,
     private val done: (View?, ViewProblem?) -> Unit,
 ) : AutoCloseable {
     /** What's on screen: the view it was made from, the bare [VitroView] that holds its cards, and all it made. */
@@ -67,12 +71,23 @@ internal class IdleBlock(
     private val readAgain = Runnable { read() }
     private val away = Runnable { gone(ViewProblem.OFFLINE) }
 
+    /** For a view people use: what its cards open on the page. */
+    private val opens = block.use?.let { BlockOpens(page, it, inFrontend) }
+
+    /** The page's theme or language changed: what shows is built again, though the view is the same. */
+    private var stale = false
+
     private var down = false
 
     /** [away] counts, from the moment what shows was no longer sure: each failed try to be sure again leaves it as it is. */
     private var doubted = false
 
     fun open() {
+        if (opens != null) {
+            endings += opens::close
+            page.onRestyled = { stale = true; soon() }
+            endings += { page.onRestyled = null }
+        }
         page.session?.let { session ->
             endings += session.watchConnection { up -> page.mainHandler.post { if (!closed) connection(up) } }
             listen(session, "lovelace_updated") { data -> named(data.opt("url_path") as? String) == named(block.dashboard) }
@@ -163,7 +178,7 @@ internal class IdleBlock(
         }?.let(::drawn) ?: return gone(ViewProblem.MISSING)
         problem(view)?.let { return gone(it) }
         // As it is already: a newer version that was still waiting was taken back.
-        if (shown?.from == view.raw.toString()) dropComing() else follow(view)
+        if (shown?.from == view.raw.toString() && !stale) dropComing() else follow(view)
     }
 
     /** [view] with only what the block draws of it, so that what's checked and followed is what's built. */
@@ -176,8 +191,15 @@ internal class IdleBlock(
         view.strategy -> ViewProblem.GENERATED
         CardRouter.followsAllEntities(view) -> ViewProblem.PICKS_ENTITIES
         (CardRouter.tierCounts(view, IslandScripts.of(page.resourcesList))[CardTier.WEB_ISLAND] ?: 0) > 0 -> ViewProblem.NEEDS_WEB
-        page.fallbackReason(view) != null -> ViewProblem.NEEDS_WEB
+        needsFrontend(view) -> ViewProblem.NEEDS_WEB
         else -> null
+    }
+
+    /** The page keeps its answer by the config it asked about, and this one is new with each read: it would pile up (#4154). */
+    private fun needsFrontend(view: ViewConfig): Boolean = try {
+        page.fallbackReason(view) != null
+    } finally {
+        page.islands.forgetVerdict(view)
     }
 
     /** Follows the view's entities beside the page's, and builds once they're here (or after [STATES_WAIT_MS]). */
@@ -216,6 +238,7 @@ internal class IdleBlock(
 
     private fun build(view: ViewConfig): View? {
         val session = page.session ?: return null
+        stale = false
         val h = VitroView(page.context, page.store, Color.TRANSPARENT)
         h.removeAllViews() // the header, sidebar and toasts: only the cards go in
         h.session = session
@@ -224,7 +247,7 @@ internal class IdleBlock(
         h.currentUserId = page.currentUserId
         if (page.resourcesKnown) h.resourcesList = page.resourcesList
         h.setThemes(page.themeCatalog)
-        h.setUserTheme(ProfileTheme(page.userThemeName, dark = true)) // light text, whatever the photo
+        h.setUserTheme(ProfileTheme(page.userThemeName, dark = block.ink.dark))
         val made = ArrayList<View>()
         val now = Shown(view.raw.toString(), h, made)
         h.scheduler.made = made
@@ -233,9 +256,9 @@ internal class IdleBlock(
         // A card that throws is HA's error card in its place ([buildCard]): this guards the layout round them.
         val built = h.runGuarded("build") {
             val resolved = ThemeResolver.resolve(h.themeCatalog, h.darkMode, view.theme ?: h.userThemeName)
-            val theme = if (block.clearCards) resolved.withoutCardSurface() else resolved
+            val theme = if (block.clearCards) resolved.withoutCardSurface(block.ink) else resolved
             val ctx = h.cardContext(theme, viewIndex = -1, viewType = view.type)!!
-                .let { VitroCardContext(it.session, it.scope.copy(idle = IdleLook(block.clearCards))) }.withFontFamily(VitroFonts.familyFor(theme))
+                .let { VitroCardContext(it.session, it.scope.copy(beside = CardScope.Beside(block.ink.takeIf { block.clearCards }, opens?.let { o -> o::opens }))) }.withFontFamily(VitroFonts.familyFor(theme))
             val cards = h.layOut(view, ctx)
             cards.layoutDirection = page.layoutDirection
             h.addView(cards, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -248,6 +271,7 @@ internal class IdleBlock(
         }
         pinned.forEach { (card, _) -> releaseBuildListeners(card) }
         shown = now
+        if (block.use != null) return h // as tall as its cards: whoever placed it scrolls what doesn't fit
         return IdleBlockFrame(h, h.px(INSET_DP.toFloat()), shaded = block.clearCards, about = view.title.ifEmpty { null })
     }
 
@@ -324,21 +348,23 @@ internal class IdleBlock(
     }
 }
 
-/** This theme with nothing drawn behind a card's content, and its text light enough for a photo. Icons keep their colors. */
-internal fun ResolvedTheme.withoutCardSurface(): ResolvedTheme = copy(
+/** This theme with nothing to see behind a card's content ([ViewBlock.Ink.ground]), and its text in [ink]. Icons keep their colors. */
+internal fun ResolvedTheme.withoutCardSurface(ink: ViewBlock.Ink = ViewBlock.Ink.OVER_A_PHOTO): ResolvedTheme = copy(
     vars = vars + mapOf(
-        "ha-card-background" to "transparent",
+        "ha-card-background" to (ink.ground?.let(::css) ?: "transparent"),
         "ha-card-border-width" to "0",
         "ha-card-border-color" to "transparent",
         "ha-card-box-shadow" to "none",
         "ha-card-backdrop-filter" to "none",
-        "primary-text-color" to "#ffffff",
-        "secondary-text-color" to "#ececec",
-    ),
-    cardBackgroundColor = Color.TRANSPARENT,
+        "primary-text-color" to css(ink.text),
+        "secondary-text-color" to css(ink.quiet),
+    ) + ink.ground?.let { mapOf("card-background-color" to css(it)) }.orEmpty(),
+    cardBackgroundColor = ink.ground ?: Color.TRANSPARENT,
     cardBorderColor = Color.TRANSPARENT,
     cardBorderWidthDp = 0f,
     cardElevationDp = 0f,
-    primaryTextColor = Color.WHITE,
-    secondaryTextColor = 0xFFECECEC.toInt(),
+    primaryTextColor = ink.text,
+    secondaryTextColor = ink.quiet,
 )
+
+private fun css(color: Int) = "#%06x".format(java.util.Locale.ROOT, color and 0xFFFFFF)

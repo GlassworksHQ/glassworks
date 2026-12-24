@@ -146,6 +146,41 @@ class LogbookPanelViewTest {
     private fun changeSources(panel: View) = all(panel).filterIsInstance<TextView>()
         .single { it.text.toString() == HaText.ui("ui.panel.logbook.change_sources") }
 
+    /** `_openSources` (#1960): the pane that is already there is outlined, for a second and a half. */
+    @Test
+    fun changeSourcesPointsAtThePaneThatIsOpen() {
+        val v = panel(wide = true)
+        subs.last().event(events(0), true)
+        settle(v)
+        if (v.sourcesPaneView == null) {
+            changeSources(v).performClick()
+            settle(v)
+            assertFalse("opening it is enough", v.highlight.shown)
+        }
+        val pane = v.sourcesPaneView!!
+        changeSources(v).performClick()
+        assertTrue(v.highlight.shown)
+        assertTrue("it stays open", v.sourcesPaneView === pane)
+        // The row alone: in a bitmap its parents would leave out its overlay, which a screen's canvas draws.
+        val row = pane.parent as View
+        val bmp = android.graphics.Bitmap.createBitmap(row.width, row.height, android.graphics.Bitmap.Config.ARGB_8888)
+        row.draw(android.graphics.Canvas(bmp))
+        val at = android.graphics.Rect(pane.left, pane.top, pane.right, pane.bottom)
+        val primary = testTheme().primaryColor
+        assertEquals("its start edge", primary, bmp.getPixel(at.left, at.centerY()))
+        assertEquals("its end border", primary, bmp.getPixel(at.right, at.centerY()))
+        assertTrue("2 px of it", bmp.getPixel(at.left + 2, at.centerY()) != primary)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
+        assertFalse(v.highlight.shown)
+        // Closed before the time is up, it would stand over the results.
+        changeSources(v).performClick()
+        assertTrue(v.highlight.shown)
+        // The chip in its header.
+        all(v.sourcesPaneView!!).first { it.hasOnClickListeners() }.performClick()
+        assertTrue(v.sourcesPaneView == null)
+        assertFalse(v.highlight.shown)
+    }
+
     @Test
     fun changeSourcesUsesTheLightLabelColorAndRespectsTheThemeOverride() {
         fun labelColor(theme: ResolvedTheme): Int {

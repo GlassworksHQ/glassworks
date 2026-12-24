@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
 package dev.glassworks.notifications
 
 import dev.glassworks.notifications.Delivery
@@ -39,6 +43,26 @@ class FoldsTest {
         folds.update(listOf(n), true, 15_000)
         folds.pin(1)
         assertEquals(listOf(n), folds.update(listOf(n), true, 1_000_000).cards)
+    }
+
+    /** Someone turned the thermostat in it: the next temperature that comes in doesn't start its 15 seconds. */
+    @Test
+    fun aViewInUseStaysThroughItsUpdates() {
+        fun view(id: Long, tag: String?, url: String = "/panel-cards/heating") =
+            Entry(id, Notification("n$id", "", tag = tag, url = url, size = ViewSize.CARD), 0, Delivery.of(Priority.NORMAL, false))
+        folds.update(listOf(view(1, "heating")), true, 0)
+        folds.pin(1)
+        val parcel = e(2, Priority.HIGH)
+        folds.update(listOf(parcel, view(1, "heating")), true, 1_000)
+        val update = view(3, "heating")
+        folds.update(listOf(update, parcel), true, 2_000)
+        assertEquals(listOf(update, parcel), folds.update(listOf(update, parcel), true, 1_000_000).cards)
+        // Another view, and one without a tag, are something else.
+        for ((i, other) in listOf(view(4, "heating", "/panel-cards/gate"), view(5, null)).withIndex()) {
+            val from = 2_000_000L + i * 100_000
+            folds.update(listOf(other), true, from)
+            assertEquals(emptyList<Entry>(), folds.update(listOf(other), true, from + 15_000).cards)
+        }
     }
 
     /** CodeRabbit on #228: time counts only on screen, and adds up across a screen-off gap. */

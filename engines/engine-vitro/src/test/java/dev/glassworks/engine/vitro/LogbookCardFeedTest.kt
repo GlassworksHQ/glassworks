@@ -56,6 +56,9 @@ class LogbookCardFeedTest {
     private var now = 1_794_499_680_000L
     private val subs = ArrayList<Sub>()
     private val opened = ArrayList<String>()
+
+    /** What asked for Home Assistant's token for its pictures. */
+    private val pictures = ArrayList<(Boolean, Any?, JSONObject?) -> Unit>()
     private val watched = LinkedHashSet<String>()
     private val store = EntityStore().apply {
         putLocal(EntityState("light.accent", "on", mapOf("friendly_name" to "Accent")))
@@ -72,6 +75,7 @@ class LogbookCardFeedTest {
             subscribeWs = { msg, event, error -> subs += Sub(msg, { e, _ -> event(e) }, error); {} },
             subscribeWsFresh = { msg, event, error -> subs += Sub(msg(), event, error); {} },
             watchEntity = { watched += it },
+            callWs = { msg, done -> if (msg.getString("type") == "brands/access_token") pictures += done },
             now = { now },
         )
         return LogbookCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "logbook", "entities": $entities$options}""")))
@@ -165,6 +169,23 @@ class LogbookCardFeedTest {
         assertTrue(texts(c).toString(), today !in texts(c) && texts(c).any { "Yesterday" in it })
     }
 
+    /** #4060: the pinned date came after every row, and at the top a second time. */
+    @Test fun thePinnedDateIsReadBeforeTheRowsAndNeverTwice() {
+        val c = shown(options = """, "hours_to_show": 72""")
+        send((400 downTo 1).map { row(it * 300) }, first = true)
+        val timeline = all(c).filterIsInstance<LogbookTimeline>().single()
+        val pinned = all(timeline).filterIsInstance<TextView>().first()
+        assertEquals(list(c).id, pinned.accessibilityTraversalBefore)
+        assertTrue(list(c).id != View.NO_ID)
+        assertEquals("the list's own line says it", View.IMPORTANT_FOR_ACCESSIBILITY_NO, pinned.importantForAccessibility)
+        list(c).setSelection(20)
+        idle()
+        assertEquals("scrolled away", View.IMPORTANT_FOR_ACCESSIBILITY_YES, pinned.importantForAccessibility)
+        list(c).setSelection(0)
+        idle()
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, pinned.importantForAccessibility)
+    }
+
     /** The minute that comes while the card is hidden for a moment isn't its last: "Today" is still right after midnight. */
     @Test fun aCardHiddenForAMomentAsTheMinuteComesKeepsCountingThem() {
         val c = shown()
@@ -241,6 +262,28 @@ class LogbookCardFeedTest {
         assertEquals(0, all(c).filterIsInstance<HaSpinner>().size)
         send(row(60, "off"), first = true)
         assertTrue(texts(c).toString(), "Off" in texts(c) && "On" !in texts(c))
+    }
+
+    /** #4118 with #3834: the token for the integrations' pictures is asked for again every half hour, but not by a hidden card. */
+    @Test fun aHiddenCardAsksForNoPictures() {
+        val c = shown()
+        val caused = row(60).put("context_event_type", "call_service").put("context_domain", "hue").put("context_service", "pair")
+        send(caused, first = true)
+        assertEquals(1, pictures.size)
+        pictures.single()(true, JSONObject().put("token", "made-up"), null)
+        idle()
+        c.visibility = View.INVISIBLE
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(31))
+        assertEquals("the half hour", 1, pictures.size)
+        // An invisible list still lays its rows out.
+        list(c).invalidateViews()
+        c.requestLayout()
+        idle()
+        assertEquals("its rows drawn again", 1, pictures.size)
+        c.visibility = View.VISIBLE
+        idle()
+        send(caused, first = true)
+        assertEquals("shown again", 2, pictures.size)
     }
 
     @Test fun outsideAGridItsListIs385PxAndScrolls() {

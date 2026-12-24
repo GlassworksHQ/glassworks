@@ -1,0 +1,52 @@
+# Checks community shards (docs/shards/marketplace.md): on a pull request, the entries it adds or changes; every Monday, all
+# of them again, for a link that died or a package whose bytes changed. It downloads each package and reads it with
+# shard-check. It never runs or builds a shard, it has no secrets, and it can't write to the repository.
+name: Marketplace
+
+on:
+  pull_request:
+    paths: ['marketplace/**', 'tools/shards/marketplace.py', 'tools/release/check_shard_catalog.py', 'libs/shard-check/**', 'libs/shard-format/**', '.github/workflows/marketplace.yml']
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Maven Central's 429s: more tries, further apart (docs/ci.md, Caches).
+env:
+  GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=7 -Dorg.gradle.internal.repository.initial.backoff=2000
+
+concurrency:
+  group: marketplace-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The entries first, on their own: a typo is told in seconds.
+      - name: Every entry
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: python3 tools/shards/marketplace.py ${BASE:+--base "$BASE"}
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: true
+      - name: shard-check
+        run: ./gradlew --configure-on-demand :shard-check:installDist
+      - name: The packages
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "$BASE" ]; then which=(--base "$BASE"); else which=(--all); fi
+          python3 tools/shards/marketplace.py "${which[@]}" --checker libs/shard-check/build/install/shard-check/bin/shard-check
