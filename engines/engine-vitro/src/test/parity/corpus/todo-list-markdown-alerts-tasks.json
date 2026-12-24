@@ -1,0 +1,82 @@
+{
+ "title": "To-do list: description checkboxes, GitHub alerts, reference links, and emails (#3773, #3774, #3868, #3870)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "todo-list",
+  "entity": "todo.chores"
+ },
+ "fixture": {
+  "states": {
+   "todo.chores": {
+    "state": "7",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Chores",
+     "supported_features": 4
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "todo.chores",
+    "pl": "local_todo",
+    "en": "Chores"
+   }
+  ],
+  "todo": {
+   "todo.chores": [
+    {
+     "summary": "Open task",
+     "uid": "item-1a",
+     "status": "needs_action",
+     "due": null,
+     "description": "- [ ] Filters"
+    },
+    {
+     "summary": "Done task",
+     "uid": "item-1b",
+     "status": "needs_action",
+     "due": null,
+     "description": "- [x] Bulbs"
+    },
+    {
+     "summary": "Short note",
+     "uid": "item-2",
+     "status": "needs_action",
+     "due": null,
+     "description": "> [!NOTE]\n> Bring the **spare** [key](https://homeassistant.local/key)"
+    },
+    {
+     "summary": "Long warning",
+     "uid": "item-3",
+     "status": "needs_action",
+     "due": null,
+     "description": "> [!WARNING]\n> First line of a long warning about the upper hatch that wraps past three lines in the card so we see how the card keeps a note shown."
+    },
+    {
+     "summary": "Para then tip",
+     "uid": "item-4",
+     "status": "needs_action",
+     "due": null,
+     "description": "Check the gasket first.\n\n> [!TIP]\n> Use silicone grease"
+    },
+    {
+     "summary": "Two alerts",
+     "uid": "item-5",
+     "status": "needs_action",
+     "due": null,
+     "description": "> [!IMPORTANT]\n> Shut off water first\n\n> [!CAUTION]\n> Hot pipe"
+    },
+    {
+     "summary": "Links and mail",
+     "uid": "item-6",
+     "status": "needs_action",
+     "due": null,
+     "description": "See [manual][m] or write me@example.com.\n\n[m]: https://homeassistant.local/manual"
+    }
+   ]
+  }
+ }
+}

@@ -246,7 +246,7 @@ object HaFrontend {
         val (lang, hash) = fileOf(meta, language) ?: return null
         cached("$STRINGS-$lang-$hash.json")?.let(::flatMap)?.let { return Loaded(meta, it, source = sourceOf(app, meta, language)) }
         // Older tables still serve offline. Leave them incomplete so the next online read gets the new words.
-        for (prefix in listOf("strings-v3", "strings-v2", "strings")) {
+        for (prefix in OLDER_STRINGS) {
             val old = cached("$prefix-$lang-$hash.json")?.let(::flatMap) ?: continue
             return Loaded(meta, old, complete = false, source = sourceOf(app, meta, language)?.let { "$it|$prefix" })
         }
@@ -308,7 +308,8 @@ object HaFrontend {
             out.putAll(fragment)
         }
         if (complete) {
-            store("$STRINGS-$file", JSONObject(out).toString())
+            // The older tables of these words served offline until now.
+            if (store("$STRINGS-$file", JSONObject(out).toString())) OLDER_STRINGS.forEach { File(cacheDir, "$it-$file").delete() }
             partial = null
         }
         return out to complete
@@ -344,20 +345,21 @@ object HaFrontend {
         return runCatching { JSONObject(f.readText()) }.getOrNull()
     }
 
-    private fun store(name: String, text: String) {
-        val dir = cacheDir ?: return
-        runCatching {
+    private fun store(name: String, text: String): Boolean {
+        val dir = cacheDir ?: return false
+        return runCatching {
             dir.mkdirs()
             val tmp = File(dir, "$name.tmp")
             tmp.writeText(text)
             tmp.renameTo(File(dir, name))
-        }
+        }.getOrDefault(false)
     }
 
     private const val MAX_BYTES = 4 * 1024 * 1024
 
     /** v4 adds the recorder panels. */
     private const val STRINGS = "strings-v4"
+    private val OLDER_STRINGS = listOf("strings-v3", "strings-v2", "strings")
 
     /** The host generator checks this same fragment order. */
     private val FRAGMENTS = listOf("lovelace", "config", "history", "logbook")

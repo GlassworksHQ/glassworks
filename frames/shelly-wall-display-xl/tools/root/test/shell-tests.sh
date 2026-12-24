@@ -45,9 +45,12 @@ fresh() {
   mock ip6tables-save 'printf "*nat\n:PREROUTING ACCEPT [0:0]\nCOMMIT\n"'
   mock iptables-restore 'cat >/dev/null'
   mock ip6tables-restore 'cat >/dev/null'
-  # settings: "get secure bluetooth_address" from a file; "get global auto_time_zone" 0; puts are kept
+  # settings: "get secure bluetooth_address" from a file; "get global auto_time_zone" 0; puts are kept. The agent asks for the
+  # address last in its first loop, so there $AWAIT, a file its background log reader writes, holds the loop (at most 20 s).
   mock settings 'case "$1 $2 $3" in
-    "get secure bluetooth_address") cat "$T/bt" 2>/dev/null ;;
+    "get secure bluetooth_address")
+      n=0; while [ -n "$AWAIT" ] && [ ! -s "$AWAIT" ] && [ $n -lt 200 ]; do sleep 0.1; n=$((n + 1)); done
+      cat "$T/bt" 2>/dev/null ;;
     "get global auto_time_zone") echo 0 ;;
     "get global adb_allowed_connection_time") cat "$T/adb-timeout" 2>/dev/null || echo 604800000 ;;
     "put global adb_allowed_connection_time") printf "%s" "$4" > "$T/adb-timeout" ;;
@@ -192,7 +195,7 @@ F2="$(python3 -c 'import base64,hashlib,sys; h=hashlib.md5(base64.b64decode(sys.
 printf '%s\n' "$K1" > "$T/boot/glassworks_adb_keys"
 setp ro.adb.secure 0
 setp service.adb.tcp.port 5555
-agent
+AWAIT="$T/adb-timeout" agent
 eq "adb harden: closes tcp:5555" "$(prop service.adb.tcp.port)" -1
 eq "adb harden: enforces ro.adb.secure=1" "$(prop ro.adb.secure)" 1
 eq "adb harden: restarts adbd" "$(prop ctl.restart)" adbd
@@ -204,7 +207,7 @@ eq "adb timeout: 7-day timeout disabled" "$(cat "$T/adb-timeout")" 0
 # asking computer -> allow -> remove
 NOW=$(date +%s)
 printf '%s.123   100   101 D AdbDebuggingManager: Received public key: %s\n' "$NOW" "$K2" > "$T/logcat"
-GWA_ONCE=1 agent
+AWAIT="$T/pub/adb-asking" agent
 has "adb asking: published from system_server log" "$(cat "$T/pub/adb-asking")" "$F2 $K2"
 printf 'req1 allow %s\n' "$F2" > "$T/data/files/adb/request"
 : > "$T/logcat"
