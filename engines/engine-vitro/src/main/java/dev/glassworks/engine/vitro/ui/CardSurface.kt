@@ -723,6 +723,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * [keepBackground], and strips rounding unless [keepRadius] ([applySeamlessSurface]).
      */
     fun makeSeamless(keepBackground: Boolean = false, keepRadius: Boolean = false, keepBoxShadow: Boolean = false, keepMargin: Boolean = false) {
+        sharedSinceStyled = true
         seamless = !keepBackground
         stripRadius = !keepRadius
         if (!keepBoxShadow) {
@@ -755,6 +756,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * own fill and corners (VerticalStackInCardView). An island's page styles its `ha-card` the same ([onMadeBorderless]).
      */
     fun makeBorderless() {
+        sharedSinceStyled = true
         borderless = true
         shadowless = true
         baselineElevationDp = 0f
@@ -824,11 +826,13 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     /** Parses one rendered `card_mod` CSS string and restyles the surface from it. */
     fun applyStyleCss(css: String) {
-        // A template's answer that changes nothing: what it styled stays as it is, undrawn.
-        if (css == activeCardCss) return
+        // A template's answer that changes nothing: what it styled stays as it is, undrawn. Not once something else changed the
+        // surface since: a stack that took it, or a picture behind it that was put on or off.
+        val untouched = activeCardCss != null && !sharedSinceStyled && background === styledBackground
+        if (untouched && css == activeCardCss) return
         val mod = ThemeResolver.parseCardMod(css, ctx.styleVars(), ctx.theme)
         val previous = activeCardMod
-        val same = activeCardCss != null && !borderless && mod.sameAs(previous)
+        val same = untouched && !borderless && mod.sameAs(previous)
         activeCardMod = mod
         activeCardCss = css
         if (retitle(ctx, mod.customProperties, previous.customProperties)) onTitleFont()
@@ -890,8 +894,18 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         if (borderless) dropBorder()
         // A templated style re-renders here: when it stops setting `box-shadow`, the theme's shadow comes back.
         updateShadow(theme, mod)
+        sharedSinceStyled = false
+        styledBackground = background
         onCardModApplied(mod)
+        // A card with no surface of its own drops it here.
+        if (background == null) styledBackground = null
     }
+
+    /** The surface as [applyStyleCss] left it. */
+    private var styledBackground: android.graphics.drawable.Drawable? = null
+
+    /** A stack took part of the surface ([makeSeamless], [makeBorderless]) since then. */
+    private var sharedSinceStyled = false
 
     /** Hook for a card that places things by its title's font, which a template changed. */
     protected open fun onTitleFont() {}

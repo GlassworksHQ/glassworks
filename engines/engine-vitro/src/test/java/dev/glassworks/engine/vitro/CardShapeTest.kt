@@ -12,6 +12,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.GaugeCanvasView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -167,6 +168,18 @@ class CardShapeTest {
             assertSame(mono, title.typeface)
             assertEquals("Notes", title.text.toString())
         }
+    }
+
+    /** ha-gauge.ts outlines the needle in `--card-background-color`, which a `--ha-card-background` on the card leaves alone. */
+    @Test fun aGaugesNeedleKeepsTheThemesOutline() {
+        val (plain, red) = show(
+            """{"type": "gauge", "entity": "sensor.a", "needle": true}""",
+            """{"type": "gauge", "entity": "sensor.a", "needle": true, "card_mod": {"style": "ha-card { --ha-card-background: red; }"}}""",
+        )
+        fun outline(card: CardSurface) = all(card).filterIsInstance<GaugeCanvasView>().single().needleStroke
+        assertEquals(Color.RED, red.fill)
+        assertEquals("the theme's", plain.fill, outline(red))
+        assertEquals(outline(plain), outline(red))
     }
 
     private fun CardSurface.drawnBorderPx() = drawnBorderSides[0]

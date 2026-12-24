@@ -329,7 +329,7 @@ internal class GaugeCanvasView(
     context: Context,
     private val track: Int,
     textColor: Int,
-    needleStroke: Int,
+    internal val needleStroke: Int,
 ) : View(context) {
     private val dp = resources.displayMetrics.density
     private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
