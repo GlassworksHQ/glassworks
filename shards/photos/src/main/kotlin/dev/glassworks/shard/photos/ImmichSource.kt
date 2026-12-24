@@ -106,10 +106,10 @@ internal class ImmichSource(
     /**
      * The bytes of video [id], which [photo] just gave the still of; the caller opens and closes them. Null when the
      * address or key isn't one to use. Its first call counts with the others. The ones a player needs to jump about in it
-     * come as it plays, and [VideoBytes] limits those.
+     * come as it plays, and [VideoBytes] limits those. [cancelled] as for [photo].
      */
-    @Synchronized fun video(url: String, key: String?, id: String): VideoBytes? {
-        if (key.isNullOrBlank()) return null
+    @Synchronized fun video(url: String, key: String?, id: String, cancelled: () -> Boolean = { false }): VideoBytes? {
+        if (key.isNullOrBlank() || cancelled()) return null
         val c = client(url, key) ?: return null
         pace()
         return VideoBytes { from -> c.video(id, from) }

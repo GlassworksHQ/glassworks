@@ -208,15 +208,15 @@ internal class PhotoView(
     private fun open(id: String, url: String) {
         val request = generation
         pending = worker.submit {
-            val bytes = runCatching { immich.video(url, shard.secrets.get(PhotoKeys.IMMICH_KEY), id) }.getOrNull()
+            val bytes = runCatching { immich.video(url, shard.secrets.get(PhotoKeys.IMMICH_KEY), id) { request != generation } }.getOrNull()
             opening = bytes
             // [cancel] ran before it could see this one: opening it fails.
             if (request != generation) bytes?.cancel()
             val opened = bytes != null && runCatching { bytes.open() }.isSuccess
             if (!opened) bytes?.close()
             main.post {
+                if (opening === bytes) opening = null
                 if (request != generation) return@post
-                opening = null
                 if (opened) play(id, bytes!!) else later()
             }
         }
@@ -236,8 +236,11 @@ internal class PhotoView(
     }
 
     private fun endVideo() {
-        video?.release()
-        video = null
+        video?.let {
+            video = null
+            it.release()
+            removeView(it)
+        }
         invalidate()
     }
 

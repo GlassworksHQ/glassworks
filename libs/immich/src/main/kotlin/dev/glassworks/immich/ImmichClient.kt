@@ -223,11 +223,15 @@ public class ImmichClient(
         try {
             check(r, ImmichException.Reason.NOT_FOUND)
             // Without a range the whole video comes from its start, which is right only when that's what was asked for.
-            if (r.status != 206 && from > 0) throw bad("the server doesn't send part of a video")
-            val length = if (r.status == 206) {
-                r.headers["content-range"]?.substringAfterLast('/')?.toLongOrNull()
-            } else {
-                r.headers["content-length"]?.toLongOrNull()
+            val length = when {
+                r.status == 206 -> {
+                    val (start, size) = RANGE.matchEntire(r.headers["content-range"].orEmpty().trim())?.destructured
+                        ?: throw bad("no range in the server's answer")
+                    if (start.toLongOrNull() != from) throw bad("another part of the video than asked for")
+                    size.toLongOrNull()
+                }
+                r.status == 200 && from == 0L -> r.headers["content-length"]?.toLongOrNull()?.takeIf { it >= 0 }
+                else -> throw bad("the server doesn't send part of a video")
             }
             return ImmichVideo(r.body, length ?: -1, r)
         } catch (e: ImmichException) {
@@ -255,7 +259,11 @@ public class ImmichClient(
         headers["accept"] = "application/json"
         if (key) headers["x-api-key"] = apiKey
         if (body != null) headers["content-type"] = "application/json"
-        if (range != null) headers["range"] = range
+        if (range != null) {
+            headers["range"] = range
+            // Android asks for gzip by itself, and a proxy that packs its answer sends no ranges.
+            headers["accept-encoding"] = "identity"
+        }
         return try {
             http.send(ImmichHttp.Request(method, server.api + path, headers, body))
         } catch (e: ImmichException) {
@@ -323,5 +331,8 @@ public class ImmichClient(
 
         /** Immich's ids are UUIDs: only they go into a path. */
         private val ID = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
+        /** `bytes 500-509/510`, with a star for a size the server doesn't know: the start and the size. */
+        private val RANGE = Regex("""bytes (\d+)-\d+/(\d+|\*)""", RegexOption.IGNORE_CASE)
     }
 }

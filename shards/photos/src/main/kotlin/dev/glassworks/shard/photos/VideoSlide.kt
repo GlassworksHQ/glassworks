@@ -11,13 +11,12 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Surface
 import android.view.TextureView
-import android.view.ViewGroup
-import java.io.IOException
 
 /**
  * One video of the slideshow, without sound, filling the screen as a photo does. Until its first frame it draws nothing,
  * so the still under it stays in sight. It says [done] once: true when it played to its end or for [MAX_MS], false when
- * the panel can't play it (then the still is the slide). It keeps its last frame until [release]. Main thread.
+ * the panel can't play it (then the still is the slide). It keeps its last frame until [release], and whoever added it
+ * takes it off the screen: it may be asked to let go while Android goes through the screen's views. Main thread.
  */
 @SuppressLint("ViewConstructor")
 internal class VideoSlide(
@@ -46,18 +45,14 @@ internal class VideoSlide(
         this.texture = texture
         surface = Surface(texture)
         player.setOnErrorListener { _, _, _ -> finish(false); true }
-        player.setOnCompletionListener { finish(showing) }
+        player.setOnCompletionListener { finish(showing || frames > 0) }
         player.setOnPreparedListener { if (!released && !finished) play() }
-        try {
+        runCatching {
             player.setDataSource(bytes)
             player.setSurface(surface)
             player.setVolume(0f, 0f)
             player.prepareAsync()
-        } catch (_: IOException) {
-            finish(false)
-        } catch (_: IllegalStateException) {
-            finish(false)
-        }
+        }.onFailure { main.post { finish(false) } } // Android is drawing here: no view may leave now.
     }
 
     private fun play() {
@@ -65,7 +60,7 @@ internal class VideoSlide(
         // Nothing to see, or a 4K original Immich has no smaller copy of: more than a panel's decoder should be given.
         if (pixels <= 0 || pixels > MAX_PIXELS) return finish(false)
         fit()
-        player.start()
+        runCatching { player.start() }.onFailure { finish(false) }
     }
 
     /** Fills the screen and crops what's over, as photos do. A TextureView stretches its video to its own size. */
@@ -97,19 +92,19 @@ internal class VideoSlide(
         done(played)
     }
 
-    /** Takes it off the screen and lets go of the decoder and the download, which can wait for the network: elsewhere. */
+    /** Lets go of the decoder and the download, on a thread of its own: both may wait for a read that's running. */
     fun release() {
+        main.removeCallbacksAndMessages(null)
         if (released) return
         released = true
-        main.removeCallbacksAndMessages(null)
-        (parent as? ViewGroup)?.removeView(this)
         val (oldSurface, oldTexture) = surface to texture
         bytes.cancel()
         Thread({
-            player.release()
-            oldSurface?.release()
-            oldTexture?.release()
-            bytes.close()
+            // The download first: the player waits for its read, which this ends.
+            runCatching { bytes.close() }
+            runCatching { player.release() }
+            runCatching { oldSurface?.release() }
+            runCatching { oldTexture?.release() }
         }, "photos-video").start()
     }
 
@@ -120,10 +115,18 @@ internal class VideoSlide(
         if (++frames == 1) main.post(::shown)
     }
 
-    /** False: the player may still be drawing on it, so [release] lets go of it after the player. */
+    /**
+     * False: the player may still be drawing on it, so [release] lets go of it after the player. When it's not the
+     * screensaver that's closing, the slideshow goes on with the next picture.
+     */
     override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
         if (this.texture == null) return true
+        val next = !released && !finished
         release()
+        if (next) {
+            finished = true
+            main.post { done(true) }
+        }
         return false
     }
 

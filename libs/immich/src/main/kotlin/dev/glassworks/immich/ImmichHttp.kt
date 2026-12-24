@@ -7,6 +7,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * How [ImmichClient] reaches the server: one request, one answer. [urlConnection] is the real one; tests pass recorded
@@ -18,7 +19,7 @@ public fun interface ImmichHttp {
      *
      * @property method `GET` or `POST`.
      * @property url The whole URL, the API's root and the path.
-     * @property headers Sent as given: `x-api-key`, `accept`, `content-type`, `range`.
+     * @property headers Sent as given: `x-api-key`, `accept`, `content-type`, `range`, `accept-encoding`.
      * @property body JSON, or null for none.
      */
     public class Request(
@@ -41,10 +42,16 @@ public fun interface ImmichHttp {
         public val body: InputStream,
         private val done: () -> Unit = {},
     ) : Closeable {
-        /** Closes [body] and releases the connection. */
+        private val closed = AtomicBoolean()
+
+        /**
+         * Releases the connection, then closes [body]: the other way round, Android first reads on in a body that isn't
+         * at its end. From another thread it also ends a read that's waiting for the server. Again does nothing.
+         */
         override fun close() {
-            try { body.close() } catch (_: IOException) {}
+            if (closed.getAndSet(true)) return
             done()
+            try { body.close() } catch (_: IOException) {}
         }
     }
 

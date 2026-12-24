@@ -37,9 +37,9 @@ Photos works with Immich 2.0.0 and later.
    **Album** list shows the albums the key's account can see.
 
 Photos is light on the panel. It lists the album at most every 15 minutes, and sooner only while the album is empty.
-It fetches one image at a time and makes no more than 12 calls to Immich a minute. It downloads only Immich's
-**preview** of each photo, the JPEG Immich resizes on the server, never the original, and caps each at 20 MiB. It
-follows no redirects.
+It fetches one image at a time and makes no more than 12 calls to Immich a minute, plus the few a video can need while
+it plays. It downloads only Immich's **preview** of each photo, the JPEG Immich resizes on the server, never the
+original, and caps each at 20 MiB. It follows no redirects.
 
 #### Videos
 

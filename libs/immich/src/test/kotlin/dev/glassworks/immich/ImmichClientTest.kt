@@ -148,6 +148,23 @@ class ImmichClientTest {
         assertFalse("no filter by type", String(sent[0].body!!).contains("type"))
     }
 
+    @Test fun `sound recordings and other files in an album never count`() {
+        val c = ImmichClient(server, "k3y-abc") {
+            val items = listOf("AUDIO", "OTHER", "VIDEO").mapIndexed { i, type -> """{"id":"6f1c2a9e-3b8d-4c1e-9a77-1b2c3d4e5f6$i","type":"$type"}""" }
+            ImmichHttp.Response(200, emptyMap(), ByteArrayInputStream("""{"assets":{"items":$items,"nextPage":null}}""".toByteArray()))
+        }
+        assertEquals(listOf("6f1c2a9e-3b8d-4c1e-9a77-1b2c3d4e5f62"), c.albumAssets("9d3e7b51-2c4a-4f6e-8b1d-0a1b2c3d4e5f").map { it.id })
+    }
+
+    @Test fun `an answer lets go of the connection before its body, and once`() {
+        val order = ArrayList<String>()
+        val body = object : ByteArrayInputStream(ByteArray(10)) { override fun close() { order += "body" } }
+        val answer = ImmichHttp.Response(200, emptyMap(), body) { order += "connection" }
+        answer.close()
+        answer.close()
+        assertEquals(listOf("connection", "body"), order)
+    }
+
     @Test fun `a video opens at any byte, and says its whole size`() {
         val path = "GET /assets/7a2d3b0f-4c9e-4d2f-8b88-2c3d4e5f6071/video/playback"
         var closed = 0
@@ -158,6 +175,7 @@ class ImmichClientTest {
         answer(206, "content-range" to "bytes 500-509/510", "content-length" to "10")
         client().video(id, from = 500).use { assertEquals(510L, it.length); assertEquals(10, it.body.readBytes().size) }
         assertEquals("bytes=500-", sent.last().headers["range"])
+        assertEquals("not packed, or a proxy sends no ranges", "identity", sent.last().headers["accept-encoding"])
         assertEquals("k3y-abc", sent.last().headers["x-api-key"])
         assertEquals("closed with the video", 1, closed)
         answer(206, "content-range" to "bytes 0-9/*")
@@ -171,6 +189,12 @@ class ImmichClientTest {
         answer(403)
         refused(ImmichException.Reason.MISSING_PERMISSION) { client().video(id) }
         assertEquals("a refused answer is closed", 3, closed)
+        answer(206, "content-range" to "bytes 0-9/510")
+        refused(ImmichException.Reason.BAD_RESPONSE) { client().video(id, from = 500) }
+        answer(206)
+        refused(ImmichException.Reason.BAD_RESPONSE) { client().video(id) }
+        answer(204)
+        refused(ImmichException.Reason.BAD_RESPONSE) { client().video(id) }
     }
 
     @Test fun `only an Immich id goes into a path`() {

@@ -18,7 +18,7 @@ internal class VideoBytes(private val from: (Long) -> ImmichVideo) : MediaDataSo
     private val blocks = object : LinkedHashMap<Long, ByteArray>(KEPT * 2, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, ByteArray>) = size > KEPT
     }
-    private var stream: ImmichVideo? = null
+    @Volatile private var stream: ImmichVideo? = null
 
     /** The block [stream] is at the start of. */
     private var next = 0L
@@ -45,16 +45,18 @@ internal class VideoBytes(private val from: (Long) -> ImmichVideo) : MediaDataSo
     }
 
     /**
-     * Fails the read that's running and every later one. It doesn't wait, so it may be called on any thread; [close],
-     * which does, frees the connection.
+     * Fails every read from here on. It doesn't touch the network, so it may be called on any thread; [close] ends the
+     * read that's running and frees the connection.
      */
     fun cancel() {
         closed = true
     }
 
-    /** Waits for a read that's running, then ends the download. Off the main thread. */
+    /** Cuts the connection, which ends a read that's waiting for the server. Off the main thread. */
     override fun close() {
         closed = true
+        // Without the lock, which that read holds. One that's only connecting sees [closed] once it has.
+        stream?.let { runCatching { it.close() } }
         synchronized(this) {
             blocks.clear()
             shut()
@@ -67,11 +69,11 @@ internal class VideoBytes(private val from: (Long) -> ImmichVideo) : MediaDataSo
     }
 
     private fun block(index: Long): ByteArray {
+        check()
         blocks[index]?.let { return it }
         // A little ahead: reading on is quicker than asking again.
         if (stream == null || index < next || index > next + AHEAD) {
             shut()
-            check()
             if (++opens > MAX_OPENS) throw IOException("the video jumps about too much")
             stream = from(index * BLOCK).also { if (it.length >= 0) length = it.length }
             next = index
@@ -80,6 +82,8 @@ internal class VideoBytes(private val from: (Long) -> ImmichVideo) : MediaDataSo
             val read = fill()
             blocks[next] = read
             if (next++ == index) return read
+            // The end came first, in a video whose size the server didn't say.
+            if (read.size < BLOCK) return ByteArray(0)
         }
     }
 
@@ -100,13 +104,13 @@ internal class VideoBytes(private val from: (Long) -> ImmichVideo) : MediaDataSo
             shut()
             throw e
         }
-        if (n == BLOCK) return block
-        // The connection ended before the video did.
-        if (length >= 0 && next * BLOCK + n < length) {
-            shut()
-            throw IOException("the video stopped early")
-        }
-        return block.copyOf(n)
+        val end = next * BLOCK + n
+        if (n == BLOCK && end != length) return block
+        // Nothing more comes, so the connection needn't stay.
+        shut()
+        if (end < length) throw IOException("the video stopped early")
+        length = end
+        return if (n == BLOCK) block else block.copyOf(n)
     }
 
     private fun check() {

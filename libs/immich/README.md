@@ -44,7 +44,7 @@ Make one in Immich: **Account Settings → API Keys → New API Key**. Give it o
 | Permission | For |
 |---|---|
 | `album.read` | the album list, and checking the key on `connect()` |
-| `asset.read` | an album's images (Immich lists them through its metadata search) |
+| `asset.read` | an album's images and videos (Immich lists them through its metadata search) |
 | `asset.view` | each image's preview, and videos |
 
 A key with more works too, but a photo frame needs nothing else. The server's version needs no key.
