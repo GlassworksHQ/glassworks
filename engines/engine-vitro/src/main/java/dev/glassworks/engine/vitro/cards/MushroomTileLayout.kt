@@ -63,12 +63,6 @@ internal fun VitroCardContext.mushroomWeatherIcon(icon: String) =
     else null
 
 /**
- * `custom:mushroom-template-card`: a 40 dp shape avatar (icon tinted by `icon_color`, or a round `picture`)
- * with an optional 16 dp `badge_icon` on its bottom-right, then `primary` / `secondary`. Every field can be a
- * live Jinja2 template; `layout: vertical` stacks the avatar over centered text, and `multiline_secondary`
- * lets the secondary line wrap.
- */
-/**
  * Mushroom 5's `.content`: [line] px tall (`min-height: 56px`), its icon and text centered in it, or as tall as a card with more
  * room (`.row { flex: 1 }`: in a panel view, or beside a taller card). Never less: it runs past a card its padding makes smaller.
  * With [line] 0 it's as tall as its content.
@@ -81,6 +75,12 @@ private class ContentRow(context: android.content.Context, private val line: Int
     }
 }
 
+/**
+ * `custom:mushroom-template-card`: a 40 dp shape avatar (icon tinted by `icon_color`, or a round `picture`)
+ * with an optional 16 dp `badge_icon` on its bottom-right, then `primary` / `secondary`. Every field can be a
+ * live Jinja2 template; `layout: vertical` stacks the avatar over centered text, and `multiline_secondary`
+ * lets the secondary line wrap.
+ */
 /**
  * Mushroom 5's template card, which draws HA's tile parts: an `ha-tile-icon` (a 36 px shape with 6 px around
  * it, the 24 px icon or a round picture inside; the tinted shape only shows when the icon has its own
