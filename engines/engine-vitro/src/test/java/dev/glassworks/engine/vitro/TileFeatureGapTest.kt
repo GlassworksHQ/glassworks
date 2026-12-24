@@ -61,7 +61,7 @@ class TileFeatureGapTest {
     private fun all(v: View): List<View> =
         listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } }.orEmpty())
 
-    private fun views(tile: View) = all(tile).filter { it.tag.toString().startsWith("tile-feature:") }
+    private fun views(tile: View) = all(tile).filter { (it.tag as? String)?.startsWith("tile-feature:") == true }
 
     /** The features that show, "left,top,width,height" each. */
     private fun boxes(tile: ViewGroup) = views(tile).filter { it.isShown }.joinToString(" ") { v ->
