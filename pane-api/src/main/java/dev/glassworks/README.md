@@ -459,6 +459,10 @@ password when the field was left empty (keep the stored one), or null for Clear.
 128), and refuses an empty one while none is stored. Never put a password in a log, an entity or the
 diagnostics.
 
+**The Wi-Fi network** (`SettingsItem.Wifi`, only on the core's Network page) follows the same rule for its
+password, and its row is never in the settings API, so copying settings between panels leaves Wi-Fi alone.
+Manage asks for the panel's code before a change.
+
 **Order.** `settingsOrder` puts the core's Dashboard, Screen and Network first, then the panes'
 sections in definition order (Voice, Music, Radio, Wall base, Time zone), then Log, Security, Labs
 and About: the Manage page's nav (#33). A section without items is left out. The panel's menu draws them
