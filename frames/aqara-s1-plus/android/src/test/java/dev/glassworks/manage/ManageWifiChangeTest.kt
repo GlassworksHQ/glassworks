@@ -30,7 +30,8 @@ class ManageWifiChangeTest {
         override fun block() = block
         override fun current() = on
         override fun isSaved(name: String) = false
-        override fun nearby() = listOf("Garden Shed", "Attic")
+        var near = listOf("Garden Shed", "Attic")
+        override fun nearby() = near
         override fun join(name: String, password: String, done: (WifiChange.Joined) -> Unit) { joins += name to password }
         override fun cancel() {}
         override fun goBack(to: WifiChange.Network, leave: String, forget: Boolean, done: (Boolean) -> Unit) { on = to; done(true) }
@@ -141,6 +142,19 @@ class ManageWifiChangeTest {
         assertEquals(422, r.status)
         assertTrue(r.text().contains("at most 32 characters"))
         assertEquals("the code is still up", code, f.shown.last()!!.code)
+    }
+
+    /** With nothing nearby the form has no list, so a blank name must not read as opening the sheet again. */
+    @Test fun aBlankNameIsPointedOutAndKeepsTheCode() {
+        radio.near = emptyList()
+        val asked = opened()
+        val code = f.shown.last()!!.code
+        f.now += 40_000 // past the 30 s between codes: a new one could show
+        val r = b.post("/settings", form(mapOf("answer" to asked.answer()!!, "network" to " ", "password" to "x", "code" to code)))
+        assertEquals(422, r.status)
+        assertTrue(r.text().contains("Pick a network, or type its name."))
+        assertEquals("the code is still up", code, f.shown.last()!!.code)
+        assertEquals(1, f.shown.filterNotNull().size)
     }
 
     @Test fun whenThePanelCantShowACodeNothingStarts() {
