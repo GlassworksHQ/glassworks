@@ -379,11 +379,14 @@ try {
   if (part !== 'fleet') await signInAndCopy();
 } finally {
   cdp.close();
+  // Its folder can go only once it has: on Windows a file in use can't be deleted.
+  const closed = new Promise((ok) => browser.once('exit', ok));
   browser.kill();
+  await Promise.race([closed, sleep(5_000)]);
   proxy.close();
   inner.close();
   await sleep(300);
-  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
 }
 
 /** Looking after several panels: their health and screens, their actions, one setting on many, their backups. */
