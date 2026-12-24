@@ -399,55 +399,12 @@ internal object EntityRowControls {
     private fun runScript(ctx: VitroCardContext, row: EntityRowConfig) {
         val name = row.entity.substringAfter('.')
         val home = HaConfirmDialog.home
-        scriptServices(ctx, name) { services ->
-            if (home != HaConfirmDialog.home) return@scriptServices
-            if (services == null || hasFields(action(services, name))) ctx.openMoreInfo(row.entity)
+        ScriptServices.read(ctx, name) { services ->
+            if (home != HaConfirmDialog.home) return@read
+            if (services == null || ScriptServices.hasFields(ScriptServices.action(services, name))) ctx.openMoreInfo(row.entity)
             else confirmed(ctx, row, row.actionName ?: HaText.ui("ui.card.script.run")) {
                 ctx.callService("script", "turn_on", JSONObject().put("entity_id", row.entity), null)
             }
-        }
-    }
-
-    internal fun hasFields(service: JSONObject?): Boolean = (service?.optJSONObject("fields")?.length() ?: 0) > 0
-
-    internal fun action(services: JSONObject?, name: String) = services?.optJSONObject("script")?.optJSONObject(name)
-
-    /**
-     * `get_services` answers by entity store (one per page), kept a minute. Only a "has fields" answer is taken from
-     * it: a script reload can add fields, so "no fields", which runs the script directly, is always asked afresh.
-     */
-    private val servicesCache = java.util.WeakHashMap<dev.glassworks.engine.vitro.data.EntityStore, Pair<Long, JSONObject>>()
-    private const val SERVICES_TTL_MS = 60_000L
-
-    /** more-info-script uses the registry's unique_id for both the form and Run, even after an entity rename. */
-    internal fun scriptService(ctx: VitroCardContext, entityId: String, answer: (String, JSONObject?) -> Unit) =
-        scriptServiceRead(ctx, entityId, fresh = false) { name, service, _ -> answer(name, service) }
-
-    /**
-     * [scriptService], and whether it could be read: a script Home Assistant doesn't list has none, which is another answer than
-     * no answer. [fresh]: never from what's kept, for a caller that runs the script by what its fields are now.
-     */
-    internal fun scriptServiceRead(ctx: VitroCardContext, entityId: String, fresh: Boolean, answer: (String, JSONObject?, Boolean) -> Unit) {
-        ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", entityId)) { ok, entry, error ->
-            ctx.main.post {
-                val name = (entry as? JSONObject)?.text("unique_id") ?: entityId.substringAfter('.')
-                // Only a missing entry lets us use the object id. A failed lookup could target another script.
-                if (!ok && error?.text("code") != "not_found") answer(name, null, false)
-                else scriptServices(ctx, name, fresh) { answer(name, action(it, name), it != null) }
-            }
-        }
-    }
-
-    internal fun scriptServices(ctx: VitroCardContext, name: String, fresh: Boolean = false, answer: (JSONObject?) -> Unit) {
-        val cached = synchronized(servicesCache) { servicesCache[ctx.store] }
-        if (!fresh && cached != null && System.currentTimeMillis() - cached.first < SERVICES_TTL_MS && hasFields(action(cached.second, name))) {
-            answer(cached.second)
-            return
-        }
-        ctx.callWs(JSONObject().put("type", "get_services")) { ok, result, _ ->
-            val services = (result as? JSONObject)?.takeIf { ok }
-            if (services != null) synchronized(servicesCache) { servicesCache[ctx.store] = System.currentTimeMillis() to services }
-            ctx.main.post { answer(services) }
         }
     }
 

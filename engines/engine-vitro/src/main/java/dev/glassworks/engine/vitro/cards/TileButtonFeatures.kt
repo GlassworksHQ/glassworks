@@ -49,7 +49,7 @@ internal fun TileCardView.buildButtonFeature(cfg: JSONObject, entityId: String):
         val home = HaConfirmDialog.home
         // By its registry name, which a renamed script keeps, and as Home Assistant has it now: a script reloaded since the
         // last press may need a field more. One that HA doesn't list runs, as there; without an answer it doesn't.
-        EntityRowControls.scriptServiceRead(ctx, entityId, fresh = true) { _, service, read ->
+        ScriptServices.service(ctx, entityId, fresh = true) { _, service, read ->
             asking = false
             val fields = service?.optJSONObject("fields")
             fun missing(field: String) = fields?.optJSONObject(field)?.opt("required") == true && (data as? JSONObject)?.has(field) != true

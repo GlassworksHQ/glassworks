@@ -61,7 +61,7 @@ class TilePressTest {
         openMoreInfo = { opened += it },
         haConnected = { connected },
         callService = { d, s, data, _ -> calls += "$d.$s $data" },
-        callServiceThen = { d, s, data, _, _ -> calls += "$d.$s $data" },
+        callServiceThen = { d, s, data, _, done -> calls += "$d.$s $data"; done(true) },
         callWs = { msg, done ->
             when (msg.optString("type")) {
                 "config/entity_registry/get" -> entries += done
