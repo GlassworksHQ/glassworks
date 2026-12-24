@@ -13,6 +13,8 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.GraphWork
+import dev.glassworks.engine.vitro.cards.HaGraph
+import dev.glassworks.engine.vitro.cards.HaHistory
 import dev.glassworks.engine.vitro.cards.HistoryGraphCardView
 import dev.glassworks.engine.vitro.cards.HistoryResult
 import dev.glassworks.engine.vitro.cards.HistoryWork
@@ -232,6 +234,23 @@ class HistoryWorkTest {
             }
         }
         assertTrue("some were left out for the width", sampled)
+    }
+
+    /** The lines thread reads a result while the next answer is joined: the stream adds, sorts and drops states meanwhile. */
+    @Test fun theNextAnswerDoesntChangeAResult() {
+        val stream = HaGraph.Stream(1.0)
+        fun answer(from: Long, to: Long) = JSONObject().put("states", JSONObject().put("climate.a", JSONArray((from..to).map {
+            JSONObject().put("s", "heat").put("a", JSONObject().put("current_temperature", 20 + it % 7)).put("lu", it * 60.0)
+        })).put("sensor.a", JSONArray((from..to).map(::value))))
+        fun join(from: Long, to: Long) = HaHistory.compute({ store[it] }, stream.process(answer(from, to), to * 60_000), listOf("sensor.a", "climate.a"), "°C")
+        fun said(r: HistoryResult) = r.line.flatMap { it.data }.map { e -> e.entityId to e.states.map { Triple(it.state, it.lastChanged, it.attributes?.toString()) } }
+        val result = join(minute - 50, minute)
+        val before = said(result)
+        assertEquals(listOf(51, 51), before.map { it.second.size })
+        // More of them, late ones, and the oldest gone, whose last one the stream moves to the window's start.
+        join(minute + 1, minute + 10)
+        join(minute + 5, minute + 40)
+        assertEquals(before, said(result))
     }
 
     @Test fun theFirstDrawingDoesntWaitForAnotherCardsAnswer() {
