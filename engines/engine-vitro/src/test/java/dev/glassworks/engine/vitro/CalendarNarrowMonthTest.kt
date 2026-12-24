@@ -60,7 +60,7 @@ class CalendarNarrowMonthTest {
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
-    private fun month(cssHeight: Int, vararg events: Triple<String, String, String>): CalendarCardView {
+    private fun month(cssHeight: Int, events: List<Triple<String, String, String>>): CalendarCardView {
         val store = EntityStore()
         store.putLocal(EntityState("calendar.family", "on", mapOf("friendly_name" to "Family")))
         val json = JSONArray(events.map { (title, from, to) -> JSONObject().put("summary", title).put("start", from).put("end", to) })
@@ -92,8 +92,10 @@ class CalendarNarrowMonthTest {
     /** The issue's week: one line of bars fits, Home Assistant moves "Road works" up on the days "Autumn break" is over. */
     @Test fun anEventPushedOffAFullDayMovesUpOnItsOtherDays() {
         val c = month(
-            568, Triple("Autumn break", "2026-11-15", "2026-11-19"), Triple("Grandma visits", "2026-11-15", "2026-11-17"),
-            Triple("Recycling pickup", "2026-11-15", "2026-11-16"), Triple("Road works", "2026-11-18", "2026-11-22"),
+            568, listOf(
+                Triple("Autumn break", "2026-11-15", "2026-11-19"), Triple("Grandma visits", "2026-11-15", "2026-11-17"),
+                Triple("Recycling pickup", "2026-11-15", "2026-11-16"), Triple("Road works", "2026-11-18", "2026-11-22"),
+            ),
         )
         assertEquals(listOf("Thu-Sat"), days(c, "Road works"))
         assertEquals(listOf("Tue"), days(c, "Autumn break"))
@@ -132,7 +134,7 @@ class CalendarNarrowMonthTest {
     /** A full day keeps the dots that fit over its "+N", as Home Assistant's does. */
     @Test fun aFullDayKeepsTheDotsThatFit() {
         fun lessons(day: String, n: Int) = List(n) { Triple("Lesson", "${day}T%02d:%02d:00-06:00".format(8 + it / 2, it % 2 * 30), "${day}T%02d:%02d:00-06:00".format(8 + it / 2, it % 2 * 30 + 20)) }
-        val c = month(568, *(lessons("2026-11-24", 7) + lessons("2026-11-26", 17)).toTypedArray())
+        val c = month(568, lessons("2026-11-24", 7) + lessons("2026-11-26", 17))
         val dots = all(c).filter { it.isShown && it.isClickable && it.contentDescription?.endsWith("Lesson") == true }
         fun day(dot: View) = ((dot.left + dot.right) / 2f / ((dot.parent as View).width / 7f)).toInt()
         assertEquals("GeckoView's link is 21.333 px, which leaves room for a fifth", mapOf(2 to 7, 4 to 5), dots.groupingBy(::day).eachCount())
