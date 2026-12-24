@@ -69,18 +69,23 @@ internal class LogbookTimeline(
     private val floating = rows.dateView("").apply {
         setPadding(ctx.px(16f), ctx.px(8f), ctx.px(16f), ctx.px(8f))
         setBackgroundColor(ctx.theme.plainCardColor)
-        // First in the page (TalkBack reads it first) and drawn over the list.
+        // First in the page and drawn over the list.
         translationZ = 1f
         outlineProvider = null
     }
 
     init {
+        rows.onPictures = ::refresh
+        // Android tells TalkBack what's drawn over the list last, after every row (#4060).
+        list.id = View.generateViewId()
+        floating.accessibilityTraversalBefore = list.id
         addView(floating, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
         addView(list, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         list.setOnScrollListener(object : AbsListView.OnScrollListener {
             override fun onScrollStateChanged(view: AbsListView, state: Int) = Unit
             override fun onScroll(view: AbsListView, first: Int, visible: Int, total: Int) {
                 updateDate()
+                readDate()
                 if (visible > 0 && top != (first == 0)) {
                     top = first == 0
                     onTop(top)
@@ -109,6 +114,7 @@ internal class LogbookTimeline(
 
     /** Follows nothing more: the card or the panel stops showing. The rows stay as they are. */
     fun stop() {
+        rows.stop()
         snapshot?.invoke()
         snapshot = null
     }
@@ -144,8 +150,17 @@ internal class LogbookTimeline(
         rows.setDate(floating, label)
     }
 
+    /** TalkBack reads the pinned date only once the list's own line of that day has scrolled away: never both. */
+    private fun readDate() {
+        val item = list.getChildAt(0) as? LogbookItem
+        val own = item?.getChildAt(0) as? LogbookDate
+        val inSight = own != null && item.top + own.bottom > 0
+        floating.importantForAccessibility = if (inSight) IMPORTANT_FOR_ACCESSIBILITY_NO else IMPORTANT_FOR_ACCESSIBILITY_YES
+    }
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
+        readDate()
         // `.floating-date` is at the list's exact top: one line's baseline snaps from there, as [LogbookDate]'s.
         val from = origin ?: return
         if (floating.lineCount != 1) return

@@ -4,17 +4,23 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.LayerDrawable
+import dev.glassworks.engine.vitro.panels.AskWhenBack
 import dev.glassworks.engine.vitro.theme.ViewImageBackground
 import dev.glassworks.engine.vitro.theme.ViewImageBackground.Length
 import dev.glassworks.engine.vitro.theme.ViewImageBackground.Size
 import dev.glassworks.engine.vitro.ui.CardPictureDrawable
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ImageBody
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroImageCache
 import dev.glassworks.engine.vitro.ui.buildCardModSurface
 import java.util.Locale
+import kotlin.math.ceil
+import kotlin.math.max
 
 /**
  * The picture behind a button-card (#4014): one `url()` in `styles.card`'s `background` or `background-image`, with a
@@ -83,19 +89,22 @@ internal object ButtonCardPicture {
     }
 
     /**
-     * The picture behind [card]: loaded once, and asked for again a few times when it failed, then put between the
-     * surface's fill and its border. The card's own styling never sees it: [takeOff] before, [putOn] after, which
-     * [restyle] does when the picture comes.
+     * The picture behind [card], put between the surface's fill and its border. It's loaded at the size it's drawn at, up to
+     * twice that ([VitroCardContext.loadImage] decodes a half, a quarter, …), again when the card's size asks for another
+     * part (#4081), and a few times when it failed. The card's own styling never sees it: [takeOff] before, [putOn] after,
+     * which [restyle] does when the picture comes.
      */
-    class Behind(
-        private val card: CardSurface,
-        private val ctx: VitroCardContext,
-        private val restyle: () -> Unit,
-    ) {
+    class Behind(private val card: CardSurface, private val ctx: VitroCardContext, private val restyle: () -> Unit) {
         private var style: ViewImageBackground? = null
-        private var bitmap: CardPictureDrawable.Shrunk? = null
+        private var bitmap: Bitmap? = null
+
+        /** The long edge [bitmap] was asked for at, or the one on its way is; 0 for none. */
+        private var asked = 0
         private var loading = false
         private var failures = 0
+
+        /** Asks again once Home Assistant is back: a picture that failed may only have lacked the connection. */
+        private val whenBack = AskWhenBack(ctx)
 
         /** The card's background without the picture, while [isOn]. */
         private var plain: Drawable? = null
@@ -104,22 +113,61 @@ internal object ButtonCardPicture {
         fun want(next: ViewImageBackground?) {
             if (next?.image != style?.image) {
                 bitmap = null
+                asked = 0
                 loading = false
                 failures = 0
+                whenBack.cancel()
             }
             style = next
-            val url = next?.image ?: return
-            if (bitmap != null || loading || failures > RETRIES) return
+            load()
+        }
+
+        /** Asks for the picture where the card has none at the size it draws. Called at each layout too. */
+        fun load() {
+            val url = style?.image ?: return
+            if (card.width <= 0 || card.height <= 0 || failures > RETRIES) return
+            val natural = bitmap?.let(VitroImageCache::naturalSize)
+            val wanted = longEdge(natural)
+            val same = if (natural == null) wanted == asked || bitmap != null
+                else max(natural.first, natural.second).let { ImageBody.sampleOf(it, wanted) == ImageBody.sampleOf(it, asked.coerceAtLeast(1)) }
+            if (asked != 0 && same) return
+            asked = wanted
             loading = true
+            val epoch = ctx.haConnectionEpoch()
             // Full color: 5 or 6 bits a channel put bands in a sky drawn this large.
-            ctx.loadImage(url, card, fullColor = true) { got ->
-                if (style?.image != url || bitmap != null) return@loadImage
+            ctx.loadImage(url, card, fullColor = true, dropped = { if (loading) asked = 0 }, maxDim = wanted) { got ->
+                if (style?.image != url || asked != wanted) return@loadImage
                 loading = false
-                if (got == null) failures++ else {
-                    bitmap = CardPictureDrawable.Shrunk(got)
-                    restyle()
+                if (got == null) {
+                    failures++
+                    asked = 0
+                    if (card.isAttachedToWindow) whenBack.begin(epoch, ::again)
+                    return@loadImage
                 }
+                whenBack.cancel()
+                bitmap = got
+                restyle()
+                load() // Its own size is known now, and says more than the card's.
             }
+        }
+
+        /** Asks anew: the card is back on the page, or the connection is. */
+        fun again() {
+            failures = 0
+            load()
+        }
+
+        /** The card left the page: it asks again when it's back ([again]). */
+        fun away() = whenBack.cancel()
+
+        /** Twice the long edge the picture is drawn at, px: of its own [natural] size, or as a square before that's known. */
+        private fun longEdge(natural: Pair<Int, Int>?): Int {
+            val most = VitroCardContext.MAX_IMAGE_DIM
+            val style = style ?: return most
+            if (natural == null && style.size == Size.Auto) return most
+            val (w, h) = natural ?: (1 to 1)
+            val box = style.place(card.width.toFloat(), card.height.toFloat(), w * ctx.dp, h * ctx.dp, ctx.dp) ?: return most
+            return ceil(2 * max(w, h) * max(box[2] / w, box[3] / h)).toInt().coerceIn(1, most)
         }
 
         fun takeOff() {
@@ -135,12 +183,14 @@ internal object ButtonCardPicture {
             plain = card.background
             isOn = true
             val mod = card.activeCardMod
+            val theme = card.cardTheme
             val sides = card.drawnBorderSides
             val clear = mod.copy(backgroundColor = Color.TRANSPARENT, backgroundGradient = null, backgroundLayers = null)
             val border = if (sides.none { it > 0 }) null
-                else buildCardModSurface(clear, ctx.theme, ctx.dp, cardModSurfaceOnly = false, stripRadius = card.stripRadius).background
-            val radius = if (card.stripRadius) 0f else (mod.borderRadiusDp ?: ctx.theme.cardBorderRadiusDp) * ctx.dp
-            val under = CardPictureDrawable(bitmap, style, ctx.dp, mod.backgroundColor ?: ctx.theme.cardBackgroundColor, sides, radius)
+                else buildCardModSurface(clear, theme, ctx.dp, cardModSurfaceOnly = false, stripRadius = card.stripRadius).background
+            val radius = if (card.stripRadius) 0f else (mod.borderRadiusDp ?: theme.cardBorderRadiusDp) * ctx.dp
+            // Only the color of `--ha-card-background`: the picture takes the place of a gradient in it.
+            val under = CardPictureDrawable(bitmap, style, ctx.dp, mod.backgroundColor ?: theme.cardBackgroundColor, sides, radius)
             card.background = if (border == null) under else LayerDrawable(arrayOf(under, border))
         }
 
