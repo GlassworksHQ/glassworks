@@ -12,6 +12,7 @@ import android.graphics.drawable.ColorDrawable
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.Window
 import android.view.WindowManager
+import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import java.lang.ref.WeakReference
@@ -73,7 +74,10 @@ internal class LogbookDetailDialog(
             d.show()
             v.playEnter()
         }
-        if (shown.isFailure) gone()
+        shown.exceptionOrNull()?.let { e ->
+            VitroFailures.report("a logbook entry's detail", null, e)
+            gone()
+        }
     }
 
     /** Closes it as HA's closes. Nothing is read or drawn for it from here on. */

@@ -33,6 +33,7 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -44,6 +45,7 @@ import dev.glassworks.engine.vitro.ui.nextChevron
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
+import kotlin.math.max
 import kotlin.math.min
 
 /**
@@ -66,7 +68,7 @@ internal class LogbookDetailView(
     private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, 24f * ctx.dp, dialogSurface(theme)) else null
     private var fade: ValueAnimator? = null
     internal val panel = CappedColumn(ctx)
-    private val content = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+    private val content = FractionalColumn(ctx.context)
     private val drag = if (wide) null else SheetDrag(this, panel, ctx.dp, onClose)
     private var ago: TextView? = null
 
@@ -130,10 +132,14 @@ internal class LogbookDetailView(
         if (now == drawn) return
         drawn = now
         content.removeAllViews()
-        content.addView(factList(facts, settled), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        content.list(factList(facts, settled))
         if (warn) content.addView(HaAlert(ctx, "warning").apply { bind(HaText.ui("ui.components.logbook.retrieval_error")) }, below())
         if (steps == null && !waiting) return
-        content.addView(text(14f, theme.secondaryTextColor, Inter.MEDIUM, HaText.ui("ui.dialogs.logbook_detail.what_happened")), below().apply { marginStart = ctx.px(13f); bottomMargin = ctx.px(4f) })
+        content.line(14f, text(14f, theme.secondaryTextColor, Inter.MEDIUM, HaText.ui("ui.dialogs.logbook_detail.what_happened")), below().apply {
+            // `margin-inline-start`: from the page's own side.
+            if (pageRtl(this@LogbookDetailView)) rightMargin = ctx.px(13f) else leftMargin = ctx.px(13f)
+            bottomMargin = ctx.px(4f)
+        })
         val list = frame()
         when {
             steps == null -> list.addView(FrameLayout(ctx.context).apply {
@@ -143,9 +149,29 @@ internal class LogbookDetailView(
                 val pad = ctx.px(12f)
                 setPadding(pad, pad, pad, pad)
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            else -> steps.forEachIndexed { i, s -> list.addView(step(s, first = i == 0), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+            else -> steps.forEachIndexed { i, s -> list.step(s, first = i == 0) }
         }
-        content.addView(list, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        content.list(list)
+    }
+
+    /** [tv], its lines as tall as CSS has them: 22.4 px at 14, 19.2 at 12, unrounded until they're placed. */
+    private fun FractionalColumn.line(size: Float, tv: TextView, lp: LinearLayout.LayoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) {
+        addView(tv, lp)
+        exactHeight(tv) { size * LINE * ctx.dp * theme.fontScale * tv.lineCount }
+    }
+
+    private fun FractionalColumn.list(list: FractionalColumn) {
+        addView(list, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        exactHeight(list) { list.exactHeight }
+    }
+
+    /** [row], padded [padBlock] above and below what's tallest in it, and at least [minHeight]. [holder] is what stands in the list for it. */
+    private fun FractionalColumn.row(row: LinearLayout, minHeight: Float, padBlock: Float, holder: View = row) {
+        addView(holder, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        exactHeight(holder) {
+            val tallest = (0 until row.childCount).maxOf { i -> row.getChildAt(i).let { (it as? FractionalColumn)?.exactHeight ?: it.measuredHeight.toFloat() } }
+            max(minHeight * ctx.dp, 2 * padBlock * ctx.dp + tallest)
+        }
     }
 
     private fun below() = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(16f) }
@@ -186,24 +212,24 @@ internal class LogbookDetailView(
     }
 
     /** `ha-grouped-list`'s `.base`: a 1 px border around the rows, its corners the cards'. */
-    private fun frame() = LinearLayout(ctx.context).apply {
-        orientation = LinearLayout.VERTICAL
-        val line = ctx.px(1f).coerceAtLeast(1)
+    private fun frame() = FractionalColumn(ctx.context).apply {
         val corner = (theme.vars["ha-card-border-radius"]?.removeSuffix("px")?.toFloatOrNull() ?: 12f) * ctx.dp
         background = GradientDrawable().apply { cornerRadius = corner; setStroke(line, theme.dividerColor); setColor(Color.TRANSPARENT) }
         clipToOutline = true
         setPadding(line, line, line, line)
     }
 
-    private fun factList(f: LogbookDetailWords.Facts, settled: Boolean): View = frame().apply {
-        addView(subject(f), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+    /** A border's or a divider's 1 px, a whole device px or more of it as a page draws it. */
+    private val line = CardSurface.borderPx(1f, ctx.dp)
+
+    private fun factList(f: LogbookDetailWords.Facts, settled: Boolean): FractionalColumn = frame().apply {
+        row(subject(f), minHeight = 56f, padBlock = 12f)
         // Until it's known what the state was before, the line isn't there: it would change while somebody reads it.
         if (f.state != null) { if (settled) fact("ui.dialogs.logbook_detail.state", state(f)) } else if (f.event != null) fact("ui.dialogs.logbook_detail.event", text(14f, theme.primaryTextColor, Inter.REGULAR, f.event, end = true))
         val whenMs = (entry.whenSec * 1000).toLong()
-        fact("ui.dialogs.logbook_detail.time", LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(text(14f, theme.primaryTextColor, Inter.REGULAR, HaFormat.formatDateTimeWithSeconds(whenMs), end = true).apply { fontFeatureSettings = "tnum" }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(text(12f, theme.secondaryTextColor, Inter.REGULAR, "", end = true).also { ago = it; sayAgo(it) }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        fact("ui.dialogs.logbook_detail.time", FractionalColumn(ctx.context).apply {
+            line(14f, text(14f, theme.primaryTextColor, Inter.REGULAR, HaFormat.formatDateTimeWithSeconds(whenMs), end = true).apply { fontFeatureSettings = "tnum" })
+            line(12f, text(12f, theme.secondaryTextColor, Inter.REGULAR, "", end = true).also { ago = it; sayAgo(it) })
         })
     }
 
@@ -214,8 +240,8 @@ internal class LogbookDetailView(
     }
 
     /** `ha-list-item-value`: the label in what the value leaves, the value at most 60 % and at the row's end. */
-    private fun LinearLayout.fact(label: String, value: View) {
-        addView(View(ctx.context).apply { setBackgroundColor(theme.dividerColor) }, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1)))
+    private fun FractionalColumn.fact(label: String, value: View) {
+        addView(View(ctx.context).apply { setBackgroundColor(theme.dividerColor) }, LinearLayout.LayoutParams(MATCH_PARENT, line))
         val row = object : MirrorLinearLayout(ctx.context) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                 val inner = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
@@ -231,7 +257,7 @@ internal class LogbookDetailView(
             addView(text(14f, theme.secondaryTextColor, Inter.REGULAR, HaText.ui(label)), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { rightMargin = ctx.px(16f) })
             addView(value, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
-        addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        row(row, minHeight = 40f, padBlock = 8f)
     }
 
     /** "Off → On": what it was in the secondary color, the arrow the page's way in the disabled one, 4 px either side. */
@@ -251,7 +277,7 @@ internal class LogbookDetailView(
     }
 
     /** `_renderSubjectRow`: the icon, the name and where it is, and a chevron where it opens. */
-    private fun subject(f: LogbookDetailWords.Facts): View = row(f.entityId, minHeight = 56f, padBlock = 12f) {
+    private fun subject(f: LogbookDetailWords.Facts): LinearLayout = row(f.entityId, minHeight = 56f, padBlock = 12f) {
         val s = f.entityId?.let { ctx.store[it] }
         val name = when {
             HaLogbook.category(entry) == "automation" -> runIcon(entry)
@@ -264,11 +290,10 @@ internal class LogbookDetailView(
 
     private fun runIcon(e: LogbookEntry) = if (e.domain == "script" || e.entityId?.startsWith("script.") == true) "mdi:script-text" else "mdi:robot"
 
-    private fun names(name: String, secondary: String?, trace: String?, cutContext: Boolean = false) = LinearLayout(ctx.context).apply {
-        orientation = LinearLayout.VERTICAL
-        addView(text(14f, theme.primaryTextColor, Inter.MEDIUM, name, cut = true), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        if (!secondary.isNullOrEmpty()) addView(text(12f, theme.secondaryTextColor, Inter.REGULAR, secondary, cut = cutContext), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        if (trace != null) addView(text(12f, theme.primaryColor, Inter.REGULAR, HaText.ui("ui.components.logbook.view_trace")).apply {
+    private fun names(name: String, secondary: String?, trace: String?, cutContext: Boolean = false) = FractionalColumn(ctx.context).apply {
+        line(14f, text(14f, theme.primaryTextColor, Inter.MEDIUM, name, cut = true))
+        if (!secondary.isNullOrEmpty()) line(12f, text(12f, theme.secondaryTextColor, Inter.REGULAR, secondary, cut = cutContext))
+        if (trace != null) line(12f, text(12f, theme.primaryColor, Inter.REGULAR, HaText.ui("ui.components.logbook.view_trace")).apply {
             VitroAccess.role(this, A11yRole.BUTTON)
             setGuardedClickListener { onTrace(trace) }
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = if (pageRtl(this@LogbookDetailView)) Gravity.RIGHT else Gravity.LEFT })
@@ -289,20 +314,19 @@ internal class LogbookDetailView(
     }
 
     /** `.chain-row`: its 32 px node, its words, and its state over its time at the end. A caret from the row before points at the node. */
-    private fun step(s: LogbookDetailWords.Step, first: Boolean): View {
+    private fun FractionalColumn.step(s: LogbookDetailWords.Step, first: Boolean) {
         val row = row(s.entityId, minHeight = 56f, padBlock = 8f) {
             addView(node(s), LinearLayout.LayoutParams(ctx.px(32f), ctx.px(32f)))
             addView(names(s.name, s.secondary, s.trace), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { leftMargin = ctx.px(12f) })
-            if (s.state != null || s.whenSec != null) addView(LinearLayout(ctx.context).apply {
-                orientation = LinearLayout.VERTICAL
-                s.state?.let { addView(text(14f, theme.primaryTextColor, Inter.REGULAR, it, end = true), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+            if (s.state != null || s.whenSec != null) addView(FractionalColumn(ctx.context).apply {
+                s.state?.let { line(14f, text(14f, theme.primaryTextColor, Inter.REGULAR, it, end = true)) }
                 s.whenSec?.let {
-                    addView(text(12f, theme.secondaryTextColor, Inter.REGULAR, HaFormat.formatTimeWithMilliseconds((it * 1000).toLong()), end = true).apply { fontFeatureSettings = "tnum" },
-                        LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                    line(12f, text(12f, theme.secondaryTextColor, Inter.REGULAR, HaFormat.formatTimeWithMilliseconds((it * 1000).toLong()), end = true).apply { fontFeatureSettings = "tnum" })
                 }
             }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = ctx.px(12f) })
         }
-        return if (first) row else LogbookCaret(ctx, theme.dividerColor).apply { addView(row, LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+        val holder = if (first) row else LogbookCaret(ctx, theme.dividerColor).apply { addView(row, LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+        row(row, minHeight = 56f, padBlock = 8f, holder)
     }
 
     /** `.chain-node`: a round (a run's square, 8 px at the corners) in its color at 15 %, the 18 px icon in it; a person's is their badge. */

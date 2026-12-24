@@ -806,7 +806,8 @@ class DeviceParityRun {
                         tryTrigger = { triggerVitroActionDialog(page, actionDialog) },
                     )
                     if (!opened) {
-                        Log.w(TAG, "$id: could not open Vitro action dialog '$actionDialog'")
+                        val on = onMain { VitroDump.vitroView(page.view)?.let { VitroDump.slots(it) }?.firstOrNull()?.first?.let { it to VitroDump.findActionDialogTarget(it, actionDialog) } }
+                        Log.w(TAG, "$id: could not open Vitro action dialog '$actionDialog': pressed ${on?.second} of ${on?.first}")
                     }
                 }
                 since = SystemClock.elapsedRealtime()

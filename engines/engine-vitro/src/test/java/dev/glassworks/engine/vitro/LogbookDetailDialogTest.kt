@@ -9,6 +9,7 @@ import android.app.Application
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaAlert
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
@@ -21,6 +22,7 @@ import dev.glassworks.engine.vitro.cards.LogbookEntry
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -40,6 +42,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
 
@@ -359,6 +362,38 @@ class LogbookDetailDialogTest {
         layout(v, 480, 800)
         assertEquals(480, v.panel.width)
         assertEquals(800, v.panel.bottom)
+    }
+
+    /** GeckoView's page is 474.4 px tall at 1.5 (dialog-logbook-chain-dark): its rows' 57.6 px add up unrounded. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w1280dp-h800dp-hdpi")
+    fun itsRowsAddUpAsHomeAssistantsDo() {
+        has("binary_sensor.motion" to "Hall motion")
+        HaDisplay.applyAreas(JSONArray("""[{"area_id":"hall","name":"Hall"}]"""))
+        HaDisplay.applyRegistry(JSONObject("""{"entities":[{"ei":"binary_sensor.motion","ai":"hall"},{"ei":"light.ceiling","ai":"hall"},{"ei":"automation.wake_up","ai":"hall"}]}"""))
+        val d = open(effect.copy(contextSource = "state of binary_sensor.motion"), admin = true)
+        chain()
+        answer("trace/contexts", JSONObject().put("ctx", JSONObject().put("domain", "automation").put("item_id", "17").put("run_id", "r1")))
+        before("off")
+        val v = d.view!!
+        layout(v, 1920, 1200)
+        val rows = all(v).filterIsInstance<LinearLayout>().filter { it.parent != null && it.hasOnClickListeners() && texts(it).size > 1 }
+        assertEquals(texts(v).toString(), 712f, v.panel.height.toFloat() - 86.4f * (rows.size - 4), 1.5f)
+    }
+
+    @Test
+    fun inHebrewWhatHappenedStartsFromTheRight() {
+        val was = HaLocale.current
+        try {
+            HaLocale.set(was.copy(language = "he"), notify = false)
+            val v = open().view!!
+            layout(v, 1280, 800)
+            val heading = all(v).filterIsInstance<TextView>().single { it.text.toString() == happened }
+            assertEquals(13, (heading.parent as View).width - 24 - heading.right)
+        } finally {
+            HaLocale.set(was, notify = false)
+        }
     }
 
     private fun layout(v: View, width: Int, height: Int) {
