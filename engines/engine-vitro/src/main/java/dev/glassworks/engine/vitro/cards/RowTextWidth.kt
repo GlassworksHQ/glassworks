@@ -4,9 +4,12 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.graphics.Rect
 import android.text.Layout
 import android.text.SpannableStringBuilder
 import android.text.TextPaint
+import android.text.method.TransformationMethod
+import android.view.View
 import dev.glassworks.engine.vitro.cards.EntityRowView.Companion.breaksAfterSlash
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.GeckoWrap
@@ -53,6 +56,13 @@ internal object RowTextWidth {
         val ends = betweenChars(text).filter { it < text.length && text[it - 1] in DASHES && !Character.isWhitespace(text[it]) && text[it] != ZERO_WIDTH_SPACE }
         if (ends.isEmpty()) return text
         return SpannableStringBuilder(text).apply { for (end in ends.sortedDescending()) insert(end, ZERO_WIDTH_SPACE.toString()) }
+    }
+
+    /** Shows a view's text as [breakable] gives it. Its own text stays as set, for [setTextIfChanged] and TalkBack. */
+    object Breakable : TransformationMethod {
+        override fun getTransformation(source: CharSequence?, view: View?): CharSequence? = source?.let(::breakable)
+
+        override fun onFocusChanged(view: View?, sourceText: CharSequence?, focused: Boolean, direction: Int, previouslyFocusedRect: Rect?) = Unit
     }
 
     /** [EntityRowSupport.shrinkEndWidth] unrounded, for a state of [text] in a row with [content] px inside its padding. */

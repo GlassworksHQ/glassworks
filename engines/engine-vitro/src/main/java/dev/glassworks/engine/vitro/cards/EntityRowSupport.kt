@@ -320,11 +320,10 @@ internal object EntityRowSupport {
         return full to ceil(widest.toDouble()).toInt()
     }
 
-    /** Lines of this text's own font's height, and one may end after a hyphen ([RowTextWidth.breakable]). */
+    /** Lines of this text's own font's height, and one may end after a hyphen ([RowTextWidth.Breakable]). */
     fun TextView.wrapsAsCss() {
         ownFontLineHeight()
-        val breakable = RowTextWidth.breakable(text)
-        if (breakable !== text) text = breakable
+        if (transformationMethod == null && RowTextWidth.breakable(text) !== text) transformationMethod = RowTextWidth.Breakable
     }
 
     /** Applies CSS flex-shrink wrapping bounds to a multi-view row's end view (`valueView` or `EventEndBox`). */

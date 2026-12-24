@@ -34,6 +34,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -466,6 +467,14 @@ class EntityRowViewTest {
         val state = all(card).filterIsInstance<android.widget.TextView>().single { it.text.startsWith("Semi-") }
         val l = state.layout
         assertEquals(listOf("Semi-", "automatic", "cleaning"), (0 until l.lineCount).map { l.text.substring(l.getLineStart(it), l.getLineEnd(it)).trim { c -> c == '\u200b' || c.isWhitespace() } })
+        assertEquals("the view's own text is the state's", "Semi-automatic cleaning", state.text.toString())
+        // The same state again, with another attribute changed: nothing to lay out.
+        put("sensor.mode", "Semi-automatic cleaning", "friendly_name" to "Mode", "battery" to 80)
+        repeat(3) { idle() }
+        assertSame(l, state.layout)
+        put("sensor.mode", "Off", "friendly_name" to "Mode")
+        repeat(3) { idle() }
+        assertEquals("Off", state.layout.text.toString())
     }
 
     /** #4086: a wrapped state's baselines are 22.4 px apart and where a Latin state's are, whatever font draws its lines. */
