@@ -45,6 +45,12 @@ abstract class KeyboardRoomTest : EngineHarness() {
         }
     }
 
+    private fun loading(page: Page): Boolean {
+        var loading = true
+        onMain { loading = page.showsLoading }
+        return loading
+    }
+
     private fun tap(page: Page, cssY: Int) {
         val at = IntArray(2)
         onMain { page.view.getLocationOnScreen(at) }
@@ -68,6 +74,8 @@ abstract class KeyboardRoomTest : EngineHarness() {
         behindTheBars()
         load(page, "${ha.origin}${FakeHomeAssistant.KEYBOARD_PAGE}")
         await("the page says its sizes") { said() != null }
+        // Vitro keeps its own view over a page that opens, and a touch is that view's until it goes.
+        await("nothing over the page") { !loading(page) }
         SystemClock.sleep(1_000)
         val before = said()!!
         val window = page.view.height
