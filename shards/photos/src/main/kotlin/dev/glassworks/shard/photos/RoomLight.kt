@@ -19,13 +19,16 @@ import android.os.Looper
  */
 internal class RoomLight(context: Context, private val changed: () -> Unit) {
     private val sensors = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-    private val sensor: Sensor? = sensors?.getDefaultSensor(Sensor.TYPE_LIGHT)
+
+    /** Asked for each time: a panel can list its sensors late after it starts. */
+    private val sensor: Sensor? get() = sensors?.getDefaultSensor(Sensor.TYPE_LIGHT)
     private val main = Handler(Looper.getMainLooper())
 
     /** Whether the panel has a light sensor. */
     val available: Boolean get() = sensor != null
 
-    /** As it was when last looked at: the next screensaver starts from it, and its first reading corrects it. */
+    /** As it was when last looked at: the next screensaver starts from it until its first reading,
+     * which decides anew. */
     var dark = false
         private set
 
@@ -42,6 +45,7 @@ internal class RoomLight(context: Context, private val changed: () -> Unit) {
     }
 
     fun start() {
+        val sensor = sensor
         if (listening || sensor == null) return
         listening = true
         first = true
@@ -57,14 +61,15 @@ internal class RoomLight(context: Context, private val changed: () -> Unit) {
 
     /** A sensor speaks only when its reading changes, so the wait runs on a timer and not on the next reading. */
     internal fun read(lux: Float) {
+        if (first) {
+            // Not from how it was: that can be hours ago.
+            first = false
+            return set(lux < FIRST_LUX)
+        }
         val now = when {
             lux < DARK_LUX -> true
             lux > LIGHT_LUX -> false
             else -> dark
-        }
-        if (first) {
-            first = false
-            return set(now)
         }
         if (now == dark) return settle()
         if (waiting == now) return
@@ -91,6 +96,9 @@ internal class RoomLight(context: Context, private val changed: () -> Unit) {
 
         /** Above this it's light again: a lamp on, or morning. */
         const val LIGHT_LUX = 10f
+
+        /** The first reading has to say one or the other. */
+        const val FIRST_LUX = 6f
         const val DARK_FOR_MS = 10_000L
         const val LIGHT_FOR_MS = 2_000L
     }

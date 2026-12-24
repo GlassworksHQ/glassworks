@@ -144,7 +144,9 @@ class PhotosShard internal constructor(
     }
 
     private fun settings() {
-        shard.settings.show(photoSettings(shard.words, source(), status, room.available))
+        shard.settings.show(photoSettings(shard.words, source(), status,
+            // On already: it stays on the page when the panel hasn't listed its sensors yet, so it can be turned off.
+            lightSensor = room.available || shard.prefs.getBoolean(PhotoKeys.NIGHT_AUTO, false)))
         val (line, state) = photoStatus(shard.words, source(), status)
         shard.status.show(line, state)
     }

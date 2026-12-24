@@ -136,6 +136,27 @@ class RoomLightTest {
         assertEquals(1, listeners())
     }
 
+    @Test fun `the first reading decides anew, whatever it was hours ago`() {
+        start()
+        lux(0f)
+        context.screensaver.hide()
+        open()
+        lux(8f)
+        assertFalse("a dim lamp in the evening", night)
+        lux(80f)
+        context.screensaver.hide()
+        open()
+        lux(4f)
+        assertTrue("nearly dark", night)
+    }
+
+    @Test fun `turned on, the setting stays on the page while the panel hasn't listed its sensors`() {
+        context.prefs.edit().putBoolean(PhotoKeys.NIGHT_AUTO, true).commit()
+        shard.start(context)
+        main.idle()
+        assertTrue(context.settings.sections.last().any { it is Setting.Switch && it.key == PhotoKeys.NIGHT_AUTO })
+    }
+
     private fun listeners() = sensors.listeners.size
 
     @Test fun `without a light sensor there's no setting for it`() {
