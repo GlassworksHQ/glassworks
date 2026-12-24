@@ -37,6 +37,8 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 |---|---|---|---|---|
 | A tap on a task checkbox (`- [ ]` / `- [x]`) in a to-do item's description | The disabled `<input type="checkbox">` swallows the click, while clicking next to it opens the item editor (tried on its page, 2026.12) | Opens the item editor like the rest of the description | A dead spot inside a tappable row feels broken | #3773, `TodoDescriptionTest` |
 | A single-line GitHub alert (`> [!NOTE] Hello`) in a to-do item's description | Drops the whole paragraph and shows an empty alert box (read in `ha-markdown-element.ts`'s `_gitHubMarkdownAlerts`) | Keeps `"Hello"` as the alert's text | Dropping the user's words into an empty alert loses content | #3774, `TodoDescriptionTest` |
+| An alert card with a thick border from card_mod (`border: 4px solid`) | The whole card grows by the border: 92 device px tall at 1.5x (seen on its page) | The card stays in its slot, 84 device px tall | Rare: none of the 80 sample dashboards has an alert card | #4136, no test |
+| A see-through border on a menu, a picker or a camera's controls | The box's own color goes under its border | A line of 1 to 2 device px between them shows what's behind the box, about 10 of 255 steps lighter or darker | Nobody can see it at a normal size | #4120, no test |
 
 ## Tile features
 
@@ -58,3 +60,5 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | swipe-card with `loop`, swiped back from the first card | The number says "3 / 3", but the card is empty until the next touch (filmed on its page, swipe-card 5.0.0) | The last card shows | The empty card is a fault of the original: it shows a copy that was never filled in | #3898, `SwipeCardTest` |
 | A `card_mod` style written for Mushroom 4 (`mushroom-shape-icon` or `.primary` on a template card) | Works with Mushroom 4. With Mushroom 5 it does nothing: those parts are gone (tried on its page, Mushroom 5.3.0) | Does nothing, whichever version Home Assistant has | Vitro draws Mushroom's cards as version 5 does. The checker says "has no effect in Mushroom 5" | #4011, `NativeOptionsTest` |
 | The number over the slider in slider-entity-row | It shows at the first touch (read in the source, not tried) | It shows once the finger slides 4 px along it | Until then the finger may be about to scroll the page | #3881, `ThumbLabelTest` |
+| Pressing a Mushroom card other than the template card, or a text button of mini-media-player | Nothing shows (read in Mushroom 5.3.0 and mini-media-player 1.16.12) | A faint grey wave | On a wall panel you want to see that your touch arrived | #3872, no test |
+| mini-media-player's color and its border | The color stops inside the border (seen on its page) | The color goes under the border too | With a 1 px border it's about 8 of 255 steps in that line. 3 of the 318 sample views set a border on it, all 1 px | #4128, no test |
