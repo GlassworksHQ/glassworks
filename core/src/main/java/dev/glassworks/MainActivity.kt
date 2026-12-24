@@ -1373,7 +1373,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private var wakeKeyCode: Int? = null
 
     /** A key wakes a screen that sleeps with its backlight off, and its repeats/release do nothing else (ScreenPolicy.blackout). */
-    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+    private fun wakesByKey(event: android.view.KeyEvent): Boolean {
         if (glassworks.screen.blackout) {
             if (event.action == android.view.KeyEvent.ACTION_DOWN) {
                 wakeKeyCode = event.keyCode
@@ -1385,8 +1385,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             if (event.action == android.view.KeyEvent.ACTION_UP || event.isCanceled) wakeKeyCode = null
             return true
         }
-        return super.dispatchKeyEvent(event)
+        return false
     }
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = wakesByKey(event) || super.dispatchKeyEvent(event)
 
     private val idleTouch = IdleTouch(
         screensaverShowing = { extensionLayer?.screensaverShowing == true },
@@ -1423,8 +1425,21 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         return super.dispatchTouchEvent(ev)
     }
 
-    /** A sleep with the backlight off leaves a dialog in sight, over its black: input there wakes, as on the page. */
-    override fun onDialogInput() = glassworks.screen.run { if (blackout) wake("dialog") else userActivity() }
+    /** The touch in a dialog woke a screen that slept with its backlight off, whose black lies under the dialog. */
+    private var dialogTouchWoke = false
+
+    /** As [dispatchTouchEvent] and [blackoutView] have it for the page. */
+    override fun takesDialogTouch(ev: MotionEvent): Boolean {
+        val down = ev.actionMasked == MotionEvent.ACTION_DOWN
+        val woke = extensionLayer?.consume(ev.actionMasked) == true
+        if (down) {
+            dialogTouchWoke = !woke && glassworks.screen.blackout
+            if (dialogTouchWoke) glassworks.screen.wake("touch") else glassworks.screen.userActivity()
+        }
+        return woke || dialogTouchWoke
+    }
+
+    override fun takesDialogKey(event: android.view.KeyEvent) = wakesByKey(event)
 
     /**
      * The corner hint shows while it is armed (setup finished, never dismissed) and nothing covers the dashboard; it

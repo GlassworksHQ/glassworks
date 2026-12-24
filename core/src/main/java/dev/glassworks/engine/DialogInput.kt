@@ -4,12 +4,19 @@
 
 package dev.glassworks.engine
 
+import android.view.KeyEvent
+import android.view.MotionEvent
+
 /**
- * The activity an engine's page is in, told about input to a dialog the engine opened. A dialog is a window of its own:
- * its touches and keys never reach the activity, which would turn the screen off, or go back to the start page, while
- * somebody uses the dialog (#4119).
+ * The activity an engine's page is in, asked about input to a dialog or a menu the engine opened. Those are windows of
+ * their own: their touches never pass through the activity, which would turn the screen off, or go back to the start
+ * page, while somebody uses them (#4119). Input there does what it does on the page: a touch counts as use, and one that
+ * wakes the panel does nothing else, so nobody presses in the dark what they can't see. Main thread.
  */
 interface DialogInput {
-    /** A finger went down in a dialog, or a key. Main thread. */
-    fun onDialogInput()
+    /** Every event of a touch, before the dialog sees it. True: it woke the panel, and the dialog must not get it. */
+    fun takesDialogTouch(ev: MotionEvent): Boolean
+
+    /** Every key event, before the dialog sees it. True as for [takesDialogTouch]. */
+    fun takesDialogKey(event: KeyEvent): Boolean
 }
