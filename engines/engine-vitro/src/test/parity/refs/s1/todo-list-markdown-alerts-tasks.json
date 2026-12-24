@@ -2,7 +2,7 @@
  "case": "todo-list-markdown-alerts-tasks",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "93f7c204df3dfecee37fb1863e94c15b5c7a680be13ac94367641afd31c4b559",
+ "pngSha256": "5b48fbe4e3c5d0e71f0829c7a0e5be7825207a50339975d3b1757a58054f257d",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -141,18 +141,18 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "First sentence of a long warning about the attic hatch that wraps past three lines in the card so we see how Home Assistant clips an alert.",
+   "text": "First line of a long warning about the attic hatch that wraps past three lines in the card so we see how the card keeps an alert unclipped.",
    "x": 105,
    "y": 425.55,
-   "w": 354.64,
+   "w": 338.98,
    "h": 46,
    "size": 12,
    "weight": 400,
    "color": "rgb(155, 155, 155)",
    "transform": "none",
    "breaks": [
-    66,
-    133
+    67,
+    129
    ],
    "lh": 16
   },
@@ -407,7 +407,7 @@
        "uid": "item-3",
        "status": "needs_action",
        "due": null,
-       "description": "> [!WARNING]\n> First sentence of a long warning about the attic hatch that wraps past three lines in the card so we see how Home Assistant clips an alert."
+       "description": "> [!WARNING]\n> First line of a long warning about the attic hatch that wraps past three lines in the card so we see how the card keeps an alert unclipped."
       },
       {
        "summary": "Para then tip",
