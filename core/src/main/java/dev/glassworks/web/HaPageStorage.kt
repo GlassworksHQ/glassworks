@@ -61,6 +61,14 @@ class HaPageStorage(private val prefs: SharedPreferences) {
         return copy.optJSONObject("items")
     }
 
+    /** Runs [changed] on the main thread whenever another copy is kept, until the returned handle is called. */
+    fun watch(changed: () -> Unit): () -> Unit {
+        // The preferences hold their listeners weakly: the handle keeps it.
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == KEY_COPY) changed() }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        return { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
     /**
      * Hands [save] what an earlier version kept here for [url]'s origin's item [key], once: a choice made on Vitro's energy
      * cards, which has preferences of its own now (EnergyChoices). It's removed here only once [save] says it's on disk there

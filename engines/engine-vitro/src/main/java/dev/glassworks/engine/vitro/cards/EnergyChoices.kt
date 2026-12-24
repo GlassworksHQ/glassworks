@@ -55,10 +55,10 @@ internal class EnergyChoices(private val ctx: VitroCardContext) {
         val kept = prefs.getString(own, null)?.let(check) ?: moveKept(own, web, check) ?: return theirs?.ifEmpty { null }
         // The web UI's storage can't be read now: nothing says that it's newer.
         if (theirs == null) return kept
-        val then = prefs.getString(own + THEN, null)
+        val then = prefs.getString(THEN + own, null)
         // The web UI has another one than when this was chosen: chosen there since. One it no longer has isn't a choice.
         val newer = theirs.takeIf { then != null && it != then && it.isNotEmpty() }
-        if (theirs != then && !HaPageStorage.closed) prefs.edit().putString(own, newer ?: kept).putString(own + THEN, theirs).apply()
+        if (theirs != then && !HaPageStorage.closed) prefs.edit().putString(own, newer ?: kept).putString(THEN + own, theirs).apply()
         return newer ?: kept
     }
 
@@ -82,14 +82,14 @@ internal class EnergyChoices(private val ctx: VitroCardContext) {
         val own = own(name) ?: return
         val checked = check(value) ?: return
         // A null takes the last one away: the next read knows no more than that this one is kept.
-        prefs.edit().putString(own, checked).putString(own + THEN, theirs(web, check)).apply()
+        prefs.edit().putString(own, checked).putString(THEN + own, theirs(web, check)).apply()
     }
 
     private fun own(name: String): String? = OAuth.origin(ctx.haBase)?.let { "$it/$name" }
 
     private companion object {
-        /** After a choice's name: what HA's web UI had when it was made. */
-        const val THEN = "/then"
+        /** Before a choice's name: what HA's web UI had when it was made. No name starts so, a collection's key can end in anything. */
+        const val THEN = "then:"
         const val SHAPE = "energy-devices-graph-chart-type"
         const val HIDDEN_PIE = "energy-devices-pie-hidden-stats"
         const val HIDDEN_BY_HOUR = "energy-devices-hidden-stats"

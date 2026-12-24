@@ -43,14 +43,20 @@ class EnergyCollection(
     /** The user's first day of the week (`firstWeekdayIndex`), for the presets by week. */
     private val firstWeekday: () -> DayOfWeek = { DayOfWeek.MONDAY },
     /** The preset the period starts from (`localStorage`'s `energy-default-period-…`), by HA's key; null: today. */
-    private val savedPreset: String? = null,
+    savedPreset: String? = null,
     /** Whether a type's sources are one, as kept (`localStorage`'s `energy-combine-sources-…`); null: nobody has chosen. */
     savedCombine: Boolean? = null,
+    /** False from a card that doesn't ask what's kept: the first that does tells it, and the period stays. */
+    private var knowsSaved: Boolean = true,
 ) {
     /** Runs a function on the collection's thread after a delay; the result cancels it. */
     fun interface Scheduler {
         fun schedule(delayMs: Long, run: () -> Unit): () -> Unit
     }
+
+    /** The kept choices the collection last knew of ([follow], [noteSaved]). */
+    private var savedPreset: String? = savedPreset
+    private var savedCombine: Boolean? = savedCombine
 
     /** The period's start and end (epoch ms). */
     var start: Long = 0L
@@ -120,7 +126,7 @@ class EnergyCollection(
 
     /** The calendar a period that nobody has picked yet was worked out in, and when; null once one is picked. */
     private var startedIn: List<Any>? = calendarKey()
-    private val startedAt = now()
+    private var startedAt = now()
 
     init {
         startFrom(startedAt)
@@ -138,6 +144,39 @@ class EnergyCollection(
         start = r.start
         end = r.end
     }
+
+    /**
+     * What's kept is [preset] and [combine] now (null: nothing is). Another one than this last knew of was picked in HA's page,
+     * whose own collection starts from it when that page loads; this one outlives the visit, and takes it on. True when the
+     * period is another now, which a subscriber or [refresh] has to fetch.
+     */
+    fun follow(preset: String?, combine: Boolean?): Boolean {
+        val known = knowsSaved
+        knowsSaved = true
+        if (combine != null && combine != savedCombine) {
+            savedCombine = combine
+            if (known) setCombineSources(combine) else setDefaultCombineSources(combine)
+        }
+        if (preset == null || preset == savedPreset) return false
+        savedPreset = preset
+        if (!known) return false
+        followLiveDay = preset == EnergyRanges.Preset.TODAY.key
+        startedIn = calendarKey()
+        startedAt = now()
+        val before = start to end
+        startFrom(startedAt)
+        if (followLiveDay && isActive) scheduleUpdatePeriod() else clearUpdatePeriodTimeout()
+        if (before == start to end) return false
+        revision++
+        selectionRevision++
+        return true
+    }
+
+    /** [preset] was picked here and kept, so [follow] has nothing to do for it. */
+    fun noteSaved(preset: String) { savedPreset = preset }
+
+    /** As [noteSaved], for whether a type's sources are one. */
+    fun noteSaved(combine: Boolean) { savedCombine = combine }
 
     /** Whether anyone subscribes (HA's `isActive`). */
     val isActive: Boolean get() = subscribers.isNotEmpty()

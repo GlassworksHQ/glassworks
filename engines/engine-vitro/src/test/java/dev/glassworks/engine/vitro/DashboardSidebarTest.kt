@@ -194,6 +194,14 @@ class DashboardSidebarTest {
         assertEquals(Color.rgb(18, 52, 86), (owner.sidebar.background as ColorDrawable).color)
     }
 
+    /** The page's storage is handed out as it is ([dev.glassworks.web.HaPageStorage.items]): the choice goes into a copy. */
+    @Test fun foldingTheSidebarLeavesThePagesStorageAsItWas() = withSidebar(960) { owner, _ ->
+        val held = owner.session!!.pageStorage()!!
+        val before = held.toString()
+        owner.sidebar.toggle()
+        assertEquals(before, held.toString())
+    }
+
     @Test fun detachingMidTransitionClearsTheDockAndPageOffsets() = withSidebar(960) { owner, layout ->
         val dock = owner.sidebar
         dock.toggle()

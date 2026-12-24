@@ -478,7 +478,7 @@ class EnergyDateSelectionTest {
             assertEquals("not a period", null, choices.period("energy_b"))
         }
         assertTrue("moved: ${old.all}", old.all.isEmpty())
-        assertEquals(setOf("$base/period/energy_a", "$base/combine/energy_a", "$base/shape").flatMapTo(HashSet()) { listOf(it, "$it/then") }, prefs().all.keys)
+        assertEquals(setOf("$base/period/energy_a", "$base/combine/energy_a", "$base/shape").flatMapTo(HashSet()) { listOf(it, "then:$it") }, prefs().all.keys)
         // The app went after the new one was written and before the old one was removed: what's been chosen since stays.
         EnergyChoices(ctx).setPeriod("energy_a", EnergyRanges.Preset.TODAY)
         old.edit().putString("kept:$base/energy-default-period-_energy_a", "this_week").commit()
@@ -533,6 +533,52 @@ class EnergyDateSelectionTest {
         assertNull(EnergyChoices(ctx).period("energy_none"))
         tap(open(card), "Yesterday")
         assertEquals("yesterday", EnergyChoices(ctx).period("energy_lovelace"))
+    }
+
+    /** The session outlives a visit to HA's own page, where another period was picked: the way back shows it (#3595). */
+    @Test
+    fun aPickInHomeAssistantsPageReachesTheCardsThatAreAlreadyThere() {
+        val storage = dev.glassworks.web.HaPageStorage.of(RuntimeEnvironment.getApplication())
+        fun web(period: String, combine: String = "false") {
+            webStorage = JSONObject().put("energy-default-period-_energy_lovelace", period).put("energy-combine-sources-_energy_lovelace", combine)
+        }
+        web("today")
+        val card = picker()
+        show(card)
+        val page = card.parent as View
+        fun away(during: () -> Unit) { page.visibility = View.GONE; idle(); during(); page.visibility = View.VISIBLE; idle() }
+        assertEquals("Thu, Nov 12", texts(card).first())
+        away { web("this_year", combine = "true") }
+        assertEquals("2026", texts(card).first())
+        assertEquals(true, card.collection!!.combineSources)
+        tap(open(card), "This month")
+        away { }
+        assertEquals("November", texts(card).first())
+        // Days picked here aren't kept: the way back leaves them while nothing was picked there.
+        val layer = open(card)
+        tap(layer, "Monday, November 9"); tap(layer, "Thursday, November 5"); tap(layer, "Select")
+        away { }
+        assertEquals("Nov 5–Nov 9", texts(card).first())
+        away { web("this_year", combine = "false") }
+        assertEquals("its sources too, and the same period again is no pick", listOf<Any?>("Nov 5–Nov 9", false), listOf(texts(card).first(), card.collection!!.combineSources))
+        // The page's last report comes a moment after the card is back.
+        away { }
+        web("yesterday")
+        assertTrue(storage.put(FakeHaServer.BASE, webStorage.toString()))
+        idle()
+        assertEquals("Wed, Nov 11", texts(card).first())
+    }
+
+    /** What the web UI had is kept beside each choice, under a name no collection's key can make. */
+    @Test
+    fun aCollectionWhoseKeyEndsLikeAnothersNoteKeepsItsOwnChoice() {
+        val choices = EnergyChoices(ctx)
+        for (key in listOf("energy_a/then", "energy_a", "energy_then:a")) choices.setPeriod(key, EnergyRanges.Preset.THIS_YEAR)
+        webStorage = JSONObject().put("energy-default-period-_energy_a", "today")
+        choices.setPeriod("energy_a", EnergyRanges.Preset.THIS_WEEK)
+        webStorage = null
+        choices.setPeriod("energy_a", EnergyRanges.Preset.THIS_WEEK)
+        assertEquals(listOf("this_year", "this_week", "this_year"), listOf("energy_a/then", "energy_a", "energy_then:a").map(choices::period))
     }
 
     /** Home Assistant has one storage, so its last pick is the only one: here the last of the two places wins (#3595). */
