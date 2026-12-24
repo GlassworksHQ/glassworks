@@ -9,6 +9,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -16,6 +17,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.PopupWindow
+import dev.glassworks.engine.vitro.ui.BoxShadow
+import dev.glassworks.engine.vitro.ui.BoxShadows
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -138,28 +141,29 @@ internal object ChartTips {
             Place.WINDOW -> place(y, box.heightCss, chart.heightCss, at[1] / dp, root.height / dp, mobile, 0f)
             else -> onScreen(max(0f, min(if (place == Place.TOP) FROM_TOP else y - box.heightCss / 2, height - box.heightCss)), box.heightCss, at[1] / dp, root.height / dp)
         }
-        val wide = ceil(box.widthCss * dp).toInt()
-        val high = ceil(box.heightCss * dp).toInt()
-        val px = Math.round(at[0] + left * dp)
-        val py = Math.round(at[1] + top * dp)
+        val room = ceil(SHADOW * dp).toInt()
+        val wide = ceil(box.widthCss * dp).toInt() + 2 * room
+        val high = ceil(box.heightCss * dp).toInt() + 2 * room
+        val px = Math.round(at[0] + left * dp) - room
+        val py = Math.round(at[1] + top * dp) - room
+        val shadowed = Shadowed(box, room, dp)
         fun over() {
             owner = chart
             showing = tip
-            placed = box to Rect(px, py, px + wide, py + high)
+            placed = shadowed to Rect(px, py, px + wide, py + high)
             chart.over = over
             chart.addOnAttachStateChangeListener(gone)
         }
         if (open != null) {
-            (open.contentView as ViewGroup).let { it.removeAllViews(); it.addView(box) }
+            (open.contentView as ViewGroup).let { it.removeAllViews(); it.addView(shadowed) }
             open.update(px, py, wide, high)
             return over()
         }
-        val window = PopupWindow(FrameLayout(ctx.context).apply { addView(box) }, wide, high, false).apply {
+        val window = PopupWindow(FrameLayout(ctx.context).apply { addView(shadowed) }, wide, high, false).apply {
             isTouchable = false
             isOutsideTouchable = true
             isClippingEnabled = false
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            elevation = 6f * dp
         }
         window.setOnDismissListener { if (shown === window) forget() }
         runCatching {
@@ -201,6 +205,28 @@ internal object ChartTips {
     /** [pos] in the chart, whose own place in the window is [from], moved in when the box would leave the window. */
     internal fun onScreen(pos: Float, size: Float, from: Float, window: Float): Float = max(MARGIN - from, min(pos, window - MARGIN - from - size))
 
+    /** The box in [room] for its shadow, ECharts' own: `1px 2px 10px rgba(0, 0, 0, .2)`. */
+    @SuppressLint("ViewConstructor")
+    private class Shadowed(box: Box, room: Int, dp: Float) : FrameLayout(box.context) {
+        private val shadow = BoxShadows(listOf(BoxShadow(1f, 2f, 10f, 0f, 0x33000000)), dp)
+        private val radii = FloatArray(8) { RADIUS * dp }
+        private val edge = RectF()
+
+        init {
+            setPadding(room, room, room, room)
+            addView(box, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        }
+
+        override fun dispatchDraw(canvas: Canvas) {
+            edge.set(paddingLeft.toFloat(), paddingTop.toFloat(), (width - paddingRight).toFloat(), (height - paddingBottom).toFloat())
+            shadow.draw(canvas, edge, radii)
+            super.dispatchDraw(canvas)
+        }
+    }
+
+    /** As far as its shadow goes. */
+    private const val SHADOW = 14f
+    private const val RADIUS = 4f
     private const val BESIDE = 12f
     private const val FROM_TOP = 10f
     private const val GAP = 20f
@@ -257,10 +283,9 @@ internal object ChartTips {
         init {
             background = GradientDrawable().apply {
                 setColor(ctx.theme.cardBackgroundColor)
-                cornerRadius = 4f * ctx.dp
+                cornerRadius = RADIUS * ctx.dp
                 setStroke(CardSurface.borderPx(1f, ctx.dp), ctx.theme.dividerColor)
             }
-            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
             contentDescription = whole.words
         }
 
