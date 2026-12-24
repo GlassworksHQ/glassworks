@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { AdbWatch, adbLimit, adbRunner } from '../lib/adbdrop.mjs';
-import { HANG_MS, HangWatch, RECOVERY_MS } from '../lib/hangwatch.mjs';
+import { HANG_MS, HangWatch, publicLog, RECOVERY_MS } from '../lib/hangwatch.mjs';
 
 const driver = readFileSync(new URL('../device.mjs', import.meta.url), 'utf8');
 
@@ -38,6 +38,14 @@ test('a recovery gets longer, and the run its usual limit after it, failed or no
   }), /no/);
   t.pass(HANG_MS);
   assert.equal(t.hangs[1].last, 'the setup, done');
+});
+
+test('the log it shows holds no address, credential or network line', () => {
+  const log = ['I/ActivityManager( 1): Start proc 12:dev.x for service', 'D/NetworkMonitor/101( 2): PROBE_DNS example.com OK 203.0.114.7', 'I/adbd( 3): auth key abc',
+    'D/Foo( 4): peer 10.0.2.2 and fe80::1:2 at 02:00:00:aa:bb:cc', '', 'E/AndroidRuntime( 5): FATAL EXCEPTION: main'].join('\n');
+  assert.equal(publicLog(log), ['I/ActivityManager( 1): Start proc 12:dev.x for service', 'D/Foo( 4): peer 192.0.2.1 and 2001:db8::1 at 00:00:5e:00:53:00', 'E/AndroidRuntime( 5): FATAL EXCEPTION: main'].join('\n'));
+  assert.equal(publicLog('a\nb\nc', 2), 'b\nc');
+  assert.match(driver, /publicLog\(o\)/);
 });
 
 test('an adb call that never answers is stopped, and says which it was', async () => {

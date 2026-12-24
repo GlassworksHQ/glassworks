@@ -49,7 +49,7 @@ import { devicePlan, loadCases as loadCorpusCases, refOf as corpusRefOf } from '
 import { prepareEmulator, ShardHeap, switchViewportSize } from './lib/emulator.mjs';
 import { topLevelViewCards } from './lib/slots.mjs';
 import { interBytes } from './lib/inter.mjs';
-import { HangWatch } from './lib/hangwatch.mjs';
+import { HangWatch, publicLog } from './lib/hangwatch.mjs';
 import { AdbWatch, adbRecord, adbRunner, drawToken, reconnect, sameDraw, settleDrops } from './lib/adbdrop.mjs';
 import { cameraRecord } from './lib/camerarecord.mjs';
 import { controlServer } from './lib/control.mjs';
@@ -286,7 +286,7 @@ async function main() {
     const said = async (what, ask) => console.warn(`  ${what}: ${(await withTimeout(ask(), 15000).catch((e) => `(${e.message})`)).trim()}`);
     await said("adb's state", () => adb('get-state'));
     await said('boot completed, as Android says', () => shell('getprop sys.boot_completed'));
-    await said("logcat's last lines", () => shell('logcat -d -v time -t 60'));
+    await said("logcat's last lines", () => shell('logcat -d -v time -t 400').then((o) => `\n${publicLog(o)}`));
     if (hangs > 1 || !instrument || !process.env.EMULATOR_CMD) {
       console.error(`::error title=Vitro device parity::the run hung${hangs > 1 ? ' again after the emulator was started again' : ''} (last seen: ${last}): stopped, so the job doesn't wait for its time limit. This says nothing about the cards.`);
       process.exit(1);

@@ -2,11 +2,20 @@
 // its log. device.mjs's own per-screen limit only counts while a screen is being drawn; this one counts always.
 //
 // Touches: nothing itself; device.mjs says what it saw and what to do about a hang.
+import { scrubText } from './scrub.mjs';
 
 /** Past the per-screen limits (device.mjs, a transition screen's included) and a fake's start (lib/fake.mjs, 5 minutes). */
 export const HANG_MS = 6 * 60_000;
 /** While the emulator is being set up or started again: each step has its own limit, and they add up. */
 export const RECOVERY_MS = 15 * 60_000;
+
+/** Lines Android logs about credentials, devices and networks: what draw-ci.sh leaves out of the emulator's log, and more. */
+const PRIVATE_LINE = /key|token|password|secret|serial|auth|ssid|wifi|network|connectivity|dns|dhcp|netd/i;
+
+/** The last [lines] of a logcat that CI's public log may show: no [PRIVATE_LINE], and addresses replaced (lib/scrub.mjs). */
+export function publicLog(logcat, lines = 40) {
+  return scrubText(String(logcat).split('\n').filter((l) => l.trim() && !PRIVATE_LINE.test(l)).slice(-lines).join('\n'));
+}
 
 /** Calls [onHang] with the last thing seen, how long ago (ms), and how many hangs that makes, once nothing was seen for too long. */
 export class HangWatch {
