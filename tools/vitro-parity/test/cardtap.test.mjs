@@ -89,18 +89,19 @@ test("a chart of Home Assistant's is aimed at once its canvas is there, and touc
   const was = [globalThis.document, globalThis.getComputedStyle];
   t.after(() => { [globalThis.document, globalThis.getComputedStyle] = was; });
   const chart = (canvas, tip) => {
-    const div = tip && { getBoundingClientRect: () => box(0, 0, 200, 60), style: tip };
+    // The dot, the words' element without a box, and the tooltip.
+    const marker = tip && { getBoundingClientRect: () => box(0, 0, tip.width ?? 10, 10), style: { visibility: tip.visibility, opacity: '1' }, parentElement: { style: { opacity: '1' }, parentElement: { style: tip, parentElement: null } } };
     const base = el('ha-chart-base', '', null, {
       shadowRoot: {
         querySelector: () => canvas && { getBoundingClientRect: () => canvas },
-        querySelectorAll: (q) => (q === '*' || !div ? [] : [{ closest: () => div }]),
+        querySelectorAll: (q) => (q === '*' || !marker ? [] : [marker]),
       },
     });
     globalThis.getComputedStyle = (e) => e.style;
     const card = el('hui-history-graph-card', '', box(100, 24, 400, 300), { shadowRoot: { querySelectorAll: () => [base] } });
     globalThis.document = { querySelectorAll: () => [card] };
-    const { at, aimed, touched } = cardTapState({ x: 0.5, y: 0.5 });
-    assert.deepEqual(at, { x: 300, y: 174 });
+    const { at, aimed, touched, once } = cardTapState({ x: 0.5, y: 0.5 });
+    assert.deepEqual([at, once], [{ x: 300, y: 174 }, true]);
     return [aimed, touched];
   };
   assert.deepEqual(chart(null, null), [false, false]);
@@ -109,5 +110,6 @@ test("a chart of Home Assistant's is aimed at once its canvas is there, and touc
   assert.deepEqual(chart(canvas, null), [true, false]);
   assert.deepEqual(chart(canvas, { visibility: 'hidden', opacity: '1' }), [true, false]);
   assert.deepEqual(chart(canvas, { visibility: 'visible', opacity: '0.4' }), [true, false]);
+  assert.deepEqual(chart(canvas, { visibility: 'visible', opacity: '1', width: 0 }), [true, false]);
   assert.deepEqual(chart(canvas, { visibility: 'visible', opacity: '1' }), [true, true]);
 });

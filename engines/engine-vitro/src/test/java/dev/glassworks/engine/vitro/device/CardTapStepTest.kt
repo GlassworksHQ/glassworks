@@ -42,14 +42,14 @@ class CardTapStepTest {
     }
 
     /** A page whose graph comes at [graphAt] ms and moves the tap's place down, and which answers the tap number [answers]. */
-    private inner class Page(private val graphAt: Long = 0, private val answers: Int = 1, private val dialog: Boolean = false, private val after: Long = 300) {
+    private inner class Page(private val graphAt: Long = 0, private val answers: Int = 1, private val dialog: Boolean = false, private val after: Long = 300, private val once: Boolean = false) {
         var now = 0L
         val taps = ArrayList<Pair<Long, Float>>()
         private fun state(): JSONObject {
             val drawn = now >= graphAt
             val took = taps.getOrNull(answers - 1)?.let { now >= it.first + after } == true
             return JSONObject().put("at", JSONObject().put("x", 100).put("y", if (drawn) 222.3 else 123.9)).put("aimed", drawn).put("on", if (drawn) "rect.bar" else "ha-spinner.")
-                .put("touched", took && !dialog).put("dialog", took && dialog)
+                .put("once", once).put("touched", took && !dialog).put("dialog", took && dialog)
         }
         fun run() = CardTapStep.tapPage(::state, { taps += now to it.y }, { now }, { now += it }).let { it.taps to it.problem }
     }
@@ -70,6 +70,9 @@ class CardTapStepTest {
         assertEquals("late, but the first tap's", 1 to null, Page(after = 3_800).run())
         assertEquals("the first one was lost", 2 to null, Page(answers = 2).run())
         assertEquals("both were", 2 to "web: the page didn't answer the tap", Page(answers = 3).run())
+        val once = Page(answers = 2, once = true)
+        assertEquals("a chart a second tap zooms", 1 to "web: the page didn't answer the tap", once.run())
+        assertEquals(1, once.taps.size)
         val dialog = Page(dialog = true)
         assertEquals("a dialog is a tap that went elsewhere", 1 to "web: the tap opened a dialog", dialog.run())
         assertEquals("and isn't tapped through", 1, dialog.taps.size)

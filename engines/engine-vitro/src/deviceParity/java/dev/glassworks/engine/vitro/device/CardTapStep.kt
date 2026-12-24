@@ -76,6 +76,8 @@ class CardTapStep(private val x: Float, private val y: Float?, private val up: F
                 val (after, answered) = wait(ANSWER_MS) { it.optBoolean("touched") || it.optBoolean("dialog") }
                 if (after?.optBoolean("dialog") == true) return Outcome(n, "web: the tap opened a dialog")
                 if (answered) return Outcome(n, null)
+                // A second tap on Home Assistant's own chart zooms it.
+                if (after?.optBoolean("once") == true) return Outcome(n, "web: the page didn't answer the tap")
             }
             return Outcome(2, "web: the page didn't answer the tap")
         }
