@@ -71,6 +71,14 @@ class ThickBorderTest {
         }
     }
 
+    /** The other way: a border thinner than the variable (7.5 px here) has the content run 6.5 px out past it. */
+    @Test fun aThinnerOneThanTheVariableLetsItRunOut() {
+        for (type in listOf("tile", "shortcut", "custom:mushroom-light-card")) {
+            val left = name(type, "1px").first
+            assertEquals(type, left - 6, name(type, "1px", "--ha-card-border-width: 5px;").first)
+        }
+    }
+
     /** As high as its content, a card takes the border's room on both sides: 84 and 9, where an ordinary border gives 83. */
     @Test fun inAStackTheCardGrowsWithIt() {
         for (type in listOf("tile", "shortcut", "custom:mushroom-light-card")) {
