@@ -20,19 +20,20 @@ export function shards(ctx) {
   let open = null;
   /** The panels left out, for the open row. */
   let out = new Set();
-  /** What each panel said of a shard, by shard and panel: `{ tone, text, busy, offer }`, `offer` being the one it's about. */
+  /** What each panel said of a shard, by shard and panel: `{ tone, text, busy, offer, uses }`, the last two being what it's about. */
   const said = new Map();
   const key = (id, p) => id + '\n' + p.origin;
   const held = pressing(ctx.card, () => draw());
 
   function draw() {
+    if (held()) return;
     const rows = rowsOf(ctx.panels());
     ctx.card.hidden = !rows.length;
-    if (!rows.length || held()) return;
+    if (!rows.length) return;
     for (const r of rows) for (const { panel, shard } of r.on) {
       // Why an install failed goes once the panel offers something else, or has it after all.
       const o = said.get(key(r.id, panel));
-      if (o && !o.busy && !shard.working && shard.offer !== o.offer) said.delete(key(r.id, panel));
+      if (o && !o.busy && !shard.working && (shard.offer !== o.offer || shard.uses !== o.uses)) said.delete(key(r.id, panel));
     }
     redraw(ctx.card, head(words.shards, h('span', {}, words.shardsHint)), h('div', { class: 'gs' }, ...rows.map(row)));
   }
@@ -84,8 +85,8 @@ export function shards(ctx) {
     await Promise.all(to.map(async ({ panel, shard }) => {
       const o = await installShard(panel, access, shard, undefined, undefined, undefined, stale);
       if (stale()) return;
-      if (o.why) return tell(panel, { tone: 'bad', text: o.why, offer: shard.offer });
-      if (o.pending && !(await finished(r.id, panel, shard, stale))) return stale() ? null : tell(panel, { tone: 'bad', text: fill(words.shardUnsure, { name: panel.name }), offer: shard.offer });
+      if (o.why) return tell(panel, { tone: 'bad', text: o.why, offer: shard.offer, uses: shard.uses });
+      if (o.pending && !(await finished(r.id, panel, shard, stale))) return stale() ? null : tell(panel, { tone: 'bad', text: fill(words.shardUnsure, { name: panel.name }), offer: shard.offer, uses: shard.uses });
       if (stale()) return;
       tell(panel, { text: words.shardDone, busy: true });
       // Its app starts again now: asked once it has, and from then on the panel's own words show.

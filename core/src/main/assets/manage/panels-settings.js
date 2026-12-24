@@ -39,8 +39,9 @@ export function settings(ctx) {
   list.addEventListener('focusout', () => setTimeout(() => { if (later) draw(); }, 0));
 
   function draw() {
+    if (held()) return;
     ctx.card.hidden = ctx.panels().filter(usable).length < 2;
-    if (ctx.card.hidden || held()) return;
+    if (ctx.card.hidden) return;
     if ((later = typing())) return;
     if (!ctx.card.contains(list)) ctx.card.replaceChildren(...top, list);
     to.draw();
