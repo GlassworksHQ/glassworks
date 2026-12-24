@@ -43,6 +43,7 @@ class WifiChangeMockups {
         override fun block() = block
         override fun current() = home
         override fun on() = true
+        override fun useSaved(to: WifiChange.Network, done: (WifiChange.Joined) -> Unit) {}
         override fun before(name: String) = WifiChange.Before()
         override fun settle(p: WifiChange.Pending, stays: Boolean) = true
         override fun nearby() = listOf("Garden Shed", "Brightside Guest", "Studio 5G", "Neighbor's Wi-Fi")

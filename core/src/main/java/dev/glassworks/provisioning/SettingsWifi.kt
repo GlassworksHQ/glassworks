@@ -60,13 +60,17 @@ class SettingsWifiRadio(
     }
 
     override fun join(name: String, password: String, done: (WifiChange.Joined) -> Unit) {
-        val started = ImprovController.joinFromSettings(name, password) { o ->
-            done(when (o) {
-                is WifiProvisioner.Outcome.Connected -> WifiChange.Joined.Ok
-                is WifiProvisioner.Outcome.Failed -> joined(o.reason)
-            })
-        }
-        if (!started) done(WifiChange.Joined.Failed(WifiChange.Why.NO_CONNECTION))
+        if (!ImprovController.joinFromSettings(name, password) { done(joined(it)) }) done(WifiChange.Joined.Failed(WifiChange.Why.NO_CONNECTION))
+    }
+
+    override fun useSaved(to: WifiChange.Network, done: (WifiChange.Joined) -> Unit) {
+        val at = WifiProvisioner.OnNetwork(to.name, to.id, to.security)
+        if (!ImprovController.useSavedFromSettings(at) { done(joined(it)) }) done(WifiChange.Joined.Failed(WifiChange.Why.NO_CONNECTION))
+    }
+
+    private fun joined(o: WifiProvisioner.Outcome): WifiChange.Joined = when (o) {
+        is WifiProvisioner.Outcome.Connected -> WifiChange.Joined.Ok
+        is WifiProvisioner.Outcome.Failed -> joined(o.reason)
     }
 
     override fun cancel() { p?.cancel() }

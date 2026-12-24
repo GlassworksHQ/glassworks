@@ -135,7 +135,10 @@ class WifiChange(
         /** Joins [name]. A failed join is back on the network it left ([Joined.Failed]). */
         fun join(name: String, password: String, done: (Joined) -> Unit)
 
-        /** Stops a [join] in progress; its `done` may still come, and is ignored. */
+        /** Joins [to], which is saved already, with its saved password ([Joined.Failed] when it didn't come up). */
+        fun useSaved(to: Network, done: (Joined) -> Unit)
+
+        /** Stops a [join] or a [useSaved] in progress; its `done` may still come, and is ignored. */
         fun cancel()
 
         /**
@@ -234,7 +237,8 @@ class WifiChange(
     fun nearby(): List<String> = runCatching { radio.nearby() }.getOrDefault(emptyList())
 
     /**
-     * Starts a change to [name] with [password]: null once it is under way (the panel leaves its network after
+     * Starts a change to [name] with [password] (empty for an open network, or to use the password a saved one has; a
+     * typed one replaces it, and Android can't give the old one back): null once it is under way (the panel leaves its network after
      * [startDelayMs]), else why not. Nothing changes on a refusal.
      */
     fun start(name: String, password: String): Refusal? {
@@ -253,7 +257,8 @@ class WifiChange(
         deadline(mine, tryMs)
         later(mine, startDelayMs) {
             radio.armHotspot()
-            radio.join(name, password) { r -> if (mine == run) joined(mine, r) }
+            val done = { r: Joined -> if (mine == run) joined(mine, r) }
+            if (password.isEmpty() && before.kept.isNotEmpty()) radio.useSaved(Network(name, -1), done) else radio.join(name, password, done)
         }
         onChange()
         return null

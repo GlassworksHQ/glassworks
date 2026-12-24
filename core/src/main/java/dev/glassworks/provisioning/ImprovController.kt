@@ -360,6 +360,15 @@ object ImprovController {
         return true
     }
 
+    /** [WifiProvisioner.useSaved] for a Wi-Fi change from the settings; false if the controller isn't up yet. */
+    fun useSavedFromSettings(to: WifiProvisioner.OnNetwork, done: (WifiProvisioner.Outcome) -> Unit): Boolean {
+        if (!initialized) return false
+        val seq = ++settingsSeq
+        settingsJoining = true
+        wifi.useSaved(to) { o -> main.post { settingsDone(seq); done(o) } }
+        return true
+    }
+
     /** [WifiProvisioner.goBack] for a Wi-Fi change from the settings; false if the controller isn't up yet. */
     fun goBackFromSettings(to: WifiProvisioner.OnNetwork, before: WifiProvisioner.Before, done: (WifiProvisioner.Outcome) -> Unit): Boolean {
         if (!initialized) return false

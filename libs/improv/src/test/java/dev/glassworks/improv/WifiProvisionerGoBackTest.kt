@@ -235,6 +235,20 @@ class WifiProvisionerGoBackTest {
         assertTrue(got is WifiProvisioner.Outcome.Connected)
     }
 
+    /** Finding 7: joining a saved network without its password adds and changes nothing. */
+    @Test fun aSavedNetworkIsJoinedWithItsSavedPassword() {
+        on("Brightside Home", home)
+        var got: WifiProvisioner.Outcome? = null
+        p.useSaved(WifiProvisioner.OnNetwork("Garden Shed", -1)) { got = it }
+        assertEquals(shed to true, shadowOf(wm).lastEnabledNetwork.let { it.first to it.second })
+        assertEquals(listOf("Brightside Home", "Garden Shed"), saved().sorted())
+        on("Garden Shed", shed)
+        idle(1_000)
+        assertTrue(got is WifiProvisioner.Outcome.Connected)
+        @Suppress("DEPRECATION")
+        assertEquals("\"correct horse\"", shadowOf(wm).getWifiConfiguration(shed).preSharedKey)
+    }
+
     @Test fun anOldNetworkThatDoesntComeBackFailsOnce() {
         val got = ArrayList<WifiProvisioner.Outcome>()
         p.goBack(WifiProvisioner.OnNetwork("Brightside Home", home), known("Garden Shed", "PSK")) { got += it }

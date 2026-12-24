@@ -56,6 +56,8 @@ class WifiChangeTest {
             return settleOk
         }
         override fun join(name: String, password: String, done: (Joined) -> Unit) { joins += name; passwords += password; saved += name; joinDone = done }
+        val savedUsed = ArrayList<Network>()
+        override fun useSaved(to: Network, done: (Joined) -> Unit) { savedUsed += to; joinDone = done }
         override fun cancel() { cancels++ }
         /** How long the way back takes; 0 answers at once. */
         var backMs = 0L
@@ -529,6 +531,24 @@ class WifiChangeTest {
         assertEquals("Garden Shed" to false, radio.settles.last())
         assertEquals("Studio", store.saved?.target)
         assertEquals("back to where it is now", "Attic", store.saved?.previous?.name)
+    }
+
+    /** Finding 7: a saved network's password can't be read back, so an empty one means the saved one. */
+    @Test fun anEmptyPasswordForASavedNetworkUsesTheSavedOne() {
+        radio.saved += "Garden Shed"
+        startAndJoin(password = "")
+        assertEquals(listOf("Garden Shed"), radio.savedUsed.map { it.name })
+        assertTrue("no new entry, and the saved password stays", radio.joins.isEmpty())
+        radio.on = Network("Garden Shed", 7)
+        radio.reach = true
+        radio.joinDone!!(Joined.Ok)
+        assertEquals(State.Idle(Last.Joined("Garden Shed")), c.state)
+    }
+
+    @Test fun anEmptyPasswordForANewNetworkJoinsItAsOpen() {
+        startAndJoin(password = "")
+        assertEquals(listOf("Garden Shed"), radio.joins)
+        assertTrue(radio.savedUsed.isEmpty())
     }
 
     @Test fun refusalsChangeNothing() {

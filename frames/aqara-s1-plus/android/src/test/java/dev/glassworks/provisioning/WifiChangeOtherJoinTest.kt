@@ -36,6 +36,7 @@ class WifiChangeOtherJoinTest {
         override fun block(): WifiChange.Block? = null
         override fun current() = home
         override fun on() = true
+        override fun useSaved(to: WifiChange.Network, done: (WifiChange.Joined) -> Unit) {}
         override fun before(name: String) = WifiChange.Before()
         override fun settle(p: WifiChange.Pending, stays: Boolean) = true
         override fun join(name: String, password: String, done: (WifiChange.Joined) -> Unit) = done(WifiChange.Joined.Ok)

@@ -30,6 +30,7 @@ class ManageWifiChangeTest {
         override fun block() = block
         override fun current() = on
         override fun on() = true
+        override fun useSaved(to: WifiChange.Network, done: (WifiChange.Joined) -> Unit) {}
         override fun before(name: String) = WifiChange.Before()
         override fun settle(p: WifiChange.Pending, stays: Boolean) = true
         var near = listOf("Garden Shed", "Attic")
@@ -74,7 +75,7 @@ class ManageWifiChangeTest {
         val r = opened()
         assertEquals(200, r.status)
         val t = r.text()
-        assertTrue("the sheet", t.contains(WifiSettings.HINT.replace("'", "&#39;")) || t.contains("keeps its current network saved"))
+        assertTrue("the sheet", t.contains(WifiSettings.HINT))
         assertTrue("networks nearby", t.contains("""<option value="Garden Shed">Garden Shed</option>"""))
         assertTrue("the code boxes", t.contains("""name="code""""))
         assertEquals("the panel names what the code is for", "Change the panel's Wi-Fi", f.shown.last()!!.label)
