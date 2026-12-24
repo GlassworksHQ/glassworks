@@ -308,25 +308,15 @@ internal object EntityRowSupport {
     }
 
     /**
-     * Unconstrained width and widest unbreakable word width of [tv]: words break at whitespace and after a slash, as
-     * CSS breaks them. A no-break space (HaFormat.blankBeforeUnit, before a state's unit) isn't whitespace here, so a
+     * Unconstrained width and widest unbreakable word width of [tv]: words break at whitespace, after a slash and
+     * where Thai or Chinese does, as CSS breaks them ([RowTextWidth.widestRun]). A no-break space (HaFormat.blankBeforeUnit, before a state's unit) isn't whitespace here, so a
      * number and its unit stay one word.
      */
     fun textWrapWidths(tv: TextView): Pair<Int, Int> {
         val t = tv.text ?: ""
         val p = tv.paint
         val full = ceil(Layout.getDesiredWidth(t, p).toDouble()).toInt()
-        var widest = 0f
-        var start = 0
-        for (i in 0..t.length) {
-            if (i == t.length || Character.isWhitespace(t[i])) {
-                if (i > start) widest = max(widest, Layout.getDesiredWidth(t, start, i, p))
-                start = i + 1
-            } else if (EntityRowView.breaksAfterSlash(t, i)) {
-                widest = max(widest, Layout.getDesiredWidth(t, start, i + 1, p))
-                start = i + 1
-            }
-        }
+        val widest = RowTextWidth.widestRun(t) { from, to -> Layout.getDesiredWidth(t, from, to, p) }
         return full to ceil(widest.toDouble()).toInt()
     }
 

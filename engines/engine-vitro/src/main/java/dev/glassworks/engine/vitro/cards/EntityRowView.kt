@@ -795,13 +795,15 @@ internal class EntityRowView(
         }
 
         /**
-         * How far [drawLines] draws each line below its place in the layout, px, for lines [pitch] px apart: each line's
-         * box grows to the pitch, half the growth above it.
+         * How far [drawLines] draws each line below its place in the layout, px, for lines [pitch] px apart: the text's own
+         * font is centered in each line box, as CSS places a baseline whatever face draws the glyphs. Android makes a
+         * line taller for a Thai or Chinese face, and only the lines that have one (#4086).
          */
         fun lineShift(pitch: Float): (Int) -> Float {
             val l = layout ?: return { 0f }
-            val extra = pitch - (l.getLineBottom(0) - l.getLineTop(0))
-            return { i -> (i + 0.5f) * extra }
+            val fm = primaryMetrics ?: primary.fontMetricsInt.also { primaryMetrics = it }
+            val first = (pitch - (fm.descent - fm.ascent)) / 2f - fm.ascent
+            return { i -> i * pitch + first - l.getLineBaseline(i) }
         }
     }
 

@@ -8,6 +8,7 @@ import android.text.Layout
 import android.text.TextPaint
 import dev.glassworks.engine.vitro.cards.EntityRowView.Companion.breaksAfterSlash
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
+import dev.glassworks.engine.vitro.ui.GeckoWrap
 import kotlin.math.max
 
 /**
@@ -16,21 +17,31 @@ import kotlin.math.max
  * line than the page does (#4010).
  */
 internal object RowTextWidth {
-    /** The width of [text]'s widest run that can't wrap, by [width] of a part of it: broken at blanks and after a slash. */
+    /**
+     * The width of [text]'s widest run that can't wrap, by [width] of a part of it: broken at blanks and after a slash
+     * ([breaksAfterSlash]), and in Thai, Chinese or Japanese between words or characters too, as GeckoView's
+     * `LineBreaker` breaks them with no blank there (#4085). GeckoView finds Thai words by a model of its own, so it can
+     * break one where Android's dictionary doesn't.
+     */
     inline fun widestRun(text: CharSequence, width: (Int, Int) -> Float): Float {
+        val between = betweenChars(text)
         var widest = 0f
         var start = 0
         for (i in 0..text.length) {
             if (i == text.length || Character.isWhitespace(text[i])) {
                 if (i > start) widest = max(widest, width(start, i))
                 start = i + 1
-            } else if (breaksAfterSlash(text, i)) {
+            } else if (breaksAfterSlash(text, i) || i + 1 in between) {
                 widest = max(widest, width(start, i + 1))
                 start = i + 1
             }
         }
         return widest
     }
+
+    /** Where a line of [text] may end when it has characters that wrap with no blank between them, else nothing. */
+    fun betweenChars(text: CharSequence): Set<Int> =
+        if (GeckoWrap.breaksBetweenChars(text)) GeckoWrap.lineBreaks(text.toString()).toHashSet() else emptySet()
 
     /** [EntityRowSupport.shrinkEndWidth] unrounded, for a state of [text] in a row with [content] px inside its padding. */
     fun exactEnd(content: Int, density: Float, text: CharSequence, paint: TextPaint): Float {
