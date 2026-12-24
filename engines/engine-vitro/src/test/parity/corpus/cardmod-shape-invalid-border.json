@@ -1,0 +1,64 @@
+{
+ "title": "Borders whose width isn't a length: 3 px, the entities card's in the text's color, and a tile's content inside its (#3992)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "entities",
+    "title": "Den",
+    "entities": [
+     "sensor.den_temperature",
+     "sensor.den_humidity"
+    ],
+    "card_mod": {
+     "style": "ha-card { --ha-card-border-width: none; --ha-card-border-color: nope; }"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk",
+    "card_mod": {
+     "style": "ha-card { --ha-card-border-width: 4; }"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   },
+   "sensor.den_temperature": {
+    "state": "21.4",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Den temperature"
+    }
+   },
+   "sensor.den_humidity": {
+    "state": "48",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "device_class": "humidity",
+     "friendly_name": "Den humidity"
+    }
+   }
+  }
+ }
+}

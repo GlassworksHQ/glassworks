@@ -1,0 +1,57 @@
+{
+ "title": "A theme that sets ha-card's variables, and a card that sets some of its own (#3992)",
+ "theme": "Vitro Glass",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.desk"
+   },
+   {
+    "type": "tile",
+    "entity": "light.shelf",
+    "card_mod": {
+     "style": "ha-card { --ha-card-background: #223344; --ha-card-border-radius: 6px; }"
+    }
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "light.desk"
+    ],
+    "card_mod": {
+     "style": "ha-card { --ha-card-border-width: 4px; --ha-card-box-shadow: none; }"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   },
+   "light.shelf": {
+    "state": "off",
+    "last_changed": "-50m",
+    "attributes": {
+     "friendly_name": "Shelf",
+     "supported_color_modes": [
+      "onoff"
+     ]
+    }
+   }
+  }
+ }
+}

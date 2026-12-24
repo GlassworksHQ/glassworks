@@ -59,8 +59,11 @@ internal class HaEntitySync(
 
     @Volatile private var entitySubs: EntitySubs? = null
 
-    /** The entities the page follows (empty: every entity), asked for again on every connection. */
+    /** The entities the page follows, asked for again on every connection. None of them and not [everyEntity]: nothing. */
     @Volatile private var activeEntityFilter: Set<String> = emptySet()
+
+    /** The page follows every entity (auto-entities), and [activeEntityFilter] is empty. */
+    @Volatile private var everyEntity = false
 
     /** Of [activeEntityFilter], the ones the view on screen needs: a new subscription asks for them first. */
     @Volatile private var priorityEntities: Set<String> = emptySet()
@@ -72,9 +75,8 @@ internal class HaEntitySync(
     @Volatile private var invalidEntities: Set<String> = emptySet()
 
     /**
-     * True once the page has said which entities it follows. Until then nothing is subscribed: an empty
-     * [activeEntityFilter] means "every entity" (auto-entities), and on a large Home Assistant that first snapshot can
-     * outgrow the socket's message limit before the dashboard's scoped one is asked for. Kept across reconnects.
+     * True once the page has said which entities it follows. Until then nothing is subscribed: following
+     * every entity meanwhile could outgrow the socket's message limit on a large Home Assistant. Kept across reconnects.
      */
     @Volatile private var scopeSelected = false
 
@@ -110,7 +112,7 @@ internal class HaEntitySync(
     private val unclaimed = HashSet<String>()
 
     /** The page follows every entity (or will, once connected). */
-    private fun followsAll() = scopeSelected && activeEntityFilter.isEmpty() && !followsNothing()
+    private fun followsAll() = scopeSelected && everyEntity
 
     /**
      * The page wants [id], or its live subscriptions still bring it: an id it no longer wants can stay on the wire
@@ -222,8 +224,8 @@ internal class HaEntitySync(
     }
 
     /** See [HaDashboardClient.followEntities]. */
-    fun followEntities(entityIds: Set<String>, first: Set<String>, additive: Boolean) {
-        followPage(entityIds, first, additive)
+    fun followEntities(wanted: Set<String>?, first: Set<String>, additive: Boolean) {
+        followPage(wanted, first, additive)
         val left = entitySubLock.locked {
             followGuests()
             if (unclaimed.isEmpty() || !scopeSelected) return
@@ -232,14 +234,15 @@ internal class HaEntitySync(
         if (!closed.get()) store.forget(notFollowed(left))
     }
 
-    private fun followPage(entityIds: Set<String>, first: Set<String>, additive: Boolean) {
+    private fun followPage(wanted: Set<String>?, first: Set<String>, additive: Boolean) {
         // HA validates every id of a subscribe_entities (`cv.entity_ids`): one malformed id anywhere on the dashboard
         // would fail the whole command, the view on screen's entities with it. Only valid ones go on the wire; a list
-        // of nothing but invalid ids follows nothing, never every entity.
-        val (valid, invalid) = entityIds.partition(::isValidEntityId)
+        // of nothing but invalid ids follows nothing, as an empty one does, never every entity.
+        val (valid, invalid) = wanted.orEmpty().partition(::isValidEntityId)
         entitySubLock.locked {
             // Every entity is more than one message carries on this Home Assistant: what is followed stays.
-            if (entityIds.isEmpty() && everyEntityTooLarge) return
+            if (wanted == null && everyEntityTooLarge) return
+            everyEntity = wanted == null
             activeEntityFilter = valid.toCollection(LinkedHashSet())
             priorityEntities = first.filterTo(LinkedHashSet(), ::isValidEntityId)
             invalidEntities = invalid.toSet()
@@ -277,14 +280,15 @@ internal class HaEntitySync(
     }
 
     /** See [HaDashboardClient.followEntitiesIfUnscoped]. */
-    fun followEntitiesIfUnscoped(entityIds: Set<String>, first: Set<String>): Boolean = entitySubLock.locked {
+    fun followEntitiesIfUnscoped(wanted: Set<String>?, first: Set<String>): Boolean = entitySubLock.locked {
         if (scopeSelected) return false
-        followEntities(entityIds, first, additive = true)
+        followEntities(wanted, first, additive = true)
         true
     }
 
     /** The entities whose display data the client loads: the ones followed, or every one in the store. */
-    fun displayIds(): Collection<String> = activeEntityFilter.ifEmpty { return store.all().keys } + guests.flatMap { it.ids }
+    fun displayIds(): Collection<String> =
+        if (everyEntity || !scopeSelected) store.all().keys else activeEntityFilter + guests.flatMap { it.ids }
 
     /** A new connection: the entity subscription, once a view has picked its entities (on a reconnect, the last view's). */
     fun connectionAuthenticated() {
@@ -301,8 +305,8 @@ internal class HaEntitySync(
         entitySubs = null
     }
 
-    /** True when the page follows only ids HA can't accept, or every entity once that is too large: nothing to subscribe. */
-    private fun followsNothing() = activeEntityFilter.isEmpty() && (invalidEntities.isNotEmpty() || everyEntityTooLarge)
+    /** True when the page names no entity, or only ids HA can't accept: nothing to subscribe. */
+    private fun followsNothing() = activeEntityFilter.isEmpty() && !everyEntity
 
     /** The invalid ids the page follows: HA will never have them, so they're missing now (under [entitySubLock]). */
     private fun markInvalidMissing(owner: Any?) {
@@ -331,8 +335,11 @@ internal class HaEntitySync(
         entityOwner = owner
         store.resetSnapshot(owner)
         markInvalidMissing(owner)
-        // Only invalid ids: nothing to ask HA for (an empty filter would ask for every entity).
-        if (followsNothing()) return
+        // Nothing to ask HA for (no filter would ask for every entity), and so nothing to wait for either.
+        if (followsNothing()) {
+            store.markSnapshot(EntityStore.NOTHING, owner)
+            return
+        }
         val head = if (filter.isEmpty()) emptySet() else priorityEntities.filterTo(LinkedHashSet()) { it in filter }
         val parts = if (head.isEmpty() || head.size == filter.size) listOf(filter) else listOf(head, filter.filterTo(LinkedHashSet()) { it !in head })
         val ids = ArrayList<Int>(parts.size)
@@ -404,7 +411,7 @@ internal class HaEntitySync(
      * the store's write under [storeWriteLock] after it, never inside it.
      */
     private fun oversized(filter: Set<String>, owner: Any?, gen: Int, subId: Int, snapshot: Boolean) {
-        var everyEntity = false
+        var tooLarge = false
         var missing = false
         entitySubLock.locked {
             val live = entitySubs
@@ -417,7 +424,8 @@ internal class HaEntitySync(
                 !snapshot -> listOf(filter)
                 filter.isEmpty() -> {
                     everyEntityTooLarge = true
-                    everyEntity = true
+                    tooLarge = true
+                    everyEntity = false
                     activeEntityFilter = lastScope
                     priorityEntities = lastPriority
                     replaceEntitySubs()
@@ -451,7 +459,7 @@ internal class HaEntitySync(
                 store.markSnapshot(filter, owner)
             }
         }
-        if (everyEntity) onEveryEntityTooLarge()
+        if (tooLarge) onEveryEntityTooLarge()
     }
 
     /**

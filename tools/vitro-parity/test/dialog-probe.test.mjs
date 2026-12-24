@@ -248,6 +248,23 @@ test('actionDialog triggers alarm-modes and lock-commands features and detects d
   });
 });
 
+test("actionDialog clicks a logbook card's newest entry and detects dialog-logbook-detail (#3989)", async () => {
+  const clicked = [];
+  const entry = (name) => makeEl('ha-logbook-entry', { shadow: [makeEl('div', { attrs: { class: 'entry', role: 'button' }, onClick: () => clicked.push(name) })] });
+  const list = makeEl('ha-logbook-renderer', { shadow: [entry('newest'), entry('older')] });
+  await withFakeDom([list], () => {
+    assert.equal(actionDialog({ dialogKind: 'logbook-detail' }), null);
+    assert.equal(actionDialog({ dialogKind: 'logbook-detail' }), null);
+    assert.deepEqual(clicked, ['newest']);
+  });
+  const dlg = makeEl('dialog', { rect: makeBox(0, 400, 720, 880) });
+  const box = makeEl('dialog-logbook-detail', { shadow: [makeEl('ha-adaptive-dialog', { shadow: [makeEl('wa-drawer', { shadow: [dlg] })] })] });
+  await withFakeDom([list, box], () => {
+    const open = actionDialog({ dialogKind: 'logbook-detail' });
+    assert.deepEqual([open.el, open.mode, open.host], [dlg, 'bottom-sheet', 'dialog-logbook-detail']);
+  });
+});
+
 test('a code dialog capture hides the blinking caret without blurring the input (#2220)', async () => {
   const input = makeEl('input');
   input.blur = () => assert.fail('code field lost focus');

@@ -41,7 +41,8 @@ class CriticalOrb(
     private val orbs: OrbBakes = OrbBakes(),
 ) : FrameLayout(context) {
     private val dp = resources.displayMetrics.density
-    private val art = OrbArt(dp)
+    private var art = OrbArt(dp)
+    private var light = false
     private fun px(v: Float) = art.px(v)
     private val interp = PathInterpolator(0.65f, 0f, 0.35f, 1f)
     private val ease: (Float) -> Float = { interp.getInterpolation(it.coerceIn(0f, 1f)) }
@@ -102,6 +103,14 @@ class CriticalOrb(
         centred(clip, OrbArt.SPHERE_DP - 2, this)
         centred(core, OrbArt.CORE_DP, clip)
         centred(shine, OrbArt.SPHERE_DP - 2, clip)
+    }
+
+    /** The glass for a [light] ground or a dark one. The rose stays: it is a status. */
+    fun theme(light: Boolean) {
+        if (light == this.light) return
+        this.light = light
+        art = OrbArt(dp, light = light)
+        if (baked) { baked = false; bake() }
     }
 
     fun start() {
@@ -169,12 +178,15 @@ class CriticalOrb(
         if (baked) return
         baked = true
         main.removeCallbacks(bakeLater)
-        // The rose layers are its own; the sphere and shine are the timer's (OrbBakes).
+        val art = art // this theme's, even if another is picked while it bakes (that one bakes after)
+        val light = light
+        // The rose layers are its own; a dark glass's sphere and shine are the timer's (OrbBakes), a light one's are baked here.
         Bakery.bake("critical orb", {
             val d = Dither(0x51ED270B)
-            listOf(art.glow(OrbArt.Tint.ROSE).bitmap(d), art.core(OrbArt.Tint.ROSE).bitmap(d))
-        }) { b -> listOf(glow, core).zip(b).forEach { (view, bmp) -> view.setImageBitmap(bmp) } }
-        orbs.layers(art) { l -> sphere.setImageBitmap(l.sphere); shine.setImageBitmap(l.shine) }
+            listOf(art.glow(OrbArt.Tint.ROSE).bitmap(d), art.core(OrbArt.Tint.ROSE).bitmap(d)) +
+                if (light) listOf(art.sphere().bitmap(d), art.shine().bitmap(d)) else emptyList()
+        }) { b -> if (light == this.light) listOf(glow, core, sphere, shine).zip(b).forEach { (view, bmp) -> view.setImageBitmap(bmp) } }
+        if (!light) orbs.layers(art) { l -> if (!this.light) { sphere.setImageBitmap(l.sphere); shine.setImageBitmap(l.shine) } }
     }
 
     private fun layer() = object : ImageView(context) { override fun hasOverlappingRendering() = false }

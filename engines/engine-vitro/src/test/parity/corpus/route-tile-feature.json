@@ -1,35 +1,43 @@
 {
- "title": "A tile with a feature Vitro doesn't draw (light-effect): HA's frontend draws the view",
+ "title": "A tile whose update feature asks about a backup: HA's frontend draws the view",
  "route": "frontend",
  "card": {
   "type": "tile",
-  "entity": "light.desk_lamp",
+  "entity": "update.hallway_display",
   "features": [
    {
-    "type": "light-effect"
+    "type": "update-actions",
+    "backup": "ask"
    }
   ]
  },
  "fixture": {
   "states": {
-   "light.desk_lamp": {
+   "update.hallway_display": {
     "state": "on",
     "last_changed": "-230m",
     "attributes": {
-     "effect_list": [
-      "colorloop",
-      "rainbow"
-     ],
-     "friendly_name": "Desk Lamp",
-     "supported_features": 4
+     "friendly_name": "Hallway Display",
+     "title": "Hallway Display",
+     "auto_update": false,
+     "display_precision": 0,
+     "in_progress": false,
+     "update_percentage": null,
+     "skipped_version": null,
+     "release_summary": null,
+     "release_url": null,
+     "entity_picture": null,
+     "installed_version": "2026.10.1",
+     "latest_version": "2026.11.0",
+     "supported_features": 13
     }
    }
   },
   "entities": [
    {
-    "ei": "light.desk_lamp",
-    "pl": "template",
-    "en": "Desk Lamp"
+    "ei": "update.hallway_display",
+    "pl": "demo",
+    "en": "Hallway Display"
    }
   ]
  }

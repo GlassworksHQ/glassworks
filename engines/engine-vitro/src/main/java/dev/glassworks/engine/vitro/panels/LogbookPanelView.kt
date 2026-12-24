@@ -12,6 +12,7 @@ import dev.glassworks.engine.vitro.cards.HaGraph
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.cards.LogbookCardView
+import dev.glassworks.engine.vitro.cards.LogbookDetails
 import dev.glassworks.engine.vitro.cards.LogbookEntry
 import dev.glassworks.engine.vitro.cards.LogbookRows
 import dev.glassworks.engine.vitro.cards.LogbookTimeline
@@ -40,10 +41,16 @@ internal class LogbookPanelView(
     private class FilterInput(val entries: List<LogbookEntry>, val active: () -> Boolean)
     private var filterInput: FilterInput? = null
     private val users = LogbookUsersFeed(ctx) { refreshRows() }
+    private val details = LogbookDetails(ctx)
     private val rows = LogbookRows(ctx, { users.users },
-        if (wide) LogbookRows.Layout.TIMELINE else LogbookRows.Layout.LIST, showCause = true)
-    private val timeline = LogbookTimeline(ctx, rows, { HaLogbook.NameDetail.AREA }, onItem = { toFrontend() })
+        if (wide) LogbookRows.Layout.TIMELINE else LogbookRows.Layout.LIST, showCause = true, details = details)
+    private val timeline = LogbookTimeline(ctx, rows, { HaLogbook.NameDetail.AREA })
     override val insetScroller: android.view.ViewGroup get() = timeline.list
+
+    override fun onDetachedFromWindow() {
+        details.close()
+        super.onDetachedFromWindow()
+    }
 
     override fun cancelLoad() {
         generation++

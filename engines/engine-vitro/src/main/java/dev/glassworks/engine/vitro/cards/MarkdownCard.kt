@@ -18,13 +18,10 @@ import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.MeasuresFromOriginY
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.bindHaActions
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.hasConfiguredAction
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
-import dev.glassworks.ui.Inter
 import kotlin.math.roundToInt
 
 /**
@@ -91,6 +88,7 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             // (x-census-markdown-titled-sections-full-width, #1437). As the glance card's, a word wider than the card
             // stays whole ([CssBlockText], #1440).
             header = cssBlockText(ctx.headerText(), 24f, ctx.theme.primaryTextColor).apply {
+                tag = CARD_TITLE
                 text = config.title
                 setCssLetterSpacing(-0.012f)
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
@@ -225,20 +223,8 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         rerender()
     }
 
-    /** The title in the font a `card_mod` gives it, which a template may set, change or drop once it's rendered. */
-    private fun titleFont(own: Map<String, String>) {
-        val title = header ?: return
-        val scoped = if (own.isEmpty()) ctx else VitroCardContext(ctx.session, ctx.scope.forChild(ctx.cardVars + own, ctx.cardLayout))
-        val face = VitroFonts.typeface(scoped.headerText().context, Inter.REGULAR, 24f)
-        if (title.typeface === face) return
-        title.cssTypeface = face
-        title.text = titleText
-        lineBox(ctx, title, 24f, 1.2f, gecko = true)
-    }
-
     override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
         dropSurfaceIfTextOnly()
-        titleFont(mod.customProperties)
         val css = activeCardCss
         if (css != cardCss) {
             cardCss = css

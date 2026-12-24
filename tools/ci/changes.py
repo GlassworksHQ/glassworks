@@ -4,12 +4,15 @@
 Usage:
   tools/ci/changes.py --base <commit> [--head <commit>]   # key=true|false per job, for $GITHUB_OUTPUT
                       [--summary <file>]                  # and a Markdown table of what runs and why
+                      [--pull-request]                    # a pr.yml change may run only the jobs it touches
   tools/ci/changes.py --all                               # every job (a schedule, a manual run, no base)
   tools/ci/changes.py --files <path>...                   # the same from a list of changed files (tests)
   tools/ci/changes.py --table                             # the Markdown table docs/ci.md carries
 
 It fails closed: without a base, or when git fails, every job runs. A change to any path in EVERYTHING
-runs every job. A job skipped here still reports success, so a required check stays green.
+runs every job, but for one case: on a pull request, a change to pr.yml inside the text of jobs runs those jobs, every
+job that depends on them, and what the other files need (workflow_jobs). A job skipped here still reports success, so a
+required check stays green.
 
 Patterns: a pattern matches a path and everything under it; `*` matches within one folder,
 `**` across folders, and `{a,b}` either. A pattern starting with `!` takes a path back out (the last match wins).
@@ -155,7 +158,7 @@ RULES = {
     'urlcast': Rule('app-apk: FCast receiver interop (FUTO SDK)', when=('libs/urlcast', 'build-logic', '!**/*.md')),
     'avtransport': Rule('app-apk: DLNA renderer interop (async_upnp_client)', when=('libs/avtransport', 'build-logic', '!**/*.md')),
     'libs_api23': Rule('libs-api23: lint at minSdk 23', when=LIBS_CODE),
-    'api23': Rule('api23', when=ANDROID_CODE + ('tools/legacy',)),
+    'api23': Rule('api23 and api23-generic-lint', when=ANDROID_CODE + ('tools/legacy',)),
     # shards/hello: the shard template, which libs-publish builds against the shard libraries from mavenLocal (#940).
     'libs_publish': Rule('libs-publish', when=LIBS_CODE + APK_INPUTS + (
         'tools/release/check-lib-artifact.sh', 'tools/release/lib-consumer-check.sh', 'shards')),
@@ -285,6 +288,120 @@ def everything(why):
     return {k: (True, why) for k in RULES}
 
 
+WORKFLOW = '.github/workflows/pr.yml'
+# Unit tests that read pr.yml itself: core's ApkAbiListsTest. ParityShardTest reads only what stands above `jobs:`, and
+# the tests under tools/ run in the scripts job, on every change.
+WORKFLOW_READERS = ('app', 'app_others')
+
+
+class Unreadable(Exception):
+    """pr.yml, or a change to it, isn't of a kind this selector can judge: every job runs."""
+
+
+def split_workflow(text):
+    """(what stands above `jobs:`, {job id: its text, with the comment above it}). Only pr.yml's own plain layout."""
+    head, mark, body = text.partition('\njobs:\n')
+    if not mark:
+        raise Unreadable('pr.yml has no plain `jobs:`')
+    jobs, name, comment = {}, None, []
+    for line in body.split('\n'):
+        job = re.fullmatch(r'  ([a-z0-9][a-z0-9_-]*):', line)
+        if job:
+            name = job[1]
+            if name in jobs:
+                raise Unreadable(f'pr.yml has two jobs named {name}')
+            jobs[name], comment = comment + [line], []
+        elif line.startswith('  #') or not line.strip() and (comment or name is None):
+            comment.append(line)
+        elif not line.strip():
+            # Kept: inside a `|` or `>` block a blank line is part of the command.
+            jobs[name].append(line)
+        else:
+            if name is None or not line.startswith('    '):
+                raise Unreadable(f'a line of pr.yml that belongs to no job: {line.strip()[:60]}')
+            jobs[name] += comment + [line]
+            comment = []
+    if any(line.strip() for line in comment):
+        raise Unreadable('pr.yml ends with a comment that belongs to no job')
+    return head, {k: '\n'.join(v) for k, v in jobs.items()}
+
+
+def needs_of(job, text):
+    """The jobs [job] waits for. Written on one line, as every job's is."""
+    lines = re.findall(r'^    needs:(.*)$', text, re.M)
+    if not lines and job == 'changes':
+        return set()
+    one = re.fullmatch(r' (?:([a-z0-9_-]+)|\[([a-z0-9_-]+(?:, [a-z0-9_-]+)*)\])', lines[0]) if len(lines) == 1 else None
+    if not one:
+        raise Unreadable(f"{job}'s `needs` isn't on one line")
+    return set((one[1] or one[2]).split(', '))
+
+
+def workflow_jobs(before, after):
+    """
+    The jobs a change of pr.yml from [before] to [after] touches: those whose text changed, those that use a YAML anchor
+    one of them holds, and every job that needs one of them, in turn. [Unreadable] with why for anything else: what stands
+    above `jobs:` (triggers, permissions, env, concurrency), `changes`, which every job needs, and a job added, removed,
+    renamed or moved.
+    """
+    (head, old), (new_head, new) = split_workflow(before), split_workflow(after)
+    if head != new_head:
+        raise Unreadable('what stands above the jobs changed')
+    if list(old) != list(new):
+        raise Unreadable('a job was added, removed, renamed or moved')
+    touched = {job for job in new if old[job] != new[job]}
+    if 'changes' in touched:
+        raise Unreadable('changes decides what other jobs run')
+    both = {job: old[job] + '\n' + new[job] for job in new}
+    needs = {job: needs_of(job, old[job]) | needs_of(job, new[job]) for job in new}
+    while True:
+        # Any `&name` in a touched job may be an anchor, and any `*name` its use: too many matches only run more.
+        anchors = {a for job in touched for a in re.findall(r'&([A-Za-z][\w-]*)', both[job])}
+        more = {job for job in new if needs[job] & touched or anchors & set(re.findall(r'\*([A-Za-z][\w-]*)', both[job]))}
+        if more <= touched:
+            return touched
+        touched |= more
+
+
+SWITCH = re.compile(r'needs\.changes\.outputs\.([a-z0-9_]+)')
+# A job that runs on every change, whatever the switches say (scripts).
+ALWAYS = re.compile(r'(?m)^    if: \$\{\{ !cancelled\(\) \}\}$')
+
+
+def switches_of(job, jobs):
+    """The switches [job] needs to run: its own, and those of every job it needs, all the way up: a job may be gated by
+    another's result alone (vitro-parity-big by vitro-parity-go). None at all, unless it always runs: [Unreadable]."""
+    chain, todo = set(), [job]
+    while todo:
+        one = todo.pop()
+        if one not in chain and one != 'changes':
+            chain.add(one)
+            todo += needs_of(one, jobs[one])
+    keys = {key for one in chain for key in SWITCH.findall(jobs[one])}
+    if not keys and not ALWAYS.search(jobs[job]):
+        raise Unreadable(f'no switch starts {job}')
+    return keys
+
+
+def narrow_workflow(before, after, changed, deleted=()):
+    """[select] for a pull request whose [changed] files hold pr.yml: its touched jobs, and what the other files need."""
+    try:
+        touched = workflow_jobs(before, after)
+        _, jobs = split_workflow(after)
+        switches = {key: job for job in sorted(touched) for key in switches_of(job, jobs)}
+        if not set(switches) <= set(RULES):
+            raise Unreadable('a job reads a switch this selector does not have')
+    except Unreadable as e:
+        return everything(f'{WORKFLOW}: {e}')
+    out = select([f for f in changed if f != WORKFLOW], deleted)
+    for key, job in switches.items():
+        out[key] = (True, f'{WORKFLOW}: its job {job} changed, or one it depends on')
+    for key in WORKFLOW_READERS:
+        if not out[key][0]:
+            out[key] = (True, f'{WORKFLOW} changed, which a unit test reads')
+    return out
+
+
 # The five lockfile entries the release signs (frames/sonoff-nspanel-pro-120/tools/radio/pins.py), matched by name so a
 # duplicate or a moved URL still counts as a change.
 RADIO_PINS = ('ns-radio-tool', 'ns-otbr-agent', 'ns-ot-ctl', 'ns-rcp', 'ns-router')
@@ -295,7 +412,7 @@ def radio_pins(revision):
     return [a for a in json.loads(lock)['assets'] if a['name'] in RADIO_PINS]
 
 
-def from_git(base, head):
+def from_git(base, head, pull_request=False):
     try:
         if not base or set(base) == {'0'}:
             return everything('no base commit')
@@ -307,7 +424,16 @@ def from_git(base, head):
     changed = [p for _, p in pairs]
     if not changed:
         return everything('git diff found no change')
-    jobs = select(changed, [p for s, p in pairs if s == 'D'])
+    deleted = [p for s, p in pairs if s == 'D']
+    if pull_request and WORKFLOW in changed and WORKFLOW not in deleted:
+        try:
+            before, after = (subprocess.run(['git', 'show', '--end-of-options', f'{r}:{WORKFLOW}'], check=True, capture_output=True,
+                                            text=True, encoding='utf-8').stdout for r in (base, head))
+        except (subprocess.CalledProcessError, OSError, UnicodeDecodeError) as e:
+            return everything(f'{WORKFLOW} could not be read ({e})')
+        jobs = narrow_workflow(before, after, changed, deleted)
+    else:
+        jobs = select(changed, deleted)
     # Only skip a lockfile-only match when both revisions prove the radio entries identical.
     lock = 'kiln/assets.lock.json'
     if lock in changed and not select([p for p in changed if p != lock])['nspanel_radio'][0]:
@@ -341,13 +467,14 @@ def main(argv):
     g.add_argument('--files', nargs='+')
     g.add_argument('--table', action='store_true')
     ap.add_argument('--head', default='HEAD')
+    ap.add_argument('--pull-request', action='store_true', help='a pr.yml change may run only the jobs it touches')
     ap.add_argument('--summary', help='append a Markdown table of what runs and why')
     a = ap.parse_args(argv)
     if a.table:
         print(table())
         return 0
     result = (everything('every job on this event') if a.all else select(a.files) if a.files
-              else from_git(a.base, a.head))
+              else from_git(a.base, a.head, a.pull_request))
     for key, (runs, why) in result.items():
         print(f'{key}={"true" if runs else "false"}')
     if a.summary:

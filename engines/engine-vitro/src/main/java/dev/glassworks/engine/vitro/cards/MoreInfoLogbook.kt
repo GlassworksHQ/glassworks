@@ -36,8 +36,7 @@ import kotlin.math.roundToInt
  * header with "Show more" (a link to `/logbook` for the entity from the start of yesterday), then `ha-logbook` as the
  * dialog sets it (`narrow`, `no-icon`, `name-detail="none"`, `graph-color`, `max-entries="100"`): the last 24 hours from
  * a `logbook/event_stream` subscription that stays open, newest first under day headers, each row a state dot on a
- * rail, the value, the cause's badge, the time and a chevron. A row's tap opens HA's detail dialog, which only HA's
- * frontend has ([onEntry]).
+ * rail, the value, the cause's badge, the time and a chevron. A row's tap opens its entry's detail ([onEntry]).
  *
  * [capped]: `--logbook-max-height: 250px`, the list scrolling inside it (a window more than 450 wide and 500 tall);
  * else as tall as its rows. [onUnsupported] is told, once, when a row needs what Vitro can't draw as HA does (an
@@ -47,7 +46,7 @@ internal class MoreInfoLogbookView(
     private val ctx: VitroCardContext,
     private val entityId: String,
     private var capped: Boolean,
-    private val onEntry: (LogbookEntry) -> Unit,
+    private val onEntry: (LogbookEntry, HaLogbook.Users) -> Unit,
     private val onShowMore: (String) -> Unit,
     private val onUnsupported: (String) -> Unit,
 ) : LinearLayout(ctx.context) {
@@ -204,7 +203,7 @@ internal class MoreInfoLogbookView(
         val limited = shown.take(MAX_ENTRIES)
         // Every cause badge first: one HA would draw as the brand's image hands the dialog to HA's frontend.
         val causes = limited.map { HaLogbook.rowCause(it, users, ::store) }
-        causes.firstOrNull { it != null && HaLogbook.causeIcon(it) == HaLogbook.UNSUPPORTED }?.let { c ->
+        causes.firstOrNull { it != null && HaLogbook.causeIcon(it, ctx.haConfig()) == HaLogbook.UNSUPPORTED }?.let { c ->
             if (!handedOff) {
                 handedOff = true
                 onUnsupported("an Activity entry caused by ${c.brandDomain}, whose brand image Vitro doesn't draw")
@@ -255,7 +254,7 @@ internal class MoreInfoLogbookView(
             setPadding(side, 0, side, 0)
             minimumHeight = px(40f)
             isClickable = true
-            setOnGuardedClick { onEntry(e) }
+            setOnGuardedClick { onEntry(e, users) }
         }
         applyHaRipple(row, 0f, theme.dark)
         row.addView(LogbookNode(ctx.context, dotColor(e) ?: Color.TRANSPARENT, theme.dividerColor, disabledColor(), unavailable, firstOfDay, lastOfDay),

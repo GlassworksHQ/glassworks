@@ -1,0 +1,122 @@
+{
+ "title": "Tile: a light's favorite colors and effect menu beside the light (inline)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.living_room",
+    "features_position": "inline",
+    "features": [
+     {
+      "type": "light-color-favorites"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "light.living_room",
+    "features_position": "inline",
+    "features": [
+     {
+      "type": "light-effect"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.living_room": {
+    "state": "on",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Living Room Strip",
+     "supported_features": 44,
+     "supported_color_modes": [
+      "color_temp",
+      "rgbww"
+     ],
+     "color_mode": "rgbww",
+     "brightness": 200,
+     "rgb_color": [
+      255,
+      0,
+      128
+     ],
+     "hs_color": [
+      329.9,
+      100
+     ],
+     "effect_list": [
+      "none",
+      "rainbow",
+      "colorloop",
+      "Fireworks"
+     ],
+     "effect": "rainbow",
+     "min_color_temp_kelvin": 2000,
+     "max_color_temp_kelvin": 6535
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.living_room",
+    "pl": "demo",
+    "op": {
+     "light": {
+      "favorite_colors": [
+       {
+        "color_temp_kelvin": 2700
+       },
+       {
+        "color_temp_kelvin": 6500
+       },
+       {
+        "rgb_color": [
+         255,
+         0,
+         128
+        ]
+       },
+       {
+        "hs_color": [
+         210,
+         80
+        ]
+       },
+       {
+        "rgbw_color": [
+         0,
+         120,
+         40,
+         90
+        ]
+       },
+       {
+        "rgbww_color": [
+         60,
+         0,
+         120,
+         40,
+         180
+        ]
+       },
+       {
+        "rgb_color": [
+         255,
+         250,
+         235
+        ]
+       }
+      ]
+     }
+    }
+   }
+  ]
+ }
+}

@@ -4,6 +4,7 @@
 // assumed installed, as the engine's own offline checker assumes. The lists come from
 // public/vitro-compat.json (also served at /vitro-compat.json), which a test keeps equal to
 // VitroSupport.kt in the engine and to the audit script's lists.
+import { cssPaint } from "./vitroCssPaint";
 import manifest from "../../public/vitro-compat.json";
 import { buttonCardReasons, expandTemplates } from "./vitroButtonCard";
 import { stripCssComments } from "./vitroCss";
@@ -1503,7 +1504,7 @@ function isPlainCssColor(raw: string): boolean {
   const s = resolveVarFallback(raw).toLowerCase();
   if (!s) return false;
   if (CSS_NAMED_COLORS.has(s) || CSS_HEX_COLOR.test(s)) return true;
-  return isCssColor4Function(s);
+  return isCssColor4Function(s) || cssPaint(s, "mix", CSS_NAMED_COLORS);
 }
 
 const OPEN_TAG = /<([a-zA-Z][a-zA-Z0-9-]*)/g;
@@ -2124,6 +2125,14 @@ function shownValue(value: string): string {
   return safe.length <= 80 ? safe : `${safe.slice(0, 80)}…`;
 }
 
+/** Whether Vitro can't draw this value of one of ha-card's own variables, and leaves the theme's (CardVariables.undrawnShape). */
+function undrawnShape(name: string, value: string): boolean {
+  if (name === "--ha-card-background") return backgroundProblem(value, true) !== null;
+  if (name === "--ha-card-box-shadow") return value.includes("inset");
+  if (name !== "--ha-card-border-radius" && name !== "--ha-card-border-width") return false;
+  return value.startsWith("calc(") ? value.includes("%") : /^[^"'].*[%/]|^[^"']\S*\s+\S|^[^"'a-z]*\d(?!px|r?em|[\d.])[a-z]/.test(value);
+}
+
 /** Checks one rule's declarations against what Vitro draws for its sheet (CardCompat.checkDeclarations). */
 function checkDeclarations(
   type: string,
@@ -2157,7 +2166,7 @@ function checkDeclarations(
             ? "isn't drawn natively (unsupported gradient)"
             : null;
         if (problem) reasons.add(`card_mod \`${key}\` ${shown()} ${problem}`);
-      } else if (!cascade && !CARD_VARIABLES.has(name.slice(2))) {
+      } else if ((!cascade && !CARD_VARIABLES.has(name.slice(2))) || (checkable && undrawnShape(name, value))) {
         notes.add(gap("card variable", `\`${name}\` on \`${type}\``));
       }
       continue;
@@ -2327,7 +2336,7 @@ function isGradientColor(token: string): boolean {
   if (!t) return false;
   if (t === "transparent" || t === "currentcolor") return true;
   if (/^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/.test(t)) return true;
-  if (/^(?:rgb|rgba|hsl|hsla|hwb|oklch|oklab|lab|lch|color)\(/.test(t)) return true;
+  if (/^(?:rgb|rgba|hsl|hsla|hwb|oklch|oklab|lab|lch|color|color-mix)\(/.test(t)) return true;
   if (t.startsWith("var(")) return true;
   return /^[a-z]+$/.test(t) && !["to", "at", "circle", "ellipse", "closest-side", "closest-corner", "farthest-side", "farthest-corner", "left", "right", "top", "bottom", "center"].includes(t);
 }

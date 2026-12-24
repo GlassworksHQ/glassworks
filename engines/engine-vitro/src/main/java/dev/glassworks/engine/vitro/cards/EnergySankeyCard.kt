@@ -59,6 +59,7 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
 
     private val title: TextView? = config.raw.truthyText("title")?.let { words ->
         cssBlockText(ctx.headerText(), 24f, ctx.theme.primaryTextColor).apply {
+            tag = CARD_TITLE
             text = words
             setCssLetterSpacing(HEADER_SPACING)
             lineBox(ctx, this, 24f, 1.2f, gecko = true)

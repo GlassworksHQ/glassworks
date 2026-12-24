@@ -71,6 +71,22 @@ test("the page's tap waits for the bar: the point moves down as the graph comes"
   assert.equal(cardTapState(tap).aimed, false);
 });
 
+test("the page's tap waits until HA's view has given the section its width", (t) => {
+  const was = globalThis.document;
+  t.after(() => { globalThis.document = was; });
+  const tap = { x: 0.5, y: 0.5, width: 672 };
+  const bar = el('rect', 'bar', box(430, 60, 25, 130));
+  page({ height: 200, targets: [bar], under: bar });
+  const all = globalThis.document.querySelectorAll();
+  const section = (width) => { globalThis.document = { querySelectorAll: () => [el('hui-grid-section', '', box(100, 24, width, 200)), ...all] }; };
+  section(150);
+  assert.deepEqual(cardTapState(tap), { at: null, aimed: false, on: 'a section 150 px wide, not 672', touched: false, dialog: false });
+  section(671.7);
+  assert.equal(cardTapState(tap).aimed, true);
+  section(150);
+  assert.equal(cardTapState({ x: 0.5, y: 0.5 }).aimed, true, 'capture.mjs names no width');
+});
+
 test("touched is a bar's or a point's times, not a legend name's, and no dialog", (t) => {
   const was = globalThis.document;
   t.after(() => { globalThis.document = was; });
