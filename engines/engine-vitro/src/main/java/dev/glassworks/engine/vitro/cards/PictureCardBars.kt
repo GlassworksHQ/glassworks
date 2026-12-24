@@ -52,13 +52,15 @@ internal class PictureFooterBoth(context: Context) : ViewGroup(context) {
 }
 
 /**
- * Puts a picture card's [text] where GeckoView draws it, centered in the footer on its `line-height: 16px` (a glance
+ * Puts a picture card's [texts] where GeckoView draws them, centered in the footer on its `line-height: 16px` (a glance
  * title's taller line centers the same): Android's own centering drops a half px, a px too high (#4022).
  */
-internal fun captionOnItsLine(text: TextView, dp: Float) {
-    val bar = text.parent as? View ?: return
-    if (text.visibility != View.VISIBLE || text.layout == null) return
-    text.baselineAt(GeckoSnap.centeredBaseline(0, GeckoSnap.au(bar.height.toFloat(), dp), GeckoSnap.au(16f * dp, dp), text.paint, dp))
+internal fun captionsOnTheirLine(dp: Float, vararg texts: TextView) {
+    for (text in texts) {
+        val bar = text.parent as? View ?: continue
+        if (text.visibility != View.VISIBLE || text.layout == null) continue
+        text.baselineAt(GeckoSnap.centeredBaseline(0, GeckoSnap.au(bar.height.toFloat(), dp), GeckoSnap.au(16f * dp, dp), text.paint, dp))
+    }
 }
 
 /**

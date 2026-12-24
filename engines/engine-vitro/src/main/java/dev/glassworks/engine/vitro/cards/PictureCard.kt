@@ -589,8 +589,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
 
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
-        captionOnItsLine(caption, ctx.dp)
-        captionOnItsLine(stateCaption, ctx.dp)
+        captionsOnTheirLine(ctx.dp, caption, stateCaption)
         for (v in arrayOf(img, streamHost, placeholder)) {
             if (v != null && v.parent === this && v.layoutParams.height == MATCH_PARENT) v.reachDown(bottom - top - measuredHeight)
         }
