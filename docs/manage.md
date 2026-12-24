@@ -18,7 +18,7 @@ Because Manage is part of Glassworks Core, every supported frame—from the Aqar
 | **Device page** *(e.g. S1 Plus or Pixel Tablet)* | Hardware-specific details that do not belong to a single pane: on the S1 Plus, **Block Aqara cloud**, disabled Aqara apps, radio mode shortcut, and **Silent updates**; on Android tablets, **Silent updates**, device owner status, dock status, model, and Android version ([Silent updates](esphome.md#silent-updates)). |
 | **Log** | Rolling 7-day log persisted across reboots. Filter by warnings or errors, search by keyword, or click **Download diagnostics** to export a redacted troubleshooting bundle. |
 | **Backup** | Download this panel's settings as a file, or restore one after reviewing every change ([details below](#back-up-and-restore-settings)). |
-| **Security** | Lists every browser currently signed in to Manage, with one-click **Sign out**. Below it are the actions that need someone at the panel: **Allow setup over the network**, **Close setup over the network** and **Reset the panel** ([details below](#actions-that-need-the-panels-code)). On devices where Glassworks manages USB debugging authorization (the lululemon Mirror and the Aqara S1 Plus), a Home Assistant administrator can also allow a new computer and remove allowed ones here. |
+| **Security** | Lists every browser currently signed in to Manage, with one-click **Sign out**. Below it are the [settings PIN](#settings-pin) and the actions that need someone at the panel: **Allow setup over the network**, **Close setup over the network** and **Reset the panel** ([details below](#actions-that-need-the-panels-code)). On devices where Glassworks manages USB debugging authorization (the lululemon Mirror and the Aqara S1 Plus), a Home Assistant administrator can also allow a new computer and remove allowed ones here. |
 | **About** | App and frame versions, hardware frame ID, and open-source licenses. |
 
 The interface adapts cleanly to mobile browsers (folding navigation behind the `☰` menu) and automatically matches your browser's light or dark theme.
@@ -87,7 +87,7 @@ Manage renders live values when each page loads rather than streaming updates ov
 
 The file stays in the panel's memory until you click **Done** or **Cancel**, for up to 30 minutes, and it's gone if the app restarts.
 
-**What isn't in the file:** passwords and other sign-ins, the panel's Home Assistant address and sign-in, Wi-Fi, the radio's Zigbee or Thread network, whether a relay is on, installed shards, and lists inside a shard's settings. A pane that was off when you saved has only its on/off in the file. The file does hold addresses you typed in, such as a custom sound's, so look through it before you share it.
+**What isn't in the file:** the [settings PIN](#settings-pin), passwords and other sign-ins, the panel's Home Assistant address and sign-in, Wi-Fi, the radio's Zigbee or Thread network, whether a relay is on, installed shards, and lists inside a shard's settings. A pane that was off when you saved has only its on/off in the file. The file does hold addresses you typed in, such as a custom sound's, so look through it before you share it.
 
 ## Remote control
 
@@ -111,7 +111,7 @@ Then click **Take control** on the Remote page. Click to tap, hold to hold, and 
 Manage offers two ways to authenticate:
 
 1. **Continue with Home Assistant (recommended):** Redirects to your local Home Assistant login page so the panel never sees your password. Only **Home Assistant administrators** are granted access. Manage only talks to Home Assistant addresses on your local network (private IP or `.local` hostname)—never public or Nabu Casa URLs.
-2. **Show a code on the panel:** Use this fallback if Home Assistant is offline. The panel displays a one-time 6-digit code for 5 minutes; enter it in your browser to sign in. *(If you sign in with a code before configuring a Home Assistant URL, that session resets once Home Assistant is configured.)*
+2. **Show a code on the panel:** Use this fallback if Home Assistant is offline. The panel displays a one-time 6-digit code for 5 minutes; enter it in your browser to sign in. *(If you sign in with a code before configuring a Home Assistant URL, that session resets once Home Assistant is configured.)* If the panel has a [settings PIN](#settings-pin), the page asks for it next.
 
 Check **Remember this browser for 30 days** to stay signed in across browser restarts; otherwise your session ends when you close the browser (or after 12 hours). You can review and revoke active browser sessions anytime on the **Security** page. Changing the panel's Home Assistant address automatically signs out all active Manage sessions.
 
@@ -135,6 +135,30 @@ Just like **Reboot**, a few sensitive actions verify that someone is physically 
 **What a reset keeps:** Android's Wi-Fi connection, the installed Glassworks app, the rolling Log, your radio configuration (keeping any active Zigbee or Thread network running—turn the radio off on its own page if you want to stop it), and your panel's device entry and ESPHome encryption key in Home Assistant. To remove the panel from Home Assistant as well, delete it from Home Assistant's ESPHome integration.
 
 **Fast multi-address fallback:** If your Home Assistant `.local` hostname resolves to both IPv6 and IPv4 addresses—for instance, when an mDNS reflector advertises an unreachable IPv6 address—Glassworks races connections across addresses like a modern browser so sign-in succeeds quickly without timing out.
+
+## Settings PIN
+
+A PIN is optional and off by default. Set one if children, guests or tenants can reach the panel and you'd like its settings to stay as they are. It's 4 to 8 digits, under **Settings → Security → Settings PIN** on the panel, or on Manage's **Security** page.
+
+**What it does**
+
+- **On the panel**, the settings menu asks for the PIN on a keypad every time it opens, however you open it: the corner taps, the notification, or an intent. Closing the menu locks it again. A menu left alone closes after 5 minutes, and the keypad after 30 seconds.
+- **On Manage**, signing in with the code the panel shows asks for the PIN too. Otherwise anyone at the panel could ask for a code from their phone and skip the keypad.
+- **The dashboard is never locked.** The PIN is about managing the panel, not using it.
+- **On a panel without touch**, such as the lululemon Mirror, there's no menu to lock, so the PIN only covers signing in to Manage with the code.
+
+**If you forget it,** sign in to Manage with Home Assistant as an administrator. That sign-in never asks for the PIN, and it can change the PIN or turn it off without the current one. That's also why a panel needs a Home Assistant on your local network before it takes a PIN. A browser signed in with the panel's code has to give the current PIN first. On the panel, being in the menu is enough. A [reset](#actions-that-need-the-panels-code) clears the PIN.
+
+**Wrong tries are limited.** After five in a row, the next try waits 30 seconds, then 1 minute, 5 minutes and 15 minutes. The panel and Manage share one count, and restarting the app or the panel, or changing its clock, doesn't shorten the wait. The right PIN clears it.
+
+**Browsers that are already signed in:** setting or changing the PIN signs out every browser that signed in with the panel's code, except the one you did it from. Browsers signed in with Home Assistant stay signed in.
+
+**What it doesn't do:** it keeps people from changing the panel's settings. It doesn't stop someone with adb access or the hardware in their hands. It also doesn't cover:
+
+- **The setup screen**, which comes back when the panel loses its Wi-Fi or Home Assistant and is how you get it working again. While that screen's setup Wi-Fi is on, the setup page takes the panel's code alone.
+- **Setup over the network while someone allowed it** ([Set up over the network](#set-up-over-the-network)). With a PIN set, it stays closed until you allow it, even if Home Assistant hasn't added the panel yet.
+
+The panel stores only a salted, slow hash of the PIN. The PIN is never in the Log, diagnostics, a backup, Copy settings or the settings API. The Log does say when it was set, changed or turned off, and by whom.
 
 ## How it keeps you safe
 

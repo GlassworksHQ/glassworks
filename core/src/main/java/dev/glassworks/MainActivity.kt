@@ -358,7 +358,7 @@ open class MainActivity : Activity() {
         threadJoinOverlay = dev.glassworks.setup.ThreadJoinOverlay(this).apply {
             onClose = { HaAuth.threadJoin.disarm(); hide() }
         }
-        settingsOverlay = KioskSettingsOverlay(this).apply { onRestart = ::restartProcess }
+        settingsOverlay = KioskSettingsOverlay(this).apply { onRestart = ::restartProcess; lock = glassworks.pinLock(this@MainActivity) }
         // Improv-aware from the start: KioskService (which registers the provider) starts after this.
         wifiStatus = ImprovWifiStatus(this)
         root = android.widget.FrameLayout(this)

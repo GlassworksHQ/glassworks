@@ -6,6 +6,7 @@ package dev.glassworks.manage
 
 import dev.glassworks.pane.SettingsChange
 import dev.glassworks.pane.SettingsItem
+import dev.glassworks.settings.PinLock
 import dev.glassworks.web.HttpRequest
 import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.PageShell
@@ -27,7 +28,7 @@ import java.util.concurrent.atomic.AtomicReference
  * Everything else needs a signed-in browser.
  *
  * Signing in: with Home Assistant ([HaSignIn]: local HA only, admins only, HA's token revoked at once), or
- * with the code on the panel's screen ([PanelCode]). Either gives the browser this page's own session
+ * with the code on the panel's screen ([PanelCode]), then the PIN if one is set ([ManagePin]). Either gives the browser this page's own session
  * ([SessionStore]): an HttpOnly, SameSite=Strict cookie, for 30 days when remembered.
  *
  * Every POST must come from this page: its `Origin` is the panel's own, and a signed-in one carries the
@@ -67,8 +68,12 @@ class ManageServer(
     private val usb: ManageUsbDebugging? = null,
     /** Installing and updating shards on the Shards page (#940); null leaves them out. */
     private val shards: ManageExtensions? = null,
+    /** The PIN the code sign-in asks for too, while one is set; null for none. */
+    pin: PinLock? = null,
 ) {
     private val random = SecureRandom()
+
+    private val pin = ManagePin(pin, monoMs)
 
     /**
      * The requests whose body the server streams to this page instead of reading it ([dev.glassworks.web.HttpServer]'s
@@ -669,10 +674,12 @@ class ManageServer(
         val next = safeNext(req.form["next"])
         val remember = req.form["remember"] == "1"
         val (pre, cookie) = pre(req)
+        req.form["pin"]?.let { return pinSignIn(req, pre, it, next, remember) }
         val typed = req.form["code"]
         if (typed == null) {
+            pin.forget(pre)
             return when (val shown = code.show(PURPOSE_SIGN_IN, manageText("manage.code.purpose"), pre)) {
-                is PanelCode.Show.Ok -> HttpResponse.seeOther("/manage/code?next=" + enc(next) + if (remember) "&remember=1" else "", cookie)
+                is PanelCode.Show.Ok -> HttpResponse.seeOther(codePage(next, remember), cookie)
                 is PanelCode.Show.Locked -> codeLocked(req, next, remember)
                 is PanelCode.Show.Busy -> { capped(req, shown); codeDialog(req, busyText(shown), next, remember, 429) }
                 PanelCode.Show.Unavailable -> {
@@ -682,11 +689,11 @@ class ManageServer(
             }
         }
         return when (val c = code.check(PURPOSE_SIGN_IN, pre, typed)) {
-            PanelCode.Check.Ok -> {
-                val (token, s) = sessions.create(null, SignedInWith.PANEL_CODE, SessionStore.browserName(req.headers["user-agent"]), remember, haBase())
-                event("A browser signed in with the panel's code (${s.browser})")
-                HttpResponse.seeOther(next, mapOf("Set-Cookie" to sessionCookie(token, remember) + "\n" + clearCookie(PRE)))
-            }
+            // No session yet: someone at the panel can read its code without knowing the PIN.
+            PanelCode.Check.Ok -> if (pin.isSet) {
+                pin.codeGiven(pre)
+                HttpResponse.seeOther(codePage(next, remember), cookie)
+            } else signedInWithCode(req, next, remember, null)
             is PanelCode.Check.Wrong -> {
                 event("Wrong code typed to sign in")
                 codeDialog(req, if (c.triesLeft > 0) manageText("manage.code.wrong", "count" to c.triesLeft)
@@ -697,11 +704,40 @@ class ManageServer(
         }
     }
 
+    private fun codePage(next: String, remember: Boolean) = "/manage/code?next=" + enc(next) + if (remember) "&remember=1" else ""
+
+    /** [gave]: the PIN set when it was checked. One set since ends this session at its next request ([SessionStore]). */
+    private fun signedInWithCode(req: HttpRequest, next: String, remember: Boolean, gave: String?): HttpResponse {
+        val (token, s) = sessions.create(null, SignedInWith.PANEL_CODE, SessionStore.browserName(req.headers["user-agent"]), remember, haBase(), gave)
+        event("A browser signed in with the panel's code${if (gave != null) " and the PIN" else ""} (${s.browser})")
+        return HttpResponse.seeOther(next, mapOf("Set-Cookie" to sessionCookie(token, remember) + "\n" + clearCookie(PRE)))
+    }
+
+    /** The PIN after the code: only for the browser that just gave the right code ([ManagePin.codeGiven]). */
+    private fun pinSignIn(req: HttpRequest, browser: String, typed: String, next: String, remember: Boolean): HttpResponse {
+        if (!pin.expects(browser)) return codeDialog(req, manageText("manage.code.expired"), next, remember, 401)
+        val now = pin.id
+        val problem = pin.check(typed) ?: return if (pin.forget(browser)) signedInWithCode(req, next, remember, now)
+            else codeDialog(req, manageText("manage.code.expired"), next, remember, 401)
+        return pinDialog(problem, next, remember, if (pin.waiting) 429 else 401)
+    }
+
+    private fun pinDialog(problem: String?, next: String, remember: Boolean, status: Int) =
+        html(status, pages.pinDialog(name(), mapOf("next" to next) + if (remember) mapOf("remember" to "1") else emptyMap(), problem))
+
+    /** The PIN's dialog on the Security page ([SettingsItem.SignIn.digits]): a new one twice, or Turn off. */
+    private fun changePin(req: HttpRequest, s: Session, viewer: ManagePages.Viewer, page: String, key: String): HttpResponse {
+        val problem = pin.change(req.form, who(s), homeAssistant = s.with == SignedInWith.HOME_ASSISTANT)
+            ?: run { sessions.gavePin(s.id, pin.id); return HttpResponse.seeOther(page) }
+        return settingsPage(host.status(), viewer, page.removePrefix("/"), ManagePages.Dialog.Edit(key, problem), code = 422, mine = s.id)!!
+    }
+
     private fun codeLocked(req: HttpRequest, next: String, remember: Boolean) =
         codeDialog(req, manageText("manage.code.locked", "time" to hhmm(code.lockedUntil() ?: 0)), next, remember, 429)
 
     private fun codeDialog(req: HttpRequest, problem: String?, next: String = safeNext(req.query["next"]),
                            remember: Boolean = req.query["remember"] == "1", status: Int = 200): HttpResponse {
+        if (req.method == "GET" && req.cookies[PRE]?.let(pin::expects) == true) return pinDialog(pin.waitLine(), next, remember, 200)
         val html = pages.codeDialog(
             name(), manageText("manage.code.enter"), manageText("manage.code.visible"), "/manage/code", manageText("manage.code.signIn"),
             "/", mapOf("next" to next) + if (remember) mapOf("remember" to "1") else emptyMap(), problem, danger = false,
@@ -738,7 +774,7 @@ class ManageServer(
                 html(200, pages.log(status, viewer, log.read(level, q), level, q))
             }
             path == "/log/diagnostics.txt" -> diagnostics()
-            path == "/security" -> securityResponse(200, status, viewer, s.id, notice(req.query["done"]), req.query["usb"], req.query["net"])
+            path == "/security" && req.query["edit"] == null -> securityResponse(200, status, viewer, s.id, notice(req.query["done"]), req.query["usb"], req.query["net"])
             path == "/about" -> html(200, pages.about(status, viewer))
             path == ManageBackup.PATH -> backup.page(req, s.id, viewer)
             path == ManageBackup.DOWNLOAD -> backup.download(who(s))
@@ -902,6 +938,7 @@ class ManageServer(
      */
     private fun changeSignIn(req: HttpRequest, s: Session, viewer: ManagePages.Viewer, page: String,
                              key: String, what: String, item: SettingsItem.SignIn): HttpResponse {
+        if (item.digits != null) return changePin(req, s, viewer, page, key)
         val clear = req.form["clear"] == "1"
         val problem = onMain { done ->
             if (clear) SettingsChange.clear(item, done) else SettingsChange.signIn(item, req.form["user"].orEmpty(), req.form["password"].orEmpty(), done)

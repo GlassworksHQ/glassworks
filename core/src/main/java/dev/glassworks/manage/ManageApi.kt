@@ -209,7 +209,8 @@ class ManageApi(
                     .also { if (i.perPanel) it.put("copy", false) }
                 is SettingsItem.Text -> o.put("kind", "text").put("value", i.value()).put("shown", SettingsChange.shown(i)).put("restarts", i.restartsApp)
                     .also { if (i.perPanel) it.put("copy", false) }
-                is SettingsItem.SignIn -> o.put("kind", "sign-in").put("set", i.isSet())
+                // The panel's PIN is only its own: not in the API, so not in Copy settings or a backup either.
+                is SettingsItem.SignIn -> if (i.digits != null) return@runCatching null else o.put("kind", "sign-in").put("set", i.isSet())
                 else -> return@runCatching null
             }
         }.getOrNull()

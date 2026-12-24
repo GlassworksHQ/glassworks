@@ -124,9 +124,16 @@ class KioskPrefs(
         get() = sp.getLong("lan_setup_until", 0L)
         private set(v) = sp.edit().putLong("lan_setup_until", v).apply()
 
-    /** Pairing over the LAN is open: Home Assistant hasn't adopted the panel yet, or it was re-armed lately. */
+    /**
+     * Pairing over the LAN closes until it's re-armed: Home Assistant adopted the panel, or a PIN is set
+     * ([dev.glassworks.settings.PinLock]), which anyone at the panel could get around by setting it up again.
+     */
+    val lanSetupOver: Boolean
+        get() = haSeen || sp.contains(dev.glassworks.settings.PinLock.PIN)
+
+    /** Pairing over the LAN is open: the panel is still being set up ([lanSetupOver]), or it was re-armed lately. */
     val lanPairingOpen: Boolean
-        get() = !haSeen || System.currentTimeMillis() < lanSetupUntil
+        get() = !lanSetupOver || System.currentTimeMillis() < lanSetupUntil
 
     /** Opens pairing over the LAN for [dev.glassworks.setup.LanSetup.ARM_MS] from now. */
     fun armLanSetup() {
@@ -145,7 +152,7 @@ class KioskPrefs(
 
     /** Pairing over the LAN is open because someone re-armed it, not only because Home Assistant hasn't added the panel. */
     val lanSetupArmed: Boolean
-        get() = haSeen && System.currentTimeMillis() < lanSetupUntil
+        get() = lanSetupOver && System.currentTimeMillis() < lanSetupUntil
 
     /**
      * Native Lovelace rendering engine (Vitro Beta): off by default, read once at process start. Written with
