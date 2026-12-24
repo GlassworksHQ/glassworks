@@ -132,4 +132,10 @@ class TileSideBorderTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals("a template that drops the stripe gives its px back", at, name(card).left)
     }
+
+    /** At 1.5x a container 1.5 px out on each side starts 1 px out and ends 2 px out, so the toggle group is 81 px high (84 - 3), as in GeckoView. */
+    @Test @Config(qualifiers = "w480dp-h800dp-hdpi")
+    fun aToggleGroupRunsOutByGeckoViewsPx() {
+        assertEquals(81, shown(cards.getValue("toggle-group"), "").height)
+    }
 }

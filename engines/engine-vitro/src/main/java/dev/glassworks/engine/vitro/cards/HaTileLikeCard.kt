@@ -102,12 +102,6 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
         val (moreLeft, moreRight) = borderEndsPastTopPx
         val moreBottom = borderPastTopPx(BORDER_BOTTOM)
         val lp = row.layoutParams as MarginLayoutParams
-        if (!containerLinesExact && drawnBorderPx == 0 && moreLeft == 0 && moreRight == 0 && moreBottom == 0) {
-            // The toggle group has no border of its own, unless card_mod gives it one: its row runs over each edge.
-            val out = -(cardTheme.cardBorderWidthDp * ctx.dp).roundToInt()
-            if (lp.leftMargin != out || lp.topMargin != out || lp.rightMargin != out || lp.bottomMargin != out) lp.setMargins(out, out, out, out)
-            return
-        }
         val near = kotlin.math.floor(containerOver + 0.5f).toInt()
         val far = -kotlin.math.floor(-containerOver + 0.5f).toInt()
         // In an ordinary border the row keeps the card's own sides, but for the end of a card that [runsOverEnd]. In one thicker or
