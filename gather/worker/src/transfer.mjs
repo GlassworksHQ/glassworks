@@ -1,4 +1,5 @@
 import { binaryLimit, chunkSize } from '../public/transfers.mjs';
+import { imageKind } from './history.mjs';
 
 const deny = () => new Response(null, { status: 404 });
 const checksum = (sha) => Uint8Array.from(sha.match(/../g), (part) => parseInt(part, 16));
@@ -22,7 +23,14 @@ async function assemble(bucket, parts, object, size, sha) {
   await Promise.all([bucket.put(object, readable, { sha256: checksum(sha) }), feed()]);
 }
 
-export async function transfer(req, env, creator, id) {
+export async function transfer(req, env, user, id) {
+  const creator = user?.id;
+  let name = '';
+  try {
+    name = decodeURIComponent(req.headers.get('X-Name') || '').slice(0, 400);
+  } catch {
+    /* An unreadable name falls back to a generic one. */
+  }
   const key = /^Bearer ([0-9a-f]{64})$/.exec(req.headers.get('Authorization') || '')?.[1];
   const sha = req.headers.get('X-SHA256');
   const length = Number(req.headers.get('Content-Length'));
@@ -61,7 +69,12 @@ export async function transfer(req, env, creator, id) {
       object = freshKey();
       await assemble(bucket, parts, object, size, sha);
     } else await bucket.put(object, req.body, { sha256: checksum(sha) });
-    const entry = await stub.completeTransfer(key, creator, id, scope, { object, size, sha });
+    const file = { object, size, sha, name, login: user?.login };
+    if (scope.share) {
+      const head = await bucket.get(object, { range: { offset: 0, length: Math.min(16, size) } });
+      file.image = size <= 15 * 1024 * 1024 && imageKind(new Uint8Array(await head.arrayBuffer()));
+    }
+    const entry = await stub.completeTransfer(key, creator, id, scope, file);
     if (!entry) throw Error('Transfer expired');
     return Response.json(entry, { headers: { 'Cache-Control': 'no-store' } });
   } catch {

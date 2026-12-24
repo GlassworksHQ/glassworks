@@ -4,7 +4,11 @@ const appOrigin = 'https://gather.glassworks.dev';
 const callback = appOrigin + '/auth/callback';
 const github = 'https://github.com/login/oauth/';
 const repo = 'GlassworksHQ/glassworks';
-const lifetime = 3600;
+// GitHub App user tokens last eight hours. Stay just inside that, so a long
+// bring-up is not interrupted by an hourly sign-in.
+const lifetime = 8 * 3600 - 300;
+const recheckMs = 60000;
+const graceMs = 10 * 60000;
 const handshake = '__Host-gather-login';
 const session = '__Host-gather';
 const allowed = new Set(['maintain', 'admin']);
@@ -46,7 +50,7 @@ async function api(path, token) {
     redirect: 'manual',
     signal: AbortSignal.timeout(6000),
   });
-  if (!res.ok) throw Error('Cannot verify GitHub access');
+  if (!res.ok) throw Object.assign(Error('Cannot verify GitHub access'), { status: res.status });
   return res.json();
 }
 async function permission(token) {
@@ -73,21 +77,37 @@ export class Login extends DurableObject {
       return attempt.verifier;
     });
   }
-  async signIn(token) {
+  async signIn(token, seconds) {
     const user = await permission(token);
     if (!user) return false;
-    const expires = Date.now() + lifetime * 1000;
+    const now = Date.now();
+    const expires = now + seconds * 1000;
     await this.ctx.storage.setAlarm(expires);
-    await this.ctx.storage.put('session', { token, user, expires });
+    await this.ctx.storage.put('session', { token, user, expires, checked: now });
     return true;
   }
   async identify(includeToken = false) {
     const current = await this.ctx.storage.get('session');
     if (!current || current.expires <= Date.now()) return null;
-    const user = await permission(current.token);
-    if (!user || user.id !== current.user.id) {
-      await this.clear();
-      return null;
+    let user = current.user;
+    const now = Date.now();
+    // Uploads and downloads arrive in many parts. Recheck the role once a minute
+    // rather than on each part, and ride out a short GitHub outage. A definite
+    // refusal still ends the session at once.
+    if (!(now - current.checked < recheckMs)) {
+      try {
+        user = await permission(current.token);
+      } catch (error) {
+        const refused =
+          [401, 403, 404].includes(error.status) && !(error.status === 403 && now - current.checked < graceMs);
+        if (refused) user = null;
+        else if (!(now - current.checked < graceMs)) throw error;
+      }
+      if (!user || user.id !== current.user.id) {
+        await this.clear();
+        return null;
+      }
+      if (user !== current.user) await this.ctx.storage.put('session', { ...current, checked: now });
     }
     return {
       ...user,
@@ -159,16 +179,18 @@ export async function auth(req, env) {
       redirect: 'manual',
       signal: AbortSignal.timeout(6000),
     });
-    const token = response.ok && (await response.json()).access_token;
+    const grant = response.ok ? await response.json() : {};
+    const token = grant.access_token;
     const next = random();
-    if (typeof token !== 'string' || !token || !(await authObject(env, next).signIn(token))) return denied();
-    return redirect('/', cookie(handshake), cookie(session, next, lifetime));
+    const seconds = Math.min(lifetime, Number(grant.expires_in) > 600 ? Number(grant.expires_in) - 300 : lifetime);
+    if (typeof token !== 'string' || !token || !(await authObject(env, next).signIn(token, seconds))) return denied();
+    return redirect('/', cookie(handshake), cookie(session, next, seconds));
   } catch {
     return denied();
   }
 }
 
-// Index only the creator's active invitations. No transcripts or owner credentials.
+// Index the team's active sessions. No transcripts or owner credentials.
 export class Workspace extends DurableObject {
   async list() {
     const now = Date.now();

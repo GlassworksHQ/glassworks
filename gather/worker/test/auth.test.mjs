@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { Miniflare, Response } from 'miniflare';
+import { modules } from './modules.mjs';
 
 const origin = 'https://gather.glassworks.dev';
 const config = JSON.parse(readFileSync('wrangler.json'));
@@ -83,7 +84,17 @@ test('only maintain or admin, never the legacy write permission', async () => {
   for (role of ['write', 'read', 'triage', 'custom']) assert.equal(await login(), undefined);
   for (role of ['maintain', 'admin']) assert.ok(await login());
 });
-test('room creator identity, GitHub revocation and logout guard hosted sessions', async () => {
+test('any maintainer can join a session, and GitHub revocation and logout end access', async (t) => {
+  const original = mf;
+  const { scriptPath, modulesRules, ...rest } = options;
+  mf = new Miniflare({
+    ...rest,
+    modules: modules(scriptPath, { 'auth.mjs': [['const recheckMs = 60000', 'const recheckMs = 0']] }),
+  });
+  t.after(async () => {
+    await mf.dispose();
+    mf = original;
+  });
   role = 'maintain';
   id = 7;
   const first = await login();
@@ -106,8 +117,13 @@ test('room creator identity, GitHub revocation and logout guard hosted sessions'
   assert.equal((await (await get('/workspace', first)).json()).rooms.length, 1);
   id = 8;
   const second = await login();
-  assert.equal((await connect(key, second)).status, 404);
-  assert.equal((await (await get('/workspace', second)).json()).rooms.length, 0);
+  const colleague = await connect(key, second);
+  assert.equal(colleague.status, 101);
+  const peer = participant(colleague.webSocket);
+  assert.equal((await peer.next()).you, 'demo');
+  const listed = (await (await get('/workspace', second)).json()).rooms;
+  assert.equal(listed.length, 1);
+  assert.equal(listed[0].login, 'demo');
   id = 7;
   role = 'write';
   assert.equal((await get('/workspace', first)).status, 401);
@@ -213,7 +229,7 @@ for (const mode of ['full', 'diagnostics']) {
     },
   );
 }
-test('hosted uploads stay private to the owner and the authorized room creator', { timeout: 10000 }, async (t) => {
+test('hosted uploads stay private to the owner and signed-in maintainers', { timeout: 10000 }, async (t) => {
   const original = mf;
   const archive = 'GlassworksHQ/glassworks-private-bins';
   const assets = [];
@@ -342,10 +358,8 @@ test('hosted uploads stay private to the owner and the authorized room creator',
   for (let n = 0; n < 6; n++) assert.equal((await owner.next()).files[0].release, undefined);
   id = 11;
   const other = await login();
-  assert.equal((await download(other)).status, 404);
-  id = 10;
-  role = 'write';
-  assert.equal((await download(cookie)).status, 404);
+  assert.equal((await download(other)).status, 200);
+  assert.equal((await download(other, invitation.invite)).status, 404);
   assert.equal((await download('', resume)).status, 200);
   owner.send({ op: 'end' });
   assert.equal((await owner.next()).ended, true);

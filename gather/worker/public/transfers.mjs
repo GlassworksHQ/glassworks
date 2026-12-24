@@ -2,7 +2,7 @@
 // the ingress limit, including binary backups returned from the owner.
 export const chunkSize = 16 * 1024 * 1024;
 export const binaryLimit = 512 * 1024 * 1024;
-export const fileLimit = 16;
+export const fileLimit = 128;
 
 async function request(url, options) {
   for (let attempt = 0; ; attempt++) {
@@ -12,7 +12,7 @@ async function request(url, options) {
   }
 }
 
-export async function upload(origin, key, path, bytes, sha) {
+export async function upload(origin, key, path, bytes, sha, name = '', progress) {
   const size = bytes.size ?? bytes.byteLength;
   if (!size || size > binaryLimit) throw Error('Invalid file size');
   let upload = '';
@@ -27,10 +27,12 @@ export async function upload(origin, key, path, bytes, sha) {
         'X-Size': String(size),
         'X-Offset': String(offset),
         'X-Upload': upload,
+        'X-Name': encodeURIComponent(name),
       },
       body: bytes.subarray ? bytes.subarray(offset, end) : bytes.slice(offset, end),
     });
     if (!res.ok) throw Error('Transfer refused');
+    progress?.(end / size);
     if (end === size) {
       const result = await res.clone().json();
       if (result.sha256 !== sha || result.size !== size) throw Error('Transfer verification failed');
