@@ -91,6 +91,9 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
      */
     private val containerOver: Float get() = drawnBorderPx - ctx.theme.cardBorderWidthDp * ctx.dp
 
+    /** Where that container starts, px from the row's own top: half a px over it at 1.5x. For a text placed by the container's middle. */
+    protected val containerStart: Float get() = if (containerLinesExact) containerOver - (row.layoutParams as MarginLayoutParams).topMargin else 0f
+
     private fun placeContainer() {
         if (!containerLinesExact) return
         val near = kotlin.math.floor(containerOver + 0.5f).toInt()
