@@ -475,7 +475,7 @@ internal class MoreInfoHistoryView(
             val padded = LineChartSpec(spec.lines, spec.xMin, spec.xMax, spec.unit, spec.heightCss, false, null, null, padding, windowStart = spec.windowStart)
             val host = shown[i + if (rows.isEmpty()) 0 else 1]
             host.draw(padded.heightCss) { z, w, h -> HaLineChart.scene(padded.at(z), w, ctx, h) }
-            host.says(taps, history.line[i].unit) { z -> HistoryLineWords(ctx, history.line[i], padded.at(z), showNames = false) }
+            host.says(taps, history.line[i].unit) { z -> HistoryLineWords(ctx, history.line[i], padded.at(z)) }
         }
         taps.done()
         shown.firstOrNull()?.let { onGraph(it.chart) }

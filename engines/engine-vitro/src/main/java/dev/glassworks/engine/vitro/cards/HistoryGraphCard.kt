@@ -506,7 +506,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         }
         fun line(host: ZoomableChart, i: Int, spec: LineChartSpec) {
             host.draw(spec.heightCss) { z, w, h -> HaLineChart.scene(spec.at(z), w, ctx, h) }
-            host.says(taps, chartKey(history.line[i])) { z -> HistoryLineWords(ctx, history.line[i], spec.at(z), names, colors, showNames) }
+            host.says(taps, chartKey(history.line[i])) { z -> HistoryLineWords(ctx, history.line[i], spec.at(z)) }
         }
         taps.begin()
         val kinds = buildList {
@@ -664,7 +664,9 @@ internal fun stateHistoryLineSpec(
                 ChartLine(xs, ys, sr.color, 0f, step = true, areaColor = areaStyleColor(sr.color, 0x7F), areaToOrigin = true)
             } else {
                 ChartLine(xs, ys, sr.color, 1.5f, step = true,
-                    fadedBefore = if (e.statistics.isNullOrEmpty()) Double.NaN else e.states.firstOrNull()?.lastChanged ?: Double.POSITIVE_INFINITY)
+                    fadedBefore = if (e.statistics.isNullOrEmpty()) Double.NaN else e.states.firstOrNull()?.lastChanged ?: Double.POSITIVE_INFINITY,
+                    // All of them only if some were left out.
+                    history = if (xs.size == sr.xs.size) HistoryPoints(e, sr.name, xs, ys) else HistoryPoints(e, sr.name, sr.xs.toDoubleArray(), sr.ys.toDoubleArray()))
             }
             if (!sr.fill) legend += LegendItem(e.entityId, sr.name, sr.color, HaHistoryLines.legendValue(sr.id, current, tempUnit))
         }
