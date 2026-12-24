@@ -11,8 +11,10 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityFilterCardView
+import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.GlanceCardView
 import dev.glassworks.engine.vitro.cards.StackInCardView
 import dev.glassworks.engine.vitro.compat.WebFallback
@@ -97,6 +99,34 @@ class EntityFilterCardTest {
         ef.collapseWhenEmpty = false
         assertEquals(View.VISIBLE, ef.visibility)
         assertEquals(0, ef.childCount)
+    }
+
+    /** `hui-entity-filter-card.ts` filters every entry by its entity, whatever its `type` (#4072); one without an entity never shows. */
+    @Test
+    fun anEntryWithATypeIsFilteredByItsEntity() {
+        put("light.a", "off", mapOf("friendly_name" to "Lamp A"))
+        put("light.b", "on", mapOf("friendly_name" to "Lamp B"))
+        put("light.c", "off", mapOf("friendly_name" to "Lamp C"))
+        fun shown(v: View): List<String> = when {
+            v.visibility != View.VISIBLE -> emptyList()
+            v is ViewGroup && v.childCount > 0 -> (0 until v.childCount).flatMap { shown(v.getChildAt(it)) } + ((v as? EntityRowView)?.nameText?.toString()?.let(::listOf) ?: emptyList())
+            v is EntityRowView -> listOf(v.nameText.toString())
+            v is TextView -> listOf(v.text.toString())
+            else -> emptyList()
+        }
+        for (more in listOf("", """, {"type":"button","entity":"light.c","name":"Button C"}""")) {
+            put("light.a", "off", mapOf("friendly_name" to "Lamp A"))
+            put("light.c", "off", mapOf("friendly_name" to "Lamp C"))
+            val (_, ef) = mount(
+                """{"type":"entity-filter","state_filter":["on"],"entities":[{"type":"divider"},{"type":"simple-entity","entity":"light.a"},{"type":"toggle-entity","entity":"light.b"}$more]}""",
+            )
+            fun names() = shown(ef).filter { it in setOf("Lamp A", "Lamp B", "Button C") }
+            assertEquals(more, listOf("Lamp B"), names())
+            put("light.a", "on", mapOf("friendly_name" to "Lamp A"))
+            put("light.c", "on", mapOf("friendly_name" to "Lamp C"))
+            idle()
+            assertEquals(more, listOf("Lamp A", "Lamp B") + (if (more.isEmpty()) emptyList() else listOf("Button C")), names())
+        }
     }
 
     @Test

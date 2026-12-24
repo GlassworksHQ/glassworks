@@ -359,7 +359,48 @@ class BubbleStylesTest {
         val green = colors("ha-card { --bubble-icon-color: #0f0; --bubble-accent-color: #00f }")
         assertEquals(GREEN, slider(green)); assertEquals(GREEN, sub(green))
         val plain = BubbleColors(context(theme("bubble-accent-color" to "#00f", "bubble-button-accent-color" to "#f00", "bubble-icon-color" to "#0f0")))
-        assertEquals("without styles as before (#3677)", BLUE to BLUE, slider(plain) to sub(plain))
+        assertEquals("the theme's own (#3677)", GREEN to GREEN, slider(plain) to sub(plain))
+        val accented = BubbleColors(context(theme("bubble-accent-color" to "#00f", "bubble-button-accent-color" to "#f00")))
+        assertEquals("without an icon color", RED to BLUE, slider(accented) to sub(accented))
+        val unset = BubbleColors(context(theme()))
+        assertEquals("without any of them, Bubble's blue on both", unset.accentColor() to unset.accentColor(), slider(unset) to sub(unset))
+        val off = lamp.copy(state = "0")
+        assertEquals("off, the plain fill", BLUE, plain.sliderFill(off, raw).first)
+    }
+
+    /** `background-color` of a value that's no color is none at all, not the next name in Bubble's list (#3676). */
+    @Test fun aGradientBehindABubbleColorPaintsNothing() {
+        fun colors(vararg vars: Pair<String, String>, type: String = "button") = BubbleColors(context(theme("secondary-background-color" to "#0f0", "card-background-color" to "#f00", *vars)), type = type)
+        val on = EntityState("switch.pump", "on", emptyMap())
+        val raw = JSONObject("""{"type": "custom:bubble-card", "card_type": "button", "button_type": "switch", "entity": "switch.pump"}""")
+        assertEquals(GREEN, colors().mainBackground()); assertEquals(RED, colors().iconBackground())
+        for (image in listOf(gradient, "url(/local/a.png)", "none")) {
+            assertEquals("the card", 0, colors("bubble-button-main-background-color" to image).mainBackground())
+            assertEquals("further down the list", 0, colors("background-color-2" to image).mainBackground())
+            assertEquals("one before it is a color", BLUE, colors("bubble-main-background-color" to "#00f", "background-color-2" to image).mainBackground())
+            assertEquals("its icon's circle", 0, colors("bubble-icon-background-color" to image).iconBackground())
+            assertEquals("the theme's own card background", 0, colors("card-background-color" to image).iconBackground())
+            assertEquals("a separator's line", 0, colors("bubble-line-background-color" to image, type = "separator").lineColor())
+            assertEquals("a media player's slider", 0, colors("bubble-media-player-slider-background-color" to image, type = "media-player").mediaSliderBackground())
+            assertEquals("a button that's on", 0, colors("bubble-button-accent-color" to image).buttonBackground("switch", on, raw).first)
+            assertEquals("a slider's fill", 0, colors("bubble-accent-color" to image).sliderFill(on, raw).first)
+            val off = colors("bubble-sub-button-background-color" to image).subButton(on.copy(state = "off"), JSONObject(), raw, ownEntity = false, cardColor = null)
+            assertEquals("a sub-button", 0, off.background)
+            val lit = colors("bubble-accent-color" to image).subButton(on, JSONObject(), raw, ownEntity = true, cardColor = null)
+            assertEquals("one that's on, its text the theme's", 0 to context(theme()).theme.primaryTextColor, lit.background to lit.text)
+            assertEquals("a menu", 0, colors("bubble-select-list-background-color" to image).menu().background)
+            assertEquals("an icon's color is the text's then", context(theme()).theme.primaryTextColor, colors("bubble-icon-color" to image).iconColor(on, raw))
+        }
+        assertEquals("a color Vitro can't read is still one: the next, as before", GREEN, colors("bubble-main-background-color" to "color-mix(in srgb, red 50%, blue)").mainBackground())
+    }
+
+    /** A pop-up's close button has `background`, which does draw a gradient. */
+    @Test fun aPopUpWithAGradientOfItsOwnOpensInHomeAssistant() {
+        fun reason(vararg vars: Pair<String, String>) = dev.glassworks.engine.vitro.ui.bubblePopUpReason(theme(*vars))
+        assertNull(reason()); assertNull(reason("bubble-pop-up-main-background-color" to "#123"))
+        assertNotNull(reason("bubble-pop-up-main-background-color" to gradient))
+        assertNotNull(reason("bubble-secondary-background-color" to gradient))
+        assertNull("one before it is a color", reason("bubble-pop-up-main-background-color" to "#123", "bubble-secondary-background-color" to gradient))
     }
 
     // ---- where the card goes, by the theme there is now

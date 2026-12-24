@@ -88,7 +88,7 @@ internal class BubblePopUpSheet(
     }
     private val scrim = View(ctx.context).apply {
         // `backdrop.js`: the theme's card background at 60% of its lightness, 80% opaque.
-        background = ColorDrawable(color("bubble-backdrop-background-color") ?: shade(cardBackground(), 0.8f, 0.6f))
+        background = ColorDrawable(paint("bubble-backdrop-background-color") ?: shade(cardBackground(), 0.8f, 0.6f))
         visibility = if (raw.optBoolean("hide_backdrop")) GONE else VISIBLE
         VitroAccess.notAControl(this)
     }
@@ -117,6 +117,9 @@ internal class BubblePopUpSheet(
 
     private fun value(name: String): String? = (ctx.cardVars[name] ?: ctx.theme.vars[name])?.trim()?.takeIf { it.isNotEmpty() }
     private fun color(name: String): Int? = ThemeResolver.parseColor(value(name))
+
+    /** A `background-color` of [name]: none where the theme has something there that's no color (#3676). */
+    private fun paint(name: String): Int? = color(name) ?: value(name)?.let { if (BubbleColors.UNREAD.containsMatchIn(it)) null else BubbleColors.NONE }
     private fun px(name: String): Float? = value(name)?.removeSuffix("px")?.trim()?.toFloatOrNull()
 
     private fun cardBackground(): Int = color("ha-card-background") ?: color("card-background-color") ?: ctx.theme.secondaryBackgroundColor

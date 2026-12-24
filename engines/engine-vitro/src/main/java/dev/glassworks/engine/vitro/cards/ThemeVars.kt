@@ -42,7 +42,9 @@ internal fun VitroCardContext.cssVarFontSize(name: String, parent: Float = 14f):
 /**
  * `ha-tile-info`'s two lines as `--ha-tile-info-primary-*` and `--ha-tile-info-secondary-*` set them, else as HA does:
  * 14 px / 500 on 1.6 over 12 px / 400 on 1.2, in the primary text color. Sizes and lines are CSS px before the
- * dashboard's font scale. [own] is false for a card that draws HA's lines without reading the variables (Mushroom's).
+ * dashboard's font scale. [own] is false for a Mushroom card drawn as a tile, whose lines are 20 and 16 px
+ * (`--card-primary-line-height`, `--card-secondary-line-height`: Mushroom 5.3.0 src/utils/theme.ts) and which reads none
+ * of the variables.
  */
 internal class TileInfoStyle(private val ctx: VitroCardContext, private val own: Boolean = true) {
     /** [ha]: the line's height is HA's own for its size, which is what a card's places are worked out with. */
@@ -52,8 +54,8 @@ internal class TileInfoStyle(private val ctx: VitroCardContext, private val own:
             GeckoSnap.au((if (ha || size == 0f) ratio else line / size) * text.textSize, dp)
     }
 
-    val primary = line("ha-tile-info-primary", 14f, Inter.MEDIUM, 22.4f, 0.1f)
-    val secondary = line("ha-tile-info-secondary", 12f, Inter.REGULAR, 14.4f, 0.4f)
+    val primary = line("ha-tile-info-primary", 14f, Inter.MEDIUM, if (own) 22.4f else 20f, 0.1f)
+    val secondary = line("ha-tile-info-secondary", 12f, Inter.REGULAR, if (own) 14.4f else 16f, 0.4f)
 
     private fun line(name: String, size: Float, weight: Int, height: Float, spacing: Float): Line {
         val color = ctx.theme.primaryTextColor

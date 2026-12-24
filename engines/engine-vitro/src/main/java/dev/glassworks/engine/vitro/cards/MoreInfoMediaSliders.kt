@@ -17,6 +17,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.LinearLayout
 import android.widget.SeekBar
+import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.MediaControlCardView as Player
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -56,10 +57,12 @@ internal class MediaPosition(private val ctx: VitroCardContext, seek: (Int) -> U
             rightMargin = -slider.paddingRight
             bottomMargin = -ctx.px(EXTRA_TOUCH_DP)
         })
-        val times = LinearLayout(context)
-        times.addView(current, LayoutParams(0, lineBoxPx(ctx, 10.5f, 1.2f), 1f))
-        times.addView(end, LayoutParams(0, lineBoxPx(ctx, 10.5f, 1.2f), 1f))
-        addView(times, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(12f) })
+        // webawesome's slider.styles.js: `#references { margin-block-start: 0.5em }` of the slider's 12 px, then
+        // more-info-media_player.ts's `.position-time { margin-top: 8px }` on a `line-height: 1` text (#4006).
+        val times = LinearLayout(context).apply { clipChildren = false }
+        times.addView(current, LayoutParams(0, lineBoxPx(ctx, 10.5f, 1f), 1f))
+        times.addView(end, LayoutParams(0, lineBoxPx(ctx, 10.5f, 1f), 1f))
+        addView(times, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(14f) })
     }
 
     fun bind(s: EntityState, seconds: Double) {
@@ -68,7 +71,7 @@ internal class MediaPosition(private val ctx: VitroCardContext, seek: (Int) -> U
         slider.isEnabled = Player.isActive(s) && s.supports(Player.SEEK)
         slider.alpha = if (slider.isEnabled) 1f else 0.5f
         if (!slider.isEnabled) slider.cancelEdit()
-        end.text = time(seconds.toInt())
+        show(end, time(seconds.toInt()))
         refresh()
     }
 
@@ -87,10 +90,16 @@ internal class MediaPosition(private val ctx: VitroCardContext, seek: (Int) -> U
             val target = (it + if (playing) elapsed / 1000.0 else 0.0).coerceAtMost(duration)
             if (reported == null || elapsed > 5000 || abs(value - target) <= 2) pending = null else value = target
         }
-        current.text = time(value.toInt().coerceAtLeast(0))
+        show(current, time(value.toInt().coerceAtLeast(0)))
         slider.bind(duration.toInt(), value.roundToInt())
         ctx.main.removeCallbacks(tick)
         if (playing) ctx.main.postDelayed(tick, 1000)
+    }
+
+    private fun show(text: TextView, time: String) {
+        if (text.text.toString() == time) return
+        text.text = time
+        lineBox(ctx, text, 10.5f, 1f, gecko = true)
     }
 
     fun stop() {
