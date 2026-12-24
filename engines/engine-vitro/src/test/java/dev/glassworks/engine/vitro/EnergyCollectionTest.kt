@@ -784,4 +784,21 @@ class EnergyCollectionTest {
         assertEquals(CompareMode.PREVIOUS, c.state!!.compareMode)
         assertTrue(runCatching { dev.glassworks.engine.vitro.device.EnergyCompareStep.of(JSONObject("""{"mode":"week","collections":["energy_a"]}""")) }.isFailure)
     }
+
+    /** Home Assistant refuses the other period alone: Vitro's cards have today's, and the run still waits (#4229). */
+    @Test fun aRefusedComparisonIsStillPendingForTheParityRun() {
+        val step = dev.glassworks.engine.vitro.device.EnergyCompareStep.of(JSONObject("""{"mode":"previous","collections":["energy_x"]}"""))
+        refuse = { it.compares() }
+        val c = fullHome()
+        c.subscribe(setOf(EnergyPart.COMPARE)) {}
+        fun run() { runDue(); waiting?.invoke(); waiting = null; runDue() }
+        run()
+        assertEquals("asked", 1, step.pending { c })
+        run()
+        assertEquals(CompareMode.PREVIOUS to setOf(EnergyPart.COMPARE), c.state!!.let { it.compareMode to it.missing })
+        assertEquals("refused", 1, step.pending { c })
+        refuse = { false }
+        secondsOn(30)
+        assertEquals("in, once asked again", 0, step.pending { c })
+    }
 }

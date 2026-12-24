@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.device
 
 import dev.glassworks.engine.vitro.energy.CompareMode
 import dev.glassworks.engine.vitro.energy.EnergyCollection
+import dev.glassworks.engine.vitro.energy.EnergyPart
 import dev.glassworks.engine.vitro.ui.VitroSession
 import org.json.JSONObject
 
@@ -26,7 +27,8 @@ class EnergyCompareStep(private val mode: CompareMode, private val collections: 
             c.refresh()
         }
         val data = c?.state
-        data == null || data.compareMode != mode || data.compared == null
+        // Home Assistant refused it: the cards have the rest, and the comparison isn't in.
+        data == null || data.compareMode != mode || data.compared == null || EnergyPart.COMPARE in data.missing
     }
 
     companion object {
