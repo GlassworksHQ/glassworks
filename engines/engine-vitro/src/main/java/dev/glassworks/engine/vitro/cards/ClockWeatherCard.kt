@@ -177,6 +177,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         model.title?.let { t ->
             // `h1.card-header { padding-bottom: 0 }`, then the content 8 px up with no top padding.
             col.addView(cssBlockText(ctx.headerText(), 24f, text).apply {
+                tag = CARD_TITLE
                 this.text = t
                 setCssLetterSpacing(-0.012f)
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), 0)

@@ -8,8 +8,9 @@
 //
 // CLI:
 //   node tools/vitro-parity/lib/webcache.mjs --global-hash     # prints the global render-environment hash
+//   git diff --name-only --no-renames <base> | node tools/vitro-parity/lib/webcache.mjs --changed-inputs   # which of these files change it
 //
-// Touches: reads repo files to compute --global-hash; reads/writes only the cache dir passed by the caller.
+// Touches: reads repo files to compute --global-hash, and stdin for --changed-inputs; reads/writes only the cache dir passed by the caller.
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -59,6 +60,11 @@ export const GLOBAL_INPUTS = [
 
 /** Directories whose every file is an input too: the oracle patches, the pictures, fonts and sheets cases load, and what DeviceParityRun.kt draws a screen with. */
 export const GLOBAL_INPUT_DIRS = ['tools/vitro-parity/oracle-patches', 'engines/engine-vitro/src/test/parity/fixtures', 'engines/engine-vitro/src/deviceParity'];
+
+/** Those of [files] (repo paths) that are part of the key: a pull request that changes one leaves no stored picture valid. */
+export function changedInputs(files) {
+  return files.filter((f) => GLOBAL_INPUTS.includes(f) || GLOBAL_INPUT_DIRS.some((d) => f.startsWith(`${d}/`)));
+}
 
 /** Deterministic JSON stringifier with recursively sorted object keys. */
 export function canonicalJson(value) {
@@ -281,8 +287,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
   if (process.argv[2] === '--global-hash') {
     process.stdout.write(webCacheGlobalHash(root) + '\n');
+  } else if (process.argv[2] === '--changed-inputs') {
+    for (const f of changedInputs(readFileSync(0, 'utf8').split('\n'))) console.log(f);
   } else {
-    console.error('usage: webcache.mjs --global-hash');
+    console.error('usage: webcache.mjs --global-hash | --changed-inputs');
     process.exit(2);
   }
 }
