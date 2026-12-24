@@ -406,6 +406,18 @@ class LayoutCardExactHeightTest {
     }
 
     @Test
+    fun aNegativeMarginInsideItsPaddingAndPercentSidesKeepTheExactHeight() {
+        // `layout-card-css-lengths` (#4023): 3 px over and under, 7 px round two cards of 83 device px, at 1.5x.
+        val build = stubBuilder(mapOf("a.one" to (83 to 83f), "a.two" to (83 to 83f)))
+        fun card(margin: String, padding: String) = measureLayoutCard(
+            """{"type":"custom:layout-card","layout_type":"custom:masonry-layout","layout":{"margin":"$margin","padding":"$padding","card_margin":"0.5em 0"},
+               "cards":[{"type":"tile","entity":"a.one"},{"type":"tile","entity":"a.two"}]}""", widthPx = 486, build = build)
+        assertEquals(2 * 83 + ctx.dp * (2 * 3 + 3 * 7f), card("-4px 1em", "0.5rem 2%").exactHeightPx, 0.01f)
+        assertTrue("a margin past the padding", card("-14px 1em", "0.5rem 2%").exactHeightPx.isNaN())
+        assertTrue("a percentage above and below", card("0", "2%").exactHeightPx.isNaN())
+    }
+
+    @Test
     fun columnLayoutReportsNaNWhenAnyColumnHasUnknownChild() {
         val view = measureLayoutCard(
             """{

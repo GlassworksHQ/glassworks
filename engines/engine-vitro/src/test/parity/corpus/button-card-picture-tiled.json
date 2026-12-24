@@ -1,0 +1,62 @@
+{
+ "title": "A button-card with a small picture repeated over its fill (#4014), under its border too",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "light.light_on_dimmed": "on"
+ },
+ "card": {
+  "type": "custom:button-card",
+  "entity": "light.light_on_dimmed",
+  "name": "Reading",
+  "styles": {
+   "card": [
+    {
+     "background-color": "#223344"
+    },
+    {
+     "background-image": "url(\"/local/vitro-harness-fixtures/images/album.png\")"
+    },
+    {
+     "background-size": "60px 40px"
+    },
+    {
+     "border": "4px solid rgba(200,200,200,0.4)"
+    }
+   ]
+  }
+ },
+ "fixture": {
+  "states": {
+   "light.light_on_dimmed": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40,
+     "color_mode": "brightness",
+     "brightness": 166,
+     "friendly_name": "Kitchen Pendant"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.light_on_dimmed",
+    "pl": "demo",
+    "di": "dev-kitchen",
+    "en": "Pendant",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-kitchen",
+    "name": "Kitchen"
+   }
+  ]
+ }
+}

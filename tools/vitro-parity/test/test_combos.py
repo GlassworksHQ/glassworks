@@ -78,7 +78,7 @@ class CombosTest(unittest.TestCase):
         cases = C.with_routes(C.census_cases(), None)
         for slug, _n, _dash, _what, card, _fx, islands, templates in rows:
             case = cases[f"x-census-{slug}"]
-            self.assertEqual(case.get("route", "native"), "island" if islands else "native", f"{slug}: run ParityRoutesDumpTest, then combos.py --routes")
+            self.assertEqual(case.get("route", "native"), "island" if islands and slug not in C.NATIVE_SINCE else "native", f"{slug}: run ParityRoutesDumpTest, then combos.py --routes")
             self.assertIn("custom:button-card", json.dumps(card), slug)
             # every template a card names is in the case's own button_card_templates, as in its dashboard
             named = set(re.findall(r'"template": "([^"]+)"', json.dumps(card)))

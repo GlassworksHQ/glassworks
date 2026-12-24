@@ -203,10 +203,12 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             val n = d.name.lowercase(Locale.ROOT)
             if (n !in surfaceProps) continue
             val v = ThemeResolver.resolveValue(d.value, cardVars, 0).trim()
+            if (n in ButtonCardPicture.UNDER && ButtonCardPicture.url(v) != null) { cardCss.append(ButtonCardPicture.UNDER[n]); continue }
             // `border-style: none` takes the theme's border off; `solid` keeps it.
             if (n == "border-style") { if (v == "none" || v == "hidden") cardCss.append("border-width: 0;"); continue }
             cardCss.append("$n: $v${if (d.important) " !important" else ""};")
         }
+        surface.picture.want(ButtonCardPicture.of(cardDecls.values) { ThemeResolver.resolveValue(it.value, cardVars, 0) })
         surface.setOwnCss(if (cardCss.isEmpty()) "" else "ha-card { $cardCss }")
 
         // Card box: height, padding, transform, animation, display.
@@ -842,13 +844,19 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             applyBoth()
         }
 
+        val picture = ButtonCardPicture.Behind(this, ctx) { applyBoth() }
+
+        override fun onMadeBorderless() = picture.borderless()
+
         private fun applyBoth() {
             applying = true
+            picture.takeOff()
             try {
                 applyStyleCss(listOf(cardModCss, ownCss).filter { it.isNotBlank() }.joinToString("\n"))
             } finally {
                 applying = false
             }
+            picture.putOn()
             // Padding is the card's own (percentages of its width), set on every measure.
             super.setPadding(pad[0], pad[1], pad[2], pad[3])
         }

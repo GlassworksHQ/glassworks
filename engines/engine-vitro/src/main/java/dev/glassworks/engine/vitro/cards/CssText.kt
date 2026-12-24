@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.directionMark
 import dev.glassworks.engine.vitro.ui.drawText
+import dev.glassworks.engine.vitro.ui.hebrewLine
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.showInkPast
 import dev.glassworks.ui.Inter
@@ -60,6 +61,19 @@ internal fun lineBox(ctx: VitroCardContext, tv: TextView, sizeCss: Float, lineHe
 internal fun openLineBox(ctx: VitroCardContext, tv: TextView, sizeCss: Float, lineHeight: Float, gecko: Boolean = false) {
     lineBox(ctx, tv, sizeCss, lineHeight, gecko = gecko)
     tv.showInkPast(INK_FREE)
+}
+
+/**
+ * [tv]'s text (set before) on GeckoView's `line-height: normal` lines: its own font's ([line] px tall, [above] of it over
+ * the baseline), or taller with Hebrew in it, whose fallback font reaches further each way ([hebrewLine]).
+ */
+internal fun normalLines(tv: TextView, line: Float, above: Float) {
+    val hebrew = hebrewLine(tv.text, tv.textSize)
+    val top = if (hebrew == null) above else maxOf(above, hebrew[0].toFloat())
+    val bottom = if (hebrew == null) line - above else maxOf(line - above, hebrew[1].toFloat())
+    val text = android.text.SpannableString(tv.text)
+    text.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, top, bottom)), 0, text.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+    tv.text = text
 }
 
 /**

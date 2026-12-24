@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro.theme
 
 import dev.glassworks.engine.vitro.model.text
 import java.util.Locale
+import kotlin.math.max
+import kotlin.math.min
 import org.json.JSONObject
 
 /**
@@ -28,6 +30,35 @@ data class ViewImageBackground(
     val opacity: Float = 1f,
     val fixed: Boolean = false,
 ) {
+    /**
+     * Where the picture goes in a box of [w] by [h] px: left, top, width and height, px, from the box's own corner. Its
+     * natural size is [natW] by [natH] px, and [dp] turns CSS px into px. Null when nothing of it shows.
+     */
+    fun place(w: Float, h: Float, natW: Float, natH: Float, dp: Float): FloatArray? {
+        fun length(len: Length?, total: Float): Float? = when (len) {
+            is Length.Px -> len.cssPx * dp
+            is Length.Percent -> total * len.fraction
+            null -> null
+        }
+        fun at(align: Align, room: Float): Float = when (align) {
+            is Align.Fraction -> room * align.fraction
+            is Align.Px -> align.cssPx * dp
+        }
+        val aspect = natW / natH
+        val scale = when (size) {
+            Size.Cover -> max(w / natW, h / natH)
+            Size.Contain -> min(w / natW, h / natH)
+            else -> 1f
+        }
+        val own = size as? Size.Explicit
+        val sw = length(own?.width, w)
+        val sh = length(own?.height, h)
+        val drawW = sw ?: sh?.let { it * aspect } ?: (natW * scale)
+        val drawH = sh ?: sw?.let { it / aspect } ?: (natH * scale)
+        if (drawW <= 0f || drawH <= 0f) return null
+        return floatArrayOf(at(alignX, w - drawW), at(alignY, h - drawH), drawW, drawH)
+    }
+
     sealed class Length {
         data class Px(val cssPx: Float) : Length()
         data class Percent(val fraction: Float) : Length()

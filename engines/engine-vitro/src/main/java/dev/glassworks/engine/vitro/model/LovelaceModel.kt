@@ -276,16 +276,6 @@ val LAYOUT_CARD_VIEW_TYPES: Set<String> =
 /** The view types Vitro lays out natively: HA's own masonry, panel, sidebar and sections, and layout-card's. */
 val NATIVE_VIEW_TYPES: Set<String> = setOf("masonry", "panel", "sidebar", "sections") + LAYOUT_CARD_VIEW_TYPES
 
-data class SectionConfig(
-    val type: String, // "grid"
-    val title: String?,
-    val columnSpan: Int,
-    val cards: List<CardConfig>,
-    val visibility: List<VisibilityCondition>,
-    /** Saved as a `strategy:`: HA's frontend generates the cards ([WebFallback]). */
-    val strategy: Boolean = false,
-)
-
 data class ActionConfig(
     val action: String, // "assist", "toggle", "more-info", "navigate", "call-service", "perform-action", "url", "none"
     val navigationPath: String? = null,
@@ -834,6 +824,7 @@ object LovelaceParser {
         cards = titleCard?.let { listOf(it) + parseCards(raw.optJSONArray("cards")) } ?: parseCards(raw.optJSONArray("cards")),
         visibility = visibilityOf(raw),
         strategy = hasStrategy(raw),
+        background = SectionBackground.parse(raw),
     )
 
     /**

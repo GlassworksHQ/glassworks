@@ -430,6 +430,20 @@ class EntityRowViewTest {
         assertEquals(12, single.iconBounds().top)
     }
 
+    /** The device run's rows in 24 languages (#4010): the state's exact width leaves the name room for "T…" at 150 px, and at 324 px the Italian date wraps before "ore". */
+    @Test
+    fun theStatesExactWidthDecidesTheNamesCutAndTheWrap() {
+        put("sensor.time", "01:05", "friendly_name" to "Time")
+        put("sensor.date", "9 novembre 2026 alle ore 01:05", "friendly_name" to "Datetime")
+        val d = activity.resources.displayMetrics.density
+        fun rows(css: Int) = all(render("""{"type": "entities", "entities": ["sensor.time", "sensor.date"]}""", widthPx = (css * d).roundToInt()).first).filterIsInstance<EntityRowView>()
+        val time = rows(150)[0]
+        assertFalse(time.nameSqueezed)
+        assertEquals("T\u2026", time.drawnTexts().first().layout.text.toString().filter { it != '\u200e' && it != '\ufeff' })
+        val date = rows(324)[1].drawnTexts().last()
+        assertEquals("9 novembre 2026 alle", date.layout.text.substring(0, date.layout.getLineEnd(0)).trim())
+    }
+
     @Test
     fun aStateWithBlanksWrapsAsHaFlexShrinksIt() {
         // The device run's `m-entities-alarm` and `entities-timestamp` at 150 px: the state's `div` shrinks with `.info`

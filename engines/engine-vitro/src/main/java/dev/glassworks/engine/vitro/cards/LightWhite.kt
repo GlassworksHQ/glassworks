@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.floor
+import kotlin.math.roundToInt
 
 /**
  * The channels an RGBW or RGBWW light is sent (`light-color-rgb-picker`, frontend 20261125.5, #3654): red, green and
@@ -134,18 +135,27 @@ internal class LightWhiteSliders(private val ctx: VitroCardContext, private val 
         val rtl = pageRtl(this)
         // `ha-slider` is one of the controls that keep a bottom sheet still (`SWIPE_LOCKED_COMPONENTS`).
         sliders.forEach(SliderAccess::lockSheet)
+        // Every edge snapped from the exact sum: `.title`'s 5 and 8 px are 7.5 and 12 device px at 1.5x (#4007).
+        var y = 0f
+        var bottom = 0
+        fun place(gapCss: Float, height: Float): LayoutParams {
+            y += gapCss * ctx.dp
+            val top = y.roundToInt()
+            y += height
+            return LayoutParams(MATCH_PARENT, y.roundToInt() - top).also { it.topMargin = top - bottom; bottom = top + it.height }
+        }
         captions.forEachIndexed { i, key ->
+            var line = 0f
             val title = cssBlockText(ctx, 14f, ctx.theme.primaryTextColor).apply {
                 gravity = if (rtl) Gravity.RIGHT else Gravity.LEFT
                 text = HaText.ui(key) + " *"
                 // `.title` sets no line height: GeckoView's `normal` one.
                 val fm = paint.fontMetrics
-                lineBox(ctx, this, 14f, CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, textSize)[0] / textSize, gecko = true)
+                line = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, textSize)[0]
+                lineBox(ctx, this, 14f, line / (14f * ctx.dp * ctx.theme.fontScale), gecko = true)
             }
-            addView(title, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                topMargin = ctx.px(5f)
-                bottomMargin = ctx.px(8f)
-            })
+            // A caption too long for its line wraps, and moves the rest down.
+            addView(title, place(5f, line).also { it.height = WRAP_CONTENT })
             val row = LinearLayout(ctx.context).apply {
                 orientation = HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -155,7 +165,7 @@ internal class LightWhiteSliders(private val ctx: VitroCardContext, private val 
             // `.slider-wrapper`: 8 px each side of the track, which the slider's own view reaches past it for the thumb.
             val slider = sliders[i] to LayoutParams(0, ctx.px(32f), 1f)
             for ((v, lp) in if (rtl) listOf(slider, icon) else listOf(icon, slider)) row.addView(v, lp)
-            addView(row, LayoutParams(MATCH_PARENT, ctx.px(32f)))
+            addView(row, place(8f, 32f * ctx.dp))
         }
     }
 

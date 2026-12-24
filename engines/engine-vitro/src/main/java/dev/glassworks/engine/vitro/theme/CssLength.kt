@@ -37,6 +37,7 @@ internal object CssLength {
     /** Four-sided CSS shorthand in CSS order (top, right, bottom, left). */
     data class Box(val top: Value, val right: Value, val bottom: Value, val left: Value) {
         val hasPercent: Boolean get() = top.isPercent || right.isPercent || bottom.isPercent || left.isPercent
+        val hasVerticalPercent: Boolean get() = top.isPercent || bottom.isPercent
         val hasNegative: Boolean get() = top.amount < 0f || right.amount < 0f || bottom.amount < 0f || left.amount < 0f
 
         fun toDp(percentBasisDp: Float = Float.NaN, emFontDp: Float = HA_ROOT_FONT_PX): FloatArray? {
