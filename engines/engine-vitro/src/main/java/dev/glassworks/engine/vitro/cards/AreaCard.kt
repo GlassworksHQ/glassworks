@@ -187,7 +187,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         val over = containerOverPx
         val near = kotlin.math.floor(over + 0.5f).toInt()
         val far = -kotlin.math.floor(-over + 0.5f).toInt()
-        val side = -drawnBorderPx + near.coerceAtLeast(0)
+        val side = -drawnBorderPx + if (near > 0 || over <= -1f) near else 0
         (tileRowView.layoutParams as LinearLayout.LayoutParams).takeIf { it.leftMargin != side || it.rightMargin != side }?.let {
             it.leftMargin = side; it.rightMargin = side
         }

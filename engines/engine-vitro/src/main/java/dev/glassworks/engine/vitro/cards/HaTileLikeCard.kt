@@ -99,10 +99,11 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
         val near = kotlin.math.floor(containerOver + 0.5f).toInt()
         val far = -kotlin.math.floor(-containerOver + 0.5f).toInt()
         val lp = row.layoutParams as MarginLayoutParams
-        // In an ordinary border the row keeps the card's own sides, but for the end the alert card gives it. In one thicker than
-        // the variable's, it starts and ends where the container does (#4125).
-        val start = near.coerceAtLeast(0)
-        val end = if (near > 0) far else minOf(lp.rightMargin, 0)
+        // In an ordinary border the row keeps the card's own sides, but for the end the alert card gives it. In one thicker or
+        // thinner than the variable's, it starts and ends where the container does (#4125).
+        val moved = near > 0 || containerOver <= -1f
+        val start = if (moved) near else 0
+        val end = if (moved) far else minOf(lp.rightMargin, 0)
         if (lp.leftMargin != start || lp.topMargin != near || lp.rightMargin != end || lp.bottomMargin != far) lp.setMargins(start, near, end, far)
     }
 
