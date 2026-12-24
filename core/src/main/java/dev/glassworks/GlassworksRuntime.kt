@@ -36,6 +36,8 @@ import dev.glassworks.setup.SetupFlow
 import dev.glassworks.setup.PanesStep
 import dev.glassworks.setup.SetupPane
 import dev.glassworks.setup.SetupPrefs
+import dev.glassworks.manage.HaSignIn
+import dev.glassworks.settings.PinLock
 import dev.glassworks.setup.SetupState
 import dev.glassworks.setup.ThisDeviceStep
 import dev.glassworks.update.ReleaseLine
@@ -244,6 +246,14 @@ class GlassworksRuntime(
     override fun docked(): Boolean? = device?.docked()
 
     override val panelCode = PanelCode()
+
+    private var pin: PinLock? = null
+
+    override fun pinLock(context: Context): PinLock = synchronized(this) {
+        pin ?: KioskPrefs(context.applicationContext).let { prefs ->
+            PinLock(prefs.rawFile, wayBack = { prefs.haBase?.let { HaSignIn.isLocal(it) } == true }, log = { Log.i(TAG, it) })
+        }.also { pin = it }
+    }
 
     override val dashboardAccount = dev.glassworks.auth.DashboardAccount({ dev.glassworks.auth.HaAuth.stored }, dev.glassworks.auth.HaAuth::askAccount)
 

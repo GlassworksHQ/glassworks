@@ -160,7 +160,7 @@ open class AppManage(
         host = host,
         haBase = { prefs.haBase },
         setUp = ::setUp,
-        sessions = SessionStore(File(dir, "sessions.json")),
+        sessions = SessionStore(File(dir, "sessions.json"), pin = { runtime.pinLock(app).id }),
         code = runtime.panelCode,
         signIn = HaSignIn(HaGatewayClient(tokens) { url -> WsHaSocket.connect(url) }, warn = { Log.w(TAG, it) }),
         log = log,
@@ -171,6 +171,7 @@ open class AppManage(
         scripts = { name -> runCatching { app.assets.open("manage/$name").use { it.readBytes() } }.getOrNull() },
         usb = computers?.let { ManageUsbDebugging(it, ManagePages()::time, ::adbEvent, panelAddress = { PanelAddress.now(app) }) },
         shards = shards,
+        pin = runtime.pinLock(app),
     )
 
     /**

@@ -71,6 +71,8 @@ class CoreSettings(
     private val screensavers: (() -> List<Pair<String, String>>)? = { emptyList() },
     /** The Network page's Wi-Fi row ([WifiSettings.item]), or null to leave the page out. */
     private val wifi: SettingsItem? = null,
+    /** The PIN in front of managing the panel; null leaves its row out. */
+    private val pin: PinLock? = null,
 ) {
     class Live(
         /** Full screen: the page hides or shows HA's header and sidebar. */
@@ -159,7 +161,7 @@ class CoreSettings(
         // Wi-Fi after setup (#660): the Manage page asks for the panel's code before a change.
         SettingsPlace.NETWORK to SettingsSection(NETWORK, NETWORK_TITLE, listOfNotNull(wifi)),
         // What needs someone at the panel (#33's drawing 07): the Manage page asks for the code the panel shows first.
-        SettingsPlace.SECURITY to SettingsSection(SECURITY, settingsText("settings.security.title"), listOfNotNull(
+        SettingsPlace.SECURITY to SettingsSection(SECURITY, settingsText("settings.security.title"), pin?.let(::pinRows).orEmpty() + listOfNotNull(
             setupOverNetwork(),
             if (prefs.lanSetupArmed) closeSetup() else null,
             remoteControl(),
@@ -367,6 +369,20 @@ class CoreSettings(
     )
 
     /**
+     * The PIN ([PinLock]), and what it's for. Without touch there is no menu to open, so it only guards signing in to
+     * Manage with the code the panel shows. Its save runs off the main thread: the hash is slow on purpose.
+     */
+    private fun pinRows(lock: PinLock): List<SettingsItem> = listOf(
+        SettingsItem.SignIn(
+            settingsText("settings.pin.title"), isSet = { lock.isSet }, askUser = false, digits = PinLock.LENGTH,
+            shown = { if (it) settingsText("settings.edit.on") else settingsText("settings.status.off") },
+        ) { v, done ->
+            Thread({ done(if (v == null) lock.clear() else v.second?.let { lock.set(it) }) }, "gw-pin").start()
+        },
+        SettingsItem.Note { if (hardware.touch) settingsText("settings.pin.hint") else settingsText("settings.pin.hintCode") },
+    )
+
+    /**
      * "Allow setup over the network" (#34): pairing for the setup page at `/setup` is open until Home Assistant
      * adds the panel; after that this opens it for 30 minutes, as the Home Assistant button and Kiln over USB do.
      */
@@ -376,7 +392,7 @@ class CoreSettings(
             val page = panelIp()?.let { "http://$it:${dev.glassworks.auth.OAuth.SIGNIN_PORT}${dev.glassworks.setup.LanSetup.PAGE}" }
             val until = prefs.lanSetupUntil
             when {
-                !prefs.haSeen -> if (page == null) settingsText("settings.security.first")
+                !prefs.lanSetupOver -> if (page == null) settingsText("settings.security.first")
                     else settingsText("settings.security.firstUrl", "url" to page)
                 now() < until -> if (page == null) settingsText("settings.security.until", "time" to setupTime(until))
                     else settingsText("settings.security.untilUrl", "time" to setupTime(until), "url" to page)

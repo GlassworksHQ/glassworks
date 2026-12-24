@@ -8,9 +8,12 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
+import android.os.SystemClock
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -71,6 +74,9 @@ import kotlin.math.roundToInt
  * a row opens its page across the whole width under a bar with "‹ Settings" and Done, and Back goes from the page to
  * the list. Which one it is follows the screen as it turns (a phone turns without a new activity).
  *
+ * While a PIN is set ([lock]), every opening starts at its keypad ([PinPad]) and the menu is drawn only after it.
+ * Closing the menu locks it again, and so does leaving it alone ([IDLE_MS]).
+ *
  * A full-screen overlay in MainActivity's window, above the setup screen. Main thread only.
  */
 class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
@@ -111,6 +117,12 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
 
     var isShowing = false
         private set
+
+    /** The PIN asked before the menu opens, while one is set. */
+    var lock: PinLock? = null
+    /** Open at the keypad: nothing of the menu is drawn yet. */
+    private var locked = false
+    private var touchedAt = 0L
 
     private val g = Glass(context)
     private fun px(v: Float) = g.px(v)
@@ -173,6 +185,9 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         addView(page, LayoutParams(-1, -2))
     }
     private val sheet = Sheet()
+    /** The sidebar and the page: all but the sheet and the keypad. */
+    private val menu = LinearLayout(context)
+    private val pad = PinPad(context)
 
     private fun pageButton(label: String) = g.plain(label).apply {
         minimumHeight = px(NAV_TARGET_DP)
@@ -224,33 +239,26 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         isFocusable = true
         isFocusableInTouchMode = true // takes focus from the page, so its keyboard closes
         elevation = 24 * g.dp // above the setup screen (20 dp) and the voice overlay (16 dp)
-        addView(LinearLayout(context).apply {
+        addView(menu.apply {
             orientation = LinearLayout.HORIZONTAL
             addView(sidebar.apply { setPadding(px(12f), px(18f), px(12f), px(14f)) }, LinearLayout.LayoutParams(px(200f), -1))
             addView(divider, LinearLayout.LayoutParams(px(1f).coerceAtLeast(1), -1))
             addView(pageSide, LinearLayout.LayoutParams(0, -1, 1f))
         }, LayoutParams(-1, -1))
         addView(sheet.view, LayoutParams(-1, -1))
+        addView(pad, LayoutParams(-1, -1))
         visibility = View.GONE
     }
 
     /**
-     * Shows the menu for [m]. Opened, it starts on the Overview (the first section without one); shown
-     * again while open, it stays on its page. Values are read again.
+     * Shows the menu for [m], after the PIN when one is set. Opened, it starts on the Overview (the first section
+     * without one); shown again while open, it stays on its page, or at the keypad. Values are read again.
      */
     fun show(m: Model) {
-        listDone.text = settingsText("settings.nav.done")
-        pageDone.text = listDone.text
-        backButton.text = settingsText("settings.nav.back")
-        backButton.contentDescription = settingsText("settings.nav.backLabel")
-        model = m
-        if (!isShowing) { overviewPage.reset(); listUp = true; place(); if (overview != null) current = SettingsNav.OVERVIEW }
-        // The Manage page stopped since the last opening: no Overview to draw.
-        if (current == SettingsNav.OVERVIEW && overview == null) current = firstPage(m)
-        if (current != SettingsNav.OVERVIEW && section(m, current) == null) current = firstPage(m)
-        sheet.close()
-        build()
-        if (!isShowing) {
+        val opens = !isShowing
+        if (opens) { locked = lock?.isSet == true; touchedAt = SystemClock.uptimeMillis() }
+        if (locked) askPin(m) else draw(m, opens)
+        if (opens) {
             isShowing = true
             animate().cancel()
             if (visibility != View.VISIBLE) alpha = 0f
@@ -259,6 +267,43 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             animate().alpha(1f).setDuration(220).start()
         }
         requestFocus()
+    }
+
+    private fun askPin(m: Model) {
+        val l = lock ?: return
+        menu.visibility = View.GONE
+        pad.ask(l, overview?.address?.invoke(), opened = {
+            locked = false
+            closePad()
+            draw(reload?.invoke() ?: m, opens = true)
+        }, canceled = ::hide)
+    }
+
+    private fun closePad() {
+        pad.close()
+        menu.visibility = View.VISIBLE
+        requestFocus()
+    }
+
+    /** The keypad for a new PIN, over the page, which is drawn again after. */
+    private fun choosePin(i: SettingsItem.SignIn) {
+        menu.visibility = View.GONE
+        pad.choose(i) { closePad(); build() }
+        requestFocus()
+    }
+
+    private fun draw(m: Model, opens: Boolean) {
+        listDone.text = settingsText("settings.nav.done")
+        pageDone.text = listDone.text
+        backButton.text = settingsText("settings.nav.back")
+        backButton.contentDescription = settingsText("settings.nav.backLabel")
+        model = m
+        if (opens) { menu.visibility = View.VISIBLE; overviewPage.reset(); listUp = true; place(); if (overview != null) current = SettingsNav.OVERVIEW }
+        // The Manage page stopped since the last opening: no Overview to draw.
+        if (current == SettingsNav.OVERVIEW && overview == null) current = firstPage(m)
+        if (current != SettingsNav.OVERVIEW && section(m, current) == null) current = firstPage(m)
+        sheet.close()
+        build()
     }
 
     /**
@@ -277,6 +322,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
      */
     fun back() {
         when {
+            locked -> hide()
+            pad.isOpen -> closePad()
             sheet.isOpen -> sheet.close()
             natives.values.any { it.back() } -> {}
             narrow == true && !listUp -> toList()
@@ -294,6 +341,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         isShowing = false
         natives.values.forEach { it.reset() }
         sheet.close()
+        pad.close()
         hideKeyboard()
         findFocus()?.clearFocus()
         animate().alpha(0f).setDuration(200).withEndAction { if (!isShowing) visibility = View.GONE }.start()
@@ -302,6 +350,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     /** While the menu is open (MainActivity, every couple of seconds): native views, live rows and the rail read their state again. */
     fun refresh() {
         if (!isShowing) return
+        if (lock?.isSet == true && SystemClock.uptimeMillis() - touchedAt >= (if (locked) LOCKED_IDLE_MS else IDLE_MS)) return hide()
+        if (locked) return
         if (!sheet.isOpen && !masterBusy) reload?.invoke()?.let { next ->
             model = next
             val s = section(next, current)
@@ -325,6 +375,19 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         bindMaster()
         if (current == SettingsNav.OVERVIEW) bindOverview()
     }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        touchedAt = SystemClock.uptimeMillis()
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        touchedAt = SystemClock.uptimeMillis()
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
+        (pad.isOpen && pad.key(keyCode)) || super.onKeyDown(keyCode, event)
 
     /** The shape the open page was drawn from ([shape]). */
     private var builtShape: List<Any?> = emptyList()
@@ -357,7 +420,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             is SettingsItem.Duration -> sheet.duration(i) {}
             is SettingsItem.TimeRange -> sheet.range(i) {}
             is SettingsItem.Choice -> sheet.choice(i) {}
-            is SettingsItem.SignIn -> sheet.signIn(i) {}
+            is SettingsItem.SignIn -> if (i.digits != null) choosePin(i) else sheet.signIn(i) {}
             is SettingsItem.Wifi -> { sheet.wifi(i) {}; typed?.let { sheet.field.setText(it) } }
             else -> {}
         }
@@ -368,6 +431,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         m.confirm(!m.value())?.let { sheet.confirm(it) {} }
     }
     fun previewRestart() { restartPending = true; banner.bind() }
+    /** The PIN's keypad while it's up, or null. */
+    fun previewPad(): View? = pad.takeIf { it.isOpen }
     /** The open sheet's card, or null: where it sits on the screen (#2825). */
     fun previewSheet(): View? = sheet.openCard
     /** The QR sheet of the open page's first blueprint that leads to a phone. */
@@ -699,7 +764,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         is SettingsItem.Note -> g.text(14.5f, MU).apply { text = i.text(); setLineSpacing(0f, 1.25f); setPadding(0, px(14f), 0, px(14f)) }
         is SettingsItem.Info -> infoRow(i)
         is SettingsItem.Choice -> if (i.swatch != null) themes(i) else follow(valueRow(i.title, choiceName(i), chevron = true, dim = false) { sheet.choice(i) { build() } }) { choiceName(i) }
-        is SettingsItem.SignIn -> follow(valueRow(i.title, i.shown(i.isSet()), chevron = true, dim = false) { sheet.signIn(i) { build() } }) { i.shown(i.isSet()) }
+        is SettingsItem.SignIn -> follow(valueRow(i.title, i.shown(i.isSet()), chevron = true, dim = false) { if (i.digits != null) choosePin(i) else sheet.signIn(i) { build() } }) { i.shown(i.isSet()) }
         is SettingsItem.Action -> actionRow(i, prefix)
         is SettingsItem.Wifi -> wifiRow(i)
         is SettingsItem.Group, is SettingsItem.States, is SettingsItem.Status, is SettingsItem.Tiles, is SettingsItem.Blueprints -> error("laid out by layOut")
@@ -1563,6 +1628,10 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         private const val EDGE_DP = 24f
         /** Below 600 dp the sidebar leaves too little room for a page, so the list and page take turns. */
         const val NARROW_DP = 600
+
+        /** With a PIN set, the menu left alone this long closes, which locks it; the keypad goes sooner. */
+        const val IDLE_MS = 5 * 60_000L
+        const val LOCKED_IDLE_MS = 30_000L
         /** Room for a label and a long value, after the sidebar and card padding. */
         private const val ROW_WRAP_DP = 520f
         private const val NARROW_PADDING_DP = 16f

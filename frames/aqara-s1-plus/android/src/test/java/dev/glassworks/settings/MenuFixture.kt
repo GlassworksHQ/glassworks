@@ -82,6 +82,8 @@ object MenuFixture {
         device: dev.glassworks.pane.SettingsSection? = null,
         /** The Network page's Wi-Fi row ([WifiSettings.item]); none by default, so the page is left out. */
         wifi: SettingsItem? = null,
+        /** The settings PIN; none leaves its rows out. */
+        pin: PinLock? = null,
     ): KioskSettingsOverlay.Model {
         val core = CoreSettings(
             KioskPrefs(context), version, status = { status },
@@ -98,6 +100,7 @@ object MenuFixture {
             device = device,
             deviceTitle = "S1 Plus",
             wifi = wifi,
+            pin = pin,
         )
         val sections = paneSections(panes, blueprints, running)
         return KioskSettingsOverlay.Model(withHaLink(settingsOrder(core.sections(), sections), link), version, sections.map { it.id }.toSet())
