@@ -161,9 +161,11 @@ class LogbookPanelViewTest {
         changeSources(v).performClick()
         assertTrue(v.highlight.shown)
         assertTrue("it stays open", v.sourcesPaneView === pane)
-        val bmp = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888)
-        v.draw(android.graphics.Canvas(bmp))
-        val at = android.graphics.Rect(0, 0, pane.width, pane.height).also { v.offsetDescendantRectToMyCoords(pane, it) }
+        // The row alone: in a bitmap its parents would leave out its overlay, which a screen's canvas draws.
+        val row = pane.parent as View
+        val bmp = android.graphics.Bitmap.createBitmap(row.width, row.height, android.graphics.Bitmap.Config.ARGB_8888)
+        row.draw(android.graphics.Canvas(bmp))
+        val at = android.graphics.Rect(pane.left, pane.top, pane.right, pane.bottom)
         val primary = testTheme().primaryColor
         assertEquals("its start edge", primary, bmp.getPixel(at.left, at.centerY()))
         assertEquals("its end border", primary, bmp.getPixel(at.right, at.centerY()))
