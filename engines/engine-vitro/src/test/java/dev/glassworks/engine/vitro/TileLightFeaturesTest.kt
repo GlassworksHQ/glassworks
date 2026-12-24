@@ -188,6 +188,10 @@ class TileLightFeaturesTest {
         // Two whites are 2700 and 6500 K, whatever the light's own are.
         assertEquals(listOf(180, 94, 149), rgb("""{"rgbww_color":[60,0,120,40,180]}"""))
         assertEquals(listOf(255, 255, 255), rgb("{}"))
+        // Too short a list: its plain color, or white without a whole one.
+        assertEquals(listOf(60, 0, 120), rgb("""{"rgbww_color":[60,0,120,40]}"""))
+        assertEquals(listOf(0, 120, 40), rgb("""{"rgbw_color":[0,120,40]}"""))
+        for (short in listOf("rgb_color", "rgbw_color", "rgbww_color", "hs_color")) assertEquals(short, listOf(255, 255, 255), rgb("""{"$short":[7]}"""))
     }
 
     @Test

@@ -68,20 +68,19 @@ internal fun TileCardView.buildLightColorFavoritesFeature(entityId: String): Vie
 
 /**
  * The color a favorite shows (`ha-favorite-color-button`'s `_rgbColor`). Neither this feature nor More Info tells the button
- * which light it's for, so its two whites are always HA's 2700 and 6500 K.
+ * which light it's for, so its two whites are always HA's 2700 and 6500 K. One saved without all its whites is its plain
+ * color, and one without a whole color is white.
  */
 internal fun favoriteRgb(f: JSONObject): Int {
-    fun channels(key: String) = f.optJSONArray(key)?.let { a -> (0 until a.length()).map(a::optDouble) }
-    channels("hs_color")?.let { return LightColor.hsvToArgb(it[0].toFloat(), (it[1] / 100).toFloat(), 1f) }
+    fun channels(key: String, least: Int) = f.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.optDouble(it, 0.0) } }?.takeIf { it.size >= least }
+    channels("hs_color", 2)?.let { return LightColor.hsvToArgb(it[0].toFloat(), (it[1] / 100).toFloat(), 1f) }
     if (f.has("color_temp_kelvin")) {
         val (r, g, b) = HaColorTempBarView.temperatureToRgb(f.optDouble("color_temp_kelvin"))
         return Color.rgb(r, g, b)
     }
-    channels("rgb_color")?.let { return LightTint().of(it) }
-    channels("rgbw_color")?.let { return LightTint(white = it[3]).of(it.take(3)) }
-    channels("rgbww_color")?.let {
-        return LightTint(cold = it[3], warm = it[4], minKelvin = LightTint.DEFAULT_MIN_KELVIN, maxKelvin = LightTint.DEFAULT_MAX_KELVIN).of(it.take(3))
-    }
+    channels("rgb_color", 3)?.let { return LightTint().of(it.take(3)) }
+    channels("rgbw_color", 3)?.let { return LightTint(white = it.getOrNull(3)).of(it.take(3)) }
+    channels("rgbww_color", 3)?.let { return LightTint(cold = it.getOrNull(3), warm = it.getOrNull(4)).of(it.take(3)) }
     return Color.WHITE
 }
 
