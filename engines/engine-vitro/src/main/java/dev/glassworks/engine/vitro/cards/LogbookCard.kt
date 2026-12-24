@@ -68,14 +68,17 @@ data class LogbookEntry(
     /** The automation or script of a run row and its run (`item_id`, `run_id`, from 2026.12), for its trace. */
     val itemId: String? = null,
     val runId: String? = null,
+    /** The action that made the change (`context_service`), and what set off the run that did (`context_source`), for its detail. */
+    val contextService: String? = null,
+    val contextSource: String? = null,
 )
 
 /**
  * Native HA `logbook` card, as HA 2026's `hui-logbook-card` and `ha-logbook` draw it (`narrow`, `no-icon`): 6 grid
  * rows, the card's title if it has one, and its rows newest first under day headers ("Today · November 24, 2026"),
  * scrolling inside the card. One entity's rows are inline (`ha-logbook-entry` with no name: a state dot on a rail,
- * the value, what caused it and the time); several entities' rows name the entity. A row opens the entity's
- * More-Info.
+ * the value, what caused it and the time); several entities' rows name the entity. A row opens its
+ * entry's detail ([LogbookDetailDialog]).
  */
 /**
  * hui-logbook-card's `_showMoreUrl`: the logbook panel from the start of yesterday (local time), back to the dashboard,
@@ -188,11 +191,14 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     /** The users a row's cause names (`ha-logbook`'s `_updateUsers`): a change by a person shows their badge. */
     private val usersFeed: LogbookUsersFeed = LogbookUsersFeed(ctx) { if (isAttachedToWindow) timeline.refresh() }
 
+    /** A tapped row's detail, open as long as the card shows: a new connection or other rows leave it to its reader. */
+    private val details = LogbookDetails(ctx)
+
     /** The list, its rows in HA's list layout or its inline one (`name-detail="none"`). Another one when that changes. */
     private var timeline: LogbookTimeline = newTimeline()
 
     private fun newTimeline(): LogbookTimeline = LogbookTimeline(
-        ctx, LogbookRows(ctx, { usersFeed.users }, if (inline) LogbookRows.Layout.INLINE else LogbookRows.Layout.LIST),
+        ctx, LogbookRows(ctx, { usersFeed.users }, if (inline) LogbookRows.Layout.INLINE else LogbookRows.Layout.LIST, details = details),
         ::detail, origin = { listOffset() }, onTop = { top ->
             // Posted: the list is in the middle of its layout or its scrolling.
             // The rows may have started over since, at the top.
@@ -278,6 +284,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
 
     private fun stop() {
         opened = false
+        details.close()
         targets.stop()
         closeStream()
     }
@@ -422,6 +429,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                     contextUserId = str("context_user_id"), icon = str("icon"),
                     eventType = o.optJSONObject("attributes")?.let { a -> if (a.has("event_type") && !a.isNull("event_type")) a.opt("event_type")?.toString() else null },
                     contextId = str("context_id"), itemId = str("item_id"), runId = str("run_id"),
+                    contextService = str("context_service"), contextSource = str("context_source"),
                 )
             }
             return out

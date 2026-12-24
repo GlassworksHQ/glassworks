@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.plainCardColor
 import android.annotation.SuppressLint
 import android.graphics.Canvas
 import android.graphics.Color
@@ -283,10 +284,10 @@ internal object ChartTips {
 
         init {
             background = GradientDrawable().apply {
-                setColor(ctx.theme.cardBackgroundColor)
+                setColor(ctx.theme.plainCardColor)
                 cornerRadius = RADIUS * ctx.dp
                 // Over the box, as a page draws a border: half of a stroke's own is over what's behind the box.
-                setStroke(CardSurface.borderPx(1f, ctx.dp), ctx.theme.run { if (Color.alpha(cardBackgroundColor) == 255) WebIslandPage.over(dividerColor, cardBackgroundColor) else dividerColor })
+                setStroke(CardSurface.borderPx(1f, ctx.dp), ctx.theme.run { if (Color.alpha(plainCardColor) == 255) WebIslandPage.over(dividerColor, plainCardColor) else dividerColor })
             }
             contentDescription = whole.words
         }

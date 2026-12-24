@@ -432,26 +432,30 @@ object WebFallback {
  * named by that page, which [navigation] doesn't know (null): such a card goes to HA's frontend ([WebFallback]).
  */
 object ShortcutDefaults {
-    /** A default: [label] is literal, or the id of an area or device (a [kind] of `area` or `device`) to look up. */
-    data class Default(val label: String, val icon: String, val kind: String = "text")
+    /**
+     * A default: [label] is literal (`"text"`), an HA frontend translation key (`"key"`, falling back to [fallback]
+     * when untranslated — only `/config/<subPath>` sets a non-empty fallback, matching `compute-navigation-path-info.ts`),
+     * or the id of an area or device (`"area"` or `"device"`) to look up.
+     */
+    data class Default(val label: String, val icon: String, val kind: String = "text", val fallback: String = "")
 
     /** `none` and any action without a default of its own: no label, the link icon. */
     val NONE = Default("", "mdi:link")
 
     private val CONFIG_ROUTES = mapOf(
-        "automation" to ("Automations" to "mdi:robot"),
-        "scene" to ("Scenes" to "mdi:palette"),
-        "script" to ("Scripts" to "mdi:script-text"),
-        "tools" to ("Tools" to "mdi:hammer"),
-        "integrations" to ("Integrations" to "mdi:puzzle"),
-        "devices" to ("Devices" to "mdi:devices"),
-        "entities" to ("Entities" to "mdi:shape"),
+        "automation" to ("ui.components.navigation-picker.route.automations" to "mdi:robot"),
+        "scene" to ("ui.components.navigation-picker.route.scenes" to "mdi:palette"),
+        "script" to ("ui.components.navigation-picker.route.scripts" to "mdi:script-text"),
+        "tools" to ("ui.components.navigation-picker.route.tools" to "mdi:hammer"),
+        "integrations" to ("ui.components.navigation-picker.route.integrations" to "mdi:puzzle"),
+        "devices" to ("ui.components.navigation-picker.route.devices" to "mdi:devices"),
+        "entities" to ("ui.components.navigation-picker.route.entities" to "mdi:shape"),
     )
 
     /** The default for [tap] (the card's `tap_action`), or null when only HA's frontend knows it. */
     fun of(tap: org.json.JSONObject?): Default? = when (tap?.optString("action", "none") ?: "none") {
         "navigate" -> navigation(tap?.optString("navigation_path", "").orEmpty())
-        "assist" -> Default("Assist", "mdi:microphone")
+        "assist" -> Default("ui.panel.lovelace.editor.action-editor.actions.assist", "mdi:microphone", kind = "key")
         "url" -> Default(tap?.optString("url_path", "").orEmpty(), "mdi:open-in-new")
         "perform-action", "call-service" -> null
         else -> NONE
@@ -473,7 +477,7 @@ object ShortcutDefaults {
         if (panel == "config" && sub == "devices" && segments.getOrNull(2) == "device" && !segments.getOrNull(3).isNullOrEmpty()) {
             return Default(segments[3], "mdi:devices", kind = "device")
         }
-        if (panel == "config" && sub != null) CONFIG_ROUTES[sub]?.let { (label, icon) -> return Default(label, icon) }
+        if (panel == "config" && sub != null) CONFIG_ROUTES[sub]?.let { (key, icon) -> return Default(key, icon, kind = "key", fallback = sub) }
         if (sub != null && sub.startsWith("areas-")) return Default(sub.removePrefix("areas-"), "mdi:texture-box", kind = "area")
         return null
     }
