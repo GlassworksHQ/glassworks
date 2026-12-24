@@ -4,7 +4,7 @@
 
 package dev.glassworks.engine.vitro.compat
 
-import dev.glassworks.engine.vitro.cards.CssSelector
+import dev.glassworks.engine.vitro.theme.splitCss
 
 /** Where a `position: fixed` or `absolute` card sits: which of its placements the overlay draws ([CardCompat]). */
 internal object PinnedPlacement {
@@ -21,9 +21,9 @@ internal object PinnedPlacement {
         if (value == "none") return false to false
         var x = 0
         var y = 0
-        for (fn in CssSelector.splitTopLevel(value, ' ').filter { it.isNotBlank() }) {
+        for (fn in splitCss(value, ' ').filter { it.isNotBlank() }) {
             val m = TRANSLATE.matchEntire(fn) ?: return null
-            val args = CssSelector.splitTopLevel(m.groupValues[2], ',').map { it.trim() }
+            val args = splitCss(m.groupValues[2], ',').map { it.trim() }
             val maxArgs = if (m.groupValues[1] == "translate") 2 else 1
             if (args.size !in 1..maxArgs || args.any { it !in CENTER_OR_ZERO }) return null
             when (m.groupValues[1]) {

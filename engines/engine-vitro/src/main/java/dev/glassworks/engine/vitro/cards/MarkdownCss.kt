@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.theme.CssLength
+import dev.glassworks.engine.vitro.theme.splitCss
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import java.util.Locale
 
@@ -405,24 +406,7 @@ class CssSelector private constructor(
             return Triple(Compound(tag, attrs, pseudos, never), i, spec)
         }
 
-        fun splitTopLevel(s: String, sep: Char): List<String> {
-            val out = ArrayList<String>()
-            var depth = 0
-            var quote: Char? = null
-            var b = 0
-            for (k in s.indices) {
-                val c = s[k]
-                when {
-                    quote != null -> if (c == quote) quote = null
-                    c == '"' || c == '\'' -> quote = c
-                    c == '(' || c == '[' -> depth++
-                    c == ')' || c == ']' -> depth--
-                    c == sep && depth == 0 -> { out += s.substring(b, k); b = k + 1 }
-                }
-            }
-            out += s.substring(b)
-            return out
-        }
+        fun splitTopLevel(s: String, sep: Char): List<String> = splitCss(s, sep)
     }
 }
 
