@@ -155,7 +155,7 @@ internal class TodoItemEditDialog(
         if (!canUpdate || submitting) return
         val v = view ?: return
         v.timeField?.commitPending()
-        summary = v.summaryField.text
+        // The name is what was last typed: the field shows one with a line break of its own without it, and nobody changed that.
         v.descriptionField?.let { description = it.text }
         if (summary.isEmpty()) {
             v.summaryField.validate()

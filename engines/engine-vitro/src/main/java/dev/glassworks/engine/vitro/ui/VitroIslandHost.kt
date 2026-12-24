@@ -171,16 +171,23 @@ internal fun VitroView.retireIslands(root: View, keepIslands: Boolean) {
 }
 
 /** Drops built view [index] and its pinned cards. */
-internal fun VitroView.dropView(index: Int, keepIslands: Boolean) {
+internal fun VitroView.dropView(index: Int, keepIslands: Boolean) = forgetView(index, keepIslands).forEach {
+    // A tree built while the page was out of the window was never attached: what it listens to ends here.
+    (it.parent as? android.view.ViewGroup)?.removeView(it)
+    releaseBuildListeners(it)
+}
+
+/** Built view [index] is no longer one: its web cards end, and its trees, still on the page, are the caller's to take off. */
+internal fun VitroView.forgetView(index: Int, keepIslands: Boolean): List<View> {
     // A view still adding its cards adds none once it's dropped.
     if (scheduler.building?.index == index) scheduler.cancelBuild(dropPartial = false)
     viewCache.staleViews -= index
-    // A tree built while the page was out of the window was never attached: what it listens to ends here.
-    viewCache.remove(index)?.let { retireIslands(it, keepIslands); contentHost.removeView(it); releaseBuildListeners(it) }
-    viewCache.overlayFrames.remove(index)?.let { retireIslands(it, keepIslands); overlayLayer.removeView(it); releaseBuildListeners(it) }
+    val trees = listOfNotNull(viewCache.remove(index), viewCache.overlayFrames.remove(index))
+    trees.forEach { retireIslands(it, keepIslands) }
     viewCache.builtScripts.remove(index)
     viewCache.builtReports.remove(index)
     clarity?.keepCards(viewCache.keys)
+    return trees
 }
 
 /** Drops every built view and the pinned cards. */

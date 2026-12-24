@@ -9,11 +9,11 @@ import android.app.Application
 import android.os.Bundle
 
 /**
- * Registers the application-level callbacks owned by a `VitroPage` (activity foreground/destroy lifecycle and
- * [VitroImageCache] memory-trim callbacks) and returns a single unregistration handle for `dispose()`.
+ * Registers the application-level callbacks owned by a `VitroPage` (activity foreground/destroy lifecycle and the
+ * memory-trim callbacks of [VitroImageCache] and [KeptViews]) and returns a single unregistration handle for `dispose()`.
  */
 internal object VitroPageCallbacks {
-    fun register(activity: Activity, onShown: (Boolean) -> Unit, onResumed: (Boolean) -> Unit, onDestroyed: () -> Unit): () -> Unit {
+    fun register(activity: Activity, onShown: (Boolean) -> Unit, onResumed: (Boolean) -> Unit, onDestroyed: () -> Unit, kept: KeptViews): () -> Unit {
         val lifecycle = object : Application.ActivityLifecycleCallbacks {
             override fun onActivityDestroyed(a: Activity) { if (a === activity) onDestroyed() }
             override fun onActivityCreated(a: Activity, savedInstanceState: Bundle?) {}
@@ -25,10 +25,11 @@ internal object VitroPageCallbacks {
         }
         val app = activity.application
         app.registerActivityLifecycleCallbacks(lifecycle)
-        val stopTrim = VitroImageCache.registerTrim(app)
+        val stopTrim = VitroImageCache.registerTrim(app, kept::lowMemory)
         return {
             app.unregisterActivityLifecycleCallbacks(lifecycle)
             stopTrim()
+            kept.stop()
         }
     }
 }

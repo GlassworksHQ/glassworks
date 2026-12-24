@@ -1625,9 +1625,96 @@ def mod_rule_applies(selectors: str) -> bool | None:
     return applies
 
 
-def unsupported_sheet(css, card_type: str, own: bool) -> bool:
+MUSHROOM_PARTS = {"custom:mushroom-template-card": "mushroomTemplateParts", "custom:mushroom-title-card": "mushroomTitleParts",
+                  "custom:mushroom-chips-card": None, "custom:mushroom-empty-card": None}
+
+
+def finds_nothing(card_type: str, selector: str, own: set) -> bool:
+    """MushroomParts.findsNothing: the selector needs a tag or class that Mushroom 5's card doesn't have."""
+    if not card_type.startswith("custom:mushroom-") or card_type not in COMPAT["nativeHacsTypes"]:
+        return False
+    key = MUSHROOM_PARTS.get(card_type, "mushroomCardParts")
+    if key is None or "\\" in selector or "__tpl__" in selector:
+        return False
+    parts = COMPAT[key]
+    s = re.sub(r"\[[^\]]*\]", "", selector)
+    while re.search(r"\([^()]*\)", s):
+        s = re.sub(r"\([^()]*\)", "", s)
+    for mark, name in re.findall(r"(::?|[.#])?([a-zA-Z_][\w-]*)", s):
+        if (mark == "" and name.lower() not in parts or mark == "#" and f"#{name}" not in parts
+                or mark == "." and f".{name}" not in parts and name not in own and not name.startswith("type-")):
+            return True
+    return False
+
+
+# MushroomTitleCss: the selectors for the title card's own parts, their specificity, and Mushroom's rules after card-mod's.
+TITLE_HOLDERS = {":host": (0, 10), "ha-card": (1, 1), ".header": (1, 10), "ha-card.header": (1, 11), "div": (2, 1)}
+TITLE_TARGETS = {"ha-card": ("card", 1), ".header": ("card", 10), "ha-card.header": ("card", 11), ".title": ("text", 10), "h1": ("text", 1),
+                 "h1.title": ("text", 11), ".subtitle": ("text", 10), "h2": ("text", 1), "h2.subtitle": ("text", 11)}
+TITLE_LENGTH = re.compile(r"[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:px|r?em|%|vw|vh)|[+-]?0+(?:\.0+)?")
+
+
+def title_target(selector: str):
+    steps = selector.split()
+    if not steps or steps[-1] not in TITLE_TARGETS:
+        return None
+    part, weight = TITLE_TARGETS[steps[-1]]
+    level = -1
+    for step in steps[:-1]:
+        at, more = TITLE_HOLDERS.get(step, (-1, 0))
+        if at <= level or part == "card" and at > 0:
+            return None
+        level = at
+        weight += more
+    return part, weight
+
+
+def title_length(value: str) -> bool:
+    fn = re.fullmatch(r"(clamp|min|max)\((.*)\)", value, re.S)
+    if fn:
+        args = [arg for arg, _ in css_parts(fn[2], ",") if arg]
+        return all(map(title_length, args)) and (fn[1] != "clamp" or len(args) == 3)
+    return bool(TITLE_LENGTH.fullmatch(value))
+
+
+def draws_title(part: str, weight: int, prop: str, value: str, important: bool) -> bool:
+    if part == "card":
+        own = 10 if (prop.startswith(("padding", "background")) or prop in ("box-shadow", "text-align", "display")
+                     or prop.startswith("border") and not prop.endswith("radius")) else -1
+    elif prop.startswith("margin") or prop == "white-space":
+        own = 11
+    else:
+        own = 10 if prop in ("color", "font-size", "font-weight", "line-height", "letter-spacing") else -1
+    if not important and weight <= own:
+        return True
+    unknown = "var(" in value or "__tpl__" in value
+    if part == "card":
+        if own < 0:  # What isn't Mushroom's (a margin, a position) works as on any card.
+            return not (prop == "animation" and value != "none" or prop.startswith(("border-image", "animation-")))
+        if prop.startswith("padding"):
+            sides = value.split()
+            # A share is of the card's width: the web view works it out.
+            return "%" not in value and (unknown or title_length(value) or len(sides) <= 4 and all(map(title_length, sides)))
+        return prop.startswith(("background", "border", "box-shadow")) and value in ("none", "0", "0px", "transparent")
+    if prop == "color":
+        return unknown or value in ("inherit", "unset", "currentcolor") or css_paint(value, "color")
+    if prop == "font-family":
+        return value not in ("initial", "revert", "revert-layer")
+    if prop in ("font-size", "line-height", "letter-spacing"):
+        return (unknown or title_length(value) and not (prop == "letter-spacing" and "%" in value)
+                or prop != "font-size" and value == "normal" or prop == "line-height" and bool(re.fullmatch(r"[+-]?(?:\d+\.?\d*|\.\d+)", value)))
+    if prop == "font-weight":
+        return unknown or value in ("normal", "bold") or value.isascii() and value.isdigit() and 1 <= int(value) <= 1000
+    if prop == "margin":
+        return value in ("0", "0px")
+    return prop in COMPAT["benignProperties"] or value in COMPAT["benignValues"].get(prop, ())
+
+
+def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset()) -> bool:
     if not isinstance(css, str):
         return True
+    title = own and card_type == "custom:mushroom-title-card"
+    targets = []
     # Preserve a value for templated declarations, like CardCompat.checkSheetUncached.
     text = JINJA.sub(lambda m: "__tpl__" if m[0].startswith("{{") else " ", strip_css_comments(css))
     depth = 0
@@ -1655,6 +1742,11 @@ def unsupported_sheet(css, card_type: str, own: bool) -> bool:
             elif name != "charset":
                 return True
         elif delimiter == "{":
+            if own and not was_in_rule and card_type.startswith("custom:mushroom-"):
+                found = [sel for sel, _ in css_parts(part, ",") if sel and not finds_nothing(card_type, sel, classes)]
+                targets = [t for t in map(title_target, found) if t] if title else []
+                part = ", ".join(sel for sel in found if not (title and title_target(sel)))
+                applies = bool(part)
             if mod:
                 applies = mod_rule_applies(part)
                 class_rule = bool(re.search(r"\.[\w-]", part))
@@ -1666,6 +1758,11 @@ def unsupported_sheet(css, card_type: str, own: bool) -> bool:
                 selectors = (sel.strip() for sel in part.split(","))
                 if any(sel and not OWN_CARD_SELECTOR.match(sel) for sel in selectors):
                     return True
+        elif was_in_rule and targets and part:
+            name, _, raw = part.partition(":")
+            prop, value = name.strip().lower(), IMPORTANT.sub("", raw).strip().lower()
+            if prop and value and not all(draws_title(*t, prop, value, bool(IMPORTANT.search(raw))) for t in targets):
+                return True
         elif was_in_rule and applies and card_type not in COMPAT["cardModNotApplied"]:
             name, _, raw = part.partition(":")
             prop = name.strip().lower()
@@ -1698,11 +1795,16 @@ def card_mod_reason(card: dict, card_type: str):
     if not isinstance(cm, dict):
         return None
     style = cm.get("style")
+    names = cm.get("class")
+    classes = set(names.split(" ") if isinstance(names, str) else map(str, names) if isinstance(names, list) else ())
     if isinstance(style, dict):
-        unsupported = any(not supported_style_key(card_type, k) or unsupported_sheet(v, card_type, k == ".")
-                          for k, v in style.items())
+        # A path whose first step isn't in the card (`mushroom-shape-icon$`) reaches nothing (MushroomParts.pathFindsNothing).
+        first = {k: next(filter(None, re.split(r"[$ ]", str(k))), ".") for k in style}
+        reached = {k: v for k, v in style.items() if first[k] == "." or not finds_nothing(card_type, first[k], set())}
+        unsupported = any(not supported_style_key(card_type, k) or unsupported_sheet(v, card_type, k == ".", classes)
+                          for k, v in reached.items())
     else:
-        unsupported = isinstance(style, str) and unsupported_sheet(style, card_type, True)
+        unsupported = isinstance(style, str) and unsupported_sheet(style, card_type, True, classes)
     if unsupported:
         return "card_mod uses an unsupported selector, at-rule or declaration"
     # card-mod's ID for each browser, which only its own script has (CardModTemplate.named).

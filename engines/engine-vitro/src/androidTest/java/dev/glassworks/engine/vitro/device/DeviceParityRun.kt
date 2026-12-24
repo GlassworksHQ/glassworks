@@ -1138,6 +1138,8 @@ class DeviceParityRun {
             // times over in strings, which outgrew a 48 MB app heap on a canvas this tall.
             val png = ByteArrayOutputStream().also { cap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
             http("POST", "$control/png?batch=${java.net.URLEncoder.encode(id, "UTF-8")}&engine=$engine", png, "image/png")
+            // It scrolls the page, so not before the picture. A dialog's charts are on the screen.
+            if (engine == "web" && ready && !dialogOpen && ChartsInView.wanted(finalDump)) ChartsInView.merge(finalDump, webProbe(control, freeze = false, chartsInView = true))
             val result = JSONObject()
                 .put("batch", id).put("engine", engine).put("ready", ready).put("loaded", loaded).put("stable", stable)
                 .put("ms", SystemClock.elapsedRealtime() - t0)
@@ -1436,7 +1438,7 @@ class DeviceParityRun {
     private fun webProbe(
         control: String, freeze: Boolean, moreInfo: String? = null, dialogKind: String? = null,
         toast: Boolean = false, popup: Boolean = false, frameMark: Boolean = false, deadline: Long = Long.MAX_VALUE,
-        cardTap: Boolean = false,
+        cardTap: Boolean = false, chartsInView: Boolean = false,
     ): JSONObject? {
         if (SystemClock.elapsedRealtime() >= deadline) return null
         val ask = JSONObject().put("freeze", freeze).apply {
@@ -1446,6 +1448,7 @@ class DeviceParityRun {
             if (popup) put("popup", true)
             if (frameMark) put("frameMark", true)
             if (cardTap) put("cardTap", true)
+            if (chartsInView) put("chartsInView", true)
         }
         val id = JSONObject(http("POST", "$control/probe/request", ask.toString().toByteArray())).getString("id")
         val until = minOf(deadline, SystemClock.elapsedRealtime() + 10_000)

@@ -27,6 +27,9 @@ internal class WholeWordText(context: Context) : TextView(context) {
     private var wide: List<IntRange> = emptyList()
     private val spill = CardSpill(this)
 
+    /** The lines are lower than their letters (`line-height: 1`): the text shows past its box, which its parent mustn't clip. */
+    var tightLines = false
+
     fun showText(value: CharSequence) {
         whole = value
         wide = emptyList()
@@ -81,7 +84,7 @@ internal class WholeWordText(context: Context) : TextView(context) {
 
     override fun onDraw(canvas: Canvas) {
         val lines = layout
-        if (wide.isEmpty() || lines == null) return super.onDraw(canvas)
+        if (wide.isEmpty() && !tightLines || lines == null) return super.onDraw(canvas)
         // TextView clips its text to its own box.
         paint.color = currentTextColor
         canvas.save()

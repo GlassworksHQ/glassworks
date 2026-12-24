@@ -1,0 +1,45 @@
+{
+ "title": "Entities rows in Spanish: a date and time joined by \"a las\"",
+ "frames": [
+  "s1"
+ ],
+ "panel_words": {
+  "issue": 3974,
+  "why": "Chromium 141 writes a comma where GeckoView writes \"a las\"",
+  "differs": [
+   "date:dateTime.h23"
+  ],
+  "texts": [
+   "9 de noviembre de 2026 a las 01:05"
+  ]
+ },
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "entity": "sensor.c",
+    "time_format": "datetime"
+   }
+  ]
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "es",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "sensor.c": {
+    "state": "2026-11-09T07:05:00+00:00",
+    "last_changed": "-5m",
+    "attributes": {
+     "device_class": "timestamp",
+     "friendly_name": "Stamp"
+    }
+   }
+  }
+ }
+}
