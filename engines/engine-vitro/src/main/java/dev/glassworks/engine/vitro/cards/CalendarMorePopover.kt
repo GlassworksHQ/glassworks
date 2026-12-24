@@ -223,7 +223,7 @@ internal class CalendarMorePopover(
             val pad = ctx.px(8f)
             setPadding(pad, pad, pad, pad)
         }
-        val next = CalendarCardView.addDays(dayMs, 1, tz)
+        val next = addDays(dayMs, 1, tz)
         events.forEachIndexed { idx, e ->
             val (row, rowW) = eventRow(e, next, rtl)
             if (rowW > maxRowW) maxRowW = rowW
@@ -259,7 +259,7 @@ internal class CalendarMorePopover(
     }
 
     private fun eventRow(e: CalendarEvent, next: Long, rtl: Boolean): Pair<View, Int> {
-        val singleDayTimed = !e.allDay && CalendarCardView.startOfDay(e.startMs, tz) == CalendarCardView.startOfDay(maxOf(e.startMs, e.endMs - 1), tz)
+        val singleDayTimed = !e.allDay && startOfDay(e.startMs, tz) == startOfDay(maxOf(e.startMs, e.endMs - 1), tz)
         val color = colorOf(e.calendarId)
         val dp = ctx.dp
         if (singleDayTimed) {
