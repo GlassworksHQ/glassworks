@@ -1173,21 +1173,6 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             return (au / perPx).coerceAtLeast(1)
         }
 
-        /** CSS gradient angle (0 = to top, clockwise) → the nearest of [GradientDrawable]'s eight orientations. */
-        fun orientationFor(angleDeg: Float): GradientDrawable.Orientation {
-            val norm = ((angleDeg % 360f) + 360f) % 360f
-            return when (Math.round(norm / 45f) % 8) {
-                0 -> GradientDrawable.Orientation.BOTTOM_TOP
-                1 -> GradientDrawable.Orientation.BL_TR
-                2 -> GradientDrawable.Orientation.LEFT_RIGHT
-                3 -> GradientDrawable.Orientation.TL_BR
-                4 -> GradientDrawable.Orientation.TOP_BOTTOM
-                5 -> GradientDrawable.Orientation.TR_BL
-                6 -> GradientDrawable.Orientation.RIGHT_LEFT
-                else -> GradientDrawable.Orientation.BR_TL
-            }
-        }
-
         /** Computes a soft tinted pill/circle color (e.g. 20% alpha of active domain color). */
         fun withAlpha(color: Int, alphaFraction: Float): Int {
             val a = (alphaFraction.coerceIn(0f, 1f) * 255f).toInt()
