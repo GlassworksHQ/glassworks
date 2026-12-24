@@ -69,7 +69,7 @@ class ScreenPicture(
                 Thread({ done(encode(out, asleep)) }, "glassworks-picture").start()
             }
             if (asleep) { layers(out, scale, below); return finish() }
-            WindowPicture.copy(window, out, main) { copied ->
+            WindowPicture.copy(window, root, out, main) { copied ->
                 if (copied) under(out, scale, below) else layers(out, scale, below)
                 finish()
             }
