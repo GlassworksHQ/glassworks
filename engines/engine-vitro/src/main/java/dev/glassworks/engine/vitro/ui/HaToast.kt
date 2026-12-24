@@ -245,10 +245,12 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
             // while keeping the close button's full 48x48 dp touch target inside its parent (#2334).
             setPaddingRelative(px(16f), px(12f), px(if (toast.dismissable) 12f else 16f), px(12f))
             (actions.layoutParams as LayoutParams).marginStart = px(if (toast.action == null && toast.dismissable) 4f else 8f)
+            // Kept here: a GradientDrawable only tells its corner radius from Android 7 on.
+            val radius = if (narrow) 0f else 4f * dp
             background = GradientDrawable().apply {
                 setColor(t.color("ha-color-neutral-10"))
-                cornerRadius = if (narrow) 0f else 4f * dp
-                shadow = DialogShadow(t.dark, dp, cornerRadius, t.color("ha-color-neutral-10"))
+                cornerRadius = radius
+                shadow = DialogShadow(t.dark, dp, radius, t.color("ha-color-neutral-10"))
             }
             messageView.text = lines(toast.message)
             actions.removeAllViews()
