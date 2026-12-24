@@ -154,7 +154,8 @@ class MushroomSideBorderTest {
     }
 
     /** Device parity run, `mushroom-side-borders`: the entity card was a px taller than Home Assistant's 83 at 1.5x, as a plain one still is (#4107). */
-    @Test @Config(qualifiers = "hdpi") fun aStripedCardInAStackIsAsHighAsHomeAssistants() {
-        for (type in listOf("template", "entity")) assertEquals(type, 83, card(type, "ha-card { border-right: 3px solid red; }").height)
+    /** A plain entity card too (#4107). */
+    @Test @Config(qualifiers = "hdpi") fun aCardInAStackIsAsHighAsHomeAssistants() {
+        for (css in listOf("", "ha-card { border-right: 3px solid red; }")) for (type in listOf("template", "entity")) assertEquals("$type $css", 83, card(type, css).height)
     }
 }

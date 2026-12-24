@@ -24,12 +24,6 @@ internal fun CardSurface.placeInBorder(container: View, over: Float) {
     setMargins(container, near + borderPastTopPx(LEFT), near, far + borderPastTopPx(RIGHT), far + borderPastTopPx(BORDER_BOTTOM))
 }
 
-/** The same for the entity card's column, which lies on the whole surface of a card whose sides are alike. */
-internal fun CardSurface.placeColumnInSides(column: View, over: Float) {
-    val apart = borderPastTopPx(LEFT) != 0 || borderPastTopPx(RIGHT) != 0 || borderPastTopPx(BORDER_BOTTOM) != 0
-    if (apart) placeInBorder(column, over) else setMargins(column, 0, 0, 0, 0)
-}
-
 /** The left and the right border's width over the top's, px: the middle of what's inside them is half their difference off. */
 internal val CardSurface.borderEndsPastTopPx: Pair<Int, Int> get() = borderPastTopPx(LEFT) to borderPastTopPx(RIGHT)
 
