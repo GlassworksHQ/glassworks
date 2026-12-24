@@ -2602,6 +2602,65 @@
               "type": "any"
             }
           },
+          "area-controls": {
+            "keys": {
+              "type": "any",
+              "controls": {
+                "list": {
+                  "anyOf": [
+                    "text",
+                    {
+                      "keys": {
+                        "entity_id": "text"
+                      }
+                    }
+                  ]
+                },
+                "array": true,
+                "why": "HA maps the controls array and cannot map a single string or object"
+              }
+            }
+          },
+          "media-player-source": {
+            "keys": {
+              "type": "any",
+              "sources": {
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on sources that aren't a list"
+              }
+            }
+          },
+          "media-player-sound-mode": {
+            "keys": {
+              "type": "any",
+              "sound_modes": {
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on sound_modes that aren't a list"
+              }
+            }
+          },
+          "media-player-volume-buttons": {
+            "keys": {
+              "type": "any",
+              "step": {
+                "range": [
+                  0,
+                  null
+                ],
+                "exclusive": [
+                  "min"
+                ]
+              },
+              "show_mute_button": {
+                "values": [
+                  true,
+                  false
+                ]
+              }
+            }
+          },
           "media-player-volume-slider": {
             "keys": {
               "type": "any",
@@ -3558,6 +3617,63 @@
         ],
         "why": "Vitro parses a CSS color in hex, named color, transparent, comma or space rgb()/hsl(), or hwb()"
       },
+      "elementLayer": {
+        "anyOf": [
+          {
+            "range": [
+              0,
+              999999
+            ],
+            "integer": true
+          },
+          {
+            "values": [
+              "auto"
+            ]
+          }
+        ],
+        "why": "Vitro draws a z-index of 0 or more: a negative one is behind the card in Home Assistant"
+      },
+      "elementFilter": {
+        "pattern": "^[ \\t\\n\\r\\f]*opacity\\([ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*\\)[ \\t\\n\\r\\f]*$",
+        "why": "Vitro draws an element's opacity() filter only"
+      },
+      "elementFontSize": {
+        "pattern": "^[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(px|%)[ \\t\\n\\r\\f]*$",
+        "why": "Vitro reads an element's font size in px or % only"
+      },
+      "elementFontFamily": {
+        "pattern": "^[ \\t\\n\\r\\f]*(([rR][oO][bB][oO][tT][oO]|[sS][aA][nN][sS]-[sS][eE][rR][iI][fF]|[sS][eE][rR][iI][fF]|[mM][oO][nN][oO][sS][pP][aA][cC][eE]|[aA][rR][iI][aA][lL]|[cC][aA][lL][iI][bB][rR][iI]|[cC][aA][nN][dD][aA][rR][aA]|[cC][oO][mM][iI][cC] [sS][aA][nN][sS] [mM][sS]|[cC][oO][uU][rR][iI][eE][rR] [nN][eE][wW]|[cC][oO][uU][rR][iI][eE][rR]|[gG][eE][oO][rR][gG][iI][aA]|[hH][eE][lL][vV][eE][tT][iI][cC][aA] [nN][eE][uU][eE]|[hH][eE][lL][vV][eE][tT][iI][cC][aA]|[lL][uU][cC][iI][dD][aA] [cC][oO][nN][sS][oO][lL][eE]|[sS][eE][gG][oO][eE] [uU][iI]|[tT][aA][hH][oO][mM][aA]|[tT][iI][mM][eE][sS] [nN][eE][wW] [rR][oO][mM][aA][nN]|[tT][iI][mM][eE][sS]|[tT][rR][eE][bB][uU][cC][hH][eE][tT] [mM][sS]|[vV][eE][rR][dD][aA][nN][aA])|\"([rR][oO][bB][oO][tT][oO]|[aA][rR][iI][aA][lL]|[cC][aA][lL][iI][bB][rR][iI]|[cC][aA][nN][dD][aA][rR][aA]|[cC][oO][mM][iI][cC] [sS][aA][nN][sS] [mM][sS]|[cC][oO][uU][rR][iI][eE][rR] [nN][eE][wW]|[cC][oO][uU][rR][iI][eE][rR]|[gG][eE][oO][rR][gG][iI][aA]|[hH][eE][lL][vV][eE][tT][iI][cC][aA] [nN][eE][uU][eE]|[hH][eE][lL][vV][eE][tT][iI][cC][aA]|[lL][uU][cC][iI][dD][aA] [cC][oO][nN][sS][oO][lL][eE]|[sS][eE][gG][oO][eE] [uU][iI]|[tT][aA][hH][oO][mM][aA]|[tT][iI][mM][eE][sS] [nN][eE][wW] [rR][oO][mM][aA][nN]|[tT][iI][mM][eE][sS]|[tT][rR][eE][bB][uU][cC][hH][eE][tT] [mM][sS]|[vV][eE][rR][dD][aA][nN][aA])\"|'([rR][oO][bB][oO][tT][oO]|[aA][rR][iI][aA][lL]|[cC][aA][lL][iI][bB][rR][iI]|[cC][aA][nN][dD][aA][rR][aA]|[cC][oO][mM][iI][cC] [sS][aA][nN][sS] [mM][sS]|[cC][oO][uU][rR][iI][eE][rR] [nN][eE][wW]|[cC][oO][uU][rR][iI][eE][rR]|[gG][eE][oO][rR][gG][iI][aA]|[hH][eE][lL][vV][eE][tT][iI][cC][aA] [nN][eE][uU][eE]|[hH][eE][lL][vV][eE][tT][iI][cC][aA]|[lL][uU][cC][iI][dD][aA] [cC][oO][nN][sS][oO][lL][eE]|[sS][eE][gG][oO][eE] [uU][iI]|[tT][aA][hH][oO][mM][aA]|[tT][iI][mM][eE][sS] [nN][eE][wW] [rR][oO][mM][aA][nN]|[tT][iI][mM][eE][sS]|[tT][rR][eE][bB][uU][cC][hH][eE][tT] [mM][sS]|[vV][eE][rR][dD][aA][nN][aA])')([ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*(([rR][oO][bB][oO][tT][oO]|[sS][aA][nN][sS]-[sS][eE][rR][iI][fF]|[sS][eE][rR][iI][fF]|[mM][oO][nN][oO][sS][pP][aA][cC][eE]|[aA][rR][iI][aA][lL]|[cC][aA][lL][iI][bB][rR][iI]|[cC][aA][nN][dD][aA][rR][aA]|[cC][oO][mM][iI][cC] [sS][aA][nN][sS] [mM][sS]|[cC][oO][uU][rR][iI][eE][rR] [nN][eE][wW]|[cC][oO][uU][rR][iI][eE][rR]|[gG][eE][oO][rR][gG][iI][aA]|[hH][eE][lL][vV][eE][tT][iI][cC][aA] [nN][eE][uU][eE]|[hH][eE][lL][vV][eE][tT][iI][cC][aA]|[lL][uU][cC][iI][dD][aA] [cC][oO][nN][sS][oO][lL][eE]|[sS][eE][gG][oO][eE] [uU][iI]|[tT][aA][hH][oO][mM][aA]|[tT][iI][mM][eE][sS] [nN][eE][wW] [rR][oO][mM][aA][nN]|[tT][iI][mM][eE][sS]|[tT][rR][eE][bB][uU][cC][hH][eE][tT] [mM][sS]|[vV][eE][rR][dD][aA][nN][aA])|\"([rR][oO][bB][oO][tT][oO]|[aA][rR][iI][aA][lL]|[cC][aA][lL][iI][bB][rR][iI]|[cC][aA][nN][dD][aA][rR][aA]|[cC][oO][mM][iI][cC] [sS][aA][nN][sS] [mM][sS]|[cC][oO][uU][rR][iI][eE][rR] [nN][eE][wW]|[cC][oO][uU][rR][iI][eE][rR]|[gG][eE][oO][rR][gG][iI][aA]|[hH][eE][lL][vV][eE][tT][iI][cC][aA] [nN][eE][uU][eE]|[hH][eE][lL][vV][eE][tT][iI][cC][aA]|[lL][uU][cC][iI][dD][aA] [cC][oO][nN][sS][oO][lL][eE]|[sS][eE][gG][oO][eE] [uU][iI]|[tT][aA][hH][oO][mM][aA]|[tT][iI][mM][eE][sS] [nN][eE][wW] [rR][oO][mM][aA][nN]|[tT][iI][mM][eE][sS]|[tT][rR][eE][bB][uU][cC][hH][eE][tT] [mM][sS]|[vV][eE][rR][dD][aA][nN][aA])\"|'([rR][oO][bB][oO][tT][oO]|[aA][rR][iI][aA][lL]|[cC][aA][lL][iI][bB][rR][iI]|[cC][aA][nN][dD][aA][rR][aA]|[cC][oO][mM][iI][cC] [sS][aA][nN][sS] [mM][sS]|[cC][oO][uU][rR][iI][eE][rR] [nN][eE][wW]|[cC][oO][uU][rR][iI][eE][rR]|[gG][eE][oO][rR][gG][iI][aA]|[hH][eE][lL][vV][eE][tT][iI][cC][aA] [nN][eE][uU][eE]|[hH][eE][lL][vV][eE][tT][iI][cC][aA]|[lL][uU][cC][iI][dD][aA] [cC][oO][nN][sS][oO][lL][eE]|[sS][eE][gG][oO][eE] [uU][iI]|[tT][aA][hH][oO][mM][aA]|[tT][iI][mM][eE][sS] [nN][eE][wW] [rR][oO][mM][aA][nN]|[tT][iI][mM][eE][sS]|[tT][rR][eE][bB][uU][cC][hH][eE][tT] [mM][sS]|[vV][eE][rR][dD][aA][nN][aA])'))*[ \\t\\n\\r\\f]*$",
+        "why": "Vitro draws Roboto, the generic families, and desktop fonts no Android has, which GeckoView draws in the page's own font (checked in the system images of Android 6, 10 and 14, and on an Android 10 emulator)"
+      },
+      "elementFontWeight": {
+        "values": [
+          "normal",
+          "bold",
+          100,
+          200,
+          300,
+          400,
+          500,
+          600,
+          700,
+          800,
+          900,
+          "100",
+          "200",
+          "300",
+          "400",
+          "500",
+          "600",
+          "700",
+          "800",
+          "900"
+        ]
+      },
+      "elementTextShadow": {
+        "pattern": "^[ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)px)[ \\t\\n\\r\\f]+(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)px)([ \\t\\n\\r\\f]+(0|([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)px))?([ \\t\\n\\r\\f]+([a-zA-Z]+|#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([ \\t\\n\\r\\f]*[0-9]{1,3}[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[0-9]{1,3}[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[0-9]{1,3}[ \\t\\n\\r\\f]*(,[ \\t\\n\\r\\f]*([01](\\.[0-9]+)?|\\.[0-9]+)[ \\t\\n\\r\\f]*)?\\)))?[ \\t\\n\\r\\f]*$",
+        "why": "Vitro draws one text-shadow: two offsets, a blur and a color"
+      },
       "elementStyle": {
         "keys": {
           "left": "@elementPosition",
@@ -3568,11 +3684,19 @@
               1
             ]
           },
+          "z-index": "@elementLayer",
+          "pointer-events": {
+            "values": [
+              "auto",
+              "none"
+            ]
+          },
+          "filter": "@elementFilter",
           "width": "@elementSize",
           "height": "@elementSize",
           "transform": "@elementTransform"
         },
-        "why": "Vitro reads only the element's left, top, width, height, opacity and 2D transform"
+        "why": "Vitro reads only the element's left, top, width, height, opacity, layer and 2D transform"
       },
       "stateIconStyle": {
         "keys": {
@@ -3584,14 +3708,24 @@
               1
             ]
           },
+          "z-index": "@elementLayer",
+          "pointer-events": {
+            "values": [
+              "auto",
+              "none"
+            ]
+          },
+          "filter": "@elementFilter",
           "--mdc-icon-size": "@cssPx",
           "color": "text",
+          "--iron-icon-width": "text",
+          "--iron-icon-height": "text",
           "width": "@elementSize",
           "height": "@elementSize",
           "transform": "@elementTransform"
         },
         "why": "Vitro reads only a state icon's left, top, width, height, opacity, --mdc-icon-size, transform and (ignored) color",
-        "note": "HA's state-badge sets `:host { color: var(--state-icon-color); }` directly, so inline `style.color` on hui-state-icon-element has no effect (verified in HA source and picture-elements-transform-sizing s1 capture)."
+        "note": "`--iron-icon-*`: ha-icon.ts (frontend 20261125.5) makes an `iron-icon`, which its frontend doesn't define, for an icon of an old-style icon set only; nothing else reads them. HA's state-badge sets `:host { color: var(--state-icon-color); }` directly, so inline `style.color` on hui-state-icon-element has no effect (verified in HA source and picture-elements-transform-sizing s1 capture)."
       },
       "iconElementStyle": {
         "keys": {
@@ -3603,6 +3737,14 @@
               1
             ]
           },
+          "z-index": "@elementLayer",
+          "pointer-events": {
+            "values": [
+              "auto",
+              "none"
+            ]
+          },
+          "filter": "@elementFilter",
           "--mdc-icon-size": "@cssPx",
           "color": "@cssColorLiteral",
           "width": "@elementSize",
@@ -3621,13 +3763,31 @@
               1
             ]
           },
-          "font-size": "@cssPx",
+          "z-index": "@elementLayer",
+          "pointer-events": {
+            "values": [
+              "auto",
+              "none"
+            ]
+          },
+          "filter": "@elementFilter",
+          "font-size": "@elementFontSize",
+          "font-family": "@elementFontFamily",
+          "font-weight": "@elementFontWeight",
+          "direction": {
+            "values": [
+              "ltr",
+              "rtl"
+            ]
+          },
+          "background-color": "@cssColorLiteral",
+          "text-shadow": "@elementTextShadow",
           "color": "@cssColorLiteral",
           "width": "@elementSize",
           "height": "@elementSize",
           "transform": "@elementTransform"
         },
-        "why": "Vitro reads only a state label's left, top, width, height, opacity, font-size, color and 2D transform"
+        "why": "Vitro reads only a state label's left, top, width, height, opacity, layer, 2D transform, color, background-color, font-size, font-weight, font-family, direction and one text-shadow"
       },
       "pictureGlanceEntity": {
         "anyOf": [
@@ -6322,6 +6482,69 @@
           "card_margin": "@cssMarginBox",
           "margin": "@cssMarginBox",
           "padding": "@cssBox"
+        }
+      },
+      "serviceName": {
+        "pattern": "^[a-z0-9_]+\\.[a-z0-9_]+$",
+        "why": "a service as `domain.name`"
+      },
+      "miniMediaTtsTarget": {
+        "list": {
+          "pattern": "^(all|group|[a-z_]+\\.[a-z0-9_]+)$"
+        }
+      },
+      "miniMediaShortcuts": {
+        "array": true,
+        "list": {
+          "why": "a shortcut needs its `type` and `id`, a script or service as `domain.name`",
+          "anyOf": [
+            {
+              "keys": {
+                "type": {
+                  "values": [
+                    "script",
+                    "service"
+                  ]
+                },
+                "id": "@serviceName",
+                "name": "text",
+                "icon": "@icon",
+                "image": "@imageUrl",
+                "cover": {
+                  "pattern": "^(/(?!/)|https?://)[^\\s'\"()\\\\]*$",
+                  "why": "the card writes it into `url(…)` without quotes: a path or an http address without spaces, quotes or parentheses"
+                },
+                "data": {
+                  "keys": {},
+                  "others": "any"
+                }
+              },
+              "required": [
+                "type",
+                "id"
+              ]
+            },
+            {
+              "keys": {
+                "type": {
+                  "pattern": "^(?!(script|service)$)."
+                },
+                "id": "text",
+                "name": "text",
+                "icon": "@icon",
+                "image": "@imageUrl",
+                "cover": {
+                  "pattern": "^(/(?!/)|https?://)[^\\s'\"()\\\\]*$",
+                  "why": "the card writes it into `url(…)` without quotes: a path or an http address without spaces, quotes or parentheses"
+                },
+                "data": "any"
+              },
+              "required": [
+                "type",
+                "id"
+              ]
+            }
+          ]
         }
       }
     },
@@ -10339,7 +10562,7 @@
         }
       },
       "custom:mini-media-player": {
-        "note": "mini-media-player 1.16.12 (src/main.ts, src/style.ts, src/model.ts, src/components/mediaControls.js, powerstrip.js, progress.js), measured in HA's frontend by tools/vitro-parity/debug/mini-media-probe.mjs (docs/research/vitro-mini-media-player.md). Its theme variables are MmpTheme's. Not drawn: artwork material (colors from the art), adaptive_color, info scroll, a speaker_group that lists speakers, shortcuts, tts, sound_mode, icon_image, idle_view after, hide.sound_mode false",
+        "note": "mini-media-player 1.16.12 (src/main.ts, src/style.ts, src/model.ts, src/components/mediaControls.js, powerstrip.js, progress.js), measured in HA's frontend by tools/vitro-parity/debug/mini-media-probe.mjs (docs/research/vitro-mini-media-player.md). Its theme variables are MmpTheme's. Not drawn: artwork material (colors from the art), adaptive_color, info scroll, the speakers of a platform other than sonos, media_player and heos, sound_mode, icon_image, idle_view after, hide.sound_mode false",
         "keys": {
           "entity": {
             "entity": [
@@ -10362,43 +10585,125 @@
             "why": "the card writes it into `url(…)` without quotes: a path or an http address without spaces, quotes or parentheses"
           },
           "speaker_group": {
-            "why": "a list of speakers to group isn't drawn yet",
-            "keys": {
-              "platform": "text",
-              "show_group_count": {
-                "values": [
-                  true,
-                  false
-                ]
-              },
-              "supports_master": {
-                "values": [
-                  true,
-                  false
-                ]
-              },
-              "icon": "any",
-              "expanded": {
-                "values": [
-                  false
-                ]
-              },
-              "sync_volume": {
-                "values": [
-                  false
-                ]
-              },
-              "entities": {
-                "list": {
-                  "values": []
+            "why": "speakers to group on sonos, media_player or heos, or only the group's size",
+            "anyOf": [
+              {
+                "keys": {
+                  "platform": {
+                    "pattern": "^[a-z_]+$"
+                  },
+                  "show_group_count": {
+                    "values": [
+                      true,
+                      false
+                    ]
+                  },
+                  "supports_master": {
+                    "values": [
+                      true,
+                      false
+                    ]
+                  },
+                  "icon": "any",
+                  "group_mgmt_entity": {
+                    "entity": [
+                      "media_player"
+                    ]
+                  },
+                  "expanded": {
+                    "values": [
+                      false
+                    ]
+                  },
+                  "sync_volume": {
+                    "values": [
+                      false
+                    ]
+                  },
+                  "entities": {
+                    "list": {
+                      "values": []
+                    },
+                    "array": true
+                  }
                 },
-                "array": true
+                "notNull": [
+                  "entities",
+                  "platform",
+                  "show_group_count"
+                ]
+              },
+              {
+                "keys": {
+                  "platform": {
+                    "values": [
+                      "sonos",
+                      "media_player",
+                      "heos"
+                    ]
+                  },
+                  "show_group_count": {
+                    "values": [
+                      true,
+                      false
+                    ]
+                  },
+                  "supports_master": {
+                    "values": [
+                      true,
+                      false
+                    ]
+                  },
+                  "icon": "@icon",
+                  "group_mgmt_entity": {
+                    "entity": [
+                      "media_player"
+                    ]
+                  },
+                  "expanded": {
+                    "values": [
+                      true,
+                      false
+                    ]
+                  },
+                  "sync_volume": {
+                    "values": [
+                      true,
+                      false
+                    ]
+                  },
+                  "entities": {
+                    "list": {
+                      "keys": {
+                        "entity_id": {
+                          "entity": [
+                            "media_player"
+                          ]
+                        },
+                        "name": "text",
+                        "volume_offset": {
+                          "range": [
+                            -100,
+                            100
+                          ]
+                        }
+                      },
+                      "required": [
+                        "entity_id"
+                      ]
+                    },
+                    "array": true
+                  }
+                },
+                "required": [
+                  "entities"
+                ],
+                "notNull": [
+                  "platform",
+                  "show_group_count",
+                  "supports_master"
+                ]
               }
-            },
-            "notNull": [
-              "entities",
-              "platform",
-              "show_group_count"
             ]
           },
           "artwork": {
@@ -10750,6 +11055,154 @@
               "text"
             ],
             "note": "not an option of mini-media-player 1.16.12 (it reads hide.artwork_border), which never reads it"
+          },
+          "shortcuts": {
+            "keys": {
+              "buttons": "@miniMediaShortcuts",
+              "list": "@miniMediaShortcuts",
+              "hide_when_off": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "columns": {
+                "range": [
+                  1,
+                  6
+                ],
+                "integer": true
+              },
+              "column_height": {
+                "range": [
+                  0,
+                  1000
+                ]
+              },
+              "label": "text",
+              "attribute": "text",
+              "align_text": {
+                "values": [
+                  "left",
+                  "center",
+                  "right"
+                ]
+              }
+            }
+          },
+          "tts": {
+            "why": "a text field for one of the card's platforms, with a service it can send to",
+            "anyOf": [
+              {
+                "keys": {
+                  "platform": {
+                    "values": [
+                      "alexa",
+                      "sonos",
+                      "ga"
+                    ]
+                  },
+                  "entity_id": "@miniMediaTtsTarget",
+                  "language": "text",
+                  "type": "text",
+                  "volume": {
+                    "range": [
+                      null,
+                      null
+                    ],
+                    "numberOnly": true
+                  },
+                  "data": {
+                    "keys": {},
+                    "others": "any"
+                  }
+                },
+                "required": [
+                  "platform"
+                ]
+              },
+              {
+                "keys": {
+                  "platform": {
+                    "values": [
+                      "webos"
+                    ]
+                  },
+                  "entity_id": {
+                    "entity": [
+                      "*"
+                    ]
+                  },
+                  "language": "text",
+                  "type": "text",
+                  "volume": "any",
+                  "data": {
+                    "keys": {
+                      "entity_id": {
+                        "entity": [
+                          "*"
+                        ]
+                      }
+                    },
+                    "others": "any"
+                  }
+                },
+                "required": [
+                  "platform"
+                ]
+              },
+              {
+                "keys": {
+                  "platform": {
+                    "values": [
+                      "service"
+                    ]
+                  },
+                  "entity_id": "@miniMediaTtsTarget",
+                  "language": "text",
+                  "type": "any",
+                  "volume": "any",
+                  "data": {
+                    "keys": {
+                      "service": "@serviceName",
+                      "message_field": {
+                        "pattern": "."
+                      },
+                      "service_data": {
+                        "keys": {},
+                        "others": "any"
+                      }
+                    },
+                    "others": "any",
+                    "required": [
+                      "service"
+                    ]
+                  }
+                },
+                "required": [
+                  "platform",
+                  "data"
+                ]
+              },
+              {
+                "keys": {
+                  "platform": {
+                    "pattern": "^(?!(alexa|sonos|ga|webos|service)$)[a-z0-9_]+$"
+                  },
+                  "entity_id": "@miniMediaTtsTarget",
+                  "language": "text",
+                  "type": "any",
+                  "volume": "any",
+                  "data": {
+                    "keys": {},
+                    "others": "any"
+                  }
+                },
+                "required": [
+                  "platform"
+                ]
+              }
+            ]
           }
         }
       },

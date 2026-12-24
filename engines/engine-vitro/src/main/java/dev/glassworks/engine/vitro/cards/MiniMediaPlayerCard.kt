@@ -73,15 +73,14 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         onPreview = { f -> seekPreview = f; updateProgress() }
     }
     private val buttons = HashMap<Any, FrameLayout>()
-    /** The source menu's button: its name and chevron placed as dropdown.js places them, whenever it's laid out. */
-    private val sourceButton = object : FrameLayout(ctx.context) {
-        override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) = layoutSource(right - left, bottom - top)
-    }
-    // `mmp-button { font-weight: 500 }` (button.ts).
-    private val sourceLabel = text(fontCss, cut = true).apply { cssTypeface = VitroFonts.typeface(ctx.context, 500, fontCss) }
-    private val sourceIcon = MdiIconView(ctx.context)
+    private val sourceButton = MmpDropdownButton(ctx, unit, fontCss)
+    /** The shortcuts, the text field and the speaker list, in a card with one of them. */
+    private val more = if (c.shortcuts == null && c.tts == null && !c.hasGroupList) null
+        else MmpAddsView(ctx, c, unit, fontCss, now = { player?.let { p -> (eid?.let { ctx.store[it] }?.let { MmpPlayer(it, c) } ?: p).let { it to groupOf(it) } } }) { ctx.callService(it.domain, it.service, it.data, null) }
     private var player: MmpPlayer? = null
     private var last: EntityState? = null
+    /** `group_mgmt_entity` as Home Assistant last had it. */
+    private var manager: EntityState? = null
     private var bitmap: Bitmap? = null
     private var artUrl: String? = null
     private var input: MmpLayout.Input? = null
@@ -140,15 +139,14 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         // progress.js:71-73: in RTL, "-01:33 | " takes the page's paragraph direction so it reads " | 01:33-".
         remainingView.transformationMethod = PageParagraph
         addView(slider)
-        sourceButton.isClickable = true
-        sourceButton.addView(sourceLabel)
-        sourceButton.addView(sourceIcon)
+        more?.let(::addView)
         sourceButton.setGuardedClickListener { showSources() }
         addView(sourceButton)
         isClickable = true
         // main.ts:278-281: a tap on the card runs `tap_action` (more-info by default); the controls stop theirs.
         setGuardedClickListener { ctx.performAction(ActionConfig.parse(tapAction()), eid) }
         if (eid != null) observe(eid) { render(it) } else render(null)
+        c.groupManager?.let { id -> observe(id) { render(last) } }
     }
 
     /** The card's tap ([MmpConfig.tapActionJson]). */
@@ -173,8 +171,9 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         MmpIconButton(ctx.context, ctx.dp, MmpLayout.buttonTopOffset(unit)).apply {
             isClickable = true
             // `--mdc-icon-size: calc(var(--mmp-unit) * 0.6)`, half a unit for the group button (powerstrip.js:150-152).
-            val icon = px(if (key == MmpStrip.GROUP) unit * 0.5f else unit * 0.6f)
-            addView(MdiIconView(ctx.context), FrameLayout.LayoutParams(icon, icon, Gravity.CENTER))
+            val glyph = if (key == MmpStrip.GROUP) unit * 0.5f else unit * 0.6f
+            val icon = px(glyph)
+            addView(MdiIconView(ctx.context).apply { glyphPx = glyph * ctx.dp }, FrameLayout.LayoutParams(icon, icon, Gravity.CENTER))
             applyHaRipple(this, 24f * ctx.dp, ctx.theme.dark)
             this@MiniMediaPlayerCardView.addView(this)
         }
@@ -193,6 +192,12 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     private val accent: Int get() = (if (onArt) themeColor("mini-media-player-overlay-accent-color") else null) ?: themeColor("mini-media-player-accent-color") ?: ctx.theme.accentColor
     private val baseText: Int get() = themeColor("mini-media-player-base-color") ?: ctx.theme.primaryTextColor
     private val sliderTrack: Int get() = themeColor("ha-slider-track-color") ?: ctx.theme.color("disabled-color")
+
+    /** main.ts:56-62: the group of `group_mgmt_entity`, from its last state, or of the card's own player [p]. */
+    private fun groupOf(p: MmpPlayer): MmpGroup {
+        c.groupManager?.let { id -> ctx.store[id] }?.let { manager = it }
+        return c.groupOf(manager?.let { MmpPlayer(it, c) } ?: p)
+    }
 
     private fun render(s: EntityState?) {
         // main.ts:43-53: the card takes a new player only from an entity HA has; one that goes away leaves the card
@@ -239,7 +244,8 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         iconView.setIcon(MdiIcons.resolveIconName(c.icon, s), if (active) iconActive else iconColor)
 
         // The name and the media line (main.ts:313-347).
-        val count = if (c.showGroupCount) p.group.size.let { if (it > 1) " +${it - 1}" else "" } else ""
+        val group = groupOf(p)
+        val count = if (c.showGroupCount) group.members.size.let { if (it > 1) " +${it - 1}" else "" } else ""
         nameView.setTextIfChanged((c.name ?: p.name) + count)
         nameView.setTextColor(text)
         nameView.visibility = if (c.hide("name") || c.flow) GONE else VISIBLE
@@ -293,11 +299,12 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         labelView.setTextColor(text)
         labelView.visibility = if (MmpStrip.LABEL in strip) VISIBLE else GONE
         val sourceIconOnly = c.sourceMode == "icon" || (p.isActive && c.hide("controls") != c.hide("volume")) || p.idle
-        bindStrip(p, strip, sourceIconOnly, text)
+        bindStrip(p, group, strip, sourceIconOnly, text)
 
         // The controls under the header (main.ts:187-193).
         val adds = if (!c.collapse && p.isActive) controls(p, flow = c.flow || responsive) else null
         bindControls(p, stripControls ?: adds, text)
+        more?.bind(p, group, MmpColors(text, accent, themeColor("mini-media-player-button-color") ?: Color.argb(0x40, 255, 255, 255), onArt), underControls = adds != null)
 
         input = MmpLayout.Input(
             width = 0f,
@@ -406,7 +413,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         for ((key, b) in buttons) if (key is MmpControl && key !in shown) b.visibility = GONE else if (key is MmpControl) b.visibility = VISIBLE
     }
 
-    private fun bindStrip(p: MmpPlayer, strip: List<MmpStrip>, sourceIconOnly: Boolean, text: Int) {
+    private fun bindStrip(p: MmpPlayer, group: MmpGroup, strip: List<MmpStrip>, sourceIconOnly: Boolean, text: Int) {
         for (s in listOf(MmpStrip.IDLE_PLAY, MmpStrip.GROUP, MmpStrip.POWER)) buttons[s]?.visibility = if (s in strip) VISIBLE else GONE
         if (MmpStrip.IDLE_PLAY in strip) {
             val b = button(MmpStrip.IDLE_PLAY) { send(player?.playPause()) }
@@ -415,11 +422,12 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             b.visibility = VISIBLE
         }
         if (MmpStrip.GROUP in strip) {
-            val b = button(MmpStrip.GROUP) {}
-            (b.getChildAt(0) as MdiIconView).setIcon("mdi:speaker-multiple", text)
+            val b = button(MmpStrip.GROUP) { more?.toggleGroup(); render(last) }
+            val open = more?.groupOpen == true
+            (b.getChildAt(0) as MdiIconView).setIcon(c.groupIcon, if (open) accent else text)
             b.contentDescription = "Speaker group"
-            // `?inactive=${!this.player.isGrouped}`: half opacity.
-            b.alpha = if (p.group.size > 1) 1f else 0.5f
+            // `?inactive=${!this.player.isGrouped}`: half opacity, but not while the list is open (`[color]`).
+            b.alpha = if (p.group.size > 1 || open) 1f else 0.5f
             b.visibility = VISIBLE
         }
         if (MmpStrip.POWER in strip) {
@@ -431,10 +439,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         }
         sourceButton.visibility = if (MmpStrip.SOURCE in strip) VISIBLE else GONE
         if (MmpStrip.SOURCE in strip) {
-            sourceLabel.visibility = if (sourceIconOnly) GONE else VISIBLE
-            sourceLabel.setTextIfChanged(p.source)
-            sourceLabel.setTextColor(text)
-            sourceIcon.setIcon("mdi:chevron-down", text)
+            sourceButton.show(if (sourceIconOnly) null else p.source, text)
             sourceButton.contentDescription = "Source: ${p.source}"
         }
     }
@@ -534,7 +539,8 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         override fun labelWidth() = w(labelView)
         override fun levelWidth() = w(levelView)
         // dropdown.js: the name, then the chevron (0.6 unit), inside the button's 8 px slot margins.
-        override fun sourceWidth(): Float = w(sourceLabel) + unit * 0.6f + 16f
+        override fun sourceWidth(): Float = w(sourceButton.label) + unit * 0.6f + 16f
+        override fun moreHeight(width: Float): Float = more?.takeIf { it.visibility != GONE }?.heightCss(width) ?: 0f
     }
 
     /** [MmpLayout]'s own height, never rounded, in the cell's exact width: cover art is as tall as the card is wide (#3469). */
@@ -571,6 +577,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             // `.entity__info__name` is cut with an ellipsis, but where not one letter fits before the "…" GeckoView
             // draws the name itself, clipped at its box ("Re" in the 12 px info of a 150 px card).
             if (v === nameView) nameView.fitName(b.w)
+            if (v === more) more?.placedAt(b.x, b.y)
             // The media line's box is its text's width when it fits: rounded down, its last glyph would go to an ellipsis.
             // The media line's box is its text's width when it fits, and so are the times': rounded down, a last glyph
             // would go to an ellipsis or the next line.
@@ -621,6 +628,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             v === mediaView -> r.media
             v === labelView -> r.strip.firstOrNull { it.first == MmpStrip.LABEL }?.second
             v === sourceButton -> r.strip.firstOrNull { it.first == MmpStrip.SOURCE }?.second
+            v === more -> r.more
             v === slider -> r.controls.firstOrNull { it.first == MmpControl.SLIDER }?.second?.let { MmpBox(it.x - 8f, it.y - 14f, it.w + 16f, 32f) }
             v === levelView -> r.controls.firstOrNull { it.first == MmpControl.LEVEL }?.second
             v === elapsedView || v === remainingView || v === durationView -> runtimeBox(v, r, widthCss, line * 0.8f)
@@ -652,14 +660,17 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         val r = result ?: return
         val widthCss = (right - left) / ctx.dp
         spillIfOutside(r, widthCss)
+        val rtl = pageRtl(this)
         for (k in 0 until childCount) {
             val v = getChildAt(k)
             if (v.visibility == GONE) continue
             val b = boxOf(v, r, widthCss) ?: continue
             val x = px(b.x)
-            val y = px(b.y)
+            // The name's middle is its line's, to the nearest px; TextView would drop the half of an odd rest.
+            val y = if (v === nameView) ((b.y + b.h / 2f) * ctx.dp - nameView.textHeight / 2f).roundToInt() - (v.measuredHeight - nameView.textHeight) / 2 else px(b.y)
             if (v === mediaView) cutLikeGecko(b.w)
             v.layout(x, y, x + v.measuredWidth, y + v.measuredHeight)
+            (v as? MmpIconButton)?.placedAt((if (rtl) b.right * ctx.dp - v.right else b.x * ctx.dp - x), b.y * ctx.dp - y)
         }
         for (v in arrayOf(art, progress)) v.reachDown(bottom - top - measuredHeight)
         val radius = (if (c.group) 0f else ctx.theme.cardBorderRadiusDp) * ctx.dp
@@ -696,26 +707,8 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
      */
     private fun spillIfOutside(r: MmpLayout.Result, widthCss: Float) {
         val boxes = r.controls.map { it.second } + r.strip.map { it.second } + listOfNotNull(r.media, r.name)
-        val out = boxes.any { it.x < -0.5f || it.right > widthCss + 0.5f || it.bottom > r.height + 0.5f }
+        val out = boxes.any { it.x < -0.5f || it.right > widthCss + 0.5f || it.bottom > r.height + 0.5f } || more?.let { it.visibility != GONE && it.spills } == true
         if (out) spillContent(this) else unspillContent(this)
-    }
-
-    private fun layoutSource(w: Int, h: Int) {
-        val icon = px(unit * 0.6f)
-        sourceIcon.measure(MeasureSpec.makeMeasureSpec(icon, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(icon, MeasureSpec.EXACTLY))
-        if (sourceLabel.visibility == VISIBLE) {
-            // dropdown.js: the name ellipsized from the slot's 8 px margin, the chevron against the other one.
-            val lw = (w - icon - px(16f)).coerceAtLeast(0)
-            sourceLabel.measure(MeasureSpec.makeMeasureSpec(lw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
-            val ly = (h - sourceLabel.measuredHeight) / 2
-            val rtl = pageRtl(this)
-            val lx = if (rtl) w - px(8f) - lw else px(8f)
-            val ix = if (rtl) px(8f) else w - px(8f) - icon
-            sourceLabel.layout(lx, ly, lx + lw, ly + sourceLabel.measuredHeight)
-            sourceIcon.layout(ix, (h - icon) / 2, ix + icon, (h - icon) / 2 + icon)
-        } else {
-            sourceIcon.layout((w - icon) / 2, (h - icon) / 2, (w - icon) / 2 + icon, (h - icon) / 2 + icon)
-        }
     }
 
     private fun setTicking(on: Boolean) {
@@ -734,6 +727,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     override fun onCardFailed() {
         setTicking(false)
         sourceMenu.dismiss()
+        more?.dismiss()
     }
 
     /**
@@ -751,6 +745,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     override fun onDetachedFromWindow() {
         setTicking(false)
         sourceMenu.dismiss()
+        more?.dismiss()
         super.onDetachedFromWindow()
     }
 
@@ -775,25 +770,3 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         setTicking(shouldTick())
     }
 }
-
-/** mini-media-player's getCardSize (main.ts:432-434): 1 collapsed, else 2. */
-internal object MiniMediaPlayerCardSpec : CardSpec(
-    type = "custom:mini-media-player",
-    build = { MiniMediaPlayerCardView(ctx, card) },
-    masonry = MasonrySize.Static { if (MmpConfig(raw).collapse) 1 else 2 },
-    // config.ts:4-16 validate: the entity, from the media_player domain.
-    configError = {
-        when {
-            raw.opt("entity") == null || raw.opt("entity") == JSONObject.NULL -> "You need to specify the required entity option."
-            (raw.opt("entity") as? String)?.substringBefore('.') != "media_player" -> "Specify an entity from within the media_player domain."
-            else -> null
-        }
-    },
-    // A slider whose range runs backwards (`min_volume` above `max_volume`) isn't one Vitro draws.
-    optionCheck = {
-        MmpConfig(raw).let { c -> if (c.minVolume > c.maxVolume) reasons += "mini-media-player `min_volume` above `max_volume`" }
-        // mediaControls.js:36-38 and model.ts:357-361: a quoted `jump_amount` is added to the position as text ("30" +
-        // "5" seeks to 305), which Vitro doesn't do.
-        if (raw.opt("jump_amount") is String) reasons += "mini-media-player `jump_amount` given as text"
-    },
-)

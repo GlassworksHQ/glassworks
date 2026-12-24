@@ -624,6 +624,7 @@ NATIVE_SINCE = {
     "mini-graph-card-week-line-no-icon", "mini-graph-card-thresholds-24h", "mini-graph-card-two-axes-labels",
     "mini-graph-card-bounds-small", "mini-graph-card-weekly-bars", "bar-card-split-inside-severity",
     "mini-media-player-bare", "mini-media-player-cover", "mini-media-player-full-cover-progress-source",
+    "mini-media-player-speaker-group",
     "bubble-separator-large-sub-buttons", "mini-graph-card-thresholds-extrema-style",
     "button-card-picture-background", "button-card-picture-background-no-name",
     "horizontal-stack-button-card-picture-background",
