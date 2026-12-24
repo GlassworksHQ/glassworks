@@ -25,13 +25,14 @@ class KeyboardRoomTest {
     private val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
     private val root = activity.window.decorView
 
-    /** A page's view in the window: all of it, or [height] px at its top. */
-    private fun page(height: Int = FrameLayout.LayoutParams.MATCH_PARENT) = FrameLayout(activity).apply {
+    /** A page's view in the window: all of it, or all but [under] px at its bottom. */
+    private fun page(under: Int = 0) = FrameLayout(activity).apply {
         makeRoomForKeyboard()
-        activity.addContentView(this, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, height))
+        activity.addContentView(this, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         ShadowLooper.idleMainLooper()
-        // The window behind the bars: Robolectric's content starts under a title.
-        layout(0, 0, root.width, if (height < 0) root.height else height)
+        // From the window's top, behind the bars, wherever Robolectric's content starts.
+        val at = IntArray(2).also { (parent as View).getLocationInWindow(it) }
+        layout(0, -at[1], root.width, root.height - at[1] - under)
         ShadowLooper.idleMainLooper()
     }
 
@@ -51,10 +52,13 @@ class KeyboardRoomTest {
         assertEquals("its own size never changes", height, page.height)
     }
 
-    /** A web card in a Vitro dashboard: the dashboard keeps its size for the keyboard, and so does what's in it. */
-    @Test fun aViewThatIsntTheWholeWindowKeepsItsRoom() {
-        val card = page(height = 100)
-        card.hears(keyboard = 200)
-        assertEquals(0, card.paddingBottom)
+    /** Something of the panel's under the page, or a frame that ends above the keyboard already. */
+    @Test fun onlyWhatTheKeyboardCoversOfThePageIsRoom() {
+        val page = page(under = 60)
+        page.hears(keyboard = 200)
+        assertEquals(140, page.paddingBottom)
+        val clear = page(under = 200)
+        clear.hears(keyboard = 200)
+        assertEquals(0, clear.paddingBottom)
     }
 }

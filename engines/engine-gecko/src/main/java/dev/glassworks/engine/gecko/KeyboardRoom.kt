@@ -16,12 +16,16 @@ import dev.glassworks.platform.Platform
  * The app's window lies behind the system bars, so Android doesn't make it smaller for the keyboard, whatever `adjustResize`
  * says; it only tells how high the keyboard is. GeckoView hears that itself and does nothing with it here (measured on Android
  * 10 and 14). The window and what else is in it keep their size: a Vitro dashboard under the page, whose dialogs make their own
- * room, and a web card in one, which doesn't fill the window.
+ * room, and the web cards in it ([dev.glassworks.engine.PageHost.clearsKeyboard]). A host that shrinks the page's frame itself
+ * (Glassworks Pocket) has left nothing of the keyboard under it, and no room is added.
  */
 internal fun FrameLayout.makeRoomForKeyboard() {
     var keyboard = 0
+    val at = IntArray(2)
     fun fit() {
-        val room = if (width == rootView.width && height == rootView.height) keyboard else 0
+        getLocationInWindow(at)
+        // Only what the keyboard covers of this view: something else may lie between it and the window's bottom.
+        val room = (keyboard - (rootView.height - at[1] - height)).coerceIn(0, height)
         if (paddingBottom != room) setPadding(0, 0, 0, room)
     }
     setOnApplyWindowInsetsListener { v, insets ->
@@ -29,9 +33,7 @@ internal fun FrameLayout.makeRoomForKeyboard() {
         fit()
         v.onApplyWindowInsets(insets)
     }
-    addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
-        if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) post(::fit)
-    }
+    addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom -> if (top != oldTop || bottom != oldBottom) post(::fit) }
     // A page that comes while the keyboard is open hears of it too.
     addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) = v.requestApplyInsets()

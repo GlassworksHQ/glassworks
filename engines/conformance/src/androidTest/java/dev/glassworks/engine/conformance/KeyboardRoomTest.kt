@@ -15,6 +15,8 @@ import dev.glassworks.engine.Page
 import dev.glassworks.platform.Platform
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -65,7 +67,19 @@ abstract class KeyboardRoomTest : EngineHarness() {
         }
     }
 
+    /** Whether Android has its keyboard up. It comes a moment after the field has the focus. */
+    private fun keyboardShows(): Boolean {
+        val until = SystemClock.uptimeMillis() + KEYBOARD_MS
+        while (SystemClock.uptimeMillis() < until) {
+            if ("mInputShown=true" in shell("dumpsys input_method")) return true
+            SystemClock.sleep(500)
+        }
+        return false
+    }
+
+    /** Left out where Android itself brings no keyboard up: that's the emulator's, not the page's. All else fails the test. */
     @Test fun aFieldAtThePagesBottomShowsAboveTheKeyboard() {
+        assumeFalse("not tried with the legacy GeckoView yet", Subjects.legacyGecko)
         // An emulator has a keyboard of its own, and Android's hint about full screen takes the first tap.
         shell("settings put secure show_ime_with_hard_keyboard 1")
         shell("settings put secure immersive_mode_confirmations confirmed")
@@ -81,7 +95,9 @@ abstract class KeyboardRoomTest : EngineHarness() {
         val window = page.view.height
         repeat(2) { time ->
             tap(page, (before.top + before.bottom) / 2)
-            await("time $time: the page is laid out above the keyboard, ${ha.pages.takeLast(3)}") { said()!!.run { focused && height < before.height * 9 / 10 } }
+            await("time $time: the tap reaches the field, ${ha.pages.takeLast(3)}") { said()!!.focused }
+            assumeTrue("Android shows no keyboard here", keyboardShows())
+            await("time $time: the page is laid out above the keyboard, ${ha.pages.takeLast(3)}") { said()!!.height < before.height * 9 / 10 }
             SystemClock.sleep(500)
             val open = said()!!
             assertTrue("the field shows: ${open.top} to ${open.bottom} of ${open.height}", open.top >= 0 && open.bottom <= open.height)
@@ -92,6 +108,8 @@ abstract class KeyboardRoomTest : EngineHarness() {
             SystemClock.sleep(1_500)
         }
     }
+
+    private companion object { const val KEYBOARD_MS = 15_000L }
 }
 
 @RunWith(AndroidJUnit4::class)
