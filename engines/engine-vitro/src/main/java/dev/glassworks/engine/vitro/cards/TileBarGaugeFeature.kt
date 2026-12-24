@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import android.annotation.SuppressLint
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.view.View
@@ -61,6 +62,7 @@ internal fun barColor(ctx: VitroCardContext, cfg: JSONObject, value: Double): In
     val severity = cfg.optJSONObject("severity") ?: return null
     var best: Pair<Double, Int>? = null
     for (key in severity.keys()) {
+        // `typeof level === "number"`: HA passes over a level written as a text, unlike a segment's.
         val level = (severity.opt(key) as? Number)?.toDouble() ?: continue
         val color = when (key) {
             "red" -> ctx.theme.color("error-color")
@@ -103,7 +105,8 @@ internal class BarGauge(private val ctx: VitroCardContext) : View(ctx.context) {
         canvas.clipPath(clip)
         paint.color = color
         if (rtl) canvas.drawRect(end, 0f, w, h, paint) else canvas.drawRect(0f, 0f, end, h, paint)
-        paint.color = CardSurface.withAlpha(color, 0.2f)
+        // `opacity: 0.2` over the color: a see-through one's track is as much fainter.
+        paint.color = CardSurface.withAlpha(color, 0.2f * Color.alpha(color) / 255f)
         if (rtl) canvas.drawRect(0f, 0f, end, h, paint) else canvas.drawRect(end, 0f, w, h, paint)
     }
 }

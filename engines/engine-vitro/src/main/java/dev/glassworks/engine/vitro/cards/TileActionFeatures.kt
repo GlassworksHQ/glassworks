@@ -88,7 +88,7 @@ internal fun TileCardView.buildActionButtons(
             GroupButton(action, b.icon, HaText.ui(b.label), b.disabled || s.state == "unavailable") {
                 // Only what the button says: drawn for the state before, it may do something else by now.
                 val now = ctx.store[entityId]
-                if (now != null && now.state != "unavailable" && of(now).let { it.service == b.service && !it.disabled }) {
+                if (now != null && now.state != "unavailable" && (offers == null || offers(now, action)) && of(now).let { it.service == b.service && !it.disabled }) {
                     ctx.callService(domain, b.service, JSONObject().put("entity_id", entityId), null)
                 }
             }

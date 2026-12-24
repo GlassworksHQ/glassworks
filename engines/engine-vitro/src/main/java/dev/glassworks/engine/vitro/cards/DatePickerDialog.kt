@@ -72,7 +72,7 @@ internal class DatePick(day: LocalDate?, val today: LocalDate) {
  * HA's date picker for one day (`ha-dialog-date-picker`, frontend 20261125.5, which `ha-date-input` opens without an
  * anchor): the day in words over a month to choose it in ([MonthGrid]), with Cancel and OK. A 320 px dialog in the middle
  * of the window, or a sheet from the bottom in one at most 870 px wide or 500 px tall, where the month scrolls between
- * the title and the buttons. With an [anchor] (its box in the window) the dialog stands beside that instead, as
+ * the title and the buttons. With an [anchor] (its box on the screen) the dialog stands beside that instead, as
  * `ha-adaptive-popover` does ([popoverTop]), over a lighter page. [onPick] gets the day OK takes: today when none was chosen.
  */
 internal class DatePickerDialog(
@@ -124,6 +124,7 @@ internal class DatePickerDialog(
         private val theme = ctx.theme
         private val scrim = MoreInfoScrim(theme.vars, wide)
         private val popover = anchor.takeIf { wide }
+        private val mine = IntArray(2)
         private val radius = (if (wide) 24f else 20f) * ctx.dp
         private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, radius, dialogSurface(theme)) else null
         private val panel = LinearLayout(ctx.context)
@@ -251,6 +252,8 @@ internal class DatePickerDialog(
             val width = if (wide) min(ctx.px(320f), (w * 0.95f).toInt()) else w
             val most = if (wide) h - ctx.px(80f) else min((h * 0.9f).roundToInt(), h - ctx.px(48f))
             panel.measure(exactly(width), MeasureSpec.makeMeasureSpec(max(0, most), MeasureSpec.AT_MOST))
+            // This window may start under a status bar or beside a cutout.
+            val popover = popover?.let { on -> getLocationOnScreen(mine); Rect(on).apply { offset(-mine[0], -mine[1]) } }
             val top = when {
                 popover != null -> popoverTop(popover.top, popover.bottom, panel.measuredHeight, h, ctx.px(8f), ctx.px(16f))
                 wide -> (h - panel.measuredHeight) / 2

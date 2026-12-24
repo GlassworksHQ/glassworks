@@ -57,7 +57,8 @@ internal class TextButtonGroup(private val ctx: VitroCardContext) : ViewGroup(ct
             val i = childCount
             addView(FeatureTextButton(ctx).apply {
                 setGuardedClickListener { if (isEnabled) buttons.getOrNull(i)?.takeIf { !it.disabled }?.onTap?.invoke() }
-                ActionGestures.guardTap(this)
+                // Another button's place since the finger came down (a preset more, "Really open?" timed out): not what was pressed.
+                ActionGestures.guardTap(this) { buttons.getOrNull(i)?.name }
             })
         }
         now.forEachIndexed { i, b -> at(i).bind(b) }

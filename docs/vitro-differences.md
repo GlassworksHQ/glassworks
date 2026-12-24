@@ -16,6 +16,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | A confirmation with `exemptions` before the signed-in user is known | The page always knows its user | Vitro asks | A question too many is better than one skipped | #3885, `HaConfirmDialogTest` |
 | A fast double tap on "Open door" | The second tap opens the door (read in the source, not tried) | The second tap counts once "Really open?" has been there for half a second. An earlier one does nothing, and the question stays | Nobody can have read it yet | #3641, `TileMachineFeaturesTest`, `MoreInfoLockTest` |
 | "Done" after "Open door", on a lock that asks for a code | It says "Done" at once, also when the code is then cancelled (read in the source, not tried) | It says "Done" once the call went out. After a cancel it's "Open door" again | "Done" should mean the door was told to open | #3641, `TileMachineFeaturesTest`, `MoreInfoLockTest` |
+| "Done" after "Open door", without a connection to Home Assistant | It says "Done" at once (read in the source, not tried) | It doesn't say "Done" | Nothing was sent, so the door stays shut | #3641, `TilePressTest` |
 | "Really open?" on a tile that goes off screen | It stays until its five seconds are over (read in the source, not tried) | The tile asks again | Whoever comes back to it hasn't been asked | #3641, `TileMachineFeaturesTest` |
 
 ## Pictures
