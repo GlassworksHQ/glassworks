@@ -12,7 +12,6 @@ import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssTypeface
-import dev.glassworks.ui.Inter
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -24,7 +23,7 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     private val buttons = config.raw.optString("display_mode", "").let { it == "buttons" }
     /** `--rgb-state-number`, unless `icon_color` sets one. */
     private val color = config.raw.text("icon_color")?.takeIf { it.isNotEmpty() }.let { if (it == null) mushroomNumberColor(ctx) else mushroomRgbColor(ctx, it) ?: ctx.theme.primaryColor }
-    private val valueLabel = mushroomLabel(ctx, 15f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply { gravity = Gravity.CENTER }
+    private val valueLabel = mushroomLabel(ctx, 14f, ctx.theme.primaryTextColor, 700).apply { gravity = Gravity.CENTER }
     private var slider: HaHorizontalSliderView? = null
     private var minus: FrameLayout? = null
     private var plus: FrameLayout? = null
@@ -136,12 +135,12 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
         // mushroom-number-value-control is always drawn (hasControls is true), disabled while unavailable.
         controls.visibility = if (s == null) GONE else VISIBLE
     }
-    // mushroom-input-number `.value` sets no `font-size` of its own (Mushroom 5.3.0), so it inherits `ha-card`'s.
+    // mushroom-input-number `.value` sets no `font-size` of its own (Mushroom 5.3.0), so it inherits `ha-card`'s (14 px bold).
     override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
         if (!buttons) return
-        val sp = ctx.scaledSp(mod.fontSizeSp ?: 15f)
+        val sp = ctx.scaledSp(mod.fontSizeSp ?: 14f)
         valueLabel.textSize = sp
-        valueLabel.cssTypeface = dev.glassworks.engine.vitro.ui.VitroFonts.typeface(ctx.context, Inter.MEDIUM, sp)
+        valueLabel.cssTypeface = dev.glassworks.engine.vitro.ui.VitroFonts.typeface(ctx.context, 700, sp)
     }
 }
 

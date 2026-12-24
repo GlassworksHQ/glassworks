@@ -2,7 +2,7 @@
  "case": "mushroom-cardmod-font-size",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "1efb43e09a3868a69a6dada9f2e41e27effd852dbce292c5e5db7469037b11c7",
+ "pngSha256": "e4a660d819da99acad65a7687f332a89faba74a9a000f804ecdf32fa8194088d",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -18,7 +18,7 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 308
+  "height": 426
  },
  "docSize": {
   "width": 960,
@@ -29,7 +29,7 @@
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 292,
+   "h": 410,
    "type": "hui-vertical-stack-card"
   }
  ],
@@ -124,6 +124,45 @@
    "weight": 700,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Brightness Level",
+   "x": 56,
+   "y": 312,
+   "w": 105.45,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "42",
+   "x": 56,
+   "y": 331,
+   "w": 14.28,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "42",
+   "x": 237.94,
+   "y": 364.2,
+   "w": 24.11,
+   "h": 24,
+   "size": 21,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
   }
  ],
  "states": {
@@ -158,6 +197,17 @@
    "lc": 1794498780,
    "lu": 1794498780
   },
+  "number.level": {
+   "s": "42",
+   "a": {
+    "friendly_name": "Brightness Level",
+    "min": 0,
+    "max": 100,
+    "step": 1
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  },
   "sensor.room_temp": {
    "s": "21.5",
    "a": {
@@ -177,6 +227,7 @@
    "domains": [
     "climate",
     "light",
+    "number",
     "sensor"
    ],
    "platforms": []
@@ -260,6 +311,11 @@
         }
        }
       }
+     }
+    },
+    "number": {
+     "_": {
+      "default": "mdi:ray-vertex"
      }
     },
     "sensor": {
@@ -367,6 +423,13 @@
     "component.light.entity_component._.state_attributes.supported_color_modes.state.unknown": "Unknown",
     "component.light.entity_component._.state_attributes.supported_color_modes.state.white": "White",
     "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY",
+    "component.number.entity_component._.state_attributes.max.name": "Maximum",
+    "component.number.entity_component._.state_attributes.min.name": "Minimum",
+    "component.number.entity_component._.state_attributes.mode.name": "Mode",
+    "component.number.entity_component._.state_attributes.mode.state.auto": "Automatic",
+    "component.number.entity_component._.state_attributes.mode.state.box": "Input field",
+    "component.number.entity_component._.state_attributes.mode.state.slider": "Slider",
+    "component.number.entity_component._.state_attributes.step.name": "Step",
     "component.sensor.entity_component._.state.off": "Off",
     "component.sensor.entity_component._.state.on": "On",
     "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",

@@ -6,7 +6,8 @@
  "expect": {
   "sensor.room_temp": "21.5",
   "light.desk": "on",
-  "climate.living": "heat"
+  "climate.living": "heat",
+  "number.level": "42"
  },
  "card": {
   "type": "vertical-stack",
@@ -30,6 +31,14 @@
     "type": "custom:mushroom-climate-card",
     "entity": "climate.living",
     "show_temperature_control": true,
+    "card_mod": {
+     "style": "ha-card { font-size: 150%; }"
+    }
+   },
+   {
+    "type": "custom:mushroom-number-card",
+    "entity": "number.level",
+    "display_mode": "buttons",
     "card_mod": {
      "style": "ha-card { font-size: 150%; }"
     }
@@ -74,6 +83,16 @@
       "heat",
       "cool"
      ]
+    }
+   },
+   "number.level": {
+    "state": "42",
+    "last_changed": "-8m",
+    "attributes": {
+     "friendly_name": "Brightness Level",
+     "min": 0,
+     "max": 100,
+     "step": 1
     }
    }
   }

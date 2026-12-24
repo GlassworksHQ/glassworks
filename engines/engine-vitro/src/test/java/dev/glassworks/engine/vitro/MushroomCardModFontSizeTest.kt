@@ -171,12 +171,19 @@ class MushroomCardModFontSizeTest {
         assertEquals("range low inherits 1.5em of 14 px", 21f, lowVal.textSize, 0.001f)
         assertEquals("range high inherits 1.5em of 14 px", 21f, highVal.textSize, 0.001f)
 
-        // mushroom-number-card buttons mode: primary stays 14 px, value inherits 150% (21 px).
+        // mushroom-number-card buttons mode: primary stays 14 px, value inherits 150% (21 px) and resets to 14 px bold.
+        val plainNumber = buildCard("""{"type":"custom:mushroom-number-card","entity":"number.level","display_mode":"buttons"}""") as MushroomNumberCardView
+        val plainNumName = texts(plainNumber).first { it.text.toString() == "Level" }
+        val plainNumVal = texts(plainNumber).last { it.text.toString() == "42" && it !== plainNumName }
+        assertEquals("number buttons default value is 14 px", 14f, plainNumVal.textSize, 0.001f)
+
         val number = buildCard("""{"type":"custom:mushroom-number-card","entity":"number.level","display_mode":"buttons","card_mod":{"style":"ha-card { font-size: 150%; }"}}""") as MushroomNumberCardView
         val numName = texts(number).first { it.text.toString() == "Level" }
         val numVal = texts(number).first { it.text.toString() == "42" && it !== numName && it.textSize > 14f }
         assertEquals("number primary stays 14 px", 14f, numName.textSize, 0.001f)
         assertEquals("number buttons value inherits 150% of 14 px", 21f, numVal.textSize, 0.001f)
+        number.applyStyleCss("ha-card { color: red; }")
+        assertEquals("number buttons value restores 14 px", 14f, numVal.textSize, 0.001f)
     }
 
     @Test
