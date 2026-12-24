@@ -571,7 +571,7 @@ class DeviceParityReportTest {
                         )
                     } else null
                     val g = Gates(pixel.tolerant, ink.share, pixel.region, shape.ssim, wt?.first, wt?.second, wd2?.first, wd2?.second,
-                        pairs.flatMap { it.problems } + rows, size, wt?.third ?: ParityGates.MAX_WEIGHT,
+                        pairs.flatMap { it.problems } + rows + (if (island) emptyList() else ChartTexts.problems(wd, vd, wr, vr, density, notes)), size, wt?.third ?: ParityGates.MAX_WEIGHT,
                         unmeasured = weightUnmeasured(leftOut.size + counts.rowEnds.size, prof.size, unjudged.size),
                         chromePos = chrome?.takeIf { it.posName != null }?.maxPos, chromePosName = chrome?.posName,
                         chromeColor = chrome?.takeIf { it.colorName != null }?.maxColor, chromeColorName = chrome?.colorName,
@@ -668,6 +668,12 @@ class DeviceParityReportTest {
         val counts = verdicts.values.groupingBy { it.status }.eachCount()
         println("Vitro device parity: ${cards.size} cards; " + counts.entries.joinToString { "${it.value} ${it.key}" } +
             "; ${skipped.size} not run on the device; report: ${File(outDir, "index.html")}")
+        cards.associateWith { ChartTexts.leftOut(it.notes) }.filterValues { it > 0 }.let { out ->
+            if (out.isNotEmpty()) println("Vitro device parity: ${out.values.sum()} chart(s) whose texts weren't judged: ${out.keys.joinToString { it.key }}")
+        }
+        cards.associateWith { ChartTexts.rebroken(it.notes) }.filterValues { it > 0 }.let { out ->
+            if (out.isNotEmpty()) println("Vitro device parity: ${out.values.sum()} chart label(s) broken a letter apart, too small to read: ${out.keys.joinToString { it.key }}")
+        }
         val shifted = cards.filter { verdicts.getValue(it).status == "shifted" }
         if (shifted.isNotEmpty()) println("Vitro device parity: accepted, a part one device px from HA's place (PixelShift.MAX_PX): " + shifted.joinToString("; ") { "${it.key}: ${it.shift}" })
         // Loud, not judged: a Vitro screen that drew no frame after its layout is a capture problem the gate can't see
@@ -830,7 +836,8 @@ class DeviceParityReportTest {
         })
         // staleRule: whether a stale entry of a pull request's own case fails this run ("fail") or is only reported ("warn").
         File(dir, "report.json").writeText(JSONObject().put("source", "device").put("widths", JSONArray(WIDTHS))
-            .put("staleRule", if (staleFailsRun) "fail" else "warn").put("results", results).put("cards", JSONArray(sorted.map { c ->
+            .put("staleRule", if (staleFailsRun) "fail" else "warn").put("chartsNotJudged", cards.sumOf { ChartTexts.leftOut(it.notes) })
+            .put("chartLabelsRebroken", cards.sumOf { ChartTexts.rebroken(it.notes) }).put("results", results).put("cards", JSONArray(sorted.map { c ->
             JSONObject().put("case", c.case).put("width", c.unit).put("batch", c.batch).put("verdict", verdicts.getValue(c).status)
                 .put("device", c.gates?.json() ?: JSONObject.NULL).put("covered", c.covered).put("notes", JSONArray(c.notes + listOfNotNull(c.unsettled?.let { "unsettled, not judged: $it" }))).put("error", c.error ?: JSONObject.NULL)
                 .put("image", c.image ?: JSONObject.NULL)

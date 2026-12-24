@@ -1389,6 +1389,16 @@ jobs:
         with:
           path: ~/.cache/glassworks-perf
           key: vitro-locale-frontend-${{ hashFiles('tools/perf/hafrontend.py', 'tools/vitro-parity/frontend_pin.py') }}
+      # Which branches of Home Assistant's code the parity cases cover (branches.json) goes out of date with a merge or two.
+      # A note at night, never a red: as a check it would fail every pull request that merges second. After the cache's save,
+      # which would else keep the upstream sources it clones.
+      - name: Vitro's list of upstream branches is up to date (a note)
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        continue-on-error: true
+        run: |
+          node tools/vitro-parity/branches.mjs fetch
+          node tools/vitro-parity/branches.mjs --check ||
+            echo "::warning title=Vitro parity::branches.json is out of date: run node tools/vitro-parity/branches.mjs, then python3 tools/vitro-parity/sweep.py"
       # The engine's refactoring scripts (specs.py, split.py, classdiff.py) and the parity showcase's server: stdlib
       # only, no network, seconds.
       - name: Vitro refactoring tools and the parity showcase

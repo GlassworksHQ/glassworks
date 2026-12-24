@@ -48,6 +48,9 @@ internal class StateDraws(private val main: Handler, private val clock: () -> Lo
     private var togetherUntil = NEVER
 
     @Volatile private var fingerDown = false
+
+    /** Whether a finger is on the page now. */
+    val fingerOn: Boolean get() = fingerDown
     @Volatile private var answersUntil = NEVER
 
     /** Whether More Info or another sheet covers the page. Asked on any thread. */
