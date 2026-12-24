@@ -13,7 +13,6 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.HaGridSize
 
 /**
@@ -33,16 +32,17 @@ class ToggleGroupCardView(ctx: VitroCardContext, private val config: CardConfig)
         }
     }.orEmpty()
 
-    // Its row's margins lay the container out (below), so its lines keep the box the row gives them.
+    // Its row's margins lay the container out, so its lines keep the box the row gives them.
     override val containerLinesExact: Boolean get() = false
+
+    /** hui-toggle-group-card's own `ha-card { }` is mod-card's, and card_mod's rules come after it: a border on one side draws that side alone. */
+    override val defaultCardModCss: String get() = ModCardView.NO_STYLE
 
     init {
         // `background: none; border: none; box-shadow: none`. The tile container still sits a `--ha-card-border-width`
-        // out from the card's edges (`margin: calc(-1 * var(--ha-card-border-width, 1px))`), the border gone or not.
+        // out from the card's edges ([placeContainer]), the border gone or not.
         dropSurface()
         elevation = 0f
-        val out = -(ctx.theme.cardBorderWidthDp * ctx.dp).roundToInt()
-        (row.layoutParams as LayoutParams).setMargins(out, out, out, out)
         iconFrame.isClickable = true
         applyHaRipple(iconFrame, 999f, ctx.theme.dark)
         VitroAccess.role(iconFrame, A11yRole.BUTTON)

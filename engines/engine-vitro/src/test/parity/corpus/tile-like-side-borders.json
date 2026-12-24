@@ -1,0 +1,358 @@
+{
+ "title": "A border on one side of the cards built like a tile: alert, shortcut, toggle group, updates, repairs, discovered devices and a home summary (#4013)",
+ "frames": [
+  "s1"
+ ],
+ "text_rows": true,
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "alert",
+    "entity": "binary_sensor.back_door",
+    "card_mod": {
+     "style": "ha-card { border-left: 6px solid #2196f3; }"
+    }
+   },
+   {
+    "type": "shortcut",
+    "label": "Areas",
+    "icon": "mdi:door",
+    "tap_action": {
+     "action": "navigate",
+     "navigation_path": "/a"
+    },
+    "card_mod": {
+     "style": "ha-card { border-left: 4px solid orange; }"
+    }
+   },
+   {
+    "type": "toggle-group",
+    "entities": [
+     "switch.switch_on",
+     "switch.switch_off"
+    ],
+    "card_mod": {
+     "style": "ha-card { border-left: 4px solid orange; }"
+    }
+   },
+   {
+    "type": "updates",
+    "card_mod": {
+     "style": "ha-card { border-right: 7px solid #e91e63; }"
+    }
+   },
+   {
+    "type": "repairs",
+    "card_mod": {
+     "style": "ha-card { border-bottom: 4px solid orange; }"
+    }
+   },
+   {
+    "type": "discovered-devices",
+    "vertical": true,
+    "card_mod": {
+     "style": "ha-card { border-left: 7px solid #e91e63; }"
+    }
+   },
+   {
+    "type": "home-summary",
+    "summary": "alerts",
+    "alert_entities": [
+     {
+      "entity": "binary_sensor.back_door"
+     }
+    ],
+    "tap_action": {
+     "action": "navigate",
+     "navigation_path": "/security"
+    },
+    "card_mod": {
+     "style": "ha-card { border-left: 6px solid #2196f3; }"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "update.home_assistant_core_update": {
+    "state": "on",
+    "last_changed": "-30m",
+    "attributes": {
+     "auto_update": false,
+     "installed_version": "1.0",
+     "in_progress": false,
+     "latest_version": "1.1",
+     "release_summary": null,
+     "release_url": null,
+     "skipped_version": null,
+     "title": "Home Assistant Core",
+     "update_percentage": null,
+     "friendly_name": "Home Assistant Core update",
+     "supported_features": 23
+    }
+   },
+   "update.kitchen_esphome": {
+    "state": "on",
+    "last_changed": "-30m",
+    "attributes": {
+     "auto_update": false,
+     "installed_version": "1.0",
+     "in_progress": false,
+     "latest_version": "1.1",
+     "release_summary": null,
+     "release_url": null,
+     "skipped_version": null,
+     "title": "Kitchen node",
+     "update_percentage": null,
+     "friendly_name": "Kitchen node update",
+     "supported_features": 1
+    }
+   },
+   "update.hallway_bulb": {
+    "state": "on",
+    "last_changed": "-30m",
+    "attributes": {
+     "auto_update": false,
+     "installed_version": "1.0",
+     "in_progress": false,
+     "latest_version": "1.1",
+     "release_summary": null,
+     "release_url": null,
+     "skipped_version": null,
+     "title": "Hallway bulb",
+     "update_percentage": null,
+     "friendly_name": "Hallway bulb update",
+     "supported_features": 0
+    }
+   },
+   "update.porch_camera": {
+    "state": "off",
+    "last_changed": "-30m",
+    "attributes": {
+     "auto_update": false,
+     "installed_version": "1.0",
+     "in_progress": false,
+     "latest_version": "1.0",
+     "release_summary": null,
+     "release_url": null,
+     "skipped_version": null,
+     "title": "Porch camera",
+     "update_percentage": null,
+     "friendly_name": "Porch camera update",
+     "supported_features": 1
+    }
+   },
+   "binary_sensor.back_door": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "device_class": "door",
+     "friendly_name": "Back Door"
+    }
+   },
+   "light.light_on_dimmed": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40,
+     "color_mode": "brightness",
+     "brightness": 166,
+     "friendly_name": "Kitchen Pendant"
+    }
+   },
+   "light.light_on_color": {
+    "state": "on",
+    "last_changed": "-12m",
+    "attributes": {
+     "supported_color_modes": [
+      "color_temp",
+      "hs"
+     ],
+     "min_color_temp_kelvin": 2000,
+     "max_color_temp_kelvin": 6535,
+     "min_mireds": 153,
+     "max_mireds": 500,
+     "supported_features": 40,
+     "color_mode": "hs",
+     "brightness": 204,
+     "hs_color": [
+      24.0,
+      84.0
+     ],
+     "rgb_color": [
+      255,
+      129,
+      40
+     ],
+     "xy_color": [
+      0.594,
+      0.371
+     ],
+     "friendly_name": "Kitchen Pendant"
+    }
+   },
+   "light.light_off": {
+    "state": "off",
+    "last_changed": "-3h",
+    "attributes": {
+     "supported_color_modes": [
+      "color_temp",
+      "hs"
+     ],
+     "min_color_temp_kelvin": 2000,
+     "max_color_temp_kelvin": 6535,
+     "min_mireds": 153,
+     "max_mireds": 500,
+     "supported_features": 40,
+     "friendly_name": "Kitchen Pendant"
+    }
+   },
+   "light.light_unavailable": {
+    "state": "unavailable",
+    "last_changed": "-20m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "restored": true,
+     "supported_features": 40,
+     "friendly_name": "Kitchen Pendant"
+    }
+   },
+   "switch.switch_on": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Patio Heater"
+    }
+   },
+   "switch.switch_off": {
+    "state": "off",
+    "last_changed": "-2h",
+    "attributes": {
+     "friendly_name": "Patio Heater"
+    }
+   }
+  },
+  "repairs": [
+   {
+    "breaks_in_ha_version": null,
+    "created": "2026-12-01T00:00:00+00:00",
+    "dismissed_version": null,
+    "domain": "demo",
+    "ignored": false,
+    "is_fixable": true,
+    "issue_domain": null,
+    "issue_id": "outdated_integration",
+    "learn_more_url": null,
+    "severity": "warning",
+    "translation_key": "outdated",
+    "translation_placeholders": null
+   },
+   {
+    "breaks_in_ha_version": null,
+    "created": "2026-12-01T00:00:00+00:00",
+    "dismissed_version": "2026.11.0",
+    "domain": "demo",
+    "ignored": true,
+    "is_fixable": false,
+    "issue_id": "old_ignored",
+    "issue_domain": null,
+    "learn_more_url": null,
+    "severity": "warning",
+    "translation_key": "old",
+    "translation_placeholders": null
+   }
+  ],
+  "flows": [
+   {
+    "flow_id": "f-zeroconf",
+    "handler": "demo",
+    "step_id": "confirm",
+    "context": {
+     "source": "zeroconf",
+     "title_placeholders": {
+      "name": "Kitchen speaker"
+     }
+    }
+   },
+   {
+    "flow_id": "f-user",
+    "handler": "demo",
+    "step_id": "user",
+    "context": {
+     "source": "user"
+    }
+   }
+  ],
+  "entities": [
+   {
+    "ei": "binary_sensor.back_door",
+    "pl": "zha",
+    "ai": "hallway"
+   },
+   {
+    "ei": "light.light_on_dimmed",
+    "pl": "demo",
+    "di": "dev-kitchen",
+    "en": "Pendant",
+    "np": "device"
+   },
+   {
+    "ei": "light.light_on_color",
+    "pl": "demo",
+    "di": "dev-kitchen",
+    "en": "Pendant",
+    "np": "device"
+   },
+   {
+    "ei": "light.light_off",
+    "pl": "demo",
+    "di": "dev-kitchen",
+    "en": "Pendant",
+    "np": "device"
+   },
+   {
+    "ei": "light.light_unavailable",
+    "pl": "demo",
+    "di": "dev-kitchen",
+    "en": "Pendant",
+    "np": "device"
+   },
+   {
+    "ei": "switch.switch_on",
+    "pl": "demo",
+    "di": "dev-patio",
+    "en": "Heater",
+    "np": "device"
+   },
+   {
+    "ei": "switch.switch_off",
+    "pl": "demo",
+    "di": "dev-patio",
+    "en": "Heater",
+    "np": "device"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "hallway",
+    "name": "Hallway"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-kitchen",
+    "name": "Kitchen"
+   },
+   {
+    "id": "dev-patio",
+    "name": "Patio"
+   }
+  ]
+ }
+}

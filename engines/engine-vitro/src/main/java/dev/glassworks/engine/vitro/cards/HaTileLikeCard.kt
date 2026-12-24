@@ -94,17 +94,29 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
     /** Where that container starts, px from the row's own top: half a px over it at 1.5x. For a text placed by the container's middle. */
     protected val containerStart: Float get() = if (containerLinesExact) containerOver - (row.layoutParams as MarginLayoutParams).topMargin else 0f
 
-    private fun placeContainer() {
-        if (!containerLinesExact) return
+    /** Whether the row runs over an ordinary border at its end, as GeckoView's container does: the alert card's text needs the px. */
+    protected open val runsOverEnd: Boolean get() = false
+
+    /** Places the row where ha-tile-container's `.container` is: also in by what a side of the border has more than the top's (#4013). */
+    protected fun placeContainer() {
+        val (moreLeft, moreRight) = borderEndsPastTopPx
+        val moreBottom = borderPastTopPx(BORDER_BOTTOM)
+        val lp = row.layoutParams as MarginLayoutParams
+        if (!containerLinesExact && drawnBorderPx == 0 && moreLeft == 0 && moreRight == 0 && moreBottom == 0) {
+            // The toggle group has no border of its own, unless card_mod gives it one: its row runs over each edge.
+            val out = -(cardTheme.cardBorderWidthDp * ctx.dp).roundToInt()
+            if (lp.leftMargin != out || lp.topMargin != out || lp.rightMargin != out || lp.bottomMargin != out) lp.setMargins(out, out, out, out)
+            return
+        }
         val near = kotlin.math.floor(containerOver + 0.5f).toInt()
         val far = -kotlin.math.floor(-containerOver + 0.5f).toInt()
-        val lp = row.layoutParams as MarginLayoutParams
-        // In an ordinary border the row keeps the card's own sides, but for the end the alert card gives it. In one thicker or
+        // In an ordinary border the row keeps the card's own sides, but for the end of a card that [runsOverEnd]. In one thicker or
         // thinner than the variable's, it starts and ends where the container does (#4125).
         val moved = near > 0 || containerOver <= -1f
-        val start = if (moved) near else 0
-        val end = if (moved) far else minOf(lp.rightMargin, 0)
-        if (lp.leftMargin != start || lp.topMargin != near || lp.rightMargin != end || lp.bottomMargin != far) lp.setMargins(start, near, end, far)
+        val start = (if (moved) near else 0) + moreLeft
+        val end = (if (moved || runsOverEnd) far else 0) + moreRight
+        val under = far + moreBottom
+        if (lp.leftMargin != start || lp.topMargin != near || lp.rightMargin != end || lp.bottomMargin != under) lp.setMargins(start, near, end, under)
     }
 
     /** The card's exact height at its own: the row's 56 px, or a vertical card's icon and lines. NaN where something else sizes it. */
@@ -118,7 +130,7 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
             if (row.measuredHeight != maxOf(laid, row.minimumHeight)) return Float.NaN
             val content = if (vertical) maxOf(66f + lines.sumOf { it.second.toDouble() }.toFloat(), 56f) else 56f
             // In a slot too low for a thick border the content runs out of the card ([keepMinimumHeight]): the slot sizes it.
-            return (paddingTop + paddingBottom + content * ctx.dp + 2 * containerOver).takeIf { it < measuredHeight + 1.5f } ?: Float.NaN
+            return (paddingTop + paddingBottom + content * ctx.dp + 2 * containerOver + borderPastTopPx(BORDER_BOTTOM)).takeIf { it < measuredHeight + 1.5f } ?: Float.NaN
         }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -146,7 +158,7 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
         if (row.measuredWidth <= 0) return false
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val card = dev.glassworks.engine.vitro.ui.GridCardLayout.exactWidth(this)?.takeIf { kotlin.math.abs(it - w) < 1f } ?: w.toFloat()
-        val container = card - paddingLeft - paddingRight - 2 * laidBorderPx + 2 * cardTheme.cardBorderWidthDp * ctx.dp
+        val container = card - paddingLeft - paddingRight - 2 * laidBorderPx - borderAcrossPastTopPx() + 2 * cardTheme.cardBorderWidthDp * ctx.dp
         val delta = container - row.measuredWidth
         var changed = false
         for (t in listOf(primary, secondary)) {

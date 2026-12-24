@@ -313,14 +313,6 @@
     "border-left-color"
   ],
   "noSideBorderTypes": [
-    "tile",
-    "toggle-group",
-    "shortcut",
-    "alert",
-    "home-summary",
-    "updates",
-    "repairs",
-    "discovered-devices",
     "iframe"
   ],
   "stackProperties": [
