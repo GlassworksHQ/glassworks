@@ -117,7 +117,7 @@ object StatisticsChartData {
     }
 
     /** The chart, ready to draw: its sampled lines, legend and the time axis' span. */
-    class Prepared(
+    class Prepared internal constructor(
         val lines: List<ChartLine>, val legend: List<LegendItem>, val minX: Long, val maxX: Long,
         internal val input: Input,
         /** The bars, for a chart of them; [lines] is empty then. */
