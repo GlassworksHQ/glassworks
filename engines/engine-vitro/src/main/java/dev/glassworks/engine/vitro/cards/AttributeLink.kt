@@ -25,8 +25,9 @@ import dev.glassworks.engine.vitro.ui.UnderlinesAll
  */
 internal object AttributeLink {
     /**
-     * GeckoView's link color (`browser.anchor_color` and its `.dark`, StaticPrefList.yaml) for the page's color scheme, which HA sets with its theme (themes-mixin.ts): dark with a dark
-     * one, else light. (HA leaves a light theme without modes of its own to the browser; this takes it as light.)
+     * GeckoView's link color (`browser.anchor_color` and its `.dark`, StaticPrefList.yaml) for the page's color scheme,
+     * which HA sets with its theme (themes-mixin.ts): dark with a dark one, else light. (HA leaves a light theme without
+     * modes of its own to the browser; this takes it as light.)
      */
     fun color(dark: Boolean): Int = if (dark) 0xFF00CADB.toInt() else 0xFF0000EE.toInt()
 
