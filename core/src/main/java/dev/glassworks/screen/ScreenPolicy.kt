@@ -78,6 +78,8 @@ class ScreenPolicy(
         const val TEST_HOLD = "test hold"
         /** The longest [testHold]: a runner renews it, so a lost runner can't hold the screen for long. */
         const val TEST_HOLD_MAX_S = 3600
+        /** How long a touch on something over the screensaver keeps the screen from sleeping ([keepAwakeQuietly]). */
+        const val QUIET_HOLD_MS = 30_000L
         const val TEST_HOLD_EXTRA = "test_hold"
         const val TEST_HOLD_S_EXTRA = "test_hold_s"
         /** A loopback or local network dashboard for the test hold ([testDashboard]); "" ends it. */
@@ -150,6 +152,8 @@ class ScreenPolicy(
     /** Only installed for a selected screensaver. Zero ends the current idle period. */
     internal var onIdle: ((Long) -> Unit)? = null
     private var lastActivity = SystemClock.elapsedRealtime()
+    /** The idle timeout doesn't turn the screen off before this ([keepAwakeQuietly]). */
+    private var quietUntil = 0L
     /**
      * When the screen last began to follow presence. The idle timeout counts from here at the earliest, so a screensaver
      * that has been up a while in "always" doesn't go dark the moment the mode changes (#2929). Main thread.
@@ -343,6 +347,15 @@ class ScreenPolicy(
     fun userActivity() {
         onIdle?.invoke(0)
         lastActivity = SystemClock.elapsedRealtime()
+        if (!keepOn) setKeepOn(true)
+    }
+
+    /**
+     * A touch on something drawn over the screensaver (a live badge): the screen stays on for at least [QUIET_HOLD_MS]
+     * but the idle count isn't reset, because resetting it dismisses the screensaver ([onIdle]).
+     */
+    fun keepAwakeQuietly() {
+        quietUntil = maxOf(quietUntil, SystemClock.elapsedRealtime() + QUIET_HOLD_MS)
         if (!keepOn) setKeepOn(true)
     }
 
@@ -694,7 +707,7 @@ class ScreenPolicy(
             val now = SystemClock.elapsedRealtime()
             if ((near && !always) || holds.isNotEmpty() || stays.isNotEmpty() || testHeld) lastActivity = now
             val timeoutSec = if (always) 0 else prefs.idleOffSec
-            if (timeoutSec > 0 && keepOn && now - maxOf(lastActivity, followingSince) >= timeoutSec * 1000L) {
+            if (timeoutSec > 0 && keepOn && now >= quietUntil && now - maxOf(lastActivity, followingSince) >= timeoutSec * 1000L) {
                 // lockNow can be retried until SCREEN_OFF arrives, including after an explicit off.
                 if (idleHandledFor != lastActivity) {
                     idleHandledFor = lastActivity
