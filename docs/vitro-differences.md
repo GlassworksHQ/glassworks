@@ -21,6 +21,12 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 |---|---|---|---|---|
 | A picture in an entities row that can't be loaded | An empty space (seen on its page) | The entity's icon | A row stays easy to recognize | #3930, `EntityRowViewTest` |
 
+## Text
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| Where a line of Thai breaks in a narrow entities row | GeckoView finds Thai words with a language model, which can split one: "พฤศจิกายน" (November) loses its last letter to the next line at 150 px (seen on its page) | The word stays whole, as Android's dictionary has it | Matching it would mean shipping GeckoView's model, to break inside a word. Most text breaks the same in both | #4092, no test |
+
 ## Tile features
 
 | What | Home Assistant | Vitro | Why | Issue and test |
