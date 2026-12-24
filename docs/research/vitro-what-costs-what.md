@@ -81,18 +81,20 @@ The energy home had six power sources with 2,016 points each. On the S1, over a 
 
 Android reports no graphics memory for apps on the XL, so its numbers may be too low. Android's low-memory signal (`RUNNING_LOW`) freed nothing in this test: only the picture cache listens to it (read from the code).
 
-**6. Giving that memory back** (2026-12-23, verified, one run on each panel and build). Five views opened, then the home view and nobody there. A kept view now goes 10 minutes after it left the screen, the one visited last after 30, and all but that one when Android runs low on memory. The home view always stays.
+**6. Giving that memory back** (2026-12-23, verified, one run on each panel). Vitro keeps the home view, the one on screen and the one visited last. Any other goes half an hour after it left the screen. When Android runs low on memory, all go at once but the home view and the one on screen. In this run the heavy page was the one to go: five views opened, then the home view and nobody there.
 
-| Memory of the app | S1, before | S1, after | XL, before | XL, after |
-|---|---:|---:|---:|---:|
-| Right after | 172 MB | 173 MB | 156 MB | 164 MB |
-| After 11 minutes | | 157 MB | 159 MB | 144 MB |
-| After 15 or 16 minutes | 177 MB | 157 MB | | 142 MB |
-| After 33 minutes | | 152 MB | | 134 MB |
+| Memory of the app | S1 Plus | Shelly XL |
+|---|---:|---:|
+| Right after | 180 MB | 178 MB |
+| After 20 minutes | 185 MB | 181 MB |
+| After 35 minutes | 164 MB | 156 MB |
+| **That one view gives back** | **17 to 22 MB** | **21 to 25 MB** |
 
-A dropped view is built again as it opens, scrolled to where it was: 0.6 s for the typical page and 1.3 to 1.5 s for the heavy one, instead of about 0.1 s. Its first screen is there after a quarter of a second, as in the first table.
-
-The S1's graphics memory stays at about 70 MB even then: Android keeps it for the app's next drawing. So freeing only a hidden view's layers, which was the next idea, can't win much, and we didn't build it.
+- **When memory runs low**, both kept views go: from 179 to 148 MB on the S1, from 177 to 147 on the XL.
+- **Coming back** to a dropped view takes 0.6 s for the typical page and 1.3 to 1.5 s for the heavy one, instead of about 0.05 s. Its first screen is there after a quarter of a second. It's scrolled to where it was, with the text somebody hadn't sent.
+- **Taking a heavy view off the page** in one go held the XL up for 137 ms. A few cards at a time, no wait is longer than 25 ms on either panel.
+- We first dropped views after 10 minutes and the last visited one after 30. That saved a little more, but a tab somebody uses by day became slow for memory nobody sees.
+- The S1's graphics memory stays at about 70 MB even then: Android keeps it for the app's next drawing. So freeing only a hidden view's layers, which was the next idea, can't win much, and we didn't build it.
 
 ## Result
 
