@@ -848,6 +848,16 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
 
         override fun onMadeBorderless() = picture.borderless()
 
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            picture.again()
+        }
+
+        override fun onDetachedFromWindow() {
+            super.onDetachedFromWindow()
+            picture.away()
+        }
+
         private fun applyBoth() {
             applying = true
             picture.takeOff()

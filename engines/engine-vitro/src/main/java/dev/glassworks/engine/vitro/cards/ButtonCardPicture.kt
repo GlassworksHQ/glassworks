@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.LayerDrawable
+import dev.glassworks.engine.vitro.panels.AskWhenBack
 import dev.glassworks.engine.vitro.theme.ViewImageBackground
 import dev.glassworks.engine.vitro.theme.ViewImageBackground.Length
 import dev.glassworks.engine.vitro.theme.ViewImageBackground.Size
@@ -102,6 +103,9 @@ internal object ButtonCardPicture {
         private var loading = false
         private var failures = 0
 
+        /** Asks again once Home Assistant is back: a picture that failed may only have lacked the connection. */
+        private val whenBack = AskWhenBack(ctx)
+
         /** The card's background without the picture, while [isOn]. */
         private var plain: Drawable? = null
         private var isOn = false
@@ -112,6 +116,7 @@ internal object ButtonCardPicture {
                 asked = 0
                 loading = false
                 failures = 0
+                whenBack.cancel()
             }
             style = next
             load()
@@ -128,6 +133,7 @@ internal object ButtonCardPicture {
             if (asked != 0 && same) return
             asked = wanted
             loading = true
+            val epoch = ctx.haConnectionEpoch()
             // Full color: 5 or 6 bits a channel put bands in a sky drawn this large.
             ctx.loadImage(url, card, fullColor = true, dropped = { if (loading) asked = 0 }, maxDim = wanted) { got ->
                 if (style?.image != url || asked != wanted) return@loadImage
@@ -135,13 +141,24 @@ internal object ButtonCardPicture {
                 if (got == null) {
                     failures++
                     asked = 0
+                    if (card.isAttachedToWindow) whenBack.begin(epoch, ::again)
                     return@loadImage
                 }
+                whenBack.cancel()
                 bitmap = got
                 restyle()
                 load() // Its own size is known now, and says more than the card's.
             }
         }
+
+        /** Asks anew: the card is back on the page, or the connection is. */
+        fun again() {
+            failures = 0
+            load()
+        }
+
+        /** The card left the page: it asks again when it's back ([again]). */
+        fun away() = whenBack.cancel()
 
         /** Twice the long edge the picture is drawn at, px: of its own [natural] size, or as a square before that's known. */
         private fun longEdge(natural: Pair<Int, Int>?): Int {
