@@ -36,6 +36,135 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Statistics graphs can show months in Vitro.** A graph with `period: month` groups its data by month. (#3581)
 - **Entity-filter cards do more in Vitro.** They support `show_empty`, comparison operators, conditions on other
   entities, and glance or other cards inside. (#3581)
+- **Vitro draws Home Assistant's energy distribution, energy gauges, date picker and comparison cards.** Dashboards
+  with these cards no longer open in Home Assistant's frontend. (#3593)
+- **Vitro draws Bubble Card's sub-buttons.** Buttons, separators and pop-up headers with plain sub-buttons stay in
+  Vitro, instead of opening as web cards. (#3602)
+- **Clock Weather Card's icons move.** The header's weather icon is animated, and so are the forecast's icons with
+  `animated_icons: true`. They rest when nobody has touched the panel for a minute, and panels with 2 GB of memory or
+  less only move the header's icon. (#3609)
+- **Vitro draws Bubble Card's slider button.** A Bubble button with `button_type: slider` stays in Vitro for lights,
+  covers, media players, fans, numbers and sensors, instead of opening as a web card. (#3613)
+- **Vitro handles relative and negative CSS lengths in buttons and layouts.** Button icon heights and layout-card boxes
+  now support em, rem, percentage, and negative CSS margins. (#3611)
+- **Vitro parses CSS Color 4, theme colors in gauges, and Mushroom RGB values.** Cards using space-separated rgb/hsl,
+  hex alpha, theme2hex, or CSS var() colors now draw natively. (#3611)
+- **Vitro supports device, parent device, and floor names in state content.** Tile and other cards showing device_name,
+  parent_device_name, or floor_name in state_content now stay native. (#3611)
+- **Vitro supports bar-card min/max bounds, upward direction, and change animations.** Bar cards with custom min/max,
+  direction: up, or animated updates now draw natively. (#3611)
+- **Vitro supports wider mini-media-player scales and custom tap actions.** Mini media players scaled outside 1.0–1.25
+  or using their own tap_action now draw natively. (#3611)
+- **Vitro sorts to-do lists by display order and opens a native item edit dialog.** To-do list cards now support
+  display_order, tapping items to edit their summary, description, due date, and time, and confirming before clearing
+  completed items. (#3611)
+- **Vitro draws two more Bubble Card layouts.** Buttons, sliders and separators with `large-2-rows` or
+  `large-sub-buttons-grid` stay in Vitro instead of opening as web cards. (#3622)
+- **Vitro draws Bubble Card buttons for climates, humidifiers, water heaters and timers.** A climate's icon has the
+  color of what it's doing, and a running timer counts down on the card. (#3622)
+- **Vitro now renders `custom:auto-entities` translated states, `ago` time rules, indexed attributes, `$$` stringify,
+  and pass-through dividers/sections natively.** Auto-entities filters and sorts match the real card across more
+  dashboards without falling back to the web card, and refreshes stay smooth on large entity stores. (#3627)
+- **Vitro draws slider-entity-row's rows in entities cards.** A dashboard with these sliders for lights, covers, fans,
+  media players and more no longer opens in Home Assistant's own page because of them. (#3632)
+- **Vitro draws an entities card with an icon before its title.** The card's `icon` no longer sends its view to Home
+  Assistant's own page. (#3632)
+- **Vitro renders sections view footers natively.** Sticky footer cards stay pinned above the bottom of the screen with
+  custom max width, drop shadow, safe-area padding, dynamic visibility, Mushroom collapsible controls, and D-pad/focus
+  support. (#3634)
+- **Vitro draws Home Assistant's energy usage, solar, gas and water charts.** Dashboards with them no longer open in
+  Home Assistant's frontend, and a tap says what each source gave. (#3625)
+- **Vitro draws Home Assistant's energy devices charts.** Bars, donut and the hour-by-hour chart draw natively, and a
+  tap on a device's name opens it. (#3625)
+- **Vitro draws Home Assistant's power sources chart.** It follows your power sensors as they change. (#3625)
+- **Statistics graphs follow the energy date picker in Vitro.** Cards with `energy_date_selection` show the period you
+  pick. (#3625)
+- **Vitro draws Bubble Card buttons and separators that have simple `styles`.** Colors, backgrounds, borders, corners,
+  text and icon sizes no longer turn the card into a web card. Styles with templates or layout changes still do, and so
+  does a card whose `styles` take a color from the theme that isn't a plain color, such as a gradient. (#3671)
+- **Vitro draws Home Assistant's energy sources table.** Every source, its cost and the totals draw natively. (#3715)
+- **Vitro draws Home Assistant's energy grid balance.** You see what came from the grid against what went back. (#3715)
+- **Vitro draws Home Assistant's energy and power flows.** `energy-sankey` and `power-sankey` draw natively, and a tap
+  on a device opens it. A live power flow updates at most every 2 seconds. (#3715)
+- **Thermostat and humidifier cards can show the current reading as the big number in Vitro.** Cards with "Show current
+  temperature as primary information" on draw natively, and the target is below it. (#3763)
+- **Vitro draws humidifier and water heater features on tiles.** You can turn a humidifier on, pick its mode and set
+  its humidity, and pick a water heater's mode, right on the tile. (#3763)
+- **Vitro draws Home Assistant's water and gas flows.** `water-sankey` and `gas-sankey` show where the period's water
+  and gas went, and a tap on a device opens it. (#3823)
+- **Vitro draws Home Assistant's live water and gas flows.** `water-flow-sankey` and `gas-flow-sankey` follow your flow
+  sensors, updating at most every 2 seconds. (#3823)
+- **Vitro draws Bubble Card's media player.** The card with its cover, the scrolling title and artist, the playback
+  buttons and the volume slider is drawn without a web card, and so are its sub-buttons and simple `styles`. (#3876)
+- **Logbook cards can show an area, a device, a floor or a label.** Vitro finds the entities itself, follows changes in
+  Home Assistant, and says when a device is gone. `state_filter` and `name_detail` work too, so these cards no longer
+  need a web page. (#3884)
+- **More Info shows what was missing next to Home Assistant's.** Groups list every member, with an arrow back to the
+  group. The dialog says when an entity is gone or disabled, shows its picture, and tells you when it last changed and
+  updated. (#3897)
+- **Vitro draws Home Assistant's energy badges.** `power-total`, `gas-total` and `water-total` show what your home uses
+  right now, and a view with one no longer opens in Home Assistant's frontend. (#3888)
+- **modern-circular-gauge's half and full gauges and its countdowns draw natively in Vitro.** Timers, buttons and
+  scenes work too, and so do templates in the name, minimum and maximum. They no longer need a web view. (#3888)
+- **Vitro draws mini-media-player's `background`, a speaker group's size and the theme's settings for the card.** Cards
+  that set a background picture, or a `speaker_group` without a list of speakers, no longer need a web view. (#3927)
+- **Use your own wake and timer sounds.** Paste the address of a WAV, MP3 or FLAC file on the Manage page under Voice,
+  or set it from Home Assistant, and the panel plays it instead of its built-in chime. Timer sound can now be turned
+  off too. (#3924)
+- **Tap a mini-graph-card to see a value.** Touching a bar or a point shows its value and when it was, and the card
+  goes back to the current state after a touch elsewhere or a minute. Graphs of states such as a door's or a mode's
+  (`state_map`), and lowest and highest values over several days, no longer need a web page. (#3718)
+- **Confirmations on entities rows.** A script, scene, button or lock row with a `confirmation` asks before it runs, as
+  in Home Assistant, and its dashboard no longer opens in the web view. (#3941)
+- **Covers and valves get tilt, position, and favorite controls on tiles.** Tile cards now draw cover tilt, cover tilt
+  position, valve open/close, valve position, and favorite position buttons natively. (#3959)
+- **Fan direction, oscillate, and preset mode tile features render natively.** Tile cards for fans can now control
+  direction, oscillation, and preset modes natively in Vitro without falling back to the browser. (#3988)
+- **More dashboards are drawn natively.** Entities rows for cameras, images and lawn mowers, a title on stack-in-card,
+  and a picture for each state on picture cards no longer open the whole view in the web view. (#3991)
+- **More mini-graph-cards are drawn natively.** Cards that show several entities' states, or take their colors from
+  your theme, no longer need a web page. A tap on a state opens that entity. (#3987)
+- **Statistics graphs draw bars.** A `statistics-graph` card with `chart_type: bar` no longer opens its whole view in
+  the web view. (#4030)
+- **Bubble Card's sub-buttons open their menus in Vitro.** A sub-button for a select, a thermostat's modes, a fan's
+  presets or a media source opens its list natively, and the card no longer needs a web view. (#3978)
+
+### Changed
+
+- **Relays fill the screen when Home Assistant is unreachable.** Panels with their own relays show one large card each,
+  with no tab to pull out first, and each relay can be named on the panel or from Home Assistant. (#3607)
+- **Sections can span more than 4 columns.** Wide sections with `column_span` above 4 now fill the available columns up
+  to `max_columns` instead of falling back or clamping to 4. (#3634)
+- **More Info controls work like Home Assistant's.** RGBW and RGBWW lights get color brightness and white sliders, the
+  color temperature follows your finger, sliders show their value as you drag, and a vacuum that refuses to start
+  cleaning says why. (#3719)
+- **Holding a row or card does what tapping it does, as in Home Assistant.** Holding an entities row, or a picture,
+  gauge, weather, entity or sensor card, used to open More Info. It now does the same as a tap, unless you set its own
+  `hold_action`. (#3713)
+- **Dials on thermostat, humidifier and light cards turn only by their thumb in Vitro.** Hold the thumb for a moment,
+  then drag. Touching the ring anywhere else no longer changes anything, so scrolling past a dial is safe. In More Info
+  you can still tap anywhere on the ring. (#3763)
+- **Holding a thermostat or humidifier card no longer does anything in Vitro, as in Home Assistant.** The ⋮ button
+  still opens More Info. (#3763)
+- **More dashboards stay fast when they hold old or unused options.** Options Home Assistant ignores, such as a
+  leftover `style:` or an old `title:`, no longer send a view to the slower web view. (#3776)
+- **Long logbooks scroll more smoothly.** A row that comes into view takes less work, in the logbook card and the
+  Activity panel. (#3884)
+- **Holding a modern-circular-gauge card opens nothing in Vitro unless you set a `hold_action`, as in the original
+  card.** A tap still opens More Info. (#3888)
+- **Panels do less work while sensors report.** Sensor values that arrive close together are drawn together, at most a
+  quarter of a second later. Lights, locks, alarms and everything else that switches still show at once. (#3887)
+- **mini-media-player follows your theme's `--mini-media-player-…` variables.** A theme's scale, name weight, progress
+  bar height and opacity now show, and the track's times move in with the theme's rounded corners. Cards that were
+  drawn natively before can look different if your theme sets these. (#3927)
+- **The panel's settings show what's only on the Manage page, and Log is a real log.** Options like Network ADB are
+  listed grayed out, with a QR code to open the Manage page. The radio, voice and dashboard settings have clearer
+  names, and the radio page warns when an old root helper leaves the radio without a firewall. (#3920)
+- **A theme's card-mod style needs `card-mod-theme`, as in card-mod.** A theme with `card-mod-card` but no
+  `card-mod-theme` line loses that styling in Vitro. Add `card-mod-theme: <the theme's name>` to the theme to bring it
+  back. (#3909)
+- **The photo screensaver uses less power with Vitro.** The dashboard behind it no longer keeps drawing while nobody
+  can see it, which matters most in homes with many sensors. (#3956)
 
 ### Fixed
 
@@ -61,6 +190,158 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   pictures show their left side, and update icons use their dark version on a dark theme. (#3563)
 - **An icon name that doesn't exist no longer shows a house.** Vitro leaves the space empty, as Home Assistant does.
   (#3599)
+- **Two rare Vitro cases with graphs and sliders.** Hourly mini-graph-card graphs end at the right time on the night
+  the clocks go back, and sliders with a huge number of steps move one step at a time. (#3609)
+- **Bubble Card pop-ups slide in right after the tap.** On wall panels a pop-up took about half a second to start
+  moving, and longer the first time. Now it takes about a third of that. (#3613)
+- **Entity-filter cards keep row masks with card-mod margins and handle unsafe regexes safely.** Entity-filter cards
+  wrapped in card-mod margins hide non-matching rows in place, nested auto-entities subscribe to all entities,
+  repeated-alternation regexes hand off to Home Assistant, and picture cards retry failed media loads. (#3611)
+- **Long Bubble Card names and states scroll only when they don't fit.** A text that just fits its card no longer
+  scrolls. (#3622)
+- **Vitro to-do editor now sends only changed fields and respects list due-date capabilities.** Renaming or editing an
+  item no longer overwrites concurrent changes made elsewhere, and saving or clearing due dates works on lists that
+  only support date-and-time dues. (#3624)
+- **Vitro to-do "Clear completed" now removes only the confirmed items.** Clearing completed items deletes the exact
+  items counted in the confirmation dialog rather than any item checked off while the dialog was open. (#3624)
+- **Upright `bar-card` bars at the default height keep their values inside the bar.** Value labels no longer spill
+  below a 40 px `direction: up` bar. (#3624)
+- **Weather icons with animations off show all their parts in Vitro.** Hail no longer misses a stone. (#3626)
+- **The buttons of Android's dialogs can be read on the Aqara S1 Plus.** "Allow" and "Deny" were white on white,
+  because Aqara's firmware makes Android's accent color white. (#3617)
+- **Computers you approve for ADB in Manage stay approved.** On panels set up before 1.1.5, Android's key folder could
+  have the wrong permissions, so an approval could be lost after a restart. (#2336)
+- **Frontend links and `?edit=1` sessions no longer drop edits or misroute Assist.** Links whose More Info stays on
+  HA's frontend open cleanly, Assist waits for script More Info routing, and `?edit=1` stays on HA's page when no
+  helper is connected. (#3634)
+- **A tile's toggle control no longer locks or unlocks a door, or opens a cover or valve.** Home Assistant draws
+  nothing there for those devices. Use the tile's lock commands or cover controls instead. (#3679)
+- **A visibility condition without an entity uses its card's or badge's own.** The card used to stay hidden for good.
+  (#3679)
+- **A single visibility condition works without being in a list.** The card used to show whatever the condition said.
+  (#3679)
+- **Scrolling the page from a slider no longer changes the device.** Sliders on tiles and Mushroom cards now let the
+  page scroll, and button-card respects a blank tap action and the card's confirmation. Fan sliders move in the fan's
+  own speeds, with TalkBack and the arrow keys too. (#3688)
+- **The Mushroom climate card shows °F in homes that use it.** It said °C before, and − and + now move by one degree
+  there unless the thermostat sets its own step. (#3683)
+- **TalkBack names Bubble sub-buttons that only have an icon.** One without a name or an entity is now called what a
+  tap on it does. (#3671)
+- **A Bubble separator's line ends where it does in Home Assistant.** With sub-buttons along the bottom it was 8 px too
+  long. (#3671)
+- **Picture cards show the picture Home Assistant shows.** They use the right camera, show an image entity's own
+  picture, and no longer skip blur and shadow filters. (#3713)
+- **Blank "show" options hide things on glance and button cards.** An empty `show_name`, `show_state` or `show_icon`
+  now hides that part, as in Home Assistant. (#3713)
+- **button-card shows its own names and states.** Durations read as a clock, updates show their version, money follows
+  your format, number names and name-picker names work, and a blank `show_icon` hides the icon. (#3725)
+- **The logbook card and the Activity panel read as Home Assistant's do.** Runs say "Triggered" or "Ran", messages show
+  an entity's name, and the dots have Home Assistant's colors. The card shows a spinner while it loads and says when
+  loading failed. It lets go of old rows, stays put while you scroll, and keeps up to 2,000 rows with "Show more" for
+  the rest. (#3775)
+- **Long words in titles stay whole on right-to-left dashboards.** They used to break in the middle. (#3734)
+- **Titles over stacks and grids follow the theme's alignment.** A theme that centers them, or puts them at the end,
+  now works. (#3734)
+- **Cards under a grid or a row of buttons line up with Home Assistant's.** They could sit up to 2 pixels off. (#3734)
+- **Markdown text in narrow cards no longer wraps a word early.** A line that just fits stays on one line. (#3734)
+- **Picture elements follow their screen condition when the screen turns.** They used to keep their first answer until
+  something else changed. (#3734)
+- **Entities with an unknown or assumed state have separate off and on buttons in entities cards.** One tap on a switch
+  could send the wrong command, or open a valve. (#3767)
+- **Toggling a device whose state is unknown turns it off, as in Home Assistant.** It used to turn it on. (#3767)
+- **A second tap on a valve's switch closes it again.** Both taps used to open it. (#3767)
+- **The switch at the top of an entities card works for valves.** It also no longer sends commands to devices that are
+  already on or off. (#3767)
+- **Cards inside a conditional card that should be hidden no longer show.** A card in a conditional now follows its own
+  visibility too, not only the conditional's conditions. (#3818)
+- **Quick − and + presses on a dial are one command in Vitro.** Your thermostat gets the final target a second after
+  the last press, not every step on the way, and a target such as 20.5 keeps its decimals. (#3763)
+- **− and + on the Mushroom climate card wait and round as in Mushroom.** Quick presses become one command two seconds
+  after the last one, and a target such as 20.3 goes up by exactly one step. (#3763)
+- **A thermostat's low and high target stay readable on a card two rows high in Vitro.** Both numbers are whole and
+  inside the small dial, where the ring used to run through them. (#3763)
+- **A blank `tap_action` no longer switches a light.** A light card, button or picture card icon with an empty
+  `tap_action:` now opens More Info. (#3776)
+- **A Bubble card with an empty name keeps its state line in the middle.** The empty line no longer takes up room, and
+  a sub-button whose text wraps sits where it does in Home Assistant. (#3876)
+- **layout-card and card_mod styles follow their own rules.** layout-card shows and hides cards by `view_layout.show`,
+  also when you turn the screen, and `card_mod` templates can read `config`, `user`, `hash` and `panel`. A `card_mod`
+  template that used `entity` needs `config.entity` now, as in card-mod. A closed Mushroom cover keeps its controls.
+  (#3877)
+- **Vitro writes money as Home Assistant does, and core cards take the same taps and codes.** Prices read "$12.50" in
+  your language's format, the alarm panel accepts long codes and skips the keypad when Home Assistant has a default
+  code, and taps on a floorplan go to the nearest element. (#3721)
+- **Swiping a lock's switch now always moves in the direction you swipe.** Swiping up on a locked door no longer
+  unlocks it, swiping down in the bottom sheet unlocks instead of dragging the sheet, and slow, diagonal, or sideways
+  drags do nothing. (#3851)
+- **A tile's toggle switch now supports directional swipes, full-width taps, and explicit Off/On buttons for assumed or
+  unknown states.** Tapping anywhere on the switch toggles it, swiping right turns it on (left in right-to-left
+  languages), and scrolling the page over it no longer triggers a toggle. (#3851)
+- **Picture cards fill their space in grids, stacks and sections.** A picture card next to a taller card, or in a
+  section with a set number of rows, is now as tall as in Home Assistant. (#3907)
+- **Energy flows turn with the window in Vitro.** After you rotate a tablet or split the screen, a flow with the
+  automatic layout runs in the right direction. (#3888)
+- **modern-circular-gauge shows no icon on a counter, a timer, or a number or button helper in Vitro unless you set
+  one, as in the original card.** Set it on the card or on the entity. (#3888)
+- **A Bubble card two or more rows tall takes that room in a section, and a pop-up stands beside the sidebar.** Cards
+  next to a Bubble card with its own `rows` can move, to where Home Assistant puts them; `rows` in the grid options
+  wins over the card's own. With the sidebar docked, a pop-up is centered over the dashboard, not over the whole
+  screen. (#3911)
+- **Bubble Card's pop-ups close only when you mean it.** A swipe that starts sideways, or a drag beside the pop-up, no
+  longer closes it. Its close button keeps its size whatever the header's height. (#3911)
+- **A Bubble slider goes back when Home Assistant refuses a change.** It also goes back after 5 seconds without news. A
+  climate that is off is turned on first and then gets its temperature. (#3911)
+- **Bubble cards follow more of what you set.** A theme's border and shadow, options left blank, a sub-button's
+  visibility rules, characters such as `&amp;` in a name, and cards with sub-buttons along the bottom now look and act
+  as in Home Assistant. (#3911)
+- **mini-media-player's progress bar no longer grows while you drag it, and "Unavailable" uses Home Assistant's word in
+  more languages.** (#3927)
+- **A horizontal Mushroom climate card has its controls at the right size.** The buttons and the target temperature are
+  36 px high, and the target no longer fills half the card. (#3927)
+- **slider-entity-row's toggle works as in Home Assistant.** With `toggle: true`, an entity whose state is assumed or
+  unknown gets an off and an on button, and the switch of a climate or a water heater moves as soon as you tap it.
+  (#3929)
+- **Text on Mushroom cards follows the slider while you drag.** Mushroom cards also take your theme's colors, template
+  cards have the right spacing and text, button-card animations stop when they should, and a gap-card no longer opens a
+  web page. (#3909)
+- **Morning times on a 24-hour clock have their zero.** In German, French, British English and about 40 other
+  languages, every time before 10:00 that Vitro shows on a 24-hour clock, in charts, forecasts, calendars and cards,
+  now reads 09:07, as Home Assistant's web view shows it on the panel, not 9:07. (#3718)
+- **Nest doorbells and cameras play on Vitro dashboards.** Vitro now asks for a camera's sound before its video, as
+  Home Assistant does, because Google refuses the connection without it. Dashboard cameras stay silent. (#3953)
+- **Charts mark the same times as Home Assistant's.** A history graph over more than two days names each day once
+  instead of up to four times, a four-hour graph no longer switches to half-hour marks, and the hours are right on the
+  day the clocks change. (#3937)
+- **The screen no longer wakes too bright.** A dimmed panel could light up at Android's own brightness and stay there,
+  and very low brightness settings could make some screens brighter instead of darker. (#3952)
+- **Vitro shows the current state right away when the screen comes back on.** Lights and other values that changed
+  meanwhile no longer fade from their old color, and an Aqara S1 no longer has to rebuild its picture on some wakes.
+  (#3961)
+- **A fast double tap no longer confirms an action by accident.** When a card asks before it acts, the second tap of a
+  double tap can't press OK or Submit as the dialog opens. (#3962)
+- **A tap on a disabled tile feature no longer triggers the tile.** Disabled controls and gaps in tile and area feature
+  rows absorb touches, sliding inside cover/valve/favorite buttons or changing state mid-press no longer sends
+  unintended commands, and disabled lock rows no longer fall through to the row. (#3959)
+- **To-do lists, charts, Markdown, area cards and gauges match Home Assistant's in more cases.** Lists show items
+  without a status, delete buttons, live due times and formatted descriptions. Chart lines are named in your language,
+  `***bold italic***` text shows without stray asterisks, rows with the old `format` option stay native, and a card for
+  a deleted area says "Area not found" instead of showing an id. (#3835)
+- **Views and the History panel follow Home Assistant in four more places.** A panel view with more than one card says
+  so, a subview without a title no longer makes one up, external statistics no longer hide the other entities' history,
+  and a chart without numbers has no made-up scale. (#3966)
+- **History lines look as they do in Home Assistant when their steps are very small.** In a graph over many days, the
+  line runs from value to value instead of in tiny steps. (#3966)
+- **swipe-card feels as it does in Home Assistant.** A short, quick swipe turns the page, the next card slides in from
+  the right side, a tap no longer stops autoplay, and the last card shows whole when you show part of a card.
+  auto-entities counts its matches as the original does, and bar-card bars that go up fill the card. (#4009)
+- **Statistics graphs over part of a day start at the right time.** `days_to_show` no longer drops part of an hour.
+  (#4030)
+- **Statistics graphs draw a meter's change and sum as Home Assistant does.** Next to its state, those lines are half
+  see-through, and they're hidden when the legend is. (#4030)
+- **An open menu no longer stays on the screen when its dashboard goes away.** It closes when another view opens, the
+  screen turns off or the screensaver starts. (#3978)
+- **Scrolling text on Bubble cards repeats at the right distance.** The gap between the end of a long name and its
+  repeat was about 6 px wider than in Home Assistant. (#3978)
 
 ## [1.2.0] - 2026-12-22
 
