@@ -329,6 +329,9 @@ internal class CameraStreamBadge(
         updateVisibility()
     }
 
+    /** A case that compares the controls themselves has them held up, not hidden (#2424). Set before [captureHold]. */
+    internal var captureShows = false
+
     /**
      * A device parity capture's hold (#2930, DeviceParityRun via CameraControlsHold): the controls hidden, as the
      * capture hides HA's (`_hideControls`) and holds its `_showControls` aside until it's over (#2940), so both sides
@@ -342,7 +345,7 @@ internal class CameraStreamBadge(
             field = value
             if (!value) return
             removeCallbacks(hide)
-            controls = false
+            controls = captureShows
             updateVisibility()
         }
 

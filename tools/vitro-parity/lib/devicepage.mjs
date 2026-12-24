@@ -155,7 +155,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       if (typeof d.get === 'function' && d.configurable) {
         Object.defineProperty(proto, '_controlsVisible', {
           ...d,
-          get() { return window.__gwOverlayHeld ? false : d.get.call(this); },
+          get() { return window.__gwOverlayHeld ? Boolean(window.__gwOverlayShown) : d.get.call(this); },
         });
         Object.defineProperty(proto, '__gwOverlayHold', { value: true });
       }
@@ -168,7 +168,7 @@ export async function pageProbe(opts, topLevelViewCards) {
           p._showControls = () => {};
           heldPlayers.push(p);
         }
-        if (p._controlsVisible) p._hideControls();
+        if (window.__gwOverlayShown) p._controlsVisible = true; else if (p._controlsVisible) p._hideControls();
       } catch (e) { /* not HA's player */ }
     }
     if (heldPlayers.length) window.__gwOverlayHeld = true;
@@ -176,7 +176,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       // HA's timer may already have cleared the flag while Lit still has the old class on screen.
       // A subsequent probe reads false through the held accessor even if Lit last rendered Live and fullscreen.
       const captured = !dialogMode || (cameraDialog && inHost(p, dialogOwner));
-      if (captured && p.shadowRoot?.querySelector('.overlay.visible')) p.requestUpdate?.();
+      if (captured && Boolean(p.shadowRoot?.querySelector('.overlay.visible')) !== Boolean(window.__gwOverlayShown)) p.requestUpdate?.();
       try { await p.updateComplete; } catch (e) { /* not HA's player */ }
     }
     // Removing .visible starts the badge and fullscreen button's opacity transitions. Finish animations
@@ -2038,6 +2038,19 @@ export function moreInfoDialog(opts) {
     }
     // performance.now(): holdClock stands Date.now() still in the capture and the device run.
     if (nowMs() - (window.__gwCameraTalkAt || 0) < 300) return null;
+    // `more_info_camera_zoom` (#2424): two taps in the middle of the picture, HA's own way, and the player's controls stay
+    // up through the capture instead of hidden (below).
+    window.__gwOverlayShown = Boolean(opts.moreInfoCameraZoom);
+    if (opts.moreInfoCameraZoom) {
+      const player = sr.querySelector('ha-camera-player');
+      const box = player?.shadowRoot?.querySelector('.viewport')?.getBoundingClientRect();
+      if (!box?.width) return null;
+      if (player._zoom?.scale !== 2) {
+        player._doubleClick({ clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 });
+        window.__gwCameraTalkAt = nowMs();
+        return null;
+      }
+    }
     return open;
   }
   const picks = opts && Array.isArray(opts.moreInfoCleanAreas) ? opts.moreInfoCleanAreas : null;

@@ -126,6 +126,12 @@ internal class CameraPlayerOverlay(
         refresh(moves = true)
     }
 
+    /** What two taps in the middle of the picture do, for the parity harness (`more_info_camera_zoom`, #2424). */
+    internal fun zoomMiddle() {
+        zoom.zoomAt(2f, width / 2f, height / 2f)
+        refresh()
+    }
+
     /** `ha-camera-stream`'s `transition: transform`: the picture [moves] to its new place, but follows a finger. */
     private fun refresh(moves: Boolean = false) {
         moving?.cancel()

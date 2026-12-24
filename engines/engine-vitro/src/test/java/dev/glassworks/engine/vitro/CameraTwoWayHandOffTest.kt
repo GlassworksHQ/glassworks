@@ -305,6 +305,24 @@ class CameraTwoWayHandOffTest {
         assertEquals(true, overlay)
     }
 
+    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi")
+    fun aZoomedCaptureHoldsTheControlsUpOverThePictureTwoTapsZoom() {
+        val camera = waitingCamera()
+        val live = dev.glassworks.engine.vitro.device.VitroDump.all(camera.sheet).filterIsInstance<CameraStreamBadge>().single()
+        val full = requireNotNull(badge(camera.sheet, "Full screen"))
+        val hold = dev.glassworks.engine.vitro.device.CameraControlsHold.hold(dev.glassworks.engine.vitro.device.VitroDump.all(camera.sheet), zoomed = true)
+        assertEquals(2f, camera.surface.scaleX, 0f)
+        assertEquals("around the middle", -camera.frame.width / 2f, camera.surface.translationX, 0.5f)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(5))
+        assertEquals("up for as long as it takes", 1f, full.alpha, 0f)
+        assertTrue(requireNotNull(badge(camera.sheet, "Reset zoom")).isShown)
+        hold.close()
+        live.reveal()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(5))
+        assertEquals("then they go as always", 0f, full.alpha, 0f)
+        camera.sheet.dismiss()
+    }
+
     @Test fun aScreenThatFailsMidCaptureLetsTheControlsGo() {
         // DeviceParityRun closes the hold in the screen's `finally`: a screen that fails halfway leaves no camera held for
         // the next, as its Talk player (TalkPlayerTest).
