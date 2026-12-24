@@ -56,7 +56,8 @@ class UnfinishedConditionalViewTest {
 
     private val tile = """{"type": "tile", "entity": "light.b"}"""
 
-    private fun check(what: String, beside: Boolean, view: (String) -> String) {
+    /** [readsVisibility]: false in a layout-card, which makes its cards without HA's hui-card and so never reads one's `visibility`. */
+    private fun check(what: String, beside: Boolean, readsVisibility: Boolean = true, view: (String) -> String) {
         val page = show(view(unfinished()))
         val error = onPage<HaErrorCardView>(page).singleOrNull()
         assertTrue("$what: the error card is there", error != null)
@@ -66,6 +67,7 @@ class UnfinishedConditionalViewTest {
         else assertTrue("$what: the tile is under it, at $tileLeft,$tileTop below $left,$top", tileLeft == left && tileTop >= top + error.height)
 
         val hidden = show(view(unfinished(visible = false)))
+        if (!readsVisibility) return assertEquals("$what: still there", left to top, at(onPage<HaErrorCardView>(hidden).single()))
         assertEquals("$what: hidden by its own visibility", emptyList<View>(), onPage<HaErrorCardView>(hidden))
         assertEquals("$what: the tile takes its place", left to top, at(onPage<TileCardView>(hidden).single()))
     }
@@ -75,7 +77,7 @@ class UnfinishedConditionalViewTest {
         check("masonry", beside = false) { """{"cards": [$it, $tile]}""" }
         check("sections", beside = true) { """{"type": "sections", "sections": [{"type": "grid", "cards": [$it, $tile]}]}""" }
         check("a stack", beside = false) { """{"cards": [{"type": "vertical-stack", "cards": [$it, $tile]}]}""" }
-        check("layout-card", beside = true) { """{"cards": [{"type": "custom:layout-card", "layout_type": "horizontal", "layout": {"width": 200, "max_cols": 2}, "cards": [$it, $tile]}]}""" }
+        check("layout-card", beside = true, readsVisibility = false) { """{"cards": [{"type": "custom:layout-card", "layout_type": "horizontal", "layout": {"width": 200, "max_cols": 2}, "cards": [$it, $tile]}]}""" }
     }
 
     @Test fun itsErrorRowIsInTheCard() {
