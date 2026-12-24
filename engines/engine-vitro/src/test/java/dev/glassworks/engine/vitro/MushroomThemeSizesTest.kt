@@ -57,7 +57,13 @@ class MushroomThemeSizesTest {
                 mapOf("friendly_name" to "Desk Lamp", "brightness" to 180, "supported_color_modes" to listOf("brightness")),
             ),
         )
-        store.putLocal(EntityState("light.missing", "unavailable", mapOf("friendly_name" to "Porch")))
+        store.putLocal(
+            EntityState(
+                "light.missing",
+                "unavailable",
+                mapOf("friendly_name" to "Porch", "supported_color_modes" to listOf("brightness")),
+            ),
+        )
         store.putLocal(
             EntityState(
                 "climate.hall",
@@ -85,11 +91,9 @@ class MushroomThemeSizesTest {
         val theme = if (vars.isEmpty()) {
             ThemeResolver.resolve(ThemeCatalog(), true)
         } else {
-            val catalog = ThemeCatalog().apply {
-                updateFromThemesJson(
-                    JSONObject().put("themes", JSONObject().put("MushTest", JSONObject(vars))),
-                )
-            }
+            val catalog = ThemeCatalog.parse(
+                JSONObject().put("themes", JSONObject().put("MushTest", JSONObject(vars))).put("default_theme", "MushTest"),
+            )
             ThemeResolver.resolve(catalog, true, "MushTest")
         }
         return VitroCardContext(

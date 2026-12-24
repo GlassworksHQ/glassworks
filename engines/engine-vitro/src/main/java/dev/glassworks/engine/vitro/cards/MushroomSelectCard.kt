@@ -97,8 +97,7 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
         gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
     }
     private val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.primaryTextColor) }
-    private val dropdown = object : HaSelectMenuBox(ctx.context, GradientDrawable().apply {
-        cornerRadius = ctx.px(12f).toFloat()
+    private val dropdown = object : HaSelectMenuBox(ctx.context, CornerShape(ctx.dp) { sizes.controlCorners }.apply {
         val menuColor = ctx.theme.color("disabled-color")
         setColor(CardSurface.withAlpha(menuColor, 0.2f))
     }) {

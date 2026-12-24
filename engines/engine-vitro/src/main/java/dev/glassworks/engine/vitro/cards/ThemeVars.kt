@@ -55,16 +55,20 @@ internal fun VitroCardContext.cssVarFontSize(name: String, parent: Float = 14f):
  * (`--card-primary-line-height`, `--card-secondary-line-height`: Mushroom 5.3.0 src/utils/theme.ts) and which reads none
  * of the variables.
  */
-internal class TileInfoStyle(private val ctx: VitroCardContext, private val own: Boolean = true) {
+internal class TileInfoStyle(
+    private val ctx: VitroCardContext,
+    private val own: Boolean = true,
+    mushroom: MushroomSizes? = null,
+) {
     /** [ha]: the line's height is HA's own for its size, which is what a card's places are worked out with. */
-    class Line(val size: Float, val weight: Int, val line: Float, val spacingEm: Float, val color: Int, private val ha: Boolean = true) {
+    class Line(val size: Float, val weight: Int, val line: Float, val spacingEm: Float, val color: Int, val ha: Boolean = true) {
         /** [text]'s line box in GeckoView's app units, [ratio] times its size unless a theme sets it. */
         fun boxAu(text: TextView, ratio: Float, dp: Float): Int =
             GeckoSnap.au((if (ha || size == 0f) ratio else line / size) * text.textSize, dp)
     }
 
-    val primary = line("ha-tile-info-primary", 14f, Inter.MEDIUM, if (own) 22.4f else 20f, 0.1f)
-    val secondary = line("ha-tile-info-secondary", 12f, Inter.REGULAR, if (own) 14.4f else 16f, 0.4f)
+    val primary = mushroom?.primary ?: line("ha-tile-info-primary", 14f, Inter.MEDIUM, if (own) 22.4f else 20f, 0.1f)
+    val secondary = mushroom?.secondary ?: line("ha-tile-info-secondary", 12f, Inter.REGULAR, if (own) 14.4f else 16f, 0.4f)
 
     private fun line(name: String, size: Float, weight: Int, height: Float, spacing: Float): Line {
         val color = ctx.theme.primaryTextColor
