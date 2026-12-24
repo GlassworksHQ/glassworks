@@ -48,7 +48,7 @@
 // `--check` also fails when languages.json names another frontend or GeckoView than their pins, or other languages than
 // the frontend ships: then a full run is due, whatever it changes.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -127,16 +127,6 @@ if (CHECK || STRINGS_ONLY) {
   process.exit(0);
 }
 
-// A locale table's file in OUT: [tag] is a BCP 47 tag from the capture's own list (no path of anyone's choosing), and
-// anything else is refused.
-const tableFile = (tag) => {
-  // Part by part (a language, then subtags), not one pattern with a repeated group.
-  const parts = String(tag).split('-');
-  const ok = /^[A-Za-z]{2,3}$/.test(parts[0]) && parts.slice(1).every((p) => /^[A-Za-z0-9]{2,8}$/.test(p));
-  if (!ok) throw new Error(`not a locale tag: ${JSON.stringify(tag)}`);
-  return join(OUT, `${tag}.json`);
-};
-
 const firefoxBin = process.env.FIREFOX || 'firefox';
 const firefox = assertFirefoxMajor(execFileSync(firefoxBin, ['--version'], { encoding: 'utf8' }), parseGeckoMajor(GECKO));
 // findAvailableLanguage's list: the languages the frontend has translations for.
@@ -161,8 +151,9 @@ if (missing.length) {
   console.error(`keys Vitro uses that HA's frontend ${FRONTEND_VERSION} doesn't have:\n  ${[...new Set(missing)].join('\n  ')}`);
   process.exitCode = 1;
 }
-rmSync(OUT, { recursive: true, force: true });
-mkdirSync(OUT, { recursive: true });
-for (const tag of tags) writeFileSync(tableFile(tag), JSON.stringify(tables[tag]) + '\n');
+// It empties OUT and writes a table per language, and refuses a name that isn't one of [tags].
+execFileSync('python3', [join(HERE, 'lib/locale_tables.py'), OUT], {
+  input: JSON.stringify({ tags, tables: Object.fromEntries(Object.entries(tables).map(([tag, t]) => [tag, JSON.stringify(t) + '\n'])) }),
+});
 writeFileSync(join(OUT, 'languages.json'), JSON.stringify({ frontend: FRONTEND_VERSION, firefox, geckoview: parseGeckoPin(GECKO), languages, tags, wholeCurrencies }, null, 1) + '\n');
 console.log(`${tags.length} locales, ${keys.length} strings, from frontend ${FRONTEND_VERSION} and Firefox ${firefox}: ${OUT}`);
