@@ -40,13 +40,13 @@ class ThickBorderTest {
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
-    private fun shown(type: String, css: String, card: (String) -> String): CardSurface {
+    private fun shown(type: String, css: String, also: String = "", card: (String) -> String): CardSurface {
         val own = if (type == "shortcut") """"label": "Lamp", "icon": "mdi:lamp", "tap_action": {"action": "navigate", "navigation_path": "/a"}""" else """"entity": "light.a""""
         val vv = VitroView(activity, store, Color.BLACK).apply {
             holdFirstBuildForStatesMs = 0
             useTestSession(accessToken = { FakeHaServer.TOKEN })
             setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"type": "sections", "sections": [{"type": "grid", "cards": [
-                ${card("""{"type": "$type", $own, "card_mod": {"style": "ha-card { border: $css solid orange; }"}}""")}]}]}]}""")), null)
+                ${card("""{"type": "$type", $own, "card_mod": {"style": "ha-card { border: $css solid orange; $also }"}}""")}]}]}]}""")), null)
         }
         activity.setContentView(FrameLayout(activity).apply { addView(vv, FrameLayout.LayoutParams(720, 900)) })
         repeat(3) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200)) }
@@ -54,8 +54,8 @@ class ThickBorderTest {
     }
 
     /** The name's left edge and its middle in the card, px, with a border of [css]. */
-    private fun name(type: String, css: String): Pair<Int, Int> {
-        val card = shown(type, css) { it }
+    private fun name(type: String, css: String, also: String = ""): Pair<Int, Int> {
+        val card = shown(type, css, also) { it }
         assertEquals("$type: one row", 84, card.height)
         val text = all(card).filterIsInstance<TextView>().single { it.isShown && it.text.toString() == "Lamp" }
         fun at(from: (View) -> Int) = generateSequence(text as View) { it.parent as? View }.takeWhile { it !== card }.sumOf(from)
@@ -66,6 +66,8 @@ class ThickBorderTest {
         for ((type, down) in listOf("tile" to 5, "shortcut" to 5, "custom:mushroom-light-card" to 0)) {
             val (left, middle) = name(type, "1px")
             assertEquals("$type: 5 px in, and mushroom-card centers what it can't fit", left + 5 to middle + down, name(type, "4px"))
+            // Home Assistant's own width for it: the margin takes all of the border back.
+            assertEquals("$type: with the variable", left to middle, name(type, "4px", "--ha-card-border-width: 4px;"))
         }
     }
 
