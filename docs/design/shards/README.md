@@ -216,6 +216,8 @@ Glassworks publishes some shards itself, starting with the [first shards](#the-f
 | 6 | Photo screensaver shard | 4, 5 | #2217, #2218; Immich in #2302 |
 | 7 | baresip spike for both ABIs, then the SIP intercom shard; S1 Plus and Shelly runs | 5 | #2191, #2216, #2245 (audio) |
 
+For authors (#941): [Shard Studio](../../shards/studio.md), the [checks](../../shards/checks.md) and the command line ([`packages/shard-cli`](../../../packages/shard-cli/README.md)).
+
 Since then: official shards signed by Glassworks (#2236, #2257), `Setting.Password` (#2279), the Google Play build
 without a shard loader (#2314), and the official shards built into it (#2483). Before 1.2: the libraries' first release on Maven Central (#2366).
 

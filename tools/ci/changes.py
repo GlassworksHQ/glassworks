@@ -161,7 +161,9 @@ RULES = {
     'api23': Rule('api23 and api23-generic-lint', when=ANDROID_CODE + ('tools/legacy',)),
     # shards/hello: the shard template, which libs-publish builds against the shard libraries from mavenLocal (#940).
     'libs_publish': Rule('libs-publish', when=LIBS_CODE + APK_INPUTS + (
-        'tools/release/check-lib-artifact.sh', 'tools/release/lib-consumer-check.sh', 'shards')),
+        'tools/release/check-lib-artifact.sh', 'tools/release/lib-consumer-check.sh', 'shards',
+        # The shard templates, which the job builds a shard from each of (tools/shards/build-all.sh).
+        'packages/shard-cli', 'skills/glassworks-shard', 'tools/shards/build-all.sh')),
     # The intercom shard (#940): its native build (cached on its own inputs) and the shard on the shard libraries.
     'intercom': Rule("intercom: the intercom shard's native build and tests", when=(
         'shards/intercom', 'libs/shard-sdk', 'libs/shard-sdk-testing', 'libs/shard-format', 'libs/shard-check', 'libs/zip-listing', 'libs/shard-gradle-plugin', 'libs/esphome-api',
