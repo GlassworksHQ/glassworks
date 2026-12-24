@@ -57,7 +57,7 @@ data class CardModStyle(
     val paddingInsets: EdgeInsetsDp? = null,
     /** CSS `gap` / `grid-gap` / `row-gap` in dp (for stack/grid containers). */
     val gapDp: Float? = null,
-    /** `font-size:` in sp (`px`/`sp` as-is, `rem`/`em` x16). Cards read it from [CardSurface.activeCardMod]. */
+    /** `font-size:` in sp (`px` as-is, `rem`/`em`/`%` of HA's 14 px root, simple `calc()`). Cards read it from [CardSurface.activeCardMod]. */
     val fontSizeSp: Float? = null,
     /** `font-size:` as written (`20px`, `1rem`, `150%`), for a reader that resolves it itself (a tile's icon strut). */
     val fontSizeCss: String? = null,
@@ -1252,7 +1252,7 @@ object ThemeResolver {
             else -> shorthandColor(colorWin.second)
         }
 
-        val fontSize = prop("font-size")?.let { parseDimensionDp(it, -1f) }?.takeIf { it > 0f }
+        val fontSize = prop("font-size")?.let { CssLength.parseFontSizeDp(it) }
         val emFontDp = fontSize ?: CssLength.HA_ROOT_FONT_PX
         val paddingInsets = CssLength.parseEdgeInsets(
             shorthand = prop("padding"),

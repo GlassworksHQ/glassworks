@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ErrorCardRow
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoWrap
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
 import dev.glassworks.engine.vitro.ui.errorCardContent
@@ -29,6 +30,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.endOnDrop
+import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
@@ -230,6 +232,7 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
             val uom = smallText(ctx, 14f, ctx.theme.secondaryTextColor).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
                 wraps()
+                (this as? GeckoCutText)?.pageParagraph = true
                 text = ((s.attributes["unit_of_measurement_dict"] as? Map<*, *>)?.get(item) as? String).orEmpty()
                 // An empty `.uom` is a block with no line.
                 if (text.isEmpty()) visibility = View.GONE
@@ -375,6 +378,7 @@ internal class PlantReadingsRow(context: android.content.Context, private val li
             child.layout(left, paddingTop, left + child.measuredWidth, paddingTop + child.measuredHeight)
             x += widths[i] + gap
         }
+        mirrorChildren(this)
     }
 
     companion object {

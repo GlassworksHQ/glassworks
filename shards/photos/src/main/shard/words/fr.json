@@ -5,8 +5,12 @@
   "photos.hint": "Indique un dossier de « My media » dans Home Assistant. Laisse ce champ vide pour voir les photos du dossier principal.",
   "photos.interval": "Changer de photo toutes les",
   "photos.clock": "Afficher l’horloge",
+  "photos.night": "Mode nuit de l’écran de veille",
+  "photos.nightHint": "Assombrit les photos et affiche l’horloge en chiffres chauds et tamisés. Home Assistant peut aussi l’activer.",
   "photos.missing": "Impossible de charger les photos de Home Assistant",
   "photos.immich": "Immich",
+  "photos.none": "Sans photos, juste une horloge",
+  "photos.noneHint": "Une grande horloge sur un écran noir. Rien n’est chargé.",
   "photos.immichUrl": "Adresse d’Immich",
   "photos.immichUrlHint": "Par exemple https://photos.example.com",
   "photos.immichKey": "Clé d’API",
@@ -26,5 +30,6 @@
   "photos.errPermission": "Il manque une autorisation à la clé d’API. Donne-lui {permissions}.",
   "photos.errOther": "Immich a envoyé une réponse que Photos ne peut pas utiliser.",
   "photos.missingImmich": "Impossible de charger les photos d’Immich",
-  "photos.statusHa": "Photos de Home Assistant (My media)"
+  "photos.statusHa": "Photos de Home Assistant (My media)",
+  "photos.statusNone": "Une horloge, sans photos"
 }

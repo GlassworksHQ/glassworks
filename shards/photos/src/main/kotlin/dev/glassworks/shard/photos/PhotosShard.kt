@@ -6,6 +6,9 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import dev.glassworks.esphome.ApiEntity
+import dev.glassworks.esphome.EntityCategory
+import dev.glassworks.esphome.SwitchEntity
 import dev.glassworks.immich.ImmichException
 import dev.glassworks.shard.HomeAssistantMedia
 import dev.glassworks.shard.Screensaver
@@ -16,7 +19,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
- * Photos from Home Assistant's My media or an Immich album, under a clock, while the panel is idle. Loading the shard
+ * Photos from Home Assistant's My media or an Immich album under a clock, or a large clock alone, while the panel is idle. Loading the shard
  * lists no pictures and starts no clock. With Immich chosen it connects in the background to fill the album choice,
  * again when the address or the key changes, and at most every [ImmichSource.LIST_EVERY_MS] after that. A failed
  * connection is tried again after a minute, then less often, up to the same quarter hour.
@@ -72,6 +75,19 @@ class PhotosShard internal constructor(
         hide()
     }
 
+    /**
+     * Night mode, for automations. The shard's own and not its setting's entity, which would take the setting's name in the
+     * panel's language: the docs and the Panel night mode blueprint call it by this one.
+     */
+    override fun entities(): List<ApiEntity> = listOf(
+        SwitchEntity(shard.objectId(PhotoKeys.NIGHT), name = "Screensaver night mode", icon = "mdi:weather-night", category = EntityCategory.CONFIG,
+            get = { shard.prefs.getBoolean(PhotoKeys.NIGHT, false) },
+            set = { on ->
+                shard.prefs.edit().putBoolean(PhotoKeys.NIGHT, on).apply()
+                onEvent(ShardEvent.SettingChanged(PhotoKeys.NIGHT))
+            }),
+    )
+
     override fun onEvent(event: ShardEvent) {
         if (event !is ShardEvent.LanguageChanged && event !is ShardEvent.SettingChanged) return
         main.post {
@@ -83,7 +99,12 @@ class PhotosShard internal constructor(
             } else if (event is ShardEvent.LanguageChanged) {
                 settings()
             }
-            showing?.refresh()
+            if (key == PhotoKeys.NIGHT) {
+                showing?.updateNight()
+                shard.publishStates()
+            } else {
+                showing?.refresh()
+            }
         }
     }
 

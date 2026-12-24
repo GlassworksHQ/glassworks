@@ -41,6 +41,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -52,6 +53,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.pageRtl
 
 /**
  * Native HA `media-control` card, as HA 2026's `hui-media-control-card` draws it.
@@ -126,7 +128,9 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             // `white-space` rule, so a name too long for the row wraps onto more 22.4 px lines (a 150 px card's
             // "Reading" over "Lamp"), the icon centered beside them (`.icon-name { align-items: center }`).
         }
+        for (t in listOf(titleView, descriptionView)) (t as? GeckoCutText)?.pageParagraph = true
         nameView.apply {
+            transformationMethod = PageParagraph
             maxLines = Int.MAX_VALUE
             ellipsize = null
             breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
@@ -162,8 +166,8 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         player.addView(lower, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // `.more-info { position: absolute; top: 4px; inset-inline-end: 4px }`. Added before the player, so TalkBack
         // reads it in HA's order (top row first); the player's rows take no touches, so taps still reach it.
-        addView(more, LayoutParams(ctx.px(MORE_CSS), ctx.px(MORE_CSS), Gravity.TOP or Gravity.END).apply {
-            topMargin = ctx.px(4f); rightMargin = ctx.px(4f)
+        addView(more, LayoutParams(ctx.px(MORE_CSS), ctx.px(MORE_CSS), Gravity.TOP or if (pageRtl()) Gravity.LEFT else Gravity.END).apply {
+            topMargin = ctx.px(4f); leftMargin = ctx.px(4f); rightMargin = ctx.px(4f)
         })
         addView(player, LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
@@ -559,6 +563,9 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         /** The second a key edit under way shows, kept in seconds so a new duration doesn't move it; null with none. */
         private var editSeconds: Int? = null
 
+        /** The place a finger is at, [x] of the bar's width from its left: from its right in a right-to-left page, as it's drawn. */
+        private fun fractionAt(x: Float): Float = (if (pageRtl(this)) 1f - x else x).coerceIn(0f, 1f)
+
         private fun fractionOfSeconds(sec: Int): Float = if (duration > 0.0) (sec / duration).toFloat().coerceIn(0f, 1f) else 0f
         var dragging = false
             private set
@@ -588,6 +595,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
                 editSeconds = null
                 updateProgress(last)
             },
+            mirrored = { pageRtl(this) },
         )
 
         override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
@@ -627,10 +635,10 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
                 MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
                     if (event.actionMasked == MotionEvent.ACTION_DOWN) parent?.requestDisallowInterceptTouchEvent(true)
                     dragging = true
-                    fraction = (event.x / w).coerceIn(0f, 1f)
+                    fraction = fractionAt(event.x / w)
                 }
                 MotionEvent.ACTION_UP -> {
-                    fraction = (event.x / w).coerceIn(0f, 1f)
+                    fraction = fractionAt(event.x / w)
                     dragging = false
                     parent?.requestDisallowInterceptTouchEvent(false)
                     seek((fraction * duration).roundToInt())
@@ -660,7 +668,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             paint.color = TRACK
             canvas.drawRect(rect, paint)
             paint.color = indicator
-            canvas.drawRect(0f, 0f, w * fraction, h, paint)
+            if (pageRtl(this)) canvas.drawRect(w * (1f - fraction), 0f, w, h, paint) else canvas.drawRect(0f, 0f, w * fraction, h, paint)
             canvas.restore()
         }
     }
