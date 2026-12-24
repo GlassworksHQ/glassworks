@@ -184,8 +184,9 @@ class ManageRemoteTest {
     @Test fun homeAssistantDownStopsNobodyInControlAndLetsNobodyIn() {
         start()
         f.refreshAnswer = HaGateway.Tokens.Failed("no answer", unreachable = true)
-        f.monoMs += ManageServer.CONFIRM_MS + 1
         f.refreshed.clear()
+        // The browser is there all along, as a real one is: it asks for a picture every few seconds.
+        repeat((ManageServer.CONFIRM_MS / 10_000).toInt()) { f.monoMs += 10_000; assertEquals(200, send(ManageRemote.PICTURE, mapOf("live" to "1")).status) }
         repeat(5) { assertEquals(200, send(ManageRemote.PICTURE, mapOf("live" to "1")).status) }
         assertEquals("not on every request", 1, f.refreshed.size)
         send(ManageRemote.STOP)
