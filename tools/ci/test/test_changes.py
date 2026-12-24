@@ -495,6 +495,15 @@ class PrYmlFollowsTheTable(unittest.TestCase):
                 more = " && github.event.pull_request.draft != true && (github.event_name != 'push' || github.ref != 'refs/heads/main') && needs.vitro-parity-select.outputs.mode != 'skip' && (github.event_name != 'pull_request' || needs.vitro-parity-select.outputs.big == 'false')" if job == 'vitro-parity' else ''
                 self.assertEqual(job_if, f"${{{{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.{key} != 'false'){more} }}}}", job)
 
+    def test_a_run_on_main_finishes_and_the_nightly_and_manual_runs_wait_for_nobody(self):
+        group, cancel = re.search(r'(?m)^concurrency:\n  group: (.*)\n  cancel-in-progress: (.*)$', self.yml).groups()
+        self.assertEqual(cancel, "${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}")
+        # A pull request's number, else a push's branch, else the run's own id (the nightly, a manual run); a rerun apart.
+        self.assertEqual(group, "pr-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.run_id }}"
+                                "${{ github.run_attempt != '1' && format('-rerun-{0}', github.run_id) || '' }}")
+        # What a skipped merge changed is tested in the next run: it compares with the last one that finished.
+        self.assertIn('select(.conclusion == "success" or .conclusion == "failure")][0].head_sha', self.jobs['changes'])
+
     def test_push_to_main_skips_device_parity(self):
         for job in ('vitro-parity-select', 'vitro-parity-apk', 'vitro-parity'):
             job_if = re.search(r'^    if: (.*)$', self.jobs[job], re.M).group(1)

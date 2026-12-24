@@ -96,13 +96,16 @@ env:
   # 0 .. n-1, which tools/ci/test/test_changes.py checks, as ParityShardTest takes its count from here.
   VITRO_GENERATED_SHARDS: 3
 
-# A new push to a PR cancels the PR's older run, and a new push to a branch (main, exp/vitro) cancels that branch's
-# older push run: only the newest commit's results count, and the runners go to it. The nightly run and a manual run
+# A new push to a PR cancels the PR's older run, and a new push to exp/vitro its older push run: only the newest commit's
+# results count, and the runners go to it. On main a run that has started finishes, and only the newest merge waits for it
+# (GitHub keeps one waiting run per group and cancels the one before it): with a merge every ten minutes, nine in ten runs
+# used to be cancelled halfway. A run compares with the last one that finished (`changes`, below), so the merges it skips
+# are tested in it. The nightly run and a manual run
 # each have a group of their own, so nothing cancels them. So does a rerun (attempt 2 on, by hand or by
 # rerun-download-flakes.yml): rerunning an older commit's jobs must not cancel the newer commit's run.
 concurrency:
   group: pr-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.run_id }}${{ github.run_attempt != '1' && format('-rerun-{0}', github.run_id) || '' }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
 
 jobs:
   # Which jobs this change needs (tools/ci/changes.py, docs/ci.md). Every other job needs it and skips at job
@@ -151,8 +154,8 @@ jobs:
           fetch-depth: 2
 
       # A push compares with the newest commit on its branch whose push run finished (passed or failed), not with the
-      # push before it: a newer push cancels an older push's run (concurrency, above), and that run's changes must
-      # still be tested here. With no such run (or it can't be read or fetched), the push before it; then every job.
+      # push before it: a newer push takes the place of a waiting one on main and cancels a running one elsewhere
+      # (concurrency, above), and those changes must still be tested here. With no such run (or it can't be read or fetched), the push before it; then every job.
       - name: Pick the jobs
         id: pick
         env:
