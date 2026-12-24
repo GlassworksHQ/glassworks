@@ -86,6 +86,25 @@ class PanelLayersTest {
         panel(text(10)) { view -> assertEquals("${only(view).height} px", LAYER_TYPE_NONE, only(view).layerType) }
     }
 
+    /** A card that fills the view (#3904) is as tall as the screen and doesn't scroll: no layer, until its content is taller than that. */
+    @Test fun aCardThatFillsTheViewExactlyHasNoLayer() {
+        fun entities(rows: Int) = """{"type": "entities", "entities": [${List(rows) { "\"light.lounge\"" }.joinToString()}]}"""
+        for ((fits, scrolls) in listOf(entities(10) to entities(30), text(10) to text(30))) {
+            panel(fits) { view ->
+                assertEquals(720, only(view).height)
+                assertEquals(LAYER_TYPE_NONE, only(view).layerType)
+                for ((height, layer) in listOf(300 to LAYER_TYPE_HARDWARE, 720 to LAYER_TYPE_NONE)) {
+                    lay(view, height)
+                    assertEquals("$height px", layer, only(view).layerType)
+                }
+            }
+            panel(scrolls) { view ->
+                assertTrue("${only(view).height} px", only(view).height > 720)
+                assertEquals(LAYER_TYPE_HARDWARE, only(view).layerType)
+            }
+        }
+    }
+
     @Test fun aStackThatFitsOnTheScreenHasNoneUntilItScrolls() = panel(stack(text(6), text(6))) { view ->
         assertTrue("${column(view).height} px", column(view).height < 720)
         assertEquals(listOf(false, false), layers(view))

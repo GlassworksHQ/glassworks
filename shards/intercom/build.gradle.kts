@@ -46,6 +46,7 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders"
 
 shard {
     id = "intercom"
+    apiVersion = 1  // it uses nothing newer, so Glassworks 1.2 runs it too
     name = "Intercom"
     version = shardVersion
     publisher = "Glassworks"
