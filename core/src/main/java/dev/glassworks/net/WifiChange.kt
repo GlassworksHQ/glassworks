@@ -338,8 +338,7 @@ class WifiChange(
         if (!radio.on()) {
             if (clock() < offUntil) return later(mine, checkEveryMs) { resumed(mine, offUntil) }
             log("Wi-Fi change: Wi-Fi is off")
-            // The hotspot is armed since the app started, and may be on: that parks Wi-Fi.
-            return stuck(mine, p.why ?: Why.INTERRUPTED, arm = false)
+            return stuck(mine, p.why ?: Why.INTERRUPTED)
         }
         (state as? State.Joining)?.let { state = it.copy(untilMs = clock() + resumeMs) }
         deadline(mine, resumeMs)
@@ -446,13 +445,16 @@ class WifiChange(
     }
 
     /** The old network didn't come back: the setup hotspot may open, and the panel is watched until it is settled. */
-    private fun stuck(was: Int, why: Why, arm: Boolean = true) {
+    private fun stuck(was: Int, why: Why) {
         if (was != run) return
         val p = pending ?: return
         val mine = begin(p)
         log("Wi-Fi change: the previous network didn't come back; the setup hotspot opens if the panel stays offline")
-        if (arm) radio.armHotspot()
-        online = false
+        // Not while Wi-Fi is parked: the hotspot may be on then, with someone using it, and arming it closes it. [watch]
+        // arms it once Wi-Fi is back and the panel is offline.
+        val on = radio.on()
+        if (on) radio.armHotspot()
+        armNext = !on
         state = State.Idle(Last.Stuck(p.target, p.previous.name, why))
         gap = WATCH_MS
         watch(mine, clock() + gap)
@@ -462,8 +464,8 @@ class WifiChange(
     /** How long until the next way back while [watch]ing: longer each time, so a network that is gone isn't hunted for. */
     private var gap = WATCH_MS
 
-    /** The last look while [watch]ing found the panel on a network. */
-    private var online = false
+    /** The hotspot isn't counting while [watch]ing: Wi-Fi was parked, or the panel has been on a network since. */
+    private var armNext = false
 
     /**
      * Every minute until the change is settled: a network that counts ends it ([look]), as when the old one comes back by
@@ -476,8 +478,8 @@ class WifiChange(
             if (!radio.on()) return@later watch(mine, backAt)
             // Off a network it was on for a while: the hotspot stopped counting then, and counts again.
             val now = radio.current() != null
-            if (online && !now) radio.armHotspot()
-            online = now
+            if (armNext && !now) radio.armHotspot()
+            armNext = now
             look(mine) {
                 if (clock() < backAt) return@look watch(mine, backAt)
                 radio.goBack(p) { ok ->

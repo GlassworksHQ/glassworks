@@ -481,6 +481,24 @@ class WifiChangeTest {
         assertEquals(home, radio.on)
     }
 
+    /** After a reboot the hotspot can open while the change is still being finished: arming it again would close it. */
+    @Test fun aHotspotSomeoneIsUsingIsntClosed() {
+        store.saved = pending
+        radio.on = null
+        radio.backOk = false
+        c.resume()
+        advance(50_000)
+        radio.wifiOn = false // parked: the hotspot is on
+        advance(10_000)
+        assertTrue((c.state as State.Idle).last is Last.Stuck)
+        assertEquals(0, radio.hotspotArms)
+        advance(10 * 60_000)
+        assertEquals(0, radio.hotspotArms)
+        radio.wifiOn = true // it closed, and nobody sent Wi-Fi
+        advance(60_000)
+        assertEquals("now it counts again", 1, radio.hotspotArms)
+    }
+
     /** A restart after the decision doesn't give the new network another minute. */
     @Test fun aRestartOnTheWayBackGoesOnGoingBack() {
         store.saved = pending.copy(step = WifiChange.Step.RETURNING, why = Why.NO_HOME_ASSISTANT)
