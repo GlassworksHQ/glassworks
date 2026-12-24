@@ -43,6 +43,8 @@ Glassworks turns a wall panel into a clean, dependable Home Assistant device. Be
 
 ## Principles
 
+These are the rules for a wall panel. [Glassworks Pocket](#glassworks-pocket-coming-in-13) isn't one, and has its own short list.
+
 1. **Home Assistant is the brain.** Glassworks does not include its own automations, rules, scenes, schedules, or user accounts. Anything that makes decisions about your home belongs in Home Assistant.
 2. **ESPHome is the wire.** Every panel presents itself as a native ESPHome device. State, settings, and commands travel over the ESPHome API rather than a custom control channel.
 3. **The dashboard is the UI.** The panel displays a Home Assistant dashboard full screen instead of inventing a separate home interface. Glassworks only draws native UI for panel-specific tasks like setup, voice runs, timers, notifications, and calls.
@@ -138,6 +140,15 @@ Shards are add-ons a panel owner installs from the Manage page: code from other 
 - **Still a panel:** Shards reach Home Assistant only through the panel's ESPHome device, install turned off, and cost nothing while off. Nothing gets installed in Home Assistant.
 - **Can't take the panel down for good:** Crashes after a start turn shards off on the next one, the way Vitro is guarded.
 - **Panes stay reviewed:** A feature everyone needs belongs in a pane, held to the pane rules. A shard that proves itself can become one.
+
+### Glassworks Pocket (coming in 1.3)
+
+Pocket is a mode of Glassworks for Android for a phone or tablet you carry ([#1878](https://github.com/GlassworksHQ/glassworks/issues/1878)). It shows your Home Assistant dashboard in a regular app. It isn't a panel, so the rules about ESPHome, panes and hardware don't apply to it.
+
+- **What still holds:** Home Assistant is the brain, the dashboard is the UI, nothing gets installed in Home Assistant, and there's no Glassworks cloud. Away from home, Pocket uses Home Assistant's own remote address.
+- **It offers Home Assistant nothing:** no ESPHome device, no sensors, no entities.
+- **It does nothing in the background.** When you leave the app, it stops.
+- **Where it ends:** a feature that needs an ESPHome device, a background service or a notification relay doesn't belong in Pocket. The Home Assistant Companion app already does notifications, location and phone sensors, and Pocket is meant to sit next to it.
 
 ### Libraries (`libs/*`)
 
