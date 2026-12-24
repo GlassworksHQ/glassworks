@@ -23,7 +23,7 @@ import kotlin.math.max
 internal object RowTextWidth {
     /**
      * The width of [text]'s widest run that can't wrap, by [width] of a part of it: broken at blanks and after a slash
-     * ([breaksAfterSlash]), after a hyphen, and in Thai, Chinese or Japanese between words or characters too, as GeckoView's
+     * ([breaksAfterSlash]), after a hyphen or one of [ENDINGS], and in Thai, Chinese or Japanese between words or characters too, as GeckoView's
      * `LineBreaker` breaks them with no blank there (#4085). GeckoView finds Thai words by a model of its own, so it can
      * break one where Android's dictionary doesn't.
      */
@@ -43,9 +43,13 @@ internal object RowTextWidth {
         return widest
     }
 
-    /** Where a line of [text] may end when it has characters that wrap with no blank between them, or a hyphen or dash, else nothing. */
+    /**
+     * Where a line of [text] may end when it has characters that wrap with no blank between them, or a hyphen, a dash or
+     * one of [ENDINGS], else nothing. Never between a slash and a digit, where a newer Android would break ([breaksAfterSlash]).
+     */
     fun betweenChars(text: CharSequence): Set<Int> =
-        if (text.any { it in DASHES } || GeckoWrap.breaksBetweenChars(text)) GeckoWrap.lineBreaks(text.toString()).toHashSet() else emptySet()
+        if (text.none { it in DASHES || it in ENDINGS } && !GeckoWrap.breaksBetweenChars(text)) emptySet()
+        else GeckoWrap.lineBreaks(text.toString()).filterTo(HashSet()) { it >= text.length || text[it - 1] != '/' || !Character.isDigit(text[it]) }
 
     /**
      * [text] for a layout that wraps it, with a zero-width space after each hyphen or dash a line may end at: Android's
@@ -96,6 +100,12 @@ internal object RowTextWidth {
 
     /** The hyphens and dashes a line may break at: "Semi-" over "automatic" (#4091). A no-break hyphen isn't one. */
     private const val DASHES = "-\u2010\u2012\u2013\u2014"
+
+    /**
+     * Other characters a line may break after with no blank (UAX #14's `EX`, `BA`, `CL` and `IN`): "news?" over "page=two"
+     * (#4115). After a dot, a comma, an underscore, a percent sign or a bracket GeckoView keeps the letters that follow.
+     */
+    private const val ENDINGS = "?!|}\u2026"
 
     private const val ZERO_WIDTH_SPACE = '\u200B'
 

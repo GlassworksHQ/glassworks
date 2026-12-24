@@ -458,6 +458,23 @@ class EntityRowViewTest {
         for (row in rows) row.drawnTexts().last().let { st -> assertTrue("${st.text} fits", (0 until st.layout.lineCount).all { st.layout.getLineMax(it) <= st.clipWidth + 1f }) }
     }
 
+    /** The device run at 150 px (#4115): what GeckoView breaks a line after with no blank there, and what it doesn't. */
+    @Test
+    fun aStateBreaksAfterAQuestionMarkButNotAfterADot() {
+        val texts = mapOf(
+            "news?page=two" to listOf("news?", "page=two"), "ready!start now" to listOf("ready!", "start", "now"), "this|that and so" to listOf("this|", "that", "and", "so"),
+            "wait\u2026more text" to listOf("wait\u2026", "more", "text"), "50%off today" to listOf("50%off", "today"), "living.room.lamp on" to listOf("living.room.lamp", "on"),
+            "living_room_lamp on" to listOf("living_room_lamp", "on"), "warm(ish)room" to listOf("warm(ish)room"),
+        )
+        texts.keys.forEachIndexed { i, t -> put("sensor.t$i", t, "friendly_name" to "State") }
+        val d = activity.resources.displayMetrics.density
+        val rows = all(render("""{"type": "entities", "entities": [${texts.keys.indices.joinToString { "\"sensor.t$it\"" }}]}""", widthPx = (150 * d).roundToInt()).first).filterIsInstance<EntityRowView>()
+        for ((row, want) in rows.zip(texts.values)) {
+            val l = row.drawnTexts().last().layout
+            assertEquals(want, (0 until l.lineCount).map { l.text.substring(l.getLineStart(it), l.getLineEnd(it)).trim() })
+        }
+    }
+
     /** The same beside two lines, where the state is a view of its own. */
     @Test
     fun aHyphenatedStateBesideTwoLinesWrapsAfterItsHyphen() {
