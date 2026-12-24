@@ -167,6 +167,7 @@ class TileRowSpillTest {
      * 2026.12, left to right and right to left): the tile is on top and takes the tap, and only the gap is the button's.
      */
     @Test
+    @Config(qualifiers = "w330dp-h600dp-mdpi")
     fun aTapOnTheNextTileNeverUnlocksTheDoor() {
         store.putLocal(EntityState("lock.front", "locked", emptyMap()))
         store.putLocal(EntityState("light.desk", "on", emptyMap()))
