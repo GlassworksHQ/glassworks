@@ -69,7 +69,7 @@ def _fetch(url, dest):
     if not os.path.exists(dest):
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         # curl uses the system trust store (python.org builds often lack one)
-        subprocess.run(["curl", "-sSfL", "--max-time", "120", "-o", dest + ".part", url], check=True)
+        subprocess.run(["curl", "-sSfL", "--retry", "5", "--max-time", "120", "-o", dest + ".part", url], check=True)
         os.replace(dest + ".part", dest)
     return dest
 
