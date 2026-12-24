@@ -714,7 +714,7 @@ interface Claim
 ```
 
 - `val isHeld: Boolean`: Whether this shard holds the claim now.
-- `fun take(): Boolean`: True once the shard holds the claim. Taking a claim you hold is a no-op that returns true. Take the microphone off the UI thread. A conversation refuses it immediately. Otherwise Core waits up to two seconds for voice to release its recorder. On false (busy, unavailable or timed out), nothing is queued and the shard must not open its recorder.
+- `fun take(): Boolean`: True once the shard holds the claim. Taking a claim you hold is a no-op that returns true. Take the microphone off the UI thread. A conversation refuses it immediately. Otherwise Core waits up to two seconds for voice to release its recorder. On false (busy, unavailable or timed out), nothing is queued and the shard must not open its recorder. The speaker isn't refused, even while a call or a conversation uses it. Before you start a sound, know whether something else holds it: `ShardEvent.ClaimHeld` says so, both ways.
 - `fun release()`: Lets go of the claim. Releasing one you don't hold does nothing.
 
 #### Claim.Kind
