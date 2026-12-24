@@ -19,6 +19,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 /** What the player reads of a video: the right bytes, few questions to the server, and an end to it. */
@@ -108,11 +109,20 @@ class VideoBytesTest {
     @Test fun `closed while the server stalls, it doesn't wait for it`() {
         val cut = CountDownLatch(1)
         val reading = CountDownLatch(1)
+        val busy = AtomicBoolean()
+        val closedWhileRead = AtomicBoolean()
         val stalled = object : InputStream() {
             override fun read(): Int {
+                busy.set(true)
                 reading.countDown()
                 cut.await()
+                Thread.sleep(200)
+                busy.set(false)
                 throw IOException("cut")
+            }
+
+            override fun close() {
+                if (busy.get()) closedWhileRead.set(true)
             }
         }
         val slow = ImmichClient(ImmichServer.parse("https://photos.example.com")!!, "k3y") {
@@ -128,6 +138,7 @@ class VideoBytesTest {
         reader.join()
         closer.join()
         assertFalse("it waits for the server", waits)
+        assertFalse("the body isn't for two threads", closedWhileRead.get())
     }
 
     @Test fun `a video whose size the server doesn't say ends where its bytes do`() {
