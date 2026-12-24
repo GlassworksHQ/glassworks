@@ -1,0 +1,103 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+// The stored pictures of Home Assistant's page (lib/webcache.mjs) as a workflow artifact: finding the set a run may
+// read, and getting it.
+//
+// An artifact and not a cache entry: GitHub evicts what no run read lately once the caches pass 10 GB, and a nightly's
+// set was gone within an hour. A set counts only from a green full run of pr.yml on this repository's main, never from a
+// pull request or a fork. Whatever goes wrong here, the run draws every screen afresh and says so; it never fails for it.
+//
+// CLI, for CI (pr.yml):
+//   webset.mjs find               # job outputs: the key, and the artifact and its hash, empty without a set
+//   webset.mjs fetch <folder>     # puts artifact $SET, checked against $DIGEST, into <folder>
+//
+// Touches: GitHub's API through gh (reads); writes only $RUNNER_TEMP, <folder>, and the job summary.
+import { execFileSync } from 'node:child_process';
+import { appendFileSync, closeSync, mkdtempSync, openSync, renameSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { webCacheGlobalHash } from './webcache.mjs';
+
+/** Not `vitro-parity-*`: vitro-parity-issues downloads those. */
+export const NAME = 'web-pictures-';
+const HASH = /^sha256:[0-9a-f]{64}$/;
+
+/** Whether [run] (GitHub's account of it) is one whose set counts: a green nightly or manual run of pr.yml on main. */
+export function storesSets(run) {
+  return run?.path === '.github/workflows/pr.yml' && run.head_branch === 'main' && ['schedule', 'workflow_dispatch'].includes(run.event)
+    && run.status === 'completed' && run.conclusion === 'success'
+    && run.repository?.id > 0 && run.repository.id === run.head_repository?.id;
+}
+
+/** The newest set for [key] among [artifacts], GitHub's list of those with its name; [runOf] asks for a run by its id. */
+export function pickSet(key, artifacts, runOf) {
+  const candidates = artifacts
+    .filter((a) => a.name === NAME + key && !a.expired && HASH.test(a.digest ?? '') && a.workflow_run?.head_branch === 'main')
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  for (const a of candidates) if (storesSets(runOf(a.workflow_run.id))) return { id: a.id, digest: a.digest, run: a.workflow_run.id, at: a.created_at };
+  return null;
+}
+
+const say = (text) => {
+  console.error(text);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text + '\n\n');
+};
+const FRESH = "every screen of Home Assistant's page is drawn afresh";
+const line = (e) => String(e?.message ?? e).split('\n')[0];
+
+function find() {
+  const key = webCacheGlobalHash(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..'));
+  const repo = process.env.REPO;
+  const ask = (path) => JSON.parse(execFileSync('gh', ['api', `repos/${repo}/actions/${path}`], { maxBuffer: 16 << 20, timeout: 60_000 }));
+  let set = null;
+  try {
+    set = pickSet(key, ask(`artifacts?name=${NAME}${key}&per_page=20`).artifacts, (id) => ask(`runs/${id}`));
+    say(set ? `Home Assistant's pictures come from run ${set.run}, stored at ${set.at} (key \`${key}\`).` : `No stored pictures for key \`${key}\`: ${FRESH}.`);
+  } catch (e) {
+    say(`The stored pictures couldn't be looked up (${line(e)}): ${FRESH}.`);
+  }
+  console.log(`key=${key}\nset=${set?.id ?? ''}\ndigest=${set?.digest ?? ''}\nrun=${set?.run ?? ''}`);
+}
+
+/** Gets the artifact into [folder], whole and checked, or not at all. */
+export function fetchSet(folder, { set, digest, download, temp = process.env.RUNNER_TEMP || tmpdir() }) {
+  const dir = mkdtempSync(join(temp, 'web-set-'));
+  try {
+    const zip = join(dir, 'set.zip');
+    if (!/^\d+$/.test(set ?? '') || !HASH.test(digest ?? '')) throw new Error('no set was named');
+    download(set, zip);
+    const got = `sha256:${execFileSync('sha256sum', [zip], { encoding: 'utf8' }).slice(0, 64)}`;
+    if (got !== digest) throw new Error(`its hash is ${got}, not ${digest}`);
+    execFileSync('unzip', ['-q', zip, '-d', join(dir, 'set')]);
+    rmSync(folder, { recursive: true, force: true });
+    renameSync(join(dir, 'set'), folder);
+    return null;
+  } catch (e) {
+    return line(e);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const [command, folder] = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url) ? process.argv.slice(2) : [];
+if (command === 'find') find();
+else if (command === 'fetch' && folder) {
+  const why = fetchSet(folder, {
+    set: process.env.SET,
+    digest: process.env.DIGEST,
+    download: (id, zip) => {
+      const out = openSync(zip, 'w');
+      try { execFileSync('gh', ['api', `repos/${process.env.REPO}/actions/artifacts/${id}/zip`], { stdio: ['ignore', out, 'inherit'], timeout: 300_000 }); } finally { closeSync(out); }
+    },
+  });
+  if (why) {
+    say(`The stored pictures couldn't be used (${why}): ${FRESH}.`);
+    console.log(`::warning title=Stored pictures::They couldn't be used, so ${FRESH}.`);
+  }
+} else if (command !== undefined) {
+  console.error('usage: webset.mjs find | fetch <folder>');
+  process.exitCode = 2;
+}

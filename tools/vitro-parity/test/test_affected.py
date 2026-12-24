@@ -850,7 +850,7 @@ class SelectionWorkflowTest(unittest.IsolatedAsyncioTestCase):
                 f.write('gh() { [[ "$2" == */labels ]] || { echo 0; return; }; printf "%s" "$NOW"; return "$ANSWER"; }\n'
                         'python3() { printf "%s\\n" "$*" >> "$ARGS"; }\n'
                         'timeout() { cat >/dev/null; echo \'{"sizes":[],"seconds":[]}\'; }\n')
-            env = dict(os.environ, BASH_ENV=stubs, EVENT="pull_request", REPO="o/r", PR="1", WEB_CACHE_KEY="k", ARGS=args,
+            env = dict(os.environ, BASH_ENV=stubs, EVENT="pull_request", REPO="o/r", PR="1", WEB_SET="7", ARGS=args,
                        GITHUB_OUTPUT=os.path.join(tmp, "out"), GITHUB_STEP_SUMMARY=os.path.join(tmp, "md"), RUNNER_TEMP=tmp)
             # (labels now, gh's exit code, the event's labels): the flag the selection gets.
             for now, answer, event, flag in [("", "0", "device-full", "--pr-no-full"),
@@ -871,11 +871,11 @@ class SelectionWorkflowTest(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as tmp:
             stubs, args, out = (os.path.join(tmp, n) for n in ("stubs.bash", "args", "out"))
             with open(stubs, "w", encoding="utf-8") as f:
-                # A saved set exists (total_count 1), so only the label keeps the shards uncapped.
+                # A stored set exists (WEB_SET), so only the label keeps the shards uncapped.
                 f.write('gh() { [[ "$2" == */labels ]] && printf "%s" "$NOW" || echo 1; }\n'
                         'python3() { :; }\n'
                         'timeout() { cat >/dev/null; printf "%s\\n" "$*" >> "$ARGS"; echo \'{"sizes":[],"seconds":[]}\'; }\n')
-            env = dict(os.environ, BASH_ENV=stubs, EVENT="pull_request", REPO="o/r", PR="1", WEB_CACHE_KEY="k", ARGS=args, LABELS="",
+            env = dict(os.environ, BASH_ENV=stubs, EVENT="pull_request", REPO="o/r", PR="1", WEB_SET="7", ARGS=args, LABELS="",
                        GITHUB_OUTPUT=out, GITHUB_STEP_SUMMARY=os.path.join(tmp, "md"), RUNNER_TEMP=tmp)
             for now, fresh in [("area: ci\ndevice-fresh\n", True), ("area: ci\n", False)]:
                 with self.subTest(now=now):
