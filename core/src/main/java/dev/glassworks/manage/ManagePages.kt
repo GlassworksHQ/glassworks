@@ -27,6 +27,7 @@ import dev.glassworks.theme.Themes
 import dev.glassworks.web.PageShell
 import dev.glassworks.web.PageShell.Look
 import dev.glassworks.web.PageShell.esc
+import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -576,6 +577,9 @@ ${ownCard(v, s, "log")}<section class="card logs">$rows</section>"""
         return frame(s, "/about", manageText("manage.nav.about"), v, main)
     }
 
+    /** Backup, its cards made by [ManageBackup]. */
+    fun backup(s: PanelStatus, v: Viewer, main: String): String = frame(s, "/$BACKUP", manageText("manage.nav.backup"), v, main)
+
     /**
      * All panels (#466): every panel in Home Assistant, each with Manage, and Copy settings. The browser fills
      * both in ([PANELS_SCRIPT]) with its own Home Assistant sign-in at [ha], this panel's local Home Assistant
@@ -615,6 +619,10 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
 
     private fun day(ms: Long) = fmt("d MMM").format(Date(ms))
 
+    /** A day with its year, as the panel's language writes it. */
+    fun date(ms: Long): String =
+        DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.forLanguageTag(manageText.language())).apply { timeZone = zone }.format(Date(ms))
+
     private fun ago(ms: Long): String {
         val m = (clock() - ms).coerceAtLeast(0) / 60_000
         return when {
@@ -629,10 +637,13 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
 
     companion object {
         /** Sections drawn on a page of their own under "System" in the nav, not under "Panel". */
-        val OWN_PAGES get() = mapOf("log" to manageText("manage.nav.log"), "security" to manageText("manage.nav.security"), "about" to manageText("manage.nav.about"))
+        val OWN_PAGES get() = mapOf("log" to manageText("manage.nav.log"), BACKUP to manageText("manage.nav.backup"), "security" to manageText("manage.nav.security"), "about" to manageText("manage.nav.about"))
 
         /** The Security page's id; the core's section of that id draws on it ([security]). */
         const val SECURITY = "security"
+
+        /** Backup's id: the settings as a file, only on this page ([ManageBackup]). */
+        const val BACKUP = "backup"
 
         /** All panels (#466), after the Overview in the nav. */
         const val PANELS = "/panels"

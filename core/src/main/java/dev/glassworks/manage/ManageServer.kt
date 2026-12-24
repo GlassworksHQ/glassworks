@@ -72,10 +72,10 @@ class ManageServer(
 
     /**
      * The requests whose body the server streams to this page instead of reading it ([dev.glassworks.web.HttpServer]'s
-     * `streamed`): a shard's upload, which [handle] checks before reading a byte of it.
+     * `streamed`): a shard's or a backup's upload, which [handle] checks before reading a byte of it.
      */
     fun streams(req: HttpRequest): Boolean = req.method == "POST" &&
-        (refusesShardPost(req.path) || req.path == shards?.uploadPath)
+        (refusesShardPost(req.path) || req.path == shards?.uploadPath || req.path == ManageBackup.UPLOAD)
 
     /** A Home Assistant token another panel's page brings, checked with this panel's own Home Assistant (#466). */
     /**
@@ -90,6 +90,8 @@ class ManageServer(
     private val handoffs = PerAddress(HANDOFFS_PER_WINDOW, HANDOFF_WINDOW_MS)
 
     private val api = ManageApi(host, tokens, haBase, ::apply, PENDING, event, ::ask) { id, owner, section, key, value -> answered(id, owner, section, key, value) }
+
+    private val backup = ManageBackup(host, pages, event, ::apply, PENDING, ::ask, ::answered, monoMs)
 
     /** A question's answer (#269 verifier): the change it asked about, for one session, until it runs out. */
     private data class Asked(val session: String, val section: String, val key: String, val value: String, val untilMs: Long)
@@ -122,6 +124,7 @@ class ManageServer(
      */
     private fun endSession(session: String, now: Boolean = false) {
         asked.entries.removeIf { it.value.session == session }
+        backup.forget(session)
         if (now) {
             val k = kept[session] ?: unrevoked[session]
             val ended = endKept(session)
@@ -335,7 +338,7 @@ class ManageServer(
         if (req.method != "GET" && req.method != "HEAD" && req.method != "POST") return HttpResponse.text(405, manageText("manage.error.notAllowed"))
         if (req.method == "POST" && !sameOrigin(req)) return HttpResponse.text(403, manageText("manage.error.form"))
         val session = sessions.lookup(req.cookies[SESSION], haBase())
-        if (req.bodyStream != null) return shardUpload(req, session)
+        if (req.bodyStream != null) return if (req.path == ManageBackup.UPLOAD) backupUpload(req, session) else shardUpload(req, session)
         // Back from the reload in signedOut() with the cookie: the same page, without the mark.
         // safeNext: a path on this panel only (`//host/` would leave it).
         if (session != null && req.method == "GET" && req.query[RELOADED] != null) return HttpResponse.seeOther(safeNext(withoutMark(req)))
@@ -666,6 +669,8 @@ class ManageServer(
             path == "/log/diagnostics.txt" -> diagnostics()
             path == "/security" -> securityResponse(200, status, viewer, s.id, notice(req.query["done"]), req.query["usb"], req.query["net"])
             path == "/about" -> html(200, pages.about(status, viewer))
+            path == ManageBackup.PATH -> backup.page(req, s.id, viewer)
+            path == ManageBackup.DOWNLOAD -> backup.download(who(s))
             path == ManagePages.PANELS -> panels(status, viewer, s.id)
             path == "/confirm/reboot" -> html(200, rebootDialog(status, viewer, null))
             else -> {
@@ -879,6 +884,8 @@ class ManageServer(
                 is PanelCode.Check.Locked -> html(429, rebootDialog(host.status(), viewer, lockedText()))
             }
             "/settings" -> changeSetting(req, s, viewer)
+            ManageBackup.RESTORE -> backup.restore(req, s.id, who(s))
+            ManageBackup.CANCEL -> backup.cancel(s.id)
             HA_ACCESS -> haAccess(s)
             HA_KEEP -> haKeep(req, s)
             HA_FORGET -> if (!haCalls.tryAcquire()) json(503, JSONObject().put("problem", BUSY))
@@ -907,6 +914,16 @@ class ManageServer(
         }
     }
 
+    /** A backup's upload, its body not yet read: only for a signed-in browser that sent this page's form. */
+    private fun backupUpload(req: HttpRequest, s: Session?): HttpResponse {
+        if (s == null || !uploadOk(req, s)) return HttpResponse.text(403, manageText("manage.error.expired"))
+        return backup.upload(req, s.id, ManagePages.Viewer(who(s), s.csrf, homeAssistant = s.with == SignedInWith.HOME_ASSISTANT))
+    }
+
+    /** An upload's form is this session's: its token is in the address, since the body comes last. */
+    private fun uploadOk(req: HttpRequest, s: Session): Boolean =
+        req.query["csrf"]?.let { MessageDigest.isEqual(it.toByteArray(), s.csrf.toByteArray()) } ?: false
+
     // ------------------------------------------------------------------ shards (#940)
 
     /**
@@ -915,9 +932,7 @@ class ManageServer(
      */
     private fun shardUpload(req: HttpRequest, s: Session?): HttpResponse {
         val sh = shards ?: return HttpResponse.text(404, manageText("manage.error.notFound"))
-        if (s == null) return HttpResponse.text(403, manageText("manage.error.expired"))
-        val sent = req.query["csrf"]
-        if (sent == null || !MessageDigest.isEqual(sent.toByteArray(), s.csrf.toByteArray())) return HttpResponse.text(403, manageText("manage.error.expired"))
+        if (s == null || !uploadOk(req, s)) return HttpResponse.text(403, manageText("manage.error.expired"))
         val viewer = ManagePages.Viewer(who(s), s.csrf, homeAssistant = s.with == SignedInWith.HOME_ASSISTANT)
         if (!viewer.homeAssistant) {
             logShards(ManageUsbDebugging.refusedWithoutHa(who(s), "upload a shard"))
