@@ -69,7 +69,7 @@ class GesturesShard : Shard {
         val id = Gestures.idOf(gesture, if (choices.sequenceOn) choices.sequence() else null)?.takeIf { it in offered } ?: return
         shard.sendEvent(event, id)
         val problem = when (choices.does(id)) {
-            Does.EVENT -> return
+            Does.EVENT -> null
             Does.NEXT -> show(Views.next(choices.views(), view, 1), NO_VIEWS)
             Does.PREVIOUS -> show(Views.next(choices.views(), view, -1), NO_VIEWS)
             Does.VIEW -> show(choices.view(id).takeIf { it.isNotEmpty() }, "gestures.noView")
@@ -83,7 +83,8 @@ class GesturesShard : Shard {
     /** Shows [path]; what went wrong, or null. [missing] says there is none. */
     private fun show(path: String?, missing: String): String? = when {
         path == null -> shard.words(missing)
-        path == view || shard.panel.showView(path) -> null
+        // Also when it's the last view heard of: the panel doesn't say when the page leaves the dashboards.
+        shard.panel.showView(path) -> null
         else -> shard.words("gestures.cantShow", "path" to path)
     }
 

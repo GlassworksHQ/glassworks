@@ -94,6 +94,34 @@ class GesturesShardTest {
         }
     }
 
+    @Test fun `it shows a view again after the page left the dashboards, and a problem goes once the gesture has none`() {
+        context.runShard(GesturesShard()) { shard ->
+            val id = "two_finger_swipe_left"
+            context.settingChanged(shard, id, "view")
+            context.settingChanged(shard, Choices.viewKey(id), "/lovelace/kitchen")
+            context.viewChanged(shard, "/lovelace/kitchen")
+            // Then the person opens /config: the panel says nothing of a page that isn't a view.
+            context.gestureMade(shard, left)
+            assertEquals(listOf("/lovelace/kitchen"), context.panel.views)
+            context.settingChanged(shard, Choices.viewKey(id), "")
+            context.gestureMade(shard, left)
+            assertEquals(ShardStatus.State.PROBLEM, context.status.current?.state)
+            context.settingChanged(shard, id, "event")
+            context.gestureMade(shard, left)
+            assertNull(context.status.current)
+        }
+    }
+
+    @Test fun `a view written twice is one stop`() {
+        context.runShard(GesturesShard()) { shard ->
+            context.settingChanged(shard, "two_finger_swipe_left", "next")
+            context.settingChanged(shard, Choices.VIEWS, listOf("/lovelace/kitchen", "lovelace/kitchen", "/lovelace/hall"))
+            context.viewChanged(shard, "/lovelace/kitchen")
+            context.gestureMade(shard, left)
+            assertEquals(listOf("/lovelace/hall"), context.panel.views)
+        }
+    }
+
     @Test fun `next and previous flip through the owner's views from the one that shows`() {
         context.runShard(GesturesShard()) { shard ->
             context.settingChanged(shard, "two_finger_swipe_left", "next")

@@ -220,6 +220,7 @@ class ShardPanel(
             closed = true
             onMain {
                 setListening(id, emptySet(), deliver)
+                gestureHeard.remove(id)
                 screen.endWake(reason)
             }
         }
@@ -294,7 +295,6 @@ class ShardPanel(
         if (PanelEventKind.GESTURES !in all) {
             gestures?.reset()
             gestures = null
-            gestureHeard.clear()
         } else if (gestures == null) {
             gestures = TouchGestures(main, ::gestureMade)
         }

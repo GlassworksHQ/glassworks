@@ -387,6 +387,17 @@ class ShardPanelTest {
         assertTrue("a refusal didn't use it up", a.showView("/lovelace/0"))
     }
 
+    @Test fun `a shard that stops listening at a gesture still answers it`() {
+        val (a, heard) = shard()
+        a.listen(setOf(PanelEventKind.GESTURES))
+        repeat(ShardPanel.MAX_VIEWS) { assertTrue(a.showView("/lovelace/0")) }
+        hold()
+        assertEquals(1, heard.size)
+        a.listen(emptySet())
+        assertTrue(a.showView("/lovelace/0"))
+        assertFalse("once", a.showView("/lovelace/0"))
+    }
+
     @Test fun `answers to gestures leave the shard's own limit alone`() {
         val (a, _) = shard()
         a.listen(setOf(PanelEventKind.GESTURES))

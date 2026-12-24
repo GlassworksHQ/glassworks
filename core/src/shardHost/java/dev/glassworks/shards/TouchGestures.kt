@@ -104,11 +104,20 @@ internal class TouchGestures(
     }
 
     private fun move(ev: MotionEvent) {
-        if (fingers.isEmpty()) return
-        follow(ev)
+        // Android batches moves: each place the fingers were counts, oldest first, or there and back would look still.
+        for (n in 0..ev.historySize) {
+            if (fingers.isEmpty()) return
+            follow(ev, if (n < ev.historySize) n else NOW)
+            step()
+        }
+    }
+
+    /** The fingers are at a new place. */
+    private fun step() {
         if (!moved && fingers.any { hypot(it.x - it.startX, it.y - it.startY) > SLOP_DP * area.density }) {
             moved = true
             main.removeCallbacks(held)
+            finishTaps() // the taps before a drag were a run of their own
         }
         // Only two fingers may move, and only side by side.
         if (moved && (fingers.size != 2 || !sideBySide())) drop()
@@ -126,7 +135,9 @@ internal class TouchGestures(
         val at = corner
         val tap = at != null && fingers.size == 1 && !moved && ev.eventTime - downAt <= TAP_MS
         drop()
-        if (tap) tapped(at!!, ev.eventTime) else endRuns()
+        if (tap) return tapped(at!!, ev.eventTime)
+        finishTaps()
+        endRuns()
     }
 
     private fun tapped(at: ScreenCorner, now: Long) {
@@ -159,6 +170,7 @@ internal class TouchGestures(
     private fun holdDone() {
         val at = corner
         val count = fingers.size
+        finishTaps() // the taps before a hold were a run of their own
         reset()
         if (count > 1) made(TouchGesture.FingerHold(count)) else if (at != null) made(TouchGesture.CornerHold(at))
     }
@@ -178,12 +190,13 @@ internal class TouchGestures(
         sequence.clear()
     }
 
-    private fun follow(ev: MotionEvent) {
+    /** Where the fingers are in [ev], or were at its [sample]th batched move. */
+    private fun follow(ev: MotionEvent, sample: Int = NOW) {
         for (f in fingers) {
             val n = ev.findPointerIndex(f.id)
             if (n < 0) continue
-            f.x = ev.getX(n)
-            f.y = ev.getY(n)
+            f.x = if (sample == NOW) ev.getX(n) else ev.getHistoricalX(n, sample)
+            f.y = if (sample == NOW) ev.getY(n) else ev.getHistoricalY(n, sample)
         }
     }
 
@@ -256,5 +269,8 @@ internal class TouchGestures(
 
         /** The most of the shorter side a corner takes. */
         const val CORNER_PART = 0.25f
+
+        /** [follow]'s sample for where the fingers are now. */
+        private const val NOW = -1
     }
 }

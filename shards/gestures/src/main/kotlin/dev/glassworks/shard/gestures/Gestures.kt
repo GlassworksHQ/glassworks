@@ -66,8 +66,8 @@ internal class Choices(private val prefs: SharedPreferences) {
     /** The view [id] shows, for [Does.VIEW]; "" until the owner says. */
     fun view(id: String): String = Views.path(prefs.getString(viewKey(id), "").orEmpty())
 
-    /** The views to flip through. */
-    fun views(): List<String> = dev.glassworks.shard.Setting.list(prefs, VIEWS).map(Views::path).filter { it.isNotEmpty() }
+    /** The views to flip through, each once: two ways to write one path would keep a flip from getting past it. */
+    fun views(): List<String> = dev.glassworks.shard.Setting.list(prefs, VIEWS).map(Views::path).filter { it.isNotEmpty() }.distinct()
 
     val sequenceOn: Boolean get() = prefs.getBoolean(SEQUENCE_ON, false)
 

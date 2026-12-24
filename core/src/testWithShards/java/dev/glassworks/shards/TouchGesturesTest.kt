@@ -75,6 +75,59 @@ class TouchGesturesTest {
         assertEquals(2, made.size)
     }
 
+    @Test fun `taps before a hold, a drag or a long touch in their corner are still a run`() {
+        val taps = "CornerTaps(TOP_RIGHT, 2)"
+        repeat(2) { tap(TOP_RIGHT) }
+        send(MotionEvent.ACTION_DOWN, TOP_RIGHT)
+        pass(1_100)
+        send(MotionEvent.ACTION_UP, TOP_RIGHT)
+        assertEquals(listOf(taps, "CornerHold(TOP_RIGHT)"), made)
+        made.clear()
+        repeat(2) { tap(TOP_RIGHT) }
+        send(MotionEvent.ACTION_DOWN, TOP_RIGHT)
+        send(MotionEvent.ACTION_MOVE, TOP_RIGHT.first - 40 to TOP_RIGHT.second)
+        assertEquals("as the drag begins", listOf(taps), made)
+        send(MotionEvent.ACTION_UP, TOP_RIGHT)
+        made.clear()
+        repeat(2) { tap(TOP_RIGHT) }
+        tap(TOP_RIGHT, ms = 500, pause = 2_000)
+        assertEquals(listOf(taps), made)
+    }
+
+    @Test fun `moves Android batched into one event count, each of them`() {
+        /** One move event through [places], each a place for every finger. */
+        fun batched(vararg places: List<Pair<Float, Float>>) {
+            fun coords(at: List<Pair<Float, Float>>) = Array(at.size) { n -> MotionEvent.PointerCoords().apply { x = at[n].first; y = at[n].second; pressure = 1f; size = 1f } }
+            val ids = Array(places[0].size) { n -> MotionEvent.PointerProperties().apply { id = n } }
+            val now = SystemClock.uptimeMillis()
+            val ev = MotionEvent.obtain(downAt, now, MotionEvent.ACTION_MOVE, ids.size, ids, coords(places[0]), 0, 0, 1f, 1f, 0, 0, 0, 0)
+            places.drop(1).forEach { ev.addBatch(now, coords(it), 0) }
+            assertEquals(places.size - 1, ev.historySize)
+            gestures.touch(ev, area, true)
+            ev.recycle()
+        }
+        // There and back between two events: a drag, not a hold.
+        send(MotionEvent.ACTION_DOWN, TOP_RIGHT)
+        batched(listOf(TOP_RIGHT.first - 40 to TOP_RIGHT.second), listOf(TOP_RIGHT))
+        pass(1_100)
+        send(MotionEvent.ACTION_UP, TOP_RIGHT)
+        // A pinch on the way to where a swipe ends, then the swipe without it.
+        val a = 600f to 400f
+        val b = 720f to 400f
+        val ends = listOf(340f to 400f, 460f to 400f)
+        for (between in listOf(listOf(580f to 400f, 460f to 400f), listOf(470f to 400f, 590f to 400f))) {
+            assertEquals(emptyList<String>(), made)
+            send(MotionEvent.ACTION_DOWN, a)
+            send(MotionEvent.ACTION_POINTER_DOWN, listOf(a, b), index = 1)
+            pass(200)
+            batched(between, ends)
+            send(MotionEvent.ACTION_POINTER_UP, ends, index = 1)
+            send(MotionEvent.ACTION_UP, ends[0])
+            pass(2_000)
+        }
+        assertEquals(listOf("TwoFingerSwipe(LEFT)"), made)
+    }
+
     @Test fun `one tap, slow taps, long taps and taps elsewhere are nothing`() {
         tap(TOP_RIGHT, pause = 2_000)
         repeat(3) { tap(TOP_RIGHT, pause = 700) }
