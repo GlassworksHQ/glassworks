@@ -60,7 +60,10 @@ class HostViewport internal constructor(private val resources: Resources, intern
 
     private fun tell(view: View) {
         (view as? FollowsViewport)?.viewportChanged()
-        if (view is ViewGroup) (0 until view.childCount).map(view::getChildAt).forEach(::tell)
+        if (view !is ViewGroup) return
+        // Collected first: what a view does when it's told may add or remove its siblings.
+        val children = List(view.childCount, view::getChildAt)
+        for (child in children) tell(child)
     }
 }
 
