@@ -351,10 +351,11 @@ class HaDashboardClient(
     }
 
     /** Switches the entity subscription to [entityIds] alone, for one view ([followEntities], not additive). */
-    fun subscribeViewEntities(entityIds: Set<String>) = followEntities(entityIds)
+    fun subscribeViewEntities(entityIds: Set<String>?) = followEntities(entityIds)
 
     /**
-     * Follows [entityIds] (empty: every entity) from now on, on this connection and the next ones.
+     * Follows [entityIds] from now on, on this connection and the next ones: null for every entity, none for an empty set
+     * (a dashboard that names no entity must not bring a whole Home Assistant's states to a small panel).
      *
      * [first] are the ones the view on screen needs: a new subscription asks for them on their own first, so their
      * snapshot (and the view's first build, which waits for it) doesn't wait for the rest. The rest follow in a
@@ -366,7 +367,7 @@ class HaDashboardClient(
      * dashboard): then the subscription is replaced. Not additive, anything but exactly [entityIds] is replaced (one
      * view's scope). A wish to follow every entity, or to stop, always replaces.
      */
-    fun followEntities(entityIds: Set<String>, first: Set<String> = emptySet(), additive: Boolean = false) =
+    fun followEntities(entityIds: Set<String>?, first: Set<String> = emptySet(), additive: Boolean = false) =
         entities.followEntities(entityIds, first, additive)
 
     /**
@@ -393,7 +394,7 @@ class HaDashboardClient(
      * for them (VitroView.holdFirstBuildForStatesMs); the page's own call for that view, later, finds them followed and
      * sends nothing. Returns whether it followed them.
      */
-    fun followEntitiesIfUnscoped(entityIds: Set<String>, first: Set<String>): Boolean =
+    fun followEntitiesIfUnscoped(entityIds: Set<String>?, first: Set<String>): Boolean =
         entities.followEntitiesIfUnscoped(entityIds, first)
 
     /**

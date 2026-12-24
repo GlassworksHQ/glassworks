@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.model
 import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.cards.MasonrySize
 import dev.glassworks.engine.vitro.compat.CardCompat
+import dev.glassworks.engine.vitro.compat.AttributeValues
 import dev.glassworks.engine.vitro.compat.CardRoute
 import dev.glassworks.engine.vitro.compat.CardVerdict
 import dev.glassworks.engine.vitro.compat.IslandScripts
@@ -156,6 +157,9 @@ data class ViewConfig(
             c.type == "custom:auto-entities" || CardRouter.producedCards(c, perEntity = false).any { walk(it.value) }
         CardRouter.viewRoots(this).any { walk(it.card) }
     }
+
+    /** The entities' attributes its cards show, whose values are checked at run time ([AttributeValues]). */
+    internal val shownAttributes: List<AttributeValues.Shown> by lazy { AttributeValues.shownIn(this) }
 
     /**
      * The icon colors of glance and entities cards by inherited theme, each with the type of a card that has it. Only the
@@ -385,10 +389,11 @@ data class CardConfig(
 
     /**
      * A `conditional` card's `conditions`, which show or hide it; none for any other card, whose `conditions` aren't
-     * about its own visibility (an entity-filter's are aimed at each of its rows).
+     * about its own visibility (an entity-filter's are aimed at each of its rows). None either for one whose config HA
+     * refuses: its error card is there whatever they say, and only the card's `visibility` hides it.
      */
     fun conditionalConditions(): List<VisibilityCondition> =
-        if (type == "conditional") VisibilityCondition.parseList(raw.optJSONArray("conditions")) else emptyList()
+        if (type == "conditional" && HaConfigErrors.of(this) == null) VisibilityCondition.parseList(raw.optJSONArray("conditions")) else emptyList()
 
     /**
      * The card's `name` for its [entity], whose state is [s], as HA's `formatEntityName` gives it: text as it is, HA's
@@ -866,9 +871,22 @@ object LovelaceParser {
         val children = when (type) {
             in CARDS_FIELD_TYPES -> parseCards(raw.optJSONArray("cards"))
             "conditional", "custom:mod-card" -> listOfNotNull(raw.optJSONObject("card")?.let(::parseCard))
+            "entities" -> rowCards(raw.optJSONArray("entities"))
             else -> emptyList()
         }
         return CardConfig(type = type, raw = raw, childCards = children, source = json)
+    }
+
+    /** The cards among an entities card's rows ([EntityRowConfig.CARD_ROWS]), a conditional row's included. */
+    private fun rowCards(rows: JSONArray?): List<CardConfig> {
+        if (rows == null) return emptyList()
+        val out = ArrayList<CardConfig>()
+        for (i in 0 until rows.length()) {
+            var row = rows.optJSONObject(i)
+            while (row != null && row.text("type") == "conditional") row = row.optJSONObject("row")
+            if (row != null && row.text("type") in EntityRowConfig.CARD_ROWS) EntityRowConfig.parse(row)?.card()?.let { out += it }
+        }
+        return out
     }
 
     private fun parseBadges(arr: JSONArray?): List<CardConfig> {

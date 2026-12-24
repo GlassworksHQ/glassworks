@@ -528,8 +528,8 @@ def device_entries(known, findings):
     """device-known.json's links in open.json's shape, for the device findings: links by card key (preferring the
     primary or a tripped check, then any listed check's issue on that card, since a card-type issue covers all checks).
     A borderline-ceiling entry (`"level": "borderline"`) marks the link `escalated` when any failing check is unlisted
-    or past CLEAR_MARGIN, and a scoped entry (`"level": "scoped"`) marks it `escalated` when any failing check is
-    unlisted (#2340), so plan() reports it on the issue."""
+    or past CLEAR_MARGIN, and any other entry (no level, or `"scoped"`) marks it `escalated` when any failing check is
+    unlisted (#2340, #4070), so plan() reports it on the issue."""
     out = {}
     for f in findings:
         if f.source != "device":
@@ -549,12 +549,37 @@ def device_entries(known, findings):
                 excused = {c for c, v in e.items() if issue_number(v)}
                 if any(c not in excused or is_clear_check(c, v, f.weight_tol) for c, v in f.checks.items()):
                     entry["escalated"] = True
-            elif level == "scoped":
-                excused = {c for c, v in e.items() if issue_number(v)}
+            elif level in (None, "scoped"):
+                # "pending" is excused in the run too (DeviceKnown.judge).
+                excused = {c for c, v in e.items() if issue_number(v) or v == "pending"}
                 if any(c not in excused for c in f.checks):
                     entry["escalated"] = True
             out[f.key] = entry
     return out
+
+
+def closed_known(device_known, issues, lookup):
+    """{issue number: its cards} for each issue device-known.json names that is closed: the difference is fixed and the
+    entry can go, or it isn't and nobody tracks it (#4070). One closed as not planned is a difference people decided to
+    live with, so its entry stays and isn't listed. [lookup] loads an issue that isn't in [issues], None when it can't."""
+    cards = {}
+    for key, e in device_known.items():
+        for n in {issue_number(v) for c, v in e.items() if c not in DEVICE_KNOWN_META} - {None}:
+            cards.setdefault(n, []).append(key)
+    named = {n: issues.get(n) or lookup(n) for n in sorted(cards)}
+    return {n: sorted(cards[n]) for n, issue in named.items()
+            if issue is not None and not issue.is_open and issue.state_reason.upper() != "NOT_PLANNED"}
+
+
+def closed_known_markdown(closed, limit=5):
+    if not closed:
+        return ""
+    lines = ["", "### Known differences whose issue is closed", "",
+             "`device-known.json` still excuses these cards. Drop an entry whose card passes; one that still differs needs an open issue.", "",
+             "| Issue | Cards |", "|---|---|"]
+    for n, cards in closed.items():
+        lines.append(f"| #{n} | " + ", ".join(f"`{k}`" for k in cards[:limit]) + (f" and {len(cards) - limit} more" if len(cards) > limit else "") + " |")
+    return "\n".join(lines) + "\n"
 
 
 def legacy_keys(f):
@@ -1616,6 +1641,12 @@ class Gh:
         raw = json.loads(self.run("issue", "view", str(number), "--repo", self.repo, "--json", fields))
         return parse_issues([raw], include_closed=True).get(number)
 
+    def issue_or_none(self, number):
+        try:
+            return self.issue(number)
+        except (RuntimeError, OSError, ValueError):
+            return None
+
     def _with_body(self, args, body, before_retry=None):
         with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as fh:
             fh.write(body)
@@ -1949,10 +1980,7 @@ def main(argv=None):
                 if n and n not in issues and n not in split
             })
             for n in missing_nums:
-                try:
-                    resolved = gh.issue(n)
-                except (RuntimeError, OSError, ValueError):
-                    resolved = None
+                resolved = gh.issue_or_none(n)
                 if resolved is not None:
                     issues[n] = resolved
     # A catch-all being split keeps its cases apart, and so does a holding issue (held_part): read the issues first.
@@ -1987,6 +2015,9 @@ def main(argv=None):
     if kept_dups:
         md += (("" if dups else "\n### Folded into a card type's issue\n\n") + f"\n{len(kept_dups)} duplicate(s) left open: labeled "
                f"{KEEP_OPEN}: " + ", ".join(f"#{n}" for n in sorted(kept_dups)) + ".\n")
+    if a.apply and not a.no_issues:
+        # A note, on main and at night only: a pull request's run changes neither the list nor the issues.
+        md += closed_known_markdown(closed_known(device_known, issues, gh.issue_or_none))
     print(md + note, end="")
     return 0
 

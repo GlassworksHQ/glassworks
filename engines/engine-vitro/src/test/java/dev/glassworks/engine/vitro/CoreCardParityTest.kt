@@ -829,9 +829,9 @@ class CoreCardParityTest {
         // `attribute` are checked here, under Robolectric.
         val nulled = LovelaceParser.parseView(0, JSONObject("""{"type": "sections", "sections": [{"type": "grid", "title": null, "cards": []}]}"""))
         assertEquals(null, nulled.sections.single().title)
-        val cond = dev.glassworks.engine.vitro.model.VisibilityCondition.parse(JSONObject("""{"condition": "state", "entity": "light.a", "state": "on", "attribute": null}"""))
+        val cond = dev.glassworks.engine.vitro.model.VisibilityCondition.parse(JSONObject("""{"condition": "state", "entity": "light.a", "state": "on", "attribute": null}"""), by = dev.glassworks.engine.vitro.model.VisibilityCondition.By.PAGE)
         assertEquals(null, (cond as dev.glassworks.engine.vitro.model.VisibilityCondition.State).attribute)
-        val num = dev.glassworks.engine.vitro.model.VisibilityCondition.parse(JSONObject("""{"condition": "numeric_state", "entity": "sensor.a", "above": 1, "attribute": null}"""))
+        val num = dev.glassworks.engine.vitro.model.VisibilityCondition.parse(JSONObject("""{"condition": "numeric_state", "entity": "sensor.a", "above": 1, "attribute": null}"""), by = dev.glassworks.engine.vitro.model.VisibilityCondition.By.PAGE)
         assertEquals(null, (num as dev.glassworks.engine.vitro.model.VisibilityCondition.NumericState).attribute)
     }
 
@@ -960,6 +960,7 @@ class CoreCardParityTest {
 
     @Test
     fun aNullInAFilterConditionIsNoValue() {
+        // On the page alone, as in an entity-filter: core turns such a condition down (ConditionsLikeHaTest).
         // checkConditionsMet's default and addEntityToCondition's `?? "state"`: a null `condition` is a state one, a
         // null `entity` takes the row's (`entity || entityId`), a null `entity_id` gives way to `entity`.
         val on = EntityState("light.a", "on", emptyMap())
@@ -967,7 +968,7 @@ class CoreCardParityTest {
         val filters = org.json.JSONArray("""[{"condition": null, "state": "on"}, {"entity": null, "state": "on"}]""")
         val aimed = dev.glassworks.engine.vitro.model.EntityFilterConfig.conditionsFor(filters, "light.a")
         assertTrue(aimed.toString(), aimed.size == 2 && aimed.all { it.evaluate(lookup) })
-        val core = dev.glassworks.engine.vitro.model.VisibilityCondition.parse(JSONObject("""{"condition": "state", "entity_id": null, "entity": "light.a", "state": "on"}"""))
+        val core = dev.glassworks.engine.vitro.model.VisibilityCondition.parse(JSONObject("""{"condition": "state", "entity_id": null, "entity": "light.a", "state": "on"}"""), by = dev.glassworks.engine.vitro.model.VisibilityCondition.By.PAGE)
         assertTrue(core.toString(), core.evaluate(lookup))
         val time = dev.glassworks.engine.vitro.model.VisibilityCondition.parse(JSONObject("""{"condition": "time", "after": null, "before": null}"""))
         assertTrue(time.toString(), time is dev.glassworks.engine.vitro.model.VisibilityCondition.Time)

@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.drawnBorderPx
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Matrix
@@ -40,6 +41,7 @@ import dev.glassworks.engine.vitro.ui.bindHaActions
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.whileShown
 import dev.glassworks.ui.Inter
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -219,7 +221,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             rightMargin = -ctx.px(16f)
         })
         addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
-        addView(unavailableText, LayoutParams(MATCH_PARENT, ctx.px(UNAVAILABLE_DP) - 2 * borderPx(ctx.theme.cardBorderWidthDp, ctx.dp), Gravity.TOP))
+        addView(unavailableText, LayoutParams(MATCH_PARENT, ctx.px(UNAVAILABLE_DP) - 2 * ctx.theme.drawnBorderPx(ctx.dp), Gravity.TOP))
 
         updateMetric = { showMetric(currentState, metric, metricIcon, metricRow) }
 
@@ -270,7 +272,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
                 val parsedSubType = WeatherForecastHelpers.ForecastType.fromWire(subTypeWire)
                 renewing {
                     val active = java.util.concurrent.atomic.AtomicBoolean(true)
-                    val unsub = ctx.subscribeForecast(eid, subTypeWire) { days ->
+                    val unsub = ctx.whileShown.subscribeForecast(eid, subTypeWire) { days ->
                         ctx.main.post {
                             if (!active.get()) return@post
                             guarded("forecast") {

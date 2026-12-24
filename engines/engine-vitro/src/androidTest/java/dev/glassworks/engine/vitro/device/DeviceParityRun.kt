@@ -751,7 +751,7 @@ class DeviceParityRun {
                 if (engine == "vitro") controlsHold = onMain {
                     val root = page.view
                     val sheet = VitroDump.vitroView(root)?.openSheet
-                    CameraControlsHold.hold(VitroDump.all(root) + (sheet?.let { VitroDump.all(it) } ?: emptySequence()))
+                    CameraControlsHold.hold(VitroDump.all(root) + (sheet?.let { VitroDump.all(it) } ?: emptySequence()), zoomed = batch.optBoolean("moreInfoCameraZoom"))
                 } as AutoCloseable
                 // A More Info History/Activity tab switch (#2226): measured from openMoreInfo, tapping the header
                 // History button once shown and extending the deadline past any in-flight retry click so the abort
@@ -797,7 +797,7 @@ class DeviceParityRun {
             // each side once the cards are in, then wait for the dialog as the screen's single slot.
             if (ready && actionDialog != null) {
                 dialogOpen = true
-                if (engine == "vitro") {
+                fun open() {
                     val opened = VitroDump.openActionDialogUntil(
                         timeoutMs = 10_000L,
                         nowMs = { SystemClock.elapsedRealtime() },
@@ -805,12 +805,23 @@ class DeviceParityRun {
                         isOpen = { onMain { actionDialogRoot(actionDialog) != null } },
                         tryTrigger = { triggerVitroActionDialog(page, actionDialog) },
                     )
-                    if (!opened) {
-                        Log.w(TAG, "$id: could not open Vitro action dialog '$actionDialog'")
-                    }
+                    if (opened) return
+                    val on = onMain { VitroDump.vitroView(page.view)?.let { VitroDump.slots(it) }?.firstOrNull()?.first?.let { it to VitroDump.findActionDialogTarget(it, actionDialog) } }
+                    Log.w(TAG, "$id: could not open Vitro action dialog '$actionDialog': pressed ${on?.second} of ${on?.first}")
                 }
+                fun rebuilds() = onMain { VitroDump.vitroView(page.view)?.localeRebuilds ?: 0 }
+                val before = if (engine == "vitro") rebuilds() else 0
+                if (engine == "vitro") open()
                 since = SystemClock.elapsedRealtime()
                 ready = awaitReady(1, otherSlots = null)
+                // The first screen in a language gets Home Assistant's words after its cards: the view is built again in
+                // them ([VitroView.setLocale]), and a dialog a card opened goes with the card. It's opened once more then.
+                if (engine == "vitro" && (last?.optJSONArray("slots")?.length() ?: 0) == 0 && rebuilds() > before) {
+                    Log.i(TAG, "$id: the view was built again in its language under '$actionDialog': opening it again")
+                    open()
+                    since = SystemClock.elapsedRealtime()
+                    ready = awaitReady(1, otherSlots = null)
+                }
                 if (engine == "vitro" && ready && (actionDialog == "code-number" || actionDialog == "code-text")) {
                     onMain { VitroDump.holdCodeDialogKeyboardDown() }
                 }
@@ -884,7 +895,8 @@ class DeviceParityRun {
                     SystemClock.sleep(CardTapStep.SETTLE_MS)
                 } else {
                     if (!CardTapStep.awaitGraph({ onMain { CardTapStep.graphDrawn(page.view) } })) Log.w(TAG, "$id vitro: tapped without a graph")
-                    CardTapStep.send(cardTap.onScreen(last!!, slot), instrumentation::sendPointerSync)
+                    val at = CardTapStep.settledPlace({ dump(freeze = false)?.let { d -> d.optJSONArray("slots")?.optJSONObject(0)?.let { cardTap.onScreen(d, it) } } })
+                    CardTapStep.send(at ?: cardTap.onScreen(last!!, slot), instrumentation::sendPointerSync)
                     SystemClock.sleep(CardTapStep.SETTLE_MS)
                 }
                 since = SystemClock.elapsedRealtime()

@@ -1,0 +1,133 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.annotation.SuppressLint
+import android.view.MotionEvent
+import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+
+/** What's under a tap on one chart. Everything is worked out as it's asked for: a chart nobody taps costs nothing. */
+internal interface ChartTapWords {
+    /** The box at [x] and [y] (CSS px) of [scene], or null for nothing there. */
+    fun at(scene: ChartScene, x: Float, y: Float): Tapped?
+
+    /** What TalkBack is told, whose tap is nowhere: the last there is. */
+    fun last(scene: ChartScene): Tapped? = scene.plot?.let { at(scene, it.right, it.centerY()) }
+
+    /** The entity whose name is there, which opens. */
+    fun entityAt(scene: ChartScene, x: Float, y: Float): String? = null
+
+    /** The box's words, the marks over the chart, and whether the box is level with the finger, or at the chart's top. */
+    class Tapped(val tip: ChartTip, val marks: ChartScene, val level: Boolean)
+}
+
+/**
+ * The taps on the charts of one card or page (#3790): each shows a box with what its chart says there, as Home Assistant's
+ * do. New data draws the charts again, in new views or the old ones: [begin], [add] for each in its order, then [done],
+ * and an open box stays, at its time, with what the new chart says.
+ */
+internal class ChartTaps(private val ctx: VitroCardContext) {
+    private class Chart(val view: ChartView, val of: String, val words: ChartTapWords)
+
+    /**
+     * The open box's chart, by what it's [of]: data can bring one above it. With the time that was tapped and how far down,
+     * or null for what TalkBack asked for, whose tap is nowhere.
+     */
+    private class Open(val of: String, val at: Pair<Double, Float>?)
+
+    private val charts = ArrayList<Chart>()
+    private var open: Open? = null
+
+    /** The charts that listen: one that's drawn again in place keeps its listeners, and a touch that's on it. */
+    private val listening = java.util.Collections.newSetFromMap(java.util.WeakHashMap<ChartView, Boolean>())
+
+    fun begin() {
+        // Kept already when the charts are drawn again before the box has followed.
+        if (charts.any { ChartTips.isOver(it.view) }) ChartTips.keep() else if (!ChartTips.kept) open = null
+        charts.clear()
+    }
+
+    /**
+     * [chart] says [words] when it's tapped; with [touches] false, who has its touches calls [tap]. [of] is the same for the
+     * chart that takes its place with new data: a timeline, or a unit's lines.
+     */
+    fun add(chart: ChartView, of: String, words: ChartTapWords, touches: Boolean = true) {
+        charts += Chart(chart, of, words)
+        if (!listening.add(chart)) return
+        if (touches) chart.onTapAt { x, y -> tap(chart, x, y) } else chart.setOnClickListener { tap(chart, Float.NaN, Float.NaN) }
+    }
+
+    /** The charts are all there: an open box follows once they have their places. */
+    fun done() {
+        // One for however many redraws came before it: a second would find the box followed, and forget it.
+        ctx.main.removeCallbacks(follow)
+        if (open != null) ctx.main.post(follow)
+    }
+
+    fun close() {
+        ctx.main.removeCallbacks(follow)
+        // One kept for charts that didn't come.
+        if (open != null && ChartTips.kept) ChartTips.close()
+        open = null
+        for (c in charts) ChartTips.close(c.view)
+    }
+
+    /** A tap on [chart] at [x] and [y], CSS px; NaN for TalkBack's. */
+    fun tap(chart: ChartView, x: Float, y: Float) {
+        val tapped = charts.firstOrNull { it.view === chart } ?: return
+        val scene = chart.builtScene ?: return
+        if (scene.plot == null) return
+        open = null
+        tapped.words.entityAt(scene, x, y)?.let { ChartTips.close(); return ctx.openMoreInfo(it) }
+        val now = Open(tapped.of, if (x.isNaN()) null else scene.timeAt(x) to y)
+        if (show(tapped, scene, now, false)) open = now else ChartTips.close()
+    }
+
+    private val follow = Runnable {
+        val o = open ?: return@Runnable
+        // Put away since, by a tap somewhere else.
+        if (!ChartTips.kept) { open = null; return@Runnable }
+        val chart = charts.firstOrNull { it.of == o.of }?.takeIf { it.view.isAttachedToWindow && it.view.isShown }
+        val scene = chart?.view?.builtScene
+        if (scene == null || !show(chart, scene, o, true)) { open = null; ChartTips.close() }
+    }
+
+    /** The box over [chart], or false when it has nothing to say there. */
+    private fun show(chart: Chart, scene: ChartScene, o: Open, again: Boolean): Boolean {
+        val plot = scene.plot ?: return false
+        val x = o.at?.let { scene.xOf(it.first) } ?: plot.right
+        val y = o.at?.second ?: plot.centerY()
+        val said = (if (o.at == null) chart.words.last(scene) else chart.words.at(scene, x, y)) ?: return false
+        ChartTips.show(ctx, chart.view, said.tip, x, y, said.marks, if (said.level) ChartTips.Place.LEVEL else ChartTips.Place.TOP, again)
+        return true
+    }
+}
+
+/** It has drawn something with a plot, which a tap can be on. */
+internal val ChartView.plotted: Boolean get() = builtScene?.plot != null
+
+/** Runs [onTap] with where in the chart (CSS px) a tap was: NaN for TalkBack's, which is nowhere. */
+@SuppressLint("ClickableViewAccessibility")
+internal fun ChartView.onTapAt(onTap: (Float, Float) -> Unit) {
+    val at = FloatArray(2)
+    val dp = resources.displayMetrics.density
+    var touched = false
+    setOnTouchListener { _, e ->
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { at[0] = e.x; at[1] = e.y; touched = true }
+            // Taken over by a scroll: the next click may be TalkBack's.
+            MotionEvent.ACTION_CANCEL -> touched = false
+        }
+        false
+    }
+    setOnClickListener {
+        if (!touched) at.fill(Float.NaN)
+        touched = false
+        onTap(at[0] / dp, at[1] / dp)
+    }
+    VitroAccess.role(this, A11yRole.IMAGE)
+}

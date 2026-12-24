@@ -35,6 +35,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -658,6 +659,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             return ctx.px(height)
         }
         override val dialogWidthPx get() = if (!wide || fillWindow || panel.fullscreen) 0f else exactWidthPx
+        override val dialogEndFraction get() = dialogWidthPx.let { if (it == 0f) 0f else ExactOrigin.fraction((viewportDp.first * ctx.dp + if (pageRtl()) -it else it) / 2.0) }
         override val bottomSheet get() = !wide
 
         val sheet: MoreInfoSheet get() = this@MoreInfoSheet
@@ -1286,12 +1288,10 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
         if (!logbook) return update
         val view = if (stateRow) "info" else "history"
+        // An entry's detail opens over the sheet, which goes only for a page of HA's (a run's trace).
+        val details = LogbookDetails(ctx, leaving = ::dismiss)
         val activity = MoreInfoLogbookView(ctx, id, !smallWindow,
-            onEntry = {
-                // HA's row opens its logbook detail dialog (the entry, its cause, the run's trace), which only HA's
-                // frontend has: its More Info dialog takes over, on the view the entry is in.
-                inFrontend?.invoke(id, view, "More Info: an Activity entry's detail")
-            },
+            onEntry = details::show,
             onShowMore = { href ->
                 // HA's link, as the history's: the dialog closes as the page moves to /logbook.
                 dismiss()
@@ -1301,6 +1301,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         )
         logbookView = activity
         releasers += {
+            details.close()
             activity.stop()
             if (logbookView === activity) logbookView = null
         }
@@ -1321,7 +1322,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /**
      * Opens HA's own More Info dialog for an entity on one of its views (`more-info-view`: `info`, `history`), in
-     * HA's frontend, for what only it has: an Activity entry's detail. Null (no page, a test): nothing opens.
+     * HA's frontend, for what only it has: an integration's picture in the Activity section. Null (no page, a test): nothing opens.
      */
     var inFrontend: ((entityId: String, view: String, reason: String) -> Unit)? = null
 

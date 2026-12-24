@@ -3,7 +3,10 @@
  "frame": "s1",
  "source": "fakeha",
  "pngSha256": "6f0abadd6ea1891ccb4bc5eb7b1ee1603cea9a954e21cc7d5833ee83e28c6fd6",
+ "oraclePatch": "#2440",
+ "oraclePatchSha256": "0fbb2851f207be5fb83ae665674cb458483c45d2300ce913b5253d1686ab9f74",
  "captureEnv": 4,
+ "textRev": 5,
  "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
@@ -186,7 +189,7 @@
     "statistic_ids": [
      "sensor.living_room_temperature"
     ],
-    "period": null,
+    "period": "hour",
     "units": {
      "temperature": "°C"
     },

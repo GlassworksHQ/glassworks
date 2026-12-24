@@ -31,6 +31,7 @@ import kotlin.math.min
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.guardedRunnable
+import dev.glassworks.engine.vitro.ui.whileShown
 
 /**
  * Native HA `history-graph` card (`hui-history-graph-card`): the entities' history from `history/stream` (merged with
@@ -109,6 +110,9 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
     /** The line charts and legends a fixed slot sizes ([measureInSlot]). */
     private val slotCharts = ArrayList<SlotChart>()
     private val fixedHeight = hasFixedHeight(config)
+
+    /** A tap on a chart shows its values (#3790). */
+    private val taps = ChartTaps(ctx)
 
     /** The title's header row, when the card has a title. */
     private var titleRow: CardHeaderRow? = null
@@ -248,6 +252,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
     }
 
     override fun onCardFailed() {
+        taps.close()
         redraw.cancel()
         stopStatsWait()
         unsubscribe?.invoke()
@@ -279,9 +284,8 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         val gen = ++generation
         val s = HaGraph.Stream(hours)
         stream = s
-        val now = ctx.now()
         // Built again for each connection: a reconnect asks for the window as it is then, and the stream starts over.
-        unsubscribe = ctx.subscribeWsFresh({
+        val follows = ctx.whileShown.subscribeWsFresh({
             HaGraph.historyStreamMessage(entityIds, hours, ctx.now()) { ctx.store[it] != null }
         }, { ev, first ->
             ctx.main.post {
@@ -313,41 +317,50 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
                 if (stream !== s) return@post
                 // HA shows the error instead of the charts (`ui.components.history_charts.error`).
                 stream = null
+                unsubscribe?.invoke()
                 unsubscribe = null
                 val why = error?.optString("message")?.takeIf { it.isNotEmpty() } ?: error?.optString("code").orEmpty()
                 streamError = HaText.ui("ui.components.history_charts.error").let { if (why.isEmpty()) it else "$it: $why" }
                 render()
             }
         })
-        if (hours >= 1) {
-            // _fetchStatistics: from an hour before the window (setHours on the local clock) to now, hourly.
-            val cal = Calendar.getInstance().apply { timeInMillis = now }
-            cal.set(Calendar.HOUR_OF_DAY, (cal.get(Calendar.HOUR_OF_DAY) - hours - 1).toInt())
-            val stats = JSONObject()
-                .put("type", "recorder/statistics_during_period")
-                .put("start_time", HaGraph.isoString(cal.timeInMillis))
-                .put("end_time", HaGraph.isoString(now))
-                .put("statistic_ids", JSONArray(entityIds))
-                .put("period", "hour")
-                .put("types", JSONArray(listOf("mean", "state")))
-            // Nothing drawn yet: the first history waits for these.
-            if (history == null) awaitingStats = true
-            ctx.callWs(stats) { ok, result, _ ->
-                ctx.main.post {
-                    if (gen != generation) return@post
-                    if (!ok || result !is JSONObject) {
-                        statsArrived(null)
-                        return@post
-                    }
-                    val states = stateSnapshot()
-                    GraphWork.run(ctx.main, {
-                        // A newer subscription's statistics replace these: drop them unread.
-                        if (gen != generation) return@run null
-                        val lts = HaHistory.statisticsToHistory({ states[it] }, result, entityIds, splitDeviceClasses)
-                        workerStats = lts
-                        workerStates?.let { HaHistory.merge(it, lts) }
-                    }) { merged -> if (gen == generation) statsArrived(merged) }
+        val statistics = if (hours >= 1) ctx.whileShown.eachTime { askStatistics(gen) } else null
+        unsubscribe = {
+            follows()
+            statistics?.invoke()
+        }
+    }
+
+    /** `_fetchStatistics`, for each time the card asks: an answer counts while [gen] is the current one. */
+    private fun askStatistics(gen: Int) {
+        val now = ctx.now()
+        // _fetchStatistics: from an hour before the window (setHours on the local clock) to now, hourly.
+        val cal = Calendar.getInstance().apply { timeInMillis = now }
+        cal.set(Calendar.HOUR_OF_DAY, (cal.get(Calendar.HOUR_OF_DAY) - hours - 1).toInt())
+        val stats = JSONObject()
+            .put("type", "recorder/statistics_during_period")
+            .put("start_time", HaGraph.isoString(cal.timeInMillis))
+            .put("end_time", HaGraph.isoString(now))
+            .put("statistic_ids", JSONArray(entityIds))
+            .put("period", "hour")
+            .put("types", JSONArray(listOf("mean", "state")))
+        // Nothing drawn yet: the first history waits for these.
+        if (history == null) awaitingStats = true
+        ctx.callWs(stats) { ok, result, _ ->
+            ctx.main.post {
+                if (gen != generation) return@post
+                if (!ok || result !is JSONObject) {
+                    statsArrived(null)
+                    return@post
                 }
+                val states = stateSnapshot()
+                GraphWork.run(ctx.main, {
+                    // A newer subscription's statistics replace these: drop them unread.
+                    if (gen != generation) return@run null
+                    val lts = HaHistory.statisticsToHistory({ states[it] }, result, entityIds, splitDeviceClasses)
+                    workerStats = lts
+                    workerStates?.let { HaHistory.merge(it, lts) }
+                }) { merged -> if (gen == generation) statsArrived(merged) }
             }
         }
     }
@@ -373,12 +386,14 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
+        if (!isShown) taps.close()
         if (renderPending && isShown) render()
     }
 
     private fun render() {
         streamError?.let {
             renderPending = false
+            taps.close()
             charts.removeAllViews()
             slotCharts.clear()
             shown = null
@@ -394,6 +409,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         }
         renderPending = false
         if (history.line.isEmpty() && history.timeline.isEmpty()) {
+            taps.close()
             charts.removeAllViews()
             slotCharts.clear()
             shown = null
@@ -425,6 +441,13 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
                 fitYData = config.raw.optBoolean("fit_y_data", false), windowStart = spec.windowStart), legend, chartKey(history.line[i]))
         }
         val rows = history.timeline
+        val bars = TimelineBars(ctx, rows, start, end)
+        fun timeline(chart: ChartView) {
+            chart.setScene { w -> HaTimelineChart.scene(rows, names, start, end, padding, w, ctx, showNames, insideLabels, narrow, bars = bars) }
+            taps.add(chart, "timeline", TimelineWords(ctx, rows, bars, names, showNames, insideLabels))
+        }
+        fun words(i: Int, spec: LineChartSpec) = HistoryLineWords(ctx, history.line[i], spec, names, colors, showNames)
+        taps.begin()
         val kinds = buildList {
             if (rows.isNotEmpty()) add("timeline")
             padded.forEach { add("line:" + it.third) }
@@ -435,16 +458,17 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         if (current != null && current.kinds == kinds) {
             current.timeline?.let { chart ->
                 chart.heightCss = HaTimelineChart.height(rows.size, insideLabels, showNames)
-                chart.setScene { w -> HaTimelineChart.scene(rows, names, start, end, padding, w, ctx, showNames, insideLabels, narrow) }
+                timeline(chart)
             }
             slotCharts.clear()
             current.lines.forEachIndexed { i, line ->
                 val (spec, legend) = padded[i]
                 line.host.update(spec)
+                taps.add(line.host.chart, padded[i].third, words(i, spec))
                 line.legend?.let { if (!it.shows(legend)) it.setItems(legend) }
                 slotCharts += SlotChart(line.host.chart, line.legendBox, spec.heightCss)
             }
-            return
+            return taps.done()
         }
         charts.removeAllViews()
         slotCharts.clear()
@@ -452,7 +476,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         var timelineChart: ChartView? = null
         if (rows.isNotEmpty()) {
             val chart = ChartView(ctx.context, ctx.dp).apply { heightCss = HaTimelineChart.height(rows.size, insideLabels, showNames) }
-            chart.setScene { w -> HaTimelineChart.scene(rows, names, start, end, padding, w, ctx, showNames, insideLabels, narrow) }
+            timeline(chart)
             charts.addView(entry(chart, timeline = true, first = index++ == 0))
             timelineChart = chart
         }
@@ -460,6 +484,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         for ((withPad, legend, key) in padded) {
             val box = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
             val chart = LineChartHost(ctx, withPad)
+            taps.add(chart.chart, key, words(lines.size, withPad))
             box.addView(chart, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             var legendView: View? = null
             var legendChips: ChartLegendView? = null
@@ -479,6 +504,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
             charts.addView(entry(box, timeline = false, first = index++ == 0))
         }
         shown = ShownCharts(kinds, timelineChart, lines)
+        taps.done()
     }
 
     /** The charts [render] built, so a history with the same kinds and units redraws them where they are. */
@@ -562,14 +588,11 @@ internal fun stateHistoryLineSpec(
     names: Map<String, String>, colors: Map<String, Int>, showNames: Boolean, tempUnit: String?,
     minYAxis: Double?, maxYAxis: Double?, fitYData: Boolean,
 ): Pair<LineChartSpec, List<LegendItem>> {
-    val colorIndex = intArrayOf(0)
     val lines = ArrayList<ChartLine>()
     val legend = ArrayList<LegendItem>()
     val endD = end.toDouble()
-    for (e in u.data) {
+    for ((e, series) in historySeries(ctx, u, end, ctx.now(), names, colors, showNames)) {
         val state = ctx.store[e.entityId]
-        val series = HaHistoryLines.series(e, endD, ctx.now().toDouble(), names[e.entityId] ?: e.name, colors[e.entityId],
-            showNames, ctx.theme, colorIndex, state)
         for (sr in series) {
             // ha-chart-base's minmax down-sampling: one frame per device pixel of the chart's width.
             val sampled = HaGraph.downSample(sr.xs.indices.map { doubleArrayOf(sr.xs[it], sr.ys[it]) }, widthCss * ctx.dp, start.toDouble(), endD, false,
@@ -590,6 +613,16 @@ internal fun stateHistoryLineSpec(
     // The same bounds as the chart drawn, so the shared y-axis width is measured from its labels.
     return LineChartSpec(lines, start, end, u.unit.takeIf { it.isNotBlank() }, defaultHistoryChartHeight(widthCss), false,
         minYAxis, maxYAxis, fitYData = fitYData, windowStart = historyWindowStart(u, start)) to legend
+}
+
+/** [u]'s series up to [end], as HA makes them at [now], before any is left out for the chart's width. */
+internal fun historySeries(
+    ctx: VitroCardContext, u: LineUnit, end: Long, now: Long, names: Map<String, String>, colors: Map<String, Int>, showNames: Boolean,
+): List<Pair<LineEntity, List<HistorySeries>>> {
+    val colorIndex = intArrayOf(0)
+    return u.data.map { e ->
+        e to HaHistoryLines.series(e, end.toDouble(), now.toDouble(), names[e.entityId] ?: e.name, colors[e.entityId], showNames, ctx.theme, colorIndex, ctx.store[e.entityId])
+    }
 }
 
 /**

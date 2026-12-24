@@ -30,6 +30,8 @@ internal class ModeSelectFeature(
     val service: String = "set_$attribute",
     val order: List<String>? = null,
     val label: String? = null,
+    /** `_allowIconsStyle` and `_showDropdownOptionIcons`: without, always a dropdown, with the slot icon and none on its modes. */
+    val icons: Boolean = true,
 )
 
 /** `OPERATION_MODES` (`data/water_heater.ts`). */
@@ -47,6 +49,7 @@ internal val MODE_SELECT_FEATURES = mapOf(
         defaultStyle = "icons", order = WATER_HEATER_MODE_ORDER, label = "ui.card.water_heater.mode",
     ),
     "humidifier-modes" to ModeSelectFeature("humidifier", "mode", "available_modes", 1, "mdi:tune-variant", configKey = "modes"),
+    "vacuum-fan-speed" to ModeSelectFeature("vacuum", "fan_speed", "fan_speed_list", 32, "mdi:fan", configKey = "fan_speeds", icons = false),
 )
 
 /**
@@ -61,7 +64,7 @@ internal val MODE_SELECT_FEATURES = mapOf(
  * - A pick calls the feature's service, and HA's state follows it.
  */
 internal fun FeatureHost.buildModeSelectFeature(f: ModeSelectFeature, cfg: JSONObject?, entityId: String): View {
-    val style = cfg?.text("style") ?: f.defaultStyle
+    val style = if (f.icons) cfg?.text("style") ?: f.defaultStyle else "dropdown"
     // `filterModes` keeps a configured mode only when the entity lists it (`includes`, strict), so a non-text one never shows.
     val configured = cfg?.optJSONArray(f.configKey)?.let { a -> (0 until a.length()).mapNotNull { a.opt(it) as? String } }
 
@@ -114,13 +117,13 @@ internal fun FeatureHost.buildModeSelectFeature(f: ModeSelectFeature, cfg: JSONO
     val menu = buildSelectMenuControl(ctx, hasLeadingIcon = true, label = "") { anchor ->
         val cur = ctx.store[entityId] ?: return@buildSelectMenuControl
         if (cur.state == "unavailable") return@buildSelectMenuControl
-        anchor.showOptions(ctx.theme, modes(cur).map { it to name(cur, it) }, value(cur), { icon(cur, it) }, ::pick)
+        anchor.showOptions(ctx.theme, modes(cur).map { it to name(cur, it) }, value(cur), { if (f.icons) icon(cur, it) else null }, ::pick)
     }
     featureBinders += { s ->
         menu.box.visibility = if (shown(s)) VISIBLE else GONE
         if (s != null && shown(s)) {
             val current = value(s)
-            val glyph = if (current == null) f.slotIcon else icon(s, current)
+            val glyph = if (current == null || !f.icons) f.slotIcon else icon(s, current)
             menu.box.contentDescription = label(s)
             menu.bind(ctx, if (current != null && current in modes(s)) name(s, current) else "", s.state == "unavailable", glyph)
             // An empty `.icon` keeps the 10 px gap after it, so the value starts 20 px in, as with no icon at all.

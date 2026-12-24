@@ -19,8 +19,8 @@
     </picture>
   </a>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-alpha-on-dark.svg">
-    <img alt="Status: alpha" src="https://www.glassworks.dev/brand/badge-status-alpha-on-light.svg" height="30">
+    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-beta-on-dark.svg">
+    <img alt="Status: beta" src="https://www.glassworks.dev/brand/badge-status-beta-on-light.svg" height="30">
   </picture>
   <a href="https://github.com/orgs/GlassworksHQ/projects/1">
     <picture>
@@ -36,7 +36,7 @@
   <a href="https://www.glassworks.dev/frames">All frames</a>
 </p>
 
-**Status: alpha.** The SONOFF NSPanel Pro (Gen 2) (`ns_relay_4.7.0`) is a **full frame** for Glassworks on a Rockchip
+**Status: beta.** The SONOFF NSPanel Pro (Gen 2) (`ns_relay_4.7.0`) is a **full frame** for Glassworks on a Rockchip
 PX30-S panel with 2 GB RAM, 32 GB eMMC, two built-in mains relays, an EFR32MG24 Zigbee/Thread radio, and Android 11.
 Its catalog profile lives in [`design/frame.json`](design/frame.json) (see [frames/README.md](../README.md)) and is
 published at [glassworks.dev/frames/sonoff-nspanel-pro-gen2](https://www.glassworks.dev/frames/sonoff-nspanel-pro-gen2).
@@ -72,8 +72,7 @@ What works today on real hardware (tested on stock SONOFF `4.7.0` / `ns_relay_4.
   hardware.
 
 If Home Assistant stops answering, the relays fill the screen, one large card each: tap a card to switch it. Name
-them on the relay page, or from Home Assistant with *Relay N name* (off until you enable them). This
-hasn't been tried on a real panel yet.
+them on the relay page, or from Home Assistant with *Relay N name* (off until you enable them).
 
 ## Hardware
 

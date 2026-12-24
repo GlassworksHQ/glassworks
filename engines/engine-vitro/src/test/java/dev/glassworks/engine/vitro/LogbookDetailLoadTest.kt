@@ -94,18 +94,70 @@ class LogbookDetailLoadTest {
     private val before = JSONObject().put("light.ceiling", JSONArray().put(JSONObject().put("s", "off").put("lu", 1.0)))
 
     @Test
-    fun theChainAndTheStateBeforeAreShownTogether() {
+    fun theChainAndTheStateBeforeEachComeWhenTheyAreThere() {
         states("automation.wake_up")
         val load = load()
+        assertFalse(load.stateSettled)
         answer(EVENTS, rows)
-        assertNull("the state before isn't there", load.chain)
-        assertEquals(0, changes)
-        answer(HISTORY, before)
         assertEquals("automation.wake_up", load.chain!!.runRow!!.entityId)
         assertEquals(listOf("scheduled"), load.chain!!.origins.map { it.type })
+        assertFalse("the state line waits, or it would say On first and Off to On later", load.stateSettled)
+        answer(HISTORY, before)
+        assertTrue(load.stateSettled)
         assertEquals("off", load.previousState)
         assertFalse(load.failed)
+        assertEquals(2, changes)
+    }
+
+    @Test
+    fun nobodyWaitsForeverForAnAnswer() {
+        states("automation.wake_up")
+        val load = load()
+        ShadowLooper.idleMainLooper(LogbookDetailLoad.WAIT_MS - 1_000, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertFalse(load.slow)
+        assertEquals(0, changes)
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertTrue(load.slow)
+        assertTrue("the state is shown without the one before", load.stateSettled)
+        assertNull(load.previousState)
         assertEquals(1, changes)
+        // Late, the chain still tells something new. The state line stays as somebody may be reading it.
+        answer(HISTORY, before)
+        assertNull(load.previousState)
+        assertEquals(1, changes)
+        answer(EVENTS, rows)
+        assertNotNull(load.chain!!.runRow)
+        assertFalse(load.slow)
+        assertEquals(2, changes)
+    }
+
+    @Test
+    fun withoutAConnectionTheWaitEndsToo() {
+        states("automation.wake_up")
+        val load = load()
+        drop()
+        ShadowLooper.idleMainLooper(LogbookDetailLoad.WAIT_MS + 1_000, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue(load.slow)
+        connection.single()(true)
+        idle()
+        answer(EVENTS, rows)
+        assertFalse("back in time for whoever still looks", load.slow)
+        assertNotNull(load.chain!!.runRow)
+    }
+
+    @Test
+    fun aDetailThatIsAllThereOrClosedIsNeverSlow() {
+        states("automation.wake_up")
+        val there = load()
+        answer(EVENTS, rows)
+        answer(HISTORY, before)
+        val closed = load()
+        closed.stop()
+        val was = changes
+        ShadowLooper.idleMainLooper(LogbookDetailLoad.WAIT_MS + 1_000, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertFalse(there.slow || closed.slow)
+        assertEquals(was, changes)
+        there.stop()
     }
 
     @Test
@@ -120,8 +172,8 @@ class LogbookDetailLoadTest {
 
     @Test
     fun aRunHasNoStateBeforeItAndWithoutHistoryNorHasAChange() {
-        load(LogbookCardView.parseInOrder(JSONArray().put(run)).single())
-        load(components = listOf("logbook"))
+        assertTrue(load(LogbookCardView.parseInOrder(JSONArray().put(run)).single()).stateSettled)
+        assertTrue(load(components = listOf("logbook")).stateSettled)
         assertTrue(calls.none { it.type == HISTORY })
     }
 
@@ -144,6 +196,7 @@ class LogbookDetailLoadTest {
         answer(EVENTS, rows)
         assertNotNull(load.chain!!.runRow)
         assertNull(load.previousState)
+        assertTrue("refused is an answer", load.stateSettled)
         assertFalse(load.failed)
     }
 
@@ -177,7 +230,7 @@ class LogbookDetailLoadTest {
         answer(EVENTS, rows)
         assertFalse(load.failed)
         assertNull(load.traces.ofRun(load.chain!!.runRow!!))
-        assertEquals("the refusal shows nothing new", 1, changes)
+        assertEquals("the refusal shows nothing new", 2, changes)
         connection.single()(true)
         idle()
         assertEquals("and isn't asked again", 1, calls.count { it.type == TRACES })
@@ -221,11 +274,12 @@ class LogbookDetailLoadTest {
         answer(HISTORY, before)
         answer(EVENTS, rows)
         assertNull("the automation has no state yet", load.chain)
+        val was = changes
         load.stop()
         states("automation.wake_up")
         ShadowLooper.idleMainLooper(10, java.util.concurrent.TimeUnit.SECONDS)
         assertNull(load.chain)
-        assertEquals(0, changes)
+        assertEquals(was, changes)
     }
 
     @Test
@@ -233,7 +287,6 @@ class LogbookDetailLoadTest {
         states("automation.wake_up")
         val load = load(admin = true)
         val old = calls.toList()
-        answer(HISTORY, before)
         drop()
         assertNull(load.chain)
         assertFalse("no error for it", load.failed)
@@ -243,7 +296,9 @@ class LogbookDetailLoadTest {
         idle()
         assertEquals("all of it is asked again", old.map { it.type }.sorted(), calls.drop(old.size).map { it.type }.sorted())
         old.first { it.type == EVENTS }.done(true, JSONArray(), null)
+        old.first { it.type == HISTORY }.done(true, before, null)
         idle()
+        assertFalse(load.stateSettled)
         answer(HISTORY, before)
         assertNull("an answer of the old connection is no answer", load.chain)
         answer(EVENTS, rows)
@@ -264,7 +319,7 @@ class LogbookDetailLoadTest {
         idle()
         assertEquals(asked, calls.size)
         assertEquals(chain, load.chain)
-        assertEquals(1, changes)
+        assertEquals(2, changes)
     }
 
     @Test
@@ -292,11 +347,10 @@ class LogbookDetailLoadTest {
         states("binary_sensor.motion")
         idle()
         assertNotNull("what shows stays meanwhile", load.chain)
-        answer(HISTORY, before)
         answer(EVENTS, JSONArray())
         answer(EVENTS, JSONArray())
         assertEquals("motion", load.chain!!.origins.single().name)
-        assertEquals(2, changes)
+        assertEquals(3, changes)
     }
 
     private companion object {

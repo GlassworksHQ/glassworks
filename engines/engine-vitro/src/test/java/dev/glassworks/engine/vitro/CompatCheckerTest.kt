@@ -207,6 +207,13 @@ class CompatCheckerTest {
             Triple("""{"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.a"}]}""", "--ha-tile-info-primary-color: red", false),
             Triple("""{"type": "custom:stack-in-card", "cards": [{"type": "tile", "entity": "light.a"}]}""", "--ha-tile-info-primary-color: red", false),
             Triple("""{"type": "entity-filter", "entities": ["light.a"], "state_filter": ["on"]}""", "--ha-switch-thumb-border-color: red", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-background: #223344; --ha-card-border-radius: 28px; --ha-card-border-width: 0; --ha-card-border-color: red; --ha-card-box-shadow: none", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: calc(12px * 2); --ha-card-border-width: 1.5em; --ha-card-background: linear-gradient(red, blue)", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: 50%", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: 12px 0 0 12px", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: 2vw", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-background: url(/local/a.png)", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-box-shadow: inset 0 0 4px red", true),
         )
         for ((json, css, noted) in cases) {
             val card = JSONObject(json).put("card_mod", JSONObject().put("style", "ha-card { $css }"))
@@ -352,11 +359,11 @@ class CompatCheckerTest {
         assertNull(dev.glassworks.engine.vitro.compat.WebFallback.cardReason(card("""{"type": "tile", "entity": "input_select.a", "features": [{"type": "select-options"}]}""")))
         // fan-speed draws HA's slider or its speed buttons, as the fan's step decides (tile-fan, tile-fan-speeds).
         assertNull(dev.glassworks.engine.vitro.compat.WebFallback.cardReason(card("""{"type": "tile", "entity": "fan.a", "features": [{"type": "fan-speed"}, {"type": "toggle"}]}""")))
-        // Inline features, alarm-modes, lock-commands and the slice-4 styles are native; light-effect isn't drawn yet.
+        // Inline features, alarm-modes, lock-commands and the slice-4 styles are native; a custom one isn't.
         assertNull(dev.glassworks.engine.vitro.compat.WebFallback.cardReason(card("""{"type": "tile", "entity": "light.desk", "features_position": "inline", "features": [{"type": "light-brightness"}]}""")))
         assertNull(dev.glassworks.engine.vitro.compat.WebFallback.cardReason(card("""{"type": "tile", "entity": "alarm_control_panel.a", "features": [{"type": "alarm-modes"}, {"type": "toggle"}]}""")))
         assertNull(dev.glassworks.engine.vitro.compat.WebFallback.cardReason(card("""{"type": "tile", "entity": "lock.front", "features": [{"type": "lock-commands"}]}""")))
-        assertFrontend("""{"type": "tile", "entity": "light.desk", "features": [{"type": "light-effect"}]}""", "`features[0].type: light-effect`")
+        assertFrontend("""{"type": "tile", "entity": "light.desk", "features": [{"type": "custom:clock-feature"}]}""", "`features[0].type: custom:clock-feature`")
     }
 
     @Test
@@ -515,18 +522,18 @@ class CompatCheckerTest {
         // A dashed side isn't drawn natively, as a dashed border isn't.
         assertIsland("""{"type": "entities", "entities": ["light.a"], "card_mod": {"style": ${style("ha-card { border-left: 4px dashed red }")}}}""", "only solid borders")
         assertIsland("""{"type": "entities", "entities": ["light.a"], "card_mod": {"style": ${style("ha-card { border-left-style: dotted }")}}}""", "only solid borders")
-        // A card laid out from its outer edge doesn't draw them: the tile stays native with a note, and a Mushroom
-        // card with a stripe keeps its island (the census's `-horizontal-stripe` cases).
+        // Mushroom's cards draw them too (#4013), but its title and chips cards have no card of their own.
+        for (type in listOf("entity", "template", "light")) {
+            assertNative("""{"type": "custom:mushroom-$type-card", "entity": "light.a", "card_mod": {"style": ${style(stripe)}}}""")
+        }
+        // The tile, laid out from its outer edge, doesn't.
         assertIsland("""{"type": "tile", "entity": "light.a", "card_mod": {"style": ${style(stripe)}}}""", "`border-left: 4px solid")
-        assertIsland(
-            """{"type": "custom:mushroom-entity-card", "entity": "light.a", "card_mod": {"style": ${style(stripe)}}}""",
-            "`border-left: 4px solid",
-        )
+        assertIsland("""{"type": "custom:mushroom-title-card", "title": "Hi", "card_mod": {"style": ${style("ha-card { border-left: 4px solid red !important; }")}}}""", "`border-left: 4px solid")
     }
 
     @Test
     fun cardOptionsVitroCannotDrawFallBack() {
-        assertFrontend("""{"type": "tile", "entity": "light.a", "features": [{"type": "light-color-favorites"}]}""", "`features[0].type: light-color-favorites`")
+        assertFrontend("""{"type": "tile", "entity": "light.a", "features": [{"type": "custom:clock-feature"}]}""", "`features[0].type: custom:clock-feature`")
         assertFrontend("""{"type": "entities", "entities": [{"type": "custom:multiple-entity-row", "entity": "light.a"}]}""", "`entities[0].type: custom:multiple-entity-row`")
         assertFrontend("""{"type": "entities", "entities": [{"type": "cast", "dashboard": "lovelace"}]}""", "`entities[0].type: cast`")
         assertFrontend("""{"type": "entities", "entities": ["light.a"], "footer": {"type": "custom:banner"}}""", "`footer.type: custom:banner`")

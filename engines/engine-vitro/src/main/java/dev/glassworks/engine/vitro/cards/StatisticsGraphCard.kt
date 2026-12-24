@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.WhileShown
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.max
@@ -44,9 +45,9 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
     private var picked: EnergyRange? = null
     private val feed = if (!truthy(config.raw.opt("energy_date_selection"))) null else EnergyFeed(ctx, EnergyFeed.key(ctx, config)) { d -> guarded("energy") { follow(d) } }
 
-    // HA defaults a missing period or `auto` to `hour`, or over a picked period to the one that suits it. An explicit JSON
-    // null goes to the recorder unchanged.
-    private val asked = config.raw.opt("period")?.takeUnless { it == "auto" }
+    // HA defaults a missing period or `auto` to `hour`, or over a picked period to the one that suits it. A blank one is the
+    // same since frontend#57214; before, HA sent it on, and the recorder refused it.
+    private val asked = config.raw.opt("period")?.takeUnless { it == "auto" || !truthy(it) }
     private var period: Any = asked ?: "hour"
     private var metadata: Map<String, JSONObject>? = null
     private val statTypes: List<String> = readStatTypes(config.raw.opt("stat_types"))
@@ -62,6 +63,9 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
 
     private val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private var titleRow: CardHeaderRow? = null
+
+    /** A tap on the chart shows its values (#3790). */
+    private val taps = ChartTaps(ctx)
 
     /**
      * The chart's default height from the cell's exact width, as the history graph's (#3469), and the title's exact line.
@@ -110,17 +114,16 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         addView(col, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
-    /** Whether the card showed the last time its visibility was looked at: only a hidden → shown change refetches. */
-    private var statsShown = false
+    /** Asks Home Assistant while the card shows, and a little longer: what goes on by itself asks this whether to, not `isShown`. */
+    private val statistics = WhileShown(ctx.main, ::begin, ::end)
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        statsShown = isShown
-        if (isShown) begin()
+        statistics.follow(isShown)
     }
 
     override fun onDetachedFromWindow() {
-        end()
+        statistics.end()
         super.onDetachedFromWindow()
     }
 
@@ -130,11 +133,10 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
      */
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
+        // At once: it would float over the next view.
+        if (!isShown) taps.close()
         if (!isAttachedToWindow) return
-        val shown = isShown
-        if (shown == statsShown) return
-        statsShown = shown
-        if (shown) begin() else end()
+        statistics.follow(isShown)
     }
 
     private fun begin() {
@@ -146,6 +148,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
     }
 
     private fun end() {
+        taps.close()
         feed?.stop()
         ctx.main.removeCallbacks(refresh)
         generation++
@@ -156,12 +159,12 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         val zones = feed?.collection?.calendar()?.first ?: return
         val end = d.end
         picked = end?.let { EnergyRange(d.start, it) }
-        period = if (end != null && (asked == null || asked == JSONObject.NULL)) EnergyPeriod.suggestedPeriod(d.start, end, zones.local, ctx.now()) else asked ?: "hour"
+        period = if (end != null && asked == null) EnergyPeriod.suggestedPeriod(d.start, end, zones.local, ctx.now()) else asked ?: "hour"
         fetch()
     }
 
     override fun onCardFailed() {
-        end()
+        statistics.end()
         // A chart being prepared off the main thread doesn't land on the failed card.
         prepareGeneration++
     }
@@ -213,7 +216,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
                 if (gen != generation) return@post
                 if (ok && result is JSONObject) render(result, metadata, unit) else if (picked != null) return@post lost()
                 // Over a picked period the collection says when: at every one of its own.
-                if (picked == null && isAttachedToWindow && isShown) ctx.main.postDelayed(refresh, if (period == "5minute") 5 * 60_000L else 60 * 60_000L)
+                if (picked == null && statistics.running) ctx.main.postDelayed(refresh, if (period == "5minute") 5 * 60_000L else 60 * 60_000L)
             }
         }
     }
@@ -223,11 +226,12 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         lastInput = null
         prepareGeneration++
         say(HaText.ui("ui.components.statistics_charts.loading_statistics"))
-        if (isAttachedToWindow && isShown) ctx.main.postDelayed(refresh, RETRY_MS)
+        if (statistics.running) ctx.main.postDelayed(refresh, RETRY_MS)
     }
 
     /** [words] in place of the chart. */
     private fun say(words: String) {
+        taps.close()
         legend.setItems(emptyList())
         legend.padWhenEmpty = false
         chart.setScene { ChartScene() }
@@ -306,8 +310,9 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
             maxYAxis = config.raw.optDouble("max_y_axis").takeIf { !it.isNaN() },
             fitYData = config.raw.optBoolean("fit_y_data", false),
             since202612 = HaRelease.has(HaChange.GRAPH_DOWN_SAMPLING, ctx.haConfig()),
-            period = period as? String,
-            typeNames = statTypes.associateWith { t -> TYPE_NAMES[t]?.let { HaText.ui(it) }.orEmpty().ifEmpty { t } },
+            // `_period`: undefined for the default, so a bar then stands on its hour's start, not in its middle.
+            period = (period as? String).takeIf { asked != null || picked != null },
+            typeNames = statTypes.associateWith { t -> typeName(t) },
             picked = if (bars) picked?.let { StatisticsBarChart.toLastPlace(it, period, feed?.collection?.calendar()?.first?.local) } else picked,
             bars = bars,
         )
@@ -347,6 +352,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
             // Statistics whose rows hold none of the types asked for: HA draws the chart anyway, with blank axes and
             // its legend's empty list (still 12 px of padding unless `hide_legend`).
             legend.padWhenEmpty = !hideLegend
+            taps.close()
             val unit = input?.unit
             chart.heightCss = defaultChartHeight(preparedWidth)
             chart.setSizedScene { w, h -> HaLineChart.blankStatisticsScene(unit, w, h, ctx) }
@@ -358,13 +364,16 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         val height = defaultChartHeight(preparedWidth)
         chart.heightCss = height
         val bars = out.bars
+        taps.begin()
         if (bars != null) {
             chart.setSizedScene { w, h -> bars.scene(w, h, ctx) }
         } else {
             val spec = out.spec(height)
             chart.setSizedScene { w, h -> HaLineChart.scene(spec, w, ctx, h) }
         }
+        taps.add(chart, "statistics", StatisticsWords(ctx, out))
         chart.requestLayout()
+        taps.done()
     }
 
     companion object {
@@ -395,7 +404,9 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
 
         private val DEFAULT_TYPES = listOf("change", "state", "sum", "min", "max", "mean")
 
-        /** What a single statistic's legend calls each type. */
+        /** What a statistic's type is called: in a single one's legend, and over a tapped chart. */
+        internal fun typeName(type: String): String = TYPE_NAMES[type]?.let { HaText.ui(it) }.orEmpty().ifEmpty { type }
+
         private val TYPE_NAMES = mapOf(
             "change" to "ui.components.statistics_charts.statistic_types.change",
             "state" to "ui.components.statistics_charts.statistic_types.state",

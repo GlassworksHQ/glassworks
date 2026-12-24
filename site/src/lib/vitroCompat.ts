@@ -4,10 +4,11 @@
 // assumed installed, as the engine's own offline checker assumes. The lists come from
 // public/vitro-compat.json (also served at /vitro-compat.json), which a test keeps equal to
 // VitroSupport.kt in the engine and to the audit script's lists.
+import { cssPaint } from "./vitroCssPaint";
 import manifest from "../../public/vitro-compat.json";
 import { buttonCardReasons, expandTemplates } from "./vitroButtonCard";
 import { stripCssComments } from "./vitroCss";
-import { TITLE_CARD, drawsTitle, findsNothing, noEffect, ownClasses, pathFindsNothing, splitTitle } from "./vitroMushroom";
+import { TITLE_CARD, drawsTitle, findsNothing, isMushroomCard, noEffect, ownClasses, pathFindsNothing, splitTitle } from "./vitroMushroom";
 import { type HaReads, type NativeOptionsSchema, cardOptionReasons, confirmationNotes, gapReason, viewOptionReasons } from "./vitroNativeOptions";
 
 export { stripCssComments };
@@ -39,7 +40,7 @@ const CARD_FONT_PROPERTIES = new Set<string>(manifest.cardFontProperties);
 const CARD_SIDE_BORDER_PROPERTIES = new Set<string>(manifest.cardSideBorderProperties);
 const NO_SIDE_BORDER_TYPES = new Set<string>(manifest.noSideBorderTypes);
 /** VitroSupport.drawsSideBorders: the cards whose content sits inside their border (including custom:mod-card). */
-const drawsSideBorders = (type: string) => (CORE.has(type) && !NO_SIDE_BORDER_TYPES.has(type)) || type === "custom:mod-card";
+const drawsSideBorders = (type: string) => (CORE.has(type) && !NO_SIDE_BORDER_TYPES.has(type)) || type === "custom:mod-card" || isMushroomCard(type);
 const STACK_PROPERTIES = new Set<string>(manifest.stackProperties);
 const CARD_VARIABLES = new Set<string>(manifest.cardVariables);
 const CARD_VARIABLE_READERS: Record<string, string[]> = manifest.cardVariableReaders;
@@ -558,11 +559,26 @@ const gap = (key: string, subject: string) => `${subject}: known gap, ${plain(ha
 const LAYOUT_BREAK = "custom:layout-break";
 const DIVIDER_ROW = "divider";
 
+/** Custom cards Vitro draws as an entities row (EntityRowConfig.CARD_ROWS). */
+const CARD_ROWS = new Set(["custom:mushroom-template-card"]);
+
+/** The cards among an entities card's rows, a conditional row's included, with the row's index. */
+function rowCards(rows: unknown): [number, Obj][] {
+  const out: [number, Obj][] = [];
+  (Array.isArray(rows) ? rows : []).forEach((r, i) => {
+    let row: unknown = r;
+    while (isObj(row) && row.type === "conditional") row = row.row;
+    if (isObj(row) && CARD_ROWS.has(String(row.type))) out.push([i, row]);
+  });
+  return out;
+}
+
 /** The children a container builds, with their index in its `cards:` (`conditional` and `custom:mod-card` use `card:`). */
 function builtChildren(card: Obj, type = cardType(card)): [number, Obj][] {
   let all: [number, Obj][] = [];
   if (CARDS_FIELD.has(type)) all = (Array.isArray(card.cards) ? card.cards : []).filter(isObj).map((c, i) => [i, c] as [number, Obj]);
   else if ((type === "conditional" || type === "custom:mod-card") && isObj(card.card)) all = [[0, card.card]];
+  else if (type === "entities") return rowCards(card.entities);
   if (type === "custom:vertical-stack-in-card") return all.filter(([, c]) => cardType(c) !== DIVIDER_ROW);
   if (type !== "custom:layout-card") return all;
   const layout = optString(card, "layout_type", "masonry-layout").replace(/^custom:/, "");
@@ -1488,7 +1504,7 @@ function isPlainCssColor(raw: string): boolean {
   const s = resolveVarFallback(raw).toLowerCase();
   if (!s) return false;
   if (CSS_NAMED_COLORS.has(s) || CSS_HEX_COLOR.test(s)) return true;
-  return isCssColor4Function(s);
+  return isCssColor4Function(s) || cssPaint(s, "mix", CSS_NAMED_COLORS);
 }
 
 const OPEN_TAG = /<([a-zA-Z][a-zA-Z0-9-]*)/g;
@@ -2109,6 +2125,14 @@ function shownValue(value: string): string {
   return safe.length <= 80 ? safe : `${safe.slice(0, 80)}…`;
 }
 
+/** Whether Vitro can't draw this value of one of ha-card's own variables, and leaves the theme's (CardVariables.undrawnShape). */
+function undrawnShape(name: string, value: string): boolean {
+  if (name === "--ha-card-background") return backgroundProblem(value, true) !== null;
+  if (name === "--ha-card-box-shadow") return value.includes("inset");
+  if (name !== "--ha-card-border-radius" && name !== "--ha-card-border-width") return false;
+  return value.startsWith("calc(") ? value.includes("%") : /^[^"'].*[%/]|^[^"']\S*\s+\S|^[^"'a-z]*\d(?!px|r?em|[\d.])[a-z]/.test(value);
+}
+
 /** Checks one rule's declarations against what Vitro draws for its sheet (CardCompat.checkDeclarations). */
 function checkDeclarations(
   type: string,
@@ -2142,7 +2166,7 @@ function checkDeclarations(
             ? "isn't drawn natively (unsupported gradient)"
             : null;
         if (problem) reasons.add(`card_mod \`${key}\` ${shown()} ${problem}`);
-      } else if (!cascade && !CARD_VARIABLES.has(name.slice(2))) {
+      } else if ((!cascade && !CARD_VARIABLES.has(name.slice(2))) || (checkable && undrawnShape(name, value))) {
         notes.add(gap("card variable", `\`${name}\` on \`${type}\``));
       }
       continue;
@@ -2312,7 +2336,7 @@ function isGradientColor(token: string): boolean {
   if (!t) return false;
   if (t === "transparent" || t === "currentcolor") return true;
   if (/^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/.test(t)) return true;
-  if (/^(?:rgb|rgba|hsl|hsla|hwb|oklch|oklab|lab|lch|color)\(/.test(t)) return true;
+  if (/^(?:rgb|rgba|hsl|hsla|hwb|oklch|oklab|lab|lch|color|color-mix)\(/.test(t)) return true;
   if (t.startsWith("var(")) return true;
   return /^[a-z]+$/.test(t) && !["to", "at", "circle", "ellipse", "closest-side", "closest-corner", "farthest-side", "farthest-corner", "left", "right", "top", "bottom", "center"].includes(t);
 }

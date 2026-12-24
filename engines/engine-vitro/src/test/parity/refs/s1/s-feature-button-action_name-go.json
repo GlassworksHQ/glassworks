@@ -1,0 +1,137 @@
+{
+ "case": "s-feature-button-action_name-go",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "dfe10be1fd2b847c606505bf57d9b76e1e5f0f71075f4aebdbcf69970a727841",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 262,
+  "height": 136
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 246,
+   "h": 120,
+   "type": "hui-tile-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Ring doorbell",
+   "x": 56,
+   "y": 17.61,
+   "w": 84.14,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Unknown",
+   "x": 56,
+   "y": 37,
+   "w": 52.39,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Go",
+   "x": 114.25,
+   "y": 78.8,
+   "w": 17.5,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "input_button.ring_doorbell": {
+   "s": "unknown",
+   "a": {
+    "editable": true,
+    "icon": "mdi:doorbell",
+    "friendly_name": "Ring doorbell"
+   },
+   "lc": 1794499080,
+   "lu": 1794499080
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "input_button.ring_doorbell",
+    "pl": "demo",
+    "en": "Ring doorbell"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "input_button"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {},
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.input_button.entity_component._.state_attributes.editable.name": "Managed via UI",
+    "component.input_button.entity_component._.state_attributes.editable.state.false": "No",
+    "component.input_button.entity_component._.state_attributes.editable.state.true": "Yes"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

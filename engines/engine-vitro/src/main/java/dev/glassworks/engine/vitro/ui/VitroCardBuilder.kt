@@ -136,18 +136,22 @@ internal fun VitroView.buildCard(
     // A closed pop-up: no place in the layout, whatever its conditions say ([wrapVisibility]).
     if (card.drawsNothing) return View(context).apply { visibility = GONE }
     // While Clarity opens a view, each card type's own build time ([BuildSplit]).
-    val split = buildSplit ?: return makeCard(card, parentCtx, fillViewport, layout, islandGrid, ignoreStackCardMod)
-    split.cardStart()
+    val split = buildSplit
+    split?.cardStart()
     try {
-        return makeCard(card, parentCtx, fillViewport, layout, islandGrid, ignoreStackCardMod)
+        val conditions = card.visibility + card.conditionalConditions()
+        if (conditions.isEmpty()) return makeCard(card, parentCtx, fillViewport, layout, islandGrid, ignoreStackCardMod).also { scheduler.made?.add(it) }
+        // Hidden, it loads nothing, nor does a card in it: [wrapConditions] opens and closes its gate.
+        val gate = CardGate(parentCtx.scope.gate, shown = parentCtx.holds(conditions))
+        val ctx = VitroCardContext(parentCtx.session, parentCtx.scope.copy(gate = gate))
+        return makeCard(card, ctx, fillViewport, layout, islandGrid, ignoreStackCardMod).also {
+            it.setTag(R.id.vitro_card_gate, gate)
+            scheduler.made?.add(it)
+        }
     } finally {
-        split.cardEnd(card.type)
+        split?.cardEnd(card.type)
     }
 }
-
-private const val CARD_BORDER_WIDTH_VAR = "ha-card-border-width"
-private const val CARD_RADIUS_VAR = "ha-card-border-radius"
-private const val CARD_SHADOW_VAR = "ha-card-box-shadow"
 
 /**
  * hui-panel-view sets these properties on its one hui-card. Only that card gets layout="panel":
@@ -157,14 +161,13 @@ private const val CARD_SHADOW_VAR = "ha-card-box-shadow"
  * stacks and grids do not accept, so HA's frontend still handles an entity-filter wrapping one.
  */
 internal fun VitroCardContext.forPanel(rootType: String): VitroCardContext {
-    if (rootType == "horizontal-stack" || rootType == "vertical-stack" || rootType == "grid") return this
-    val properties = mapOf(
-        CARD_BORDER_WIDTH_VAR to "0",
-        CARD_RADIUS_VAR to theme.panelRadius(),
-        CARD_SHADOW_VAR to "none",
-    ) + cardVars
-    return VitroCardContext(session, scope.copy(theme = theme.withPanelShape(properties), cardVars = properties))
+    if (rootType == "horizontal-stack" || rootType == "vertical-stack" || rootType == "grid") return VitroCardContext(session, scope.copy(cardLayout = PANEL_LAYOUT))
+    val shape = mapOf(CardShape.WIDTH to "0", CardShape.RADIUS to theme.panelRadius(), CardShape.SHADOW to "none")
+    return VitroCardContext(session, scope.copy(theme = theme.withCardShape(shape), cardVars = shape + cardVars))
 }
+
+/** HA's `layout` of a panel view's one card, here only round a stack ([forPanel]), whose own cards get none. */
+private const val PANEL_LAYOUT = "panel"
 
 // ThemeResolver already substituted var() into vars. Fold a fixed calc() once for the native
 // surface and the island alike: parseDimensionDp alone would take just the first term.
@@ -181,34 +184,17 @@ private fun ResolvedTheme.panelRadius(): String {
 
 private val FIXED_PANEL_TERMS = Regex("""(?:[0-9.()\s+*/-]|px|em|rem|pt)++""", RegexOption.IGNORE_CASE)
 
-// Native surfaces use the resolved dimensions for both their stroke and their content insets.
-// Keep theme.vars as the page's values: native CSS readers overlay cardVars (e.g. BarCard).
-// Islands get the same properties through cardVars, including a nearer card-mod declaration.
-private fun ResolvedTheme.withPanelShape(properties: Map<String, String>): ResolvedTheme {
-    val width = properties[CARD_BORDER_WIDTH_VAR]
-    val radius = properties[CARD_RADIUS_VAR]
-    val shadow = properties[CARD_SHADOW_VAR]
-    if (width == null && radius == null && shadow == null) return this
-    return copy(
-        cardBorderWidthDp = cardMod.borderWidthDp ?: ThemeResolver.parseDimensionDp(width, cardBorderWidthDp),
-        cardBorderRadiusDp = cardMod.borderRadiusDp ?: ThemeResolver.parseDimensionDp(radius, cardBorderRadiusDp),
-        cardElevationDp = shadow?.let(ThemeResolver::parseBoxShadowElevationDp) ?: cardElevationDp,
-    )
-}
-
-/** Keep inherited panel properties when a card picks a theme that only changes colors. */
+/** Keep the shape the cards around it give a card that picks a theme of its own, but for what that theme sets. */
 private fun CardScope.withCardTheme(override: ResolvedTheme): CardScope {
-    if (viewType != "panel") return withTheme(override)
-    val inherited = cardVars.filterKeys { key ->
-        val shape = key == CARD_BORDER_WIDTH_VAR || key == CARD_RADIUS_VAR || key == CARD_SHADOW_VAR
-        !shape || key !in override.themeDeclared
-    }
-    return copy(theme = override.withPanelShape(inherited), cardVars = inherited)
+    if (theme.cardShape.isEmpty() && cardVars.keys.none { it in CardShape.NAMES }) return withTheme(override)
+    fun stays(name: String) = name !in CardShape.NAMES || name !in override.themeDeclared
+    return copy(theme = override.withCardShape(theme.cardShape.filterKeys(::stays)), cardVars = cardVars.filterKeys(::stays))
 }
 
 private fun VitroView.effectiveTheme(card: CardConfig, ctx: VitroCardContext) =
-    if (card.theme != null && card.theme != ctx.theme.name) ThemeResolver.resolve(themeCatalog, darkMode, card.theme)
-    else ctx.theme
+    if (card.theme != null && card.theme != ctx.theme.name) {
+        ThemeResolver.resolve(themeCatalog, darkMode, card.theme).let { t -> ctx.scope.beside?.clear?.let(t::withoutCardSurface) ?: t }
+    } else ctx.theme
 
 internal fun VitroCardContext.styleVars(vars: Map<String, String> = theme.vars) =
     if (cardVars.isEmpty()) vars else vars + cardVars
@@ -243,14 +229,16 @@ internal fun VitroView.makeCard(
     val stackMod = cardModAround(card, themedCtx.theme, themedCtx.styleVars(), ignoreStackCardMod)
     // `font-family` on the card: every text inside it, the cards it stacks included, inherits it (as from ha-card).
     val fontCtx = stackMod.fontFamily?.let(themedCtx::withFontFamily) ?: themedCtx
-    val scope = if (stackMod.customProperties.isEmpty()) outerVars else outerVars + stackMod.customProperties
+    // A stack that is a panel view's one card gives its cards the view's shape back, whatever it sets itself.
+    val own = if (parentCtx.cardLayout == PANEL_LAYOUT && stackMod.customProperties.isNotEmpty()) stackMod.customProperties - CardShape.RESTORED else stackMod.customProperties
+    val scope = if (own.isEmpty()) outerVars else outerVars + own
     // The card's own scope: the custom properties in force for it and its `layout`, fixed for as long as the card
     // lives (a getter that reads them after the build sees what the build did). Shared when nothing changes.
     val ctx = if (fontCtx.scope.cardVars === scope && fontCtx.scope.cardLayout == layout) {
         fontCtx
     } else {
         val child = fontCtx.scope.forChild(scope, layout)
-        val theme = if (child.viewType == "panel") child.theme.withPanelShape(stackMod.customProperties) else child.theme
+        val theme = child.theme.withCardShape(CardShape.settled(own) { ThemeResolver.cardStyle(card.raw, themedCtx.styleVars()) })
         VitroCardContext(fontCtx.session, if (theme === child.theme) child else child.withTheme(theme))
     }
     // Children built later (a refresh, a filter that changes) are built in this card's scope.
@@ -565,10 +553,21 @@ internal fun VitroView.wrapConditions(
 ): View {
     if (conds.isEmpty() && contentShown == null) return view
     var shown: Boolean? = null
+    val gate = view.getTag(R.id.vitro_card_gate) as? CardGate
+    val close = Runnable { gate?.hide() }
+    var asks = gate?.isShown
     // [snap]: no fade (the first attach's catch-up, which would otherwise keep a hidden card's room for the fade).
     fun check(snap: Boolean) {
         val contentMet = contentShown?.invoke() ?: true
-        val visible = contentMet && ctx.holds(conds)
+        val met = ctx.holds(conds)
+        val visible = contentMet && met
+        // Only its conditions count: a card that hides itself ([HidesItself]) needs its answers to know when it shows.
+        // Before it's shown: a card can ask as it sees that it is.
+        if (gate != null && met != asks) {
+            asks = met
+            ctx.main.removeCallbacks(close)
+            if (met) gate.show() else ctx.main.postDelayed(close, CardGate.KEEP_MS)
+        }
         if (visible != shown) {
             shown = visible
             // HA hides a section whose cards are all hidden with no fade of its own.
@@ -589,7 +588,8 @@ internal fun VitroView.wrapConditions(
     onRecheck?.invoke { snap -> check(snap) }
     val refs = LinkedHashSet<String>()
     conds.forEach { it.referencedEntities(refs) }
-    fun subscribe() = refs.map { eid -> store.subscribe(eid) { ctx.main.post(update) } }
+    // And its gate goes by the one of the card it's in, as long: a card built again and again leaves nothing behind there.
+    fun subscribe() = refs.map { eid -> store.subscribe(eid) { ctx.main.post(update) } } + listOfNotNull(gate?.tie())
     // Listening from the build, so a card follows its conditions before it's attached (a view built while the page
     // is out of the window). A detach ends it; a card dropped without ever being attached ends it as it's dropped.
     var unsubs = subscribe()
@@ -605,7 +605,7 @@ internal fun VitroView.wrapConditions(
             val first = !attachedBefore
             attachedBefore = true
             // Back after a detach: listen again.
-            val resubscribed = unsubs.isEmpty() && refs.isNotEmpty()
+            val resubscribed = unsubs.isEmpty() && (refs.isNotEmpty() || gate != null)
             if (resubscribed) unsubs = subscribe()
             // Catch up with what changed while detached, or (the clock) may have moved on. The first attach also
             // takes what changed since the build, whose check is still queued, and snaps to it with no fade: a card

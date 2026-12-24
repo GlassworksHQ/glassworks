@@ -149,7 +149,7 @@ internal object ButtonCardText {
     private fun blankBeforePercent(): String = if (HaLocale.current.language in setOf("de", "fi", "fr", "sk", "sv")) " " else ""
 
     /** `millisecondsToDuration`: `1:05:00`, `5:00`, `42`, `1.250`; nothing, a negative and no number are `0`. */
-    private fun duration(ms: Double): String {
+    internal fun duration(ms: Double): String {
         if (!ms.isFinite() || ms < 0) return "0"
         val h = floor(ms / 1000 / 3600).toLong()
         val m = floor(ms / 1000 % 3600 / 60).toInt()

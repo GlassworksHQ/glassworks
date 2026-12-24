@@ -134,7 +134,7 @@ object VitroSupport {
      */
     val ENTITIES_ROW_TYPES: Set<String> = setOf(
         "divider", "section", "button", "call-service", "perform-action", "text", "weblink", "buttons", "conditional",
-        "attribute", "simple-entity", "toggle-entity", "custom:slider-entity-row",
+        "attribute", "simple-entity", "toggle-entity", "custom:slider-entity-row", "custom:mushroom-template-card",
     )
 
     // ---------------------------------------------------------------------------------------------------------
@@ -358,15 +358,14 @@ object VitroSupport {
      * its content out inside the card's border as HA's does, so a wider side moves it. HA's tile (and the toggle group,
      * shortcut and alert cards Vitro draws as its kin) fill the card with a container that runs a
      * `--ha-card-border-width` past each edge (`margin: calc(-1 * var(--ha-card-border-width, 1px))`) whatever the
-     * sides' own widths, as Mushroom's cards do, which Vitro doesn't model; the iframe card's page is an island of its
-     * own. No custom card draws them either: on those a side border is still a reason to fall back, so a Mushroom card
-     * with a stripe keeps its island.
+     * sides' own widths, which Vitro doesn't model there; the iframe card's page is an island of its own. Mushroom's cards
+     * have the same container, and draw them (#4013). On any other custom card a side border is a reason to fall back.
      */
     val NO_SIDE_BORDER_TYPES: Set<String> = setOf("tile", "toggle-group", "shortcut", "alert", "home-summary", "updates", "repairs", "discovered-devices", "iframe")
 
     /** Whether a card of [type] draws [CARD_SIDE_BORDER_PROPERTIES] natively. */
     fun drawsSideBorders(type: String): Boolean =
-        (type in CORE_CARD_TYPES && type !in NO_SIDE_BORDER_TYPES) || type == "custom:mod-card"
+        (type in CORE_CARD_TYPES && type !in NO_SIDE_BORDER_TYPES) || type == "custom:mod-card" || MushroomParts.isCard(type)
 
     /** A stack's `:host { }`: what Vitro applies around its children. */
     val STACK_PROPERTIES: Set<String> = setOf(
@@ -382,6 +381,8 @@ object VitroSupport {
      */
     val CARD_VARIABLES: Set<String> = setOf(
         "vertical-stack-card-gap", "horizontal-stack-card-gap", "stack-card-gap", "grid-card-gap",
+        // The card's own surface (#3992).
+        "ha-card-background", "ha-card-border-radius", "ha-card-border-width", "ha-card-border-color", "ha-card-box-shadow",
         // Card titles, switches and sliders in rows, heading titles and a tile's two lines (#3878).
         "ha-card-header-font-family", "ha-switch-background-color", "ha-switch-border-color",
         "ha-switch-thumb-background-color", "ha-switch-thumb-border-color",

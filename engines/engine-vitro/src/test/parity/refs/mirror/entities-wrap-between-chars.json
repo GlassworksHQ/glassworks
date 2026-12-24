@@ -1,0 +1,310 @@
+{
+ "case": "entities-wrap-between-chars",
+ "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "485793a6fd3107e90e16b04ec2e669da2e8d110424a3fe0af2e91cfd79eeb293",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 720,
+  "height": 1280,
+  "density": 1.5
+ },
+ "clip": {
+  "x": 102,
+  "y": 16,
+  "width": 516,
+  "height": 335
+ },
+ "docSize": {
+  "width": 720,
+  "height": 1280
+ },
+ "slots": [
+  {
+   "x": 110,
+   "y": 24,
+   "w": 500,
+   "h": 318.78,
+   "type": "hui-entities-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "時間",
+   "x": 73,
+   "y": 28.8,
+   "w": 28,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "2026年11月9日 凌晨1:05",
+   "x": 327.52,
+   "y": 28.8,
+   "w": 155.48,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Stamp",
+   "x": 73,
+   "y": 68,
+   "w": 40.63,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "sensor.zh_two",
+   "x": 73,
+   "y": 90.39,
+   "w": 89.2,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "2026年11月9日 凌晨1:05",
+   "x": 327.52,
+   "y": 79.19,
+   "w": 155.48,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "状態",
+   "x": 73,
+   "y": 129.58,
+   "w": 28,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "リビングの照明がついています",
+   "x": 287.41,
+   "y": 129.58,
+   "w": 195.59,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "상태",
+   "x": 73,
+   "y": 177.58,
+   "w": 25.77,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "거실 조명이 켜져 있습니다",
+   "x": 330.92,
+   "y": 177.58,
+   "w": 152.08,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "สถานะ",
+   "x": 73,
+   "y": 225.58,
+   "w": 40.2,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "ไฟห้องนั่งเล่นเปิดอยู่",
+   "x": 365.88,
+   "y": 225.58,
+   "w": 117.13,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Mode",
+   "x": 73,
+   "y": 273.58,
+   "w": 35.53,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Semi-automatic cleaning",
+   "x": 328.88,
+   "y": 273.58,
+   "w": 154.13,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.hyphen": {
+   "s": "Semi-automatic cleaning",
+   "a": {
+    "friendly_name": "Mode"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "sensor.ja": {
+   "s": "リビングの照明がついています",
+   "a": {
+    "friendly_name": "状態"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "sensor.ko": {
+   "s": "거실 조명이 켜져 있습니다",
+   "a": {
+    "friendly_name": "상태"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "sensor.th": {
+   "s": "ไฟห้องนั่งเล่นเปิดอยู่",
+   "a": {
+    "friendly_name": "สถานะ"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "sensor.zh": {
+   "s": "2026年11月9日 凌晨1:05",
+   "a": {
+    "friendly_name": "時間"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "sensor.zh_two": {
+   "s": "2026年11月9日 凌晨1:05",
+   "a": {
+    "friendly_name": "Stamp"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

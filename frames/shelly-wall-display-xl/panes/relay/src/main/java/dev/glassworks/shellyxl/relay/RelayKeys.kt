@@ -5,8 +5,8 @@ package dev.glassworks.shellyxl.relay
  * functions a JVM test drives.
  *
  * - `relay detect` (`/dev/input/event5` on the panel read): the wall switch (SW) terminal, `KEY_F11` and `KEY_F12`,
- *   the two levels of its detect line. Which level is "closed" is read from Shelly's launcher, not yet tried on a
- *   panel: [SWITCH_CLOSED] and [SWITCH_OPEN] are the one place to swap them.
+ *   the two levels of its detect line: `KEY_F11` closed, `KEY_F12` open, read from Shelly's launcher and confirmed
+ *   with a wired switch.
  * - `adc-keys` (`event3`): the four bezel buttons, `KEY_F1` to `KEY_F4`.
  */
 object RelayKeys {

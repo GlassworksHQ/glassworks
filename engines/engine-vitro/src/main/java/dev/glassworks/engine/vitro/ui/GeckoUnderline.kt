@@ -31,15 +31,34 @@ class GeckoUnderlineSpan(val color: Int) : CharacterStyle(), UpdateAppearance {
     override fun updateDrawState(tp: TextPaint) = Unit
 }
 
-/** A TextView that draws its [GeckoUnderlineSpan]s, or with [underlineAll] all its text, as GeckoView underlines. */
-open class GeckoUnderlineText(context: Context) : TextView(context) {
+/** A TextView whose whole text [GeckoUnderline.draw] can underline. */
+internal interface UnderlinesAll {
     /** Underlines the whole text in the text's color, as a link's `text-decoration: underline` does. */
-    var underlineAll = false
+    val underlineAll: Boolean
+}
+
+/** A TextView that draws its [GeckoUnderlineSpan]s, or with [underlineAll] all its text, as GeckoView underlines. */
+open class GeckoUnderlineText(context: Context) : TextView(context), UnderlinesAll {
+    override var underlineAll = false
         set(value) {
             if (field == value) return
             field = value
             invalidate()
         }
+
+    /** The widest of the lines it's broken into, px (0: not broken): a piece too long for the room runs past it in one, as in CSS. */
+    internal var widestLine = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+        }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val least = widestLine + compoundPaddingLeft + compoundPaddingRight
+        val narrow = widestLine > 0 && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && MeasureSpec.getSize(widthMeasureSpec) < least
+        super.onMeasure(if (narrow) MeasureSpec.makeMeasureSpec(least, MeasureSpec.EXACTLY) else widthMeasureSpec, heightMeasureSpec)
+    }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
@@ -110,7 +129,7 @@ object GeckoUnderline {
     fun draw(view: TextView, canvas: Canvas) {
         val layout = view.layout ?: return
         val text = layout.text
-        val all = (view as? GeckoUnderlineText)?.underlineAll == true
+        val all = (view as? UnderlinesAll)?.underlineAll == true
         val runs = ArrayList<Triple<Int, Int, Int>>()
         if (all) {
             runs += Triple(0, text.length, view.currentTextColor)

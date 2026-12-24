@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
 // The island page's `hass` (WebIslandCardView.buildIslandHtml's bridge module), run under node against a small fake
 // page: a fake bridge socket, a fake card and fake timers where they matter. IslandHassContractTest writes the module
 // out of a real island page and runs this file with:

@@ -1,0 +1,281 @@
+{
+ "case": "entities-wrap-exact-width",
+ "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "cd8343c0df9b8052cf64f9c40f3bd693c76043cf9aa67fa590d22e1e038a532c",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 1280,
+  "height": 800,
+  "density": 2,
+  "touch": true
+ },
+ "clip": {
+  "x": 382,
+  "y": 16,
+  "width": 516,
+  "height": 249
+ },
+ "docSize": {
+  "width": 1280,
+  "height": 800
+ },
+ "slots": [
+  {
+   "x": 390,
+   "y": 24,
+   "w": 500,
+   "h": 232.34,
+   "type": "hui-entities-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Bell",
+   "x": 73,
+   "y": 31.19,
+   "w": 22.94,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "5 minutes ago",
+   "x": 394.42,
+   "y": 20,
+   "w": 88.58,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "客廳的燈被打開了兩次",
+   "x": 343,
+   "y": 42.39,
+   "w": 140,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Datetime",
+   "x": 73,
+   "y": 72.78,
+   "w": 56.45,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "sensor.date",
+   "x": 73,
+   "y": 95.17,
+   "w": 72.66,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "9 novembre 2026 alle ore 01:05",
+   "x": 287.81,
+   "y": 83.97,
+   "w": 195.19,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Bell",
+   "x": 73,
+   "y": 134.36,
+   "w": 22.94,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "客廳的燈被打開了兩次",
+   "x": 343,
+   "y": 134.36,
+   "w": 140,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Bell",
+   "x": 73,
+   "y": 173.56,
+   "w": 22.94,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "sensor.zh_two",
+   "x": 73,
+   "y": 195.95,
+   "w": 89.2,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "客廳的燈被打開了兩次",
+   "x": 343,
+   "y": 184.75,
+   "w": 140,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "event.bell": {
+   "s": "2026-11-12T16:03:00+00:00",
+   "a": {
+    "friendly_name": "Bell",
+    "event_type": "客廳的燈被打開了兩次",
+    "event_types": [
+     "客廳的燈被打開了兩次"
+    ]
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "sensor.date": {
+   "s": "9 novembre 2026 alle ore 01:05",
+   "a": {
+    "friendly_name": "Datetime"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "sensor.zh": {
+   "s": "客廳的燈被打開了兩次",
+   "a": {
+    "friendly_name": "Bell"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "sensor.zh_two": {
+   "s": "客廳的燈被打開了兩次",
+   "a": {
+    "friendly_name": "Bell"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "event",
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "event": {
+     "_": {
+      "default": "mdi:eye-check"
+     }
+    },
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.event.entity_component._.state_attributes.event_type.name": "Event type",
+    "component.event.entity_component._.state_attributes.event_types.name": "Event types",
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

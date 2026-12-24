@@ -10,7 +10,6 @@
    "arm": "empty"
   }
  ],
- "route": "frontend",
  "card": {
   "type": "statistics-graph",
   "entities": [
@@ -22,6 +21,7 @@
   "period": ""
  },
  "fixture": {
+  "oracle_patch": "#2440",
   "states": {
    "sensor.living_room_temperature": {
     "state": "19.72",

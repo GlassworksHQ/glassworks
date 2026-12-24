@@ -3,6 +3,9 @@
 // widths of the card: a drawing whose height follows its width (a chart at the foot of a card) is then hit at the same point
 // at every width. CardTapStep.kt has the same arithmetic.
 
+/** The cards whose page says that it was tapped. */
+const TAPPED = ['custom:mini-graph-card', 'history-graph', 'statistics-graph'];
+
 /** [tap] of case [id], checked; null with none. */
 export function cardTap(c) {
   const tap = c.card_tap;
@@ -15,8 +18,8 @@ export function cardTap(c) {
   if (!c.card || c.more_info || c.dialog || c.toast || c.popup || c.panel || c.transition || c.route === 'island') {
     throw new Error(`${c.id}: \`card_tap\` is for a card Vitro draws, with nothing else opened`);
   }
-  // What a tap is aimed at, and what says that it was taken, is known for this card's page only (cardTapState, lib/devicepage.mjs).
-  if (c.card.type !== 'custom:mini-graph-card') throw new Error(`${c.id}: \`card_tap\` knows only mini-graph-card's page: teach cardTapState the card first`);
+  // What a tap is aimed at, and what says that it was taken, is known for these cards' pages only (cardTapState, lib/devicepage.mjs).
+  if (!TAPPED.includes(c.card.type)) throw new Error(`${c.id}: \`card_tap\` knows only ${TAPPED.join(', ')}: teach cardTapState the card first`);
   return tap;
 }
 

@@ -13,6 +13,7 @@ import {
   topLevelAtRules,
 } from "./vitroCompat";
 import { kotlin, kotlinCardModSheets, kotlinSet, kotlinSetMap, kotlinStringMap } from "./vitroSupportSource";
+import { cssPaint } from "./vitroCssPaint";
 import { confirmationNotes } from "./vitroNativeOptions";
 
 const repo = join(import.meta.dirname, "../../..");
@@ -23,6 +24,24 @@ const engineReads = join(repo, "engines/engine-vitro/src/main/resources/dev/glas
 const nativeOptionsCases = JSON.parse(
   readFileSync(join(repo, "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"), "utf8"),
 );
+
+describe("mixed colors", () => {
+  const mixes: { css: string; vitro?: boolean }[] = JSON.parse(
+    readFileSync(join(repo, "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/css-color-mix-cases.json"), "utf8"),
+  ).cases;
+  const names = new Set<string>(published.nativeOptions.defs.cssNamedOpaque.values);
+
+  it("are read where the engine reads them", () => {
+    expect(mixes.length).toBeGreaterThan(350);
+    for (const { css, vitro = true } of mixes) expect(cssPaint(css, "mix", names), css).toBe(vitro);
+  });
+
+  it("take a theme's variable in a card's own CSS, not in its config", () => {
+    const themed = "color-mix(in srgb, var(--a) 20%, transparent)";
+    expect(cssPaint(themed, "color", names)).toBe(true);
+    expect(cssPaint(themed, "mix", names)).toBe(false);
+  });
+});
 
 function pythonSet(name: string): string[] {
   const body = python.match(new RegExp(`^${name} = \\{([\\s\\S]*?)\\}`, "m"))?.[1];
@@ -888,6 +907,13 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       [{"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.a"}]}, "--ha-tile-info-primary-color: red", false],
       [{"type": "custom:stack-in-card", "cards": [{"type": "tile", "entity": "light.a"}]}, "--ha-tile-info-primary-color: red", false],
       [{"type": "entity-filter", "entities": ["light.a"], "state_filter": ["on"]}, "--ha-switch-thumb-border-color: red", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-background: #223344; --ha-card-border-radius: 28px; --ha-card-border-width: 0; --ha-card-border-color: red; --ha-card-box-shadow: none", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: calc(12px * 2); --ha-card-border-width: 1.5em; --ha-card-background: linear-gradient(red, blue)", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 50%", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 12px 0 0 12px", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 2vw", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-background: url(/local/a.png)", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-box-shadow: inset 0 0 4px red", true],
     ];
     for (const [card, css, noted] of cases) {
       const notes = native({ ...card, card_mod: { style: `ha-card { ${css} }` } }).filter((n) => n.includes("`--ha-"));
@@ -997,9 +1023,11 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(native({ type: "markdown", content: "**Humidity**", card_mod: { style: stripe } })).toEqual([]);
     expect(native({ type: "entities", entities: ["light.a"], card_mod: { style: "ha-card { border-top-width: 2px; border-style: solid none; }" } })).toEqual([]);
     noted({ type: "entities", entities: ["light.a"], card_mod: { style: "ha-card { border-left: 4px dashed red }" } }, "only solid borders");
-    // Laid out from the card's outer edge: the tile notes it, a Mushroom card keeps its island.
+    // Mushroom's cards draw them too (#4013), but its title card has no card of its own.
+    for (const type of ["entity", "template", "light"]) expect(native({ type: `custom:mushroom-${type}-card`, entity: "light.a", card_mod: { style: stripe } })).toEqual([]);
+    island({ type: "custom:mushroom-title-card", title: "Hi", card_mod: { style: "ha-card { border-left: 4px solid red !important; }" } }, "`border-left: 4px solid");
+    // The tile, laid out from its outer edge, notes it.
     noted(style(stripe), "`border-left: 4px solid");
-    island({ type: "custom:mushroom-entity-card", entity: "light.a", card_mod: { style: stripe } }, "`border-left: 4px solid");
   });
 
   it("keeps a built-in card native for its card_mod and notes what it would have fallen back for", () => {
@@ -1019,7 +1047,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
   });
 
   it("sends the view of a built-in card with an option or content Vitro doesn't draw to HA's frontend", () => {
-    frontend({ type: "tile", entity: "light.a", features: [{ type: "light-color-favorites" }] }, "`features[0].type: light-color-favorites`");
+    frontend({ type: "tile", entity: "light.a", features: [{ type: "custom:clock-feature" }] }, "`features[0].type: custom:clock-feature`");
     frontend({ type: "entities", entities: [{ type: "custom:multiple-entity-row", entity: "light.a" }] }, "`entities[0].type: custom:multiple-entity-row`");
     frontend({ type: "entities", entities: [{ type: "cast", dashboard: "lovelace" }] }, "`entities[0].type: cast`");
     frontend({ type: "entities", entities: ["light.a"], footer: { type: "custom:banner" } }, "`footer.type: custom:banner`");

@@ -96,6 +96,7 @@ function load(): Source[] {
     ["blueprints", "Blueprints"],
     ["clarity", "Clarity Grades"],
     ["vitro", "Try Vitro"],
+    ["gather", "Get help with Gather"],
   ];
   for (const [slug, label] of dailyFeatures) {
     add({ file: `docs/${slug}.md`, url: `/docs/${slug}`, section: "user", label });
