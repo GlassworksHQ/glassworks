@@ -166,7 +166,13 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
                 }
             }
         }
-        v.visibility = if (fits) VISIBLE else INVISIBLE
+        val shown = if (fits) VISIBLE else INVISIBLE
+        if (v.visibility != shown) {
+            v.visibility = shown
+            // No clock steps while nobody sees it; back on screen, they catch up at once.
+            main.removeCallbacks(tick)
+            if (fits) main.post(tick)
+        }
         // Padding, not margins: the row stays centred in what is free as its clocks get narrower.
         setPadding(left, 0, right, 0)
         val width = if (card) minOf(naturalW, w - left - right - 2 * margin) else -2
@@ -384,10 +390,10 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
         ellipsize = TextUtils.TruncateAt.END
     }
 
-    /** Starts or stops the clocks' steps, as something to step is drawn, the screen is on and the window is shown, or not. */
+    /** Starts or stops the clocks' steps, as something to step is on screen, the screen is on and the window is shown, or not. */
     fun scheduleTick() {
         main.removeCallbacks(tick)
-        if (clocks.isNotEmpty() && o.canTick()) main.postDelayed(tick, TICK_MS)
+        if (clocks.isNotEmpty() && o.canTick() && getChildAt(0)?.visibility == VISIBLE) main.postDelayed(tick, TICK_MS)
     }
 
     /** Whether [value] is wider or narrower than what [tv] says: then it waits while a finger is on the row, like the row's new place. */

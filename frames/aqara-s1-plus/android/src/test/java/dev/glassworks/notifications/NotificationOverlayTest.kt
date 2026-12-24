@@ -21,6 +21,7 @@ import dev.glassworks.notifications.ActionReport
 import dev.glassworks.notifications.Sound
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -941,13 +942,19 @@ class NotificationOverlayTest {
 
     @Test
     fun theBadgesWaitWhileTheTimersLeaveNoRoom() {
-        live("Washer", "washer")
+        live("Washer", "washer", ""","chronometer":true,"when":0,"when_relative":true""")
         // Six timers on the S1 with Hide timers up, at the top and at the bottom.
         for (timers in listOf(android.graphics.RectF(495f, 27f, 945f, 670f), android.graphics.RectF(495f, 50f, 945f, 693f))) {
             overlay.keepClear = timers
             assertNull("$timers", badge("Washer"))
+            t += 60_000
+            pass(3_000)
+            val waiting = views(overlay).first { it.contentDescription?.startsWith("Washer") == true }
+            val stopped = waiting.contentDescription
             overlay.keepClear = null
-            assertNotNull("back once there is room", badge("Washer"))
+            val back = badge("Washer")
+            assertNotNull("back once there is room", back)
+            assertNotEquals("its clock stood still while nobody saw it, and has caught up", stopped, back!!.contentDescription)
         }
     }
 

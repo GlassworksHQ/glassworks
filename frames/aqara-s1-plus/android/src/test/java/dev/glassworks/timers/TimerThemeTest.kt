@@ -15,6 +15,7 @@ import dev.glassworks.ui.OverlayLook
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -156,6 +157,12 @@ class TimerThemeTest {
             for ((what, c) in listOf("title" to l.groundColors.tx, "message" to l.groundColors.mu, "Critical" to l.groundRose))
                 assertTrue("$name: the alert's $what ${Themes.hex(c)}", Themes.contrast(c, p.ground) >= 4.5)
         }
+    }
+
+    @Test fun theAlertsBackdropLosesItsLightsOnlyWhereTheyWouldHideTheText() {
+        for (p in Themes.ALL.flatMap { listOf(it.dark, it.light) }) assertTrue(Themes.hex(p.ground), OverlayLook(p).groundTakesLights)
+        val black = 0xff000000.toInt()
+        assertFalse(OverlayLook(Themes.Palette(black, black, 0xff787878.toInt())).groundTakesLights)
     }
 
     @Test fun theTextReadsAndTheLastSecondsStayAmberInEveryTheme() {

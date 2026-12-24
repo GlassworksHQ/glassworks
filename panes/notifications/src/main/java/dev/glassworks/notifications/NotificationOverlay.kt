@@ -18,6 +18,7 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
@@ -268,7 +269,11 @@ class NotificationOverlay(
         look = OverlayLook(palette)
         g = Glass(context, look.colors)
         stageGlass = Glass(context, look.groundColors)
-        stage.getChildAt(0).background = if (palette == Themes.DEFAULT.palette) Backdrop() else ThemedBackdrop(palette)
+        stage.getChildAt(0).background = when {
+            palette == Themes.DEFAULT.palette -> Backdrop()
+            look.groundTakesLights -> ThemedBackdrop(palette)
+            else -> ColorDrawable(palette.ground)
+        }
         criticalOrb.theme(look.light)
         column.removeView(pill)
         pill = pill()

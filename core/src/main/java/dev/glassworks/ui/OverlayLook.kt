@@ -81,6 +81,12 @@ open class OverlayLook(val palette: Themes.Palette) {
     /** Rose text on the ground. */
     val groundRose = palette.readable(ROSE, 4.5)
 
+    /**
+     * Whether text on the ground still reads where [dev.glassworks.assist.ThemedBackdrop] lights it. Those glows are
+     * faint on a dark ground, and up to 0.6 of a light on another: too much for a custom mid-gray with dark lights.
+     */
+    val groundTakesLights = !light || listOf(a, b).all { Themes.contrast(groundColors.tx, Themes.mix(palette.ground, it, 0.6f)) >= 4.5 }
+
     companion object {
         const val AMBER = 0xfffbbf24.toInt()
         private const val ROSE = 0xfffb7185.toInt()
