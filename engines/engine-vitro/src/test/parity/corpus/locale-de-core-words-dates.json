@@ -1,0 +1,54 @@
+{
+ "title": "Core cards in German: error title, shortcut defaults, date time_zone, and alert plain state (#3864, #3863, #3862, #3865)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "alert"
+   },
+   {
+    "type": "shortcut",
+    "tap_action": {
+     "action": "assist"
+    }
+   },
+   {
+    "type": "shortcut",
+    "tap_action": {
+     "action": "navigate",
+     "navigation_path": "/config/automation"
+    }
+   },
+   {
+    "type": "date",
+    "time_zone": "Pacific/Auckland"
+   },
+   {
+    "type": "alert",
+    "entity": "cover.blinds"
+   }
+  ]
+ },
+ "fixture": {
+  "user_data": {
+   "language": {
+    "language": "de",
+    "number_format": "decimal_comma",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "cover.blinds": {
+    "state": "open",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Jalousien",
+     "current_position": 65
+    }
+   }
+  }
+ }
+}

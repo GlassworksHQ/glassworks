@@ -245,13 +245,14 @@ object HaFormat {
 
     private fun hc(locale: FrontendLocale) = if (useAmPm(locale)) "h12" else "h23"
 
-    private fun fmt(name: String, ms: Long, locale: FrontendLocale, tag: String = locale.language): String {
+    private fun fmt(name: String, ms: Long, locale: FrontendLocale, tag: String = locale.language, tz: TimeZone = HaLocale.timeZone(locale)): String {
         val t = HaIntl.of(tag).dateFormat(name) ?: HaIntl.of("en").dateFormat(name) ?: return ""
-        return t.format(ms, HaLocale.timeZone(locale))
+        return t.format(ms, tz)
     }
 
     /** `formatDateWeekdayDay`: "Thursday, January 5". */
-    fun formatDateWeekdayDay(ms: Long, locale: FrontendLocale = HaLocale.current) = fmt("weekdayMonthDay", ms, locale)
+    fun formatDateWeekdayDay(ms: Long, locale: FrontendLocale = HaLocale.current, tz: TimeZone = HaLocale.timeZone(locale)) =
+        fmt("weekdayMonthDay", ms, locale, tz = tz)
     /** `formatDate`: "January 5, 2023". */
     fun formatDate(ms: Long, locale: FrontendLocale = HaLocale.current) = fmt("date", ms, locale)
     /** `formatDateShort`: "Jan 5, 2023". */

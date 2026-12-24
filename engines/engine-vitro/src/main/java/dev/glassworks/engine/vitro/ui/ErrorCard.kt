@@ -11,14 +11,16 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.iconLinePx
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
 import kotlin.math.roundToInt
 
 /**
  * HA's error card (hui-error-card) for a card it can't make: one whose build threw, or whose config HA's own card
  * rejects in `setConfig` ([message], such as "Entity must be specified"). HA shows the same card for both: titled
- * "Configuration error", the message only in the dashboard editor's preview, which Vitro has none of. A card that fails
- * later, once built, turns into the same card ([CardSurface.showErrorTile]).
+ * `ui.errors.config.configuration_error`, the message only in the dashboard editor's preview, which Vitro has none of.
+ * A card that fails later, once built, turns into the same card ([CardSurface.showErrorTile]).
  */
 open class ErrorCardView(ctx: VitroCardContext, val config: CardConfig?, val message: String? = null) : CardSurface(ctx) {
     init {
@@ -33,11 +35,17 @@ open class ErrorCardView(ctx: VitroCardContext, val config: CardConfig?, val mes
          */
         const val TYPE = "error"
 
-        /** hui-error-card's title (`ui.errors.config.configuration_error`). */
+        /** English fallback for hui-error-card's title (`ui.errors.config.configuration_error`) before HA's strings load. */
         const val TITLE = "Configuration error"
 
-        /** hui-error-card's title as a warning (`ui.errors.config.configuration_warning`), for TalkBack. */
+        /** English fallback for hui-error-card's warning title (`ui.errors.config.configuration_warning`) before HA's strings load. */
         const val WARNING_TITLE = "Configuration warning"
+
+        /** hui-error-card's localized title for [severity], falling back to English if HA's strings have not arrived yet. */
+        internal fun localizedTitle(severity: HaErrorSeverity): String = when (severity) {
+            HaErrorSeverity.WARNING -> HaText.ui("ui.errors.config.configuration_warning").ifEmpty { WARNING_TITLE }
+            HaErrorSeverity.ERROR -> HaText.ui("ui.errors.config.configuration_error").ifEmpty { TITLE }
+        }
     }
 }
 
@@ -67,11 +75,38 @@ internal fun showsErrorTitle(ctx: VitroCardContext): Boolean =
  * the 24 px icon makes a 24.17 px line of the card's 14 px text, as on a mini-graph's header: 84.25 device px at 1.5x,
  * where a view is 84. In a sections grid it fills its one row instead (84).
  */
-internal class ErrorCardRow(ctx: VitroCardContext) : LinearLayout(ctx.context), ExactHeight {
+internal class ErrorCardRow(private val ctx: VitroCardContext) : LinearLayout(ctx.context), ExactHeight {
     override val exactHeightPx: Float = 32f * ctx.dp + TextView(ctx.context).run {
         textSize = ctx.scaledSp(FONT)
         cssTypeface = VitroFonts.typeface(ctx.context, 400, ctx.scaledSp(FONT))
         iconLinePx(this, LINE * textSize, 24f * ctx.dp)
+    }
+
+    private var refreshDisplay: (() -> Unit)? = null
+    private var unsubscribeDisplay: (() -> Unit)? = null
+
+    internal fun watchDisplayStrings(onRefresh: () -> Unit) {
+        refreshDisplay = onRefresh
+        if (isAttachedToWindow) subscribeDisplay()
+    }
+
+    private fun subscribeDisplay() {
+        if (unsubscribeDisplay != null || refreshDisplay == null) return
+        unsubscribeDisplay = ctx.store.subscribe(EntityStore.DISPLAY_KEY) {
+            ctx.main.post { if (isAttachedToWindow) refreshDisplay?.invoke() }
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        refreshDisplay?.invoke()
+        subscribeDisplay()
+    }
+
+    override fun onDetachedFromWindow() {
+        unsubscribeDisplay?.invoke()
+        unsubscribeDisplay = null
+        super.onDetachedFromWindow()
     }
 
     private companion object {
@@ -97,7 +132,7 @@ internal class ErrorCardRow(ctx: VitroCardContext) : LinearLayout(ctx.context), 
 internal fun errorCardContent(
     ctx: VitroCardContext,
     severity: HaErrorSeverity = HaErrorSeverity.ERROR,
-    title: String = ErrorCardView.TITLE,
+    title: String? = null,
     over: Int? = null,
 ): ErrorCardRow = ErrorCardRow(ctx).apply {
     orientation = LinearLayout.HORIZONTAL
@@ -114,25 +149,28 @@ internal fun errorCardContent(
     if (over != null) background = GradientDrawable().apply { cornerRadius = radius; setColor(over) }
     foreground = GradientDrawable().apply { cornerRadius = radius; setColor(CardSurface.withAlpha(color, 0.12f)) }
     val showTitle = showsErrorTitle(ctx)
-    // TalkBack reads what HA shows: the title to an administrator, the card's generic name to anyone else.
-    contentDescription = when {
-        showTitle -> title
-        severity == HaErrorSeverity.WARNING -> ErrorCardView.WARNING_TITLE
-        else -> ErrorCardView.TITLE
-    }
     addView(MdiIconView(ctx.context).apply { setIcon(severity.icon, color) },
         LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { if (showTitle) marginEnd = ctx.px(8f) })
-    if (showTitle) {
+    val titleView = if (showTitle) {
         // hui-error-card's `.title`: `overflow: hidden; white-space: nowrap; text-overflow: ellipsis` (hui-error-card.ts:117-121).
-        addView(GeckoCutText(ctx.context).apply {
+        GeckoCutText(ctx.context).apply {
             val size = ctx.scaledSp(14f)
             textSize = size
             setTextColor(ctx.theme.primaryTextColor)
             cssTypeface = VitroFonts.typeface(ctx.context, BOLD, size)
             includeFontPadding = false
-            text = title
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        }.also { addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)) }
+    } else {
+        null
     }
+    fun applyLocalizedTitle() {
+        val resolved = title ?: ErrorCardView.localizedTitle(severity)
+        // TalkBack reads what HA shows: the title to an administrator, the card's generic name to anyone else.
+        contentDescription = if (showTitle) resolved else ErrorCardView.localizedTitle(severity)
+        titleView?.text = resolved
+    }
+    applyLocalizedTitle()
+    if (title == null || !showTitle) watchDisplayStrings(::applyLocalizedTitle)
 }
