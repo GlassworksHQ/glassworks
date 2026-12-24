@@ -335,6 +335,7 @@ internal object ImageBody {
         reserve: Long = SPOOL_RESERVE_BYTES,
         maxDim: Int = VitroCardContext.MAX_IMAGE_DIM,
         naturalSizeOut: IntArray? = null,
+        box: PictureBox? = null,
         // Last, for the caller's trailing lambda: what to do with a body the bitmap decoder can't read (an SVG, #1804).
         svg: ((bytes: ByteArray, length: Int, total: Long) -> Bitmap?)? = null,
     ): Bitmap? {
@@ -346,7 +347,7 @@ internal object ImageBody {
         }
         if (expected in 1..max.toLong()) {
             val bytes = runCatching { VitroIslandServer.readCapped(input, max, expected = expected) }.getOrNull() ?: return null
-            return decodeBytes(bytes, fullColor, maxDim = maxDim, naturalSizeOut = naturalSizeOut) ?: svg?.invoke(bytes, bytes.size, bytes.size.toLong())
+            return decodeBytes(bytes, fullColor, maxDim = maxDim, naturalSizeOut = naturalSizeOut, box = box) ?: svg?.invoke(bytes, bytes.size, bytes.size.toLong())
         }
         val buf = ByteArray(64 shl 10)
         // What came before the spool, grown to [max] at most (#1805): a body that ends within it is decoded from memory,
@@ -359,7 +360,7 @@ internal object ImageBody {
             head = ByteArray(64 shl 10)
             while (true) {
                 val n = input.read(buf)
-                if (n < 0) return decodeBytes(head, fullColor, len, maxDim = maxDim, naturalSizeOut = naturalSizeOut) ?: svg?.invoke(head, len, len.toLong())
+                if (n < 0) return decodeBytes(head, fullColor, len, maxDim = maxDim, naturalSizeOut = naturalSizeOut, box = box) ?: svg?.invoke(head, len, len.toLong())
                 if (len + n > max) {
                     pending = n
                     break
@@ -404,7 +405,7 @@ internal object ImageBody {
                     }
                 }
                 // Not a bitmap: an SVG this big is one Vitro doesn't draw, and [svg] says so from its start alone.
-                return decodeFile(file, fullColor, maxDim = maxDim, naturalSizeOut = naturalSizeOut) ?: svg?.let { f ->
+                return decodeFile(file, fullColor, maxDim = maxDim, naturalSizeOut = naturalSizeOut, box = box) ?: svg?.let { f ->
                     val start = ByteArray(4096)
                     val n = file.inputStream().use { it.read(start) }.coerceAtLeast(0)
                     f(start, n, written)

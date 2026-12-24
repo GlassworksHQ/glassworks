@@ -1,0 +1,221 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.ui
+
+import android.app.ActivityManager
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.view.View
+import android.view.ViewTreeObserver
+import dev.glassworks.platform.Platform
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * The pictures the cards show at the size they're drawn at ([PictureBox], #4153), and what they may take together: a tablet full of
+ * photos would hold several times what it did. Over [limit] the card farthest off screen goes back to a small copy, and is sharp again
+ * when it comes within a screen. Main thread.
+ *
+ * The card layers have a limit of their own ([LayerPool.budgetBytes], 16 MB on a 2 GB panel), in GPU memory: both can be full at once.
+ */
+internal class BigPictures(private val limit: Long) {
+    private class Hold(val bitmap: Bitmap, val letGo: () -> Unit)
+
+    private val holds = LinkedHashMap<SizedPicture, Hold>()
+    private val waiting = LinkedHashSet<SizedPicture>()
+    private var observer: ViewTreeObserver? = null
+    private var look: Runnable? = null
+    private val scrolled = ViewTreeObserver.OnScrollChangedListener { soon() }
+
+    /** A view that was hidden, or whose cards above changed, is laid out again. */
+    private val laidOut = ViewTreeObserver.OnGlobalLayoutListener { soon() }
+
+    /** What the pictures held take, each counted once however many cards show it. */
+    val used: Long get() = holds.values.map { it.bitmap }.distinct().sumOf { it.allocationByteCount.toLong() }
+
+    /**
+     * [owner] wants to show [bitmap]: true when it may, with others sent back to a small copy ([letGo]) for it if they're farther off.
+     * False: it's the farthest itself, or everything's on screen and there's no room.
+     */
+    fun hold(owner: SizedPicture, bitmap: Bitmap, letGo: () -> Unit): Boolean {
+        VitroThreads.assertMain("BigPictures.hold")
+        holds.keys.filter { !it.view.isAttachedToWindow && it !== owner }.forEach(holds::remove)
+        holds.remove(owner)
+        holds[owner] = Hold(bitmap, letGo)
+        while (used > limit) {
+            // The last to ask gives way among those as near.
+            val far = holds.keys.reversed().maxByOrNull { it.away() } ?: break
+            val hold = holds.remove(far) ?: break
+            if (far === owner) return false
+            hold.letGo()
+        }
+        return true
+    }
+
+    fun drop(owner: SizedPicture) {
+        holds -= owner
+        waiting -= owner
+        listen()
+    }
+
+    /** [owner] shows a small copy until it's near. */
+    fun await(owner: SizedPicture) {
+        waiting += owner
+        listen()
+    }
+
+    private fun listen() {
+        val any = waiting.firstOrNull { it.view.isAttachedToWindow }
+        val on = any?.view?.viewTreeObserver
+        if (on === observer && (on == null || on.isAlive)) return
+        observer?.takeIf { it.isAlive }?.let { it.removeOnScrollChangedListener(scrolled); it.removeOnGlobalLayoutListener(laidOut) }
+        observer = on?.also { it.addOnScrollChangedListener(scrolled); it.addOnGlobalLayoutListener(laidOut) }
+    }
+
+    /** Looks at who's near now, once a scroll has gone on for [LOOK_MS]: not in each of its frames. */
+    private fun soon() {
+        val view = waiting.firstOrNull { it.view.isAttachedToWindow }?.view ?: return
+        if (look != null) return
+        look = Runnable {
+            look = null
+            waiting.filter { it.view.isAttachedToWindow && it.near() }.forEach { waiting -= it; it.sharpen() }
+            listen()
+        }.also { view.postDelayed(it, LOOK_MS) }
+    }
+
+    companion object {
+        private const val LOOK_MS = 80L
+        private const val MB = 1024L * 1024
+
+        /**
+         * [limit] for this device: 8 MB with 1 GB of memory, 16 with 2 GB, 32 above, and never more than an eighth of what Android
+         * gives the app, where a bitmap counts against that (before Android 8).
+         */
+        fun limitFor(context: Context): Long {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return 8 * MB
+            val total = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }.totalMem
+            return limitOf(total, if (Platform.hasNativeBitmaps) null else am.memoryClass)
+        }
+
+        /** [limitFor] a device with [total] bytes, whose heap of [heapMb] holds the bitmaps too (tests). MemTotal reads below the nominal size. */
+        fun limitOf(total: Long, heapMb: Int?): Long {
+            val byMemory = when {
+                total <= 1_300 * MB -> 8 * MB
+                total <= 2_300 * MB -> 16 * MB
+                else -> 32 * MB
+            }
+            return if (heapMb == null) byMemory else min(byMemory, heapMb * MB / 8)
+        }
+    }
+}
+
+/**
+ * One picture of a card, shown in [view], read at the size it's drawn at once that's known: after the first layout, and in a card
+ * within a screen of what's seen. One farther down shows a copy as small as before until the page comes near it, and one whose box grows keeps
+ * what it shows until the sharper one is there. [box] says what it's drawn in now, null while that isn't known.
+ */
+internal class SizedPicture(private val ctx: VitroCardContext, val view: View, private val box: () -> PictureBox?) : View.OnLayoutChangeListener {
+    private val pictures get() = ctx.session.bigPictures(ctx.context)
+    private var url: String? = null
+    private var show: ((Bitmap?) -> Unit)? = null
+    private var asked = 0
+    private var first: (() -> Unit)? = null
+
+    /** The long side of what's shown, and the picture's own size, px. */
+    private var shown = 0
+    private var natural: Pair<Int, Int>? = null
+
+    /** Loads [url] and hands it to [done], as [VitroCardContext.loadImage] does with this view, and again, sharper, when that's due. */
+    fun load(url: String, done: (Bitmap?) -> Unit) {
+        val ask = ++asked
+        this.url = url
+        show = done
+        shown = 0
+        natural = null
+        pictures.drop(this)
+        view.removeOnLayoutChangeListener(this)
+        view.addOnLayoutChangeListener(this)
+        val go = { if (ask == asked) begin(ask) }
+        // A card being built has no size yet: the layout in the same frame gives it one.
+        if (view.width > 0) go() else if (view.isAttachedToWindow) first = go else ctx.main.post { if (view.isAttachedToWindow && view.width == 0) first = go else go() }
+    }
+
+    /** Shows nothing more, and lets go of what it holds. */
+    fun clear() {
+        asked++
+        url = null
+        show = null
+        first = null
+        view.removeOnLayoutChangeListener(this)
+        pictures.drop(this)
+    }
+
+    private fun begin(ask: Int) {
+        val url = url ?: return
+        val at = if (near()) box() else null
+        ctx.loadImage(url, view, box = at) { got(ask, it) }
+    }
+
+    private fun got(ask: Int, bitmap: Bitmap?) {
+        if (ask != asked) return
+        if (bitmap == null) { if (shown == 0) show?.invoke(null); return }
+        natural = VitroImageCache.naturalSize(bitmap) ?: (bitmap.width to bitmap.height)
+        val long = max(bitmap.width, bitmap.height)
+        val big = long > VitroCardContext.MAX_IMAGE_DIM
+        if (big && !pictures.hold(this, bitmap) { small(bitmap) }) return small(bitmap)
+        put(bitmap)
+        if (!big && wants()) pictures.await(this).also { if (near()) sharpen() }
+    }
+
+    private fun put(bitmap: Bitmap) {
+        shown = max(bitmap.width, bitmap.height)
+        show?.invoke(bitmap)
+    }
+
+    /** A copy of [bitmap] as small as pictures were before: there's no room for it, or the page has gone far from it. */
+    private fun small(bitmap: Bitmap) {
+        val own = natural?.let { (w, h) -> max(w, h) } ?: max(bitmap.width, bitmap.height)
+        val scale = own.toFloat() / ImageBody.sampleOf(own, VitroCardContext.MAX_IMAGE_DIM) / max(bitmap.width, bitmap.height)
+        val copy = Bitmap.createScaledBitmap(bitmap, max(1, (bitmap.width * scale).toInt()), max(1, (bitmap.height * scale).toInt()), true)
+        natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(copy, w, h) }
+        put(copy)
+        // One on screen had no room: it isn't read again at every scroll.
+        if (!near()) pictures.await(this)
+    }
+
+    /** Whether its box needs a sharper copy than the one shown. */
+    private fun wants(): Boolean {
+        val (w, h) = natural ?: return false
+        // A camera's still changes by itself, and isn't read twice for one look.
+        if (shown == 0 || VitroCardContext.isLive(url ?: return false)) return false
+        return (box() ?: return false).longSide(w, h) > shown + 1
+    }
+
+    /** Reads it at its size now, what's shown staying until it's there. */
+    fun sharpen() {
+        val url = url ?: return
+        val at = box() ?: return
+        if (!wants()) return
+        val ask = asked
+        ctx.loadImage(url, view, box = at) { sharper -> if (ask == asked && sharper != null && max(sharper.width, sharper.height) > shown) got(ask, sharper) }
+    }
+
+    /** How far off screen, px down or up; the farthest for one that isn't shown. */
+    fun away(): Int {
+        if (!view.isAttachedToWindow || !view.isShown) return Int.MAX_VALUE
+        val at = IntArray(2).also(view::getLocationInWindow)
+        val window = Rect(0, 0, view.rootView.width, view.rootView.height)
+        return max(0, max(at[1] - window.bottom, -(at[1] + view.height)))
+    }
+
+    /** On screen, or within one screen of it. */
+    fun near(): Boolean = away() <= view.rootView.height
+
+    override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+        first?.let { if (r > l) { first = null; it() }; return }
+        if ((r - l != or - ol || b - t != ob - ot) && wants()) { pictures.await(this); if (near()) sharpen() }
+    }
+}

@@ -24,6 +24,8 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.AreaCardConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.actionOf
+import dev.glassworks.engine.vitro.ui.PictureBox
+import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.enablePressFeedback
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -74,6 +76,9 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private val ratio = PictureAspect.parse(raw.opt("aspect_ratio") as? String)
 
     private val header = FrameLayout(ctx.context)
+    private val sized = SizedPicture(ctx, header) {
+        PictureBox(header.width, header.height, fills = true, most = resources.displayMetrics.run { maxOf(widthPixels, heightPixels) })
+    }
     private val headerIcon = MdiIconView(ctx.context)
     private val picture = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; visibility = GONE }
     private val cameraView = if (displayType == "camera") AreaCamera(ctx, this, !ctx.scope.lookOnly && raw.text("camera_view") == "live") else null
@@ -364,6 +369,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         // The look with no picture for one not fetched now ([PictureFallback]): one that failed (or an SVG Vitro doesn't
         // draw) within the minute, which a later render asks for again.
         if (url == null || PictureFallback.skip(url)) {
+            sized.clear()
             picture.setImageDrawable(null)
             picture.visibility = GONE
             header.setBackgroundColor(CardSurface.withAlpha(tileColor, 0.12f))
@@ -371,9 +377,9 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             return
         }
         val gen = PictureFallback.started()
-        ctx.loadImage(url, this) { bmp ->
+        sized.load(url) { bmp ->
             PictureFallback.ended(url, gen, bmp)
-            if (pictureWanted != url) return@loadImage
+            if (pictureWanted != url) return@load
             if (bmp != null) {
                 pictureUrl = url
                 picture.setImageBitmap(bmp)

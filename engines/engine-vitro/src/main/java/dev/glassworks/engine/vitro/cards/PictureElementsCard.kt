@@ -26,6 +26,8 @@ import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.PictureBox
+import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
@@ -55,6 +57,9 @@ import kotlin.math.roundToInt
 class PictureElementsCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     private val floorplan = FloorplanLayout(ctx.context)
     private val imageView = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+    private val sized = SizedPicture(ctx, imageView) {
+        PictureBox(imageView.width, if (fixedRatio == null) 0 else imageView.height, fills = true, most = resources.displayMetrics.run { maxOf(widthPixels, heightPixels) })
+    }
 
     /** The picture's shape in the cell's exact width, not its whole one (#3469); NaN with no exact width. */
     override val exactHeightPx: Float
@@ -147,6 +152,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         ++imageRequest
         loadingUrl = null
         shownUrl = null
+        sized.clear()
         imageView.setImageDrawable(null)
     }
 
@@ -160,10 +166,11 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
             return
         }
         loadingUrl = url
-        ctx.loadImage(url, this) { bmp ->
-            if (request != imageRequest) return@loadImage
+        sized.load(url) { bmp ->
+            // Again, sharper, for the same request ([SizedPicture]).
+            if (request != imageRequest) return@load
             loadingUrl = null
-            if (bmp == null) return@loadImage
+            if (bmp == null) return@load
             shownUrl = url
             imageView.setImageBitmap(bmp)
             if (fixedRatio == null && bmp.width > 0) {

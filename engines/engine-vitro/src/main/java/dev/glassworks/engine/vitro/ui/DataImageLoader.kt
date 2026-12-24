@@ -33,14 +33,15 @@ internal object DataImageLoader {
         context: Context,
         maxDim: Int = VitroCardContext.MAX_IMAGE_DIM,
         naturalSizeOut: IntArray? = null,
+        box: PictureBox? = null,
         done: (Bitmap?) -> Unit,
     ) {
         pool.execute {
-            val decoded = runCatching { decode(uri, fullColor, maxDim, naturalSizeOut) }.getOrNull()
+            val decoded = runCatching { decode(uri, fullColor, maxDim, naturalSizeOut, box) }.getOrNull()
             main.post {
                 val bmp = when (decoded) {
                     is Bitmap -> decoded
-                    is MdSvg -> runCatching { rasterize(decoded, context, maxDim, naturalSizeOut) }.getOrNull()
+                    is MdSvg -> runCatching { rasterize(decoded, context, box?.drawnLongSide ?: maxDim, naturalSizeOut) }.getOrNull()
                     else -> null
                 }
                 done(bmp)
@@ -54,6 +55,7 @@ internal object DataImageLoader {
         fullColor: Boolean,
         maxDim: Int = VitroCardContext.MAX_IMAGE_DIM,
         naturalSizeOut: IntArray? = null,
+        box: PictureBox? = null,
     ): Any? {
         if (rawUri.length > MAX_DATA_IMAGE_CHARS) return null
         val uri = DataImages.urlOf(rawUri)
@@ -61,7 +63,7 @@ internal object DataImageLoader {
         if (head.startsWith("data:image/svg+xml")) return MdSvg.fromDataUri(uri)
         if (!head.endsWith(";base64")) return null
         val bytes = DataImages.decodeBase64(uri.substringAfter(',')) ?: return null
-        return ImageBody.decodeBytes(bytes, fullColor, maxDim = maxDim, naturalSizeOut = naturalSizeOut)
+        return ImageBody.decodeBytes(bytes, fullColor, maxDim = maxDim, naturalSizeOut = naturalSizeOut, box = box)
     }
 
     /** [svg] drawn into a bitmap of its own shape, [maxDim] px on its long side (as vectors). */

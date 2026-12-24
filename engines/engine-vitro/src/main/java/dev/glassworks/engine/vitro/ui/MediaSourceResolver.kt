@@ -187,6 +187,7 @@ internal object MediaSourceResolver {
         mediaId: String,
         fullColor: Boolean = false,
         snapshot: SnapshotFetch? = null,
+        box: PictureBox? = null,
         done: (LoadedPicture) -> Unit,
     ) {
         if (SvgFallback.reason(mediaId) != null) {
@@ -195,7 +196,7 @@ internal object MediaSourceResolver {
         }
         val epoch = ctx.haConnectionEpoch()
         val cacheable = snapshot == null
-        val cacheKey = buildString {
+        val plainKey = buildString {
             append(MEDIA_SOURCE_PREFIX)
             append(ctx.session.id)
             append(':')
@@ -204,6 +205,7 @@ internal object MediaSourceResolver {
             append(mediaId)
             if (fullColor) append("#argb8888")
         }
+        val cacheKey = plainKey + VitroImageCache.boxKey(plainKey, box)
         val load = ImageLoads.start("image", mediaId)
         val generation = VitroImageCache.generation
         val trimEpoch = VitroImageCache.trimEpoch
@@ -233,14 +235,14 @@ internal object MediaSourceResolver {
             }
         }
         var answered = true
-        loadDirect(ctx, mediaId, maxDim = VitroCardContext.MAX_IMAGE_DIM, fullColor = fullColor, kind = "image", noAnswer = { answered = false }) { decoded ->
+        loadDirect(ctx, mediaId, maxDim = VitroCardContext.MAX_IMAGE_DIM, fullColor = fullColor, kind = "image", noAnswer = { answered = false }, box = box) { decoded ->
             val got = decoded?.bitmap
             // Resolving its address takes the connection, so without one nothing answered.
             val end = LoadedPicture(got, answered = got != null || answered && ctx.haConnected())
             if (cacheable) {
                 val waiters = synchronized(VitroCardContext.IMAGES_IN_FLIGHT) {
                     if (got != null && ctx.haConnectionEpoch() == epoch) {
-                        VitroImageCache.putBitmap(cacheKey, got, generation, trimEpoch)
+                        VitroImageCache.putBitmap(plainKey + VitroImageCache.boxKey(plainKey, box, got), got, generation, trimEpoch)
                     }
                     VitroCardContext.IMAGES_IN_FLIGHT.finish(key)
                 }
@@ -263,10 +265,11 @@ internal object MediaSourceResolver {
         fullColor: Boolean = true,
         kind: String = "backdrop",
         noAnswer: () -> Unit = {},
+        box: PictureBox? = null,
         done: (DecodedBitmap?) -> Unit,
     ) {
         if (!isMediaSource(rawImage)) {
-            fetchDirect(ctx, rawImage, diagnosticLabel = rawImage, maxDim = maxDim, fullColor = fullColor, kind = kind, onAuthFailure = null, noAnswer = noAnswer, done = done)
+            fetchDirect(ctx, rawImage, diagnosticLabel = rawImage, maxDim = maxDim, fullColor = fullColor, kind = kind, onAuthFailure = null, noAnswer = noAnswer, box = box, done = done)
             return
         }
         val eid = imageEntityId(rawImage)
@@ -294,6 +297,7 @@ internal object MediaSourceResolver {
                     kind = kind,
                     onAuthFailure = retryOnAuth,
                     noAnswer = noAnswer,
+                    box = box,
                     done = done,
                 )
             }
@@ -310,6 +314,7 @@ internal object MediaSourceResolver {
         kind: String,
         onAuthFailure: (() -> Unit)?,
         noAnswer: () -> Unit,
+        box: PictureBox?,
         done: (DecodedBitmap?) -> Unit,
     ) {
         val trimmed = rawUrl.trim { it <= ' ' }
@@ -317,7 +322,7 @@ internal object MediaSourceResolver {
             val load = ImageLoads.start(kind, diagnosticLabel)
             val generation = VitroImageCache.generation
             val natural = IntArray(2)
-            DataImageLoader.load(trimmed, fullColor, ImagePool.executor, ctx.main, ctx.context, maxDim = maxDim, naturalSizeOut = natural) { bmp ->
+            DataImageLoader.load(trimmed, fullColor, ImagePool.executor, ctx.main, ctx.context, maxDim = maxDim, naturalSizeOut = natural, box = box) { bmp ->
                 try {
                     if (bmp == null || generation != VitroImageCache.generation) {
                         done(null)
@@ -368,6 +373,7 @@ internal object MediaSourceResolver {
                     diagnosticUrl = diagnosticLabel,
                     onHttpStatus = { code -> if (code == 401 || code == 403) authFailed = true },
                     noAnswer = noAnswer,
+                    box = box,
                 ) { svg = it }
             } catch (_: ImageBody.SpoolBusy) {
                 requeued = true

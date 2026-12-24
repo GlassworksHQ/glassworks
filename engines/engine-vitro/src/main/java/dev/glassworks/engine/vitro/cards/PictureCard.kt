@@ -17,6 +17,8 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.PictureBox
+import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
 import dev.glassworks.engine.vitro.data.HaText
@@ -101,6 +103,13 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private val isLive = cameraImage != null
     private var latestPicture: String? = null
     private val filtered = CssFilteredImage(img)
+
+    /** The card's picture, read at the size it has in the card; a camera's comes from its [feed]. */
+    private val sized = SizedPicture(ctx, img) {
+        // Without a ratio of its own, the picture's shape makes the height, until it's known.
+        val height = if (naturalAspect && imageAspect == null && !fixedRowsSlot) 0 else img.height
+        PictureBox(img.width, height, fills = fitMode != "contain", most = resources.displayMetrics.run { maxOf(widthPixels, heightPixels) })
+    }
     /** The live players' views, over [img] and under the caption bar. */
     private val streamHost = FrameLayout(ctx.context)
     private val feed: LiveCameraFeed? = cameraImage?.let { id ->
@@ -297,6 +306,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                             ++mediaGen
                             loadingMediaUrl = null
                             shownMediaUrl = null
+                            sized.clear()
                             filtered.show(null)
                             return@observe
                         }
@@ -307,8 +317,8 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                         return@observe
                     }
                     loadingMediaUrl = target
-                    ctx.loadImage(target, this) { bmp ->
-                        if (gen != mediaGen) return@loadImage
+                    sized.load(target) { bmp ->
+                        if (gen != mediaGen) return@load
                         loadingMediaUrl = null
                         if (bmp != null) {
                             shownMediaUrl = target
@@ -317,7 +327,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                     }
                 }
             } else {
-                ctx.loadImage(staticImage, this) { bmp -> if (bmp != null) showBitmap(bmp) }
+                sized.load(staticImage) { bmp -> if (bmp != null) showBitmap(bmp) }
             }
         }
         // HA's picture-glance labels its bar with `title` alone (its `entity` only sets the image, the state filter and
@@ -335,10 +345,11 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             // Live cards are refreshed by the feed; others load once per state change, and none while the camera is out.
             if (isLive || cameraUnavailable) return
             if (pic == null) {
+                sized.clear()
                 filtered.show(null)
                 return
             }
-            ctx.loadImage(pic, this) { bmp -> if (bmp != null && generation == pictureGeneration) showBitmap(bmp) }
+            sized.load(pic) { bmp -> if (bmp != null && generation == pictureGeneration) showBitmap(bmp) }
         }
         if (config.type == "picture") bindImageEntity(imageEntity, staticImage, ::showPicture)
         val byState = stateImages?.takeIf { cameraImage == null }?.let { map -> StateImageLoader(ctx, this, map, { ownCardImage(config.type, it, staticImage) }) { if (it != null) showBitmap(it) else filtered.show(null) } }
