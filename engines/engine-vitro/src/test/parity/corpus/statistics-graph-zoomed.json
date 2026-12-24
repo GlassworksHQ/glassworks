@@ -15,8 +15,8 @@
  "fixture": {
   "states": {
    "sensor.living_room_temperature": {
-    "state": "19.72",
-    "last_changed": -480,
+    "state": "19.92",
+    "last_changed": 0,
     "attributes": {
      "state_class": "measurement",
      "unit_of_measurement": "°C",
@@ -47,7 +47,7 @@
      "min": 19.6,
      "max": 23.4,
      "period": "24h",
-     "step": "10m",
+     "step": "1m",
      "decimals": 2,
      "phase": 4.4
     }
