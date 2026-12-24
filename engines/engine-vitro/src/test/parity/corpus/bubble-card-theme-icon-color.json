@@ -54,7 +54,7 @@
   "fixture": {
     "states": {
       "input_number.level": {
-        "state": "42",
+        "state": "30",
         "last_changed": "-90m",
         "attributes": {
           "friendly_name": "Level",
