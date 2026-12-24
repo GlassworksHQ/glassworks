@@ -50,7 +50,7 @@
      "host": "httpd is up",
      "lamp": "https://homeassistant.local/living-room-lamp",
      "page": "https://homeassistant.local/news?page=two",
-     "log": "https://example.org/2026-11-09/log"
+     "log": "https://homeassistant.local/2026-11-09/log"
     }
    }
   }
