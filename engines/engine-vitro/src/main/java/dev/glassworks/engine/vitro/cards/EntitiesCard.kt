@@ -468,7 +468,18 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             return row
         }
 
+        fun weatherRow(rowCfg: EntityRowConfig): View {
+            val idx = rowViews.size; val row = WeatherRow(ctx, rowCfg)
+            rowViews += row; rowVisible += (rowFilter == null); gapRows += row
+            observe(rowCfg.entity, numbersWait) { s ->
+                if (rowFilter != null) { rowVisible[idx] = rowFilter(rowCfg.entity, s); refreshFilter() }
+                if (rowVisible[idx] && !rowNotFound(row, rowCfg.entity)) row.bind(s)
+            }
+            return row
+        }
+
         fun entityRow(rowCfg: EntityRowConfig): View {
+            if (rowCfg.rowType == "entity" && rowCfg.entity.startsWith("weather.")) return weatherRow(rowCfg)
             val mode = EntityRowSupport.rowMode(rowCfg)
             val hasSecondary = EntityRowSupport.hasSecondaryLine(rowCfg)
             val hasDomainControl = EntityRowControls.hasControl(rowCfg)

@@ -25,14 +25,21 @@ export const cardTypes = (source) => [...new Set([...names(source, 'ALWAYS_LOADE
 
 export const rowDomains = (source) => names(source, 'DOMAIN_TO_ELEMENT_TYPE').filter((d) => d !== '_domain_not_found').sort();
 
+/** HA's row type for each of those domains. */
+export function rowTypes(source) {
+  const body = source.slice(source.search(/const DOMAIN_TO_ELEMENT_TYPE\b/));
+  return Object.fromEntries([...body.slice(0, body.indexOf('\n};')).matchAll(/^ {2}"?(\w+)"?: "([\w-]+)"/gm)].map((m) => [m[1], m[2]]).filter(([d]) => d !== '_domain_not_found'));
+}
+
 /** What HA has that Vitro's [manifest] (site/public/vitro-compat.json) doesn't know of, one line each. */
 export function unknownToVitro(cardSource, rowSource, manifest) {
   const types = new Set([...manifest.nativeCoreTypes, ...manifest.haOnlyCoreTypes]);
-  const domains = new Set(manifest.nativeOptions.defs.rowEntity.haRows);
+  const own = manifest.nativeOptions.defs.rowConfig.own;
+  const rows = rowTypes(rowSource);
   return [
     ...cardTypes(cardSource).filter((t) => !types.has(t))
       .map((t) => `card type "${t}": draw it, or put it in HA_ONLY_CARD_TYPES (VitroSupport.kt, the site's haOnlyCoreTypes, the audit)`),
-    ...rowDomains(rowSource).filter((d) => !domains.has(d))
-      .map((d) => `entities row domain "${d}": HA has a row of its own for it: draw it, or put it in rowEntity's \`except\`; and in its \`haRows\``),
+    ...rowDomains(rowSource).filter((d) => !Object.hasOwn(own, d) || own[d] !== rows[d])
+      .map((d) => `entities row domain "${d}": HA draws it as "${rows[d]}": draw that row, then put it in rowConfig's \`own\``),
   ];
 }
