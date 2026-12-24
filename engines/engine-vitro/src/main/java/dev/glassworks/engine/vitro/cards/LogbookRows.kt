@@ -248,6 +248,9 @@ internal class LogbookRows(
         else -> "integration"
     }
 
+    /** The domain's own icon, for the timeline's node. */
+    private fun domainIcon(domain: String): String = MdiIcons.resolveIconName(null, EntityState("$domain.cause", "", emptyMap()))
+
     private var brands: HaBrandPictures? = null
 
     /** The rows on screen are drawn again once Home Assistant's token for its pictures is here ([LogbookTimeline]). */
