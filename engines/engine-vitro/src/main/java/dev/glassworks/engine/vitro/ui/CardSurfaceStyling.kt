@@ -102,29 +102,31 @@ internal fun buildSeamlessSurface(
     )
 }
 
+/** Outer wrapper holding a card's `card_mod` `margin` inset while exposing [inner] for panel/island routing. */
+internal open class MarginCardFrame(context: android.content.Context, val inner: View) : FrameLayout(context)
+
 /**
- * Outer wrapper holding a card's `card_mod` `margin` inset while exposing [inner] for panel/island routing. A
- * stack in a section is as tall as its cell, margin included (`:host { height: 100% }`), with its padding and border,
- * [chrome] px, on top: the margin moves it down, and it runs past the cell. Null for any other card, which the margin makes smaller.
+ * [MarginCardFrame] for a stack in a section, which is as tall as its cell, margin included (`:host { height: 100% }`), with
+ * its padding and border, [chrome] px, on top: the margin moves it down, and it runs past the cell.
  */
-internal class MarginCardFrame(context: android.content.Context, val inner: View, private val chrome: Int? = null) : FrameLayout(context) {
+internal class StackMarginFrame(context: android.content.Context, inner: View, private val chrome: Int) : MarginCardFrame(context, inner), SpillsPastEdges {
     init {
-        if (chrome != null) { clipChildren = false; clipToPadding = false }
+        clipChildren = false
+        clipToPadding = false
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        if (chrome == null || childCount == 0) return
         val width = (measuredWidth - paddingLeft - paddingRight).coerceAtLeast(0)
-        getChildAt(0).measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(measuredHeight + chrome, MeasureSpec.EXACTLY))
+        if (childCount > 0) getChildAt(0).measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(measuredHeight + chrome, MeasureSpec.EXACTLY))
     }
 }
 
-/** [MarginCardFrame]'s `chrome` for [card] in [ctx], from its card_mod [mod]. */
-internal fun stackChromePx(card: dev.glassworks.engine.vitro.model.CardConfig, mod: CardModStyle, ctx: VitroCardContext): Int? {
-    if (ctx.cardLayout != "grid" || card.type != "vertical-stack" && card.type != "horizontal-stack" && card.type != "grid") return null
+/** The frame for [card]'s margin in [ctx], with [mod] its card_mod. */
+internal fun marginFrame(context: android.content.Context, card: dev.glassworks.engine.vitro.model.CardConfig, inner: View, mod: CardModStyle, ctx: VitroCardContext): MarginCardFrame {
+    if (ctx.cardLayout != "grid" || card.type != "vertical-stack" && card.type != "horizontal-stack" && card.type != "grid") return MarginCardFrame(context, inner)
     val pad = mod.paddingInsets?.let { ctx.px(it.top) + ctx.px(it.bottom) } ?: 0
-    return pad + 2 * CardSurface.borderPx(mod.borderWidthDp ?: 0f, ctx.dp)
+    return StackMarginFrame(context, inner, pad + 2 * CardSurface.borderPx(mod.borderWidthDp ?: 0f, ctx.dp))
 }
 
 /**

@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MarginCardFrame
+import dev.glassworks.engine.vitro.ui.StackMarginFrame
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.applyStackBox
 import org.junit.Assert.assertEquals
@@ -66,7 +67,7 @@ class StackBoxTest {
     @Test fun aSectionsStackKeepsItsCellsHeightUnderItsMargin() {
         fun frame(chrome: Int?): Pair<MarginCardFrame, View> {
             val stack = View(activity)
-            val f = MarginCardFrame(activity, stack, chrome).apply { setPadding(0, 16, 0, 0); addView(stack) }
+            val f = (if (chrome == null) MarginCardFrame(activity, stack) else StackMarginFrame(activity, stack, chrome)).apply { setPadding(0, 16, 0, 0); addView(stack) }
             f.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(128, View.MeasureSpec.EXACTLY))
             f.layout(0, 0, f.measuredWidth, f.measuredHeight)
             return f to stack
@@ -75,9 +76,10 @@ class StackBoxTest {
         assertEquals(128, f.height)
         assertEquals(listOf(16, 16 + 138), listOf(stack.top, stack.bottom))
         assertEquals("nothing cuts it", false, f.clipChildren || f.clipToPadding)
+        assertEquals("nor a hardware layer", true, dev.glassworks.engine.vitro.ui.LayerPool.spillsPastCard(f))
         // A row that fits its cards: 60 px of content and the margin make the cell.
         val tall = View(activity).apply { minimumHeight = 60 }
-        val auto = MarginCardFrame(activity, tall, 10).apply { setPadding(0, 16, 0, 0); addView(tall, android.widget.FrameLayout.LayoutParams(-1, -1)) }
+        val auto = StackMarginFrame(activity, tall, 10).apply { setPadding(0, 16, 0, 0); addView(tall, android.widget.FrameLayout.LayoutParams(-1, -1)) }
         auto.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         assertEquals(listOf(76, 86), listOf(auto.measuredHeight, tall.measuredHeight))
         assertEquals("another card gets what the margin leaves", listOf(16, 128), frame(null).second.let { listOf(it.top, it.bottom) })

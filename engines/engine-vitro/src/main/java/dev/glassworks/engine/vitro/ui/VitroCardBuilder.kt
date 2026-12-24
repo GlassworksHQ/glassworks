@@ -453,7 +453,7 @@ internal fun VitroView.buildCardWithVars(
     // `margin` on the card insets it inside its slot, as an outer margin does in the browser.
     // Not around an island that applies card-mod: its `margin` is drawn there, and twice would double the inset.
     val margin = stackMod.marginInsets?.takeUnless { islandStyles } ?: return contained
-    return MarginCardFrame(context, contained, stackChromePx(card, stackMod, ctx)).apply {
+    return marginFrame(context, card, contained, stackMod, ctx).apply {
         setPadding(px(margin.left), px(margin.top), px(margin.right), px(margin.bottom))
         addView(contained, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
