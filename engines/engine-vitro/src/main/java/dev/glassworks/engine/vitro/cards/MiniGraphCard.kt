@@ -126,6 +126,9 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
      */
     private var lastReadAt = 0L
 
+    /** It has been hidden for a while: an answer on its way says nothing any more, and it reads anew when it shows. */
+    private var left = false
+
     init {
         layout.header = if (mg.showName || mg.showIcon) MiniGraphLayout.Header(if (mg.showName) name else null, if (mg.showIcon) icon else null) else null
         layout.primary = if (mg.showState) MiniGraphLayout.StateRow(primary.indicator, primary.value, primary.uom, primary.under) else null
@@ -158,7 +161,13 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         setGuardedClickListener { tap(mg.tapAction.text("entity") ?: mg.entities.firstOrNull()?.entity) }
         primary.value.setGuardedClickListener { tap(mg.entities.firstOrNull()?.entity) }
         primary.uom.setGuardedClickListener { tap(mg.entities.firstOrNull()?.entity) }
-        loadHistory()
+        // As it's built, each time it's back on the page, and each time its conditions let it show again.
+        renewing {
+            ctx.whileShown.eachTime {
+                left = false
+                loadHistory()
+            }
+        }
     }
 
     /** handleClick.js: the card's `tap_action` for [entityId]; mini-graph-card runs no hold or double tap. */
@@ -483,14 +492,10 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
     }
 
     private var historyShown = false
-
-    /** It has been hidden for a while: an answer on its way says nothing any more, and it reads anew when it shows. */
-    private var left = true
     private val leave = Runnable {
         left = true
         dropReads()
     }
-    private var attachedBefore = false
 
     /**
      * Hidden (a cached view not shown) or culled: the refresh stops, and an answer already on its way still lands. On
@@ -510,14 +515,8 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         historyShown = isShown
-        val again = attachedBefore
-        attachedBefore = true
-        if (isShown && !paused) {
-            if (again || lastReadAt == 0L) loadHistory() else {
-                ctx.main.removeCallbacks(historyRefresh)
-                ctx.main.postDelayed(historyRefresh, HISTORY_REFRESH_MS)
-            }
-        }
+        ctx.main.removeCallbacks(historyRefresh)
+        if (isShown && !paused) ctx.main.postDelayed(historyRefresh, HISTORY_REFRESH_MS)
     }
 
     override fun onDetachedFromWindow() {

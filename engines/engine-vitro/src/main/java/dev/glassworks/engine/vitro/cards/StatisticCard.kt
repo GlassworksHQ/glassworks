@@ -10,6 +10,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.energy.EnergyRequests
@@ -122,6 +123,7 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
         if (energy == null || external) renewing { ctx.whileShown.eachTime { if (metadata == null) fetchMetadata() } }
         // Read again each time it's back on the page too (a layout that moved the card), as HA does on reconnect.
         if (energy == null) renewing { ctx.whileShown.eachTime(::fetch) }
+        renewing(::followConnection)
     }
 
     private fun lineBox(tv: TextView, cssPx: Float) {
@@ -164,7 +166,12 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
             ctx.main.post {
                 if (generation != fetchGeneration) return@post
                 if (!ok) {
-                    showError(err?.optString("message", "").orEmpty().ifEmpty { "Unknown error" })
+                    // No connection: the value it has stays, and it's read again once there is one ([followConnection]).
+                    if (err == null || err.optString("code") == HaDashboardClient.DISCONNECTED) {
+                        missed = true
+                        return@post
+                    }
+                    showError(err.optString("message", "").ifEmpty { "Unknown error" })
                     return@post
                 }
                 val stats = result as? JSONObject
@@ -179,12 +186,27 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
         }
     }
 
+    /** A read the connection didn't let through: made again when it's back. Hidden by its conditions, it reads as it shows. */
+    private var missed = false
+
+    private fun followConnection(): () -> Unit = ctx.watchConnection { up ->
+        if (up) ctx.main.post {
+            if (!missed || !ctx.whileShown.now) return@post
+            missed = false
+            fetch()
+            if (metadata == null) fetchMetadata()
+        }
+    }
+
     private fun fetchMetadata() {
         if (statisticId.isEmpty()) return
         val msg = JSONObject().put("type", "recorder/get_statistics_metadata").put("statistic_ids", JSONArray().put(statisticId))
-        ctx.callWs(msg) { ok, result, _ ->
+        ctx.callWs(msg) { ok, result, err ->
             ctx.main.post {
-                if (!ok) return@post
+                if (!ok) {
+                    if (err == null || err.optString("code") == HaDashboardClient.DISCONNECTED) missed = true
+                    return@post
+                }
                 metadata = (result as? JSONArray)?.optJSONObject(0)
                 render()
             }

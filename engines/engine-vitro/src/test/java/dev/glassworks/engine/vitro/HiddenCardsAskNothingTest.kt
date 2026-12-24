@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -20,6 +22,7 @@ import dev.glassworks.engine.vitro.ui.CardScope
 import dev.glassworks.engine.vitro.ui.ViewBuildTag
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.WhileShown
 import dev.glassworks.engine.vitro.ui.buildCard
 import dev.glassworks.engine.vitro.ui.releaseBuildListeners
 import dev.glassworks.engine.vitro.ui.whileShown
@@ -60,6 +63,15 @@ class HiddenCardsAskNothingTest {
     private val subs = ArrayList<Sub>()
     private val running: List<String> get() = subs.filter { it.live }.map { it.what }
 
+    /** The questions with one answer, which only come when a test gives them, and who hears of the connection. */
+    private val questions = ArrayList<Pair<String, (Boolean, Any?, JSONObject?) -> Unit>>()
+    private val connection = ArrayList<(Boolean) -> Unit>()
+
+    private fun answer(type: String, result: Any?, error: JSONObject? = null) {
+        questions.last { it.first == type }.second(error == null, result, error)
+        idle(50)
+    }
+
     @After fun unfreeze() = VitroClock.reset()
 
     private fun hold(what: String, event: (String) -> Unit = {}): () -> Unit {
@@ -84,7 +96,11 @@ class HiddenCardsAskNothingTest {
                 store = store,
                 haBase = FakeHaServer.BASE,
                 accessToken = { FakeHaServer.TOKEN },
-                callWs = { msg, _ -> asked += msg.getString("type") },
+                callWs = { msg, done ->
+                    asked += msg.getString("type")
+                    questions += msg.getString("type") to done
+                },
+                watchConnection = { heard -> connection += heard; { connection -= heard } },
                 fetchHistory = { _, _, _ -> asked += "history" },
                 fetchStateHistory = { _, _, _, _, _ -> asked += "history" },
                 subscribeTemplate = { _, onRendered -> hold("template", onRendered) },
@@ -143,9 +159,11 @@ class HiddenCardsAskNothingTest {
         val ran = running
         assertEquals("$name, hidden again", emptyList<String>(), askedIn(60_000) { gate(false) })
         assertEquals("$name, hidden again, runs", emptyList<String>(), running)
+        val reconnected = askedIn(3_000) { for (up in listOf(false, true)) connection.toList().forEach { it(up) } }
+        assertEquals("$name, hidden as the connection comes back", emptyList<String>(), reconnected)
         val again = askedIn(3_000) { gate(true) }
         assertEquals("$name, shown again, runs", ran, running)
-        assertTrue("$name, shown again: $again", again.containsAll(ran))
+        assertTrue("$name, shown again: $again", again.isNotEmpty() && again.containsAll(ran))
         // Gone from the page, nothing of it is left.
         activity.setContentView(View(activity))
         idle()
@@ -221,6 +239,69 @@ class HiddenCardsAskNothingTest {
         assertTrue(reads(vv, "Back"))
         gate(false); idle(6_000)
         assertEquals(emptyList<String>(), running)
+    }
+
+    /** Its answer comes in the seconds after it hid, and it's back before they're over: it goes on refreshing. */
+    @Test fun aGraphAnsweredWhileItsHiddenForAMomentStillRefreshes() {
+        gate(true)
+        show(masonry(own(cards.getValue("statistics-graph"))))
+        answer("recorder/get_statistics_metadata", JSONArray())
+        gate(false); idle(1_000)
+        answer("recorder/statistics_during_period", JSONObject())
+        gate(true); idle(1_000)
+        assertEquals(listOf("recorder/get_statistics_metadata"), askedIn(61 * 60_000L) {})
+        // Hidden for good, it doesn't.
+        gate(false); idle(6_000)
+        assertEquals(emptyList<String>(), askedIn(61 * 60_000L) {})
+    }
+
+    /** Built hidden in a hidden card, off the page as both show again: back on it, it reads its history. */
+    @Test fun aGraphBackOnThePageWithTheCardAroundItReadsItsHistory() {
+        val inner = JSONObject(cards.getValue("mini-graph-card")).put("visibility", JSONArray("""[{"condition": "state", "entity": "light.desk", "state": "on"}]""")).toString()
+        for (hiddenFirst in listOf(true, false)) {
+            gate(!hiddenFirst)
+            val vv = show(masonry(JSONObject("""{"type": "vertical-stack", "cards": [$inner]}""").put("visibility", JSONArray(on)).toString()))
+            gate(false); idle(6_000)
+            activity.setContentView(View(activity)); idle()
+            gate(true); idle(6_000)
+            assertEquals("back on the page", listOf("history"), askedIn(3_000) { activity.setContentView(vv) })
+            assertEquals("and again when it's due", listOf("history"), askedIn(5 * 60_000L) { now += 5 * 60_000L })
+        }
+    }
+
+    /** No connection as it shows: the value it had stays, with no error over it, and it asks once there is one. */
+    @Test fun aStatisticKeepsItsValueWithoutAConnection() {
+        val gone = JSONObject().put("code", "disconnected").put("message", "disconnected")
+        gate(true)
+        val vv = show(masonry(own(cards.getValue("statistic"))))
+        answer("recorder/get_statistics_metadata", JSONArray().put(JSONObject().put("statistic_id", "sensor.temp")))
+        answer("recorder/statistic_during_period", JSONObject().put("mean", 21.0))
+        assertTrue(reads(vv, "21"))
+        gate(false); idle(6_000)
+        gate(true); idle()
+        answer("recorder/statistic_during_period", null, gone)
+        assertTrue("it stays", reads(vv, "21"))
+        assertEquals(listOf("recorder/statistic_during_period"), askedIn(1_000) { connection.toList().forEach { it(true) } })
+        answer("recorder/statistic_during_period", JSONObject().put("mean", 22.0))
+        assertTrue(reads(vv, "22"))
+        assertEquals("nothing was missed", emptyList<String>(), askedIn(1_000) { connection.toList().forEach { it(true) } })
+        // An answer that says no is an error, as before.
+        gate(false); idle(6_000); gate(true); idle()
+        answer("recorder/statistic_during_period", null, JSONObject().put("code", "unknown_error").put("message", "No such statistic"))
+        assertTrue(reads(vv, "No such statistic"))
+    }
+
+    @Test fun aHiddenCardToldAgainAndAgainStillStops() {
+        val told = ArrayList<String>()
+        val watch = WhileShown(Handler(Looper.getMainLooper()), { told += "start" }, { told += "stop" })
+        watch.follow(true)
+        repeat(4) { watch.follow(false); idle(2_000) }
+        assertEquals(listOf("start", "stop"), told)
+        watch.follow(false); watch.follow(true); watch.follow(false); idle(4_000); watch.follow(true); idle(10_000)
+        assertEquals("back in time", listOf("start", "stop", "start"), told)
+        assertTrue(watch.running)
+        watch.follow(false); watch.end(); idle(10_000)
+        assertEquals("stopped once", listOf("start", "stop", "start", "stop"), told)
     }
 
     @Test fun aCardWithoutConditionsAsksAsItOpens() {

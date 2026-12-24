@@ -114,7 +114,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         addView(col, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
-    /** Asks Home Assistant while the card shows. */
+    /** Asks Home Assistant while the card shows, and a little longer: what goes on by itself asks this whether to, not `isShown`. */
     private val statistics = WhileShown(ctx.main, ::begin, ::end)
 
     override fun onAttachedToWindow() {
@@ -133,6 +133,8 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
      */
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
+        // At once: it would float over the next view.
+        if (!isShown) taps.close()
         if (!isAttachedToWindow) return
         statistics.follow(isShown)
     }
@@ -214,7 +216,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
                 if (gen != generation) return@post
                 if (ok && result is JSONObject) render(result, metadata, unit) else if (picked != null) return@post lost()
                 // Over a picked period the collection says when: at every one of its own.
-                if (picked == null && isAttachedToWindow && isShown) ctx.main.postDelayed(refresh, if (period == "5minute") 5 * 60_000L else 60 * 60_000L)
+                if (picked == null && statistics.running) ctx.main.postDelayed(refresh, if (period == "5minute") 5 * 60_000L else 60 * 60_000L)
             }
         }
     }
@@ -224,7 +226,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         lastInput = null
         prepareGeneration++
         say(HaText.ui("ui.components.statistics_charts.loading_statistics"))
-        if (isAttachedToWindow && isShown) ctx.main.postDelayed(refresh, RETRY_MS)
+        if (statistics.running) ctx.main.postDelayed(refresh, RETRY_MS)
     }
 
     /** [words] in place of the chart. */

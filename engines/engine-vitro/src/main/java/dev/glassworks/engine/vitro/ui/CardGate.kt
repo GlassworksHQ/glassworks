@@ -190,18 +190,27 @@ internal class WhileShown(private val main: Handler, private val start: () -> Un
         private set
     private val rest = Runnable { end() }
 
+    /** It's hidden, and [rest] waits. */
+    private var resting = false
+
     fun follow(shown: Boolean) {
-        main.removeCallbacks(rest)
-        if (shown == running) return
-        if (!shown) main.postDelayed(rest, CardGate.KEEP_MS) else {
-            running = true
-            start()
+        if (!shown) {
+            // Told again while it waits: the time goes on, or a hidden card that's told often would never stop.
+            if (running && !resting) main.postDelayed(rest, CardGate.KEEP_MS)
+            resting = running
+            return
         }
+        main.removeCallbacks(rest)
+        resting = false
+        if (running) return
+        running = true
+        start()
     }
 
     /** Stops now: the card left the page or failed. */
     fun end() {
         main.removeCallbacks(rest)
+        resting = false
         if (!running) return
         running = false
         stop()

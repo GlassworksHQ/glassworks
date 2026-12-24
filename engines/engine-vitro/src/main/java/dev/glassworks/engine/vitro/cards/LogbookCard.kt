@@ -252,7 +252,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         super.onDetachedFromWindow()
     }
 
-    /** Showing: its rows are asked for. */
+    /** Showing: its rows are asked for. The minute goes by this too, not by `isShown`: it's still counted when the card is back soon. */
     private val rows = WhileShown(ctx.main, ::open, ::stop)
 
     private fun open() {
@@ -304,6 +304,8 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
      */
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
+        // At once: it would stand over the next view.
+        if (!isShown) details.close()
         if (!isAttachedToWindow) return
         rows.follow(isShown)
     }
@@ -346,7 +348,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private fun today(): Long = dayOf(ctx.now(), HaLocale.timeZone())
 
     private fun tick() {
-        if (!isAttachedToWindow || !isShown || failure != null) return
+        if (!rows.running || failure != null) return
         if (today() != day) {
             day = today()
             timeline.refresh()
