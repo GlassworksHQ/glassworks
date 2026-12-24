@@ -2,7 +2,7 @@
 
 <p align="center">
   <b>A 4.7-inch portrait wall panel with a built-in Zigbee radio</b><br>
-  Beta. Verified on stock 3.7.0 (install, warm Undo, frame agent, Bluetooth proxy, touch, SSH closed, Glassworks hotspot overlay).
+  Beta. Install and Undo are verified on stock 3.7.0 and 4.5.3.
 </p>
 
 <p align="center">
@@ -28,7 +28,7 @@ The NSPanel Pro 120 is SONOFF's larger NSPanel Pro: a Rockchip RK3326-S with 2 G
 a 750 × 1334 portrait screen, a Silicon Labs EFR32MG21 Zigbee module, and Android 8.1 built as `userdebug`
 with test keys. Its boot chain is unsigned, which is what makes a reversible Glassworks install possible.
 
-**Beta in Kiln.** Kiln's browser install reaches the panel through its RockUSB Loader over the internal micro-USB: it backs up, writes a temporary loader to U-Boot Copy A, patches boot, and restores U-Boot Copy A before Android starts. Verified on a real unit running stock 3.7.0. Zigbee coordinator mode (alpha) ships in the boot image. The signed frame bundle adds experimental [radio roles](docs/radio.md) on stock 4.x with SONOFF’s rollback GBL.
+**Beta in Kiln.** Kiln's browser install reaches the panel through its RockUSB Loader over the internal micro-USB: it backs up, writes a temporary loader to U-Boot Copy A, patches boot, and restores U-Boot Copy A before Android starts. Verified on real units running stock 3.7.0 and 4.5.3. Zigbee coordinator mode (alpha) ships in the boot image. The signed frame bundle adds experimental [radio roles](docs/radio.md) on stock 4.x with SONOFF’s rollback GBL.
 
 ## Status
 
@@ -37,11 +37,11 @@ with test keys. Its boot chain is unsigned, which is what makes a reversible Gla
 | Hardware research and bench backup | Done on one unit (2026-12-11): Loader through the board's `UBOOT` pad, U-Boot's 32 MiB read guard patched in one copy, the whole eMMC read |
 | Frame design (this folder) | `frame.json`, render; beta status in Kiln |
 | Boot splash and animation | Verified on stock 3.7.0 ([preview](../../branding/sonoff-nspanel-pro-120/preview.webp)) |
-| App, panes, frame agent | Verified on stock 3.7.0: signed ARM64 app, frame agent (`0.3.0` boot image with hybrid OTA bundle verifier), SSH closed, ADB hardened, Bluetooth proxy, touch, `Glassworks_NNNN` hotspot overlay |
+| App, panes, frame agent | Verified on stock 3.7.0: signed ARM64 app, frame agent (`0.3.0` boot image with hybrid OTA bundle verifier), SSH closed, ADB hardened, Bluetooth proxy, touch, `Glassworks_NNNN` hotspot overlay. On stock 4.5.3: app, frame agent, presence wake, and app and frame updates from Home Assistant |
 | Zigbee coordinator | Alpha: Zigbee coordinator mode over TCP for ZHA (EFR32MG21, EZSP v8 on 3.7.0 and v14 on 4.x, 115200 8N1 on `/dev/ttyS5`). On 3.x, Off leaves SONOFF's `zgateway` untouched; on 4.x SONOFF's Zigbee stack runs inside SONOFF's app, which the frame agent keeps stopped |
-| Zigbee router | Experimental on 4.x. The router joined ZHA and the firmware round trip preserved a test coordinator network. Integrated switching still needs a panel test. |
-| Thread border router and repeater | Experimental on 4.x. Both roles passed component tests on one VLAN. Forwarding through the panel still needs an isolated test. [Radio roles and recovery](docs/radio.md) |
-| Kiln install and Undo | Verified on stock 3.7.0: one `UBOOT` pad bridge on install, warm `adb reboot bootloader` on Undo |
+| Zigbee router | Experimental on 4.x. The router joined ZHA and the firmware round trip preserved a test coordinator network. Switching to it from the panel works; joining has only been tested with the firmware on its own. |
+| Thread border router and repeater | Experimental on 4.x. The repeater joins a Thread network from the panel's own QR page. The border router starts and waits for Home Assistant to add it. Forwarding through the panel still needs an isolated test. [Radio roles and recovery](docs/radio.md) |
+| Kiln install and Undo | Verified on stock 3.7.0 and 4.5.3: one `UBOOT` pad bridge on install, warm `adb reboot bootloader` on Undo. If the boot logo stays for more than two minutes after Undo, reconnect the micro-USB cable |
 
 ## Hardware
 
@@ -57,7 +57,7 @@ with test keys. Its boot chain is unsigned, which is what makes a reversible Gla
 | Audio | 1 W speaker, two microphones |
 | USB | Internal micro-USB only, on the main board's edge |
 | Recovery | RockUSB Loader: bridge the `UBOOT` pad to `GND` while plugging in USB (case open) |
-| Android | 8.1, `userdebug`, test keys, stock software 3.7.0 |
+| Android | 8.1, `userdebug`, test keys, stock software 3.7.0 and 4.5.3 |
 
 ## Build and test locally
 
@@ -66,8 +66,9 @@ with test keys. Its boot chain is unsigned, which is what makes a reversible Gla
 frames/sonoff-nspanel-pro-120/tools/root/test/run.sh
 ```
 
-The app uses the shared panel panes. Sensor reporting and wake still need a bench test.
-The [frame agent](tools/root) handles time-zone requests only. The APK alone doesn't install it.
+The app uses the shared panel panes. The light sensor and proximity wake are verified on a panel.
+The [frame agent](tools/root) handles the time zone, app and frame updates, the Bluetooth address, the setup hotspot and
+the radio. The APK alone doesn't install it.
 
 ## Try Kiln locally
 
@@ -78,8 +79,8 @@ Run `npm run dev -w @glassworks/kiln-app` and use a desktop Chromium browser.
 | [Simulate the install](http://localhost:5174/sonoff-nspanel-pro-120?demo=run) | A simulated panel in the shared wizard: the RockUSB Loader, the temporary loader, the backup and the boot patch. No physical USB. |
 | [Simulate Undo](http://localhost:5174/sonoff-nspanel-pro-120?demo=undo-done) | The result after restoring the stock boot and U-Boot. |
 
-**Verified offline.** Kiln's staged first-boot script matches the one covered by the frame's safety tests.
-USB reconnection (including the temporary loader's return to Loader after a reset), first boot and a full Undo still need verification on a real panel.
+Kiln's staged first-boot script matches the one covered by the frame's safety tests. USB reconnection (including the
+temporary loader's return to Loader after a reset), first boot and a full Undo are verified on a real panel.
 
 **Android setup** checks the model, board, Android API, primary user, USB authentication, device ownership,
 launcher and running frame agent. It verifies that Glassworks opens before switching HOME. Undo can return
@@ -110,9 +111,9 @@ npm run typecheck -w @glassworks/sonoff-nspanel-pro-120-installer
 npm test -w @glassworks/sonoff-nspanel-pro-120-installer
 ```
 
-## Remaining firmware work
+## What the install does
 
-Kiln's install now does the plan from the [research](research/hardware.md), keeping the panel returnable to stock with SONOFF's updates:
+Kiln's install follows the plan from the [research](research/hardware.md), keeping the panel returnable to stock with SONOFF's updates:
 
 1. Open the case, bridge `UBOOT` to `GND`, and plug in the internal micro-USB to enter Loader.
 2. Read the chip, the partition table and both U-Boot copies; back up U-Boot, boot, recovery and misc first.
@@ -123,7 +124,7 @@ Kiln's install now does the plan from the [research](research/hardware.md), keep
 
 Verified offline: the loader patch and its seal, the boot image's kernel and RSCE second stage preserved, the overlay's files and the baked ADB key, the backup and undo order, Copy B never written, and every write read back. The installer unit tests and Kiln's full forgiveness contract (clean, auth refused, USB drop, reload in every step, stalled download, no touch) pass in simulation.
 
-**Still needs a real panel:** the stock-to-development boot, live USB re-enumeration after the temporary loader, Android's key authentication, the splash on the display, screen lock and wake, and a full Undo back to stock. Five restarts aren't a rollback plan ([why](research/hardware.md#launcher-and-boot-accounting-2026-12-11)); the backup is.
+**Verified on a real panel:** the first boot from stock, USB coming back after the temporary loader, Android's key authentication, the splash on the display, screen off and wake, and a full Undo back to stock. Five restarts aren't a rollback plan ([why](research/hardware.md#launcher-and-boot-accounting-2026-12-11)); the backup is.
 
 Nothing in this plan uses the eWeLink developer agreement, which SONOFF's users report ends official updates for good.
 

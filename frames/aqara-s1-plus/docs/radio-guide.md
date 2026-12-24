@@ -39,7 +39,7 @@ Every button on the panel performs the exact same action as its matching Home As
 
 1. Set **Radio mode** to **Zigbee coordinator (TCP)** and wait until **Radio status** starts with `ok`.
 2. In Home Assistant, add the **Zigbee Home Automation (ZHA)** integration. Choose radio type **EZSP** and enter the serial path `socket://<panel IP>:6638` (also displayed in **Radio status**).
-3. When ZHA asks how to initialize the network, select **Keep the radio's network settings**. *(Creating a brand-new network or restoring a backup hangs on older ZHA builds until upstream fix [zigpy/bellows#774](https://github.com/zigpy/bellows/pull/774) lands in a Home Assistant release.)*
+3. When ZHA asks how to initialize the network, select **Keep the radio's network settings**. *(Creating a brand-new network or restoring a backup hangs on Home Assistant 2026.11 and older. Home Assistant 2026.12 includes the fix.)*
 
 ## Zigbee coordinator with Zigbee2MQTT
 

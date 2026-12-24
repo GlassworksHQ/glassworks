@@ -84,4 +84,11 @@ The supervisor now requires a `Done` response to each of `srp server disable`, `
 
 Run `tools/radio/build.sh OUT` from the frame directory. The [builder](../tools/radio/build.sh) pins Nabu Casa's source and image, Simplicity SDK 2026.6.1, GCC 14.2.1.20241119 and the build timestamp. The [ZAP override](../tools/radio/config/zcl/zcl_config.zap) changes only the Basic cluster manufacturer and model. The router retains router_nvram_reset, eui64_unique, beacon_filter and bootloader_cli. Its generated HFXO configuration is 38.4 MHz with CTUNE 140 fallback. The [arm64 OTBR build](../tools/radio/build-otbr.sh) follows S1's pinned REST profile and uses `spinel+hdlc+uart:///dev/ttyS5?uart-baudrate=115200` without CPC. Kiln and the signed frame bundle include both application images. The NCP stays on the panel.
 
-**Still untested on the panel.** The maintainer approved merging with the integrated supervisor run owed at the next Kiln install. Exercise switching and recovery, joined v14 coordinator backup, UART ownership, reboot and Off. Isolate forwarding through this border router and check netd rules, Wi-Fi reconnect, firewall denial from another host, mDNS goodbyes and restoration of forwarding and RA settings.
+**Verified with the integrated supervisor (2026-12-16),** on a stock 4.5.3 panel installed through Kiln ([test notes](https://github.com/GlassworksHQ/glassworks/pull/2835)). The panel switched through every role and back to the coordinator:
+
+- **Thread router:** took the dataset through the panel's QR page and came up as `router`.
+- **Thread border router:** `ok thread: REST :8081, waiting for Home Assistant to add this border router`.
+- **Zigbee router:** flashed and reported `not joined`.
+- **Zigbee coordinator:** SONOFF's NCP restored, `ok zigbee_tcp: EZSP on tcp:6638`.
+
+**Still untested on the panel.** The backup question when leaving a coordinator network that is in use, recovery from a failed switch, and a reboot in each role. Isolate forwarding through this border router and check netd rules, Wi-Fi reconnect, firewall denial from another host, mDNS goodbyes and restoration of forwarding and RA settings.
