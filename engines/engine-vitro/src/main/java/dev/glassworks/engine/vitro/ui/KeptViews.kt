@@ -91,12 +91,7 @@ internal class KeptViews(private val owner: VitroView) {
 
     /** Drops built view [index], which opens again as it is now: scrolled to the same place, with the same text typed. */
     fun drop(index: Int) {
-        val cache = owner.viewCache
-        owner.dashboard?.views?.getOrNull(index)?.let(cache::viewKey)?.let { key ->
-            scrollOf(cache[index])?.scrollY?.takeIf { it > 0 }?.let { cache.droppedScrolls[key] = it }
-            val drafts = drafts(index).filterValues { it.draft.isNotBlank() }.mapValues { it.value.draft }
-            if (drafts.isNotEmpty()) cache.droppedDrafts[key] = drafts
-        }
+        keepPlace(index)
         left -= index
         val trees = owner.forgetView(index, keepIslands = false)
         // All of it stops listening now: a card still on the page could make new ones for a change that comes meanwhile.
@@ -104,6 +99,16 @@ internal class KeptViews(private val owner: VitroView) {
         apart += trees
         owner.mainHandler.removeCallbacks(takeApart)
         owner.mainHandler.post(takeApart)
+    }
+
+    /** Built view [index] goes: where it's scrolled and the text that wasn't sent wait for it to be built again. */
+    fun keepPlace(index: Int) {
+        val cache = owner.viewCache
+        owner.dashboard?.views?.getOrNull(index)?.let(cache::viewKey)?.let { key ->
+            scrollOf(cache[index])?.scrollY?.takeIf { it > 0 }?.let { cache.droppedScrolls[key] = it }
+            val drafts = drafts(index).filterValues { it.draft.isNotBlank() }.mapValues { it.value.draft }
+            if (drafts.isNotEmpty()) cache.droppedDrafts[key] = drafts
+        }
     }
 
     /** Takes dropped cards off the page for [SLICE_MS], and goes on after the next frame. */

@@ -19,6 +19,13 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | "Done" after "Open door", without a connection to Home Assistant | It says "Done" at once (read in the source, not tried) | It doesn't say "Done" | Nothing was sent, so the door stays shut | #3641, `TilePressTest` |
 | "Really open?" on a tile that goes off screen | It stays until its five seconds are over (read in the source, not tried) | The tile asks again | Whoever comes back to it hasn't been asked | #3641, `TileMachineFeaturesTest` |
 
+## Typing in a card
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| A text helper changes somewhere else while somebody types in its row | The new value takes the place of what was typed (read in the source, not tried) | What was typed stays, and goes out as the field is left | Nobody should lose what they're writing | #4061, `TypedFieldsTest` |
+| Somebody saves the dashboard while somebody else types in one of its cards | Every card is made new, and the text is gone (read in the source, not tried) | The text stays if its card hasn't changed | The same | #4061, `TypedFieldsTest` |
+
 ## Pictures
 
 | What | Home Assistant | Vitro | Why | Issue and test |

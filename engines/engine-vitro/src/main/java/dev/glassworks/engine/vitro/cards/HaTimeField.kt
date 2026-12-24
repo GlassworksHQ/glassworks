@@ -24,6 +24,8 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.Typed
+import dev.glassworks.engine.vitro.ui.TypedField
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -68,7 +70,8 @@ internal object HaTimeInput {
  * reports the whole time ([onChange]).
  */
 @SuppressLint("ViewConstructor")
-internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.context) {
+internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.context), TypedField {
+    override var typedName = ""
     private val look = HaInputLook(ctx)
     private val twelve = HaFormat.useAmPm()
     private val inputs = listOf(input("hh", EditorInfo.IME_ACTION_NEXT), input("mm", EditorInfo.IME_ACTION_DONE))
@@ -152,6 +155,14 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
         }
         edited = false
         half?.show(p.half)
+    }
+
+    override fun typed(): Typed? = Typed.of(inputs, unsent = edited)
+
+    override fun putBack(typed: Typed) {
+        if (disabled) return
+        binding = true
+        try { typed.putIn(inputs) { v, text -> v.setText(text); edited = true } } finally { binding = false }
     }
 
     /** True when either field's text differs from the bound [value] (a live edit not yet committed). */

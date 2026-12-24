@@ -81,6 +81,9 @@ internal class ViewCache private constructor(private val trees: LinkedHashMap<In
     /** The text somebody had typed in a dropped view's cards and not sent, by the card ([KeptViews]). */
     val droppedDrafts = HashMap<String, Map<String, String>>()
 
+    /** What's typed in the views built now stays behind with them ([TypedFields]), until the next view is on screen. */
+    var textsGo = false
+
     /**
      * The key [sidebarTabs] and [sidebarScrolls] keep [view] under: its `path`, else its title and place. A refresh
      * of the dashboard that moves its views doesn't hand one view's tab to another.
@@ -94,6 +97,7 @@ internal class ViewCache private constructor(private val trees: LinkedHashMap<In
         sidebarScrolls.clear()
         droppedScrolls.clear()
         droppedDrafts.clear()
+        textsGo = true
     }
 
     /** For each cached view, the scripts its islands could load when it was built ([IslandScripts]). */

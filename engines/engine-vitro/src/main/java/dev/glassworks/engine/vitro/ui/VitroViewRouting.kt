@@ -303,6 +303,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     }
 
     keptViews.shown(index)
+    typedFields.shown(index)
     // Keep-alive cache: toggle visibility instead of destroying built native views. Pinned cards follow their view.
     for (i in 0 until contentHost.childCount) {
         val child = contentHost.getChildAt(i)
@@ -324,6 +325,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         finishBuild(index, viewCfg, t0, cached = cached != null)
         return
     }
+    typedFields.putBack(index, whole = false)
     // The first screen is on screen; the cards below it follow ([SlicedBuild]), while 16 ms of the build are left
     // now, the rest once that screen is drawn.
     updateIslandsShown()
@@ -347,6 +349,7 @@ internal fun VitroView.finishBuild(index: Int, viewCfg: ViewConfig, t0: Long, ca
     updateIslandsShown()
     updateCardsHidden()
     popUps.shown(viewCfg, rebuilt = !cached)
+    if (!cached) typedFields.putBack(index, whole = true)
 
     val elapsed = SystemClock.elapsedRealtime() - t0
     // The report follows the tree on screen: a cached tree keeps the card-mod state it was built with. Its config and
