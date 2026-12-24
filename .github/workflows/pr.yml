@@ -1512,7 +1512,7 @@ jobs:
       - name: Say when this pull request changes the stored pictures' key
         if: github.event_name == 'pull_request'
         run: |
-          files=$(git diff --name-only HEAD^1 HEAD | node tools/vitro-parity/lib/webcache.mjs --changed-inputs | paste -sd ' ')
+          files=$(git diff --name-only --no-renames HEAD^1 HEAD | node tools/vitro-parity/lib/webcache.mjs --changed-inputs | paste -sd ' ')
           if [ -n "$files" ]; then
             say="This pull request changes the stored pictures' key, so it merges only from about 08:00 UTC until the nightly starts (tools/vitro-parity/README.md). Because of: $files"
             echo "::notice title=Stored pictures' key::$say"

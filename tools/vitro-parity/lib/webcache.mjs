@@ -8,7 +8,7 @@
 //
 // CLI:
 //   node tools/vitro-parity/lib/webcache.mjs --global-hash     # prints the global render-environment hash
-//   git diff --name-only <base> | node tools/vitro-parity/lib/webcache.mjs --changed-inputs   # which of these files change it
+//   git diff --name-only --no-renames <base> | node tools/vitro-parity/lib/webcache.mjs --changed-inputs   # which of these files change it
 //
 // Touches: reads repo files to compute --global-hash, and stdin for --changed-inputs; reads/writes only the cache dir passed by the caller.
 import { createHash } from 'node:crypto';
