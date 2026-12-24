@@ -439,7 +439,7 @@ views:
   });
 
   it("checks the geometry of the matching placement rule with highest specificity", () => {
-    const style = ":host(.hero) ha-card { position: fixed; left: 10px; right: 10px } :host { position: static }";
+    const style = ":host(.hero) ha-card { position: fixed; top: 10px; bottom: 10px } :host { position: static }";
     const check = (name: string) => auditDashboard(JSON.stringify({
       views: [{ cards: [{ type: "custom:button-card", card_mod: { class: name, style } }] }],
     })).triggers;
@@ -507,8 +507,9 @@ views:
     const map = (css: string) => auditDashboard(`views:\n  - cards:\n      - type: tile\n        card_mod:\n          style:\n            .: |\n              ${css}\n`);
     expect(map("ha-card:nth-child(1) { opacity: .5; }").warnings).toHaveLength(1);
     expect(map("ha-card.compact:focus-visible { opacity: .5; }").warnings).toHaveLength(0);
-    // A conditional at-rule isn't evaluated natively, even around the card's own rule.
-    expect(map("@media (min-width: 1px) { ha-card { opacity: .5; } }").warnings).toHaveLength(1);
+    // A media query Vitro reads is; another conditional at-rule isn't, even around the card's own rule.
+    expect(map("@media (min-width: 1px) { ha-card { opacity: .5; } }").warnings).toHaveLength(0);
+    expect(map("@media (hover: none) { ha-card { opacity: .5; } }").warnings).toHaveLength(1);
     expect(style("@supports (display: grid) { ha-card { opacity: .5; } }").warnings).toHaveLength(1);
     // An @ inside a quoted attribute value isn't an at-rule, in the engine's scan (CardCompat.topLevelAtRules) either.
     expect(map('ha-card[data-label="@media"] { opacity: .5; }').warnings).toHaveLength(0);
@@ -949,7 +950,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
   // CompatCheckerTest.aQuotedCommentOpenerDoesNotHideTheRulesAfterIt and ThemeResolverTest.aQuotedCommentOpenerIsTextNotAComment.
   it("doesn't let a quoted comment opener hide the rules after it", () => {
     const mushroom = (css: string) => ({ type: "custom:mushroom-template-card", primary: "x", card_mod: { style: css } });
-    island(mushroom('ha-card { --label: "/*"; } @media (max-width: 1px) { ha-card { padding: 0 } } /* note */'), "`@media`");
+    island(mushroom('ha-card { --label: "/*"; } @media (hover: none) { ha-card { padding: 0 } } /* note */'), "`@media`");
     island(mushroom("ha-card { --label: '/*'; } ha-card .content { font-size: 20px } /* note */"), "reaches inside the card");
     expect(native(mushroom("/* @media (max-width: 1px) { } */ ha-card { opacity: 0.5 }"))).toEqual([]);
     // Native, and the rule is read (its custom property is noted): the quoted brace doesn't swallow it.
@@ -968,7 +969,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(native(mushroom('ha-card[data-label="@media"] { opacity: 0.5 }'))).toEqual([]);
     expect(native(mushroom("ha-card[data-label='@supports'] { opacity: 0.5 }"))).toEqual([]);
     expect(native(mushroom("--art: url(/local/a@home.png); ha-card { opacity: 0.5 }"))).toEqual([]);
-    island(mushroom("@media (max-width: 1px) { ha-card { padding: 0 } }"), "`@media`");
+    island(mushroom("@media (hover: none) { ha-card { padding: 0 } }"), "`@media`");
     island(mushroom("ha-card { opacity: 0.5 }\n  @supports (display: grid) { ha-card { padding: 0 } }"), "`@supports`");
     island(mushroom('@charset "utf-8"; @layer base { ha-card { padding: 0 } }'), "`@layer`");
     expect(native(mushroom('@charset "utf-8"; ha-card { opacity: 0.5 }'))).toEqual([]);
@@ -998,7 +999,8 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     island(mushroom("ha-card { background: radial-gradient(circle, #fff, #000) }"), "only linear gradients");
     island(mushroom("ha-card { transform: scale(0.9) }"), "transform");
     island(mushroom("ha-card { animation: pulse 2s infinite } @keyframes pulse { 50% { opacity: 0.5 } }"), "animation");
-    island(mushroom("@media (max-width: 600px) { ha-card { padding: 0 } }"), "`@media`");
+    island(mushroom("@media (max-width: 600px) { ha-card { filter: grayscale(1) } }"), "filter");
+    island(mushroom("@media (pointer: coarse) { ha-card { padding: 0 } }"), "`@media`");
     island(mushroom("ha-card { filter: grayscale(1) }"), "filter");
     island(mushroom("ha-card { border: 2px dashed #fff }"), "only solid borders");
     island(mushroom("ha-card { height: 120px }"), "height");
@@ -1009,7 +1011,8 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     island(mushroom("ha-card { pointer-events: none }"), "pointer-events");
     island(mushroom("ha-card { contain: size }"), "contain");
     island(mushroom("ha-card { background: linear-gradient(red, blue), linear-gradient(blue, red) }"), "layered backgrounds");
-    island(mushroom("ha-card { position: fixed; left: 10px; right: 10px }"), "stretch it between them");
+    island(mushroom("ha-card { position: fixed; top: 10px; bottom: 10px }"), "stretch it between them");
+    native(mushroom("ha-card { position: fixed; left: 10px; right: 10px }"));
     // font-size is read on tile and Mushroom cards.
     native(mushroom("ha-card { font-size: 18px }"));
     // A pinned card needs a width above zero, as the engine reads it.

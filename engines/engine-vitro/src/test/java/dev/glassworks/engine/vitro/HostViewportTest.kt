@@ -128,6 +128,67 @@ class HostViewportTest {
     }
 
     /** Android's bars shown for a moment: the configuration's height is another, the page's isn't. */
+    /** The soft keyboard comes up, and takes [heightCss] of the page. */
+    private fun VitroView.keyboardOver(widthCss: Int, heightCss: Int, left: Int) {
+        viewport.keyboardOpen = { true }
+        resize(widthCss, left)
+        assertEquals(heightCss, viewport.heightDp)
+    }
+
+    /** What a card is filled with: its card_mod background as drawn, by the card's name. */
+    private fun fills(vv: VitroView) = all(vv).filterIsInstance<TileCardView>().filter { it.isShown }.associate { t ->
+        val bmp = android.graphics.Bitmap.createBitmap(t.width, t.height, android.graphics.Bitmap.Config.ARGB_8888)
+        t.draw(android.graphics.Canvas(bmp))
+        t.titleView.text.toString() to (bmp.getPixel(t.width - 30, t.height / 2) and 0xFFFFFF)
+    }
+
+    private fun tile(i: Int, css: String, more: String = "") = """{"type": "tile", "entity": "light.l$i", "card_mod": {"style": "$css"}$more}"""
+
+    /** #4016: `@media` in card_mod, on a card, in a stack and in a card that auto-entities makes, against the page's size. */
+    @Test fun cardModsMediaQueriesFollowThePage() {
+        val green = "ha-card { background: #00ff00; }"
+        val auto = """{"type": "custom:auto-entities", "filter": {"include": [{"entity_id": "light.l3", "options": {"type": "tile", "card_mod": {"style": "@media (max-width: 600px) { $green }"}}}]},
+            "card": {"type": "vertical-stack"}, "card_param": "cards"}"""
+        val vv = page(1200, 800, """{"cards": [${tile(0, "@media (max-width: 600px) { $green }")},
+            {"type": "vertical-stack", "cards": [${tile(1, "@media (orientation: portrait) { $green }")}]},
+            ${tile(2, "ha-card { background: #ff0000; } @media (hover: none) { $green }")}, $auto]}""")
+        assertEquals("at 1200 x 800 none holds, and hover isn't read", listOf(false, false, false, false), (0..3).map { fills(vv)["Lamp $it"] == 0x00FF00 })
+        assertEquals(0xFF0000, fills(vv)["Lamp 2"])
+        val first = vv.viewCache[0]
+        vv.resize(1100, 780)
+        assertSame("the same answers: not built again", first, vv.viewCache[0])
+        store.putLocal(EntityState("light.l0", "off", mapOf("friendly_name" to "Lamp 0")))
+        settle()
+        assertSame("nor for a state", first, vv.viewCache[0])
+        vv.resize(500, 780)
+        assertEquals("at 500 x 780", listOf(true, true, false, true), (0..3).map { fills(vv)["Lamp $it"] == 0x00FF00 })
+        val second = vv.viewCache[0]
+        assertNotSame(first, second)
+        vv.keyboardOver(500, 780, left = 400)
+        assertSame("the keyboard takes nothing from the page", second, vv.viewCache[0])
+    }
+
+    /** #3883: a pinned card that a turn shows or takes is in the overlay, once, or nowhere. */
+    @Test fun aPinnedCardComesAndGoesWithThePage() {
+        val view = """{"type": "custom:masonry-layout", "cards": [{"type": "tile", "entity": "light.l0"},
+            ${tile(1, "ha-card { position: fixed; bottom: 20px; left: 10px; right: 30px; }", """, "view_layout": {"show": {"mediaquery": "(min-width: 600px)"}}""")},
+            {"type": "tile", "entity": "light.l2"}]}"""
+        val vv = page(900, 700, view)
+        fun pinned() = vv.overlayLayer.let(::all).filterIsInstance<TileCardView>().filter { it.isShown }
+        assertEquals(listOf("Lamp 0", "Lamp 1", "Lamp 2"), shownTiles(vv).sorted())
+        assertEquals("stretched from left to right", 860 * 3 / 2, pinned().single().width)
+        vv.resize(500, 700)
+        assertEquals("gone", listOf("Lamp 0", "Lamp 2"), shownTiles(vv).sorted())
+        vv.resize(800, 700)
+        assertEquals("back, and only once", listOf("Lamp 0", "Lamp 1", "Lamp 2"), shownTiles(vv).sorted())
+        assertEquals("over the page", 760 * 3 / 2, pinned().single().width)
+        val now = vv.viewCache[0]
+        vv.resize(700, 650)
+        assertSame("still shown: not built again", now, vv.viewCache[0])
+        vv.keyboardOver(700, 650, left = 300)
+        assertSame("nor for the keyboard", now, vv.viewCache[0])
+    }
+
     @Test fun androidsBarsShownForAMomentChangeNothing() {
         val vv = page(1280, 720, conditions)
         val built = vv.viewCache[0]

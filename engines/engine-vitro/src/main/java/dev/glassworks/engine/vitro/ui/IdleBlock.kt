@@ -278,7 +278,8 @@ internal class IdleBlock(
     }
 
     /** [VitroView.buildViewTree]'s layouts, for a block [ViewBlock.widthDp] wide that doesn't scroll. */
-    private fun VitroView.layOut(view: ViewConfig, ctx: VitroCardContext): View {
+    private fun VitroView.layOut(config: ViewConfig, ctx: VitroCardContext): View {
+        val view = ViewMedia(viewport).of(config)
         fun card(card: CardConfig, on: VitroCardContext = ctx) = wrapVisibility(card, buildCard(card, on, fillViewport = false), ctx)
         val only = view.cards.firstOrNull()
         return when {

@@ -1826,6 +1826,86 @@ export function topLevelAtRules(css: string): string[] {
   return out;
 }
 
+/**
+ * A sheet with the rules of each `@media` block, nested ones too, whose query `holds`; any other block stays for the
+ * readers to skip (the engine's CssMedia.resolve, css-media-cases.json).
+ */
+export function resolveMedia(css: string, holds: (query: string) => boolean): string {
+  if (!/@media/i.test(css)) return css;
+  let out = "";
+  let from = 0;
+  let depth = 0;
+  let ruleStart = true;
+  for (let i = 0; i < css.length; ) {
+    const past = skipCssToken(css, i);
+    if (past > i) {
+      if (/["'\\]/.test(css[i]) || css.startsWith("{{", i)) ruleStart = false;
+      i = past;
+      continue;
+    }
+    const block = depth === 0 && ruleStart ? mediaBlock(css, i) : null;
+    if (block) {
+      const [open, close] = block;
+      const query = css.slice(i + 6, open).trim();
+      if (query === "" || holds(query)) {
+        out += css.slice(from, i) + resolveMedia(css.slice(open + 1, close), holds);
+        from = close + 1;
+      }
+      i = close + 1;
+      continue;
+    }
+    const c = css[i];
+    if (c === "{") depth++;
+    else if (c === "}" && depth > 0) depth--;
+    if (!/\s/.test(c)) ruleStart = c === "}" || c === ";";
+    i++;
+  }
+  return out + css.slice(from);
+}
+
+/** The `{` and the `}` of the `@media` block that starts at `at`, or null when none does or it isn't closed. */
+function mediaBlock(css: string, at: number): [number, number] | null {
+  if (!/^@media(?![\w-])[\s\S]/i.test(css.slice(at, at + 7))) return null;
+  let open = -1;
+  let depth = 0;
+  for (let i = at + 6; i < css.length; ) {
+    const past = skipCssToken(css, i);
+    if (past > i) {
+      i = past;
+      continue;
+    }
+    const c = css[i];
+    if (c === ";" && open < 0) return null;
+    if (c === "{") {
+      if (open < 0) open = i;
+      depth++;
+    } else if (c === "}" && --depth <= 0) return open < 0 ? null : [open, i];
+    i++;
+  }
+  return null;
+}
+
+/** Past the escape, comment, string or template that starts at `i`; `i` itself when none does. */
+function skipCssToken(css: string, i: number): number {
+  const past = (end: string) => {
+    const at = css.indexOf(end, i + 2);
+    return at < 0 ? css.length : at + end.length;
+  };
+  const c = css[i];
+  if (c === "\\") return Math.min(i + 2, css.length);
+  if (css.startsWith("/*", i)) return past("*/");
+  if (css.startsWith("{{", i)) return past("}}");
+  if (css.startsWith("{%", i)) return past("%}");
+  if (css.startsWith("{#", i)) return past("#}");
+  if (c !== '"' && c !== "'") return i;
+  let j = i + 1;
+  while (j < css.length && css[j] !== c && css[j] !== "\n") j += css[j] === "\\" ? 2 : 1;
+  return Math.min(j + 1, css.length);
+}
+
+/** The queries Vitro reads (VisibilityCondition.evaluateMediaQuery); one it can't read never applies its rules. */
+const MEDIA_QUERY = new RegExp((NATIVE_OPTIONS.defs.mediaQuery as { pattern: string }).pattern);
+
 type Sel =
   | { kind: "honored"; host: boolean }
   | { kind: "benign" }
@@ -2032,7 +2112,8 @@ function surfaceClasses(card: Obj, type: string, host: Set<string>): Set<string>
 
 function checkSheet(card: Obj, type: string, key: string, rawCss: string, sheet: Sheet, reasons: Set<string>, propertyReasons: Set<string>, notes: Set<string>) {
   // Template blocks go; expressions become a placeholder so the shape around them still parses.
-  const css = stripCssComments(rawCss).replace(JINJA_BLOCK, " ").replace(JINJA_EXPR, TPL);
+  // The rules in an `@media` Vitro can read are drawn at some size of the page, so they're checked as any other.
+  const css = stripCssComments(resolveMedia(rawCss, (q) => MEDIA_QUERY.test(q))).replace(JINJA_BLOCK, " ").replace(JINJA_EXPR, TPL);
   for (const at of topLevelAtRules(css)) {
     if (!HARMLESS_AT_RULES.has(at)) reasons.add(`card_mod \`@${at}\` rules aren't evaluated natively`);
   }
@@ -2280,12 +2361,10 @@ function pinnedGeometryProblem(placement: Record<string, string>): string | null
   const right = inset("right");
   const top = inset("top");
   const bottom = inset("bottom");
-  const width = placement.width !== undefined && !UNSET.has(placement.width) ? placement.width : null;
   const [cx, cy] = (placement.transform !== undefined ? centeredAxes(placement.transform) : null) ?? [false, false];
   if ((cx && (left !== "50%" || right !== null)) || (cy && (top !== "50%" || bottom !== null))) {
     return "isn't drawn natively (only centering a pinned card at `left: 50%` / `top: 50%`)";
   }
-  if (left !== null && right !== null && width === null) return "`left` and `right` without a `width` stretch it between them, which the overlay doesn't draw";
   if (top !== null && bottom !== null) return "`top` and `bottom` stretch it between them, which the overlay doesn't draw";
   return null;
 }

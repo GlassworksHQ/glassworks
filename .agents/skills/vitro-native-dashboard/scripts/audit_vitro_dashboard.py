@@ -1593,6 +1593,76 @@ def strip_css_comments(css: str) -> str:
     return "".join(out)
 
 
+MEDIA_QUERY = re.compile(NATIVE_OPTIONS["defs"]["mediaQuery"]["pattern"])
+
+
+def _skip_css_token(css: str, i: int) -> int:
+    """Past the escape, comment, string or template that starts at i; i itself when none does."""
+    if css[i] == "\\":
+        return min(i + 2, len(css))
+    for start, stop in (("/*", "*/"), ("{{", "}}"), ("{%", "%}"), ("{#", "#}")):
+        if css.startswith(start, i):
+            at = css.find(stop, i + 2)
+            return len(css) if at < 0 else at + 2
+    if css[i] not in "\"'":
+        return i
+    j = i + 1
+    while j < len(css) and css[j] not in (css[i], "\n"):
+        j += 2 if css[j] == "\\" else 1
+    return min(j + 1, len(css))
+
+
+def _media_block(css: str, at: int):
+    """The `{` and the `}` of the `@media` block that starts at `at`, or None when none does or it isn't closed."""
+    if not re.compile(r"@media(?![\w-])(?=.)", re.I | re.S | re.A).match(css, at):
+        return None
+    opened, depth, i = -1, 0, at + 6
+    while i < len(css):
+        past = _skip_css_token(css, i)
+        if past > i:
+            i = past
+            continue
+        if css[i] == ";" and opened < 0:
+            return None
+        if css[i] == "{":
+            opened = i if opened < 0 else opened
+            depth += 1
+        elif css[i] == "}":
+            depth -= 1
+            if depth <= 0:
+                return None if opened < 0 else (opened, i)
+        i += 1
+    return None
+
+
+def resolve_media(css: str, holds) -> str:
+    """The sheet with the rules of each `@media` block whose query holds; any other stays (the engine's CssMedia)."""
+    if "@media" not in css.lower():
+        return css
+    out, start, depth, rule_start, i = [], 0, 0, True, 0
+    while i < len(css):
+        past = _skip_css_token(css, i)
+        if past > i:
+            if css[i] in "\"'\\" or css.startswith("{{", i):
+                rule_start = False
+            i = past
+            continue
+        block = _media_block(css, i) if depth == 0 and rule_start else None
+        if block:
+            query = css[i + 6:block[0]].strip()
+            if not query or holds(query):
+                out += [css[start:i], resolve_media(css[block[0] + 1:block[1]], holds)]
+                start = block[1] + 1
+            i = block[1] + 1
+            continue
+        c = css[i]
+        depth = depth + 1 if c == "{" else max(0, depth - 1) if c == "}" else depth
+        if not c.isspace():
+            rule_start = c in "};"
+        i += 1
+    return "".join([*out, css[start:]])
+
+
 def css_parts(css: str, delimiters: str = "{};"):
     """Yield each selector or declaration and its delimiter outside strings, escapes, brackets and functions."""
     quote = ""
@@ -1697,8 +1767,6 @@ def unsupported_mod_placement(placement: dict) -> bool:
         length = PINNED_LENGTH.fullmatch(width)
         if not length or not NUMBER.fullmatch(length[1]) or float(length[1]) <= 0:
             return True
-    elif "left" in offsets and "right" in offsets:
-        return True
     if ("top" in offsets and "bottom" in offsets) or any(not PINNED_LENGTH.fullmatch(v) for v in offsets.values()):
         return True
     return unsupported_centering(transform, offsets)
@@ -1847,7 +1915,7 @@ def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset()) -> bo
     title = own and card_type == "custom:mushroom-title-card"
     targets = []
     # Preserve a value for templated declarations, like CardCompat.checkSheetUncached.
-    text = JINJA.sub(lambda m: "__tpl__" if m[0].startswith("{{") else " ", strip_css_comments(css))
+    text = JINJA.sub(lambda m: "__tpl__" if m[0].startswith("{{") else " ", strip_css_comments(resolve_media(css, MEDIA_QUERY.search)))
     depth = 0
     in_keyframes = False
     mod = card_type == "custom:mod-card"

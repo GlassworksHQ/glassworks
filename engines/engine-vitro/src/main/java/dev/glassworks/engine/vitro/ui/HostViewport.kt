@@ -98,7 +98,8 @@ internal fun VitroView.rebuildWhenOther(container: View, viewIndex: Int, answer:
         asked = true
         post {
             asked = false
-            if (answer() != built) rebuildForColumns(viewIndex)
+            // Two answers of one view can change at once: the first build takes the [container] out, and is enough.
+            if (container.isAttachedToWindow && answer() != built) rebuildForColumns(viewIndex)
         }
     }
 }
