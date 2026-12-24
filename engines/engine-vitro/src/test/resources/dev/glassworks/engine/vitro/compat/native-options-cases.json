@@ -2102,6 +2102,18 @@
     { "what": "#3360: view background object with quoted opacity string falls back to HA's frontend", "route": "frontend",
       "view": { "background": { "image": "/local/bg.jpg", "opacity": "0" }, "cards": [{ "type": "tile", "entity": "light.a" }] } },
     { "what": "#3360: view background object with unknown alignment falls back to HA's frontend", "route": "frontend",
-      "view": { "background": { "image": "/local/bg.jpg", "alignment": "10% 20%" }, "cards": [{ "type": "tile", "entity": "light.a" }] } }
+      "view": { "background": { "image": "/local/bg.jpg", "alignment": "10% 20%" }, "cards": [{ "type": "tile", "entity": "light.a" }] } },
+    { "what": "#3716: sections view with dense_section_placement true stays native", "route": "native",
+      "view": { "type": "sections", "dense_section_placement": true, "sections": [{ "type": "grid", "cards": [{ "type": "tile", "entity": "light.a" }] }] } },
+    { "what": "#3716: sections view with quoted dense_section_placement falls back to HA's frontend", "route": "frontend",
+      "view": { "type": "sections", "dense_section_placement": "false", "sections": [{ "type": "grid", "cards": [{ "type": "tile", "entity": "light.a" }] }] } },
+    { "what": "#3717: section with boolean background stays native", "route": "native",
+      "view": { "type": "sections", "sections": [{ "type": "grid", "background": true, "cards": [{ "type": "tile", "entity": "light.a" }] }, { "type": "grid", "background": false, "cards": [{ "type": "tile", "entity": "light.a" }] }] } },
+    { "what": "#3717: section with color and opacity background object stays native", "route": "native",
+      "view": { "type": "sections", "sections": [{ "type": "grid", "background": { "color": "primary", "opacity": 25 }, "cards": [{ "type": "tile", "entity": "light.a" }] }] } },
+    { "what": "#3717: section with out-of-range background opacity falls back to HA's frontend", "route": "frontend",
+      "view": { "type": "sections", "sections": [{ "type": "grid", "background": { "opacity": 150 }, "cards": [{ "type": "tile", "entity": "light.a" }] }] } },
+    { "what": "#3717: section with string background falls back to HA's frontend", "route": "frontend",
+      "view": { "type": "sections", "sections": [{ "type": "grid", "background": "red", "cards": [{ "type": "tile", "entity": "light.a" }] }] } }
   ]
 }
