@@ -42,11 +42,13 @@ class WifiChangeMockups {
         var joined: ((WifiChange.Joined) -> Unit)? = null
         override fun block() = block
         override fun current() = home
-        override fun isSaved(name: String) = false
+        override fun on() = true
+        override fun before(name: String) = WifiChange.Before()
+        override fun settle(p: WifiChange.Pending, stays: Boolean) = true
         override fun nearby() = listOf("Garden Shed", "Brightside Guest", "Studio 5G", "Neighbor's Wi-Fi")
         override fun join(name: String, password: String, done: (WifiChange.Joined) -> Unit) { joined = done }
         override fun cancel() {}
-        override fun goBack(to: WifiChange.Network, leave: String, forget: Boolean, done: (Boolean) -> Unit) = done(true)
+        override fun goBack(p: WifiChange.Pending, done: (Boolean) -> Unit) = done(true)
         override fun reaches(done: (Boolean) -> Unit) = done(false)
         override fun armHotspot() {}
     }

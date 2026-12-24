@@ -124,11 +124,27 @@ public class WifiProvisioner(
      * A saved network the device is on, for [onNetwork] and [goBack].
      *
      * @property name The network's name (SSID), unquoted.
-     * @property netId Android's id for its saved configuration.
+     * @property netId Android's id for its saved configuration, or -1 when it isn't known. Another one after a restart:
+     *   Android numbers its saved networks again.
+     * @property security Its kind of security (`PSK`, `OPEN`…), or null when it isn't known: two saved networks can have
+     *   one name.
      */
-    public data class OnNetwork(public val name: String, public val netId: Int) {
+    public data class OnNetwork(public val name: String, public val netId: Int, public val security: String? = null) {
         /** For a log: the id, never the network's name. */
         override fun toString(): String = "OnNetwork(netId=$netId)"
+    }
+
+    /**
+     * What was saved before a [connect] to another network, from [before]: [goBack] and [settle] undo only what is new.
+     *
+     * @property name The network about to be joined.
+     * @property kept The kinds of security it was already saved with; empty when it wasn't saved. Those entries are never
+     *   forgotten.
+     * @property off The names of the saved networks that were switched off already, so they stay off.
+     */
+    public data class Before(public val name: String, public val kept: Set<String> = emptySet(), public val off: Set<String> = emptySet()) {
+        /** For a log: never a network's name. */
+        override fun toString(): String = "Before(kept=$kept, off=${off.size})"
     }
 
     /** Why this app can't move the device from one saved network to another and back ([switchBlock]). */
@@ -165,82 +181,184 @@ public class WifiProvisioner(
         val i = runCatching { wm.connectionInfo }.getOrNull() ?: return null
         if (i.supplicantState != SupplicantState.COMPLETED || i.networkId == -1 || i.ipAddress == 0) return null
         val name = WifiSecurityRules.unquote(i.ssid)?.takeIf { it.isNotEmpty() && it != UNKNOWN_SSID } ?: return null
-        return OnNetwork(name, i.networkId)
+        return OnNetwork(name, i.networkId, listed()?.firstOrNull { it.networkId == i.networkId }?.let(::securityOf))
+    }
+
+    /** The device's Wi-Fi is up: its switch is on, and its client isn't parked while the device is an access point. */
+    public val isWifiOn: Boolean get() = runCatching { wm.isWifiEnabled }.getOrDefault(false)
+
+    /** The saved networks, or null when Android doesn't give them. */
+    @Suppress("DEPRECATION")
+    private fun listed(): List<WifiConfiguration>? = runCatching { wm.configuredNetworks }.getOrNull()
+
+    @Suppress("DEPRECATION")
+    private fun named(c: WifiConfiguration, name: String) = WifiSecurityRules.unquote(c.SSID) == name
+
+    /** A saved network's kind of security, by [WifiSecurity]'s names. */
+    @Suppress("DEPRECATION")
+    private fun securityOf(c: WifiConfiguration): String {
+        val k = c.allowedKeyManagement
+        return when {
+            k == null -> WifiSecurity.OPEN
+            k.get(1) || k.get(4) || k.get(6) -> WifiSecurity.PSK // WPA_PSK, WPA2_PSK, FT_PSK
+            k.get(8) -> WifiSecurity.SAE
+            k.get(9) -> WifiSecurity.OWE
+            k.get(2) || k.get(3) || k.get(10) -> WifiSecurity.EAP // WPA_EAP, IEEE8021X, SUITE_B_192
+            c.wepKeys?.any { it != null } == true -> WifiSecurity.WEP
+            else -> WifiSecurity.OPEN
+        }.name
     }
 
     /**
-     * Whether a network called [name] is saved on the device now, or null when this app can't tell: no location access
-     * (see [switchBlock]), or Android refused the list or gave one without the network the device is on, so not all of it.
-     * A caller that forgets what it saved must not read null as no.
+     * What is saved now, for a [connect] to the network called [name] that may have to be undone ([goBack]), or null
+     * when this app can't tell: no location access (see [switchBlock]), or Android refused the list or gave one without
+     * the network the device is on, so not all of it. A caller that would forget what it saved must not go on then.
      */
     @Suppress("DEPRECATION")
-    public fun isSaved(name: String): Boolean? {
+    public fun before(name: String): Before? {
         ensureLocationIfDeviceOwner()
         if (!hasLocationAccess) return null
-        val saved = runCatching { wm.configuredNetworks }.getOrNull() ?: return null
-        if (saved.any { WifiSecurityRules.unquote(it.SSID) == name }) return true
-        val here = onNetwork() ?: return if (Compat.listsSavedNetworks(isDeviceOwner, hasLocationAccess)) false else null
-        return if (saved.any { it.networkId == here.netId }) false else null
+        val saved = listed() ?: return null
+        val here = onNetwork()
+        val whole = if (here != null) saved.any { it.networkId == here.netId } else Compat.listsSavedNetworks(isDeviceOwner, hasLocationAccess)
+        if (!whole) return null
+        return Before(name, saved.filter { named(it, name) }.map(::securityOf).toSet(),
+            saved.filter { it.status == WifiConfiguration.Status.DISABLED }.mapNotNull { WifiSecurityRules.unquote(it.SSID) }.toSet())
+    }
+
+    /** The ids [to] may have in [saved], its own first: by its name, since Android numbers networks again at a restart, and its security. */
+    private fun idsOf(to: OnNetwork, saved: List<WifiConfiguration>): List<Int> {
+        val all = saved.filter { named(it, to.name) }
+        val same = all.filter { to.security != null && securityOf(it) == to.security }.ifEmpty { all }
+        return same.map { it.networkId }.distinct().sortedBy { if (it == to.netId) 0 else 1 }
+    }
+
+    /** The ids of [b]'s network in [saved]: those a join made since, and those that were saved before. */
+    private fun split(b: Before, saved: List<WifiConfiguration>): Pair<List<Int>, List<Int>> =
+        saved.filter { named(it, b.name) }.groupBy { it.networkId }.entries
+            .partition { (_, entries) -> entries.none { securityOf(it) in b.kept } }
+            .let { (new, old) -> new.map { it.key } to old.map { it.key } }
+
+    /** Forgets what a join saved as [b]'s network. False when Android refused. */
+    private fun forgetNew(b: Before, saved: List<WifiConfiguration>): Boolean = split(b, saved).first.map { id ->
+        val removed = runCatching { wm.removeNetwork(id) }.getOrDefault(false)
+        Log.i(TAG, "forget the network the change saved ($id) -> $removed")
+        if (removed && Compat.mustSaveNetworks) saveGate.removed(id)
+        removed
+    }.all { it }
+
+    /**
+     * Takes the device from [before]'s network, which a [connect] joined, back to the saved network [to]. What the join
+     * saved is forgotten; an entry that was saved before is switched off until [settle], so Android can't go back to it
+     * meanwhile. [cb] gets [Outcome.Connected] once the device is on [to] with an address, or [Outcome.Failed] after
+     * [CONNECT_TIMEOUT_MS]; until then it is asked again, also when Wi-Fi comes up only later or Android went to another
+     * network. A [connect] in progress is cancelled first. Needs what [connect]'s own way back needs ([switchBlock]
+     * null). Neither name is logged. Main thread; [cb] once, on it. Call [settle] once the device is where it stays.
+     */
+    public fun goBack(to: OnNetwork, before: Before, cb: (Outcome) -> Unit) {
+        cancel()
+        Selecting(to, before, cb).also { selecting = it }.run()
     }
 
     /**
-     * Takes the device from [leave] (a network a [connect] joined) back to the saved network [to]. When [forget], the
-     * saved [leave] goes first: that join saved it, it wasn't saved before. Then [to] is selected again, and [cb] gets
-     * [Outcome.Connected] once the device is on it with an address, or [Outcome.Failed] after [CONNECT_TIMEOUT_MS].
-     * Already on [to], only the forgetting happens. A [connect] in progress is cancelled first. Needs what [connect]'s
-     * own way back needs ([switchBlock] null). Neither name is logged. Main thread; [cb] once, on it.
-     *
-     * [to] is found by its name when its id isn't that network's any more: Android numbers its saved networks again at a
-     * restart.
+     * Joins [to], a network that is saved already, with its saved password: [to]'s id and security may be unknown. [cb]
+     * as [goBack]'s. On failure nothing is put back: that is the caller's [goBack].
      */
-    @Suppress("DEPRECATION")
-    public fun goBack(to: OnNetwork, leave: String, forget: Boolean, cb: (Outcome) -> Unit) {
+    public fun useSaved(to: OnNetwork, cb: (Outcome) -> Unit) {
         cancel()
-        val saved = runCatching { wm.configuredNetworks.orEmpty() }.getOrDefault(emptyList())
-        val named = saved.filter { WifiSecurityRules.unquote(it.SSID) == to.name }.map { it.networkId }
-        val id = if (named.isEmpty() || to.netId in named) to.netId else named.first()
-        if (forget && leave != to.name) {
-            for (c in saved) if (WifiSecurityRules.unquote(c.SSID) == leave) {
-                val removed = runCatching { wm.removeNetwork(c.networkId) }.getOrDefault(false)
-                Log.i(TAG, "go back: forget the network the change saved (${c.networkId}) -> $removed")
-                if (removed && Compat.mustSaveNetworks) saveGate.removed(c.networkId)
-            }
-        }
-        if (onNetwork()?.name == to.name) {
-            Log.i(TAG, "go back: already on the previous network")
-            if (Compat.mustSaveNetworks) saveNetworks(id)
-            return cb(Outcome.Connected(to.name, WifiSecurityRules.ipv4(wm.connectionInfo?.ipAddress ?: 0), "already-connected"))
-        }
-        val selected = runCatching { wm.enableNetwork(id, true) }.getOrDefault(false)
-        runCatching { wm.reconnect() }
-        Log.i(TAG, "go back: select the previous network ($id) -> $selected")
-        // Android 7 and earlier: the join saved the new network, and this one as switched off. Save what is true now, or
-        // the next restart would be on the new one again.
-        if (Compat.mustSaveNetworks) saveNetworks(null)
-        val r = Return(to, cb, SystemClock.elapsedRealtime() + CONNECT_TIMEOUT_MS)
-        returning = r
-        main.postDelayed(r, 500)
+        Selecting(to, null, cb).also { selecting = it }.run()
     }
 
-    /** The [goBack] in progress, if any. */
-    private var returning: Return? = null
-
-    /** A [goBack] waiting for the device to be on [to] again. */
+    /**
+     * The device is where it stays after a join that [before] was read for. [stays]: on [before]'s network; otherwise
+     * what the join saved is forgotten, and an entry that was saved before is switched on again. On Android 7 and
+     * earlier, where selecting one network switches the others off, those that were on are switched on again, and all of
+     * it is saved for the next restart. False when Wi-Fi is off or Android refused some of it: call it again later.
+     */
     @Suppress("DEPRECATION")
-    private inner class Return(val to: OnNetwork, val cb: (Outcome) -> Unit, val deadline: Long) : Runnable {
+    public fun settle(before: Before, stays: Boolean): Boolean {
+        val saved = listed()
+        if (!isWifiOn || saved.isNullOrEmpty()) return false
+        var ok = true
+        if (!stays) {
+            val old = split(before, saved).second
+            ok = forgetNew(before, saved)
+            if (before.name !in before.off) for (id in old) ok = runCatching { wm.enableNetwork(id, false) }.getOrDefault(false) && ok
+        } else {
+            // A way back that ended on this network after all had switched it off.
+            for (c in saved) if (named(c, before.name)) runCatching { wm.enableNetwork(c.networkId, false) }
+        }
+        if (Compat.mustSaveNetworks) {
+            switchOthersOn(before, saved)
+            ok = saveNetworks(onNetwork()?.netId) && ok
+        }
+        Log.i(TAG, "settled: stays=$stays done=$ok")
+        return ok
+    }
+
+    /** Android 7 and earlier: selecting a network switched every other one off. Those that were on, but [b]'s. */
+    @Suppress("DEPRECATION")
+    private fun switchOthersOn(b: Before, saved: List<WifiConfiguration>) {
+        for (c in saved) {
+            val name = WifiSecurityRules.unquote(c.SSID)
+            if (name != b.name && name !in b.off) runCatching { wm.enableNetwork(c.networkId, false) }
+        }
+    }
+
+    /** The [goBack] or [useSaved] in progress, if any. */
+    private var selecting: Selecting? = null
+
+    /** Selects the saved network [to] and waits until the device is on it; [leave]: the one to get off, for a [goBack]. */
+    @Suppress("DEPRECATION")
+    private inner class Selecting(val to: OnNetwork, val leave: Before?, val cb: (Outcome) -> Unit) : Runnable {
+        private val since = SystemClock.elapsedRealtime()
+        private var selectedAt = 0L
+        private var tries = 0
+
         override fun run() {
-            if (returning !== this) return
-            val ip = if (onNetwork()?.name == to.name) WifiSecurityRules.ipv4(wm.connectionInfo?.ipAddress ?: 0) else null
-            when {
-                ip != null -> { Log.i(TAG, "go back: on the previous network again"); finish(Outcome.Connected(to.name, ip, "back")) }
-                SystemClock.elapsedRealtime() > deadline -> { Log.w(TAG, "go back: the previous network didn't come back"); finish(Outcome.Failed("timed out", null)) }
-                else -> main.postDelayed(this, 500)
+            if (selecting !== this) return
+            val now = SystemClock.elapsedRealtime()
+            val saved = if (isWifiOn) listed() else null
+            if (saved != null) {
+                val ids = idsOf(to, saved)
+                val on = onNetwork()
+                if (on != null && (on.netId in ids || (ids.isEmpty() && on.name == to.name))) {
+                    Log.i(TAG, "select: on network ${on.netId}")
+                    return finish(Outcome.Connected(to.name, WifiSecurityRules.ipv4(wm.connectionInfo?.ipAddress ?: 0), if (tries == 0) "already-connected" else "selected"))
+                }
+                if (leave != null) {
+                    forgetNew(leave, saved)
+                    if (tries == 0 || on?.name == leave.name) for (id in split(leave, saved).second) runCatching { wm.disableNetwork(id) }
+                }
+                // Asked again only when it can help: Android is on another network, or there is another entry to try.
+                // Asking over and over would cut a join that is under way.
+                if (tries == 0 || (now - selectedAt >= RESELECT_MS && (on != null || ids.size > 1))) select(ids, saved, now)
             }
+            if (now - since > CONNECT_TIMEOUT_MS) {
+                Log.w(TAG, "select: the network didn't come up")
+                if (leave != null && saved != null && Compat.mustSaveNetworks) { switchOthersOn(leave, saved); saveNetworks(null) }
+                return finish(Outcome.Failed(if (isWifiOn) TIMED_OUT else WIFI_OFF, null))
+            }
+            main.postDelayed(this, 500)
+        }
+
+        private fun select(ids: List<Int>, saved: List<WifiConfiguration>, now: Long) {
+            // An empty list while Wi-Fi is up may only be late: the id it had, after a while.
+            val id = if (ids.isNotEmpty()) ids[tries % ids.size]
+                else to.netId.takeIf { it >= 0 && saved.isEmpty() && now - since >= RESELECT_MS } ?: return
+            val selected = runCatching { wm.enableNetwork(id, true) }.getOrDefault(false)
+            runCatching { wm.reconnect() }
+            Log.i(TAG, "select network $id (try ${tries + 1}) -> $selected")
+            tries++
+            selectedAt = now
+            // Android 7 and earlier: the join saved the new network, and this one as switched off. Save what is true now, or
+            // the next restart would be on the new one again.
+            if (leave != null && Compat.mustSaveNetworks) saveNetworks(null)
         }
 
         fun finish(o: Outcome) {
-            if (returning !== this) return
-            returning = null
+            if (selecting !== this) return
+            selecting = null
             main.removeCallbacks(this)
             cb(o)
         }
@@ -315,9 +433,9 @@ public class WifiProvisioner(
         }
     }
 
-    /** Cancels a [connect] or a [goBack] in progress; its callback gets [Outcome.Failed] with `cancelled`. */
+    /** Cancels a [connect], a [goBack] or a [useSaved] in progress; its callback gets [Outcome.Failed] with `cancelled`. */
     public fun cancel() {
-        returning?.finish(Outcome.Failed("cancelled", null))
+        selecting?.finish(Outcome.Failed("cancelled", null))
         preparing?.let { finishPreparing(it, Outcome.Failed("cancelled", null)) }
         job?.finish(Outcome.Failed("cancelled", null))
     }
@@ -377,7 +495,7 @@ public class WifiProvisioner(
      * main thread.
      */
     public fun connect(ssid: String, password: String, hidden: Boolean? = null, cb: (Outcome) -> Unit) {
-        returning?.finish(Outcome.Failed("superseded", null))
+        selecting?.finish(Outcome.Failed("superseded", null))
         preparing?.let { finishPreparing(it, Outcome.Failed("superseded", null)) }
         job?.finish(Outcome.Failed("superseded", null))
         if (!wm.isWifiEnabled) {
@@ -677,6 +795,8 @@ public class WifiProvisioner(
         private const val UNKNOWN_SSID = "<unknown ssid>"
         /** Same as ESPHome's improv_ble connect timeout. */
         internal const val CONNECT_TIMEOUT_MS: Long = 30_000L
+        /** A selected network gets this long before another try ([goBack]). */
+        internal const val RESELECT_MS: Long = 10_000L
         /** Suggestions wait for the user to approve a notification. */
         internal const val SUGGESTION_TIMEOUT_MS: Long = 120_000L
         /** setWifiEnabled(true) → WIFI_STATE_ENABLED takes a few seconds on the panel. */

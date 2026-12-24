@@ -263,6 +263,7 @@
   "settings.wifi.notConnected": "Not connected",
   "settings.wifi.joining": "Joining {target}. If it doesn't work, the panel goes back to {previous} within 2 minutes",
   "settings.wifi.waiting": "Joining a network sent from Bluetooth, Kiln or the setup page instead of {target}",
+  "settings.wifi.unsaved": "On {target}, but Android couldn't save it, so the panel may lose it when it restarts. Restart the panel, then change Wi-Fi again if it isn't on {target}",
   "settings.wifi.goingBack": "{target} didn't work: {why}. Going back to {previous}",
   "settings.wifi.back": "Back on {previous}. {target} didn't work: {why}",
   "settings.wifi.stuck": "{target} didn't work, and {previous} didn't come back. If the panel stays offline, it opens its setup hotspot",

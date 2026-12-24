@@ -38,7 +38,7 @@ object WifiSettings {
             detail = { detail(change.state, change.current()?.name, connected()) },
             hint = HINT,
             label = settingsText("settings.wifi.change"),
-            problem = { val s = change.state; s is State.Idle && (s.last is Last.Back || s.last is Last.Stuck) },
+            problem = { val s = change.state; s is State.Idle && s.last.let { it != null && !(it is Last.Joined && it.saved) } },
             nearby = { change.nearby() },
             open = { change.state is State.Idle },
         ) { network, password, done ->
@@ -54,7 +54,8 @@ object WifiSettings {
         is State.Idle -> when (val l = s.last) {
             is Last.Back -> settingsText("settings.wifi.back", "previous" to l.previous, "target" to l.target, "why" to why(l.why))
             is Last.Stuck -> settingsText("settings.wifi.stuck", "target" to l.target, "previous" to l.previous)
-            is Last.Joined, null -> current ?: link(connected)
+            is Last.Joined -> if (l.saved) current ?: link(connected) else settingsText("settings.wifi.unsaved", "target" to l.target)
+            null -> current ?: link(connected)
         }
     }
 

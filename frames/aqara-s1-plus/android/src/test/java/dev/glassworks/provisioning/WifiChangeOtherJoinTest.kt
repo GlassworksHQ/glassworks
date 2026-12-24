@@ -35,10 +35,12 @@ class WifiChangeOtherJoinTest {
     private val change = WifiChange(object : WifiChange.Radio {
         override fun block(): WifiChange.Block? = null
         override fun current() = home
-        override fun isSaved(name: String) = false
+        override fun on() = true
+        override fun before(name: String) = WifiChange.Before()
+        override fun settle(p: WifiChange.Pending, stays: Boolean) = true
         override fun join(name: String, password: String, done: (WifiChange.Joined) -> Unit) = done(WifiChange.Joined.Ok)
         override fun cancel() {}
-        override fun goBack(to: WifiChange.Network, leave: String, forget: Boolean, done: (Boolean) -> Unit) { backs++; done(true) }
+        override fun goBack(p: WifiChange.Pending, done: (Boolean) -> Unit) { backs++; done(true) }
         override fun reaches(done: (Boolean) -> Unit) {}
         override fun armHotspot() {}
     }, object : WifiChange.Store {

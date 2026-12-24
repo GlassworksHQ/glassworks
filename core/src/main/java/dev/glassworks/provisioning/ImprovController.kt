@@ -332,7 +332,7 @@ object ImprovController {
      */
     private fun join(ssid: String, psk: String, hidden: Boolean? = null, done: (WifiProvisioner.Outcome) -> Unit) {
         val seq = ++joinSeq
-        app.glassworks.wifiChange?.otherJoinStarted()
+        app.glassworks.wifiChange?.otherJoinStarted(ssid)
         wifi.connect(ssid, psk, hidden) { o ->
             main.post {
                 done(o)
@@ -361,11 +361,11 @@ object ImprovController {
     }
 
     /** [WifiProvisioner.goBack] for a Wi-Fi change from the settings; false if the controller isn't up yet. */
-    fun goBackFromSettings(to: WifiProvisioner.OnNetwork, leave: String, forget: Boolean, done: (WifiProvisioner.Outcome) -> Unit): Boolean {
+    fun goBackFromSettings(to: WifiProvisioner.OnNetwork, before: WifiProvisioner.Before, done: (WifiProvisioner.Outcome) -> Unit): Boolean {
         if (!initialized) return false
         val seq = ++settingsSeq
         settingsJoining = true
-        wifi.goBack(to, leave, forget) { o -> main.post { settingsDone(seq); done(o) } }
+        wifi.goBack(to, before) { o -> main.post { settingsDone(seq); done(o) } }
         return true
     }
 

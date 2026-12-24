@@ -44,13 +44,24 @@ class WifiChangeTest {
 
         override fun block() = block
         override fun current() = on
-        override fun isSaved(name: String) = if (savedReadable) name in saved else null
-        override fun join(name: String, password: String, done: (Joined) -> Unit) { joins += name; passwords += password; joinDone = done }
+        var wifiOn = true
+        override fun on() = wifiOn
+        override fun before(name: String) = if (savedReadable) WifiChange.Before(if (name in saved) setOf("PSK") else emptySet()) else null
+        /** What each [settle] was asked, and whether it can be done now. */
+        val settles = ArrayList<Pair<String, Boolean>>()
+        var settleOk = true
+        override fun settle(p: WifiChange.Pending, stays: Boolean): Boolean {
+            settles += p.target to stays
+            if (settleOk && !stays && p.before.kept.isEmpty()) saved -= p.target
+            return settleOk
+        }
+        override fun join(name: String, password: String, done: (Joined) -> Unit) { joins += name; passwords += password; saved += name; joinDone = done }
         override fun cancel() { cancels++ }
         /** How long the way back takes; 0 answers at once. */
         var backMs = 0L
-        override fun goBack(to: Network, leave: String, forget: Boolean, done: (Boolean) -> Unit) {
-            backs += Triple(to, leave, forget)
+        override fun goBack(p: WifiChange.Pending, done: (Boolean) -> Unit) {
+            val to = p.previous
+            backs += Triple(to, p.target, p.before.kept.isEmpty())
             if (backMs > 0) { timers += (now + backMs) to { if (backOk) on = to; done(backOk) }; return }
             if (backOk) on = to
             done(backOk)
@@ -62,10 +73,11 @@ class WifiChangeTest {
     private inner class FakeStore : WifiChange.Store {
         var saved: WifiChange.Pending? = null
         var writable = true
-        override fun load() = saved
+        override fun load() = saved // a restart reads what was written last
         override fun save(p: WifiChange.Pending?): Boolean { if (!writable) return false; saved = p; return true }
     }
 
+    private val pending = WifiChange.Pending("Garden Shed", home)
     private val radio = FakeRadio()
     private val store = FakeStore()
     private fun change() = WifiChange(radio, store, clock = { now }, schedule = { ms, run ->
@@ -96,7 +108,7 @@ class WifiChangeTest {
     @Test fun aChangeIsAcceptedSavedThenJoinsAfterTheAnswerGetsOut() {
         assertNull(c.start("Garden Shed", "correct horse"))
         assertEquals(State.Joining("Garden Shed", home, untilMs = 88_000), c.state)
-        assertEquals("saved before leaving, never the password", WifiChange.Pending("Garden Shed", home, forget = true), store.saved)
+        assertEquals("saved before leaving, never the password", pending, store.saved)
         assertTrue("not yet: the page's answer goes out first", radio.joins.isEmpty())
         advance(2_000)
         assertEquals(listOf("Garden Shed"), radio.joins)
@@ -177,7 +189,7 @@ class WifiChangeTest {
         radio.joinDone!!(Joined.Failed(Why.PASSWORD))
         advance(10 * 60_000)
         assertTrue("no way back taken by an ended service", radio.backs.isEmpty())
-        assertEquals(WifiChange.Pending("Garden Shed", home, forget = true), store.saved)
+        assertEquals(pending, store.saved)
         assertTrue(timers.isEmpty())
     }
 
@@ -225,10 +237,10 @@ class WifiChangeTest {
         radio.on = Network("Garden Shed", 7)
         radio.joinDone!!(Joined.Ok)
         advance(30_000)
-        c.otherJoinStarted()
+        c.otherJoinStarted("Studio")
         assertEquals(State.Waiting("Garden Shed", home), c.state)
         assertEquals("no change while it runs", Refusal.Busy, c.start("Attic", "x"))
-        assertEquals("a restart meanwhile still has the way back", WifiChange.Pending("Garden Shed", home, forget = true), store.saved)
+        assertEquals("a restart meanwhile knows both", pending.copy(step = WifiChange.Step.OTHER, other = "Studio"), store.saved)
         advance(10 * 60_000)
         assertTrue("the older deadline is gone", radio.backs.isEmpty() && radio.cancels == 0)
         radio.on = Network("Studio", 9)
@@ -237,13 +249,14 @@ class WifiChangeTest {
         assertEquals(State.Idle(null), c.state)
         assertTrue(radio.backs.isEmpty())
         assertNull(store.saved)
+        assertEquals("the network that never reached Home Assistant is forgotten", setOf(home.name), radio.saved)
     }
 
     @Test fun aNewerJoinThatFailsStillEndsOnTheOldNetwork() {
         startAndJoin()
         radio.on = Network("Garden Shed", 7) // on the new one, where Home Assistant hasn't answered
         radio.joinDone!!(Joined.Ok)
-        c.otherJoinStarted()
+        c.otherJoinStarted("Studio")
         c.otherJoinEnded(worked = false)
         assertEquals(listOf(Triple(home, "Garden Shed", true)), radio.backs)
         assertEquals(State.Idle(Last.Back("Garden Shed", home.name, Why.REPLACED)), c.state)
@@ -255,7 +268,7 @@ class WifiChangeTest {
         radio.on = null
         radio.joinDone!!(Joined.Failed(Why.PASSWORD))
         assertTrue(c.state is State.GoingBack)
-        c.otherJoinStarted()
+        c.otherJoinStarted("Studio")
         advance(60_000) // the way back's answer comes and changes nothing
         assertEquals(State.Waiting("Garden Shed", home), c.state)
         c.otherJoinEnded(worked = true)
@@ -265,7 +278,7 @@ class WifiChangeTest {
 
     @Test fun aNewerJoinBeforeThePanelLeftStopsTheChange() {
         assertNull(c.start("Garden Shed", "x"))
-        c.otherJoinStarted()
+        c.otherJoinStarted("Studio")
         advance(60_000)
         assertTrue("the older join never starts", radio.joins.isEmpty())
         c.otherJoinEnded(worked = true)
@@ -273,7 +286,7 @@ class WifiChangeTest {
     }
 
     @Test fun otherJoinsWithoutAChangeDoNothing() {
-        c.otherJoinStarted()
+        c.otherJoinStarted("Studio")
         c.otherJoinEnded(worked = false)
         assertEquals(State.Idle(null), c.state)
         startAndJoin()
@@ -282,13 +295,240 @@ class WifiChangeTest {
     }
 
     @Test fun aRestartOnTheNewNetworkWithoutHomeAssistantGoesBack() {
-        store.saved = WifiChange.Pending("Garden Shed", home, forget = true)
+        store.saved = pending
         radio.on = Network("Garden Shed", 7)
         c.resume()
         advance(60_000)
         assertEquals(State.Idle(Last.Back("Garden Shed", home.name, Why.NO_HOME_ASSISTANT)), c.state)
         assertEquals(home, radio.on)
         assertNull(store.saved)
+    }
+
+    /** Finding 1: a network saved before the change isn't the change's to forget, nor one the newer join asked for too. */
+    @Test fun aNewerJoinForgetsOnlyWhatTheChangeSaved() {
+        radio.saved += "Garden Shed"
+        startAndJoin()
+        c.otherJoinStarted("Studio")
+        c.otherJoinEnded(worked = true)
+        assertTrue("Garden Shed" in radio.saved)
+        radio.saved -= "Garden Shed"
+        startAndJoin()
+        c.otherJoinStarted("Garden Shed")
+        c.otherJoinEnded(worked = true)
+        assertEquals("the same network, asked for by both: it stays", "Garden Shed" to true, radio.settles.last())
+        assertTrue("Garden Shed" in radio.saved)
+        assertNull(store.saved)
+    }
+
+    /** Finding 1: when Android won't undo it now, the change isn't dropped: it is asked again. */
+    @Test fun whatCantBeUndoneNowIsTriedAgain() {
+        radio.settleOk = false
+        startAndJoin()
+        radio.joinDone!!(Joined.Failed(Why.PASSWORD))
+        assertEquals("the row already says how it ended", State.Idle(Last.Back("Garden Shed", home.name, Why.PASSWORD)), c.state)
+        assertEquals(WifiChange.Step.RETURNING, store.saved?.step)
+        advance(5 * 60_000)
+        assertEquals("on the old network: nothing to go back to", 1, radio.backs.size)
+        radio.settleOk = true
+        advance(60_000)
+        assertNull(store.saved)
+        assertEquals(setOf(home.name), radio.saved)
+    }
+
+    /** Finding 2: the app ended while a newer join was under way, and comes up on that network. */
+    @Test fun aRestartDuringANewerJoinKeepsItsNetwork() {
+        store.saved = pending.copy(step = WifiChange.Step.OTHER, other = "Studio")
+        radio.saved += listOf("Garden Shed", "Studio")
+        radio.on = Network("Studio", 9)
+        c.resume()
+        advance(10 * 60_000)
+        assertTrue("never rolled back", radio.backs.isEmpty())
+        assertEquals(State.Idle(null), c.state)
+        assertEquals("and the change's own network is forgotten", setOf(home.name, "Studio"), radio.saved)
+        assertNull(store.saved)
+    }
+
+    /** Finding 2: on a network nobody asked for, Home Assistant decides. */
+    @Test fun aRestartOnAThirdNetworkStaysOnlyWithHomeAssistant() {
+        store.saved = pending
+        radio.on = Network("Attic", 5)
+        radio.reach = true
+        c.resume()
+        assertEquals(State.Idle(null), c.state)
+        assertTrue(radio.backs.isEmpty())
+        store.saved = pending
+        radio.on = Network("Attic", 5)
+        radio.reach = false
+        c.resume()
+        advance(60_000)
+        assertEquals("back on the old one", home, radio.on)
+        assertNull(store.saved)
+    }
+
+    @Test fun aRestartDuringANewerJoinThatDidntWorkGoesBack() {
+        store.saved = pending.copy(step = WifiChange.Step.OTHER, other = "Studio")
+        radio.on = null
+        c.resume()
+        assertEquals(State.Waiting("Garden Shed", home), c.state)
+        advance(60_000)
+        assertEquals(State.Idle(Last.Back("Garden Shed", home.name, Why.REPLACED)), c.state)
+    }
+
+    /** Finding 3: the old network is gone when the change fails, and Android is on the new one again. */
+    @Test fun stuckOnTheNewNetworkKeepsTryingUntilTheOldOneIsBack() {
+        startAndJoin()
+        radio.on = Network("Garden Shed", 7)
+        radio.joinDone!!(Joined.Ok)
+        radio.backOk = false
+        advance(86_000)
+        assertEquals(State.Idle(Last.Stuck("Garden Shed", home.name, Why.NO_HOME_ASSISTANT)), c.state)
+        assertEquals("not settled: the change stays saved", WifiChange.Step.RETURNING, store.saved?.step)
+        advance(20 * 60_000)
+        val tries = radio.backs.size
+        assertTrue("tried again, less and less often: $tries", tries in 4..8)
+        assertEquals("the hotspot's wait isn't started over each time", 2, radio.hotspotArms)
+        radio.backOk = true
+        advance(10 * 60_000)
+        assertEquals(State.Idle(Last.Back("Garden Shed", home.name, Why.NO_HOME_ASSISTANT)), c.state)
+        assertEquals(home, radio.on)
+        assertNull(store.saved)
+        val asks = radio.reachAsks
+        advance(60 * 60_000)
+        assertEquals("then nothing is watched", asks, radio.reachAsks)
+        assertTrue(timers.isEmpty())
+    }
+
+    @Test fun theOldNetworkComingBackByItselfSettlesTheChange() {
+        startAndJoin()
+        radio.on = null
+        radio.backOk = false
+        radio.joinDone!!(Joined.Failed(Why.NO_CONNECTION))
+        assertTrue((c.state as State.Idle).last is Last.Stuck)
+        radio.on = home.copy(id = 0)
+        advance(60_000)
+        assertEquals(State.Idle(Last.Back("Garden Shed", home.name, Why.NO_CONNECTION)), c.state)
+        assertNull(store.saved)
+    }
+
+    /** Whatever network Home Assistant answers on is one that works: the panel isn't taken off it. */
+    @Test fun whileStuckAnyNetworkWithHomeAssistantSettlesIt() {
+        startAndJoin()
+        radio.backOk = false
+        radio.joinDone!!(Joined.Failed(Why.NO_CONNECTION))
+        radio.on = Network("Attic", 5)
+        radio.reach = true
+        val tries = radio.backs.size
+        advance(60_000)
+        assertEquals(State.Idle(null), c.state)
+        assertEquals(tries, radio.backs.size)
+        assertNull(store.saved)
+    }
+
+    /** The hotspot stops counting once the panel has been online a while, so going offline again starts it again. */
+    @Test fun whileStuckGoingOfflineArmsTheHotspotAgain() {
+        startAndJoin()
+        radio.backOk = false
+        radio.joinDone!!(Joined.Failed(Why.NO_CONNECTION))
+        radio.on = Network("Attic", 5)
+        advance(10 * 60_000)
+        val arms = radio.hotspotArms
+        radio.on = null
+        advance(60_000)
+        assertEquals(arms + 1, radio.hotspotArms)
+        advance(20 * 60_000)
+        assertEquals("once, or it would never open", arms + 1, radio.hotspotArms)
+    }
+
+    /** Finding 3: after a reboot Wi-Fi can come up late (the Mirror's driver), and the clock waits for it. */
+    @Test fun aRestartWithWifiOffWaitsForIt() {
+        store.saved = pending
+        radio.wifiOn = false
+        radio.on = null
+        c.resume()
+        advance(100_000)
+        assertTrue("longer than the minute it would get", c.state is State.Joining && radio.backs.isEmpty())
+        radio.wifiOn = true
+        radio.on = Network("Garden Shed", 7)
+        advance(30_000)
+        assertTrue("a minute from now", c.state is State.Joining)
+        radio.reach = true
+        advance(5_000)
+        assertEquals(State.Idle(Last.Joined("Garden Shed")), c.state)
+    }
+
+    @Test fun wifiThatStaysOffIsStillWatched() {
+        store.saved = pending
+        radio.wifiOn = false
+        radio.on = null
+        c.resume()
+        advance(4 * 60_000)
+        assertEquals(State.Idle(Last.Stuck("Garden Shed", home.name, Why.INTERRUPTED)), c.state)
+        assertTrue("nothing selected while it is off, and a hotspot that is on isn't stopped", radio.backs.isEmpty() && radio.hotspotArms == 0)
+        advance(60 * 60_000)
+        radio.wifiOn = true
+        radio.on = Network("Garden Shed", 7)
+        advance(60_000)
+        assertEquals(State.Idle(Last.Back("Garden Shed", home.name, Why.INTERRUPTED)), c.state)
+        assertEquals(home, radio.on)
+    }
+
+    /** A restart after the decision doesn't give the new network another minute. */
+    @Test fun aRestartOnTheWayBackGoesOnGoingBack() {
+        store.saved = pending.copy(step = WifiChange.Step.RETURNING, why = Why.NO_HOME_ASSISTANT)
+        radio.on = Network("Garden Shed", 7)
+        c.resume()
+        assertEquals(State.Idle(Last.Back("Garden Shed", home.name, Why.NO_HOME_ASSISTANT)), c.state)
+    }
+
+    /** Finding 4: a change Android couldn't save isn't reported as kept. */
+    @Test fun aChangeThatCouldntBeSavedSaysSo() {
+        radio.settleOk = false
+        startAndJoin()
+        radio.on = Network("Garden Shed", 7)
+        radio.reach = true
+        radio.joinDone!!(Joined.Ok)
+        assertEquals(State.Idle(Last.Joined("Garden Shed", saved = false)), c.state)
+        assertNull("it works: there is nothing to go back from", store.saved)
+    }
+
+    /** Finding 4: a change picked up after a restart is saved as one without it. */
+    @Test fun aChangeKeptAfterARestartIsSavedToo() {
+        store.saved = pending
+        radio.on = Network("Garden Shed", 7)
+        radio.reach = true
+        c.resume()
+        assertEquals(listOf("Garden Shed" to true), radio.settles)
+    }
+
+    /** Finding 10: how an old change ended says nothing about a network joined since. */
+    @Test fun aLaterJoinClearsHowTheLastChangeEnded() {
+        startAndJoin()
+        radio.joinDone!!(Joined.Failed(Why.PASSWORD))
+        c.otherJoinStarted("Studio")
+        c.otherJoinEnded(worked = false)
+        assertEquals("a failed one doesn't", State.Idle(Last.Back("Garden Shed", home.name, Why.PASSWORD)), c.state)
+        c.otherJoinStarted("Studio")
+        c.otherJoinEnded(worked = true)
+        assertEquals(State.Idle(null), c.state)
+        radio.backOk = false
+        startAndJoin()
+        radio.joinDone!!(Joined.Failed(Why.PASSWORD))
+        assertTrue((c.state as State.Idle).last is Last.Stuck)
+        c.otherJoinStarted("Studio")
+        c.otherJoinEnded(worked = true)
+        assertEquals("also when the old network never came back", State.Idle(null), c.state)
+        assertNull(store.saved)
+    }
+
+    @Test fun aNewChangeUndoesOneThatIsntSettled() {
+        startAndJoin()
+        radio.backOk = false
+        radio.joinDone!!(Joined.Failed(Why.PASSWORD))
+        radio.on = Network("Attic", 5)
+        assertNull(c.start("Studio", "x"))
+        assertEquals("Garden Shed" to false, radio.settles.last())
+        assertEquals("Studio", store.saved?.target)
+        assertEquals("back to where it is now", "Attic", store.saved?.previous?.name)
     }
 
     @Test fun refusalsChangeNothing() {
@@ -310,7 +550,7 @@ class WifiChangeTest {
     }
 
     @Test fun aRestartOnTheNewNetworkWithHomeAssistantStays() {
-        store.saved = WifiChange.Pending("Garden Shed", home, forget = true)
+        store.saved = pending
         radio.on = Network("Garden Shed", 7)
         radio.reach = true
         c.resume()
@@ -319,22 +559,25 @@ class WifiChangeTest {
     }
 
     @Test fun aRestartBackOnTheOldNetworkForgetsWhatTheChangeSaved() {
-        store.saved = WifiChange.Pending("Garden Shed", home, forget = true)
+        store.saved = pending
+        radio.saved += "Garden Shed"
         c.resume()
-        assertEquals(listOf(Triple(home, "Garden Shed", true)), radio.backs)
+        assertTrue("it is there already", radio.backs.isEmpty())
+        assertEquals(setOf(home.name), radio.saved)
+        assertNull(store.saved)
         assertEquals(State.Idle(Last.Back("Garden Shed", home.name, Why.INTERRUPTED)), c.state)
     }
 
     /** Android numbers its saved networks again at a reboot. */
     @Test fun aRebootThatRenumberedTheNetworksKnowsTheOldOneByName() {
-        store.saved = WifiChange.Pending("Garden Shed", home, forget = true)
+        store.saved = pending
         radio.on = Network(home.name, 0)
         c.resume()
         assertEquals("at once, not after a minute", State.Idle(Last.Back("Garden Shed", home.name, Why.INTERRUPTED)), c.state)
     }
 
     @Test fun aRestartOfflineWaitsAMinuteThenGoesBack() {
-        store.saved = WifiChange.Pending("Garden Shed", home, forget = false)
+        store.saved = pending.copy(before = WifiChange.Before(setOf("PSK")))
         radio.on = null
         c.resume()
         advance(55_000)
@@ -360,6 +603,6 @@ class WifiChangeTest {
         for (l in logs) for (secret in listOf("Brightside", "Garden Shed", "Attic", "correct horse", "battery staple")) {
             assertFalse("$secret in: $l", l.contains(secret))
         }
-        assertFalse("the saved change never prints a name", WifiChange.Pending("Garden Shed", home, true).toString().contains("Garden"))
+        assertFalse("the saved change never prints a name", pending.toString().contains("Garden"))
     }
 }

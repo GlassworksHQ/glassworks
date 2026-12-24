@@ -89,17 +89,21 @@ active admin itself. Call it from the main thread. Logs go under `WifiProvisione
 
 To move a device that is already online to another network, and back if the new one turns out not to work, check
 `switchBlock()` first: it is null when the app may add and select networks itself and can see which one it is on.
-Read the network it is on with `onNetwork()`, join the new one with `connect`, and if that network doesn't do what
-you need, `goBack(previous, leave = newName, forget = !wasSaved)` selects the old network again, forgetting the new
-one when the join saved it (`isSaved(name)` tells you beforehand, or null when it can't tell), and reports once the
-device is back.
+Read the network it is on with `onNetwork()` and what is saved with `before(newName)` (null when it can't tell), then
+join the new one with `connect`. If that network doesn't do what you need, `goBack(previous, before)` forgets what the
+join saved, selects the old network again and reports once the device is back. `settle` finishes either way: it saves
+the result on Android 7 and earlier, and switches networks back on that were switched off.
 
 ```kotlin
 val previous = wifi.onNetwork() ?: return
-val forget = !(wifi.isSaved(newName) ?: return) // can't tell: don't risk forgetting the person's own
+val before = wifi.before(newName) ?: return // can't tell what is saved: don't risk forgetting the person's own
 wifi.connect(newName, password) { joined ->
-    if (joined is WifiProvisioner.Outcome.Connected && !reachesMyServer()) {
-        wifi.goBack(previous, leave = newName, forget = forget) { back -> /* Connected once on `previous` again */ }
+    when {
+        joined is WifiProvisioner.Outcome.Connected && reachesMyServer() -> wifi.settle(before, stays = true)
+        else -> wifi.goBack(previous, before) { back ->
+            // Connected once on `previous` again. False from settle: call it again later.
+            if (back is WifiProvisioner.Outcome.Connected) wifi.settle(before, stays = false)
+        }
     }
 }
 ```
@@ -247,6 +251,6 @@ up. A Kotlin build needs Kotlin 2.0 or newer; a Java build needs Java 17 (so com
 ```
 
 The protocol, both sessions, the adb peer check and the Wi-Fi security rules have JVM unit tests.
-`ImprovBleServer` has no automated tests; `WifiProvisioner`'s waits and its way back (`goBack`) have Robolectric
-tests in Glassworks' core module. Glassworks has only lightly tested them end to end on the panel (see
+`ImprovBleServer` has no automated tests; `WifiProvisioner` has Robolectric tests, here and in Glassworks' core module.
+Glassworks has only lightly tested them end to end on the panel (see
 [onboarding.md](../../docs/onboarding.md)).

@@ -29,12 +29,14 @@ class ManageWifiChangeTest {
         val joins = ArrayList<Pair<String, String>>()
         override fun block() = block
         override fun current() = on
-        override fun isSaved(name: String) = false
+        override fun on() = true
+        override fun before(name: String) = WifiChange.Before()
+        override fun settle(p: WifiChange.Pending, stays: Boolean) = true
         var near = listOf("Garden Shed", "Attic")
         override fun nearby() = near
         override fun join(name: String, password: String, done: (WifiChange.Joined) -> Unit) { joins += name to password }
         override fun cancel() {}
-        override fun goBack(to: WifiChange.Network, leave: String, forget: Boolean, done: (Boolean) -> Unit) { on = to; done(true) }
+        override fun goBack(p: WifiChange.Pending, done: (Boolean) -> Unit) { on = p.previous; done(true) }
         override fun reaches(done: (Boolean) -> Unit) = done(true)
         override fun armHotspot() {}
     }

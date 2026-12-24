@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import dev.glassworks.KioskPrefs
 import dev.glassworks.net.HappyEyeballs
+import dev.glassworks.net.WifiChange
 import java.net.ConnectException
 import java.net.InetAddress
 import org.junit.Assert.assertEquals
@@ -98,6 +99,19 @@ class SettingsWifiRadioTest {
         assertEquals("http://home_assistant:8123", prefs.haToReach)
         prefs.urlSetting = "not an address"
         assertEquals("", prefs.haToReach)
+    }
+
+    /** What a restart needs is all there after one, and nothing of an earlier change is. */
+    @Test fun theSavedChangeSurvivesARestart() {
+        val full = WifiChange.Pending("Garden Shed", WifiChange.Network("Brightside Home", 3, "PSK"), WifiChange.Before(setOf("OPEN"), setOf("Attic")),
+            WifiChange.Step.OTHER, WifiChange.Why.PASSWORD, "Studio")
+        assertTrue(WifiChangeStore(app).save(full))
+        assertEquals(full, WifiChangeStore(app).load())
+        val plain = WifiChange.Pending("Studio", WifiChange.Network("Attic", 0))
+        assertTrue(WifiChangeStore(app).save(plain))
+        assertEquals(plain, WifiChangeStore(app).load())
+        assertTrue(WifiChangeStore(app).save(null))
+        assertEquals(null, WifiChangeStore(app).load())
     }
 
     @Test fun withoutAnAddressBeingOnWifiIsEnough() {
