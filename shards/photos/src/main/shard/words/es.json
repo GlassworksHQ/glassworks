@@ -7,6 +7,8 @@
   "photos.clock": "Mostrar reloj",
   "photos.night": "Modo nocturno del salvapantallas",
   "photos.nightHint": "Oscurece las fotos y muestra el reloj con dígitos cálidos y tenues. Home Assistant también puede activarlo.",
+  "photos.nightAuto": "Activar en una habitación oscura",
+  "photos.nightAutoHint": "El modo nocturno también se activa solo cuando el sensor de luz del panel indica que la habitación está a oscuras.",
   "photos.missing": "No se pueden cargar las fotos de Home Assistant",
   "photos.immich": "Immich",
   "photos.none": "Sin fotos, solo un reloj",

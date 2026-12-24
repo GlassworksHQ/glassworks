@@ -7,6 +7,8 @@
   "photos.clock": "Visa klocka",
   "photos.night": "Nattläge för skärmsläckaren",
   "photos.nightHint": "Tonar ned foton och visar klockan med varma, dämpade siffror. Home Assistant kan också slå på det.",
+  "photos.nightAuto": "Slå på i ett mörkt rum",
+  "photos.nightAutoHint": "Nattläget slås också på av sig självt när panelens ljussensor säger att rummet är mörkt.",
   "photos.missing": "Det går inte att läsa in foton från Home Assistant",
   "photos.immich": "Immich",
   "photos.none": "Inga foton, bara en klocka",
