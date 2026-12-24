@@ -59,16 +59,19 @@ internal fun barColor(ctx: VitroCardContext, cfg: JSONObject, value: Double): In
             .sortedBy { it.first }.lastOrNull()?.second?.let { HaStateColor.cssColor(ctx, it) }
     }
     val severity = cfg.optJSONObject("severity") ?: return null
-    var best: Pair<Double, String>? = null
+    var best: Pair<Double, Int>? = null
     for (key in severity.keys()) {
         val level = (severity.opt(key) as? Number)?.toDouble() ?: continue
-        val color = SEVERITY[key] ?: continue
+        val color = when (key) {
+            "red" -> ctx.theme.color("error-color")
+            "green" -> ctx.theme.color("success-color")
+            "yellow" -> ctx.theme.color("warning-color")
+            else -> continue
+        }
         if (value >= level && level >= (best?.first ?: level)) best = level to color
     }
-    return best?.let { ctx.theme.color(it.second) }
+    return best?.second
 }
-
-private val SEVERITY = mapOf("red" to "error-color", "green" to "success-color", "yellow" to "warning-color")
 
 /** The bar, from the page's start, and the rest of its row in the same color at 20 %, with a feature's corners. */
 @SuppressLint("ViewConstructor")
