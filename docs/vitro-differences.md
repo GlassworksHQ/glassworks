@@ -19,6 +19,13 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | "Done" after "Open door", without a connection to Home Assistant | It says "Done" at once (read in the source, not tried) | It doesn't say "Done" | Nothing was sent, so the door stays shut | #3641, `TilePressTest` |
 | "Really open?" on a tile that goes off screen | It stays until its five seconds are over (read in the source, not tried) | The tile asks again | Whoever comes back to it hasn't been asked | #3641, `TileMachineFeaturesTest` |
 
+## The dashboard's size
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| Conditions and `vh` sizes while Android's bars show for a moment | The page's height jumps: at 800 px it went to 728 and then 848, with 800 on the screen (seen on GeckoView, Android 10) | The height stays at what's on the screen | A swipe from the edge shouldn't hide a card | #4159, `HostViewportTest` |
+| Conditions and `vh` sizes while the keyboard is open | Not compared: no keyboard came up on the emulator | The height stays as it was before the keyboard opened | A card shouldn't come or go while someone types | #4159, `HostViewportTest` |
+
 ## Pictures
 
 | What | Home Assistant | Vitro | Why | Issue and test |
