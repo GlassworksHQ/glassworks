@@ -63,6 +63,7 @@ class PanelFillTest {
                 )
                 setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"type":"panel","cards":[$card]}]}""")), null)
             }
+            activity.get().setContentView(view) // attached, so that a tap's click runs
             ShadowLooper.idleMainLooper()
             view.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
             view.layout(0, 0, 960, height)

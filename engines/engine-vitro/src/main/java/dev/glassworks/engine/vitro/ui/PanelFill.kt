@@ -59,6 +59,9 @@ internal class PanelScrollView(context: Context) : InsetScrollView(context) {
     private var lastRoom = -1
     private var lastSpec = 0
 
+    /** What [heightFor] asked the card with for its own height, when it did: a card waiting for a layout measures again even for that. */
+    private var asked: Int? = null
+
     /**
      * [fills]: the card is as tall as the view, or taller for its content. [exactly]: never taller, whatever it is by itself (a flow
      * card draws itself into any height). [height]: the card's card_mod, when its height counts ([panelHeightPx]).
@@ -81,9 +84,11 @@ internal class PanelScrollView(context: Context) : InsetScrollView(context) {
         val width = getChildMeasureSpec(widthSpec, paddingLeft + paddingRight + lp.leftMargin + lp.rightMargin + widthUsed, lp.width)
         val room = (MeasureSpec.getSize(heightSpec) - paddingTop - paddingBottom - lp.topMargin - lp.bottomMargin).coerceAtLeast(0)
         if (child.isLayoutRequested || width != lastWidth || room != lastRoom) {
+            asked = null
             lastSpec = heightFor(child, width, room)
             lastWidth = width
             lastRoom = room
+            if (asked == lastSpec) return
         }
         child.measure(width, lastSpec)
     }
@@ -101,7 +106,9 @@ internal class PanelScrollView(context: Context) : InsetScrollView(context) {
         }
         if (exactly) return filled
         val wasTaller = MeasureSpec.getMode(lastSpec) == MeasureSpec.UNSPECIFIED && lastRoom >= 0
-        child.measure(width, if (wasTaller) own else MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST))
+        val ask = if (wasTaller) own else MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST)
+        child.measure(width, ask)
+        asked = ask
         return if (child.measuredHeight < room) filled else own
     }
 
