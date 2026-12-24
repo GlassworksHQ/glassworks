@@ -75,7 +75,8 @@ class PictureBoxTest {
             val sharp = ImageBody.decodeBytes(photo, box = whole(1440, 0))
             assertEquals("$format", 1440 to 810, size(sharp))
             assertEquals("its own size is kept beside it", 1920 to 1080, VitroImageCache.naturalSize(sharp!!))
-            assertEquals("two bytes a pixel, as before", Bitmap.Config.RGB_565, sharp.config)
+            assertEquals("$format: as many bytes a pixel as before", ImageBody.decodeBytes(photo)!!.config, sharp.config)
+            if (format == Bitmap.CompressFormat.JPEG) assertEquals("two for a photo", Bitmap.Config.RGB_565, sharp.config)
             assertEquals("$format, three quarters", 640 to 360, size(ImageBody.decodeBytes(photo, box = whole(600, 0))))
         }
     }
