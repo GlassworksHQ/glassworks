@@ -103,13 +103,13 @@ internal object HaStateColor {
     /** A `--<name>` custom property's color: the theme's, else HA's default. */
     fun property(ctx: VitroCardContext, name: String): Int? {
         ThemeResolver.parseColor(ctx.theme.vars[name]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })?.let { return it }
-        DEFAULTS[name]?.let { return named(ctx, it) }
+        DEFAULTS[name]?.let { return named(ctx.theme, it) }
         if (name.endsWith("-color")) haNamed(ctx.theme, name.removeSuffix("-color"))?.let { return it }
         return null
     }
 
-    private fun named(ctx: VitroCardContext, color: String): Int? =
-        ThemeResolver.parseColor(ctx.theme.vars["$color-color"]) ?: haNamed(ctx.theme, color)
+    private fun named(theme: ResolvedTheme, color: String): Int? =
+        ThemeResolver.parseColor(theme.vars["$color-color"]) ?: haNamed(theme, color)
 
     /**
      * A named color as HA's page declares `--<name>-color` for the mode ([HaRootVars]), else [NAMED]. One differs by
@@ -125,14 +125,25 @@ internal object HaStateColor {
     fun cssColor(ctx: VitroCardContext, value: String?): Int? {
         val v = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val key = v.lowercase(Locale.ROOT)
-        if (key == "primary") return ctx.theme.primaryColor
-        if (key == "accent") return ctx.theme.accentColor
-        if (key == "primary-text") return ctx.theme.primaryTextColor
-        if (key == "secondary-text") return ctx.theme.secondaryTextColor
         if (key == "disabled-text") return ctx.theme.disabledTextColor
-        named(ctx, key)?.let { return it }
-        return rawCssColor(ctx, v)
+        return palette(ctx.theme, key) ?: rawCssColor(ctx, v)
     }
+
+    /** The color of a name of HA's own palette (`compute-color.ts`: `THEME_COLORS`), null for any other word. */
+    private fun palette(theme: ResolvedTheme, name: String): Int? = when (name) {
+        "primary" -> theme.primaryColor
+        "accent" -> theme.accentColor
+        "primary-text" -> theme.primaryTextColor
+        "secondary-text" -> theme.secondaryTextColor
+        else -> named(theme, name)
+    }
+
+    /**
+     * HA's `theme2hex`, which its graphs and energy charts read a theme's variable with: a name of HA's palette first
+     * (`--graph-color-1: red` is `--red-color`), then the browser's. Anywhere else a variable is plain CSS.
+     */
+    fun chart(theme: ResolvedTheme, variable: String): Int? =
+        theme.vars[variable]?.trim()?.let { palette(theme, it.lowercase(Locale.ROOT)) ?: ThemeResolver.parseColor(it) }
 
     /** Raw CSS color (including `var(...)` resolved against theme/root/card vars), without HA theme color names. */
     fun rawCssColor(ctx: VitroCardContext, value: String?): Int? {

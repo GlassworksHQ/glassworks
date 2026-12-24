@@ -23,7 +23,6 @@ import dev.glassworks.engine.vitro.energy.EnergyColor
 import dev.glassworks.engine.vitro.energy.EnergyPoint
 import dev.glassworks.engine.vitro.energy.EnergySeries
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.abs
@@ -36,10 +35,10 @@ internal fun EnergyColor.of(theme: ResolvedTheme): Int = graph?.let { HaGraphCol
     // The color of one of several is only the theme's own; the base has HA's default.
     val key = name.removePrefix("--")
     when {
-        name != prop -> theme.vars[key]?.let(ThemeResolver::parseColor)
+        name != prop -> HaStateColor.chart(theme, key)
         // HA's default is the disabled text's color.
         key == "state-unavailable-color" && key !in theme.vars -> theme.disabledTextColor
-        else -> theme.color(key)
+        else -> HaStateColor.chart(theme, key) ?: theme.color(key)
     }
 })
 
