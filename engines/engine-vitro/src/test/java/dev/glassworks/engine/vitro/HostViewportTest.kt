@@ -198,7 +198,8 @@ class HostViewportTest {
         assertEquals("in its column at 900", 0, bar().size)
         vv.resize(500, 700)
         val (a, b) = bar()
-        val at = { v: View -> IntArray(2).also(v::getLocationInWindow) }
+        val page = IntArray(2).also(vv::getLocationInWindow)
+        val at = { v: View -> IntArray(2).also(v::getLocationInWindow).let { listOf(it[0] - page[0], it[1] - page[1]) } }
         assertEquals("12 and 6 px in from each side", listOf(18 * 3 / 2, (500 - 18) * 3 / 2), listOf(at(a)[0], at(b)[0] + b.width))
         assertEquals("12 and 4 px over the bottom", (700 - 16) * 3 / 2, at(a)[1] + a.height)
         assertEquals("as tall as a tile", 56 * 3 / 2, a.height)
