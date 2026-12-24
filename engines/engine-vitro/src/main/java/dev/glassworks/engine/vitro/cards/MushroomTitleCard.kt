@@ -103,7 +103,9 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
             val both = first.visibility == VISIBLE && getChildAt(1).visibility == VISIBLE
             (first.layoutParams as LayoutParams).bottomMargin = if (both) spacing else 0
         }
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // Mushroom 5.3.0 `utils/card-styles.ts`: `ha-card { height: auto }` outside `:host([layout="grid"])` (#4234).
+        val heightSpec = if (ctx.cardLayout == "grid") heightMeasureSpec else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        super.onMeasure(widthMeasureSpec, heightSpec)
     }
 
     private fun dp(name: String, default: Float, allowNegative: Boolean): Float =
