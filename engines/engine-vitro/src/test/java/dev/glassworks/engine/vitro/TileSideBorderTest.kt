@@ -71,21 +71,24 @@ class TileSideBorderTest {
     private fun name(card: CardSurface): Rect = card.boxOf(all(card).filterIsInstance<TextView>().single { it.isShown && it.text.toString() == "Lamp" })
 
     @Test fun theContentMovesInByWhatASideIsWider() {
-        // The toggle group has no border of its own, so its other sides stay without one: 1 px more to move.
+        // The toggle group's own `border: none` beats card_mod's, but for an `!important`. Its other sides stay without a
+        // border: 1 px more to move.
         for ((type, body) in cards) {
-            val own = if (type == "toggle-group") 0 else 1
+            val group = type == "toggle-group"
+            val own = if (group) 0 else 1
+            val solid = if (group) "solid red !important" else "solid red"
             val plain = shown(body, "")
             val at = name(plain)
-            val left = shown(body, "border-left: 4px solid red;")
+            val left = shown(body, "border-left: 4px $solid;")
             assertEquals("$type: the text starts later", at.left + 4 - own, name(left).left)
             assertEquals("$type: and ends where it did", at.right, name(left).right)
             assertEquals("$type: on the same line", at.top, name(left).top)
             assertEquals("$type: the card's height stays", plain.height, left.height)
             assertEquals("$type: that side alone is drawn", listOf(4, own, own, own), left.drawnBorderSides.toList())
-            val right = shown(body, "border-right: 4px solid red;")
+            val right = shown(body, "border-right: 4px $solid;")
             assertEquals("$type: a right side leaves the start", at.left, name(right).left)
             assertEquals("$type: and takes its px at the end", at.right - 4 + own, name(right).right)
-            val bottom = shown(body, "border-bottom: 5px solid red;")
+            val bottom = shown(body, "border-bottom: 5px $solid;")
             assertEquals("$type: one below makes the card higher", plain.height + 5 - own, bottom.height)
             assertEquals("$type: under the same text", at, name(bottom))
         }
@@ -113,15 +116,19 @@ class TileSideBorderTest {
         assertEquals(Rect(4, 4, all.first - 4, all.second - 4), inner)
     }
 
-    /** Its own `background: none; border: none` stays under what card_mod sets. */
+    /** Its own `background: none; border: none` comes after card_mod's rules, as Home Assistant's page shows. */
     @Test fun aToggleGroupGetsNoSurfaceFromCardMod() {
-        assertNull(shown(cards.getValue("toggle-group"), "border-radius: 4px;").background)
-        val card = shown(cards.getValue("toggle-group"), "border-left: 4px solid red;") as ToggleGroupCardView
+        val at = name(shown(cards.getValue("toggle-group"), "")).left
+        for (css in listOf("border-radius: 4px;", "background: red;", "border: 2px solid red;", "border-left: 4px solid red;")) {
+            val plain = shown(cards.getValue("toggle-group"), css)
+            assertNull(css, plain.background)
+            assertEquals(css, at, name(plain).left)
+        }
+        val card = shown(cards.getValue("toggle-group"), "border-left: 4px solid red !important;") as ToggleGroupCardView
         assertEquals("no fill beside the stripe", Color.TRANSPARENT, card.surfaceFill())
-        val at = name(card).left
         card.applyStyleCss("ha-card { background: none; border: none; box-shadow: none; }")
         card.requestLayout()
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals("a template that drops the stripe gives its px back", at - 4, name(card).left)
+        assertEquals("a template that drops the stripe gives its px back", at, name(card).left)
     }
 }

@@ -35,8 +35,11 @@ class ToggleGroupCardView(ctx: VitroCardContext, private val config: CardConfig)
     // Its row's margins lay the container out, so its lines keep the box the row gives them.
     override val containerLinesExact: Boolean get() = false
 
-    /** hui-toggle-group-card's own `ha-card { }` is mod-card's, and card_mod's rules come after it: a border on one side draws that side alone. */
-    override val defaultCardModCss: String get() = ModCardView.NO_STYLE
+    /**
+     * hui-toggle-group-card's own `ha-card { background: none; border: none; box-shadow: none }` (mod-card's has the same) is in
+     * an adopted sheet, which the cascade puts after card_mod's `<style>`: only an `!important` of card_mod's wins over it.
+     */
+    override fun withOwnCss(style: String?): String? = style?.let { "$it\n${ModCardView.NO_STYLE}" }
 
     init {
         // `background: none; border: none; box-shadow: none`. The tile container still sits a `--ha-card-border-width`

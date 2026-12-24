@@ -37,6 +37,16 @@
     }
    },
    {
+    "type": "toggle-group",
+    "entities": [
+     "switch.switch_on",
+     "switch.switch_off"
+    ],
+    "card_mod": {
+     "style": "ha-card { border-left: 4px solid orange !important; }"
+    }
+   },
+   {
     "type": "updates",
     "card_mod": {
      "style": "ha-card { border-right: 7px solid #e91e63; }"
