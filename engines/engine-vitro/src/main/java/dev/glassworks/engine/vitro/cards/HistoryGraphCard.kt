@@ -441,16 +441,12 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         val names = this.names
         val states = stateSnapshot()
         for (id in entityIds) legendStates[id] = states[id]?.let { it.state to it.lastUpdated }
-        if (history.line.isEmpty()) {
-            work.drop()
-            return draw(history, emptyList(), names, start, end)
-        }
         val width = chartWidthCss()
         val unit = temperatureUnit()
         val min = config.raw.optDouble("min_y_axis").takeIf { !it.isNaN() }
         val max = config.raw.optDouble("max_y_axis").takeIf { !it.isNaN() }
         val fit = config.raw.optBoolean("fit_y_data", false)
-        work.run({
+        work.run(HistoryWork.light(HistoryWork.values(history), first = shown == null), {
             history.line.map { u -> stateHistoryLineSpec(ctx, u, start, end, width, names, colors, showNames, unit, min, max, fit, now, states::get) }
         }) { lines ->
             when {

@@ -8,9 +8,10 @@ import android.os.Handler
 import android.util.Log
 
 /**
- * Makes a history's lines off the main thread: every value is read and most are sampled away again, which takes a second of
- * the S1's time for four sensors' week. One set at a time, and of those asked for meanwhile only the last: a sensor that
- * reports faster than its lines are made still gets sets drawn, never a queue of old ones. Main thread.
+ * Makes a history's lines. Every value is read and most are sampled away again, which takes a second of the S1's time for
+ * four sensors' week, so all but a light history's ([light]) are made off the main thread. One set at a time, and of those
+ * asked for meanwhile only the last: a sensor that reports faster than its lines are made still gets sets drawn, never a
+ * queue of old ones. Main thread.
  */
 internal class HistoryWork(private val main: Handler) {
     private var running = false
@@ -23,11 +24,19 @@ internal class HistoryWork(private val main: Handler) {
     var waiting = false
         private set
 
-    /** [make]s off the main thread, then [done] on it, unless something newer was asked for before it could start. */
-    fun <T> run(make: () -> T, done: (T) -> Unit) {
+    /**
+     * [make]s, then [done], on the main thread at once if it's [light]. Otherwise it's made off it, unless something newer is
+     * asked for before it can start.
+     */
+    fun <T> run(light: Boolean, make: () -> T, done: (T) -> Unit) {
+        if (light) {
+            // Newer than any on its way.
+            drop()
+            return done(make())
+        }
         waiting = true
         if (running) {
-            next = { run(make, done) }
+            next = { run(false, make, done) }
             return
         }
         running = true
@@ -52,5 +61,16 @@ internal class HistoryWork(private val main: Handler) {
         generation++
         next = null
         waiting = false
+    }
+
+    companion object {
+        /** Values whose lines the main thread makes between two frames, and as many as it makes for a chart that's still empty. */
+        private const val LIGHT = 250
+        private const val FIRST = 1_000
+
+        /** Whether [values] are few enough for the main thread. A chart's [first] drawing takes nothing off the screen meanwhile. */
+        fun light(values: Int, first: Boolean): Boolean = values <= if (first) FIRST else LIGHT
+
+        fun values(history: HistoryResult?): Int = history?.line.orEmpty().sumOf { u -> u.data.sumOf { it.states.size + it.statistics.orEmpty().size } }
     }
 }

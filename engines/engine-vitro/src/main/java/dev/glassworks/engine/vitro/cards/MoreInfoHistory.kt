@@ -265,6 +265,7 @@ internal class MoreInfoHistoryView(
         historyMode = true
         val s = HaGraph.Stream(HOURS)
         stream = s
+        var apart = false
         // Built again for each connection: a reconnect asks for the window as it is then, and the stream starts over.
         unsubscribe = ctx.subscribeWsFresh({
             HaGraph.historyStreamMessage(listOf(entityId), HOURS, ctx.now()) { ctx.store[it] != null }
@@ -274,14 +275,20 @@ internal class MoreInfoHistoryView(
                 val state = ctx.store[entityId]
                 val unit = temperatureUnit()
                 val at = ctx.now()
-                GraphWork.run(ctx.main, {
+                val join = {
                     if (first) s.restart()
                     HaHistory.compute({ id -> state.takeIf { id == entityId } }, s.process(ev, at), listOf(entityId), unit)
-                }) { history ->
-                    if (stream !== s) return@run
-                    stateHistory = history
-                    render()
                 }
+                val joined = { history: HistoryResult ->
+                    if (stream === s) {
+                        stateHistory = history
+                        render()
+                    }
+                }
+                // Once a long history is read off the main thread, all that follows is too: each answer joins the last.
+                val news = ev.optJSONObject("states")?.optJSONArray(entityId)?.length() ?: 0
+                apart = apart || !light(HistoryWork.values(stateHistory) + news)
+                if (apart) GraphWork.run(ctx.main, join, joined) else joined(join())
             }
         }, { error ->
             ctx.main.post {
@@ -376,6 +383,9 @@ internal class MoreInfoHistoryView(
         onGraph(chart)
     }
 
+    /** Whether so many [values] are read, or drawn, on the main thread. */
+    private fun light(values: Int) = HistoryWork.light(values, first = charts.childCount == 0)
+
     /** `state-history-charts up-to-now`, without names: a timeline for text states, a line chart per unit. */
     private fun render() {
         val history = stateHistory ?: return
@@ -401,12 +411,8 @@ internal class MoreInfoHistoryView(
         // color of its own (a button's press time) gets the next graph color in the timeline's order, which the Activity's
         // dots then share (`computeTimeLineGenericColor`'s one map). The chart draws later, so its states claim theirs here.
         for (r in history.timeline) for (st in r.data) HaTimelineChart.stateColor(ctx, r.entityId, st.state)
-        if (history.line.isEmpty()) {
-            work.drop()
-            return charts.afterTouch { if (stateHistory != null) draw(history, emptyList(), start, end) }
-        }
         val states = history.line.flatMap { it.data }.associate { it.entityId to ctx.store[it.entityId] }
-        work.run({
+        work.run(light(HistoryWork.values(history)), {
             history.line.map { u -> stateHistoryLineSpec(ctx, u, start, end, width, emptyMap(), emptyMap(), false, tempUnit, null, null, false, now, states::get).first }
         }) { specs ->
             charts.afterTouch {

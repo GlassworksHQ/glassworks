@@ -72,14 +72,13 @@ class HistoryWorkTest {
 
     private fun drain() = until("the graph threads are done") { GraphWork.pending.get() == 0 }.also { main.idle() }
 
-    /** What [meanwhile] does while the lines asked for by [asks] are being made. */
-    private fun whileMade(asks: () -> Unit, meanwhile: () -> Unit) {
+    /** What [meanwhile] does while the lines [view] needs for what [asks] sent are being made. */
+    private fun whileMade(view: View, asks: () -> Unit, meanwhile: () -> Unit) {
         val hold = CountDownLatch(1)
         GraphWork.lines.execute { hold.await() }
         try {
             asks()
-            // All but the lines, which wait.
-            until("only the lines are left") { GraphWork.pending.get() == 1 }
+            until("the lines are asked for") { ReflectionHelpers.getField<HistoryWork>(view, "work").waiting }
             meanwhile()
             main.idle()
         } finally {
@@ -114,8 +113,8 @@ class HistoryWorkTest {
         val made = java.util.Collections.synchronizedList(ArrayList<Int>())
         val drawn = ArrayList<Int>()
         val hold = CountDownLatch(1)
-        work.run({ hold.await(); made += 1; 1 }) { drawn += it }
-        for (n in 2..9) work.run({ made += n; n }) { drawn += it }
+        work.run(false, { hold.await(); made += 1; 1 }) { drawn += it }
+        for (n in 2..9) work.run(false, { made += n; n }) { drawn += it }
         assertTrue(work.waiting)
         hold.countDown()
         drain()
@@ -126,11 +125,11 @@ class HistoryWorkTest {
 
     @Test fun whatWasDroppedIsntDrawnAndTheNextIs() {
         val drawn = ArrayList<Int>()
-        work.run({ 1 }) { drawn += it }
-        work.run({ 2 }) { drawn += it }
+        work.run(false, { 1 }) { drawn += it }
+        work.run(false, { 2 }) { drawn += it }
         work.drop()
         assertTrue(!work.waiting)
-        work.run({ 3 }) { drawn += it }
+        work.run(false, { 3 }) { drawn += it }
         assertTrue(work.waiting)
         drain()
         assertEquals(listOf(3), drawn)
@@ -138,20 +137,75 @@ class HistoryWorkTest {
 
     @Test fun whatADrawingAsksForIsNewerThanWhatWaited() {
         val drawn = ArrayList<Int>()
-        work.run({ 1 }) { work.run({ 3 }) { drawn += it } }
-        work.run({ 2 }) { drawn += it }
+        work.run(false, { 1 }) { work.run(false, { 3 }) { drawn += it } }
+        work.run(false, { 2 }) { drawn += it }
         drain()
         assertEquals(listOf(3), drawn)
     }
 
     @Test fun oneThatFailsDoesntHoldUpTheNext() {
         val drawn = ArrayList<Int>()
-        work.run<Int>({ error("broken") }) { drawn += it }
-        work.run({ 2 }) { drawn += it }
+        work.run<Int>(false, { error("broken") }) { drawn += it }
+        work.run(false, { 2 }) { drawn += it }
         drain()
-        work.run({ 3 }) { drawn += it }
+        work.run(false, { 3 }) { drawn += it }
         drain()
         assertEquals(listOf(2, 3), drawn)
+    }
+
+    @Test fun aLightOneIsDrawnAtOnceAndNoOlderOneAfterIt() {
+        val drawn = ArrayList<Int>()
+        val hold = CountDownLatch(1)
+        work.run(false, { hold.await(); 1 }) { drawn += it }
+        work.run(false, { 2 }) { drawn += it }
+        work.run(true, { 3 }) { drawn += it }
+        assertEquals("at once", listOf(3), drawn)
+        assertTrue(!work.waiting)
+        work.run(false, { 4 }) { drawn += it }
+        hold.countDown()
+        drain()
+        assertEquals("the heavy ones before it are too old, the one after isn't", listOf(3, 4), drawn)
+    }
+
+    /** A chart's first [HistoryWork.light] values are drawn as they come; then more of them, and few again. */
+    @Test fun aCardGoesFromALightHistoryToAHeavyOneAndBack() {
+        val card = card()
+        fun send(count: Long, first: Boolean = true) = send(first, ids[0] to (count downTo 1L).map { minute - it })
+        send(200)
+        drain()
+        val few = spec(card)
+        lateinit var again: LineChartSpec
+        whileMade(card, { now += 60_000; send(1_400) }) {
+            assertSame("the light one stays", few, spec(card))
+            // Few again, while the many are being made.
+            now += 60_000
+            send(200)
+            until("drawn on the main thread") { spec(card).xMax == now }
+            again = spec(card)
+        }
+        assertSame("not the many, which are older", again, spec(card))
+        now += 60_000
+        send(1_400)
+        drain()
+        assertTrue("and many once more", spec(card).lines.first().xs.size > again.lines.first().xs.size && spec(card).xMax == now)
+    }
+
+    @Test fun aLightHistoryIsDrawnWithoutTheLinesThread() {
+        val hold = CountDownLatch(1)
+        GraphWork.lines.execute { hold.await() }
+        try {
+            val card = card()
+            // The most a parity case has (history-graph-legend-more: 852).
+            send(true, *ids.map { id -> id to (450L downTo 1L).map { minute - it } }.toTypedArray())
+            drain()
+            assertEquals(1, hosts(card).size)
+            val info = show(MoreInfoHistoryView(ctx, ids[0], {}))
+            send(true, ids[0] to (900L downTo 1L).map { minute - it })
+            main.idle()
+            assertEquals("nor More Info's, not even its answer", 1 to 0, hosts(info).size to GraphWork.pending.get())
+        } finally {
+            hold.countDown()
+        }
     }
 
     /** Each minute of an hour, with a new value or without one, the card draws what a full pass on the spot gives. */
@@ -209,13 +263,13 @@ class HistoryWorkTest {
         sendAll()
         drain()
         val before = spec(card)
-        whileMade({ now += 60_000; render(card) }) { assertSame(before, spec(card)) }
+        whileMade(card, { now += 60_000; render(card) }) { assertSame(before, spec(card)) }
         assertEquals(now, spec(card).xMax)
     }
 
     @Test fun linesThatComeWhileItsHiddenAreMadeAgainAsItShows() {
         val card = card()
-        whileMade(::sendAll) { card.visibility = View.INVISIBLE }
+        whileMade(card, ::sendAll) { card.visibility = View.INVISIBLE }
         assertTrue("nothing is drawn while it's hidden", hosts(card).isEmpty())
         now += 10 * 60_000
         card.visibility = View.VISIBLE
@@ -225,7 +279,7 @@ class HistoryWorkTest {
 
     @Test fun linesForAnotherWidthArentDrawn() {
         val card = card()
-        whileMade(::sendAll) {
+        whileMade(card, ::sendAll) {
             card.layoutParams = card.layoutParams.apply { width = 900 }
             main.idle()
             assertEquals(900, card.width)
@@ -240,7 +294,7 @@ class HistoryWorkTest {
     @Test fun aCardTakenOutMeanwhileDrawsUpToWhenItsBack() {
         val card = card()
         val parent = card.parent as ViewGroup
-        whileMade(::sendAll) { parent.removeView(card) }
+        whileMade(card, ::sendAll) { parent.removeView(card) }
         assertTrue("not while it's out", hosts(card).isEmpty())
         now += 10 * 60_000
         parent.addView(card)
@@ -250,24 +304,24 @@ class HistoryWorkTest {
 
     @Test fun linesThatComeAfterAnErrorDontHideIt() {
         val card = card()
-        whileMade(::sendAll) { refuse!!(JSONObject().put("message", "refused")) }
+        whileMade(card, ::sendAll) { refuse!!(JSONObject().put("message", "refused")) }
         assertTrue(hosts(card).isEmpty())
         assertTrue(texts(card).toString(), texts(card).any { it.endsWith("refused") })
     }
 
     @Test fun moreInfosLateLinesArentDrawnOverWhatCameAfter() {
         val refused = show(MoreInfoHistoryView(ctx, ids[0], {}))
-        whileMade({ send(true, ids[0] to (600L downTo 1L).map { minute - it }) }) { refuse!!(JSONObject().put("message", "refused")) }
+        whileMade(refused, { send(true, ids[0] to (1_200L downTo 1L).map { minute - it }) }) { refuse!!(JSONObject().put("message", "refused")) }
         assertTrue(hosts(refused).isEmpty())
         assertTrue(texts(refused).toString(), texts(refused).any { it.endsWith("refused") })
         val stopped = show(MoreInfoHistoryView(ctx, ids[0], {}))
-        whileMade({ send(true, ids[0] to (600L downTo 1L).map { minute - it }) }, stopped::stop)
+        whileMade(stopped, { send(true, ids[0] to (1_200L downTo 1L).map { minute - it }) }, stopped::stop)
         assertTrue(hosts(stopped).isEmpty())
     }
 
     @Test fun moreInfosLinesForAnotherWidthArentDrawn() {
         val view = show(MoreInfoHistoryView(ctx, ids[0], {}))
-        whileMade({ send(true, ids[0] to (1_200L downTo 1L).map { minute - it }) }) {
+        whileMade(view, { send(true, ids[0] to (1_200L downTo 1L).map { minute - it }) }) {
             view.layoutParams = view.layoutParams.apply { width = 900 }
             main.idle()
         }
