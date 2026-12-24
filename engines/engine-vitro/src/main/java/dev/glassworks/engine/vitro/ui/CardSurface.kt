@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.cards.retitle
 import dev.glassworks.engine.vitro.cards.takeCorners
+import dev.glassworks.engine.vitro.theme.CardModBorderSides
 import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -107,6 +108,9 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     /** The border the card draws on each side, px, left, top, right, bottom; null for none. As [borderInsets]. */
     private var drawnBorders: IntArray? = null
+
+    /** The same as GeckoView lays them out ([laidBorderPx]). */
+    private var laidBorders: FloatArray? = null
 
     /** The border the card drew before card_mod first restyled the surface ([setBorderInsets] derives the inset). */
     private var baseBorderWidths = IntArray(4)
@@ -646,7 +650,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     val drawnBorderSides: IntArray get() = (drawnBorders ?: NO_BORDER).copyOf()
 
     /** How much wider [side]'s border (0 left, 2 right, 3 bottom) is than the top's, px, read in layout without a copy. */
-    internal fun borderPastTopPx(side: Int): Int = drawnBorders?.let { it[side] - it[1] } ?: 0
+    internal fun borderPastTopPx(side: Int): Int = laidBorders?.let { (it[side] - it[1]).let { d -> if (side == 0) kotlin.math.floor(d) else kotlin.math.ceil(d) }.toInt() } ?: 0
 
     /** The bottom side of [drawnBorderSides] and of the CSS padding inside it, px, read in layout without a copy. */
     internal val drawnBorderBottomPx: Int get() = (drawnBorders ?: NO_BORDER)[3]
@@ -678,16 +682,17 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     private fun setBorderInset(width: Int) = setBorderInsets(intArrayOf(width, width, width, width))
 
     /** Each side's border width (left, top, right, bottom), device px, which the content sits inside. */
-    private fun setBorderInsets(widths: IntArray) {
+    private fun setBorderInsets(widths: IntArray, own: CardModBorderSides? = null) {
         drawnBorders = widths.copyOf(4)
         drawnBorderPx = widths[1]
         // GeckoView lays the border of an invalid width out at its exact 3 CSS px, 4.5 at 1.5x, and only paints it on whole
         // px: the near sides take the px it's rounded up to, and the far ones what's left of the two.
         val exact = if (cardTheme.cardBorderInitial && widths.all { it > 0 && it == cardTheme.drawnBorderPx(ctx.dp) }) cardTheme.drawnBorderDp * ctx.dp else null
-        laidBorderPx = exact ?: widths[1].toFloat()
-        laidBorderBottomPx = exact ?: widths[3].toFloat()
-        val far = exact?.let { (2 * it).toInt() - widths[0] }
-        val px = if (!contentInsideBorder) IntArray(4) else if (far != null) intArrayOf(widths[0], widths[1], far, far) else widths.copyOf(4)
+        val sides = own?.let { listOf(it.left, it.top, it.right, it.bottom) }
+        val laid = FloatArray(4) { exact ?: if (widths[it] > 0 && sides?.get(it)?.initialWidth == true) 3f * ctx.dp else widths[it].toFloat() }.also { laidBorders = it }
+        laidBorderPx = laid[1]
+        laidBorderBottomPx = laid[3]
+        val px = if (!contentInsideBorder) IntArray(4) else intArrayOf(widths[0], widths[1], laid[2].toInt(), laid[3].toInt())
         if (px.contentEquals(borderInsets ?: NO_BORDER)) return
         borderInsets = px
         val p = cssPadding ?: intArrayOf(0, 0, 0, 0)
@@ -797,13 +802,13 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         val sides = if (kept.any { it }) sideBorders(activeCardMod, cardTheme, ctx.dp) else null
         val widths = IntArray(4) { i -> if (kept[i]) sides?.first?.get(i) ?: 0 else 0 }
         keepBorderSides(background, widths, sides?.second)
-        setBorderInsets(widths)
+        setBorderInsets(widths, activeCardMod.borderSides)
     }
 
     private fun applyAppearance(surface: SurfaceAppearance) {
         background = surface.background
         outlineClip = surface.outlineClip
-        setBorderInsets(surface.borderWidths)
+        setBorderInsets(surface.borderWidths, surface.ownSides)
     }
 
     /** Applies stack-in-card's transparent surface ([buildSeamlessSurface]), keeping radius when [stripRadius] is false. */
