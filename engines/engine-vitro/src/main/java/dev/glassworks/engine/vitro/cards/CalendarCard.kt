@@ -24,7 +24,6 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
-import dev.glassworks.engine.vitro.ui.CssLineHeight
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoWrap
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
@@ -1101,7 +1100,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 val lineTop = rowY(row) + (rowDayTops[row] + levelTop(shownLevels[i]) + pad) * dp + border
                 val left = x.roundToInt()
                 val lineHeight = (if (narrow) NARROW_LINK_LINE else LINK_LINE) * dp
-                (link as? MoreLink)?.cssLineHeightPx = lineHeight
+                (link as? CalendarMoreLink)?.cssLineHeightPx = lineHeight
                 val top = moreLinkTop(link, lineTop, lineHeight) - wy
                 link.layout(left, top, left + link.measuredWidth, top + link.measuredHeight)
                 // The text where HA's is, unrounded: centered in the day when narrow, else at the link's start.
@@ -1154,7 +1153,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     // --------------------------------------------------------------------------------------------- helpers
 
     private fun label(sp: Float, color: Int, weight: Int = Inter.REGULAR, clip: Boolean = false, link: Boolean = false): TextView =
-        (if (clip) GeckoCutText(ctx.context).apply { this.clip = true } else if (link) MoreLink(ctx.context) else TextView(ctx.context)).apply {
+        (if (clip) GeckoCutText(ctx.context).apply { this.clip = true } else if (link) CalendarMoreLink(ctx.context) else TextView(ctx.context)).apply {
         val scaled = ctx.scaledSp(sp)
         textSize = scaled
         setTextColor(color)
@@ -1168,12 +1167,6 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         addView(MdiIconView(ctx.context).apply { setIcon(icon, ctx.theme.primaryTextColor) }, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
         applyHaRipple(this, ctx.px(16f).toFloat(), ctx.theme.dark)
         setGuardedClickListener { onClick() }
-    }
-
-
-    /** A "+N" link: drawn by its baseline on the CSS line [moreLinkTop] places it on, which it tells the device run's dump. */
-    private class MoreLink(context: android.content.Context) : TextView(context), CssLineHeight {
-        override var cssLineHeightPx = 0f
     }
 
     companion object {
