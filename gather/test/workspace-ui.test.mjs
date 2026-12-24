@@ -109,6 +109,7 @@ test('a remembered owner seat answers an invitation, never a maintainer’s own 
       }
       close() {}
     };
+    // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own built bundle in a test DOM
     window.eval(app());
     assert.deepEqual(opened, [used], path);
   }

@@ -486,19 +486,22 @@ async function runLocalSave(p: Proposal, signal: AbortSignal) {
     if (range) {
       yield await privateConsole(p, signal, send => readMmc(send, range, progress));
     } else if (p.transport === 'rockusb') {
+      if (!rockDev || !size) throw Error('Device changed.');
       const start = Number(spec.target.split(' ')[0]);
-      for (let at = offset; at < size!; at += 4 * 1048576) {
-        const length = Math.min(4 * 1048576, size! - at);
-        const data = await rockDev!.readLba(start + at / 512, length / 512);
+      for (let at = offset; at < size; at += 4 * 1048576) {
+        const length = Math.min(4 * 1048576, size - at);
+        const data = await rockDev.readLba(start + at / 512, length / 512);
         if (data.length !== length) throw Error('Short RockUSB read.');
         yield data;
       }
     } else if (p.transport === 'fastboot') {
-      yield* fastbootChunks(fastbootDev!, fastbootBulk!, spec.target, size!, offset);
+      if (!fastbootDev || !fastbootBulk || !size) throw Error('Device changed.');
+      yield* fastbootChunks(fastbootDev, fastbootBulk, spec.target, size, offset);
     } else {
+      if (!adbPanel) throw Error('Device changed.');
       // ADB sync has no seek. On a transient failure reopen it and skip
       // the prefix already written, keeping both disk and hash positions.
-      for await (const bytes of adbPanel!.pullChunks(spec.target, signal)) {
+      for await (const bytes of adbPanel.pullChunks(spec.target, signal)) {
         check();
         if (offset >= bytes.length) {
           offset -= bytes.length;
@@ -512,7 +515,8 @@ async function runLocalSave(p: Proposal, signal: AbortSignal) {
   };
   const saved = await saveTwice(source, destination, saveName, check, progress, size, spec.limit);
   destination = undefined;
-  result!.saved = { target: spec.target, ...saved };
+  if (!result) throw Error('This step already ended.');
+  result.saved = { target: spec.target, ...saved };
   showCopy(saveName, saved.sha256);
   return '';
 }
@@ -641,8 +645,11 @@ async function runFastbootProposal(p: Proposal): Promise<string> {
         appendTerm(`[fastboot] ${line}`);
       } else if (embedded && cmd.startsWith('boot-blob ') && p.impact === 'ram-only') {
         const [, id, sha] = cmd.split(' ');
-        const bytes = await fetchVerifiedBlob(id!, sha!);
-        await fastbootDev.bootBlob(new Blob([bytes as BlobPart]), fraction => progress('Booting from RAM', fraction));
+        if (!id || !sha) throw Error('Invalid boot image.');
+        const bytes = await fetchVerifiedBlob(id, sha);
+        await fastbootDev.bootBlob(new Blob([bytes as BlobPart]), fraction => {
+          progress('Booting from RAM', fraction);
+        });
         await release('fastboot');
         lines.push('RAM boot requested.\n');
       } else if (cmd.startsWith('stage-blob ')) {
@@ -697,12 +704,15 @@ async function runFastbootProposal(p: Proposal): Promise<string> {
 }
 
 async function runRamBoot(p: Proposal, signal: AbortSignal) {
-  const [, first, firstSha, second, secondSha] = p.commands[0]!.split(' ');
-  const init = await fetchVerifiedBlob(first!, firstSha!);
-  const loader = await fetchVerifiedBlob(second!, secondSha!);
+  const [, first, firstSha, second, secondSha] = (p.commands[0] ?? '').split(' ');
+  if (!first || !firstSha || !second || !secondSha) throw Error('A RAM boot needs two images.');
+  const init = await fetchVerifiedBlob(first, firstSha);
+  const loader = await fetchVerifiedBlob(second, secondSha);
   try {
     if (p.transport === 'fel' && felDev) {
-      await bootUboot(felDev, init, loader, fraction => progress('Loading U-Boot', fraction));
+      await bootUboot(felDev, init, loader, fraction => {
+        progress('Loading U-Boot', fraction);
+      });
     } else if (p.transport === 'rockusb' && maskrom) {
       await loadMaskrom(maskrom, init, loader, signal);
     } else throw Error('Connect a device in the requested boot ROM mode first.');
@@ -857,8 +867,10 @@ async function sendManual() {
   const cmd = $<HTMLInputElement>('manualCmd').value.trim();
   if (!cmd || !serialPort || running) return;
   if (embedded) {
-    if (prohibited('serial', [cmd]) || /\b(?:mmc +(?:write|erase)|(?:read|save|flash)-blob)\b/i.test(cmd))
-      return notice('Use a reviewed storage step with a verified backup.');
+    if (prohibited('serial', [cmd]) || /\b(?:mmc +(?:write|erase)|(?:read|save|flash)-blob)\b/i.test(cmd)) {
+      notice('Use a reviewed storage step with a verified backup.');
+      return;
+    }
     evidence.clear();
     generation++;
     telemetry();
@@ -960,7 +972,9 @@ function telemetry() {
     transports: connectedMap(),
     available,
     baudRate: Number(input('baudSel').value),
-  }).catch(() => online(false));
+  }).catch(() => {
+    online(false);
+  });
 }
 
 function matches(d: USBDevice, id: TransportId) {
@@ -1230,8 +1244,10 @@ async function execute(p: Proposal, automatic = false, backupConfirmed = false, 
     embedded &&
     !(p.transport === 'serial' && p.impact === 'write' && rawScript(p.commands)) &&
     prohibited(p.transport, p.commands)
-  )
-    return notice('This command can change protected storage or device settings.');
+  ) {
+    notice('This command can change protected storage or device settings.');
+    return;
+  }
   if (embedded && bridge?.diagnosticsOnly !== false && !hostedDiagnostic(p)) return;
   if (running || opening || !connectedMap()[p.transport] || p.id !== queue[0]?.id) return;
   if (!relayReady) return;
@@ -1365,7 +1381,7 @@ async function execute(p: Proposal, automatic = false, backupConfirmed = false, 
     notice('Could not confirm this step with the relay. Check the observer before retrying. ' + String(e));
   } finally {
     if (embedded && p.impact === 'write' && !queue.some(q => q.id === p.id))
-      for (const b of p.backups!) evidence.delete(b.id!);
+      for (const b of p.backups ?? []) if (b.id) evidence.delete(b.id);
     await destination?.abort().catch(() => {});
     destination = undefined;
     result = undefined;
@@ -1393,7 +1409,9 @@ function cancelArm() {
   if (!armed) return;
   const id = armed.id;
   armed = undefined;
-  void post('arm', { id, enabled: false }).catch(() => notice('Check the connection before approving again.'));
+  void post('arm', { id, enabled: false }).catch(() => {
+    notice('Check the connection before approving again.');
+  });
   updateUi();
 }
 
@@ -1419,7 +1437,7 @@ async function arm(p: Proposal) {
 
 const downloads = new Map<string, { name: string; sha: string; size: number }>();
 function showCopy(name: string, sha: string, id?: string) {
-  let list = $('localCopies');
+  let list = $('localCopies') as HTMLElement | null;
   if (!list) {
     list = el('div', '', 'stack');
     list.id = 'localCopies';
@@ -1427,19 +1445,23 @@ function showCopy(name: string, sha: string, id?: string) {
   }
   const row = el('div', '', 'handoff');
   row.append(el('strong', name), el('small', 'SHA-256 ' + sha));
-  if (id) {
-    downloads.set(id, { name, sha, size: evidence.get(id)!.size });
+  const kept = id && evidence.get(id);
+  if (kept) {
+    downloads.set(id, { name, sha, size: kept.size });
     const save = el('button', 'Save again');
     save.onclick = () => saveAgain(id);
     row.append(save);
   }
   list.prepend(row);
-  if (list.childElementCount > 16) list.lastElementChild!.remove();
+  if (list.childElementCount > 16) list.lastElementChild?.remove();
 }
 
 async function saveAgain(id: string) {
   const copy = downloads.get(id);
-  if (!copy || !bridge) return notice('Make a new backup on this connection.');
+  if (!copy || !bridge) {
+    notice('Make a new backup on this connection.');
+    return;
+  }
   try {
     const res = await bridge.download(id);
     if (!res.ok) throw Error();
@@ -1660,7 +1682,9 @@ function renderQueue() {
           if (!copy) return;
           const row = el('div', '', 'handoff');
           const save = el('button', 'Save again');
-          save.onclick = () => saveAgain(p.backups![i]!.id!);
+          const backup = p.backups?.[i]?.id;
+          save.disabled = !backup;
+          save.onclick = () => (backup ? saveAgain(backup) : undefined);
           row.append(el('strong', copy.name), el('small', 'SHA-256 ' + copy.sha), save);
           card.append(row);
         });
@@ -1732,7 +1756,8 @@ function updateUi() {
   btn('btnClear').disabled = busy;
   btn('auto').disabled = !autoUntil && (!relayReady || !Object.values(c).some(Boolean));
   $('readOptions').hidden = !autoUntil && !ids.some(id => id !== 'serial' && c[id]);
-  if (embedded) input('manualCmd').parentElement!.hidden = bridge?.diagnosticsOnly !== false;
+  const manual = input('manualCmd').parentElement;
+  if (embedded && manual) manual.hidden = bridge?.diagnosticsOnly !== false;
   const key = JSON.stringify([
     current?.id,
     queue[0] && armKey(queue[0]),

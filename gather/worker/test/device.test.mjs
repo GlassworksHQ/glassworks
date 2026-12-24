@@ -541,12 +541,16 @@ test('a write cannot hide in a variable, and Wi-Fi names, tokens and IPv6 stay o
     ['setenv x'],
   ])
     assert.equal(prohibited('serial', commands), false, commands.join('; '));
+  // The shape of a Home Assistant token, built here so nothing in the repo looks like one.
+  const jwt = ['{"alg":"HS256"}', '{"iss":"example"}', 'signature-example']
+    .map((part) => Buffer.from(part).toString('base64url'))
+    .join('.');
   for (const [line, secret] of [
     ["wlan0: Trying to associate with SSID 'ExampleNet'", 'ExampleNet'],
     ['CTRL-EVENT-SSID-TEMP-DISABLED id=0 ssid="ExampleNet"', 'ExampleNet'],
     ['inet6 fe80::0211:22ff:fe33:4455/64 scope link', '4455'],
     ['inet6 2001:db8:1:2:0211:22ff:fe33:4455/64 scope global', '4455'],
-    ['connecting with eyJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJleGFtcGxlIn0.c2lnbmF0dXJlLWV4YW1wbGU', 'eyJpc3Mi'],
+    ['connecting with ' + jwt, jwt.split('.')[1]],
     ['wpa_passphrase: examplepass', 'examplepass'],
     ['sent Bearer abcdefgh.ijkl', 'abcdefgh'],
     ['Extended PAN ID: 1122334455667788', '1122334455667788'],
