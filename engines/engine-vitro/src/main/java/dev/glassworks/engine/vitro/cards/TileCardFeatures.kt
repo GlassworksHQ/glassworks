@@ -513,11 +513,11 @@ private fun TileCardView.buildFeatureView(
             // HA's features box keeps its padding round a feature that draws nothing ([bindFeatures]).
             if (domain !in TOGGLE_FEATURE_DOMAINS) return View(ctx.context).apply { visibility = GONE }
             val knob = FrameLayout(ctx.context).apply {
-                background = ctx.featureCorners().shape(ctx.dp)
+                background = ctx.featureKnobShape()
             }
             // ha-control-switch's `.switch` is a flex row: off on the right in a right-to-left page, and the checked
             // knob's `translateX(-100%)` (`:dir(rtl)`) puts on on the left (#3104).
-            val track = ctx.featureCorners().shape(ctx.dp)
+            val track = ctx.featureShape()
             var switchChecked = false
             val bar = object : MirrorFrameLayout(ctx.context) {
                 override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

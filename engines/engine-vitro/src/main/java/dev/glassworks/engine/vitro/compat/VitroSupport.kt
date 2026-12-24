@@ -394,7 +394,7 @@ object VitroSupport {
         "ha-tile-info-primary-letter-spacing", "ha-tile-info-primary-color",
         "ha-tile-info-secondary-font-size", "ha-tile-info-secondary-font-weight", "ha-tile-info-secondary-line-height",
         "ha-tile-info-secondary-letter-spacing", "ha-tile-info-secondary-color",
-        "ha-tile-icon-border-radius", "ha-card-features-border-radius",
+        "ha-tile-icon-border-radius", "ha-card-features-border-radius", "ha-picture-border-radius",
     )
 
     /**
@@ -414,8 +414,10 @@ object VitroSupport {
         "ha-heading-card-title-" to setOf("heading"),
         "ha-tile-icon-border-radius" to setOf(
             "tile", "toggle-group", "shortcut", "alert", "home-summary", "updates", "repairs", "discovered-devices",
+            "custom:mushroom-template-card",
         ),
-        "ha-card-features-border-radius" to setOf("tile", "area", "thermostat", "humidifier"),
+        "ha-card-features-border-radius" to setOf("tile", "area", "thermostat", "humidifier", "custom:mushroom-template-card"),
+        "ha-picture-border-radius" to setOf("tile"),
         "ha-tile-info-" to setOf(
             "tile", "area", "toggle-group", "shortcut", "alert", "home-summary", "updates", "repairs", "discovered-devices",
         ),

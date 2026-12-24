@@ -150,7 +150,7 @@ internal class TileLightColor(
         private var shaderInactive = false
         private var shaderHue: Float? = null
         private val cursor = if (isHue) null else ColorSliderCursor(ctx)
-        private val window = if (isHue) HueWindow(ctx.dp) else null
+        private val window = if (isHue) HueWindow(ctx) else null
         private val mirrored get() = !isHue && pageRtl(this)
         private val trackWidth get() = maxOf(width * 12f * featureColumns / columnSize.coerceAtLeast(1), height * 3f, 1f)
 
@@ -256,7 +256,6 @@ internal class TileLightColor(
             },
             cancel = { finish(null) },
         )
-        private val corners = ctx.featureCorners()
         private val box = RectF()
 
         /** The touch slid, rather than tapped. */
@@ -308,7 +307,7 @@ internal class TileLightColor(
                 else -> 255
             }
             box.set(0f, 0f, w, h)
-            corners.draw(canvas, box, ctx.dp, gradient)
+            ctx.featureCorners().draw(canvas, box, ctx.dp, gradient)
             val handle = !preview && reported != null
             if (window != null && handle) window.draw(canvas, center, h, thickness)
             val fraction = value / 100f
@@ -319,7 +318,9 @@ internal class TileLightColor(
 
     // ha-control-scrubber's CSS box shadows surround the whole window. A shadow on the
     // stroke alone would also darken the selected hue inside the border.
-    private class HueWindow(private val dp: Float) {
+    private class HueWindow(private val ctx: VitroCardContext) {
+        private val dp = ctx.dp
+        private val box = RectF()
         private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             style = Paint.Style.STROKE
@@ -337,17 +338,22 @@ internal class TileLightColor(
         fun draw(canvas: Canvas, center: Double, h: Float, thickness: Float) {
             val left = ExactOrigin.roundHalfUp(center - thickness / 5.0).toFloat()
             val right = ExactOrigin.roundHalfUp(center + thickness / 5.0).toFloat()
-            val radius = 8f * dp
+            // `border-radius: min(var(--control-scrubber-border-radius), var(--ha-border-radius-md))`.
+            val corners = ctx.featureCorners().atMost(8f)
+            box.set(left, 0f, right, h)
             if (!canvas.isHardwareAccelerated || dev.glassworks.platform.Platform.hasHardwareShapeShadows) {
                 outside.reset()
-                outside.addRoundRect(left, 0f, right, h, radius, radius, Path.Direction.CW)
+                corners.add(outside, box, dp)
                 outside.fillType = Path.FillType.INVERSE_WINDING
                 canvas.save()
                 canvas.clipPath(outside)
-                for (paint in shadows) canvas.drawRoundRect(left, 0f, right, h, radius, radius, paint)
+                for (paint in shadows) corners.draw(canvas, box, dp, paint)
                 canvas.restore()
             }
-            canvas.drawRoundRect(left + dp, dp, right - dp, h - dp, radius - dp, radius - dp, border)
+            // The border's middle, 1 px in: its corners are as much tighter. `min()` takes one value, so they're alike.
+            val inner = corners.radii(box.width(), h, dp)
+            box.inset(dp, dp)
+            canvas.drawRoundRect(box, maxOf(0f, inner[0] - dp), maxOf(0f, inner[1] - dp), border)
         }
     }
 

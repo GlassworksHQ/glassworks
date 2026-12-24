@@ -95,13 +95,13 @@ internal fun TileCardView.buildMushroomTemplate() {
     // top and bottom border, and holds its grid slot.
     minimumHeight = 2 * ctx.theme.drawnBorderPx(ctx.dp)
 
-    val avatarBg = GradientDrawable().apply {
-        shape = GradientDrawable.RECTANGLE
-        cornerRadius = mushIconRadiusPx(ctx) ?: (shapeSize / 2f)
-        setColor(Color.TRANSPARENT)
-    }
+    // It's HA's ha-tile-icon: its corners are HA's variable, not Mushroom's. `ha-tile-icon.weather` is square.
+    var weatherIcon = false
+    val circle = CssCorners.of(18f)
+    val corners = { if (weatherIcon) CssCorners.SQUARE else ctx.tileIconCorners() ?: circle }
+    val avatarBg = CornerShape(ctx.dp, corners).apply { setColor(Color.TRANSPARENT) }
     val icon = MdiIconView(ctx.context)
-    // The shape crops the picture to a circle (`border-radius: 9999px; overflow: hidden`): drawn so, whatever
+    // The shape crops the picture (`border-radius: 9999px; overflow: hidden`): drawn so, whatever
     // renders it (an outline clip is the GPU's only).
     val picture = ImageView(ctx.context).apply {
         scaleType = ImageView.ScaleType.FIT_XY
@@ -319,6 +319,10 @@ internal fun TileCardView.buildMushroomTemplate() {
         // getWeatherSvgIcon: an icon `weather-<condition>` draws Mushroom's weather picture, 36 px, with no shape
         // (`ha-tile-icon.weather`: `--tile-icon-opacity: 0`, square corners).
         val weather = ctx.mushroomWeatherIcon(iconName.trim())
+        if (weatherIcon != (weather != null)) {
+            weatherIcon = weather != null
+            picture.invalidate()
+        }
         (icon.layoutParams as? LayoutParams)?.let { lp ->
             val size = ctx.px(if (weather != null) 36f else 24f)
             if (lp.width != size) { lp.width = size; lp.height = size; icon.layoutParams = lp }
@@ -420,7 +424,7 @@ internal fun TileCardView.buildMushroomTemplate() {
             PictureFallback.ended(v, gen, bmp)
             if (pictureUrl != v) return@loadImage
             if (bmp != null) {
-                picture.setImageDrawable(CircleCropDrawable(bmp))
+                picture.setImageDrawable(RoundedCoverDrawable(bmp, ctx.dp, corners))
                 pictureLoaded = true
                 refreshAvatar()
             } else {

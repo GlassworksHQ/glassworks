@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.content.Context
+import dev.glassworks.engine.vitro.cards.CardCorners
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 
@@ -76,6 +77,9 @@ data class CardScope(
 ) {
     /** The screen's density, read once for [context] (a font copy reads its own). */
     val dp: Float = context.resources.displayMetrics.density
+
+    /** The corners set for the card's icon and features. A copy, for another card or theme, reads its own. */
+    internal val corners = CardCorners()
 
     /**
      * This scope for a card that sets its own `font-family`: its views are built on a [VitroFontContext]. The same scope

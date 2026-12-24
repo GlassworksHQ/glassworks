@@ -62,14 +62,14 @@ internal class ColorSliderCursor(private val ctx: VitroCardContext) {
     private val insetPath = Path()
     private val bounds = RectF()
     private val cursorRect = RectF()
-    private val corners = ctx.featureCorners()
-    private val cursorCorners = corners.atMost(4f)
 
     fun draw(
         canvas: Canvas, w: Float, h: Float, fraction: Float?,
         trackStart: Double = 0.0, exactWidth: Double = Double.NaN, thickness: Float = h,
-        drawInset: Boolean = true,
+        drawInset: Boolean = true, mirrored: Boolean = false,
     ) {
+        val corners = ctx.featureCorners().let { if (mirrored) it.flipped() else it }
+        val cursorCorners = corners.atMost(4f)
         bounds.set(0f, 0f, w, h)
         corners.path(bounds, ctx.dp, clipPath)
         canvas.save()

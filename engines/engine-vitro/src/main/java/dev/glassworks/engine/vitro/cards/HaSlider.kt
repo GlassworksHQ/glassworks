@@ -67,10 +67,10 @@ internal class HaHorizontalSliderView(
     private val clipPath = Path()
     private val bounds = RectF()
     private val handleRect = RectF()
-    private val corners = ctx.featureCorners()
+    private val corners get() = ctx.featureCorners()
 
     /** `--slider-track-bar-border-radius`: `min(var(--control-slider-border-radius), var(--ha-border-radius-md))`. */
-    private val barCorners = corners.atMost(8f)
+    private val barCorners get() = corners.atMost(8f)
     private var fraction = 0f
     private var active = false
 
@@ -487,7 +487,6 @@ internal class HaColorTempBarView(
     private val ctx: VitroCardContext,
     private val onCommit: (Int) -> Unit,
 ) : View(ctx.context) {
-    private val corners = ctx.featureCorners()
     private val box = RectF()
     private val gradientPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val cursor = ColorSliderCursor(ctx)
@@ -655,8 +654,9 @@ internal class HaColorTempBarView(
         }
         // Antialiased rounded gradient outside the 1-bit stencil clipPath so the outer corners match GeckoView.
         box.set(0f, 0f, w, h)
-        corners.draw(canvas, box, ctx.dp, gradientPaint)
-        cursor.draw(canvas, w, h, if (hasValue) fraction else null)
+        val corners = ctx.featureCorners()
+        (if (flip) corners.flipped() else corners).draw(canvas, box, ctx.dp, gradientPaint)
+        cursor.draw(canvas, w, h, if (hasValue) fraction else null, mirrored = flip)
         if (flip) canvas.restore()
     }
 

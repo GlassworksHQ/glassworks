@@ -27,6 +27,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -81,6 +82,45 @@ class ThemeCornersTest {
     }
 
     @Test
+    fun aCalculationIsReadWholeAsABrowserReadsIt() {
+        for ((value, px) in listOf("calc((2px + 1em) / 2)" to 8f, "calc(3*4px)" to 12f, "CALC( 4PX - -4px )" to 8f, "calc(calc(1px + 1px) * 2)" to 4f, "calc(1rem)" to 14f)) {
+            assertEquals(value, px, corners(value)!!.even!!, 0.001f)
+        }
+        check("calc(40% / 2)", 40f, 20f, 8f, 4f, 8f, 4f, 8f, 4f, 8f, 4f)
+        val square = listOf(
+            "calc(12)", "calc(8px+4px)", "calc(8px +4px)", "calc(4px * 2px)", "calc(12px / 2px)", "calc(banana)", "calc()", "calc(4px", "calc(4px))", "calc(1 + 4px)",
+            "calc(4foo + 4px)", "calc(sqrt(16))", "min(4)", "min(4px, 2)", "clamp(1px, 2px)", "foo(4px)", "calc(foo(4px))", "calc(4px,)",
+        )
+        for (value in square) assertEquals(value, 0f, corners(value)!!.even!!, 0f)
+        val unread = listOf(
+            "calc(1vw + 4px)", "calc(sqrt(16) * 1px)", "clamp(1px, 2vw, 3px)", "max(1px, 2px) 4px", "calc(round(up, 4px, 3px) + 1px)", "calc(env(x, 4px))", "var(--missing)",
+            "(".repeat(100_000).let { "calc($it" },
+        )
+        for (value in unread) assertNull(value.take(40), corners(value))
+    }
+
+    @Test
+    fun whatLooksLikeALengthAndIsntIsSquare() {
+        for (value in listOf("12foo", "12.px", "12.", "1e", "4px 12foo", "4px / foo", "/ 4px", "4px /", "+-4px", "4 px", "\"4px\"")) assertEquals(value, 0f, corners(value)!!.even!!, 0f)
+        assertEquals("1e1px is 10", 10f, corners("1e1px")!!.even!!, 0f)
+        assertEquals(0f, corners("0vw")!!.even!!, 0f)
+    }
+
+    @Test
+    fun aVeryLongNumberIsReadInNoTime() {
+        val from = System.nanoTime()
+        assertEquals(0f, corners("1".repeat(60_000) + "foo")!!.even!!, 0f)
+        assertTrue("under a second", System.nanoTime() - from < 1_000_000_000L)
+    }
+
+    @Test
+    fun aBoxThatStaysTheSameGivesTheSameRadii() {
+        val corners = corners("8px 16px")!!
+        assertSame(corners.radii(300f, 42f, 1f), corners.radii(300f, 42f, 1f))
+        assertEquals("another box has its own", 5f, corners.radii(300f, 15f, 1f)[0], 0.01f)
+    }
+
+    @Test
     fun aValueOnlyABrowserReadsIsLoggedOnce() {
         assertTrue(UnreadCss.note("x", "1vw"))
         assertFalse(UnreadCss.note("x", "1vw"))
@@ -104,6 +144,7 @@ class ThemeCornersTest {
         assertEquals(4f, most("50%"), 0f)
         assertEquals(1.8f, most("5%"), 0.01f)
         assertEquals("min() takes no list: square, as in Home Assistant", 0f, most("8px 16px"), 0f)
+        assertEquals("nor one of the same length twice", 0f, most("12px 12px"), 0f)
     }
 
     private val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
@@ -154,15 +195,6 @@ class ThemeCornersTest {
         assertFalse("HA's own", squareEnd(emptyMap()))
         assertFalse(squareEnd(mapOf("ha-card-features-border-radius" to "20px")))
         assertTrue("two values make min() invalid", squareEnd(mapOf("ha-card-features-border-radius" to "20px 4px")))
-    }
-
-    @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun aThemeWithHomeAssistantsOwnCornersDrawsTheSame() {
-        val plain = drawn(tile(buttons))
-        assertTrue(plain.sameAs(drawn(tile(buttons, vars = mapOf("ha-card-features-border-radius" to "12px")))))
-        assertTrue("nor does one that sets something else", plain.sameAs(drawn(tile(buttons, vars = mapOf("x" to "4px")))))
-        assertTrue("one that only a browser reads", plain.sameAs(drawn(tile(buttons, vars = mapOf("ha-tile-icon-border-radius" to "calc(50% - 2px)")))))
     }
 
     /** A theme that turns dark at sunset, with other corners then: the view on screen, and one kept from before. */

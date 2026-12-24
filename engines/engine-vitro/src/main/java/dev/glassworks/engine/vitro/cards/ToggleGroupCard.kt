@@ -44,7 +44,7 @@ class ToggleGroupCardView(ctx: VitroCardContext, private val config: CardConfig)
         val out = -(ctx.theme.cardBorderWidthDp * ctx.dp).roundToInt()
         (row.layoutParams as LayoutParams).setMargins(out, out, out, out)
         iconFrame.isClickable = true
-        applyHaRipple(iconFrame, 999f, ctx.theme.dark, ctx.tileIconCorners())
+        applyHaRipple(iconFrame, 999f, ctx.theme.dark) { ctx.tileIconCorners() }
         VitroAccess.role(iconFrame, A11yRole.BUTTON)
         iconFrame.setGuardedClickListener { toggle() }
         entities.distinct().forEach { id -> observe(id) { render() } }

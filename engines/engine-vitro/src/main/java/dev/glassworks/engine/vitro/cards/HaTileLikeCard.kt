@@ -4,7 +4,6 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -36,7 +35,7 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
     internal val style = TileInfoStyle(ctx)
     protected val primary: TextView = style.primary.let { smallText(ctx, it.size, it.color, it.weight) }
     protected val secondary: TextView = style.secondary.let { smallText(ctx, it.size, it.color, it.weight) }
-    private val disc = ctx.tileIconCorners()?.shape(ctx.dp) ?: GradientDrawable().apply { shape = GradientDrawable.OVAL }
+    private val disc = CornerShape(ctx.dp) { ctx.tileIconCorners() }
     protected val row = LinearLayout(ctx.context)
     private val info = LinearLayout(ctx.context)
 

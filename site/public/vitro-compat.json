@@ -376,7 +376,8 @@
     "ha-tile-info-secondary-letter-spacing",
     "ha-tile-info-secondary-color",
     "ha-tile-icon-border-radius",
-    "ha-card-features-border-radius"
+    "ha-card-features-border-radius",
+    "ha-picture-border-radius"
   ],
   "cardVariableReaders": {
     "ha-card-header-font-family": [
@@ -425,13 +426,18 @@
       "home-summary",
       "updates",
       "repairs",
-      "discovered-devices"
+      "discovered-devices",
+      "custom:mushroom-template-card"
     ],
     "ha-card-features-border-radius": [
       "tile",
       "area",
       "thermostat",
-      "humidifier"
+      "humidifier",
+      "custom:mushroom-template-card"
+    ],
+    "ha-picture-border-radius": [
+      "tile"
     ],
     "ha-tile-info-": [
       "tile",

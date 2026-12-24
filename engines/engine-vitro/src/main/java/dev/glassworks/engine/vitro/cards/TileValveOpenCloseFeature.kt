@@ -87,11 +87,11 @@ internal fun TileCardView.buildValveOpenCloseFeature(entityId: String): View {
 
     // 1. Switch mode (`ha-control-switch`).
     val knob = FrameLayout(ctx.context).apply {
-        background = ctx.featureCorners().shape(ctx.dp)
+        background = ctx.featureKnobShape()
     }
     val knobIcon = MdiIconView(ctx.context)
     knob.addView(knobIcon, FrameLayout.LayoutParams(ctx.px(20f), ctx.px(20f), Gravity.CENTER))
-    val switchTrack = ctx.featureCorners().shape(ctx.dp)
+    val switchTrack = ctx.featureShape()
     var switchChecked = false
     val switchBar = object : MirrorFrameLayout(ctx.context) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.cards.retitle
+import dev.glassworks.engine.vitro.cards.takeCorners
 import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -38,6 +39,9 @@ interface SpillsPastEdges
  * (including `ha-card-background`, border radius/width/color, and container `card-mod` properties).
  */
 open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.context) {
+    internal val surfaceContext: VitroCardContext get() = ctx
+    internal val cardScope: CardScope get() = ctx.scope
+
     /**
      * A store or template subscription: [subscribe] makes it again, [catchUp] redraws from what changed meanwhile.
      * One made before the card is attached (its setup) is [renewable]: a cached view that leaves the window and comes
@@ -852,6 +856,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         activeCardMod = mod
         activeCardCss = css
         if (retitle(ctx, mod.customProperties, previous.customProperties)) onTitleFont()
+        takeCorners(mod.customProperties, css)
         if (same) return onCardModApplied(mod)
         // Its own variables as they are now. What it was built with is already in the card's theme, and changes nothing.
         val shape = if (mod.customProperties.isEmpty()) emptyMap() else mod.customProperties.filterKeys { it in CardShape.NAMES }
