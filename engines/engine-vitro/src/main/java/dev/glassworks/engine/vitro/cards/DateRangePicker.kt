@@ -35,6 +35,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.displayHeightPx
 import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Inter
 import java.time.LocalDate
@@ -346,7 +347,7 @@ internal class DateRangePicker(
             alpha = 0f
             animate().alpha(1f).setDuration(if (sheet) SHEET_MS else POPOVER_MS).start()
             if (sheet) {
-                surface.translationY = resources.displayMetrics.heightPixels.toFloat()
+                surface.translationY = resources.displayHeightPx.toFloat()
                 surface.animate().translationY(0f).setDuration(SHEET_MS).setInterpolator(HaMotion.decelerate()).start()
             }
         }

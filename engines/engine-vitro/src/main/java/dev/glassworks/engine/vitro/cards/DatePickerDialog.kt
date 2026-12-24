@@ -33,6 +33,9 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.displayHeightDp
+import dev.glassworks.engine.vitro.ui.displayHeightPx
+import dev.glassworks.engine.vitro.ui.displayWidthDp
 import dev.glassworks.ui.Inter
 import java.time.DayOfWeek
 import java.time.Instant
@@ -92,8 +95,8 @@ internal class DatePickerDialog(
 
     /** False when it can't open. */
     fun show(): Boolean = runCatching {
-        val c = ctx.context.resources.configuration
-        val v = Layer(wide = c.screenWidthDp > SHEET_MAX_WIDTH && c.screenHeightDp > SHEET_MAX_HEIGHT)
+        val screen = ctx.context.resources
+        val v = Layer(wide = screen.displayWidthDp > SHEET_MAX_WIDTH && screen.displayHeightDp > SHEET_MAX_HEIGHT)
         val d = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
         d.setContentView(v)
         d.window?.let { w ->
@@ -295,7 +298,7 @@ internal class DatePickerDialog(
             alpha = 0f
             animate().alpha(1f).setDuration(scrim.durationMs).setInterpolator(scrim.enter).start()
             if (!wide) {
-                panel.translationY = resources.displayMetrics.heightPixels.toFloat()
+                panel.translationY = resources.displayHeightPx.toFloat()
                 panel.animate().translationY(0f).setDuration(scrim.durationMs).setInterpolator(HaMotion.decelerate()).start()
             }
         }

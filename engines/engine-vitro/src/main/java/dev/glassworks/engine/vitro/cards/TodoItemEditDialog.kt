@@ -39,6 +39,9 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.displayHeightDp
+import dev.glassworks.engine.vitro.ui.displayWidthDp
+import dev.glassworks.engine.vitro.ui.displayWidthPx
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -281,7 +284,7 @@ internal class TodoItemEditDialog(
     @SuppressLint("ViewConstructor")
     internal inner class EditorView : FrameLayout(ctx.context) {
         private val theme = ctx.theme
-        private val whole = resources.configuration.let { it.screenWidthDp <= 450 || it.screenHeightDp <= 500 }
+        private val whole = resources.let { it.displayWidthDp <= 450 || it.displayHeightDp <= 500 }
         private val radius = if (whole) 0f else 24f * ctx.dp
         private val scrim = MoreInfoScrim(theme.vars, wide = true)
         private val shadow = DialogShadow(theme.dark, ctx.dp, radius, dialogSurface(theme))
@@ -365,7 +368,7 @@ internal class TodoItemEditDialog(
             panel.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1f))
             panel.addView(footer(), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
-            val screenW = resources.displayMetrics.widthPixels
+            val screenW = resources.displayWidthPx
             addView(panel, LayoutParams(if (whole) MATCH_PARENT else min(ctx.px(WIDTH), (screenW * 0.95f).toInt()), WRAP_CONTENT, Gravity.CENTER))
             bindFields()
             render()

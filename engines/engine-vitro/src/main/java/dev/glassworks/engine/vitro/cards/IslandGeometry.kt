@@ -12,6 +12,7 @@ import android.widget.FrameLayout
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.displayHeightPx
 import org.json.JSONObject
 
 /**
@@ -115,7 +116,7 @@ internal object IslandGeometry {
      */
     fun islandHeightPx(context: Context, dp: Float, cssHeight: Double): Int {
         if (cssHeight <= 0) return 1
-        val screenCss = context.resources.displayMetrics.heightPixels / dp
+        val screenCss = context.resources.displayHeightPx / dp
         val cap = maxOf(WebIslandCardView.MIN_CAP_CSS.toFloat(), screenCss * WebIslandCardView.MAX_SCREENS).toInt()
         // To the nearest device pixel, as the browser places the next card under it: the page reports a fraction of a
         // CSS px (a 171.33 px card at density 1.5 is 257 px, not the 258 of 172).

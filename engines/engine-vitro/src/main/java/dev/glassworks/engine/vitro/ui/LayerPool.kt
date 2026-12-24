@@ -59,7 +59,7 @@ internal class LayerPool(context: Context) {
      * fill the cache as in #960.
      */
     fun budgetBytes(): Long =
-        resources.displayMetrics.let { cardLayerBudgetBytes(cardLayers, it.widthPixels.toLong() * it.heightPixels) }
+        resources.let { cardLayerBudgetBytes(cardLayers, it.displayWidthPx.toLong() * it.displayHeightPx) }
 
     /** Which cards a view draws through their own hardware layer ([cacheCardAsLayer]). */
     enum class CardLayers {
