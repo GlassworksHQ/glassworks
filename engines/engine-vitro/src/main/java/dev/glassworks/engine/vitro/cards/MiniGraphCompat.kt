@@ -11,9 +11,34 @@ import org.json.JSONObject
  * options together make a drawing Vitro doesn't do, the card goes to its island.
  */
 internal object MiniGraphCompat {
+    /** What the card's own `buildConfig` throws for [raw] (`src/buildConfig.js:50-111`), or null when it takes it. */
+    fun refused(raw: JSONObject): String? {
+        fun set(key: String) = when (val v = raw.opt(key)) {
+            null, JSONObject.NULL, false, "" -> false
+            is Number -> v.toDouble() != 0.0
+            else -> true
+        }
+        if (raw.optJSONArray("entities") == null) return cardError("Please provide the \"entities\" option as a list.\n See")
+        if (set("line_color_above") || set("line_color_below")) {
+            return cardError("\"line_color_above/line_color_below\" was removed, please use \"color_thresholds\".\n See")
+        }
+        // An empty `state_map` or threshold entry stops it before, in the browser's own words: [check] leaves that to the page.
+        if (raw.optJSONArray("state_map")?.let { m -> (0 until m.length()).any(m::isNull) } == true) return null
+        val stops = raw.optJSONArray("color_thresholds")?.takeIf { it.length() > 0 } ?: return null
+        val ends = listOf(stops.opt(0), stops.opt(stops.length() - 1))
+        if (ends.any { it == null || it == JSONObject.NULL }) return null
+        if (ends.all { (it as? JSONObject)?.isNull("value") == false }) return null
+        return cardError("The first and last thresholds must have a set \"value\".\n See")
+    }
+
+    /** The card's own words. Home Assistant shows them in its dashboard editor only, so Vitro never does. */
+    private fun cardError(message: String) = "$message $DOCS"
+
+    private const val DOCS = "https://github.com/kalkih/mini-graph-card/blob/master/README.md"
+
     fun check(raw: JSONObject, reasons: MutableSet<String>) {
         val entities = raw.optJSONArray("entities")
-        if (entities == null || entities.length() == 0) reasons += "mini-graph-card without `entities` (the card shows an error)"
+        if (entities == null || entities.length() == 0) reasons += "mini-graph-card with an empty `entities` list (the card shows nothing)"
         val hours = MiniGraphConfig.num(raw.opt("hours_to_show")) ?: 24.0
         // The card reads its window back from now by `hours_to_show`; Vitro's history reads whole hours.
         if (hours != Math.rint(hours) || hours < 1) reasons += "mini-graph-card `hours_to_show` that isn't a whole number of hours"
@@ -27,17 +52,11 @@ internal object MiniGraphCompat {
                 id !is String || id.substringBefore('.') in NUMERIC
             }
             if (!numbers) reasons += "mini-graph-card graphs only numbers without a `state_map`"
-            var secondaries = 0
-            for (i in 1 until entities.length()) {
-                if ((entities.opt(i) as? JSONObject)?.optBoolean("show_state", false) == true) secondaries++
-            }
-            // Two or more secondary states are drawn small, with their dots (`.state--small`, style.js:173-196).
-            if (secondaries > 1) reasons += "mini-graph-card with `show_state` on more than one secondary entity"
         }
         raw.optJSONArray("color_thresholds")?.let { th ->
             if (th.length() > 0) {
                 fun valued(i: Int) = (th.opt(i) as? JSONObject)?.let { MiniGraphConfig.num(it.opt("value")) } != null
-                // `interpolateStops` throws without them (buildConfig.js:54-56): the card shows an error.
+                // One that's no number has no place on the graph; the card throws for a missing one ([refused]).
                 if (!valued(0) || !valued(th.length() - 1)) reasons += "mini-graph-card `color_thresholds` without a first and last `value`"
                 // d3's interpolateRgb blends them, and it reads plain CSS colors only (no `var()`).
                 for (i in 0 until th.length()) {
@@ -46,7 +65,7 @@ internal object MiniGraphCompat {
                 }
             }
         }
-        // The SVG's colors: a CSS color, or the theme's accent or primary color.
+        // The SVG's colors: a CSS color or a theme's variable.
         val lineColor = raw.opt("line_color")
         val colors = buildList {
             when (lineColor) {
@@ -55,14 +74,35 @@ internal object MiniGraphCompat {
             }
             if (entities != null) for (i in 0 until entities.length()) (entities.opt(i) as? JSONObject)?.optString("color")?.takeIf { it.isNotEmpty() }?.let(::add)
         }
-        if (colors.any { !drawableColor(it) }) reasons += "mini-graph-card color that isn't a CSS color or the theme's accent or primary color"
+        if (colors.any { !drawableColor(it) }) reasons += "mini-graph-card color that isn't a CSS color or a theme's variable"
+        val own = listOf("card_mod", "style").joinToString(" ") { raw.opt(it)?.toString().orEmpty() }
+        if (colors.any { c -> VARIABLE.findAll(c).any { it.groupValues[1] in own } }) reasons += "mini-graph-card color from a variable its own card_mod sets"
     }
 
     /** The domains whose states are numbers. */
     private val NUMERIC = setOf("sensor", "input_number", "number", "counter")
 
+    /**
+     * A color the page and Vitro read alike: a plain CSS one, `currentColor`, a variable with or without a fallback that is
+     * one too, or `rgb()` and `hsl()` of variables. What the variable holds is read as the card is drawn ([MiniGraphColors]).
+     */
     private fun drawableColor(raw: String): Boolean {
-        val v = raw.trim().replace(" ", "")
-        return v == "var(--accent-color)" || v == "var(--primary-color)" || ButtonCardCss.color(raw) != null
+        val v = raw.trim()
+        if (v.equals("currentColor", ignoreCase = true) || ButtonCardCss.color(v) != null) return true
+        if ("var(" !in v || v.length > LONGEST) return false
+        if (OF_VARIABLES.matches(v)) return true
+        val fallback = (WITH_FALLBACK.matchEntire(v) ?: return false).groupValues[1]
+        return fallback.isBlank() || drawableColor(fallback)
     }
+
+    /** Whether [value], what a theme's variable holds, is a color the page can draw and Vitro can't read. */
+    fun unreadColor(value: String): Boolean = UNREAD.containsMatchIn(value.trim())
+
+    private val UNREAD = Regex("""^(?:(?:color-mix|color|oklch|oklab|lch|lab|light-dark)\(|(?:rgb|hsl)a?\([\x20\t\r\n]*from[\x20\t\r\n])""", RegexOption.IGNORE_CASE)
+
+    /** Far more than a color with variables needs: the patterns below never read a longer one. */
+    private const val LONGEST = 200
+    private val VARIABLE = Regex("""var\([\x20\t\r\n]*(--[A-Za-z0-9_-]+)""")
+    private val WITH_FALLBACK = Regex("""var\([\x20\t\r\n]*--[A-Za-z0-9_-]+[\x20\t\r\n]*(?:,(.+))?\)""")
+    private val OF_VARIABLES = Regex("""(?:rgb|hsl)a?\((?:[\x20\t\r\n0-9.,%/]|var\([\x20\t\r\n]*--[A-Za-z0-9_-]+[\x20\t\r\n]*\))+\)""", RegexOption.IGNORE_CASE)
 }

@@ -157,6 +157,24 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
         if (snapBars()) super.measureCard(widthMeasureSpec, heightMeasureSpec)
+        if (!growsUp) return
+        val room = measuredHeight - paddingTop - paddingBottom
+        if (grown) { grow(false); super.measureCard(widthMeasureSpec, heightMeasureSpec) }
+        if (col.measuredHeight < room) { grow(true); super.measureCard(widthMeasureSpec, heightMeasureSpec) }
+    }
+
+    /** `#states { flex-grow: 1 }`, which bar-card takes away from a card whose own `direction` isn't `up`. */
+    private val growsUp = config.raw.opt("direction") == "up"
+    private var grown = false
+
+    /** In a space taller than the card, its rows share what's left (`bar-card-row { flex-grow: 1 }`), and each bar grows with its row. */
+    private fun grow(on: Boolean) {
+        grown = on
+        val states = col.getChildAt(col.childCount - 1)
+        val rows = rowViews.map { it.first }
+        col.layoutParams.height = if (on) MATCH_PARENT else WRAP_CONTENT
+        for (v in rows + states) (v.layoutParams as LinearLayout.LayoutParams).weight = if (on) 1f else 0f
+        for (v in rows + states + col) v.forceLayout()
     }
 
     /**

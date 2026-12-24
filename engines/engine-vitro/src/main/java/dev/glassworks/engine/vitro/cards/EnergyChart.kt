@@ -43,6 +43,21 @@ internal fun EnergyColor.of(theme: ResolvedTheme): Int = graph?.let { HaGraphCol
     }
 })
 
+/** Between two columns of one place, of a column's width (HA's charts all leave ECharts' own). */
+private const val BAR_GAP = 0.1f
+
+/**
+ * ECharts' columns in a [place] wide place (`layout/barGrid.ts`): how wide each of its [count] is, at most [widest]
+ * (`barMaxWidth`, none by default) and at least 1 px, and where each starts from the place's middle.
+ */
+internal fun barColumns(place: Float, count: Int, widest: Float = Float.MAX_VALUE): Pair<Float, FloatArray> {
+    if (count == 0) return 0f to FloatArray(0)
+    val between = place * max(35 - count * 4, 15) / 100f
+    val width = max(1f, min(widest, max(0f, place - between) / (count + (count - 1) * BAR_GAP)))
+    val all = width * (count + (count - 1) * BAR_GAP)
+    return width to FloatArray(count) { -all / 2 + it * width * (1 + BAR_GAP) }
+}
+
 /**
  * HA's energy charts as ECharts 6.1.0 lays them out: stacks of bars side by side at each period (`layout/barGrid.ts`,
  * `chart/bar/BarView.ts`), or stacked lines, on a value axis from zero and a time axis with half a bar's room at both
@@ -97,12 +112,8 @@ internal class EnergyChart(
     /** How wide a bar is where a place is [place] wide, and where each stack's starts from the place's middle. */
     internal fun columns(place: Float): Pair<Float, Map<String, Float>> {
         val stacks = series.filter { it.line == null }.map { it.stack }.distinct()
-        val n = stacks.size
-        if (n == 0) return 0f to emptyMap()
-        val between = place * max(35 - n * 4, 15) / 100f
-        val width = max(1f, min(BAR_MAX, max(0f, place - between) / (n + (n - 1) * BAR_GAP)))
-        val all = width * (n + (n - 1) * BAR_GAP)
-        return width to stacks.withIndex().associate { (i, s) -> s to -all / 2 + i * width * (1 + BAR_GAP) }
+        val (width, offsets) = barColumns(place, stacks.size, BAR_MAX)
+        return width to stacks.withIndex().associate { (i, s) -> s to offsets[i] }
     }
 
     /** The chart where it's laid out: its grid and what's at each place, CSS px. */
@@ -156,8 +167,8 @@ internal class EnergyChart(
             for (z in drawn.map { it.series.z }.distinct().sorted()) {
                 val here = drawn.filter { it.series.z == z }
                 here.filter { it.series.line == null }.forEach { bars(s, t, it) }
-                val paths = here.filter { it.series.line != null }.map { it to line(it) }
-                for ((d, line) in paths) if (d.series.line == EnergySeries.Line.POWER) area(s, t, d, line)
+                val paths = here.filter { it.series.line != null }.map { it to line(it, ctx.dp) }
+                for ((d, _) in paths) if (d.series.line == EnergySeries.Line.POWER) area(s, t, d, ctx.dp)
                 for ((d, line) in paths) stroke(s, t, d, line)
             }
             for ((i, v) in (if (empty) emptyList() else scale.ticks).withIndex()) s.text(ChartScene.Text(labels[i], grid.left - LABEL_GAP, y(v), Paint.Align.RIGHT, t.primaryTextColor, false))
@@ -211,13 +222,16 @@ internal class EnergyChart(
         private fun smooth(line: EnergySeries.Line?) = if (line == EnergySeries.Line.POWER || line == EnergySeries.Line.USAGE) 0.4 else 0.0
         private fun xs(d: Stacked) = DoubleArray(d.points.size) { x(d.points[it].x).toDouble() }
 
-        private fun line(d: Stacked) = Path().also { ECharts.polyline(xs(d), DoubleArray(d.points.size) { i -> y(d.to[i]).toDouble() }, smooth(d.series.line), it, 1f) }
+        private fun line(d: Stacked, dpr: Float): Path = pen(d, dpr).apply { finish() }.path
+
+        private fun pen(d: Stacked, dpr: Float) = ChartPen(Path(), dpr).also { ECharts.polyline(xs(d), DoubleArray(d.points.size) { i -> y(d.to[i]).toDouble() }, smooth(d.series.line), it) }
 
         /** The area between a line and the one it's stacked on, fading toward the axis. */
-        private fun area(s: ChartScene, t: ResolvedTheme, d: Stacked, line: Path) {
-            val path = Path(line)
-            ECharts.polyline(xs(d), DoubleArray(d.points.size) { i -> y(d.from[i]).toDouble() }, smooth(d.series.line), path, 1f, reverse = true, continuePath = true)
-            path.close()
+        private fun area(s: ChartScene, t: ResolvedTheme, d: Stacked, dpr: Float) {
+            val pen = pen(d, dpr)
+            ECharts.polyline(xs(d), DoubleArray(d.points.size) { i -> y(d.from[i]).toDouble() }, smooth(d.series.line), pen, reverse = true, continuePath = true)
+            pen.close()
+            val path = pen.path
             val box = RectF().also { @Suppress("DEPRECATION") path.computeBounds(it, true) }
             val color = d.series.color?.of(t) ?: return
             val (outer, inner) = if (d.series.stack == "positive") box.top to box.bottom else box.bottom to box.top
@@ -242,7 +256,6 @@ internal class EnergyChart(
         /** `FALLBACK_BAND_WIDTH_RATIO`. */
         private const val LONE_BAR = 0.8
         private const val BAR_MAX = 50f
-        private const val BAR_GAP = 0.1f
 
         /** The grid as configured: 15 px over it and 1 at its sides. */
         private const val TOP = 15f

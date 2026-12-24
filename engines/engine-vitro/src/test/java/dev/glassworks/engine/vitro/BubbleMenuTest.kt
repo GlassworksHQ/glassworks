@@ -290,6 +290,7 @@ class BubbleMenuTest {
         put("input_select.mode", "quiet_night", "options" to modes)
         val dp = 1.5f
         activity.resources.displayMetrics.density = dp
+        activity.resources.displayMetrics.scaledDensity = dp
         var scrolling = 0
         for (width in 70..100) {
             val v = show("""[{"entity": "input_select.mode", "show_state": true, "width": $width}]""")
@@ -304,6 +305,22 @@ class BubbleMenuTest {
             assertEquals("$width px wide, ending at ${end * dp}", kotlin.math.floor(end * dp + 0.5f).toInt(), IntArray(2).also(line::getLocationInWindow)[0] - IntArray(2).also(v::getLocationInWindow)[0] + line.width)
         }
         assertTrue("$scrolling widths scroll", scrolling >= 10)
+    }
+
+    /**
+     * bubble-card-menus' 84 px button, against what HA's page measured on the device (1.5x): its text's box ends 34 device px
+     * from the card's end, on "Quiet_n". A separator's own spaces take no room (it's an inline block), or the "i" shows too.
+     */
+    @Test fun aNarrowButtonsTextEndsWhereHomeAssistantsDoes() {
+        put("input_select.mode", "quiet_night", "options" to modes)
+        activity.resources.displayMetrics.density = 1.5f
+        activity.resources.displayMetrics.scaledDensity = 1.5f // its text's own
+        val v = show("""[{"entity": "input_select.mode", "show_state": true, "width": 84}]""")
+        val line = ParityViews.all(v.sub()).filterIsInstance<BubbleTextLine>().single()
+        fun x(view: View) = IntArray(2).also(view::getLocationInWindow)[0]
+        assertEquals("it holds, CSS px", 153.8f, line.overflowWidth() / 1.5f, 0.3f)
+        assertEquals("starts", 96, x(v) + v.width - x(line))
+        assertEquals("ends", 34, x(v) + v.width - x(line) - line.width)
     }
 
     /** `.is-select.background-on`, and an entity's picture beside an arrow (tools/icon.js). */

@@ -43,9 +43,10 @@ DOMAINS = {
     "weather": ["precipitation_unit", "pressure_unit", "temperature_unit", "visibility_unit", "wind_speed_unit"],
 }
 # Entity domains the corpus uses whose entity class in HA core has no capability attributes.
-NONE = {"alarm_control_panel", "alert", "binary_sensor", "button", "calendar", "camera", "date", "datetime", "group",
-        "image", "input_boolean", "input_button", "input_number", "input_select", "input_text", "lock", "notify", "person",
-        "plant", "remote", "scene", "script", "sun", "switch", "time", "timer", "todo", "update", "valve", "zone"}
+NONE = {"alarm_control_panel", "alert", "assist_satellite", "binary_sensor", "button", "calendar", "camera", "date",
+        "datetime", "group", "image", "input_boolean", "input_button", "input_number", "input_select", "input_text",
+        "lawn_mower", "lock", "notify", "person", "plant", "remote", "scene", "script", "sun", "switch", "time",
+        "timer", "todo", "update", "valve", "zone"}
 
 
 def table(release):

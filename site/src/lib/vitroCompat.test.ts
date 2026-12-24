@@ -221,6 +221,13 @@ describe("auditDashboard and custom:button-card", () => {
     expect(swipe({ effect: "cube" }, [{ type: "custom:button-card" }]).tier3).toBe(1);
     expect(swipe({ pagination: { type: "progressbar" } }, [{ type: "custom:button-card" }]).tier3).toBe(1);
     expect(swipe({ slidesPerView: 0 }, [{ type: "custom:button-card" }]).tier3).toBe(1);
+    const web = (parameters: unknown) => swipe(parameters, [{ type: "custom:button-card" }]).tier3;
+    for (const spaceBetween of [10, "10%", " 2.5% "]) expect(web({ spaceBetween }), String(spaceBetween)).toBe(0);
+    for (const spaceBetween of ["10", "10px", "%"]) expect(web({ spaceBetween }), spaceBetween).toBe(1);
+    expect(web({ autoplay: { delay: "2000", enabled: false, disableOnInteraction: false, reverseDirection: true, stopOnLastSlide: true, waitForTransition: false } })).toBe(0);
+    expect(web({ autoplay: { pauseOnMouseEnter: true } })).toBe(1);
+    expect(web({ pagination: { hideOnClick: true } })).toBe(1);
+    expect(web({ pagination: { hideOnClick: false } })).toBe(0);
     // A built-in card anywhere inside keeps it native: the island can't draw built-in cards.
     expect(swipe({ effect: "cube" }, [{ type: "tile" }])).toEqual({ tier1: 1, tier2: 0, tier3: 0 });
     expect(swipe({ effect: "cube" }, [{ type: "custom:swipe-card", cards: [{ type: "tile" }] }]).tier3).toBe(0);
@@ -1130,31 +1137,66 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(run({ color_thresholds: [{ value: "1_0", color: "#00ff00" }, { value: 30, color: "#ff0000" }] })).toContain(missingEndpoints);
     // Android's platform org.json returns "null" from optString("color") on JSON null (whereas JVM org.json returns "").
     expect(run({ entities: [{ entity: "sensor.a", color: null }] })).toContain(
-      "mini-graph-card color that isn't a CSS color or the theme's accent or primary color",
+      "mini-graph-card color that isn't a CSS color or a theme's variable",
     );
     // Trailing-decimal channels ("1.") are accepted by Kotlin's toDoubleOrNull() in ThemeResolver.parseColor; "." and "1.2.3" are not.
     const trailing = auditDashboard(JSON.stringify({ views: [{ cards: [{ type: "custom:mini-graph-card", entities: ["sensor.a"], line_color: ["rgb(1., 2, 3)", "hsl(180., 50.%, 50.%)"] }] }] }));
     expect(trailing.ok).toBe(true);
     expect(trailing.triggers).toHaveLength(0);
-    expect(run({ line_color: "rgb(., 2, 3)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
+    expect(run({ line_color: "rgb(., 2, 3)" })).toContain("mini-graph-card color that isn't a CSS color or a theme's variable");
     // Hue unit conversion overflow (`1e308turn` -> Infinity) is rejected by CssColor4.parseHue on the panel.
-    expect(run({ line_color: "hsl(1e308turn 100% 50%)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
-    expect(run({ line_color: "hsl(1e308rad 100% 50%)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
-    expect(run({ line_color: "rgb(1.2.3, 2, 3)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
+    expect(run({ line_color: "hsl(1e308turn 100% 50%)" })).toContain("mini-graph-card color that isn't a CSS color or a theme's variable");
+    expect(run({ line_color: "hsl(1e308rad 100% 50%)" })).toContain("mini-graph-card color that isn't a CSS color or a theme's variable");
+    expect(run({ line_color: "rgb(1.2.3, 2, 3)" })).toContain("mini-graph-card color that isn't a CSS color or a theme's variable");
     // Object colors with non-callable toString must not throw.
     expect(run({ entities: [{ entity: "sensor.a", color: { toString: null } }] })).toContain(
-      "mini-graph-card color that isn't a CSS color or the theme's accent or primary color",
+      "mini-graph-card color that isn't a CSS color or a theme's variable",
     );
     expect(run({ line_color: [{ toString: null }] })).toContain(
-      "mini-graph-card color that isn't a CSS color or the theme's accent or primary color",
+      "mini-graph-card color that isn't a CSS color or a theme's variable",
     );
     // Long invalid inputs must not backtrack quadratically.
     const longDigits = "1".repeat(32000);
     const t0 = performance.now();
-    expect(run({ line_color: `rgb(${longDigits}x)` })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
-    expect(run({ line_color: `hsl(${longDigits}x)` })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
+    expect(run({ line_color: `rgb(${longDigits}x)` })).toContain("mini-graph-card color that isn't a CSS color or a theme's variable");
+    expect(run({ line_color: `hsl(${longDigits}x)` })).toContain("mini-graph-card color that isn't a CSS color or a theme's variable");
     expect(run({ hours_to_show: `${longDigits}.5x` })).not.toContain(wholeHours);
     expect(performance.now() - t0).toBeLessThan(500);
+  });
+
+  it("draws mini-graph-card's theme colors, several states and its own config errors", () => {
+    const reasons = (card: Record<string, unknown>) => {
+      const r = auditDashboard(JSON.stringify({ views: [{ cards: [{ type: "custom:mini-graph-card", ...card }] }] }));
+      expect(r.ok).toBe(true);
+      return r.triggers.flatMap((t) => t.reasons);
+    };
+    const color = "mini-graph-card color that isn't a CSS color or a theme's variable";
+    for (const c of ["var(--p1-color)", "var(--x, red)", "var( --x , var(--y, #fff) )", "rgb(var(--rgb-x))", "rgba(var(--rgb-x), 0.5)", "currentColor", " #f00"]) {
+      expect(reasons({ entities: [{ entity: "sensor.a", color: c }] }), c).toEqual([]);
+      expect(reasons({ entities: ["sensor.a"], line_color: [c] }), c).toEqual([]);
+    }
+    for (const c of ["notacolor", "inherit", "var(--x, notacolor)", "rgb(1, 2)", "color-mix(in srgb, var(--x), red)", `rgb(${"var(--x) ".repeat(9999)})`]) {
+      expect(reasons({ entities: ["sensor.a"], line_color: c }), c.slice(0, 40)).toEqual([color]);
+    }
+    expect(reasons({ entities: ["sensor.a"], line_color: "var(--mine)", card_mod: { style: "ha-card { --mine: red }" } })).toContain(
+      "mini-graph-card color from a variable its own card_mod sets",
+    );
+    const three = ["sensor.a", "sensor.b", "sensor.c"].map((entity) => ({ entity, show_state: true, show: { labels: true } }));
+    expect(reasons({ entities: three })).toEqual([]);
+    // The card throws for these, so Home Assistant draws its error card, whatever else is in them.
+    const refused: Record<string, unknown>[] = [
+      { entity: "sensor.a", nonsense: 1 },
+      { entities: "sensor.a" },
+      { entities: null },
+      { entities: ["sensor.a"], line_color_above: [] },
+      { entities: ["sensor.a"], color_thresholds: [{ color: "red" }, { value: 3, color: "blue" }] },
+      { entities: ["sensor.a"], color_thresholds: ["red", "blue"] },
+    ];
+    for (const card of refused) expect(reasons(card), JSON.stringify(card)).toEqual([]);
+    // It doesn't for these: they stay web cards.
+    expect(reasons({ entities: [] })).toContain("mini-graph-card with an empty `entities` list (the card shows nothing)");
+    expect(reasons({ entities: ["sensor.a"], line_color_above: "" })).not.toEqual([]);
+    expect(reasons({ entities: ["sensor.a"], state_map: [null] })).toContain("mini-graph-card with an empty `state_map` entry (the card shows an error)");
   });
 
   it("sends entity-filter regexes with nested quantifiers or repeated alternations to HA's frontend (card-level and per-entry)", () => {

@@ -1,0 +1,177 @@
+{
+ "title": "HA 2026.12, Hebrew profile (right to left): mini-graph-card with three states, the small ones and their dots on the left",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:mini-graph-card",
+  "name": "חדרים",
+  "entities": [
+   {
+    "entity": "sensor.kitchen_temperature",
+    "show_state": true,
+    "show_indicator": true
+   },
+   {
+    "entity": "sensor.hall_temperature",
+    "show_state": true,
+    "show_indicator": true
+   },
+   {
+    "entity": "sensor.attic_temperature",
+    "show_state": true,
+    "show_indicator": true
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.kitchen_temperature": {
+    "state": "21.4",
+    "last_changed": -1800,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "מטבח"
+    }
+   },
+   "sensor.hall_temperature": {
+    "state": "19.8",
+    "last_changed": -1800,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "מסדרון"
+    }
+   },
+   "sensor.attic_temperature": {
+    "state": "23.1",
+    "last_changed": -1800,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "עליית גג"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.kitchen_temperature",
+    "pl": "demo",
+    "di": "dev-kitchen",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.hall_temperature",
+    "pl": "demo",
+    "di": "dev-hall",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.attic_temperature",
+    "pl": "demo",
+    "di": "dev-attic",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-kitchen",
+    "name": "מטבח"
+   },
+   {
+    "id": "dev-hall",
+    "name": "מסדרון"
+   },
+   {
+    "id": "dev-attic",
+    "name": "עליית גג"
+   }
+  ],
+  "history": {
+   "sensor.kitchen_temperature": {
+    "steps": [
+     [
+      "-26h",
+      "19.0"
+     ],
+     [
+      "-17h",
+      "20.8"
+     ],
+     [
+      "-9h",
+      "22.7"
+     ],
+     [
+      "-4h",
+      "21.8"
+     ],
+     [
+      "-30m",
+      "21.4"
+     ]
+    ]
+   },
+   "sensor.hall_temperature": {
+    "steps": [
+     [
+      "-26h",
+      "17.4"
+     ],
+     [
+      "-17h",
+      "19.2"
+     ],
+     [
+      "-9h",
+      "21.1"
+     ],
+     [
+      "-4h",
+      "20.2"
+     ],
+     [
+      "-30m",
+      "19.8"
+     ]
+    ]
+   },
+   "sensor.attic_temperature": {
+    "steps": [
+     [
+      "-26h",
+      "20.7"
+     ],
+     [
+      "-17h",
+      "22.5"
+     ],
+     [
+      "-9h",
+      "24.4"
+     ],
+     [
+      "-4h",
+      "23.5"
+     ],
+     [
+      "-30m",
+      "23.1"
+     ]
+    ]
+   }
+  },
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  }
+ }
+}

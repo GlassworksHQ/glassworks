@@ -1,0 +1,85 @@
+{
+  "title": "state_image on picture cards: the state's picture (off, so not gray), the card's image in gray for a state it doesn't list, and a glance (#3932)",
+  "frames": [
+    "s1"
+  ],
+  "card": {
+    "type": "grid",
+    "columns": 2,
+    "square": false,
+    "cards": [
+      {
+        "type": "picture-entity",
+        "entity": "light.hall",
+        "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAAAQCAIAAACnc2VHAAAAO0lEQVR42u3SAQ0AAAjDsGvBEx6RiQ9oUgXLMl1wRiTA0GBoMDQYGkODocHQYGgwNIYGQ4OhwdBgaD5ZRD3R8XuZIVYAAAAASUVORK5CYII=",
+        "state_image": {
+          "off": "/local/vitro-harness-fixtures/images/album.png",
+          "on": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAAAQCAIAAACnc2VHAAAAO0lEQVR42u3SAQ0AAAjDsGvBEx6RiQ9oUgXLMl1wRiTA0GBoMDQYGkODocHQYGgwNIYGQ4OhwdBgaD5ZRD3R8XuZIVYAAAAASUVORK5CYII="
+        }
+      },
+      {
+        "type": "picture-entity",
+        "entity": "light.hall",
+        "image": "/local/vitro-harness-fixtures/images/album.png",
+        "state_image": {
+          "on": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAAAQCAIAAACnc2VHAAAAO0lEQVR42u3SAQ0AAAjDsGvBEx6RiQ9oUgXLMl1wRiTA0GBoMDQYGkODocHQYGgwNIYGQ4OhwdBgaD5ZRD3R8XuZIVYAAAAASUVORK5CYII="
+        }
+      },
+      {
+        "type": "picture-glance",
+        "entity": "light.porch",
+        "title": "Porch",
+        "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAAAQCAIAAACnc2VHAAAAO0lEQVR42u3SAQ0AAAjDsGvBEx6RiQ9oUgXLMl1wRiTA0GBoMDQYGkODocHQYGgwNIYGQ4OhwdBgaD5ZRD3R8XuZIVYAAAAASUVORK5CYII=",
+        "state_image": {
+          "on": "/local/vitro-harness-fixtures/images/album.png"
+        },
+        "entities": [
+          "light.porch"
+        ]
+      },
+      {
+        "type": "picture-glance",
+        "entity": "light.hall",
+        "title": "Hall",
+        "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAAAQCAIAAACnc2VHAAAAO0lEQVR42u3SAQ0AAAjDsGvBEx6RiQ9oUgXLMl1wRiTA0GBoMDQYGkODocHQYGgwNIYGQ4OhwdBgaD5ZRD3R8XuZIVYAAAAASUVORK5CYII=",
+        "state_image": {
+          "off": "/local/vitro-harness-fixtures/images/album.png"
+        },
+        "state_filter": {
+          "off": "sepia(80%)"
+        },
+        "entities": [
+          "light.hall"
+        ]
+      }
+    ]
+  },
+  "fixture": {
+    "states": {
+      "light.porch": {
+        "state": "on",
+        "last_changed": "-20m",
+        "attributes": {
+          "supported_color_modes": [
+            "onoff"
+          ],
+          "color_mode": "onoff",
+          "friendly_name": "Porch",
+          "supported_features": 0
+        }
+      },
+      "light.hall": {
+        "state": "off",
+        "last_changed": "-20m",
+        "attributes": {
+          "supported_color_modes": [
+            "onoff"
+          ],
+          "color_mode": null,
+          "friendly_name": "Hall",
+          "supported_features": 0
+        }
+      }
+    }
+  }
+}

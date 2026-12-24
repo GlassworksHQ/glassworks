@@ -26,6 +26,8 @@ import mirrorV11Installer from '../../../frames/lululemon-mirror-1.1/design/inst
 import mirrorV11Render from '../../../frames/lululemon-mirror-1.1/design/render.webp';
 import galaxyTabA2016 from '../../../frames/samsung-galaxy-tab-a-10-1-2016/design/frame.json';
 import galaxyTabA2016Render from '../../../frames/samsung-galaxy-tab-a-10-1-2016/design/render.webp';
+import galaxyTabA2019 from '../../../frames/samsung-galaxy-tab-a-10-1-2019/design/frame.json';
+import galaxyTabA2019Render from '../../../frames/samsung-galaxy-tab-a-10-1-2019/design/render.webp';
 import shellyX1i from '../../../frames/shelly-wall-display-x1i/design/frame.json';
 import shellyX1iInstaller from '../../../frames/shelly-wall-display-x1i/design/installer.json';
 import shellyX1iRender from '../../../frames/shelly-wall-display-x1i/design/render.webp';
@@ -41,7 +43,7 @@ import nspanelProGen2 from '../../../frames/sonoff-nspanel-pro-gen2/design/frame
 import nspanelProGen2Installer from '../../../frames/sonoff-nspanel-pro-gen2/design/installer.json';
 import nspanelProGen2Render from '../../../frames/sonoff-nspanel-pro-gen2/design/render.webp';
 
-export const FRAMES = [s1Plus, mirror, genericAndroid, pixelTablet, galaxyTabA2016, shellyXl, shellyX1i, nspanelPro120, nspanelProGen2, mirrorV11] as FrameDesign[];
+export const FRAMES = [s1Plus, mirror, genericAndroid, pixelTablet, galaxyTabA2016, galaxyTabA2019, shellyXl, shellyX1i, nspanelPro120, nspanelProGen2, mirrorV11] as FrameDesign[];
 
 /**
  * The frame whose install a frame uses: its own, or for a tested device (`kind` tested), its `base`'s. A tested device
@@ -64,6 +66,7 @@ export const RENDERS: Record<string, string> = {
   [genericAndroid.id]: url(genericAndroidRender),
   [pixelTablet.id]: url(pixelTabletRender),
   [galaxyTabA2016.id]: url(galaxyTabA2016Render),
+  [galaxyTabA2019.id]: url(galaxyTabA2019Render),
   [shellyXl.id]: url(shellyXlRender),
   [shellyX1i.id]: url(shellyX1iRender),
   [nspanelPro120.id]: url(nspanelPro120Render),
