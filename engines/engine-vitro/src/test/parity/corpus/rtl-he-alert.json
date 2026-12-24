@@ -1,0 +1,43 @@
+{
+ "title": "HA 2026.12, Hebrew profile (right to left): an alert card: icon, English name and Hebrew state from the right (#3027)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "alert",
+  "entity": "binary_sensor.back_door"
+ },
+ "fixture": {
+  "states": {
+   "binary_sensor.back_door": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "device_class": "door",
+     "friendly_name": "Back Door"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "binary_sensor.back_door",
+    "pl": "zha",
+    "ai": "hallway"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "hallway",
+    "name": "Hallway"
+   }
+  ],
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "admin": false
+ }
+}

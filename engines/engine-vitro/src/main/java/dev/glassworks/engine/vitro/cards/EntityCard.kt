@@ -57,9 +57,13 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
+    /** hui-sensor-card's `.info { direction: ltr }`: its value and unit stay as they are in a right-to-left page. */
+    private val valueLeftToRight = config.type == "sensor"
+
     init {
         // In a right-to-left page HA's browser cuts a line at its left edge: a number loses its first digits.
-        for (t in listOf(nameView, valueView, unitView)) (t as? GeckoCutText)?.pageParagraph = true
+        (nameView as? GeckoCutText)?.pageParagraph = true
+        if (!valueLeftToRight) for (t in listOf(valueView, unitView)) (t as? GeckoCutText)?.pageParagraph = true
     }
     /** `.info`: the value and its unit. */
     private val info: LinearLayout
@@ -113,6 +117,8 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         // `.info`: baseline-aligned value and unit, line-height 1.2, 4 px up into the header's padding.
         valueView.setLineSpacing(0f, 1f)
         val info = object : MirrorLinearLayout(ctx.context) {
+            override val mirrors: Boolean get() = !valueLeftToRight && super.mirrors
+
             // `.info` is a flex row whose children (`.info > * { overflow: hidden }`) shrink in proportion to their
             // widths when the value and its unit don't fit: "Unkno…" keeps its "°C" (hui-entity-card.ts:370-391).
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
