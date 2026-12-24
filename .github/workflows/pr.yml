@@ -1962,8 +1962,7 @@ jobs:
           sed -i "s#^IMMICH_VERSION=.*#IMMICH_VERSION=$IMMICH_VERSION#" .env
           echo "IMMICH_MACHINE_LEARNING_ENABLED=false" >> .env
 
-      # Pulled on their own, with time to spare, so a registry's rate limit ("toomanyrequests") is waited out instead of
-      # failing the run. Immich's own images are on ghcr.io, pulled signed in; Valkey is on Docker Hub, pulled through
+      # Pulled on their own, so a registry's rate limit ("toomanyrequests") is tried again instead of failing the run. Immich's own images are on ghcr.io, pulled signed in; Valkey is on Docker Hub, pulled through
       # Google's mirror of it (the same digest the compose file pins), with Docker Hub itself behind it.
       - name: Docker Hub through its mirror, ghcr.io signed in
         env:
@@ -1982,13 +1981,21 @@ jobs:
         env:
           COMPOSE_PARALLEL_LIMIT: 1   # one image at a time, as the layers are
         run: |
-          for wait in 30 60 120 0; do
-            docker compose pull immich-server database redis && exit 0
-            [ "$wait" = 0 ] && break
+          # ghcr.io asks for a wait of under a millisecond, but Docker gives up on the whole pull at one refused request.
+          # Layers that came through are kept, so many short tries get further than a few long waits (2026-12-24: 6 of 20
+          # pulls needed more than one). A second or two at random, so jobs that start together don't ask together.
+          # Anything but the rate limit gets one more try: an image that is gone shows at once.
+          other=0
+          for try in $(seq 12); do
+            if docker compose pull immich-server database redis > pull.log 2>&1; then cat pull.log; exit 0; fi
+            cat pull.log
+            grep -q toomanyrequests pull.log || other=$((other + 1))
+            if [ "$try" = 12 ] || [ "$other" = 2 ]; then break; fi
+            wait=$((5 + RANDOM % 3))
             echo "::warning::pulling Immich's images failed; trying again in $wait s"
             sleep "$wait"
           done
-          echo "::error::couldn't pull Immich's images after 4 tries"
+          echo "::error::couldn't pull Immich's images after $try tries"
           exit 1
 
       - name: Start the server, Postgres and Redis

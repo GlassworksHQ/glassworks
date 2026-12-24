@@ -3,6 +3,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import time
@@ -968,6 +969,61 @@ esac
     'dpkg-deb': 'case "$3" in Package) echo ffmpeg ;; Version) echo 7 ;; esac\n',
     'dpkg-query': 'printf 7\n',
 }
+
+
+@unittest.skipUnless(shutil.which('bash') and os.name == 'posix', 'runs the step\'s own script')
+class ImmichPull(unittest.TestCase):
+    """pr.yml's pull of Immich's images: many short tries at the registry's rate limit, one more at anything else."""
+    step = re.search(r"      - name: Pull the server, Postgres and Redis\n(?:        .*\n)*?        run: \|\n((?:          .*\n)+)",
+                     (ROOT / '.github/workflows/pr.yml').read_text(encoding='utf-8')).group(1)
+    REFUSED = 'Error response from daemon: toomanyrequests: retry-after: 493.168µs, allowed: 44000/minute'
+    GONE = 'Error response from daemon: manifest unknown'
+
+    def pull(self, *answers):
+        """Runs the step; docker fails with each of [answers] in turn, the last one again and again, or works on None."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            for i, a in enumerate(answers):
+                (tmp / f'answer{i + 1}').write_text(f'{a}\n' if a else '')
+            (tmp / 'docker').write_text('#!/usr/bin/env bash\ncd "$ANSWERS"; echo x >> calls; n=$(wc -l < calls); [ -e "answer$n" ] || n=$(ls answer* | wc -l)\n'
+                                        'if [ -s "answer$n" ]; then cat "answer$n" >&2; exit 1; fi; echo Pulled\n')
+            (tmp / 'sleep').write_text('#!/usr/bin/env bash\necho "$1" >> "$ANSWERS/slept"\n')
+            for f in ('docker', 'sleep'):
+                (tmp / f).chmod(0o755)
+            p = subprocess.run(['bash', '-e', '-c', re.sub('(?m)^ {10}', '', self.step)], cwd=tmp, capture_output=True, text=True, timeout=30,
+                               env=dict(os.environ, PATH=f'{tmp}:{os.environ["PATH"]}', ANSWERS=str(tmp)))
+            slept = [int(x) for x in (tmp / 'slept').read_text().split()] if (tmp / 'slept').exists() else []
+            return p.returncode, len((tmp / 'calls').read_text().split()), slept, p.stdout
+
+    def test_a_pull_that_works_is_one_try(self):
+        self.assertEqual(self.pull(None)[:3], (0, 1, []))
+
+    def test_a_refused_pull_is_tried_often_with_short_uneven_waits(self):
+        code, tries, slept, _ = self.pull(*[self.REFUSED] * 6, None)
+        self.assertEqual((code, tries, len(slept)), (0, 7, 6))
+        waits = [s for _ in range(4) for s in self.pull(self.REFUSED)[2]]
+        self.assertEqual(set(waits), {5, 6, 7})
+
+    def test_it_gives_up_after_twelve_and_the_rerun_knows_why(self):
+        code, tries, _, out = self.pull(self.REFUSED)
+        self.assertEqual((code, tries), (1, 12))
+        self.assertIn("::error::couldn't pull Immich's images after 12 tries", out)
+        spec = importlib.util.spec_from_file_location('rerun_flakes', ROOT / 'tools/ci/rerun_flakes.py')
+        flakes = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(flakes)
+        # As GitHub's log shows it.
+        log = '##[group]Run pull\n##[endgroup]\n' + out.replace('::error::', '##[error]').replace('::warning::', '##[warning]') + '##[error]Process completed with exit code 1.\n'
+        self.assertRegex(flakes.download_failure(log) or '', '^Docker: the registry refused')
+        _, _, _, gone = self.pull(self.GONE)
+        self.assertIsNone(flakes.download_failure(log.replace(out.replace('::error::', '##[error]').replace('::warning::', '##[warning]'), gone.replace('::error::', '##[error]'))))
+
+    def test_anything_else_shows_after_a_second_try(self):
+        code, tries, _, out = self.pull(self.GONE)
+        self.assertEqual((code, tries), (1, 2))
+        self.assertIn('manifest unknown', out)
+        self.assertIn('after 2 tries', out)
+        self.assertEqual(self.pull(self.GONE, None)[:2], (0, 2))
+        self.assertEqual(self.pull(self.GONE, self.REFUSED, self.REFUSED, self.GONE)[:2], (1, 4))
 
 
 class AptInstall(unittest.TestCase):
