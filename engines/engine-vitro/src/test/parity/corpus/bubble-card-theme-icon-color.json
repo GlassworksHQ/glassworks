@@ -1,0 +1,86 @@
+{
+  "title": "Bubble Card on numbers under a theme with an icon color (#3677)",
+  "frames": [],
+  "dark": true,
+  "theme_vars": {
+    "primary-color": "#3366cc",
+    "card-background-color": "#223344",
+    "bubble-accent-color": "#3366cc",
+    "bubble-button-accent-color": "#c62828",
+    "bubble-icon-color": "#2e7d32"
+  },
+  "card": {
+    "type": "vertical-stack",
+    "cards": [
+      {
+        "type": "custom:bubble-card",
+        "card_type": "button",
+        "button_type": "slider",
+        "entity": "input_number.level",
+        "show_state": true
+      },
+      {
+        "type": "custom:bubble-card",
+        "card_type": "button",
+        "button_type": "state",
+        "entity": "sensor.hall_temperature",
+        "show_state": true,
+        "sub_button": [
+          {
+            "entity": "sensor.hall_temperature",
+            "show_state": true
+          }
+        ]
+      },
+      {
+        "type": "custom:bubble-card",
+        "card_type": "button",
+        "button_type": "slider",
+        "entity": "input_number.level",
+        "name": "Level too",
+        "sub_button": [
+          {
+            "entity": "input_number.level",
+            "show_state": true
+          },
+          {
+            "entity": "switch.fan",
+            "icon": "mdi:fan"
+          }
+        ]
+      }
+    ]
+  },
+  "fixture": {
+    "states": {
+      "input_number.level": {
+        "state": "42",
+        "last_changed": "-90m",
+        "attributes": {
+          "friendly_name": "Level",
+          "min": 0,
+          "max": 100,
+          "step": 1,
+          "mode": "slider"
+        }
+      },
+      "sensor.hall_temperature": {
+        "state": "21.4",
+        "last_changed": "-90m",
+        "attributes": {
+          "friendly_name": "Hall temperature",
+          "unit_of_measurement": "°C",
+          "device_class": "temperature",
+          "state_class": "measurement"
+        }
+      },
+      "switch.fan": {
+        "state": "on",
+        "last_changed": "-90m",
+        "attributes": {
+          "friendly_name": "Fan"
+        }
+      }
+    }
+  }
+}

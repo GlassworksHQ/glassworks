@@ -95,9 +95,15 @@ internal class ThemedBubbles private constructor(private val cards: List<Themed>
 internal fun VitroView.bubbleWebCards(view: ViewConfig, bubbles: ThemedBubbles = islands.scriptVerdict(view, resourcesList).bubbles): List<ThemedBubbles.Web> =
     bubbles.web(themeCatalog, darkMode, userThemeName)
 
-/** Why a pop-up opens in Home Assistant's frontend with [theme]: a border of its own, or of its parts, that Vitro doesn't draw. */
+/** A pop-up's close button has `background: var(--a, var(--b, …))`: what the theme has there is a gradient or an image, which CSS draws. */
+private fun paintsPopUpButton(theme: ResolvedTheme): Boolean =
+    listOf("bubble-pop-up-main-background-color", "bubble-secondary-background-color", "background-color", "secondary-background-color")
+        .firstNotNullOfOrNull { n -> theme.vars[n]?.trim()?.takeIf { it.isNotEmpty() } }
+        ?.let { "gradient(" in it || it.startsWith("url(") } == true
+
+/** Why a pop-up opens in Home Assistant's frontend with [theme]: a border of its own, or a background or border of its parts, that Vitro doesn't draw. */
 internal fun bubblePopUpReason(theme: ResolvedTheme): String? =
-    if (BubbleFrame.of("pop-up", theme).unreadable || BubbleFrame.of("button", theme).unreadable || BubbleFrame.ofCloseButton(theme, emptyMap()).unreadable) T("vitro.styles.theme") else null
+    if (BubbleFrame.of("pop-up", theme).unreadable || BubbleFrame.of("button", theme).unreadable || BubbleFrame.ofCloseButton(theme, emptyMap()).unreadable || paintsPopUpButton(theme)) T("vitro.styles.theme") else null
 
 /** Why [islands] web cards by config and [themed] more by theme send a view to HA's frontend, or null. */
 internal fun VitroView.webCardReason(islands: Int, themed: Int, scripts: IslandScripts): WebFallback.Decision? =
