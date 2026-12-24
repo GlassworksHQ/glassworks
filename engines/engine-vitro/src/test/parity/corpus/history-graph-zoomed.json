@@ -18,7 +18,7 @@
   "states": {
    "sensor.bedroom_pressure": {
     "state": "1017.0",
-    "last_changed": -3480,
+    "last_changed": -480,
     "attributes": {
      "state_class": "measurement",
      "unit_of_measurement": "hPa",
@@ -27,8 +27,8 @@
     }
    },
    "sensor.living_room_pressure": {
-    "state": "1017.0",
-    "last_changed": -2280,
+    "state": "1017.4",
+    "last_changed": -480,
     "attributes": {
      "state_class": "measurement",
      "unit_of_measurement": "hPa",
