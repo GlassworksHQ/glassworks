@@ -787,3 +787,35 @@ test('ha-panel-history restores populated history when replacement subscription 
   await new Promise((r) => setImmediate(r));
   assert.equal(panelState({ panel: '/history' }).pending, 0);
 });
+
+test('zoom counts once every chart shows the window, and asks again for one that lost it', () => {
+  const { panel } = setupPanel();
+  const chart = () => new El('ha-chart-base', { props: { _zoomRange: [0, 100] } });
+  let zooms = 0;
+  let heard = false;
+  panel._zoomSliderChanged = ({ detail }) => {
+    zooms++;
+    if (heard) for (const c of panel.shadowRoot.children) if (c.localName === 'ha-chart-base') c._zoomRange = [detail.start, detail.end];
+  };
+  const poll = () => panelState({ panel: '/history', panelAction: 'zoom' });
+  assert.equal(poll().zoomPending, true);
+  assert.equal(zooms, 0);
+  panel.shadowRoot.children.push(chart(), chart());
+  poll();
+  assert.equal(zooms, 1);
+  // Asked, but no chart moved: never ready, and asked again later.
+  window.__gwZoomed -= 2000;
+  assert.ok(poll().zoomPending && poll().pending > 0);
+  assert.equal(zooms, 1);
+  heard = true;
+  window.__gwZoomed -= 2000;
+  assert.equal(poll().zoomPending, true);
+  assert.equal(zooms, 2);
+  assert.equal(poll().zoomPending, true); // their animation
+  window.__gwZoomed -= 2000;
+  assert.deepEqual([poll().zoomPending, poll().pending], [false, 0]);
+  assert.equal(zooms, 2);
+  // A chart made since shows all of it.
+  panel.shadowRoot.children.push(chart());
+  assert.equal(poll().zoomPending, true);
+});
