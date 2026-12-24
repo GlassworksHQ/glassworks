@@ -6,8 +6,10 @@
 // read, and getting it.
 //
 // An artifact and not a cache entry: GitHub evicts what no run read lately once the caches pass 10 GB, and a nightly's
-// set was gone within an hour. A set counts only from a green full run of pr.yml on this repository's main, never from a
-// pull request or a fork. Whatever goes wrong here, the run draws every screen afresh and says so; it never fails for it.
+// set was gone within an hour. A set counts only from a full run of pr.yml on this repository's main whose storing job
+// succeeded, never from a pull request or a fork. Whatever else is red there says nothing about Home Assistant's pictures:
+// a screen its page didn't draw is never stored (isCacheableWebResult, lib/webcache.mjs). Whatever goes wrong here, the run
+// draws every screen afresh and says so; it never fails for it.
 //
 // CLI, for CI (pr.yml):
 //   webset.mjs find               # job outputs: the key, and the artifact and its hash, empty without a set
@@ -16,7 +18,7 @@
 // Touches: GitHub's API through gh (reads); writes only $RUNNER_TEMP, <folder>, and the job summary.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, closeSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { appendFileSync, closeSync, mkdtempSync, openSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,19 +28,24 @@ import { webCacheGlobalHash } from './webcache.mjs';
 export const NAME = 'web-pictures-';
 const HASH = /^sha256:[0-9a-f]{64}$/;
 
-/** Whether [run] (GitHub's account of it) is one whose set counts: a green nightly or manual run of pr.yml on main. */
+/** The job of a full run that stores its set (pr.yml). */
+export const STORING_JOB = 'vitro-parity-web-cache';
+
+/** Whether [run] (GitHub's account of it) is one that may store a set: a nightly or manual run of pr.yml on this main. */
 export function storesSets(run) {
   return run?.path === '.github/workflows/pr.yml' && run.head_branch === 'main' && ['schedule', 'workflow_dispatch'].includes(run.event)
-    && run.status === 'completed' && run.conclusion === 'success'
     && run.repository?.id > 0 && run.repository.id === run.head_repository?.id;
 }
 
-/** The newest set for [key] among [artifacts], GitHub's list of those with its name; [runOf] asks for a run by its id. */
-export function pickSet(key, artifacts, runOf) {
+/**
+ * The newest set for [key] among [artifacts], GitHub's list of those with its name. [runOf] asks for a run by its id and
+ * [storedBy] for how its storing job ended: the rest of the run may be red, or still going on.
+ */
+export function pickSet(key, artifacts, runOf, storedBy) {
   const candidates = artifacts
     .filter((a) => a.name === NAME + key && !a.expired && HASH.test(a.digest ?? '') && a.workflow_run?.head_branch === 'main')
     .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
-  for (const a of candidates) if (storesSets(runOf(a.workflow_run.id))) return { id: a.id, digest: a.digest, run: a.workflow_run.id, at: a.created_at };
+  for (const a of candidates) if (storesSets(runOf(a.workflow_run.id)) && storedBy(a.workflow_run.id) === 'success') return { id: a.id, digest: a.digest, run: a.workflow_run.id, at: a.created_at };
   return null;
 }
 
@@ -55,7 +62,10 @@ function find() {
   const ask = (path) => JSON.parse(execFileSync('gh', ['api', `repos/${repo}/actions/${path}`], { maxBuffer: 16 << 20, timeout: 60_000 }));
   let set = null;
   try {
-    set = pickSet(key, ask(`artifacts?name=${NAME}${key}&per_page=20`).artifacts, (id) => ask(`runs/${id}`));
+    // A full run has more jobs than one page lists.
+    const storedBy = (id) => execFileSync('gh', ['api', '--paginate', `repos/${repo}/actions/runs/${id}/jobs?per_page=100`,
+      '-q', `.jobs[] | select(.name == "${STORING_JOB}") | .conclusion`], { encoding: 'utf8', timeout: 60_000 }).trim();
+    set = pickSet(key, ask(`artifacts?name=${NAME}${key}&per_page=20`).artifacts, (id) => ask(`runs/${id}`), storedBy);
     say(set ? `Home Assistant's pictures come from run ${set.run}, stored at ${set.at} (key \`${key}\`).` : `No stored pictures for key \`${key}\`: ${FRESH}.`);
   } catch (e) {
     say(`The stored pictures couldn't be looked up (${line(e)}): ${FRESH}.`);
@@ -94,7 +104,10 @@ else if (command === 'fetch' && folder) {
       try { execFileSync('gh', ['api', `repos/${process.env.REPO}/actions/artifacts/${id}/zip`], { stdio: ['ignore', out, 'inherit'], timeout: 300_000 }); } finally { closeSync(out); }
     },
   });
-  if (why) {
+  if (!why) {
+    const screens = readdirSync(folder).filter((f) => f.endsWith('.json')).length;
+    say(`The stored pictures show ${screens} screens of Home Assistant's page. One that isn't among them is drawn afresh.`);
+  } else {
     say(`The stored pictures couldn't be used (${why}): ${FRESH}.`);
     console.log(`::warning title=Stored pictures::They couldn't be used, so ${FRESH}.`);
   }

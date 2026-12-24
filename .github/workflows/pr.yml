@@ -1878,8 +1878,8 @@ jobs:
     steps: *draw-steps
 
   # Merges the per-shard web render caches written by nightly and full manual runs on main into one artifact
-  # (lib/webset.mjs reads it, once the whole run is green). If only this job fails, "Re-run failed jobs" does it again within
-  # a day, without drawing anything.
+  # (lib/webset.mjs reads it, whatever else is red in the run). If this job fails, "Re-run failed jobs" does it again within
+  # a day. A shard whose part is missing only leaves its screens to be drawn afresh.
   vitro-parity-web-cache:
     needs: [changes, vitro-parity-select, vitro-parity]
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.base == '')) && needs.vitro-parity-select.outputs.web_cache_key != '' && needs.vitro-parity.result != 'cancelled' && needs.vitro-parity.result != 'skipped' }}

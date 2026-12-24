@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { NAME, fetchSet, pickSet, storesSets } from '../lib/webset.mjs';
+import { NAME, STORING_JOB, fetchSet, pickSet, storesSets } from '../lib/webset.mjs';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const KEY = 'a'.repeat(32);
@@ -20,23 +20,27 @@ const NIGHTLY = {
 };
 const artifact = (over = {}) => ({ id: 5, name: NAME + KEY, expired: false, digest: DIGEST, created_at: '2026-12-24T11:00:00Z', workflow_run: { id: 7, head_branch: 'main' }, ...over });
 
-test('only a green nightly or manual run of pr.yml on this main stores a set that counts', () => {
+test('only a nightly or manual run of pr.yml on this main stores a set that counts, whatever is red in it', () => {
   assert.equal(storesSets(NIGHTLY), true);
+  for (const over of [{ conclusion: 'failure' }, { status: 'in_progress', conclusion: null }]) assert.equal(storesSets({ ...NIGHTLY, ...over }), true, JSON.stringify(over));
   assert.equal(storesSets({ ...NIGHTLY, event: 'workflow_dispatch' }), true);
   for (const over of [
-    { event: 'pull_request' }, { event: 'push' }, { event: 'pull_request_target' }, { head_branch: 'edu/x' }, { conclusion: 'failure' }, { conclusion: 'cancelled' },
-    { status: 'in_progress', conclusion: null }, { head_repository: { id: 2 } }, { head_repository: null }, { repository: undefined, head_repository: undefined },
+    { event: 'pull_request' }, { event: 'push' }, { event: 'pull_request_target' }, { head_branch: 'edu/x' },
+    { head_repository: { id: 2 } }, { head_repository: null }, { repository: undefined, head_repository: undefined },
     { path: '.github/workflows/other.yml' },
   ]) assert.equal(storesSets({ ...NIGHTLY, ...over }), false, JSON.stringify(over));
   assert.equal(storesSets(undefined), false);
 });
 
 test("the newest set with the run's own key is picked, and one from another run is passed over", () => {
-  const runs = { 7: NIGHTLY, 8: { ...NIGHTLY, event: 'pull_request' }, 9: NIGHTLY };
-  const pick = (...list) => pickSet(KEY, list, (id) => runs[id]);
+  const runs = { 7: NIGHTLY, 8: { ...NIGHTLY, event: 'pull_request' }, 9: { ...NIGHTLY, conclusion: 'failure' }, 10: NIGHTLY, 11: NIGHTLY, 12: NIGHTLY };
+  // How the storing job ended: well, not at all yet, badly, or not there.
+  const stored = { 7: 'success', 8: 'success', 9: 'success', 10: '', 11: 'failure', 12: 'skipped' };
+  const pick = (...list) => pickSet(KEY, list, (id) => runs[id], (id) => stored[id]);
   const newer = (id, over) => artifact({ id: id * 10, created_at: '2026-12-24T12:00:00Z', workflow_run: { id, head_branch: 'main' }, ...over });
   assert.deepEqual(pick(artifact()), { id: 5, digest: DIGEST, run: 7, at: '2026-12-24T11:00:00Z' });
-  assert.equal(pick(artifact(), newer(9)).id, 90);
+  assert.equal(pick(artifact(), newer(9)).id, 90, 'red elsewhere, but stored');
+  for (const id of [10, 11, 12]) assert.equal(pick(artifact(), newer(id)).id, 5, `its storing job: ${stored[id] || 'still running'}`);
   assert.equal(pick(artifact(), newer(8)).id, 5, "a pull request's, though it is newer");
   for (const over of [{ name: NAME + 'b'.repeat(32) }, { expired: true }, { digest: null }, { digest: 'md5:1' }, { workflow_run: { id: 7, head_branch: 'x' } }]) assert.equal(pick(artifact(over)), null, JSON.stringify(over));
   assert.equal(pick(), null);
@@ -90,10 +94,12 @@ test("GitHub not answering is no failure: the run says that it draws afresh", { 
 test('the workflow stores a set only on main, and reads the one the selection found', () => {
   const yml = readFileSync(join(ROOT, '.github/workflows/pr.yml'), 'utf8');
   const job = (name) => yml.split(`\n  ${name}:\n`)[1].split(/\n {2}[a-z][a-z0-9-]*:\n/)[0];
-  const store = job('vitro-parity-web-cache');
+  const store = job(STORING_JOB);
   assert.match(store, /if: \$\{\{ !cancelled\(\) && github\.ref == 'refs\/heads\/main' && \(github\.event_name == 'schedule' \|\|/);
   assert.ok(store.includes(`name: ${NAME}\${{ needs.vitro-parity-select.outputs.web_cache_key }}\n`));
   assert.equal(yml.split(`name: ${NAME}`).length, 2, 'nothing else stores one');
+  const select = job('vitro-parity-select');
+  assert.match(select, /permissions:\n {6}contents: read\n {6}pull-requests: read\n {6}actions: read\n/, 'the lookup lists artifacts and reads a run');
   const draw = job('vitro-parity');
   assert.match(draw, /if: [^\n]*web_set != ''\n {8}continue-on-error: true\n[\s\S]{0,400}webset\.mjs fetch "\$RUNNER_TEMP\/web-cache"\n/);
   assert.match(draw, /permissions: &draw-permissions\n {6}actions: read\n {6}contents: read\n {6}issues: read\n {6}pull-requests: read\n {4}strategy/);
