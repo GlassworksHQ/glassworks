@@ -126,10 +126,16 @@ internal class ZoomableChart(
         }
     }
 
+    /** What the plot gives up for the slider. */
+    private val below: Float get() = if (roomy && !grows) ROOM else 0f
+
+    /** What its scene is made for now, CSS px: [ChartView.sceneSize]. */
+    fun sceneSize(): Pair<Float, Float>? = chart.sceneSize()?.let { (w, h) -> w to (h - below).coerceAtLeast(0f) }
+
     private fun redraw() {
         val draw = scene ?: return
         val z = zoom
-        val below = if (roomy && !grows) ROOM else 0f
+        val below = below
         chart.setSizedScene { w, h -> draw(z, w, (h - below).coerceAtLeast(0f)) }
     }
 

@@ -225,7 +225,14 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         val make = redraw ?: return
         ChartTips.close(chart)
         showLegend()
-        aside(lines, make, ::place)
+        aside(lines, make) { drawn ->
+            // Text is measured on the main thread only, which is quick; the lines are made aside again.
+            val layout = host.sceneSize()?.takeIf { kind == Kind.POWER }?.let { (w, h) -> drawn.at(host.zoom).Layout(w, h) } ?: return@aside place(drawn)
+            aside(lines, { layout.scene(ctx) }) {
+                last = Drawn(drawn, layout, it)
+                place(drawn)
+            }
+        }
     }
 
     /** [drawn] is on the chart from now on, with the zoom the chart has. */
@@ -258,13 +265,13 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         if (had != null && had.of === drawn && had.layout.chart.zoom == zoom && had.layout.widthCss == w && had.layout.heightCss == h) return had.scene.also { laidOut = had.layout }
         if (!drawing) {
             drawing = true
-            // Text is measured on the main thread only, which is quick.
+            val turn = lines.last
             val layout = drawn.at(zoom).Layout(w, h)
             GraphWork.run(ctx.main, { runCatching { layout.scene(ctx) } }) { made ->
                 drawing = false
                 guarded("energy") {
-                    last = Drawn(drawn, layout, made.getOrThrow())
-                    host.again()
+                    if (turn == lines.last) last = Drawn(drawn, layout, made.getOrThrow())
+                    if (isAttachedToWindow) host.again()
                 }
             }
         }
