@@ -29,7 +29,7 @@
    {
     "type": "custom:button-card",
     "entity": "light.garden",
-    "name": "Garden",
+    "show_name": false,
     "show_icon": false,
     "styles": {
      "card": [
@@ -48,7 +48,7 @@
    {
     "type": "custom:button-card",
     "entity": "light.garden",
-    "name": "Garden",
+    "show_name": false,
     "show_icon": false,
     "styles": {
      "card": [
