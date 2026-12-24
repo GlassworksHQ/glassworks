@@ -155,10 +155,9 @@ class MushroomSideBorderTest {
             val at = name(card(type, "", height = 80))
             val top = name(card(type, "ha-card { border-top: 5px solid red; }", height = 80))
             val bottom = name(card(type, "ha-card { border-bottom: 5px solid red; }", height = 80))
-            // The template card's content starts at the top of a taller cell, the others' is centered in it.
-            val half = type != "template"
-            assertEquals("$type: down by the top's 4 px, or half of them", at.top + if (half) 2 else 4, top.top)
-            assertEquals("$type: up by half of the bottom's, or not at all", at.top - if (half) 2 else 0, bottom.top)
+            // The content is centered in a taller cell: the template card's too (`.container` and `.content { flex: 1 }`, #3904).
+            assertEquals("$type: down by half of the top's 4 px", at.top + 2, top.top)
+            assertEquals("$type: up by half of the bottom's", at.top - 2, bottom.top)
             assertEquals("$type: not sideways", at.left to at.right, top.left to top.right)
         }
     }

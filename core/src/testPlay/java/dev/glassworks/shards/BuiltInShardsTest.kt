@@ -52,7 +52,7 @@ class BuiltInShardsTest {
             .findAll(RepoFiles.file("shards/intercom/src/main/kotlin/dev/glassworks/shard/intercom/NativeBaresip.kt").readText())
             .map { "lib${it.groupValues[1]}.so" }.toSet()
         assertEquals(loads, intercom.libraries.toSet())
-        assertEquals(emptyList<String>(), BuiltInShards.named("photos")!!.libraries)
+        for (id in listOf("photos", "nowplaying")) assertEquals(id, emptyList<String>(), BuiltInShards.named(id)!!.libraries)
     }
 
     @Test fun `each built-in shard's words are in the app, English among them`() {
@@ -79,7 +79,8 @@ class BuiltInShardsTest {
             { 0L }, { 0L }, { null }, { 1 }, { null }, { null }, { 0L })
         fun section() = BuiltInShardsPage(state, { sentinel }) { restarts++ }.section()
         val groups = section().items.filterIsInstance<SettingsItem.Group>()
-        assertEquals(listOf("Photos 1.2.0", "Intercom 1.1.0"), groups.map { it.title })
+        assertEquals(listOf("Photos 1.2.0", "Intercom 1.1.0", "Now Playing 1.0.0"), groups.map { it.title })
+        for (g in groups) assertTrue("${g.title} says what it does", g.items.filterIsInstance<SettingsItem.Note>().first().text().isNotBlank())
         val photos = groups.first()
         assertEquals("From Glassworks · built into this app",
             photos.items.filterIsInstance<SettingsItem.Info>().first().detail())

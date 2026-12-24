@@ -3,6 +3,7 @@
 package dev.glassworks.immich
 
 import java.io.ByteArrayOutputStream
+import java.io.Closeable
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -76,8 +77,35 @@ public class ImmichVersion(public val major: Int, public val minor: Int, public 
 public class ImmichAlbum(public val id: String, public val name: String, public val assetCount: Int, public val coverAssetId: String?)
 
 /**
+ * One photo or video of an album.
+ *
+ * @property id Its id, a UUID: what [ImmichClient.preview] and [ImmichClient.video] take.
+ * @property video Whether it's a video. A video has a preview too, a still of it.
+ */
+public class ImmichAsset(public val id: String, public val video: Boolean)
+
+/**
+ * A video's bytes from where [ImmichClient.video] was asked to start, read once. [close] ends the download.
+ *
+ * @property body The bytes, from the position asked for.
+ * @property length The whole video's size in bytes, or -1 when the server didn't say.
+ */
+public class ImmichVideo internal constructor(
+    public val body: InputStream,
+    public val length: Long,
+    private val response: ImmichHttp.Response,
+) : Closeable {
+    /** Cuts the connection, from any thread, which ends a read that waits for the server. [close] is still due after it. */
+    public fun disconnect(): Unit = response.disconnect()
+
+    /** Ends the download, however much of it was read. Not while another thread reads [body]. */
+    override fun close(): Unit = response.close()
+}
+
+/**
  * An Immich server's photos, for a screensaver: its version, the albums the API key's user can see, an album's images,
  * and each image's preview, the JPEG Immich resizes on the server, so a panel never decodes a 40-megapixel original.
+ * For an album's videos too, the copy Immich plays in a browser.
  *
  * Every call but [version] sends [apiKey] as `x-api-key`, and needs the key's permissions in [PERMISSIONS]. Nothing
  * here logs or returns the key. Calls block: make them off the main thread. Redirects are refused
@@ -131,25 +159,36 @@ public class ImmichClient(
      * The ids of album [albumId]'s images, videos left out, at most [max], in pages of [PAGE_SIZE]. Needs `asset.read`
      * (Immich lists an album's assets through its metadata search).
      */
-    public fun albumImages(albumId: String, max: Int = MAX_IMAGES): List<String> {
+    public fun albumImages(albumId: String, max: Int = MAX_IMAGES): List<String> = list(albumId, max, videos = false).map { it.id }
+
+    /**
+     * Album [albumId]'s photos and videos together, in the server's order, at most [max], in pages of [PAGE_SIZE].
+     * Needs `asset.read`, as [albumImages] does.
+     */
+    public fun albumAssets(albumId: String, max: Int = MAX_IMAGES): List<ImmichAsset> = list(albumId, max, videos = true)
+
+    private fun list(albumId: String, max: Int, videos: Boolean): List<ImmichAsset> {
         requireId(albumId)
-        val ids = ArrayList<String>()
+        val found = ArrayList<ImmichAsset>()
+        val type = if (videos) "" else "\"type\":\"IMAGE\","
         var page = 1
         // A server whose nextPage doesn't move forward, with pages of only videos, would otherwise never let go:
         // each page must be later than the last, and there are at most as many pages as max needs, and a few more.
         val maxPages = (max + PAGE_SIZE - 1) / PAGE_SIZE + EXTRA_PAGES
         var pages = 0
-        while (ids.size < max && pages++ < maxPages) {
-            val body = "{\"albumIds\":[${Json.quote(albumId)}],\"type\":\"IMAGE\",\"page\":$page,\"size\":$PAGE_SIZE}"
+        while (found.size < max && pages++ < maxPages) {
+            val body = "{\"albumIds\":[${Json.quote(albumId)}],$type\"page\":$page,\"size\":$PAGE_SIZE}"
             val o = json("POST", "/search/metadata", body = body.toByteArray(Charsets.UTF_8)) as? Map<*, *> ?: throw bad("no search answer")
             val assets = o["assets"] as? Map<*, *> ?: throw bad("no assets in the search answer")
             val items = assets["items"] as? List<*> ?: throw bad("no items in the search answer")
             for (item in items) {
                 val a = item as? Map<*, *> ?: continue
-                // The search asks for images only; a server that ignores the filter still gets its videos skipped.
-                if (a["type"] != null && a["type"] != "IMAGE") continue
-                (a["id"] as? String)?.takeIf(ID::matches)?.let { ids += it }
-                if (ids.size >= max) break
+                // Without videos the search asks for images only; a server that ignores the filter still gets its videos
+                // skipped. Sound recordings and other files never count.
+                val video = a["type"] == "VIDEO"
+                if (a["type"] != null && a["type"] != "IMAGE" && !(video && videos)) continue
+                (a["id"] as? String)?.takeIf(ID::matches)?.let { found += ImmichAsset(it, video) }
+                if (found.size >= max) break
             }
             val next = assets["nextPage"]
             if (next == null || items.isEmpty()) break
@@ -157,7 +196,7 @@ public class ImmichClient(
             if (following <= page) break
             page = following
         }
-        return ids
+        return found
     }
 
     /**
@@ -175,6 +214,35 @@ public class ImmichClient(
         }
     }
 
+    /**
+     * Opens video [assetId] at byte [from], to read as it plays: the copy Immich made for browsers when it has one, else
+     * the original. The caller closes it. Needs `asset.view`, as [preview] does. Nothing is capped here, because a player
+     * reads only what it plays.
+     */
+    public fun video(assetId: String, from: Long = 0): ImmichVideo {
+        requireId(assetId)
+        require(from >= 0) { "a position in the video" }
+        val r = send("GET", "/assets/$assetId/video/playback", key = true, body = null, range = "bytes=$from-")
+        try {
+            check(r, ImmichException.Reason.NOT_FOUND)
+            // Without a range the whole video comes from its start, which is right only when that's what was asked for.
+            val length = when {
+                r.status == 206 -> {
+                    val (start, size) = RANGE.matchEntire(r.headers["content-range"].orEmpty().trim())?.destructured
+                        ?: throw bad("no range in the server's answer")
+                    if (start.toLongOrNull() != from) throw bad("another part of the video than asked for")
+                    size.toLongOrNull()
+                }
+                r.status == 200 && from == 0L -> r.headers["content-length"]?.toLongOrNull()?.takeIf { it >= 0 }
+                else -> throw bad("the server doesn't send part of a video")
+            }
+            return ImmichVideo(r.body, length ?: -1, r)
+        } catch (e: ImmichException) {
+            r.close()
+            throw e
+        }
+    }
+
     private fun json(method: String, path: String, key: Boolean = true, body: ByteArray? = null,
                      notFound: ImmichException.Reason = ImmichException.Reason.NOT_FOUND): Any? =
         send(method, path, key, body).use { r ->
@@ -189,11 +257,16 @@ public class ImmichClient(
             }
         }
 
-    private fun send(method: String, path: String, key: Boolean, body: ByteArray?): ImmichHttp.Response {
+    private fun send(method: String, path: String, key: Boolean, body: ByteArray?, range: String? = null): ImmichHttp.Response {
         val headers = LinkedHashMap<String, String>()
         headers["accept"] = "application/json"
         if (key) headers["x-api-key"] = apiKey
         if (body != null) headers["content-type"] = "application/json"
+        if (range != null) {
+            headers["range"] = range
+            // Android asks for gzip by itself, and a proxy that packs its answer sends no ranges.
+            headers["accept-encoding"] = "identity"
+        }
         return try {
             http.send(ImmichHttp.Request(method, server.api + path, headers, body))
         } catch (e: ImmichException) {
@@ -236,7 +309,7 @@ public class ImmichClient(
         /** The oldest Immich this client talks to. CI checks it against this and 3.4.2. */
         public val MIN_VERSION: ImmichVersion = ImmichVersion(2, 0, 0)
 
-        /** The API key permissions the calls need: albums, an album's assets, and their previews. */
+        /** The API key permissions the calls need: albums, an album's assets, and their previews and videos. */
         public val PERMISSIONS: List<String> = listOf("album.read", "asset.read", "asset.view")
 
         /** The largest preview [preview] copies by default. */
@@ -245,7 +318,7 @@ public class ImmichClient(
         /** Assets asked for in each page of [albumImages]. */
         public const val PAGE_SIZE: Int = 250
 
-        /** The most image ids [albumImages] returns by default. */
+        /** The most [albumImages] and [albumAssets] return by default. */
         public const val MAX_IMAGES: Int = 10_000
 
         /** Pages [albumImages] reads beyond what its max needs, for pages thinned by videos. */
@@ -261,5 +334,8 @@ public class ImmichClient(
 
         /** Immich's ids are UUIDs: only they go into a path. */
         private val ID = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
+        /** `bytes 500-509/510`, with a star for a size the server doesn't know: the start and the size. */
+        private val RANGE = Regex("""bytes (\d+)-\d+/(\d+|\*)""", RegexOption.IGNORE_CASE)
     }
 }

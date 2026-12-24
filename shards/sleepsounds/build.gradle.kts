@@ -23,6 +23,7 @@ shard {
     version = "0.1.0"
     publisher = "Glassworks"
     main = "dev.glassworks.shard.sleepsounds.SleepSoundsShard"
+    apiVersion = 1  // it uses nothing newer, so Glassworks 1.2 runs it too
     uses = listOf("speaker")
     requires = listOf("speaker")
 }

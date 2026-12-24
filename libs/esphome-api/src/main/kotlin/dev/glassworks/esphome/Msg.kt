@@ -65,6 +65,10 @@ public object Msg {
     public const val GET_TIME_RESPONSE: Int = 37
     /** `SubscribeHomeAssistantStatesRequest`. */
     public const val SUBSCRIBE_HA_STATES_REQUEST: Int = 38
+    /** `SubscribeHomeAssistantStateResponse`. */
+    public const val SUBSCRIBE_HA_STATE_RESPONSE: Int = 39
+    /** `HomeAssistantStateResponse`. */
+    public const val HOME_ASSISTANT_STATE_RESPONSE: Int = 40
     /** `ListEntitiesServicesResponse`. */
     public const val LIST_ENTITIES_SERVICES: Int = 41
     /** `ExecuteServiceRequest`. */
@@ -145,6 +149,8 @@ public object Msg {
     public const val NOISE_ENCRYPTION_SET_KEY_REQUEST: Int = 124
     /** `NoiseEncryptionSetKeyResponse`. */
     public const val NOISE_ENCRYPTION_SET_KEY_RESPONSE: Int = 125
+    /** `HomeassistantActionResponse`. */
+    public const val HOMEASSISTANT_ACTION_RESPONSE: Int = 130
     /** `ExecuteServiceResponse`. */
     public const val EXECUTE_SERVICE_RESPONSE: Int = 131
     /** `DeviceCapabilitiesRequest`. */

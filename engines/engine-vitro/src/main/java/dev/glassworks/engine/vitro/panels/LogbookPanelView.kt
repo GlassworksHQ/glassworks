@@ -9,6 +9,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.HaGraph
+import dev.glassworks.engine.vitro.cards.HaHistory
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.cards.LogbookCardView
@@ -71,6 +72,8 @@ internal class LogbookPanelView(
     }
 
     override fun load() {
+        // The dashboard may not have them, and the sources say their names and icons, also with nothing to list.
+        query.entityIds.filterNot(HaHistory::isExternal).forEach(ctx.watchEntity)
         val ids = sourceIds
         if (ids.isEmpty() && (query.targetCount > 0 || query.filters.filtersEntities)) return showEmpty(hasTargets = true)
         val gen = generation

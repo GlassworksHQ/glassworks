@@ -40,6 +40,7 @@ class CatalogPage(
     private fun description(e: OfficialCatalog.Entry): String = when (e.id) {
         "photos" -> T("shards.add.description.photos")
         "intercom" -> T("shards.add.description.intercom")
+        "nowplaying" -> T("shards.add.description.nowplaying")
         else -> e.description
     }
 
