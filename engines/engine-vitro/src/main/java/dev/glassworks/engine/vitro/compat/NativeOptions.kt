@@ -33,7 +33,7 @@ private val T = Catalog("vitro")
  *   notation. `"exclusive": ["min"]` (or `"max"`) leaves that bound out: `{"range": [0, null], "exclusive": ["min"]}`
  *   is any positive number. Use `"numberOnly": true` when HA adds a number without coercing strings.
  *   Use `"integer": true` for whole numbers (a quoted count must also be written as an integer).
- * - `{"entity": ["light", ...]}`: an entity id of one of these domains (`"*"`: any).
+ * - `{"entity": ["light", ...]}`: an entity id of one of these domains (`"*"`: any), never one a template completes.
  * - `{"keys": {"key": spec}, "required": ["key"]}`: an object; a key the spec doesn't list isn't drawn, and neither is
  *   an object without a `required` key. A null value counts as absent, except for a key `"notNull": ["key"]` names:
  *   HA reads that one's null as a value of its own (`{default, ...config}` keeps it), so it isn't drawn. `"others": spec` checks every key it doesn't
@@ -200,7 +200,8 @@ object NativeOptions {
                     val domains = spec.getJSONArray("entity")
                     val domain = (value as? String)?.substringBefore('.', "")?.trim().orEmpty()
                     val ok = domain.isNotEmpty() && (0 until domains.length()).any { domains.optString(it) == "*" || domains.optString(it) == domain }
-                    if (!ok) fail(path, if (domain.isNotEmpty() && SAFE.matches(domain)) "a `$domain` entity" else "this entity", why)
+                    val template = ok && ENTITY_TEMPLATE.containsMatchIn(value as String)
+                    if (!ok || template) fail(path, if (!template && domain.isNotEmpty() && SAFE.matches(domain)) "a `$domain` entity" else "this entity", why)
                 }
                 spec.has("keys") -> {
                     val obj = value as? JSONObject ?: return fail(path, "not an object", why)
@@ -309,6 +310,8 @@ object NativeOptions {
     private val NUMBER = Regex("""^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$""")
 
     /** Values that can be named in a reason: a key, a type, an enum value. Never a path, a URL or an entity id. */
+    /** A template or a JavaScript one in an entity id: what it gives isn't known here, and Vitro would look for it as written. */
+    private val ENTITY_TEMPLATE = Regex("""\{\{|\{%|\[\[\[""")
     private val SAFE = Regex("""^[A-Za-z0-9_:+\-]{1,48}$""")
     private val CSS_NAME = Regex("""[.:]?[A-Za-z0-9_-]{1,64}""")
 

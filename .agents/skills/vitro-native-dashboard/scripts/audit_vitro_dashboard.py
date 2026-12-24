@@ -581,6 +581,8 @@ class _Walk:
             domain = value.split(".", 1)[0].strip() if isinstance(value, str) and "." in value else ""
             if not domain or not any(d in ("*", domain) for d in spec["entity"]):
                 self.fail(path, f"a `{domain}` entity" if domain and SAFE.match(domain) else "this entity", why)
+            elif re.search(r"\{\{|\{%|\[\[\[", value):
+                self.fail(path, "this entity", why)
         elif "keys" in spec:
             if not isinstance(value, dict):
                 return self.fail(path, "not an object", why)
