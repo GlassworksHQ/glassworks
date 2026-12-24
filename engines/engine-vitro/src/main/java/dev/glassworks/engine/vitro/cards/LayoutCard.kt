@@ -334,21 +334,6 @@ class LayoutCardView(
         setPadding(ctx.px(m[3] + p[3]), ctx.px(outerPadTopDp), ctx.px(m[1] + p[1]), ctx.px(outerPadBottomDp))
     }
 
-    private fun JSONObject.cssBoxText(key: String): String? = when (val v = opt(key)) {
-        is String -> v.ifEmpty { null }
-        is Number -> v.toString()
-        else -> null
-    }
-
-    private fun parseGap(layout: JSONObject): Float? {
-        val raw = layout.optString("grid-gap", "").ifEmpty { layout.optString("gap", "") }.ifEmpty { layout.optString("grid-column-gap", "") }
-        return Regex("""(\d+(?:\.\d+)?)px""").find(raw.trim().split(SPACES).first())?.groupValues?.get(1)?.toFloatOrNull()
-    }
-
-    /** The columns' gap of a two-value `grid-gap` (`8px 16px`: the rows' first, then the columns'); null for one value. */
-    private fun columnGap(gap: String?): Float? =
-        gap?.trim()?.split(SPACES)?.takeIf { it.size == 2 }?.get(1)?.lowercase()?.removeSuffix("px")?.toFloatOrNull()
-
     private fun isBreak(c: CardConfig) = c.type == CardRouter.LAYOUT_BREAK || c.type == "custom:layout-break"
 
     /**
@@ -614,7 +599,6 @@ class LayoutCardView(
             "grid-template-rows", "grid-auto-rows",
             "row-gap", "grid-row-gap",
         )
-        private val SPACES = Regex("""\s+""")
         private val PX_GAPS = Regex("""^\s*(?:0(?:\.0+)?(?:px)?|\d+(?:\.\d+)?px)(?:\s+(?:0(?:\.0+)?(?:px)?|\d+(?:\.\d+)?px))?\s*$""", RegexOption.IGNORE_CASE)
 
         /**

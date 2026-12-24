@@ -59,3 +59,20 @@ internal fun MutableMap<CardConfig, View>.dropHidden(card: CardConfig) {
     releaseIslandsIn(view)
     releaseBuildListeners(view)
 }
+
+internal fun JSONObject.cssBoxText(key: String): String? = when (val v = opt(key)) {
+    is String -> v.ifEmpty { null }
+    is Number -> v.toString()
+    else -> null
+}
+
+internal fun parseGap(layout: JSONObject): Float? {
+    val raw = layout.optString("grid-gap", "").ifEmpty { layout.optString("gap", "") }.ifEmpty { layout.optString("grid-column-gap", "") }
+    return Regex("""(\d+(?:\.\d+)?)px""").find(raw.trim().split(SPACES).first())?.groupValues?.get(1)?.toFloatOrNull()
+}
+
+/** The columns' gap of a two-value `grid-gap` (`8px 16px`: the rows' first, then the columns'); null for one value. */
+internal fun columnGap(gap: String?): Float? =
+    gap?.trim()?.split(SPACES)?.takeIf { it.size == 2 }?.get(1)?.lowercase()?.removeSuffix("px")?.toFloatOrNull()
+
+private val SPACES = Regex("""\s+""")
