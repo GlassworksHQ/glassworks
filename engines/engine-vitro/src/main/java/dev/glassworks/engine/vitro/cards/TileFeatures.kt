@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -173,7 +172,7 @@ internal class HaControlSelect(
         for (i in views.indices) views[i].second?.takeIf { options[i].label == null }?.let { insets.place(it, card, this, options[i].haIcon) }
     }
 
-    private val fill = GradientDrawable().apply { cornerRadius = 12f * ctx.dp }
+    private val fill = ctx.featureShape()
     private var options: List<Option> = emptyList()
     private val views = ArrayList<Triple<FrameLayout, MdiIconView?, TextView?>>()
     private var selected: String? = null
@@ -266,7 +265,7 @@ internal class HaControlSelect(
                 isClickable = true
                 isFocusable = true
                 clipChildren = false
-                applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
+                featureRipple(ctx)
                 contentDescription = o.ariaLabel ?: o.label
                 addView(content, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
                 VitroAccess.role(this, A11yRole.RADIO) { selected == o.value }
@@ -303,7 +302,7 @@ internal class HaControlSelect(
         options.forEachIndexed { i, o ->
             val (box, icon, label) = views[i]
             val on = o.value == selected
-            box.background = if (on) GradientDrawable().apply { cornerRadius = 12f * ctx.dp; setColor(selectColor) } else null
+            box.background = if (on) ctx.featureShape().apply { setColor(selectColor) } else null
             val fg = if (on) Color.WHITE else text
             o.icon?.let { icon?.setIcon(it, fg) }
             label?.setTextColor(fg)

@@ -91,7 +91,7 @@ internal fun buildSelectMenuControl(
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPaddingRelative(ctx.px(if (hasLeadingIcon) 10f else 20f), 0, ctx.px(10f), 0)
-        applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
+        featureRipple(ctx)
         isClickable = true
         contentDescription = label
         if (hasLeadingIcon) {
