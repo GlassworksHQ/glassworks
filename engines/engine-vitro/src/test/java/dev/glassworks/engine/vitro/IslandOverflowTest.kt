@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ReachingScrollView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.After
@@ -139,8 +140,8 @@ class IslandOverflowTest {
      * [v] in a 504 px slot that measures it exactly, as a sections grid's fixed rows do, with the next row's card
      * ([nextRow], [nextHeight] px) under it, in a scrolling view whose content ends with that row.
      */
-    private fun showInSlot(v: View, nextHeight: Int = 300) {
-        scroll = ScrollView(activity)
+    private fun showInSlot(v: View, nextHeight: Int = 300, scroller: ScrollView = ScrollView(activity)) {
+        scroll = scroller
         val column = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
@@ -728,6 +729,27 @@ class IslandOverflowTest {
         scroll.scrollTo(0, 200)
         relayoutScroll()
         assertEquals(120, island.overflowBottomPx)
+        island.release()
+    }
+
+    /** In a dashboard's view (#4240): it scrolls on to the end of a last card that runs past its slot, as Home Assistant's page does. */
+    @Test fun aViewScrollsToTheEndOfItsLastCard() {
+        val island = gridIsland()
+        showInSlot(island, nextHeight = 40, scroller = ReachingScrollView(activity).apply { isFillViewport = true })
+        connect()
+        val content = scroll.getChildAt(0)
+        resizeBelow(island, 1500.0)
+        relayoutScroll()
+        assertEquals("504 px of slot and 1500 past it", 2004, content.height)
+        assertEquals("the card shows all of it", 1500, island.overflowBottomPx)
+        assertEquals("and its slot stays", 504, island.height)
+        resizeBelow(island, 1200.0)
+        relayoutScroll()
+        assertEquals("a shorter card, a shorter view", 1704, content.height)
+        assertEquals(1200, island.overflowBottomPx)
+        resizeBelow(island, 0.0)
+        relayoutScroll()
+        assertEquals("the screen's height again", 1600, content.height)
         island.release()
     }
 

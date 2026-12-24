@@ -18,6 +18,8 @@ import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.RunsPastSlot
+import dev.glassworks.engine.vitro.ui.runsPastSlotChanged
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.errorCardContent
 import org.json.JSONObject
@@ -72,7 +74,7 @@ class WebIslandCardView(
      * page and slot instead of opening a new page, and restyles it to its own theme. Null opens a new page.
      */
     adopted: Island? = null,
-) : WebIslandBridge(ctx, config, adopted?.watchedEntities.orEmpty()), IslandCard, CssMinContent {
+) : WebIslandBridge(ctx, config, adopted?.watchedEntities.orEmpty()), IslandCard, CssMinContent, RunsPastSlot {
 
     override val islandConfig: CardConfig get() = config
 
@@ -312,6 +314,12 @@ class WebIslandCardView(
      */
     internal var overflowBottomPx = 0
         private set
+
+    /** [overflowBottomCss] in device px, as the card needs it, whatever room there is ([roomBelow]): the view it scrolls in makes it. */
+    override val runsPastSlotPx: Int get() = if (overflowBottomCss > 0f) kotlin.math.ceil(overflowBottomCss * ctx.dp - 0.01f).toInt() else 0
+
+    /** What the scroller was last told ([runsPastSlotChanged]); -1 before this card was in one. */
+    private var toldRunsPast = -1
 
     override fun minContentWidthPx(): Int =
         if (minContentCss > 0f) kotlin.math.ceil(minContentCss * ctx.dp).toInt() + paddingLeft + paddingRight else 0
@@ -933,6 +941,7 @@ class WebIslandCardView(
         viewTreeObserver.removeOnGlobalLayoutListener(layoutWatch)
         spill.onDetached()
         placeSent = null
+        toldRunsPast = -1
         if (!islandGone) markResyncPending()
         super.onDetachedFromWindow()
         // A card that left the tree is gone, unless it comes back before the next turn of the main loop (a layout
@@ -997,7 +1006,12 @@ class WebIslandCardView(
             return
         }
         val want = if (overflowEndCss > 0f) minOf(kotlin.math.ceil(overflowEndCss * ctx.dp - 0.01f).toInt(), roomPastEnd()) else 0
-        val below = if (overflowBottomCss > 0f) minOf(kotlin.math.ceil(overflowBottomCss * ctx.dp - 0.01f).toInt(), roomBelow()) else 0
+        val below = if (overflowBottomCss > 0f) minOf(runsPastSlotPx, roomBelow()) else 0
+        // The scroller lays out again with room for it, and this runs again after that ([layoutWatch]).
+        if (runsPastSlotPx != toldRunsPast && (toldRunsPast >= 0 || runsPastSlotPx > 0)) {
+            toldRunsPast = runsPastSlotPx
+            runsPastSlotChanged()
+        }
         val endChanged = want != overflowEndPx
         if (endChanged || below != overflowBottomPx) {
             val base = pageHeight(v)
