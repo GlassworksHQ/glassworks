@@ -18,10 +18,9 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.ActionGestures
-import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
-import dev.glassworks.engine.vitro.ui.SpillTouch
+import dev.glassworks.engine.vitro.ui.RowSpill
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
@@ -69,47 +68,38 @@ internal class ButtonGroup(
         orientation = HORIZONTAL
     }
 
-    private val spill = if (noStretch) CardSpill(this) else null
-    private val spillTouch = SpillTouch(this)
-    private var overflows = false
+    private val spill = RowSpill(this)
 
+    /**
+     * Slotted buttons flex down to the icon in them, 20 CSS px (or to the row, `width: 100%`, if that's less), and then
+     * run past the row's end: no box round them in HA clips. Inline area controls ([noStretch]) are `width: 48px` each,
+     * and stand at the end of their row while they fit.
+     */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        if (spill == null) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        // Inline area controls prefer 48 CSS px each. The slotted buttons flex down to the
-        // intrinsic 20 px icon, then overflow from the start edge of the end-aligned group.
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val gaps = ctx.px(12f) * (childCount - 1).coerceAtLeast(0)
-        val natural = ctx.px(48f) * childCount + gaps
-        val minimum = ctx.px(20f) * childCount + gaps
-        setPaddingRelative((width - natural).coerceAtLeast(0), 0, 0, 0)
-        clipToPadding = false
-        super.onMeasure(MeasureSpec.makeMeasureSpec(maxOf(width, minimum), MeasureSpec.EXACTLY), heightMeasureSpec)
-        setMeasuredDimension(width, measuredHeight)
-        overflows = width < minimum
-        updateSpill()
-    }
-
-    private fun updateSpill() {
-        if (overflows) {
-            spill?.spill()
-            spillTouch.start()
-        } else {
-            spill?.unspill()
-            spillTouch.stop()
+        val exact = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY
+        val least = ctx.px(20f).let { if (noStretch || !exact) it else minOf(it, width) }
+        val minimum = least * childCount + gaps
+        // An icon shrinks with a button narrower than it.
+        for ((_, icon) in views) icon.layoutParams.apply { this.width = least; height = least }
+        val overflows = exact && width < minimum
+        if (noStretch) {
+            setPaddingRelative((width - ctx.px(48f) * childCount - gaps).coerceAtLeast(0), 0, 0, 0)
+            clipToPadding = false
         }
+        super.onMeasure(if (overflows) MeasureSpec.makeMeasureSpec(minimum, MeasureSpec.EXACTLY) else widthMeasureSpec, heightMeasureSpec)
+        if (overflows) setMeasuredDimension(width, measuredHeight)
+        spill.set(overflows)
     }
 
-    // A cached view comes back at the same size, with nothing in it measured again.
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        // Measured before it was here, it knew only the boxes round it then.
-        spillTouch.stop()
-        updateSpill()
+        spill.attached()
     }
 
     override fun onDetachedFromWindow() {
-        spill?.unspill()
-        spillTouch.stop()
+        spill.detached()
         super.onDetachedFromWindow()
     }
 

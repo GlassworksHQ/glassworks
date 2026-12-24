@@ -1,0 +1,105 @@
+{
+ "title": "feature:counter-actions: counter.visits comes back from unavailable (transition)",
+ "generated": "tools/vitro-parity/transitions.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "counter.visits": "3"
+ },
+ "transition": {
+  "states": {
+   "counter.visits": {
+    "state": "3",
+    "last_changed": "-10m",
+    "attributes": {
+     "editable": true,
+     "initial": 0,
+     "step": 1,
+     "minimum": 0,
+     "maximum": 10,
+     "friendly_name": "Visits"
+    }
+   }
+  },
+  "source": [
+   "src/panels/lovelace/card-features/hui-counter-actions-card-feature.ts:139 disabled",
+   "src/panels/lovelace/card-features/hui-counter-actions-card-feature.ts:140 UNAVAILABLE"
+  ]
+ },
+ "card": {
+  "type": "tile",
+  "entity": "counter.visits",
+  "features": [
+   {
+    "type": "counter-actions"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "counter.visits": {
+    "state": "unavailable",
+    "last_changed": "-1m",
+    "attributes": {
+     "friendly_name": "Visits"
+    }
+   },
+   "counter.laps": {
+    "state": "10",
+    "last_changed": "-10m",
+    "attributes": {
+     "editable": true,
+     "initial": 0,
+     "step": 1,
+     "minimum": 0,
+     "maximum": 10,
+     "friendly_name": "Laps"
+    }
+   },
+   "input_button.ring_doorbell": {
+    "state": "unknown",
+    "last_changed": "-10m",
+    "attributes": {
+     "editable": true,
+     "icon": "mdi:doorbell",
+     "friendly_name": "Ring doorbell"
+    }
+   },
+   "scene.movie_night": {
+    "state": "unknown",
+    "last_changed": "-10m",
+    "attributes": {
+     "entity_id": [
+      "light.hallway"
+     ],
+     "id": "movie_night",
+     "icon": "mdi:movie",
+     "friendly_name": "Movie night"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "counter.visits",
+    "pl": "demo",
+    "en": "Visits"
+   },
+   {
+    "ei": "counter.laps",
+    "pl": "demo",
+    "en": "Laps"
+   },
+   {
+    "ei": "input_button.ring_doorbell",
+    "pl": "demo",
+    "en": "Ring doorbell"
+   },
+   {
+    "ei": "scene.movie_night",
+    "pl": "demo",
+    "en": "Movie night"
+   }
+  ]
+ }
+}

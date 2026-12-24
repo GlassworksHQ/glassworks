@@ -153,6 +153,32 @@ test('the pin list names both packages draw-ci.sh installs, and both caches foll
   for (const k of keys) assert.match(k, /hashFiles\('tools\/vitro-parity\/sdk-install\.sh', 'tools\/vitro-parity\/sdk-pins\.txt'\)/);
 });
 
+test('draw-ci.sh takes packages already on the machine only at their pinned revisions (#4113)', (t) => {
+  const sdk = fakeSdk({ revisions: ['38.1.2', '8'] });
+  t.after(sdk.done);
+  writeFileSync(join(sdk.root, 'no-pins'), '');
+  assert.equal(sdk.run({ SDK_PINS: join(sdk.root, 'no-pins') }).status, 0, 'both packages are there');
+  const env = pinned(sdk.root);
+  // The script stops at its next command, so nothing boots.
+  writeFileSync(join(sdk.root, 'avdmanager'), '#!/usr/bin/env bash\nexit 7\n');
+  chmodSync(join(sdk.root, 'avdmanager'), 0o755);
+  const draw = () => spawnSync('bash', ['tools/vitro-parity/draw-ci.sh', '0'], {
+    cwd: join(here, '../../..'),
+    encoding: 'utf8',
+    env: { ...process.env, ...env, PATH: `${sdk.root}:${process.env.PATH}`, ANDROID_HOME: sdk.root, RUNNER_TEMP: sdk.root, SDKMANAGER: join(sdk.root, 'sdkmanager'), SDK_INSTALL_DELAY: '0',
+      GITHUB_ACTIONS: 'true', EMULATOR_PORT: '5554', ANDROID_SERIAL: 'emulator-5554' },
+  });
+  const first = draw();
+  assert.equal(first.status, 7, first.stdout + first.stderr);
+  assert.match(first.stdout, /emulator is 38\.1\.2, not the pinned 37\.3\.10/);
+  assert.ok(existsSync(join(sdk.root, 'emulator', 'pinned')));
+  const installs = sdk.count();
+  const second = draw();
+  assert.equal(second.status, 7, second.stdout + second.stderr);
+  assert.match(second.stdout, /already here, at their pinned revisions/);
+  assert.equal(sdk.count(), installs, 'nothing is installed again');
+});
+
 test('draw-ci.sh installs its SDK packages through sdk-install.sh and calls sdkmanager nowhere else', () => {
   const draw = readFileSync(DRAW, 'utf8');
   assert.match(draw, /^ *bash tools\/vitro-parity\/sdk-install\.sh emulator "\$image"$/m);

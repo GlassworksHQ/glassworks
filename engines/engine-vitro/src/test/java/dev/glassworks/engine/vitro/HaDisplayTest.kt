@@ -154,6 +154,17 @@ class HaDisplayTest {
     }
 
     @Test
+    fun aDateHelpersIconFollowsWhatItHas() {
+        fun icon(vararg has: Pair<String, Any?>) = MdiIcons.resolveIconName(null, EntityState("input_datetime.a", "unknown", has.toMap()))
+        assertEquals("mdi:calendar", icon("has_date" to true, "has_time" to false))
+        assertEquals("mdi:clock", icon("has_date" to false, "has_time" to true))
+        assertEquals("mdi:calendar-clock", icon("has_date" to true, "has_time" to true))
+        // The domain's own, for an entity made up to ask for it (the logbook's causes, the History panel's filter).
+        assertEquals("mdi:calendar-clock", icon())
+        assertEquals("mdi:counter", MdiIcons.resolveIconName(null, EntityState("counter.a", "3", emptyMap())))
+    }
+
+    @Test
     fun aNewConnectionToTheSameHomeAssistantKeepsItsDataButAsksForTheWordsAgain() {
         // A8: names stay on screen across a reconnect; another Home Assistant's never carry over.
         HaDisplay.connectionTo("http://homeassistant.local:8123")

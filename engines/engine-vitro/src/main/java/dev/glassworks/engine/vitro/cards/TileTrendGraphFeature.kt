@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.drawnBorderDp
+import dev.glassworks.engine.vitro.ui.drawnBorderPx
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -334,10 +336,11 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
         val surface = card as? CardSurface
         val mod = surface?.activeCardMod
         val border = surface?.drawnBorderBottomPx ?: 0
+        val theme = surface?.cardTheme ?: ctx.theme
         val modBorder = mod?.borderWidthDp
         val borderCss = when {
             modBorder != null && CardSurface.borderPx(modBorder, dp) == border -> modBorder
-            CardSurface.borderPx(ctx.theme.cardBorderWidthDp, dp) == border -> ctx.theme.cardBorderWidthDp
+            theme.drawnBorderPx(dp) == border -> theme.drawnBorderDp
             else -> border / dp
         }
         return height - exactPaddingBottomPx(card, ctx) - (borderCss + rows * (FEATURE_HEIGHT_CSS + FEATURE_GAP_CSS)) * dp.toDouble()

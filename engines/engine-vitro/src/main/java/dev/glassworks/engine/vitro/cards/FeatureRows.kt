@@ -136,6 +136,20 @@ internal fun addFeatureRows(
     return inlinePairs
 }
 
+/**
+ * Keeps the inline [slot] [start] px from its row's start, as wide as it is (`flex: none`): on a tile too narrow for the
+ * icon and its gaps beside it, the info (`min-width: 0`) runs under the feature, and the feature isn't pushed out of the
+ * card. [MirrorLinearLayout] mirrors where it ends up.
+ */
+internal fun keepAtRowEnd(slot: View, start: Int) {
+    val row = slot.parent as? LinearLayout ?: return
+    val before = (0 until row.indexOfChild(slot)).map(row::getChildAt).filter { it.visibility != View.GONE }.sumOf {
+        val lp = it.layoutParams as LinearLayout.LayoutParams
+        maxOf(lp.width, 0) + lp.marginStart + lp.marginEnd
+    }
+    (slot.layoutParams as LinearLayout.LayoutParams).leftMargin = (start - row.paddingLeft - before).coerceAtMost(0)
+}
+
 /** A 2-column row under an inline feature so [bindFeatures] can hide the divider or row when children hide. */
 internal class InlineFeaturePair(
     val line: LinearLayout,
