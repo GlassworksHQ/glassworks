@@ -192,7 +192,8 @@ class VideoSlideTest {
     @Test fun `one the server refuses shows its still for a photo's time`() {
         videoStatus = 500
         show()
-        until("asked") { asked.any { it.endsWith("/video/playback") } && open == 0 }
+        // Until the view knows, which its worker tells it: from then the next picture is waiting.
+        until("refused") { asked.any { it.endsWith("/video/playback") } && open == 0 && !main.nextScheduledTaskTime.isZero }
         main.idleFor(Duration.ofSeconds(50))
         assertNull(slide)
         assertTrue(red(pixel()))
