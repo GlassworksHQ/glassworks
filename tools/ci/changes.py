@@ -311,14 +311,17 @@ def split_workflow(text):
             if name in jobs:
                 raise Unreadable(f'pr.yml has two jobs named {name}')
             jobs[name], comment = comment + [line], []
-        elif line.startswith('  #'):
+        elif line.startswith('  #') or not line.strip() and (comment or name is None):
             comment.append(line)
-        elif line.strip():
+        elif not line.strip():
+            # Kept: inside a `|` or `>` block a blank line is part of the command.
+            jobs[name].append(line)
+        else:
             if name is None or not line.startswith('    '):
                 raise Unreadable(f'a line of pr.yml that belongs to no job: {line.strip()[:60]}')
             jobs[name] += comment + [line]
             comment = []
-    if comment:
+    if any(line.strip() for line in comment):
         raise Unreadable('pr.yml ends with a comment that belongs to no job')
     return head, {k: '\n'.join(v) for k, v in jobs.items()}
 
@@ -360,17 +363,39 @@ def workflow_jobs(before, after):
         touched |= more
 
 
+SWITCH = re.compile(r'needs\.changes\.outputs\.([a-z0-9_]+)')
+# A job that runs on every change, whatever the switches say (scripts).
+ALWAYS = re.compile(r'(?m)^    if: \$\{\{ !cancelled\(\) \}\}$')
+
+
+def switches_of(job, jobs):
+    """The switches [job] needs to run: its own, and those of every job it needs, all the way up: a job may be gated by
+    another's result alone (vitro-parity-big by vitro-parity-go). None at all, unless it always runs: [Unreadable]."""
+    chain, todo = set(), [job]
+    while todo:
+        one = todo.pop()
+        if one not in chain and one != 'changes':
+            chain.add(one)
+            todo += needs_of(one, jobs[one])
+    keys = {key for one in chain for key in SWITCH.findall(jobs[one])}
+    if not keys and not ALWAYS.search(jobs[job]):
+        raise Unreadable(f'no switch starts {job}')
+    return keys
+
+
 def narrow_workflow(before, after, changed, deleted=()):
     """[select] for a pull request whose [changed] files hold pr.yml: its touched jobs, and what the other files need."""
     try:
         touched = workflow_jobs(before, after)
+        _, jobs = split_workflow(after)
+        switches = {key: job for job in sorted(touched) for key in switches_of(job, jobs)}
+        if not set(switches) <= set(RULES):
+            raise Unreadable('a job reads a switch this selector does not have')
     except Unreadable as e:
         return everything(f'{WORKFLOW}: {e}')
     out = select([f for f in changed if f != WORKFLOW], deleted)
-    _, jobs = split_workflow(after)
-    for job in touched:
-        for key in re.findall(r'needs\.changes\.outputs\.([a-z0-9_]+)', jobs[job]):
-            out[key] = (True, f'{WORKFLOW}: its job {job} changed, or one it depends on')
+    for key, job in switches.items():
+        out[key] = (True, f'{WORKFLOW}: its job {job} changed, or one it depends on')
     for key in WORKFLOW_READERS:
         if not out[key][0]:
             out[key] = (True, f'{WORKFLOW} changed, which a unit test reads')

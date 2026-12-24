@@ -130,9 +130,12 @@ test('an archive that is not the pinned one fails the install, and never takes i
 test('a pin list that cannot be read fails the install', (t) => {
   const sdk = fakeSdk({ revisions: ['0.0.1', '8'] });
   t.after(sdk.done);
-  const r = sdk.run({ SDK_PINS: join(sdk.root, 'missing') });
-  assert.equal(r.status, 1);
-  assert.match(r.stdout, /::error::The pinned SDK builds can't be read from .*missing/);
+  mkdirSync(join(sdk.root, 'a-folder'));
+  for (const pins of ['missing', 'a-folder']) {
+    const r = sdk.run({ SDK_PINS: join(sdk.root, pins) });
+    assert.equal(r.status, 1, pins);
+    assert.match(r.stdout, new RegExp(`::error::The pinned SDK builds can't be read from .*${pins}`));
+  }
 });
 
 test('the pin list names both packages draw-ci.sh installs, and both caches follow it', () => {
