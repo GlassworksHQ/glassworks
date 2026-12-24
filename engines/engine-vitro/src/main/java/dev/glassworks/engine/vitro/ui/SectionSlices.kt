@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.cards.CardStates
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaCardSize
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.FIRST_SCREEN_SHARE
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.playsLiveVideo
@@ -79,7 +80,7 @@ internal fun VitroView.sectionSlices(
     val shownCards = sections.map { s -> BooleanArray(s.cards.size) { shownNow(s.cards[it], ctx) } }
     // As the build will find them: a section's conditions, then whether it shows a card ([sectionContentHidden]).
     val sectionShown = sections.mapIndexed { i, s ->
-        i !in gone && conditionsHoldNow(s.visibility, ctx) && !(s.title == null && s.cards.isNotEmpty() && shownCards[i].none { it })
+        i !in gone && ctx.holds(s.visibility) && !(s.title == null && s.cards.isNotEmpty() && shownCards[i].none { it })
     }
     val cols = columnsFor(sections.indices.sumOf { if (sectionShown[it]) sections[it].columnSpan.toLong() else 0L }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
     val alignedSections = sectionsNeedingBackgroundAlignment(sections, BooleanArray(sections.size) { !sectionShown[it] }, cols)
@@ -139,7 +140,7 @@ internal fun VitroView.sectionSlices(
 
     // The sections grid as planned: each section's top in the view.
     val shown = sections.indices.filter { sectionShown[it] }
-    val outerCells = HaCssGrid.place(cols, shown.map { sections[it].columnSpan.coerceIn(1, cols) to 1 }, dense = view.denseSectionPlacement)
+    val outerCells = HaCssGrid.place(cols, shown.map { sections[it].columnSpan.coerceIn(1, cols) to 1 }, view.denseSections)
     val outerCount = outerCells.maxOfOrNull { it.first + 1 } ?: 0
     val outerRows = HaCssGrid.rows(outerCount, shown.indices.map { HaCssGrid.Item(outerCells[it].first, 1, planned[shown[it]]!!.height) }, px(viewRowGapDp))
     val outerTops = IntArray(outerCount)
@@ -276,3 +277,6 @@ internal fun mayHideItself(card: CardConfig): Boolean = when (card.type) {
 
 /** A section's title as the plan counts it ([sectionSlices]): one line of 15 px text. */
 private const val SECTION_TITLE_DP = 20f
+
+/** `dense_section_placement`, as hui-sections-view reads it (`Boolean(…)`). */
+internal val ViewConfig.denseSections: Boolean get() = truthy(raw.opt("dense_section_placement"))

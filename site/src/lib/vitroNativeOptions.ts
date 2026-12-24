@@ -148,8 +148,10 @@ export class Walk {
     } else if (has(spec, "entity")) {
       const domains = spec.entity as string[];
       const domain = typeof value === "string" && value.includes(".") ? value.slice(0, value.indexOf(".")).trim() : "";
-      const ok = domain !== "" && domains.some((d) => d === "*" || d === domain);
-      if (!ok) this.fail(path, domain !== "" && SAFE.test(domain) ? `a \`${domain}\` entity` : "this entity", why);
+      const except = (spec.except as string[] | undefined) ?? [];
+      const ok = domain !== "" && domains.some((d) => d === "*" || d === domain) && !except.includes(domain);
+      if (ok && /\{\{|\{%|\[\[\[/.test(value as string)) this.fail(path, "this entity", why);
+      else if (!ok) this.fail(path, domain !== "" && SAFE.test(domain) ? `a \`${domain}\` entity` : "this entity", why);
     } else if (has(spec, "keys")) {
       if (!isObj(value)) return this.fail(path, "not an object", why);
       const keys = spec.keys as Obj;

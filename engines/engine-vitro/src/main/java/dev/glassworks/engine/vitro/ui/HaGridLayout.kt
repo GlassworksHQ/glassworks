@@ -37,7 +37,6 @@ internal class HaGridLayout(
     private val colGap: Int,
     private val rowGap: Int,
     private val stretch: Boolean,
-    private val dense: Boolean = false,
 ) : ViewGroup(context), CullableContainer, ExactHeight, HandsOnOriginY {
     /**
      * The grid's exact height, device px, when a card in it is a fraction of a px tall ([ExactHeight]). Its rows' edges
@@ -80,6 +79,9 @@ internal class HaGridLayout(
                 requestLayout()
             }
         }
+
+    /** `dense_section_placement`: a later section fills a hole before it ([HaCssGrid.place]). Set before the first layout. */
+    var dense = false
 
     /**
      * Called after a child's visibility changed from a card's conditions ([childVisibilityChanged]): the sections view

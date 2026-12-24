@@ -119,4 +119,28 @@ class HaPageStorageTest {
         assertTrue(HaPageStorage.secret("hassTokens"))
         assertFalse(HaPageStorage.of(app).put(ha, "not json"))
     }
+
+    @Test
+    fun aWatcherHearsOfAnotherCopyUntilItEnds() {
+        val s = HaPageStorage.of(app)
+        var heard = 0
+        val end = s.watch { heard++ }
+        fun put(json: String) { s.put(ha, json); org.robolectric.shadows.ShadowLooper.idleMainLooper() }
+        put("""{"w":"1"}"""); put("""{"w":"1"}""")
+        assertEquals("the same copy is no news", 1, heard)
+        end()
+        put("""{"w":"2"}""")
+        assertEquals(1, heard)
+    }
+
+    @Test
+    fun theCopyIsParsedOnceUntilItChanges() {
+        val s = HaPageStorage.of(app)
+        s.put(ha, """{"n":"1"}""")
+        val first = s.items(ha)!!
+        assertTrue("the same object", first === HaPageStorage.of(app).items(ha))
+        s.put(ha, """{"n":"2"}""")
+        assertEquals("2", s.items(ha)!!.getString("n"))
+        assertEquals("1", first.getString("n"))
+    }
 }

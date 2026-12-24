@@ -292,7 +292,7 @@ internal fun VitroView.buildSectionsLayout(
     fun totalFor(shownSpan: Long) = minOf(maxColumns.toLong(), shownSpan + if (sidebarShown()) 1L else 0L).coerceAtLeast(1L).toInt()
     fun columnsFor(shownSpan: Long) = totalFor(shownSpan).let { if (sidebarShown()) (it - 1).coerceAtLeast(1) else it }
     var cols = columnsFor(view.sections.sumOf { it.columnSpan.toLong() })
-    val grid = HaGridLayout(context, cols, px(colGap), px(rowGap), stretch = false, dense = view.denseSectionPlacement)
+    val grid = HaGridLayout(context, cols, px(colGap), px(rowGap), stretch = false).apply { dense = view.denseSections }
     // Which cards wait for a chunk: only in a view build, which collects them ([BuildScheduler.pendingSteps]).
     val slices = if (scheduler.pendingSteps != null && scheduler.sliceSections) sectionSlices(view, ctx, { columnsFor(it.toLong()) }, rowGap) else null
     // The cards left for later, each with its band's planned top ([SectionSlices.queueAt]).
@@ -500,7 +500,7 @@ internal fun VitroView.buildSection(
 
     // Whether something in the section is sure to show: only then may a card that could hide itself wait. A section with
     // a title always shows, and one whose own conditions fail is hidden whatever its cards do.
-    var oneShows = alwaysShows || section.title != null || !conditionsHoldNow(sectionVisibility, ctx)
+    var oneShows = alwaysShows || section.title != null || !ctx.holds(sectionVisibility)
     // The card before was built early (it could hide itself) and shares a grid row with this one: this one comes too.
     var forcedRow = false
     for ((k, card) in section.cards.withIndex()) {

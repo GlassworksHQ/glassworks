@@ -54,7 +54,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
      * lines) in an 8 px-padded `mwc-list`. Measured on HA's own render (the parity corpus' `todo-list`).
      */
     private val modern = HaRelease.has(HaChange.TODO_LIST_ROWS, ctx.haConfig())
-    private val titleView = cssBlockText(ctx, 24f, ctx.theme.primaryTextColor).apply {
+    private val titleView = cssBlockText(ctx.headerText(), 24f, ctx.theme.primaryTextColor).apply {
         if (!modern) textSize = 24f
     }
     private val activeMenu = HaDropdownPopup()

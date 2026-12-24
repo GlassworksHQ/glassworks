@@ -280,6 +280,20 @@ class EntityRows3aTest {
 
     // ---- 3. New domains in @rowEntity ----
 
+    /** `_domain_not_found: "simple"`: a domain nobody listed, a new integration's, is HA's simple row; weather isn't.
+     * Whatever the release: a made-up 2027.1 may give it a row of its own, and the simple row is the fair guess until then. */
+    @Test fun aDomainHaHasNoRowForIsASimpleRow() {
+        // HA has answered for the domains, with no words for their states: they show as they are.
+        HaDisplay.applyTranslations(JSONObject().put("resources", JSONObject()), true, listOf("brand_new", "other_new"))
+        put("brand_new.thing", "purring", "friendly_name" to "Thing")
+        val raw = """{"type": "entities", "entities": ["brand_new.thing", {"entity": "other_new.one", "name": "One"}]}"""
+        assertEquals(emptyList<String>(), NativeOptions.cardReasons("entities", JSONObject(raw)))
+        val c = card(raw)
+        layout(c)
+        assertTrue(texts(c).toString(), texts(c).containsAll(listOf("Thing", "purring")))
+        assertEquals(1, NativeOptions.cardReasons("entities", JSONObject("""{"type": "entities", "entities": ["weather.home"]}""")).size)
+    }
+
     @Test fun deviceTrackerAndPersonRowsDrawPlainStateOnFastPath() {
         HaDisplay.applyTranslations(JSONObject().put("resources", JSONObject()
             .put("component.device_tracker.entity_component._.state.home", "Home")

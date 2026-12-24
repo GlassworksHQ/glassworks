@@ -1,0 +1,50 @@
+{
+ "title": "Glance: entities with an image of their own, over their icon and their own picture",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "glance",
+  "entities": [
+   {
+    "entity": "light.lamp",
+    "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAABZElEQVR42u3SMQ0AQAjAwOeFMDHiXx8WCPOdhKaR1Q+uvgQYCANhIAwEBsJAGAgDgYEwEAbCQGAgDISBMBAYCANhIAyEgcBAGAgDYSAwEAbCQBgIDISBMBAGAgNhIAyEgTAQGAgDYSAMBAbCQBgIA4GBMBAGwkBgIAyEgTAQGAgDYSAMhIHAQBgIA2EgMBAGwkAYCAyEgTAQBgIDYSAMhIEwEBgIA2EgDAQGwkAYCAOBgTAQBsJAYCAMhIEwEAYCA2EgDISBwEAYCANhIDAQBsJAGAgMhIEwEAYCA2EgDISBMBAYCANhIAwEBsJAGAgDgYEwEAbCQGAgDISBMBAGAgNhIAyEgcBAGAgDYSAwEAbCQBgIDISBMBAGwkBgIAyEgTAQGAgDYSAMBAbCQBgIA4GBMBAGwkBgIAyEgTAQBgIDYSAMhIHAQBgIA2EgMBAGwkAYCAyEgTAQBsJAYCAMhIEwEGwNUFYB7mY0t10AAAAASUVORK5CYII="
+   },
+   {
+    "entity": "person.robin",
+    "icon": "mdi:star",
+    "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAABZElEQVR42u3SMQ0AQAjAwOeFMDHiXx8WCPOdhKaR1Q+uvgQYCANhIAwEBsJAGAgDgYEwEAbCQGAgDISBMBAYCANhIAyEgcBAGAgDYSAwEAbCQBgIDISBMBAGAgNhIAyEgTAQGAgDYSAMBAbCQBgIA4GBMBAGwkBgIAyEgTAQGAgDYSAMhIHAQBgIA2EgMBAGwkAYCAyEgTAQBgIDYSAMhIEwEBgIA2EgDAQGwkAYCAOBgTAQBsJAYCAMhIEwEAYCA2EgDISBwEAYCANhIDAQBsJAGAgMhIEwEAYCA2EgDISBMBAYCANhIAwEBsJAGAgDgYEwEAbCQGAgDISBMBAGAgNhIAyEgcBAGAgDYSAwEAbCQBgIDISBMBAGwkBgIAyEgTAQGAgDYSAMBAbCQBgIA4GBMBAGwkBgIAyEgTAQBgIDYSAMhIHAQBgIA2EgMBAGwkAYCAyEgTAQBsJAYCAMhIEwEGwNUFYB7mY0t10AAAAASUVORK5CYII="
+   },
+   "switch.fan"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.lamp": {
+    "state": "on",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Lamp",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   },
+   "person.robin": {
+    "state": "home",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Robin"
+    }
+   },
+   "switch.fan": {
+    "state": "off",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   }
+  }
+ }
+}

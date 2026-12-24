@@ -102,6 +102,11 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
         }
     }
 
+    /** `setConfig` (l. 117): the config a template reads as `config`, with the card's defaults. */
+    private val setConfig: JSONObject by lazy {
+        JSONObject().put("min", 0).put("show_header", true).put("show_state", true).also { c -> config.raw.keys().forEach { c.put(it, config.raw.get(it)) } }
+    }
+
     init {
         val body = FrameLayout(ctx.context).apply {
             val pad = Math.round(PADDING * ctx.dp)
@@ -126,7 +131,7 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
         for (key in TEMPLATES) {
             val template = config.raw.opt(key) as? String ?: continue
             if (!isTemplate(template)) continue
-            val sent = withTemplateCardVariables(template, null, null, ctx.haUser().optString("name", ""), config.raw)
+            val sent = withTemplateCardVariables(template, null, null, ctx.haUser().optString("name", ""), setConfig)
             renewing {
                 ctx.subscribeTemplate(sent) { text ->
                     ctx.main.post(guardedRunnable("template") {

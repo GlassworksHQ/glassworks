@@ -25,9 +25,11 @@ object HaCssGrid {
     data class Item(val row: Int, val span: Int, val height: Int, val exact: Double = height.toDouble())
 
     /**
-     * Each item's (row, column), for items given as (columns, rows) spans: with [dense] off (CSS `grid-auto-flow: row`),
-     * the placement cursor starts at the first cell and advances past each item, so no later item goes before it; with
-     * [dense] on (`grid-auto-flow: dense`), each item searches from `(0, 0)` for the first free area where it fits.
+     * Each item's (row, column), for items given as (columns, rows) spans: the placement cursor starts at the first
+     * cell; an item goes to the first column from the cursor where its area overlaps no placed item, else the cursor
+     * moves to the next row's first column. The cursor then moves past the item, so no later item goes before it.
+     * [dense] (`grid-auto-flow: row dense`): the cursor starts at the first cell again for each item, which fills the
+     * holes the ones before it left.
      */
     fun place(columns: Int, spans: List<Pair<Int, Int>>, dense: Boolean = false): List<Pair<Int, Int>> {
         val taken = ArrayList<BooleanArray>()

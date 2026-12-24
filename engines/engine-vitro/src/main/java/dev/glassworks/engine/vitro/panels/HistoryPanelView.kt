@@ -11,6 +11,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.cards.ChartLegendView
 import dev.glassworks.engine.vitro.cards.ChartView
+import dev.glassworks.engine.vitro.cards.ChartZoom
 import dev.glassworks.engine.vitro.cards.HaGraph
 import dev.glassworks.engine.vitro.cards.HaHistory
 import dev.glassworks.engine.vitro.cards.HaLineChart
@@ -19,10 +20,10 @@ import dev.glassworks.engine.vitro.cards.HaTimelineChart
 import dev.glassworks.engine.vitro.cards.HistoryResult
 import dev.glassworks.engine.vitro.cards.LineChartHost
 import dev.glassworks.engine.vitro.cards.LineChartSpec
+import dev.glassworks.engine.vitro.cards.TimelineBars
 import dev.glassworks.engine.vitro.cards.historyEntry
 import dev.glassworks.engine.vitro.cards.scrollingLegend
 import dev.glassworks.engine.vitro.cards.stateHistoryLineSpec
-import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -49,8 +50,8 @@ internal class HistoryPanelView(
     /** What HA says of the external statistics picked, by id: their names and units (`recorder/get_statistics_metadata`). */
     private var metadata: Map<String, JSONObject> = emptyMap()
 
-    /** The statistics' wait for HA's connection to come back (they failed with it), or null. */
-    private var statsRetry: (() -> Unit)? = null
+    /** The statistics' wait for HA's connection to come back (they failed with it). */
+    private val statsRetry = AskWhenBack(ctx)
 
     /** The targets the store had no state for: followed until theirs lands ([followTargets]). */
     private val awaited = HashMap<String, () -> Unit>()
@@ -59,15 +60,21 @@ internal class HistoryPanelView(
         // The charts take the results' width: the pane opening or closing changes it, and they're drawn again once
         // laid out at the new one (after this layout pass, not inside it).
         results.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or, _ ->
-            if (r - l != or - ol && or - ol > 0) post { if (stateHistory != null && statsDone) render() }
+            if (r - l != or - ol && or - ol > 0) post { render() }
         }
     }
 
+    /** The charts' shared zoom. Made in the constructor above this one's ([aroundResults]), before any field here has a value. */
+    private lateinit var zoom: HistoryZoom
+
+    override fun aroundResults(scroller: android.view.View): android.view.View =
+        HistoryZoom(ctx, scroller, wide).also { zoom = it }
+
     override fun cancelLoad() {
+        zoom.clear()
         awaited.values.forEach { it() }
         awaited.clear()
-        statsRetry?.invoke()
-        statsRetry = null
+        statsRetry.cancel()
         generation++
         unsubscribe?.invoke()
         unsubscribe = null
@@ -155,10 +162,12 @@ internal class HistoryPanelView(
 
     /**
      * `_getStats`: the hourly statistics from an hour before the range. One that failed because HA's connection did
-     * (`disconnected`, `send_failed`: no answer of HA's) counts as none for now, and is asked again for the same range
-     * ([gen]) once HA is back; HA's own refusal stands.
+     * (`disconnected`, `send_failed`: no answer of HA's) leaves what the range had before, and is asked again for the same
+     * range ([gen]) once HA is back; HA's own refusal stands.
      */
     private fun loadStatistics(gen: Int, ids: List<String>) {
+        val epoch = ctx.haConnectionEpoch()
+        val again = { statsRetry.begin(epoch) { loadStatistics(gen, ids) } }
         // `statsStartDate.setHours(statsStartDate.getHours() - 1)`, on the device's clock.
         val statsStart = Calendar.getInstance().apply { timeInMillis = query.startMs; add(Calendar.HOUR_OF_DAY, -1) }.timeInMillis
         val msg = JSONObject().put("type", "recorder/statistics_during_period")
@@ -171,11 +180,12 @@ internal class HistoryPanelView(
         val external = ids.filter(HaHistory::isExternal)
         var named = external.isEmpty()
         var answer: (() -> Unit)? = null
-        if (!named) ctx.callWs(JSONObject().put("type", "recorder/get_statistics_metadata").put("statistic_ids", JSONArray(external))) { ok, result, _ ->
+        if (!named) ctx.callWs(JSONObject().put("type", "recorder/get_statistics_metadata").put("statistic_ids", JSONArray(external))) { ok, result, error ->
             ctx.main.post {
                 if (gen != generation) return@post
                 val rows = (result as? JSONArray)?.takeIf { ok }
-                metadata = (0 until (rows?.length() ?: 0)).mapNotNull { rows?.optJSONObject(it) }.associateBy { it.optString("statistic_id") }
+                if (!ok && AskWhenBack.isLost(error)) again()
+                else metadata = (0 until (rows?.length() ?: 0)).mapNotNull { rows?.optJSONObject(it) }.associateBy { it.optString("statistic_id") }
                 named = true
                 answer?.invoke()
             }
@@ -183,23 +193,13 @@ internal class HistoryPanelView(
         ctx.callWs(msg) { ok, result, error ->
             ctx.main.post {
                 if (gen != generation) return@post
-                if (!ok && error?.optString("code") in CONNECTION_ERRORS && statsRetry == null) {
-                    var handle: (() -> Unit)? = null
-                    handle = ctx.watchConnection { connected ->
-                        if (connected) ctx.main.post {
-                            if (gen != generation || statsRetry !== handle) return@post
-                            statsRetry = null
-                            handle?.invoke()
-                            loadStatistics(gen, ids)
-                        }
-                    }
-                    statsRetry = handle
-                }
+                val lost = !ok && AskWhenBack.isLost(error)
+                if (lost) again()
                 answer = {
                     statsDone = true
-                    statsAnswer = (result as? JSONObject)?.takeIf { ok }
-                    statistics = if (ok && result is JSONObject) HaHistory.statisticsToHistory({ ctx.store[it] }, result, ids, splitDeviceClasses = true, metadata)
-                    else HistoryResult(emptyList(), emptyList())
+                    if (!lost) statsAnswer = (result as? JSONObject)?.takeIf { ok }
+                    statistics = statsAnswer?.let { HaHistory.statisticsToHistory({ id -> ctx.store[id] }, it, ids, splitDeviceClasses = true, metadata) }
+                        ?: HistoryResult(emptyList(), emptyList())
                     render()
                 }
                 if (named) answer?.invoke()
@@ -229,15 +229,23 @@ internal class HistoryPanelView(
     }
 
     /**
-     * The panel's `render`: loading until the history (and the statistics, which merge into it) answered, then the
-     * charts, or the empty state when they hold nothing.
+     * The panel's `render`: loading until the history answered, then the charts, which the statistics join once they're
+     * there (`_stateHistory || _statisticsHistory`), or the empty state when both hold nothing. HA shows that one before
+     * the statistics are there; here the loading goes on until they are.
      */
     private fun render() {
-        val states = stateHistory ?: return
-        if (!statsDone) return
-        val history = HaHistory.merge(states, statistics)
+        val live = stateHistory ?: return
+        if (!statsDone && live.line.isEmpty() && live.timeline.isEmpty()) return
+        zoom.afterTouch(::drawCharts)
+    }
+
+    private fun drawCharts() {
+        val history = HaHistory.merge(stateHistory ?: return, statistics)
         loading = false
-        if (history.line.isEmpty() && history.timeline.isEmpty()) return showEmpty(hasTargets = true)
+        if (history.line.isEmpty() && history.timeline.isEmpty()) {
+            zoom.clear()
+            return showEmpty(hasTargets = true)
+        }
         results.removeAllViews()
         val start = query.startMs
         // `_computedEndTime`: the range's end, or now while it is still to come.
@@ -248,18 +256,20 @@ internal class HistoryPanelView(
         val specs = history.line.map { u -> stateHistoryLineSpec(ctx, u, start, end, width, emptyMap(), emptyMap(), true, tempUnit, null, null, false) }
         // `_maxYWidth`: the line charts' y axes; a timeline with names inside reports none.
         val padding = specs.maxOfOrNull { HaLineChart.yAxis(it.first).third } ?: 0f
+        zoom.begin { z -> if (!z.isZoomed) padding else maxOf(padding, specs.maxOfOrNull { HaLineChart.yAxis(it.first.at(z, padding)).third } ?: 0f) }
         var index = 0
         if (history.timeline.isNotEmpty()) {
             val rows = history.timeline
             for (r in rows) for (st in r.data) HaTimelineChart.stateColor(ctx, r.entityId, st.state)
             val chart = ChartView(ctx.context, ctx.dp).apply { heightCss = HaTimelineChart.height(rows.size, insideLabels = true) }
-            chart.setScene { w -> HaTimelineChart.scene(rows, emptyMap(), start, end, padding, w, ctx, true, insideLabels = true) }
+            val bars = TimelineBars(ctx, rows, start, end)
+            zoom.add(chart) { z, pad -> chart.setScene { w -> HaTimelineChart.scene(rows, emptyMap(), start, end, pad, w, ctx, true, insideLabels = true, zoom = z, bars = bars) } }
             results.addView(historyEntry(ctx, chart, timeline = true, first = index++ == 0, timelineTopMargin = 0f))
         }
         for ((spec, legend) in specs) {
-            val padded = LineChartSpec(spec.lines, spec.xMin, spec.xMax, spec.unit, spec.heightCss, false, null, null, padding, windowStart = spec.windowStart)
             val box = LinearLayout(ctx.context).apply { orientation = VERTICAL }
-            val host = LineChartHost(ctx, padded)
+            val host = LineChartHost(ctx, spec.at(ChartZoom.WHOLE, padding))
+            zoom.add(host.chart) { z, pad -> host.update(spec.at(z, pad)) }
             box.addView(host, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             val chips = ChartLegendView(ctx).apply {
                 // From the chart's exact bottom.
@@ -271,7 +281,11 @@ internal class HistoryPanelView(
             box.addView(scrollingLegend(chips), LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             results.addView(historyEntry(ctx, box, timeline = false, first = index++ == 0))
         }
+        zoom.update()
     }
+
+    private fun LineChartSpec.at(zoom: ChartZoom, padding: Float) =
+        LineChartSpec(lines, xMin, xMax, unit, heightCss, false, null, null, padding, windowStart = windowStart, zoom = zoom)
 
     private fun newest(h: HistoryResult): Long = max(
         h.timeline.maxOfOrNull { it.data.lastOrNull()?.lastChanged ?: 0.0 } ?: 0.0,
@@ -287,9 +301,6 @@ internal class HistoryPanelView(
         private set
 
     companion object {
-        /** A call that failed with HA's connection, not by HA's answer ([HaDashboardClient]'s own codes). */
-        private val CONNECTION_ERRORS = setOf(HaDashboardClient.DISCONNECTED, HaDashboardClient.SEND_FAILED)
-
         /** Until laid out: the Mirror's width less the results' sides. */
         const val FALLBACK_WIDTH = 704.0
     }

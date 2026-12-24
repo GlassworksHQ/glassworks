@@ -133,6 +133,8 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         EnergyTip.closeFrom(chips)
         live = emptySet()
         asked++
+        sums.last++
+        lines.last++
     }
 
     /** The last question for the sun's forecasts, and what it was answered with. */
@@ -168,14 +170,22 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         val now = ctx.now()
         val input = EnergyGraphInput(d, local, now, EnergyPeriod.endOfDay(now, wall), ::word, EnergyStatNames(ctx, d), combined())
         val meter = kind.meter
-        val g = when {
+        val today = wall.local(d.start).toLocalDate().let { it == wall.local(now).toLocalDate() && it == wall.local(input.end).toLocalDate() }
+        // Nothing here touches a view, for the power chart's sake: it's made on the graph thread ([aside]).
+        fun make(): EnergyGraph = when {
             meter != null -> EnergyMeterGraph.of(meter, input, forecasts)
             kind == Kind.USAGE -> EnergyUsageGraph.of(input, ctx.haConfig().optString("location_name"))
             kind == Kind.DEVICES -> EnergyDeviceGraphs.detail(
                 input, (config.raw.opt("max_devices") as? Number)?.toInt(), { EnergySums.kWh(it, HaLocale.current) }, { ':' !in it && ctx.store[it] != null },
             )
-            else -> EnergyPowerGraph.of(input, today = wall.local(d.start).toLocalDate().let { it == wall.local(now).toLocalDate() && it == wall.local(input.end).toLocalDate() }, watts = ::watts)
+            else -> EnergyPowerGraph.of(input, today, ::watts)
         }
+        aside(sums, ::make) { made(it, d, input) }
+    }
+
+    /** What [make] gives is drawn at once, or for the power chart when the graph thread has it. */
+    private fun made(g: EnergyGraph, d: EnergyData, input: EnergyGraphInput) {
+        val meter = kind.meter
         graph = g
         choices?.let { c -> hidden = g.legend.filter { EnergyDeviceGraphs.statistic(it.id) in c.hiddenByHour }.flatMapTo(HashSet()) { listOf(it.id) + it.secondary } }
         val axis = input.axis(fine = kind == Kind.POWER)
@@ -192,11 +202,41 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
     private var redraw: (() -> EnergyChart)? = null
     private var laidOut: EnergyChart.Layout? = null
 
+    /** The last question of a kind for the graph thread: an answer to an earlier one comes too late. */
+    private class Turn { var last = 0 }
+
+    /** Each on its own: a tap on the legend draws the old data anew, and doesn't stop the new. */
+    private val sums = Turn()
+    private val lines = Turn()
+
+    /**
+     * Gives [then] what [make] makes. A week of power is some 14,000 points, which stopped the main thread of an S1 for 0.2
+     * to 0.3 s as it opened (#3601), so that chart is made on [GraphWork]'s thread; the others have few enough. What was
+     * drawn stays until then.
+     */
+    private fun <T> aside(turn: Turn, make: () -> T, then: (T) -> Unit) {
+        if (kind != Kind.POWER) return then(make())
+        val mine = ++turn.last
+        GraphWork.run(ctx.main, { runCatching(make) }) { made -> if (mine == turn.last) guarded("energy") { then(made.getOrThrow()) } }
+    }
+
     private fun showChart() {
-        val drawn = redraw?.invoke() ?: return
+        val make = redraw ?: return
         ChartTips.close(chart)
-        chart.setSizedScene { w, h -> drawn.Layout(w, h).also { laidOut = it }.scene(ctx) }
         showLegend()
+        aside(lines, make) { drawn ->
+            // Text is measured on the main thread only, which is quick; the lines are made aside again.
+            val at = chart.sceneSize()?.takeIf { kind == Kind.POWER }?.let { (w, h) -> drawn.Layout(w, h) } ?: return@aside place(drawn, null, null)
+            aside(lines, { at.scene(ctx) }) { place(drawn, at, it) }
+        }
+    }
+
+    /** [drawn] is on the chart from now on, as [scene] where it's laid out as [at]. */
+    private fun place(drawn: EnergyChart, at: EnergyChart.Layout?, scene: ChartScene?) {
+        chart.setSizedScene { w, h ->
+            if (scene != null && at != null && at.widthCss == w && at.heightCss == h) scene.also { laidOut = at }
+            else drawn.Layout(w, h).also { laidOut = it }.scene(ctx)
+        }
         chart.onTapAt(this) { x, y ->
             val layout = laidOut ?: return@onTapAt
             val said = tips
@@ -358,7 +398,7 @@ private class NoData(private val ctx: VitroCardContext, private val words: TextV
 }
 
 /** `.card-header`: the title and, at the row's end, the [chips]. */
-internal fun energyChartHeader(ctx: VitroCardContext, title: String, chips: Chips): View = ChartHeader(ctx, cssBlockText(ctx, 24f, ctx.theme.primaryTextColor).apply {
+internal fun energyChartHeader(ctx: VitroCardContext, title: String, chips: Chips): View = ChartHeader(ctx, cssBlockText(ctx.headerText(), 24f, ctx.theme.primaryTextColor).apply {
     text = title
     setCssLetterSpacing(HEADER_SPACING)
     lineBox(ctx, this, 24f, 1.2f, gecko = true)

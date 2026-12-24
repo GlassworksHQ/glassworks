@@ -1,0 +1,360 @@
+{
+ "case": "tile-number-buttons-limits",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "ab901f6893700a6724de1707c23f8b77ff44406f9fdb8a4c4426dc3c5953d9f0",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 480
+ },
+ "docSize": {
+  "width": 960,
+  "height": 512
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 464,
+   "type": "hui-vertical-stack-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Low",
+   "x": 56,
+   "y": 12.61,
+   "w": 26.25,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1 W",
+   "x": 56,
+   "y": 32,
+   "w": 21.56,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1",
+   "x": 238.11,
+   "y": 69,
+   "w": 7.97,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "W",
+   "x": 249.56,
+   "y": 69,
+   "w": 12.33,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "High",
+   "x": 56,
+   "y": 130.61,
+   "w": 29.64,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "99 W",
+   "x": 56,
+   "y": 150,
+   "w": 28.7,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "99",
+   "x": 234.13,
+   "y": 187,
+   "w": 15.92,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "W",
+   "x": 253.53,
+   "y": 187,
+   "w": 12.33,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "None",
+   "x": 56,
+   "y": 248.61,
+   "w": 33.61,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Unknown",
+   "x": 56,
+   "y": 268,
+   "w": 52.39,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "W",
+   "x": 245.58,
+   "y": 305,
+   "w": 12.33,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Long",
+   "x": 56,
+   "y": 366.61,
+   "w": 31.67,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "123,456,789 W",
+   "x": 56,
+   "y": 386,
+   "w": 84.19,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "123,456,789",
+   "x": 203.2,
+   "y": 423,
+   "w": 77.77,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "W",
+   "x": 284.45,
+   "y": 423,
+   "w": 12.33,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "number.high": {
+   "s": "99",
+   "a": {
+    "friendly_name": "High",
+    "min": 1,
+    "max": 99,
+    "step": 10,
+    "mode": "box",
+    "unit_of_measurement": "W"
+   },
+   "lc": 1794497580,
+   "lu": 1794497580
+  },
+  "number.long": {
+   "s": "123456789",
+   "a": {
+    "friendly_name": "Long",
+    "min": 0,
+    "max": 999999999,
+    "step": 1,
+    "mode": "box",
+    "unit_of_measurement": "W"
+   },
+   "lc": 1794497580,
+   "lu": 1794497580
+  },
+  "number.low": {
+   "s": "1",
+   "a": {
+    "friendly_name": "Low",
+    "min": 1,
+    "max": 99,
+    "step": 10,
+    "mode": "box",
+    "unit_of_measurement": "W"
+   },
+   "lc": 1794497580,
+   "lu": 1794497580
+  },
+  "number.none": {
+   "s": "unknown",
+   "a": {
+    "friendly_name": "None",
+    "min": -5,
+    "max": 5,
+    "step": 0.1,
+    "mode": "box",
+    "unit_of_measurement": "W"
+   },
+   "lc": 1794497580,
+   "lu": 1794497580
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "number.high",
+    "pl": "demo",
+    "en": "High"
+   },
+   {
+    "ei": "number.long",
+    "pl": "demo",
+    "en": "Long"
+   },
+   {
+    "ei": "number.low",
+    "pl": "demo",
+    "en": "Low"
+   },
+   {
+    "ei": "number.none",
+    "pl": "demo",
+    "en": "None"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "number"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "number": {
+     "_": {
+      "default": "mdi:ray-vertex"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.number.entity_component._.state_attributes.max.name": "Maximum",
+    "component.number.entity_component._.state_attributes.min.name": "Minimum",
+    "component.number.entity_component._.state_attributes.mode.name": "Mode",
+    "component.number.entity_component._.state_attributes.mode.state.auto": "Automatic",
+    "component.number.entity_component._.state_attributes.mode.state.box": "Input field",
+    "component.number.entity_component._.state_attributes.mode.state.slider": "Slider",
+    "component.number.entity_component._.state_attributes.step.name": "Step"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

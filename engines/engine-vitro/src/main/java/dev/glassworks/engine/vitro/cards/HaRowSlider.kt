@@ -44,6 +44,8 @@ internal class HaRowSlider(
     private var hi = 100.0
     private var step = 1.0
     private var bound = 0.0
+    /** The entity has no number (`Number("unavailable")`): the thumb has no place on the track, and stands inside its start. */
+    private var noValue = false
     /** The value shown: HA's, or the one being dragged or keyed in. */
     var value = 0.0
         private set
@@ -59,7 +61,9 @@ internal class HaRowSlider(
         hi = EntityRowControls.numberAttr(s, "max") ?: 100.0
         step = EntityRowControls.numberAttr(s, "step")?.takeIf { it > 0.0 } ?: 1.0
         disabled = s == null || s.state == "unavailable"
-        bound = s?.state?.toDoubleOrNull()?.takeIf { it.isFinite() } ?: lo
+        val number = s?.state?.toDoubleOrNull()?.takeIf { it.isFinite() }
+        noValue = number == null
+        bound = number ?: lo
         contentDescription = label
         isEnabled = !disabled
         alpha = if (disabled) 0.5f else 1f
@@ -134,6 +138,9 @@ internal class HaRowSlider(
 
     private val fraction: Float get() = if (hi > lo) ((value - lo) / (hi - lo)).toFloat().coerceIn(0f, 1f) else 0f
 
+    /** `#thumb`'s color: `--ha-slider-thumb-color`, else the primary color. */
+    private val thumb = ctx.cssVarColor("ha-slider-thumb-color") ?: ctx.theme.primaryColor
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val inset = 8f * ctx.dp
@@ -154,9 +161,11 @@ internal class HaRowSlider(
         canvas.drawRoundRect(rect, radius, radius, trackPaint)
         // Web Awesome's indicator runs from the inline start: from the right in a right-to-left page.
         val rtl = pageRtl(this)
-        val x = if (rtl) right - (right - left) * fraction else left + (right - left) * fraction
+        val along = if (noValue && value == bound && !dragging) inset else (right - left) * fraction
+        val x = if (rtl) right - along else left + along
         if (rtl) rect.set(x, cy - track / 2f, right, cy + track / 2f) else rect.set(left, cy - track / 2f, x, cy + track / 2f)
         if (colors == null) canvas.drawRoundRect(rect, radius, radius, fillPaint)
+        fillPaint.color = thumb
         canvas.drawCircle(x, cy, 8f * ctx.dp, fillPaint)
     }
 
@@ -183,7 +192,7 @@ internal class HaRowSlider(
         dragging = false
         finger = -1
         parent?.requestDisallowInterceptTouchEvent(false)
-        if (value != bound) onCommit(value)
+        if (value != bound || noValue) onCommit(value)
         VitroAccess.valueChanged(this)
     }
 
@@ -218,7 +227,7 @@ internal class HaRowSlider(
         min = { 0 }, max = { steps }, step = { 1 },
         value = { index(value) },
         preview = { i -> value = at(i); invalidate(); VitroAccess.valueChanged(this) },
-        commit = { i -> if (at(i) != bound) onCommit(at(i)) },
+        commit = { i -> if (at(i) != bound || noValue) onCommit(at(i)) },
         restore = { value = bound; invalidate() },
         valueText = { i -> words?.invoke(at(i)) ?: HaFormat.formatNumber(at(i)) },
         // Drawn from the right in a right-to-left page, so its arrow keys swap too, as Web Awesome's do there.

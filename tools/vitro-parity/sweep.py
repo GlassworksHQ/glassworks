@@ -264,11 +264,20 @@ def bases():
         "feature:alarm-modes": ({"type": "alarm-modes"}, ("alarm_control_panel", "disarmed")),
         "feature:lock-commands": ({"type": "lock-commands"}, ("lock", "unlocked")),
         "feature:media-player-volume-slider": ({"type": "media-player-volume-slider"}, ("media_player", "playing")),
+        "feature:media-player-volume-buttons": ({"type": "media-player-volume-buttons"}, ("media_player", "playing")),
         "feature:media-player-playback": ({"type": "media-player-playback"}, ("media_player", "playing")),
+        "feature:area-controls": ({"type": "area-controls"}, LIGHT),
         "feature:vacuum-commands": ({"type": "vacuum-commands"}, ("vacuum", "cleaning")),
     }
     for target, (feat, pair) in features.items():
         b[target] = mat({"type": "tile", "entity": E(*pair), "features": [feat]}, pair)
+    mp_fx = view_fixture("tile-media-player-features")
+    for feat_type in ("media-player-source", "media-player-sound-mode"):
+        b["feature:" + feat_type] = (
+            {"type": "tile", "entity": "media_player.lounge", "features": [{"type": feat_type}]},
+            copy.deepcopy(mp_fx),
+            {"media_player.lounge": "playing"},
+        )
     fan_fx = view_fixture("tile-fan-features")
     for feat_type in ("fan-direction", "fan-oscillate", "fan-preset-modes"):
         b["feature:" + feat_type] = (

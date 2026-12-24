@@ -1,0 +1,29 @@
+{
+ "title": "Heading: a button badge whose letters hang below their line (#4003)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "heading",
+  "heading": "Living room",
+  "icon": "mdi:sofa",
+  "badges": [
+   {
+    "type": "button",
+    "text": "Party, please",
+    "icon": "mdi:party-popper",
+    "tap_action": {
+     "action": "navigate",
+     "navigation_path": "/lovelace/0"
+    }
+   },
+   {
+    "type": "button",
+    "text": "Yoga"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {}
+ }
+}

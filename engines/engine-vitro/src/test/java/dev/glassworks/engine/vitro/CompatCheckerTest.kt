@@ -191,6 +191,30 @@ class CompatCheckerTest {
         assertTrue(first.reasons.isNotEmpty() || first.notes.isNotEmpty())
     }
 
+    /** The same cases as vitroCompat.test.ts. */
+    @Test
+    fun aVariableIsNotedOnACardThatDoesntReadIt() {
+        val cases = listOf(
+            Triple("""{"type": "heading", "heading": "Hall"}""", "--ha-heading-card-title-font-size: 20px", false),
+            Triple("""{"type": "heading", "heading": "Hall", "heading_style": "subtitle"}""", "--ha-heading-card-title-font-size: 20px", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-tile-info-primary-color: red", false),
+            Triple("""{"type": "button", "entity": "light.a"}""", "--ha-tile-info-primary-color: red", true),
+            Triple("""{"type": "entities", "entities": ["light.a"]}""", "--ha-switch-thumb-border-color: red; --ha-slider-thumb-color: red; --ha-card-header-font-family: serif", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-switch-thumb-border-color: red", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-header-font-family: serif", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "color: red; /* --ha-slider-thumb-color: red; */", false),
+            Triple("""{"type": "markdown", "title": "A", "content": "x"}""", "--ha-card-header-font-family: serif", false),
+            Triple("""{"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.a"}]}""", "--ha-tile-info-primary-color: red", false),
+            Triple("""{"type": "custom:stack-in-card", "cards": [{"type": "tile", "entity": "light.a"}]}""", "--ha-tile-info-primary-color: red", false),
+            Triple("""{"type": "entity-filter", "entities": ["light.a"], "state_filter": ["on"]}""", "--ha-switch-thumb-border-color: red", false),
+        )
+        for ((json, css, noted) in cases) {
+            val card = JSONObject(json).put("card_mod", JSONObject().put("style", "ha-card { $css }"))
+            val notes = CardCompat.check(LovelaceParser.parseCard(card)).notes.filter { "`--ha-" in it }
+            assertEquals("$json with $css: $notes", noted, notes.isNotEmpty())
+        }
+    }
+
     @Test
     fun mirrorTextOnlyMarkdownWithTypographySheetIsNative() {
         val v = assertNative(
@@ -540,6 +564,23 @@ class CompatCheckerTest {
             "```\n    ```\n- [ ] a\n```", "> ```\n> - [ ] a\n> ```", "- ```\n  - [ ] a\n  ```", "> a\n>\n> [!NOTE]", "> a\n> [!NOTE]",
             "> - [!NOTE]", "- [ ]", "a\n2. [ ] b", "- - -", "* a\n\n      - [ ] code",
         )) assertNull(text, reason(text))
+    }
+
+    @Test
+    fun aCardModThatNamesHomeAssistantsOwnVariablesStays() {
+        // The same styles in vitroCompat.test.ts and test_audit_vitro_dashboard.py (#3984).
+        for (style in listOf(
+            "ha-card { --ha-tile-info-primary-font-size: var(--ha-font-size-l); }", "ha-card { --ha-heading-card-title-font-size: var(--ha-font-size-xl); }",
+            "ha-card { padding: var(--ha-space-4); border-radius: var(--ha-border-radius-pill, 9px); }", "ha-card { --grid-card-gap: var(--stack-card-gap); --stack-card-gap: var(--grid-card-gap); }",
+        )) for (type in listOf("tile", "heading", "entities")) {
+            val raw = JSONObject().put("type", type).put("card_mod", JSONObject().put("style", style))
+            when (type) {
+                "tile" -> raw.put("entity", "light.a")
+                "heading" -> raw.put("heading", "A")
+                else -> raw.put("entities", org.json.JSONArray().put("light.a"))
+            }
+            assertNull("$type: $style", dev.glassworks.engine.vitro.compat.WebFallback.cardReason(dev.glassworks.engine.vitro.model.LovelaceParser.parseCard(raw)))
+        }
     }
 
     // ---- Routing ----
