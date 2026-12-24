@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.cards.CssSelector
 import dev.glassworks.engine.vitro.cards.MdNode
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
+import dev.glassworks.engine.vitro.model.HaConfigErrors
 import dev.glassworks.engine.vitro.theme.CardModClasses
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
@@ -228,6 +229,8 @@ object CardCompat {
 
     private fun checkOptions(card: CardConfig, reasons: MutableSet<String>, notes: MutableSet<String>) {
         val raw = card.raw
+        // Home Assistant draws its error card for a config mini-graph-card refuses, whatever else is in it, and so does Vitro.
+        if (card.type == "custom:mini-graph-card" && HaConfigErrors.of(card) != null) return
         // The strict rule ([NativeOptions]): an option or value the native card doesn't draw as HA does. A card the
         // island can't draw (a built-in card, or a custom one holding built-in cards) goes to HA's frontend for it
         // instead ([WebFallback]), so its reasons aren't the island's.
@@ -664,7 +667,6 @@ object CardCompat {
         for ((name, rawValue) in decls) {
             // How the declaration reads in a reason or note: built only when one is written.
             val shown = { "`$name: ${loggable(rawValue)}`" }
-            val modReason = { msg: String -> "card_mod `$key` ${shown()} $msg" }
             val value = rawValue.trim().lowercase(Locale.ROOT)
             // On the card itself only the placement that wins the cascade counts (`width: calc(…)` then
             // `width: 300px !important` is placed at 300px); a winning calc() is still checked below.
@@ -672,11 +674,7 @@ object CardCompat {
             // A templated or var() value can't be checked here: the property alone decides.
             val checkable = TPL !in value && "var(" !in value
             if (name.startsWith("--")) {
-                if (sheet == Sheet.CLOCK_CARD && name == "--ha-clock-card-analog-face-background" && checkable) {
-                    backgroundProblem(value, allowGradient = true, allowRadial = true)?.let { reasons += modReason(it) }
-                } else if (!cascade && name.removePrefix("--") !in VitroSupport.CARD_VARIABLES) {
-                    notes += gap("card variable", "`$name` on `$type`")
-                }
+                if (!cascade && name.removePrefix("--") !in VitroSupport.CARD_VARIABLES) notes += gap("card variable", "`$name` on `$type`")
                 continue
             }
             val asCard = surface && (name in VitroSupport.CARD_PROPERTIES ||
@@ -700,7 +698,7 @@ object CardCompat {
             val problem = if (asCard) checkCardValue(name, value, pinned, position, shown, notes)
             else if (asCascade) checkCascadeValue(sheet, name, value, position, shown, notes)
             else null
-            problem?.let { reasons += modReason(it) }
+            problem?.let { reasons += "card_mod `$key` ${shown()} $it" }
         }
     }
 
@@ -832,11 +830,11 @@ object CardCompat {
         else -> null
     }
 
-    private fun backgroundProblem(value: String, allowGradient: Boolean, allowRadial: Boolean = false): String? = when {
+    private fun backgroundProblem(value: String, allowGradient: Boolean): String? = when {
         "url(" in value || "image-set(" in value -> "isn't drawn natively (background images)"
-        (!allowRadial && "radial-gradient" in value) || "conic-gradient" in value || "repeating-" in value -> "isn't drawn natively (only linear gradients)"
+        "radial-gradient" in value || "conic-gradient" in value || "repeating-" in value -> "isn't drawn natively (only linear gradients)"
         !allowGradient && "gradient" in value -> "isn't drawn natively (no gradients inside Markdown)"
-        !allowRadial && CssSelector.splitTopLevel(value, ',').size > 1 -> "isn't drawn natively (layered backgrounds)"
+        CssSelector.splitTopLevel(value, ',').size > 1 -> "isn't drawn natively (layered backgrounds)"
         else -> null
     }
 
