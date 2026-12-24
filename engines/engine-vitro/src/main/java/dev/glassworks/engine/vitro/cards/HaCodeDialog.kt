@@ -316,8 +316,8 @@ internal class EnterCodeView(
     }
 
     /**
-     * With the [keyboard] open the field stays whole, over its buttons: on a low screen HA's sheet leaves a part of it, with nothing
-     * of what's typed (30 of its 56 px on 960 x 480 with 266 px of keyboard, #4189). So the dialog takes all of the [room] over the
+     * With the [keyboard] open the field stays whole, over its buttons: on a low screen the sheet's usual limits left a part of it,
+     * with nothing of what's typed (30 of its 56 px on 960 x 480 with 266 px of keyboard, #4189). So the dialog takes all of the [room] over the
      * keyboard, and where that isn't enough for its title too, the title goes; Cancel is there to close it.
      */
     private fun makeRoom(room: Int, keyboard: Boolean) {
