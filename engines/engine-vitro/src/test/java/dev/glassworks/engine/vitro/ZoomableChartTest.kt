@@ -823,4 +823,41 @@ class ZoomableChartTest {
             assertEquals("$v: nothing of it is left over them", kept, all(card).any { it.isShown && (it is ChartZoomSlider || it.contentDescription == HaText.ui("ui.components.history_charts.zoom_reset")) })
         }
     }
+
+    /** The trial of #4221: pictures of a pinch, of a rest in it and of its end, to look at. */
+    @Test fun picturesOfAPinch() {
+        val dir = java.io.File("build/stretch").apply { mkdirs() }
+        val said = StringBuilder()
+        for (out in listOf(false, true)) {
+            val card = twoLines()
+            val line = hosts(card)[1]
+            if (out) { line.show(40.0, 60.0); idle() }
+            fun frame() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
+            fun picture(name: String) = android.graphics.Bitmap.createBitmap(card.width, card.height, android.graphics.Bitmap.Config.ARGB_8888).also {
+                it.eraseColor(-1)
+                card.draw(android.graphics.Canvas(it))
+                java.io.File(dir, "$name-${if (out) "out" else "in"}.png").outputStream().use { f -> it.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, f) }
+            }
+            val v = line.chart
+            val (a, b) = if (out) 100f to 400f else 230f to 270f
+            touch(v, MotionEvent.ACTION_DOWN, a to 90f, after = 1_000)
+            touch(v, secondDown, a to 90f, b to 90f)
+            val step = if (out) -8 else 5
+            for (i in 1..14) {
+                touch(v, MotionEvent.ACTION_MOVE, (a - step * i) to 90f, (b + step * i) to 90f)
+                frame()
+                val layer = (0 until line.childCount).map { line.getChildAt(it) }.filterIsInstance<dev.glassworks.engine.vitro.cards.ChartStretch>().singleOrNull()
+                said.append("out=$out step $i ${line.zoom} shows=${layer?.shows} k=${(layer?.getChildAt(0))?.scaleX} x=${layer?.getChildAt(0)?.translationX} clipped=${v.builtScene!!.strokes.count { it.clip != null }}\n")
+                if (i == 8 || i == 14) picture("step$i")
+            }
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150))
+            picture("rest")
+            touch(v, secondUp, a to 90f, b to 90f)
+            touch(v, MotionEvent.ACTION_UP, a to 90f)
+            idle()
+            picture("end")
+            said.append("end clipped=${v.builtScene!!.strokes.count { it.clip != null }}\n")
+        }
+        java.io.File(dir, "said.txt").writeText(said.toString())
+    }
 }

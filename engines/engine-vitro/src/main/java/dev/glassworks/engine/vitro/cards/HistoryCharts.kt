@@ -415,7 +415,7 @@ object HaLineChart {
                 }
             }
         }
-        if (pan == null) for (st in strokes) s.stroke(st) else s.series += strokes
+        if (pan == null) for (st in strokes) s.stroke(st) else s.series.addAll(strokes)
 
         // Keep labels above the series, in value, name and time order.
         for (label in valueLabels) s.text(label)
