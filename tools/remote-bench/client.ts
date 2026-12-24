@@ -365,7 +365,10 @@ async function privateConsole<T>(
         check();
         await sleep(5);
       }
-      if (rx.overrun || !/^(?:\s*(?:u-boot)?=>\s*)*$/i.test(rx.text.slice(0, -cmd.length)) || !rx.text.endsWith(cmd))
+      // Only prompts may precede the echo. Each repeat starts at a prompt, so noise can't make it backtrack.
+      // eslint-disable-next-line security/detect-unsafe-regex -- whitespace has one place to match in each repeat: linear
+      const promptsOnly = /^(?:\s*(?:(?:u-boot)?=>\s*)+)?$/i.test(rx.text.slice(0, -cmd.length));
+      if (rx.overrun || !promptsOnly || !rx.text.endsWith(cmd))
         throw Error('Serial echo did not match. Clear the command line on the panel before reconnecting.');
     }
     check();

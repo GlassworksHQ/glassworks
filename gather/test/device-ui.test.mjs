@@ -303,7 +303,7 @@ async function virtualConsole(t) {
     storage = Buffer.alloc(64 * 512, 0x71);
   const { crc32 } = await import('node:zlib');
   const base = 0x42000000;
-  const fault = { drop: true, mismatch: false, crc: false, corrupt: false, shortEcho: false };
+  const fault = { drop: true, mismatch: false, crc: false, corrupt: false, shortEcho: false, noisyEcho: false };
   let controller,
     line = '',
     reads = 0;
@@ -397,6 +397,8 @@ async function virtualConsole(t) {
           send('\r\n' + out + '\r\n=>=> ');
         } else {
           line += ch;
+          // Leftover prompts and noise ahead of an echo must be refused at once, not hang the page.
+          if (fault.noisyEcho && line === 'm') send('=>    '.repeat(14) + 'x ');
           if (!fault.shortEcho || line !== 'mmc write 4') send(ch);
         }
       },
@@ -612,7 +614,7 @@ test('save-blob writes to the selected file only after comparison and sends no f
 });
 
 test('UART detects changed storage, a dropped command digit and a damaged read-back without replaying a write', async (t) => {
-  for (const fault of ['swapped', 'shortEcho', 'corrupt', 'disconnect']) {
+  for (const fault of ['swapped', 'shortEcho', 'noisyEcho', 'corrupt', 'disconnect']) {
     const b = await virtualConsole(t);
     await b.connect();
     b.fault.drop = false;
@@ -627,9 +629,11 @@ test('UART detects changed storage, a dropped command digit and a damaged read-b
       backups: [{ id: backup.id, target: 'mmc 2.1 16 1', size: 512 }],
     });
     b.el('#queue input[type=checkbox]').click();
+    const started = Date.now();
     b.el('#queue .primary').click();
     if (fault === 'disconnect') b.unplug();
     const result = await b.result(p);
+    assert.ok(Date.now() - started < 10000, fault);
     assert.equal(result.decision, 'error', fault);
     assert.equal(b.commands.filter((c) => c.startsWith('mmc write')).length, fault === 'corrupt' ? 1 : 0, fault);
     assert.doesNotMatch(JSON.stringify(b.messages), /PRIVATE-DUMP|71 71 71/);
