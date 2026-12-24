@@ -12,7 +12,7 @@ import dev.glassworks.engine.vitro.theme.CssColors
  * audit_vitro_dashboard.py have the same rule.
  */
 internal object SideBorderValues {
-    const val PROBLEM = "isn't drawn natively (a width or a color Vitro can't read)"
+    const val PROBLEM = "${CardCompat.NOT_DRAWN} (a width or a color Vitro can't read)"
 
     private val WIDTH = Regex("""thin|medium|thick|0*\.?0+|\d*\.?\d+(?:px|r?em)""")
     private val STYLES = setOf("solid", "none", "hidden")

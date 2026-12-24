@@ -617,6 +617,8 @@ object CardCompat {
     /** What places a pinned card: settled across the card's own rules ([hostPlacement]). */
     private val PLACEMENT: Set<String> by lazy { setOf("position", "width", "transform") + OFFSETS }
 
+    /** The reason for a value, plain, or with why after it. */
+    internal const val NOT_DRAWN = "isn't drawn natively"
     private val PINNED_WIDTH = Regex("""^-?[\d.]+(px|dp|%|r?em)?$""")
     private val BORDER_STYLE_WORDS = setOf("dashed", "dotted", "double", "groove", "ridge", "inset", "outset")
     private val GLOW = Regex("""^0(px)?\s+0(px)?\s""")
@@ -707,7 +709,7 @@ object CardCompat {
         "border-top-width", "border-right-width", "border-bottom-width", "border-left-width",
         "border-top-color", "border-right-color", "border-bottom-color", "border-left-color" ->
             if (SideBorderValues.readable(name, value)) null else SideBorderValues.PROBLEM
-        "position" -> if (value in setOf("fixed", "absolute", "static", "relative", "initial", "unset", "inherit")) null else "isn't drawn natively"
+        "position" -> if (value in setOf("fixed", "absolute", "static", "relative", "initial", "unset", "inherit")) null else NOT_DRAWN
         "top", "right", "bottom", "left" -> when {
             // The overlay reads a pinned offset as px, dp, rem/em or %; `calc()` would put the card at the edge.
             pinned -> if (value in PinnedPlacement.UNSET || PINNED_WIDTH.matches(value)) null else "isn't drawn natively (a pinned offset is px, rem or %)"
@@ -758,7 +760,7 @@ object CardCompat {
             if (sheet.isClock) notes += gap("text-overflow", shown())
             null
         }
-        "-webkit-line-clamp", "-webkit-box-orient" -> if (sheet.isClock) "isn't drawn natively" else null
+        "-webkit-line-clamp", "-webkit-box-orient" -> if (sheet.isClock) NOT_DRAWN else null
         "position" -> when (value) {
             "static", "initial", "unset" -> null
             "relative" -> {
