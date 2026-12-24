@@ -144,6 +144,16 @@ internal open class FractionalColumn(context: Context) : LinearLayout(context) {
         }
     }
 
+    /**
+     * A block in a CSS column keeps its own height in a column shorter than what's in it, and runs on past its end. A
+     * [LinearLayout] would give the one at the edge only the room that's left, and none to those after it (#3904).
+     */
+    override fun measureChildWithMargins(child: View, parentWidthMeasureSpec: Int, widthUsed: Int, parentHeightMeasureSpec: Int, heightUsed: Int) {
+        val own = child.layoutParams.height == ViewGroup.LayoutParams.WRAP_CONTENT
+        val height = if (own) MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED) else parentHeightMeasureSpec
+        super.measureChildWithMargins(child, parentWidthMeasureSpec, widthUsed, height, heightUsed)
+    }
+
     /** [c]'s exact height, when it is one the child's own measure agrees with (within a px). */
     private fun exactOf(c: View): Float? {
         val h = exact(c)?.invoke() ?: return null

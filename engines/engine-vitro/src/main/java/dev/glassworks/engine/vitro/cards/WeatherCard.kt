@@ -357,7 +357,13 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
     }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val t = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY && MeasureSpec.getSize(heightMeasureSpec) / ctx.dp >= 235f
+        val t = when (MeasureSpec.getMode(heightMeasureSpec)) {
+            MeasureSpec.EXACTLY -> MeasureSpec.getSize(heightMeasureSpec) / ctx.dp >= 235f
+            // A panel view asks for the card's own height before it gives it one (PanelScrollView): the size it has stays, or each
+            // change would build the forecast and set every text for the small size and then for the tall one again (#3904).
+            MeasureSpec.AT_MOST -> tall
+            else -> false
+        }
         val w = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) null else MeasureSpec.getSize(widthMeasureSpec) / ctx.dp
         val n = WidthClass.of(w)
         if (t != tall || n != widthClass) {

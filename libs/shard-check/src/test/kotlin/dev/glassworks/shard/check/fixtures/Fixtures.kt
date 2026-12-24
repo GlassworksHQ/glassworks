@@ -20,6 +20,11 @@ open class Quiet : Shard {
 /** A Shard only through its superclass. */
 class Inherits : Quiet()
 
+/** Calls what SDK apiVersion 2 added. */
+class FillsTheScreen : Quiet() {
+    override fun start(context: ShardContext) { context.fullScreen.close() }
+}
+
 class NotAShard
 
 class NeedsAnArgument(val name: String) : Quiet()

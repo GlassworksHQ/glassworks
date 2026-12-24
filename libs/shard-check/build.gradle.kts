@@ -53,8 +53,9 @@ abstract class CheckFacts : DefaultTask() {
     @TaskAction
     fun write() {
         val dir = outputDir.dir("dev/glassworks/shard/check").get().asFile.apply { deleteRecursively(); mkdirs() }
-        // apiVersion 1 is the only one so far. When it's released and 2 begins, this file is frozen as a plain resource.
-        sdkApi.get().asFile.copyTo(File(dir, "sdk-1.api"))
+        // The newest apiVersion, still open. The released ones are frozen as they shipped, in src/main/resources (sdk-1.api is
+        // Glassworks 1.2.0's): when 2 is released and 3 begins, its dump goes there too.
+        sdkApi.get().asFile.copyTo(File(dir, "sdk-2.api"))
         esphomeApi.get().asFile.copyTo(File(dir, "esphome.api"))
         val kotlin = ZipFile(stdlib.singleFile).use { z ->
             z.entries().asSequence().map { it.name }.filter { it.startsWith("kotlin/") && it.endsWith(".class") }.map { it.removeSuffix(".class") }.sorted().toList()

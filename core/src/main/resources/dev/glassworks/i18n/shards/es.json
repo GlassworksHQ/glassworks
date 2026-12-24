@@ -4,6 +4,7 @@
   "shards.add.cantRun": "No puede funcionar en este panel",
   "shards.add.configure": "Configurar {name}",
   "shards.add.description.intercom": "Convierte el panel en un intercomunicador: los paneles se llaman entre sí sin configurar ningún servidor, y un portero SIP también puede llamarlo.",
+  "shards.add.description.nowplaying": "Muestra a pantalla completa lo que suena en un reproductor multimedia, con portada, controles y letra.",
   "shards.add.description.photos": "Un reloj a pantalla completa sobre fotos de «Mis medios» de Home Assistant o de un álbum de Immich, como salvapantallas del panel.",
   "shards.add.failed": "No se pudo instalar. Vuelve a intentarlo.",
   "shards.add.fetch": "No se pudo descargar. Comprueba la conexión a Internet del panel y vuelve a intentarlo.",
