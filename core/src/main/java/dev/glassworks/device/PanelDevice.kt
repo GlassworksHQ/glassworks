@@ -372,6 +372,7 @@ class PanelDevice(
             Dashboards.addListener(dashboardsListener)
             exec.scheduleWithFixedDelay({ checkDashboards() }, 2, 2, TimeUnit.SECONDS)
             exec.scheduleWithFixedDelay({ server?.publishStates() }, 5, 5, TimeUnit.SECONDS)
+            exec.schedule({ voicePlayer.warmUp(); mediaPlayer.warmUp() }, 2, TimeUnit.SECONDS)
             dockWatcher?.let { w -> ui { if (unlessStopped {}) w.start() } }
         }
         // A switch changed after its pane started and before the listener above: no event came for it. And
