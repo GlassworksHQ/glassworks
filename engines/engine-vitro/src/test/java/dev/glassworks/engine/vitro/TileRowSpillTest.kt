@@ -194,6 +194,9 @@ class TileRowSpillTest {
             // Its place on that page too: the last of two 14.25 px buttons, 12 px apart, from 50.25 px.
             val from = all(own).filterIsInstance<ButtonGroup>().single().let { boxOf(it, vitro) }
             val card = boxOf(own, vitro)
+            for (box in List(2) { all(own).filterIsInstance<ButtonGroup>().single().getChildAt(it) as ViewGroup }) {
+                assertEquals("$name: an icon as wide as its narrow button", box.width to box.width, box.getChildAt(0).run { width to height })
+            }
             assertEquals("$name, rtl $rtl: the row in the tile", 50.25, (if (rtl) card.right - from.right else from.left - card.left).toDouble(), 1.0)
             val unlock = boxOf(all(own).filterIsInstance<ButtonGroup>().single().getChildAt(1), vitro)
             val tiles = all(vitro).filterIsInstance<CardSurface>().filter { it !== own }.map { boxOf(it, vitro) }
