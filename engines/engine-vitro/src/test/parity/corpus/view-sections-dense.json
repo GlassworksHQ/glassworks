@@ -1,5 +1,5 @@
 {
- "title": "Sections view: dense_section_placement backfills earlier column gaps (#3716)",
+ "title": "Sections view: dense_section_placement with section backgrounds and sibling alignment (#3717)",
  "frames": [
   "tablet"
  ],
@@ -11,6 +11,7 @@
    {
     "type": "grid",
     "column_span": 2,
+    "background": true,
     "cards": [
      {
       "type": "heading",
@@ -45,6 +46,10 @@
    {
     "type": "grid",
     "column_span": 1,
+    "background": {
+     "color": "indigo",
+     "opacity": 30
+    },
     "cards": [
      {
       "type": "heading",
