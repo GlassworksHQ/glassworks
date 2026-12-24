@@ -548,11 +548,11 @@ async function runAdbProposal(p: Proposal, sig: AbortSignal): Promise<string> {
         const check = await adbPanel.run('test ! -e ' + remotePath + ' && test ! -L ' + remotePath, sig);
         if (check.code !== 0) throw Error('Choose a new temporary filename.');
       }
-      const node = await adbTarget(adbPanel, remotePath, sig);
+      const node = await adbTarget(adbPanel, remotePath, sig, true);
       await adbPanel.push(node, bytes, 0o644, transfer('Sending'));
       if (embedded) {
         // The path must still lead to the same device, not to a file left in its place.
-        if ((await adbTarget(adbPanel, remotePath, AbortSignal.timeout(20000))) !== node) throw Error('The partition path changed.');
+        if ((await adbTarget(adbPanel, remotePath, AbortSignal.timeout(20000), true)) !== node) throw Error('The partition path changed.');
         const back = await adbPanel.pull(node, { signal: AbortSignal.timeout(120000), maxBytes: bytes.length });
         if (back.length !== bytes.length || !back.every((v, i) => v === bytes[i])) throw Error('ADB read-back failed.');
       }

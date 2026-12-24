@@ -513,12 +513,32 @@ test('a write cannot hide in a variable, and Wi-Fi names, tokens and IPv6 stay o
     ['serial', ['env set x mmc write 40000000 0 10; run x']],
     ['serial', ['setenv x version', 'run other x']],
     ['fastboot', ['oem run setenv x mmc wri 40000000 0 10', 'oem run run x']],
+    ['serial', ['setenv x sunxi_flash write 40000000 boot']],
+    ['serial', ['setenv x env sa']],
+    ['serial', ['setenv x savee']],
+    ['serial', ['setenv x fatwr mmc 0 40000000 a 10']],
+    ['serial', ['setenv x nand scrub.chip']],
+    ['serial', ['setenv x a=1 mmc wri 40000000 0 10']],
+    ['serial', ['setenv x setenv y savee']],
+    ['serial', ['setenv -f x savee']],
+    ['serial', ['setenv a/b version', 'run a/b']],
+    ['serial', ['setenv bootcmd run distro_bootcmd', 'boot']],
   ])
     assert.equal(prohibited(transport, commands), true, commands.join('; '));
   for (const commands of [
     ['setenv bootargs console=ttyS0,115200 root=/dev/mmcblk0p2 rootwait', 'booti 40080000 - 43000000'],
     ['mmc read 40080000 8000 10000', 'run bootcmd'],
     ['setenv loadaddr 40080000'],
+    [
+      'setenv bootargs console=ttyS0 root=/dev/mmcblk0p2 earlycon=uart8250,mmio32,0xfe660000',
+      'booti 40080000 - 43000000',
+    ],
+    ['setenv bootargs console=ttyS0 rootwait rw earlyprintk'],
+    ['setenv boot_targets mmc1 usb ethernet'],
+    ['setenv stdout serial'],
+    ['setenv bootdelay 5'],
+    ['setenv bootcmd run distro_bootcmd'],
+    ['setenv x'],
   ])
     assert.equal(prohibited('serial', commands), false, commands.join('; '));
   for (const [line, secret] of [
@@ -532,6 +552,10 @@ test('a write cannot hide in a variable, and Wi-Fi names, tokens and IPv6 stay o
     ['Extended PAN ID: 1122334455667788', '1122334455667788'],
     ['extpanid 1122334455667788', '1122334455667788'],
     ['mac 001122334455', '001122334455'],
+    ["SSID 'O'Brien Family' found", 'Brien'],
+    ['Connecting to SSID ExampleNet', 'ExampleNet'],
+    ['inet6 addr:fe80::211:22ff:fe33:4455/64', '4455'],
+    ['ip:2001:db8:1:2:211:22ff:fe33:4455 ok', '4455'],
   ])
     assert.ok(!redact(line).includes(secret), redact(line));
   for (const line of [
@@ -541,4 +565,69 @@ test('a write cannot hide in a variable, and Wi-Fi names, tokens and IPv6 stay o
     'The SSID is hidden on purpose',
   ])
     assert.equal(redact(line), line);
+});
+
+test('filtering stays fast on long and hostile lines', async () => {
+  const { redact } = await import('../../../tools/remote-bench/policy.mjs');
+  const n = 200000;
+  for (const line of [
+    'ssid' + ' '.repeat(n),
+    'SSID ' + "'".repeat(n),
+    'eyJ-'.repeat(n / 4),
+    'eyJaaaaaaaaa.'.repeat(n / 13),
+    ':'.repeat(n),
+    'a:'.repeat(n / 2),
+    'fe80::'.repeat(n / 6),
+    'network key '.repeat(n / 12),
+    'Bearer '.repeat(n / 7),
+    'serial'.repeat(n / 6),
+    'x'.repeat(n),
+  ]) {
+    const start = performance.now();
+    redact(line);
+    const took = performance.now() - start;
+    assert.ok(took < 400, line.slice(0, 12) + ' took ' + Math.round(took) + ' ms');
+  }
+});
+
+test('one partition backed up under two names cannot be written twice on the old copy', async () => {
+  const room = { joined: true, frame: { id: 'aqara-s1-plus' }, keys: {}, files: [] };
+  const bucket = {
+    head: async (object) => {
+      const f = room.files.find((x) => x.object === object);
+      return f && { size: f.size, checksums: { toJSON: () => ({ sha256: f.sha }) } };
+    },
+  };
+  const go = (action, body, role = 'owner') => deviceMessage(room, role, 'tab', { action, body }, bucket, () => {});
+  await go('attach', {});
+  await go('telemetry', { transports: { adb: true }, generation: 1 });
+  const backup = (target) => ({
+    id: crypto.randomUUID(),
+    object: target,
+    size: 10,
+    sha: 'b'.repeat(64),
+    backup: { verified: true, connection: room.device.epoch, transport: 'adb', target },
+  });
+  const id = crypto.randomUUID();
+  const paths = ['/dev/block/by-name/boot', '/dev/block/mmcblk0p5'];
+  room.files.push({ id, object: 'x', size: 10, sha: 'a'.repeat(64), staged: true }, ...paths.map(backup));
+  const write = (path) => ({
+    title: 'Write',
+    explanation: 'Write the boot image',
+    transport: 'adb',
+    impact: 'write',
+    commands: ['push-blob ' + id + ' ' + path],
+  });
+  for (const path of ['//dev/block/by-name/boot', '/./dev/x', '/dev/../dev/x', '/proc/self/root/dev/x', '/dev/x/']) {
+    room.files.push(backup(path));
+    assert.equal(await go('propose', write(path), 'maintainer'), false, path);
+  }
+  assert.equal(await go('propose', write(paths[0]), 'maintainer'), true);
+  const p = room.device.proposal;
+  assert.equal(await go('decision', { id: p.id, decision: 'running', backupConfirmed: true }), true);
+  assert.equal(await go('decision', { id: p.id, decision: 'completed', results: [{}] }), true);
+  // The same result again is a lost confirmation, not a new outcome.
+  assert.equal(await go('decision', { id: p.id, decision: 'completed', results: [{}] }), true);
+  assert.equal(await go('decision', { id: p.id, decision: 'running', backupConfirmed: true }), false);
+  assert.equal(await go('propose', write(paths[1]), 'maintainer'), false);
 });

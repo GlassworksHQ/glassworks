@@ -84,6 +84,35 @@ test('only maintain or admin, never the legacy write permission', async () => {
   for (role of ['write', 'read', 'triage', 'custom']) assert.equal(await login(), undefined);
   for (role of ['maintain', 'admin']) assert.ok(await login());
 });
+test('signing out during a role check is final', async (t) => {
+  const original = mf;
+  const { scriptPath, modulesRules, outboundService, ...rest } = options;
+  let hold;
+  mf = new Miniflare({
+    ...rest,
+    modules: modules(scriptPath, { 'auth.mjs': [['const recheckMs = 60000', 'const recheckMs = 0']] }),
+    outboundService: async (req) => {
+      if (hold && new URL(req.url).pathname.endsWith('/permission')) await hold;
+      return outboundService(req);
+    },
+  });
+  t.after(async () => {
+    await mf.dispose();
+    mf = original;
+  });
+  role = 'maintain';
+  id = 7;
+  const cookie = await login();
+  let release;
+  hold = new Promise((resolve) => (release = resolve));
+  const checking = get('/workspace', cookie);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal((await post('/auth/logout', cookie)).status, 303);
+  release();
+  assert.equal((await checking).status, 401);
+  hold = undefined;
+  assert.equal((await get('/workspace', cookie)).status, 401);
+});
 test('any maintainer can join a session, and GitHub revocation and logout end access', async (t) => {
   const original = mf;
   const { scriptPath, modulesRules, ...rest } = options;

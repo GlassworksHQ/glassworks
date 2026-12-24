@@ -24,18 +24,35 @@ export function redact(text) {
       /((?:androidboot\.)?(?:serial(?:no|number|#)?|btmacaddr|vbmeta\.(?:device|digest)|(?:b?ssid|password|psk|token|api[_-]?key|authorization|panid|eui64|dataset))["'\]\s]*[:=]\s*).*$/gim,
       '$1[redacted]',
     )
-    // What Wi-Fi, Thread and app logs print without a tidy key=value.
-    .replace(/\b((?:b?ssid|essid|wpa_passphrase|network name)\b\s*[:=]?\s*)(["'])(?:(?!\2).)*\2/gi, '$1$2[redacted]$2')
-    .replace(/\b((?:wpa_passphrase|passphrase|ext(?:ended)?[ _]?pan[ _]?id|network[ _]?key|pskc)\b["'\]\s]*[:=]\s*)\S.*$/gim, '$1[redacted]')
-    .replace(/\b((?:ext(?:ended)?[ _]?pan[ _]?id|network[ _]?key|pskc|(?:mac|ether|hwaddr)(?:[ _]?addr(?:ess)?)?)\s+)[\da-f]{12,}\b/gi, '$1[redacted]')
-    .replace(/\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*/g, '[token-redacted]')
-    .replace(/\b(Bearer\s+)[\w.~+/=-]{8,}/gi, '$1[redacted]')
-    .replace(/(?<![\w:.])(?:[\da-f]{1,4}:){7}[\da-f]{1,4}(?![\w:])/gi, '[address]')
-    .replace(/(?<![\w:.])(?=(?:[\da-f]{0,4}:){2,7}[\da-f]{0,4}(?![\w:]))(?=[\da-f:]*::)(?=[\da-f:]*[\da-f]{1,4}:[\da-f:]*[\da-f])[\da-f:]{6,39}/gi, '[address]')
+    // What Wi-Fi, Thread and app logs print without a tidy key=value. Every repeat is
+    // bounded and nothing overlaps: people and panels send long, strange lines.
+    .replace(
+      /\b(b?ssid|essid|wpa_passphrase|network name)([ \t]{0,8}[:=]?[ \t]{0,8})(["'])[^\n]{0,160}\3/gi,
+      '$1$2$3[redacted]$3',
+    )
+    .replace(/\b((?:B|E)?SSID)[ \t]{1,8}(?!(?:is|was|are|has|and|or|the|for|in|of|to|not|on|list|scan)\b)[^\s"'[][^\n]{0,80}/g, '$1 [redacted]')
+    .replace(
+      /\b(wpa_passphrase|passphrase|ext(?:ended)?[ _]?pan[ _]?id|network[ _]?key|pskc)(["'\] \t]{0,8}[:=][ \t]{0,8})[^\s[][^\n]*/gi,
+      '$1$2[redacted]',
+    )
+    .replace(
+      /\b(ext(?:ended)?[ _]?pan[ _]?id|network[ _]?key|pskc|(?:mac|ether|hwaddr)(?:[ _]?addr(?:ess)?)?)([ \t]{1,8})[\da-f]{12,}\b/gi,
+      '$1$2[redacted]',
+    )
+    .replace(/(?<![\w-])eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*/g, '[token-redacted]')
+    .replace(/\b(Bearer[ \t]{1,8})[\w.~+/=-]{8,}/gi, '$1[redacted]')
     .replace(/(?<!blob:)\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/gi, '[GUID-redacted]')
     .replace(/\b(?:[\da-f]{2}[:-]){5,7}[\da-f]{2}\b/gi, '[MAC-redacted]')
     .replace(/(?<!sha256:)\b[\da-f]{32,}\b/gi, '[redacted]')
-    .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '[address]');
+    .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '[address]')
+    .replace(/(?<![\da-f:])[\da-f]{0,4}(?::[\da-f]{0,4}){2,7}(?![\w:])/gi, ipv6)
+    .replace(/(?<=\b[a-z]{0,12}[g-z_]\w{0,12}:)[\da-f]{1,4}(?::[\da-f]{0,4}){2,7}(?![\w:])/gi, ipv6);
+}
+// Times, C++ scopes and MACs share the shape. An address has eight groups, or a gap and real digits.
+function ipv6(text) {
+  const groups = text.split(':').length;
+  const digits = text.replaceAll(':', '').length;
+  return groups === 8 || (text.includes('::') && digits >= 5) ? '[address]' : text;
 }
 
 // Kiln keeps control of the install. Support requests are reviewed individually, even for

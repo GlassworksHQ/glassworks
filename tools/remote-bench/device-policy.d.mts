@@ -10,3 +10,4 @@ export function prohibited(transport: string, commands: string[]): boolean;
 export function canArm(p: Proposal): boolean;
 export function armKey(p: Proposal): string;
 export function readsOnly(transport: string, commands: string[]): boolean;
+export function adbPath(path: string): boolean;

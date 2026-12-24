@@ -38,6 +38,14 @@ function mmc(dev, start, count, address) {
   return { device, start, count, address, target: 'mmc ' + device + ' ' + start + ' ' + count };
 }
 
+// One spelling per path. `//dev/x`, `/./dev/x` and `/proc/self/root/dev/x` all
+// reach a partition without looking like it, so none of them is accepted.
+export const adbPath = path =>
+  typeof path === 'string' &&
+  /^(?:\/[\w.-]+)+$/.test(path) &&
+  !path.split('/').some(part => part === '.' || part === '..') &&
+  !/^\/(?:proc|sys)\//.test(path);
+
 // Typed block numbers are decimal or explicitly 0x-prefixed. The raw U-Boot CLI
 // interprets even digit-only block numbers as hex. Never send a typed number verbatim.
 export function readSpec(transport, command) {
@@ -51,8 +59,7 @@ export function readSpec(transport, command) {
   if (transport === 'fastboot' && /^[a-z0-9_]+$/.test(a ?? '') && !b) return { target: a };
   if (
     transport === 'adb' &&
-    /^\/[\w./-]+$/.test(a) &&
-    !a.includes('..') &&
+    adbPath(a) &&
     !c &&
     (!b || (/^\d+$/.test(b) && Number.isSafeInteger(+b) && +b > 0))
   )
@@ -104,13 +111,35 @@ export function overlaps(a, b) {
   return a.device === b.device && a.start < b.start + b.count && b.start < a.start + a.count;
 }
 
-const variables = s => [...s.matchAll(/(?:^|;|&&)\s*(?:oem run )?(?:env +set(?: +-\w+)*|setenv(?: +-f)?) +([\w.-]+)/g)].map(m => m[1]);
+const setter = /^(?:env +set|setenv)(?: +-\w+)* +(\S+) *(.*)$/;
+const parts = command => command.split(/;|&&/).map(p => p.trim().replace(/^oem run /, ''));
+// Only complete command names. U-Boot also accepts abbreviations of commands and
+// subcommands, so anything not listed here is refused rather than guessed at.
+const known =
+  /^(?:version|help|bdinfo|printenv|echo|print|md(?:\.[bwlq])?|mw(?:\.[bwlq])?|crc32|cmp(?:\.[bwlq])?|fdt|boot[aimz]?|bootcmd|bootefi|go|run|reset|reboot|fastboot|usb|fatload|ext[24]load|load|ls|fatls|ext[24]ls|part|iminfo|coninfo|dm|cpu|clocks|sleep|test|setexpr|uname|cat|dmesg|id|getprop|uptime|pwd)(?: |$)/;
+// Kernel flags and console names that are data, never a command.
+const words =
+  /^(?:rootwait|ro|rw|quiet|splash|debug|nosmp|noinitrd|earlycon|earlyprintk|ignore_loglevel|skip_initramfs|serial|vidconsole|usbkbd|lcd|nulldev|yes|no|on|off|true|false|[yn])$/;
+function refused(cmd) {
+  if (/^mmc +(?:(?:list|info|part|rescan|read|reg)\b|dev(?: +\d(?: +[0124567])?)?$)/.test(cmd)) return false;
+  if (/^env +(?:print|info)\b/.test(cmd)) return false;
+  const set = setter.exec(cmd);
+  if (!set) return !known.test(cmd);
+  // A variable can be run later. Its value must be plain data, or a command that
+  // would be accepted by itself. hush runs what follows leading assignments.
+  const value = set[2].split(/ +/).filter(Boolean);
+  while (value.length && /^[\w.-]+=/.test(value[0])) value.shift();
+  if (!value.length || words.test(value[0]) || /^(?:\d|0x|\/|[a-z]+\d+$)/i.test(value[0])) return false;
+  return refused(value.join(' '));
+}
 export function prohibited(transport, commands) {
   // Setting a variable and running it in one approval hides what will run.
-  const text = commands.join(';');
-  const assigned = new Set(variables(text));
-  for (const [, names] of text.matchAll(/(?:^|;|&&)\s*(?:oem run )?run +([^;&]+)/g))
-    if (names.trim().split(/\s+/).some(name => assigned.has(name))) return true;
+  const all = commands.flatMap(c => parts(c.replace(/['"\\]/g, '')));
+  const assigned = new Set(all.map(c => setter.exec(c)?.[1]).filter(Boolean));
+  for (const c of all) {
+    if (/^run /.test(c) && c.split(/ +/).some(name => assigned.has(name))) return true;
+    if (/^boot(?:d|cmd)?(?: |$)/.test(c) && assigned.has('bootcmd')) return true;
+  }
   return commands.some(command => {
     const s = command.replace(/['"\\]/g, '');
     if (
@@ -126,23 +155,7 @@ export function prohibited(transport, commands) {
     // storage subcommands to hush. A raw write has its own closed grammar.
     if (/[^ -~]|['"\x60\\$|<>]|&(?!&)(?<!&&)/.test(command) && command !== '\x03') return true;
     if (command === '\x03') return false;
-    // A write tucked into a variable is still a write once something runs it.
-    if (/\b(?:setenv|env +set)\b.*\b(?:mm\w*|nand|sf|mtd|ubi|usb|scsi|nvme|sata|ide|gpt)\s+(?:w|e(?!xt)|sav|flash|part?c|rpmb|hw|boot[bp]|rst)/i.test(s))
-      return true;
-    for (const part of s.split(/;|&&/)) {
-      const cmd = part.trim().replace(/^oem run /, '');
-      // Only accept complete command names. In particular U-Boot accepts
-      // abbreviations of both commands and subcommands.
-      if (/^mmc +(?:(?:list|info|part|rescan|read|reg)\b|dev(?: +\d(?: +[0124567])?)?$)/.test(cmd)) continue;
-      if (/^env +(?:print|info|set)\b/.test(cmd)) continue;
-      if (
-        !/^(?:version|help|bdinfo|printenv|setenv|echo|print|md(?:\.[bwlq])?|mw(?:\.[bwlq])?|crc32|cmp(?:\.[bwlq])?|fdt|boot[aimz]?|bootcmd|bootefi|go|run|reset|reboot|fastboot|usb|fatload|ext[24]load|load|ls|fatls|ext[24]ls|part|iminfo|coninfo|dm|cpu|clocks|sleep|test|setexpr|uname|cat|dmesg|id|getprop|uptime|pwd)(?: |$)/.test(
-          cmd,
-        )
-      )
-        return true;
-    }
-    return false;
+    return parts(s).some(refused);
   });
 }
 

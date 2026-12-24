@@ -84,3 +84,30 @@ test('dashboard uses frame metadata and scopes linked work and files to the sele
   assert.doesNotMatch(el('frameFiles').textContent, /boot.img/);
   assert.ok(el('panelArt').hidden);
 });
+
+test('a remembered owner seat answers an invitation, never a maintainer’s own link', async (t) => {
+  const room = 'a'.repeat(24),
+    seat = room + '1'.repeat(40),
+    link = room + '2'.repeat(40);
+  for (const [path, used] of [
+    ['/#' + link, seat],
+    ['/?session#' + link, link],
+    ['/?files#' + link, link],
+  ]) {
+    const { window } = new JSDOM(read('index.html'), {
+      url: 'https://gather.glassworks.dev' + path,
+      runScripts: 'outside-only',
+    });
+    t.after(() => window.close());
+    window.localStorage.setItem('gather.seats', JSON.stringify({ [room]: { key: seat, at: Date.now() } }));
+    const opened = [];
+    window.WebSocket = class {
+      constructor(url, protocols) {
+        opened.push(protocols[1]);
+      }
+      close() {}
+    };
+    window.eval(app());
+    assert.deepEqual(opened, [used], path);
+  }
+});

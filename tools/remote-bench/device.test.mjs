@@ -150,27 +150,45 @@ test('Fastboot can resume a multi-GiB local partition read without allocating th
 
 test('an ADB write goes to the block device behind a by-name link, or nowhere', async () => {
   const { adbTarget } = await import('./adb-target.ts');
-  // What a panel has under /dev: a link to a partition, a plain file and a dangling link.
-  const links = { '/dev/block/by-name/boot': '/dev/block/mmcblk0p5', '/dev/block/by-name/gone': '/dev/block/none' };
-  const blocks = new Set(['/dev/block/mmcblk0p5']);
+  const links = {
+    '/dev/block/by-name/boot': '/dev/block/mmcblk0p5',
+    '/dev/block/by-name/gone': '/dev/block/none',
+    '/vendor/sneaky.img': '/dev/block/mmcblk0p5',
+  };
+  const blocks = new Set(['/dev/block/mmcblk0p5']),
+    chars = new Set(['/dev/mtd/mtd0ro']);
   const ran = [];
   const shell = {
     run: async command => {
       ran.push(command);
       const link = /^readlink -f (\S+)$/.exec(command);
       if (link) return { out: (links[link[1]] ?? link[1]) + '\n', code: 0 };
-      const node = /^test -b (\S+) && test ! -L \1$/.exec(command)?.[1];
-      return { out: '', code: blocks.has(node) ? 0 : 1 };
+      const node = /^test ! -L (\S+) && /.exec(command)[1];
+      const ok = blocks.has(node) || (command.includes('test -c') && chars.has(node));
+      return { out: '', code: ok ? 0 : 1 };
     },
   };
-  assert.equal(await adbTarget(shell, '/dev/block/by-name/boot'), '/dev/block/mmcblk0p5');
-  assert.equal(await adbTarget(shell, '/dev/block/mmcblk0p5'), '/dev/block/mmcblk0p5');
-  for (const path of ['/dev/block/by-name/gone', '/dev/left-behind', '/dev/a/../../system/x', '/dev/x;reboot', '/dev/$(id)'])
-    await assert.rejects(adbTarget(shell, path), path);
+  const target = (path, write = true) => adbTarget(shell, path, undefined, write);
+  assert.equal(await target('/dev/block/by-name/boot'), '/dev/block/mmcblk0p5');
+  assert.equal(await target('/dev/block/mmcblk0p5'), '/dev/block/mmcblk0p5');
+  // Raw flash can be read as a character device, never written this way.
+  assert.equal(await target('/dev/mtd/mtd0ro', false), '/dev/mtd/mtd0ro');
+  await assert.rejects(target('/dev/mtd/mtd0ro'));
+  for (const path of [
+    '/dev/block/by-name/gone',
+    '/dev/left-behind',
+    '/vendor/sneaky.img',
+    '//dev/block/by-name/boot',
+    '/./dev/block/by-name/boot',
+    '/proc/self/root/dev/block/by-name/boot',
+    '/dev/a/../../system/x',
+    '/dev/x;reboot',
+    '/dev/$(id)',
+  ])
+    await assert.rejects(target(path), path);
   assert.ok(ran.every(c => !/reboot|\$\(/.test(c)));
-  const before = ran.length;
-  assert.equal(await adbTarget(shell, '/data/local/tmp/app.apk'), '/data/local/tmp/app.apk');
-  assert.equal(ran.length, before);
+  assert.equal(await target('/data/local/tmp/app.apk'), '/data/local/tmp/app.apk');
+  assert.equal(await target('/system/build.prop', false), '/system/build.prop');
   // A shell that answers with something else can't redirect the write.
   await assert.rejects(adbTarget({ run: async () => ({ out: '/data/x\n', code: 0 }) }, '/dev/block/by-name/boot'));
 });

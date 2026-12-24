@@ -82,6 +82,39 @@ test('the owner can move device controls out of a tab that went quiet', limit, a
   m.send({ op: 'end' });
 });
 
+test('a tab in the middle of a step keeps the controls, and closed sockets hold no seat', limit, async () => {
+  const { m, o, resume } = await room(w);
+  assert.equal((await attach(o)).ok, true);
+  const say = async (peer, action, body) => {
+    const message = device(action, body);
+    peer.send(message);
+    return peer.until((d) => d.ack === message.ack);
+  };
+  await say(o, 'telemetry', { transports: { adb: true }, generation: 1 });
+  const step = { title: 'Look', explanation: 'Read the user id.', transport: 'adb', impact: 'read-only' };
+  assert.equal((await say(m, 'propose', { ...step, commands: ['id'] })).ok, true);
+  const { id } = (await o.until((d) => d.device?.proposal)).device.proposal;
+  assert.equal((await say(o, 'decision', { id, decision: 'running' })).ok, true);
+  const second = await raw(w.port, resume);
+  const refused = await attach(second, { take: true });
+  assert.equal(refused.ok, false);
+  assert.match(refused.reason, /running a step/);
+  assert.equal((await say(o, 'decision', { id, decision: 'completed', results: [{}], output: 'uid=0' })).ok, true);
+  assert.equal((await attach(second, { take: true })).ok, true);
+  // Each replaced browser ignores its close. The newest owner still has room for more tabs.
+  let owner = o;
+  for (let i = 0; i < 5; i++) {
+    m.send({ op: 'reinvite' });
+    const next = await raw(w.port, (await m.until((d) => d.reinvite)).reinvite, { autoClose: false });
+    await next.until((d) => d.via);
+    next.send({ op: 'join' });
+    const { resume: seat } = await next.until((d) => d.resume);
+    owner = await raw(w.port, seat, { autoClose: false });
+  }
+  assert.ok(owner);
+  m.send({ op: 'end' });
+});
+
 test('after a new process, a device or Kiln tab that is gone does not lock anyone out', limit, async () => {
   const store = mkdtempSync(join(tmpdir(), 'gather-restart-'));
   const extra = { durableObjectsPersist: join(store, 'do'), r2Persist: join(store, 'r2') };
@@ -135,6 +168,8 @@ test('one lost file is reported and does not stop the others from being kept', l
     await bucket.delete(gone.key);
     const told = await m.until((d) => d.events?.at(-1)?.type === 'removed', 6000);
     assert.equal(told.events.at(-1).title, 'lost.txt');
+    // Our own upkeep is not activity: the day still counts from the last upload.
+    assert.ok(told.expires - told.events.at(-1).at < 24 * 3600000 - 400);
     await sleep(1500);
     const read = await fetch(s.origin + '/artifacts/' + kept, { headers: { Authorization: 'Bearer ' + resume } });
     assert.equal(await read.text(), 'kept.txt');

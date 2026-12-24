@@ -8,6 +8,7 @@ import {
   overlaps,
   prohibited,
   readsOnly,
+  adbPath,
   canArm,
   armKey,
   boards,
@@ -26,7 +27,7 @@ function allowed(room, p, mode) {
 }
 
 const flags = (value) => transports.filter((id) => value?.[id] === true);
-const safe = (s, n = 500) => (typeof s === 'string' ? redact(s).slice(-n) : '');
+const safe = (s, n = 500) => (typeof s === 'string' ? redact(s.slice(-4 * n)).slice(-n) : '');
 const fileOf = (room, id) => room.files?.find((f) => f.id === id);
 const verified = async (bucket, file) => {
   if (!bucket || !file) return false;
@@ -235,12 +236,7 @@ async function propose(room, role, b, bucket, mode, refuse) {
         p.commands = [cmd + ' ' + file.sha];
       } else {
         target = push ? args[1] : args[0];
-        if (
-          !(push ? /^\/[\w./-]+$/ : /^[a-z0-9_]+$/).test(target) ||
-          target.includes('..') ||
-          target !== redact(target)
-        )
-          return;
+        if (!(push ? adbPath(target) : /^[a-z0-9_]+$/.test(target)) || target !== redact(target)) return;
         p.commands = [
           push
             ? 'push-blob ' + file.id + ' ' + file.sha + ' ' + target
@@ -370,6 +366,9 @@ export async function deviceMessage(room, role, connection, b, bucket, record, m
       record(room, 'chat', { role, channel: 'all', text: safe(body.note) });
       return true;
   }
+  // The owner's browser repeats a result whose confirmation got lost. It counts once.
+  if (b.action === 'decision' && body.id && body.id === d.settled && ['completed', 'error'].includes(body.decision))
+    return true;
   if (!p || body.id !== p.id) return refuse('This step is no longer waiting.');
   if (p.armedUntil && !activeArm(p)) disarm(p);
   if (b.action === 'arm' && p.status === 'pending') {
@@ -527,6 +526,7 @@ export async function deviceMessage(room, role, connection, b, bucket, record, m
         : ''
       : safe([body.error || body.reason, body.output].filter((v) => typeof v === 'string').join('\n'), 8000),
   });
+  if (body.decision !== 'rejected') d.settled = p.id;
   delete d.proposal;
   return true;
 }

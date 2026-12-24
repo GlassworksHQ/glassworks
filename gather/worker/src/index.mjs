@@ -48,7 +48,12 @@ function shut(ws, code, reason) {
   ws.close(code, reason);
 }
 const deny = () => new Response(null, { status: 404 });
-const clean = (value, limit) => (typeof value === 'string' ? redact(value).trim().slice(0, limit) : '');
+const clean = (value, limit) =>
+  typeof value === 'string'
+    ? redact(value.slice(0, limit * 4))
+        .trim()
+        .slice(0, limit)
+    : '';
 
 // One list for the whole team. Every signed-in maintainer can see and join any session.
 const directory = (env) => env.WORKSPACES.get(env.WORKSPACES.idFromName('team'));
@@ -269,7 +274,9 @@ export class Room extends DurableObject {
       if (!role || (role === 'kiln') !== (req.headers.get('Origin') === kilnOrigin(room.local))) return deny();
       const until = Number(req.headers.get('X-Until'));
       if (role === 'maintainer' && (!req.headers.get('X-Creator') || !(until > Date.now()))) return deny();
-      if (this.ctx.getWebSockets(role).length >= seats[role]) return deny();
+      // A socket we closed may linger until its computer wakes up. It holds no seat.
+      const seated = this.ctx.getWebSockets(role).filter((ws) => live(ws) && !ws.deserializeAttachment()?.revoked);
+      if (seated.length >= seats[role]) return deny();
       const pair = new WebSocketPair();
       const connection = crypto.randomUUID();
       if (role === 'kiln' && !admitKiln(room, key, connection, this.ctx.getWebSockets('kiln'))) return deny();
@@ -335,7 +342,9 @@ export class Room extends DurableObject {
       .getWebSockets('owner')
       .find((peer) => peer.deserializeAttachment().connection === room.device.connection);
     if (!holder || room.device.connection === connection) return false;
-    const quiet = Date.now() - (holder.deserializeAttachment().heard ?? 0) > 60000;
+    // Browsers slow a hidden tab's timers to about one a minute. Give a running
+    // step several missed beats before believing the tab is gone.
+    const quiet = Date.now() - (holder.deserializeAttachment().heard ?? 0) > 5 * 60000;
     if (room.device.proposal?.status === 'running' && !quiet) return false;
     this.terminal?.stop(room.device.connection);
     unplug(room, record);
@@ -648,9 +657,11 @@ export class Room extends DurableObject {
           if (room.device && b.body?.take === true && !this.takeOver(room, ws))
             reason = 'The other tab is running a step. Wait for it to finish.';
         }
-        ok = await deviceMessage(room, role, connection, b, this.env.FILES, record, benchMode(this.env), (why) => {
-          reason = why;
-        });
+        ok =
+          !reason &&
+          (await deviceMessage(room, role, connection, b, this.env.FILES, record, benchMode(this.env), (why) => {
+            reason = why;
+          }));
         if (ok && role === 'agent' && b.action === 'propose') room.agent.thinking = false;
         if (ok && b.action === 'release') this.terminal?.stop(connection);
       }
@@ -971,9 +982,10 @@ export class Room extends DurableObject {
       if (room.device?.live && this.terminal?.live()) tell(ws, { terminal: this.terminal.snapshot() });
       return;
     }
-    const text = clean(b.text, 1000);
-    if (!state.admitted || b.op !== 'chat' || (b.channel ?? 'all') !== 'all' || !text) return this.reject(ws);
+    if (!state.admitted || b.op !== 'chat' || (b.channel ?? 'all') !== 'all') return this.reject(ws);
     if (!room.observers.chat) return this.reject(ws, 'Observers can watch, but not write, in this session.');
+    const text = clean(b.text, 1000);
+    if (!text) return this.reject(ws);
     record(room, 'chat', { role: 'observer', channel: 'all', by: state.name, text });
     await this.commit(room);
   }
@@ -1201,8 +1213,9 @@ export class Room extends DurableObject {
     if (!saving) await this.ctx.storage.put('room', room);
     this.ctx.waitUntil(directory(this.env).summary(room.id, { expires: room.expires }));
   }
-  async commit(room) {
-    await this.activity(room, true);
+  async commit(room, housekeeping = false) {
+    // Only people and panels keep a room open, not our own upkeep.
+    if (!housekeeping) await this.activity(room, true);
     append(this.ctx.storage.sql, room);
     const summary = {
       joined: room.joined,
@@ -1316,8 +1329,8 @@ export class Room extends DurableObject {
         if (!room) return;
         room.files = room.files.filter((f) => f.object !== file.object);
         record(room, 'removed', { title: file.name, status: 'File lost from storage. Share or back it up again' });
-        await this.commit(room);
-        await this.ctx.storage.setAlarm(Date.now() + 1000);
+        await this.commit(room, true);
+        await this.ctx.storage.setAlarm(Math.min(room.expires, Date.now() + 1000));
       });
       return;
     }
