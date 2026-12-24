@@ -175,7 +175,7 @@ class PinLockTest {
         assertFalse(prefs.lanPairingOpen)
         prefs.armLanSetup()
         assertTrue("allowed from Home Assistant or a setup page: Wi-Fi only", prefs.lanPairingOpen && prefs.lanSetupArmed && prefs.lanSetupLimited)
-        prefs.armLanSetup(settings = true)
+        prefs.armLanSetupFully()
         assertTrue(prefs.lanPairingOpen)
         assertFalse("allowed from the menu: everything", prefs.lanSetupLimited)
         prefs.closeLanSetup()
