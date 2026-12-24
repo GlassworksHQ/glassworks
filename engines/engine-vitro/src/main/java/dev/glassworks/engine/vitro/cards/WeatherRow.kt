@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.engine.vitro.ui.showRelativeOr
+import dev.glassworks.engine.vitro.ui.whileShown
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -136,7 +137,7 @@ internal class WeatherRow(private val ctx: VitroCardContext, private val row: En
         }
         val mine = ++turn
         val message = JSONObject().put("type", "weather/subscribe_forecast").put("entity_id", row.entity).put("forecast_type", type.wire)
-        unsubscribe = ctx.subscribeWs(message, { event ->
+        unsubscribe = ctx.whileShown.subscribeWs(message, { event ->
             val days = ForecastDay.parseList(event.optJSONArray("forecast") ?: JSONArray())
             ctx.main.post {
                 if (mine == turn) { refusedAt = null; forecast = days; forecastType = type; bindExtra() }

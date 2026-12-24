@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.ui.GridCardLayout
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.HorizontalStackRow
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.WhileShown
 import dev.glassworks.ui.Inter
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
@@ -198,7 +199,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private var timeline: LogbookTimeline = newTimeline()
 
     private fun newTimeline(): LogbookTimeline = LogbookTimeline(
-        ctx, LogbookRows(ctx, { usersFeed.users }, if (inline) LogbookRows.Layout.INLINE else LogbookRows.Layout.LIST, details = details),
+        ctx, LogbookRows(ctx, { usersFeed.users }, if (inline) LogbookRows.Layout.INLINE else LogbookRows.Layout.LIST, details = details, asks = { rows.running }),
         ::detail, origin = { listOffset() }, onTop = { top ->
             // Posted: the list is in the middle of its layout or its scrolling.
             // The rows may have started over since, at the top.
@@ -243,20 +244,19 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         inStack = generateSequence(parent) { it.parent }.any { it is HorizontalStackRow || it is GridCardLayout }
-        open()
+        rows.follow(isShown)
     }
 
     override fun onDetachedFromWindow() {
-        stop()
+        rows.end()
         super.onDetachedFromWindow()
     }
 
-    /** Showing: its rows are asked for. Android tells a view it's visible right after it's attached, and once is enough. */
-    private var opened = false
+    /** Showing: its rows are asked for. The minute goes by this too, not by `isShown`: it's still counted when the card is back soon. */
+    private val rows = WhileShown(ctx.main, ::open, ::stop)
 
     private fun open() {
-        if (opened || failure != null) return
-        opened = true
+        if (failure != null) return
         targets.start()
         fetch()
     }
@@ -266,7 +266,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
 
     /** The target stands for other entities than before, or for the first ones: their own rows, from the start. */
     private fun found() {
-        if (!opened) return
+        if (!rows.running) return
         val missing = targets.found?.missing ?: 0
         warning.visibility = if (missing > 0) VISIBLE else GONE
         if (missing > 0) warning.bind(HaText.ui("ui.card.logbook.device_not_found", "count" to missing))
@@ -283,7 +283,6 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     }
 
     private fun stop() {
-        opened = false
         details.close()
         targets.stop()
         closeStream()
@@ -298,15 +297,17 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         usersFeed.stop()
     }
 
-    override fun onCardFailed() = stop()
+    override fun onCardFailed() = rows.end()
 
     /**
      * A cached view another one hides stays attached: it drops its subscription, and opens it again when it shows.
      */
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
+        // At once: it would stand over the next view.
+        if (!isShown) details.close()
         if (!isAttachedToWindow) return
-        if (isShown) open() else stop()
+        rows.follow(isShown)
     }
 
     /**
@@ -347,7 +348,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private fun today(): Long = dayOf(ctx.now(), HaLocale.timeZone())
 
     private fun tick() {
-        if (!isAttachedToWindow || !isShown || failure != null) return
+        if (!rows.running || failure != null) return
         if (today() != day) {
             day = today()
             timeline.refresh()

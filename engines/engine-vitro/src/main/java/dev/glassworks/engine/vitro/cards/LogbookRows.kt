@@ -45,6 +45,8 @@ internal class LogbookRows(
     private val showCause: Boolean = false,
     /** A row's tap opens its entry's detail, as HA's does. Whoever has the rows closes it when they stop showing. */
     private val details: LogbookDetails,
+    /** Whether they may ask for pictures: not while their card is hidden, whatever has them drawn again (#3834). */
+    private val asks: () -> Boolean = { true },
 ) {
     /** HA's `EntryLayout`: `timeline` on a wide panel, `list` on a narrow one or a card, `inline` for a card's one entity. */
     enum class Layout { INLINE, LIST, TIMELINE }
@@ -257,7 +259,10 @@ internal class LogbookRows(
     var onPictures: () -> Unit = {}
 
     /** `ha-domain-icon` with `brand-fallback`: what a row with such a cause asks for first. */
-    private fun picture(domain: String): View? = (brands ?: HaBrandPictures(ctx) { onPictures() }.also { brands = it; it.start() }).icon(domain)
+    private fun picture(domain: String): View? {
+        if (brands == null && asks()) brands = HaBrandPictures(ctx) { onPictures() }.also { it.start() }
+        return brands?.icon(domain)
+    }
 
     /** The rows stop showing. The next picture asks again. */
     fun stop() {
