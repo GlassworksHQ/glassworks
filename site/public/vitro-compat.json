@@ -1594,7 +1594,7 @@
       "rowConfig": {
         "by": "type",
         "default": "(entity)",
-        "why": "a row type Vitro doesn't draw as HA does (cast, another domain's *-entity type or a custom row)",
+        "why": "a row type Vitro doesn't draw as HA does (cast, another domain's *-entity type or another custom row)",
         "own": {
           "alert": "toggle",
           "automation": "toggle",
@@ -1636,6 +1636,13 @@
         "note": "`own` is HA's DOMAIN_TO_ELEMENT_TYPE (create-row-element.ts): a row whose `type` is the one its entity's domain gets without it (climate-entity on a climate) is the same element, so it's checked as one without a type. Another domain's (sensor-entity on a light) isn't claimed. branches.mjs --check compares the table with each new frontend pin.",
         "cases": {
           "(entity)": "@plainRow",
+          "custom:mushroom-template-card": {
+            "keys": {
+              "type": "any"
+            },
+            "others": "any",
+            "note": "HA makes the card itself the row, with its config as written (createRowElement; applyDefaultColor leaves a custom type alone). Its own options are checked as any card's: the rows that are cards are among the entities card's children (CardRouter.builtChildren)."
+          },
           "divider": {
             "keys": {
               "type": "any"

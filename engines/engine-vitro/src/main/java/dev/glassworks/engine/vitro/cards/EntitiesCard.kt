@@ -53,7 +53,11 @@ import dev.glassworks.engine.vitro.model.EntityFilterConfig
  * `state_filter` or `conditions` hide the rows that don't pass; null for an entities card of its own, which HA never
  * filters (its own `state_filter` or `conditions` are keys HA doesn't read).
  */
-class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val filter: JSONObject? = null) : CardSurface(ctx), ExactHeight {
+class EntitiesCardView(
+    ctx: VitroCardContext, config: CardConfig, private val filter: JSONObject? = null,
+    /** Builds a row that is a card ([EntityRowConfig.CARD_ROWS]). */
+    private val cardBuilder: CardBuilder? = null,
+) : CardSurface(ctx), ExactHeight {
     /** The card's title and rows ([build]), stacked at their unrounded heights. */
     private var column: FractionalColumn? = null
 
@@ -645,11 +649,12 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
 
         /** A special row ([SpecialRows]), or a conditional row around one (or around an entity row). */
         fun specialRow(rowCfg: EntityRowConfig): View? {
+            rowCfg.card()?.let { card -> return cardBuilder?.let { CardRow(ctx, it(card)) } }
             if (rowCfg.rowType != "conditional") return SpecialRows.build(ctx, rowCfg) { id, cb -> observe(id, cb) }
             val inner = rowCfg.inner ?: return null
             val built = when {
                 inner.isEntity -> entityRow(inner)
-                inner.rowType == "conditional" -> specialRow(inner)
+                inner.rowType == "conditional" || inner.rowType in EntityRowConfig.CARD_ROWS -> specialRow(inner)
                 inner.rowType == "divider" -> LinearLayout(ctx.context).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(dividerLine(ctx), LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1)).apply {
@@ -732,8 +737,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 toggleRows += rowCfg.entity to { rowVisible[idx] }
             }
         }
-        // A button row names its entity too, and is never filtered out.
-        rows.filter { it.rowType == "button" && it.countsForHeaderToggle() }.forEach { toggleRows += it.entity to { true } }
+        // A button row or a card names its entity too, and is never filtered out.
+        rows.filter { !it.isEntity && it.countsForHeaderToggle() }.forEach { toggleRows += it.entity to { true } }
         // Every toggle entity keeps the header switch current, a button row's included (its own row doesn't).
         if (masterSwitch != null) toggleRows.map { it.first }.distinct().forEach { id -> observe(id) { refreshMaster() } }
         building = false
@@ -746,7 +751,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
     private companion object {
         /** The header toggle counts and switches HA's DOMAINS_TOGGLE ([ActionConfig.DOMAINS_TOGGLE]). */
         fun EntityRowConfig.countsForHeaderToggle(): Boolean =
-            (isEntity || rowType == "button") && entity.substringBefore('.') in ActionConfig.DOMAINS_TOGGLE
+            (isEntity || rowType == "button" || rowType in EntityRowConfig.CARD_ROWS) && entity.substringBefore('.') in ActionConfig.DOMAINS_TOGGLE
 
         fun dividerLine(ctx: VitroCardContext): View = View(ctx.context).apply { setBackgroundColor(ctx.theme.dividerColor) }
     }
@@ -757,7 +762,7 @@ private const val HEAVY_ENTITY_ROWS = 10
 
 internal object EntitiesCardSpec : CardSpec(
     type = "entities",
-    build = { EntitiesCardView(ctx, card) },
+    build = { EntitiesCardView(ctx, card, cardBuilder = childBuilder) },
     // hui-entities-card's getCardSize: 2 for a title or the header toggle, its rows (at least 1), the header and
     // footer's.
     masonry = MasonrySize.Static {

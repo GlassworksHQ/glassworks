@@ -79,6 +79,13 @@ data class EntityRowConfig(
     val isEntity: Boolean
         get() = rowType == "entity" || rowType == "simple-entity" || rowType == "toggle-entity" || rowType == "attribute" || isSlider
 
+    /**
+     * The card this row is ([CARD_ROWS]), with its config as written: the entities card adds no color to a custom row, and
+     * without a `hui-card` around it nothing reads its `visibility`.
+     */
+    fun card(): CardConfig? = raw?.takeIf { rowType in CARD_ROWS }
+        ?.let { LovelaceParser.parseCard(JSONObject(it.toString()).apply { remove("visibility") }) }
+
     /** A `custom:slider-entity-row`. */
     val isSlider: Boolean get() = rowType == SLIDER_ROW
 
@@ -109,6 +116,9 @@ data class EntityRowConfig(
         /** [rowType] of a row HA can't make (`hui-error-card` as the row). */
         const val ERROR_ROW = "error"
         const val SLIDER_ROW = "custom:slider-entity-row"
+
+        /** Custom cards Vitro draws as a row: HA makes the card itself the row (`createRowElement` takes any custom element). */
+        val CARD_ROWS = setOf("custom:mushroom-template-card")
 
         /** The special row types Vitro parses ([parse]); a row Vitro doesn't draw as HA does sends its view to HA's frontend ([WebFallback]). */
         val SPECIAL_TYPES: Set<String> get() = VitroSupport.ENTITIES_ROW_TYPES
@@ -251,6 +261,7 @@ data class EntityRowConfig(
                     if (item.str("attribute") == null) return errorRow("Attribute not specified", item)
                     entityRowConfig(id, item, name, nameSpec, icon, "attribute")
                 }
+                in CARD_ROWS -> EntityRowConfig(entity = item.str("entity").orEmpty(), rowType = type, raw = item)
                 SLIDER_ROW -> item.str("entity")?.let { entityRowConfig(it, item, name, nameSpec, icon, type) }
                     // On a row of its own the card draws the badge itself, with `state_color` alone.
                     ?.let { if (item.optBoolean("full_row", false)) it.copy(stateColor = explicitStateColor(JSONObject(item.toString()).apply { remove("color") })) else it }

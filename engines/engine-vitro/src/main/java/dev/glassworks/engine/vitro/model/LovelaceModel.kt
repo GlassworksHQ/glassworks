@@ -875,9 +875,22 @@ object LovelaceParser {
         val children = when (type) {
             in CARDS_FIELD_TYPES -> parseCards(raw.optJSONArray("cards"))
             "conditional", "custom:mod-card" -> listOfNotNull(raw.optJSONObject("card")?.let(::parseCard))
+            "entities" -> rowCards(raw.optJSONArray("entities"))
             else -> emptyList()
         }
         return CardConfig(type = type, raw = raw, childCards = children, source = json)
+    }
+
+    /** The cards among an entities card's rows ([EntityRowConfig.CARD_ROWS]), a conditional row's included. */
+    private fun rowCards(rows: JSONArray?): List<CardConfig> {
+        if (rows == null) return emptyList()
+        val out = ArrayList<CardConfig>()
+        for (i in 0 until rows.length()) {
+            var row = rows.optJSONObject(i)
+            while (row != null && row.text("type") == "conditional") row = row.optJSONObject("row")
+            if (row != null && row.text("type") in EntityRowConfig.CARD_ROWS) EntityRowConfig.parse(row)?.card()?.let { out += it }
+        }
+        return out
     }
 
     private fun parseBadges(arr: JSONArray?): List<CardConfig> {
