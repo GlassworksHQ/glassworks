@@ -23,7 +23,7 @@
   "intercom.account.title": "SIP account",
   "intercom.display_name.title": "Name on calls",
   "intercom.display_name.detail": "What the other side sees when the panel calls. Leave it empty to show the account.",
-  "intercom.beta": "In this beta, you can see video from compatible door stations. Your panel sends audio only.",
+  "intercom.beta": "In this beta, video works with other panels and compatible door stations.",
   "intercom.problem.busy": "The panel is already on a call.",
   "intercom.problem.microphone_busy": "The microphone is busy: a voice conversation has it.",
   "intercom.problem.speaker_busy": "The speaker is busy.",
@@ -71,5 +71,13 @@
   "intercom.panel.unreachable": "Couldn't reach {name}. Check it's on, and that your network lets panels reach each other on UDP {port} and the audio ports.",
   "intercom.panel.failed": "Couldn't call {name}: {why}",
   "intercom.problem.several_panels": "More than one panel has that name. Rename one in Home Assistant.",
-  "intercom.problem.no_address": "That panel has no address yet."
+  "intercom.problem.no_address": "That panel has no address yet.",
+  "intercom.camera.title": "Camera on calls",
+  "intercom.camera.detail": "Show this panel's camera when you call or answer here. You can stop it during the call.",
+  "intercom.camera.unavailable": "The camera isn't available. Check that Glassworks may use it and that camera privacy is off.",
+  "intercom.camera.will_show": "They'll see you when the call starts.",
+  "intercom.camera.start": "Start video",
+  "intercom.camera.stop": "Stop video",
+  "intercom.problem.no_camera": "The camera isn't available on this call.",
+  "intercom.problem.cant_camera": "Couldn't change the video (error {code})."
 }

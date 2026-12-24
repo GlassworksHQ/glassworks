@@ -1,0 +1,9 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+
+# Your signing key belongs in ~/.gradle/glassworks, never here.
+*.key

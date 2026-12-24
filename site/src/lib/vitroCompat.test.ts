@@ -1023,6 +1023,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(native({ type: "markdown", content: "**Humidity**", card_mod: { style: stripe } })).toEqual([]);
     expect(native({ type: "entities", entities: ["light.a"], card_mod: { style: "ha-card { border-top-width: 2px; border-style: solid none; }" } })).toEqual([]);
     noted({ type: "entities", entities: ["light.a"], card_mod: { style: "ha-card { border-left: 4px dashed red }" } }, "only solid borders");
+    noted({ type: "entities", entities: ["light.a"], card_mod: { style: "ha-card { border-left: calc(2px + 2px) solid red }" } }, "a width or a color Vitro can't read");
     // Mushroom's cards draw them too (#4013), but its title card has no card of its own.
     for (const type of ["entity", "template", "light"]) expect(native({ type: `custom:mushroom-${type}-card`, entity: "light.a", card_mod: { style: stripe } })).toEqual([]);
     island({ type: "custom:mushroom-title-card", title: "Hi", card_mod: { style: "ha-card { border-left: 4px solid red !important; }" } }, "`border-left: 4px solid");

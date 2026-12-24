@@ -15,6 +15,7 @@ import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
 import dev.glassworks.engine.vitro.cards.MushroomLightCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -25,6 +26,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.After
@@ -121,6 +123,33 @@ class MushroomSideBorderTest {
         assertEquals(listOf(plain.left - 3, plain.right - 6), listOf(right.left, right.right))
     }
 
+    /** Mushroom's `.container` holds the content and the features: both move in. */
+    @Test fun featuresUnderTheContentMoveInToo() {
+        val feature = """, "features": [{"type": "light-brightness"}]"""
+        fun slider(css: String): Pair<Rect, Rect> = card("template", css, extra = feature).let { c ->
+            val v = views(c).first { it is HaHorizontalSliderView }
+            Rect(0, 0, v.width, v.height).also { c.offsetDescendantRectToMyCoords(v, it) } to name(c)
+        }
+        val (plain, text) = slider("")
+        val (left, moved) = slider("ha-card { border-left: 7px solid red; }")
+        assertEquals("the slider starts 6 px later", plain.left + 6, left.left)
+        assertEquals("and ends where it did", plain.right, left.right)
+        assertEquals("the text moves once, not twice", text.left + 6, moved.left)
+        val (right, _) = slider("ha-card { border-right: 7px solid red; }")
+        assertEquals(plain.left to plain.right - 6, right.left to right.right)
+    }
+
+    /** The symbol stays in the middle of its disc, on a card drawn as a tile and on one with a shell of its own. */
+    @Test fun aVerticalCardsSymbolStaysInItsDisc() {
+        for (type in listOf("template", "entity", "light")) for (css in listOf("", "ha-card { border-left: 7px solid red; }", "ha-card { border-right: 9px solid red; }")) {
+            val c = card(type, css, """, "layout": "vertical"""")
+            val symbol = views(c).first { it is MdiIconView && it.visibility == View.VISIBLE && it.width > 0 }
+            fun middle(v: View) = Rect(0, 0, v.width, v.height).also { c.offsetDescendantRectToMyCoords(v, it) }.exactCenterX()
+            val disc = generateSequence(symbol.parent as View) { it.parent as? View }.first { it.width >= 36 }
+            assertEquals("$type $css", middle(disc), middle(symbol), 0.6f)
+        }
+    }
+
     @Test fun theTopAndBottomMoveItToo() {
         for (type in listOf("template", "entity", "light")) {
             val at = name(card(type, "", height = 80))
@@ -161,6 +190,41 @@ class MushroomSideBorderTest {
             val left = name(card(type, "ha-card { border-left: 4px solid red; }"))
             assertEquals("$type: `border-left` moves the text's end", at.left + 3, left.left)
             assertEquals("$type: not its start", at.right, left.right)
+        }
+    }
+
+    /**
+     * GeckoView at 1.5x (`cardmod-border-missing-variable`): the initial 3 px is painted 5 device px wide and laid out at 4.5,
+     * where a written 3 px, and `medium`, are 4.
+     */
+    @Test @Config(qualifiers = "hdpi") fun aWidthSetBackToItsInitialIsPaintedWider() {
+        val at = name(card("template", ""))
+        fun left(css: String) = card("template", "ha-card { $css }").let { it.drawnBorderSides[0] to name(it).left - at.left }
+        assertEquals("4.5 px less the 1.5 of the variable", 5 to 3, left("border-left: 4px solid red; border-left-width: var(--nope);"))
+        assertEquals(4 to 3, left("border-left: 4px solid red; border-left-width: 3px;"))
+        assertEquals(4 to 3, left("border-left: solid red;"))
+        assertEquals("all round", 5 to 3, left("border-width: var(--nope);"))
+        val right = card("template", "ha-card { border-right: 4px solid red; border-right-width: var(--nope); }")
+        assertEquals("the text ends 4 px sooner than with 1 px", at.right - 4, name(right).right)
+    }
+
+    /** A variable that holds a `calc()`, which no checker sees: Home Assistant's own width, in the side's color. */
+    @Test fun aWidthVitroCantReadIsHomeAssistantsOwn() {
+        val c = card("entity", "ha-card { --w: calc(2px + 2px); border-left: var(--w) solid red; border-radius: 0; }")
+        assertEquals(listOf(1, 1, 1, 1), c.drawnBorderSides.toList())
+        val b = Bitmap.createBitmap(c.width, c.height, Bitmap.Config.ARGB_8888).also { c.draw(Canvas(it)) }
+        assertEquals(Color.RED, b.getPixel(0, c.height / 2))
+    }
+
+    /** On a border that is one all round too, on every card. */
+    @Test fun aBorderWithAVariableThatDoesntExistIsNone() {
+        for (type in listOf("template", "entity", "light")) {
+            fun sides(css: String) = card(type, "ha-card { $css }").drawnBorderSides.toList()
+            assertEquals(type, listOf(0, 0, 0, 0), sides("border: 2px solid var(--nope);"))
+            assertEquals("$type: its fallback", listOf(2, 2, 2, 2), sides("border: 2px solid var(--nope, red);"))
+            assertEquals("$type: a later one wins", listOf(2, 2, 2, 2), sides("border: 1px solid var(--nope); border: 2px solid red;"))
+            assertEquals("$type: `medium`", listOf(3, 3, 3, 3), sides("border-width: var(--nope);"))
+            assertEquals("$type: a color alone keeps the width", listOf(1, 1, 1, 1), sides("border-color: var(--nope);"))
         }
     }
 

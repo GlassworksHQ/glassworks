@@ -13,6 +13,8 @@
     <item name="vitro_load_when_sized" type="id" />
     <!-- True on a view whose touches never drag the More Info sheet (HA's isSwipeLocked). -->
     <item name="vitro_sheet_swipe_locked" type="id" />
+    <!-- Where a camera control's fade is going (fadeControl). -->
+    <item name="vitro_control_fade" type="id" />
     <!-- Marks the editor's in-place fallback font watcher. -->
     <item name="vitro_editor_fallback" type="id" />
 </resources>

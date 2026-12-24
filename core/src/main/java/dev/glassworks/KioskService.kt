@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
 package dev.glassworks
 
 import android.Manifest
@@ -26,6 +30,7 @@ import dev.glassworks.platform.WifiDriverRecovery
 import dev.glassworks.platform.WifiRadio
 import dev.glassworks.platform.NetworkUp
 import dev.glassworks.platform.Platform
+import dev.glassworks.pocket.PocketMode
 import dev.glassworks.setup.CaptivePortal
 import dev.glassworks.setup.LanSetup
 import dev.glassworks.setup.PortalAddresses
@@ -75,6 +80,9 @@ open class KioskService : Service() {
     private var wifiRecovery: WifiDriverRecovery? = null
     private var wifiStates: BroadcastReceiver? = null
 
+    /** The app isn't a wall panel: nothing was started ([onCreate]). */
+    private var pocket = false
+
     override fun onCreate() {
         super.onCreate()
         val notification = buildNotification()
@@ -83,6 +91,16 @@ open class KioskService : Service() {
             onRefused = { t, e -> Log.w("Glassworks", "foreground service types $t (${KioskForeground.names(t)}) refused", e) },
             startWith = { Platform.startForeground(this, NOTIFICATION_ID, notification, it) },
         )
+        pocket = PocketMode.on(this)
+        if (pocket) {
+            // Asked for just before Glassworks Pocket was picked, or brought back by Android after it. The foreground first:
+            // a service that ends before it, when its start promised it, takes the app down. Android may refuse it to one
+            // it brought back in the background, which promised nothing.
+            runCatching { promote() }
+            Log.i("Glassworks", "KioskService: the app is Glassworks Pocket now, ending")
+            stopSelf()
+            return
+        }
         promote()
         // The one-time setup check must precede discovery, but can wait until we are foreground.
         glassworks.paneDefinitions(this)
@@ -217,6 +235,7 @@ open class KioskService : Service() {
     }
 
     override fun onDestroy() {
+        if (pocket) return super.onDestroy()
         deferred.forEach { it() } // what hasn't started yet doesn't start after the service
         deferred.clear()
         wifiStates?.let { runCatching { unregisterReceiver(it) } }
@@ -275,6 +294,10 @@ open class KioskService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (pocket) {
+            runCatching { promote() }
+            return START_NOT_STICKY
+        }
         promote()
         ImprovController.handleIntent(intent) // --ez improv / release_device_owner (via ImprovActivity)
         return START_STICKY
@@ -334,6 +357,7 @@ open class KioskService : Service() {
         private const val REQ_PANEL_SETTINGS = 11
 
         fun start(context: Context) {
+            if (PocketMode.on(context)) return // Glassworks Pocket has no service
             val i = Intent(context, context.glassworks.components.service)
             Log.i("Glassworks", "Requesting KioskService from ${context.javaClass.simpleName}")
             KioskForeground.startService(

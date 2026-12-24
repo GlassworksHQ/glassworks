@@ -8,6 +8,10 @@ import android.content.Context
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.model.EntityRowConfig
+import dev.glassworks.engine.vitro.ui.mirrorChildren
+import org.json.JSONObject
 
 /**
  * hui-picture-entity-card's footer with both the name and the state (`.footer.both`, hui-picture-entity-card.ts:142-146
@@ -48,6 +52,7 @@ internal class PictureFooterBoth(context: Context) : ViewGroup(context) {
             v.layout(left, paddingTop, left + v.measuredWidth, paddingTop + v.measuredHeight)
             x += v.measuredWidth + gap
         }
+        mirrorChildren(this)
     }
 }
 
@@ -72,6 +77,12 @@ internal fun captionsOnTheirLine(dp: Float, vararg texts: TextView) {
  * slot, as HA's empty `.row` does.
  */
 internal class GlanceBar(context: Context) : ViewGroup(context) {
+    init {
+        // A `.wrapper` is 40 px and its row no narrower than its icons, so they run past a bar too narrow for them, over its end
+        // padding, up to the card's own clip (`ha-card { overflow: hidden }`): `.box` has none (#3765).
+        clipToPadding = false
+    }
+
     private fun present(v: View): Boolean = v.visibility != GONE && !(v is TextView && v.text.isNullOrEmpty())
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -110,5 +121,25 @@ internal class GlanceBar(context: Context) : ViewGroup(context) {
             c.layout(left, top, left + c.measuredWidth, top + c.measuredHeight)
             x += c.measuredWidth + if (gaps > 0 && i < gaps) free.toFloat() / gaps else 0f
         }
+        mirrorChildren(this)
     }
+}
+
+/**
+ * hui-picture-glance-card's `.state` text (hui-picture-glance-card.ts:294-301): when `attribute` is set,
+ * `prefix + attributes[attribute] + suffix` (missing/null attributes render empty); else `formatEntityState`.
+ */
+internal fun glanceEntityStateText(entry: EntityRowConfig, s: EntityState): String {
+    val attr = entry.attribute
+    if (attr != null) {
+        val raw = s.attributes[attr]
+        val value = when {
+            raw == null || raw === JSONObject.NULL -> ""
+            raw is Double && raw.isFinite() && raw == kotlin.math.floor(raw) && kotlin.math.abs(raw) < 1e15 -> raw.toLong().toString()
+            raw is Float && raw.isFinite() && raw == kotlin.math.floor(raw) && kotlin.math.abs(raw) < 1e7 -> raw.toLong().toString()
+            else -> raw.toString()
+        }
+        return "${entry.prefix.orEmpty()}$value${entry.suffix.orEmpty()}"
+    }
+    return s.plainState()
 }

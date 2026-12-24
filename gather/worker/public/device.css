@@ -1,0 +1,484 @@
+/* Remote Bench owner controls, embedded in Gather inside a shadow root. Mirrors style.css tokens. */
+:host {
+  --surface: #0f161f;
+  --surface-2: #131c27;
+  --raised: #18232f;
+  --line: #1d2834;
+  --line-2: #283544;
+  --text: #e8eef5;
+  --text-2: #b4c2d0;
+  --muted: #8494a6;
+  --faint: #5f6f80;
+  --accent: #7fe3cc;
+  --accent-ink: #052620;
+  --accent-soft: #7fe3cc14;
+  --accent-line: #7fe3cc38;
+  --warn: #f3c37f;
+  --danger: #ff8f8f;
+  --mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
+  display: block;
+  font:
+    14px/1.5 -apple-system,
+    BlinkMacSystemFont,
+    'Inter',
+    'Segoe UI',
+    system-ui,
+    sans-serif;
+  color: var(--text);
+}
+* {
+  box-sizing: border-box;
+}
+[hidden],
+header,
+.admin-only,
+footer,
+#tokenInput,
+#btnReconnectRelay,
+#settings label:has(#tokenInput),
+.idle svg {
+  display: none !important;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: 16px;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+}
+h2 {
+  font-size: 14px;
+  font-weight: 600;
+}
+h3 {
+  font-size: 13px;
+  font-weight: 600;
+}
+p,
+small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.wrap {
+  max-width: none;
+  padding: 0;
+}
+.grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.stack {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+/* Flatten the bench layout so the pending step leads, then connections, then sharing. */
+.grid > .stack,
+.grid > aside {
+  display: contents;
+}
+#notice {
+  order: -5;
+}
+#task {
+  order: -4;
+}
+aside > section:first-child {
+  order: -3;
+}
+#readOptions {
+  order: -2;
+}
+#sharing {
+  order: -1;
+}
+#settings {
+  order: 2;
+}
+.bar,
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.bar {
+  justify-content: space-between;
+}
+.push {
+  margin-left: auto;
+}
+.panel {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+label {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+label.row {
+  display: flex;
+}
+button,
+select,
+input,
+textarea {
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  max-width: 100%;
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 9px;
+  border: 1px solid var(--line-2);
+  background: var(--surface-2);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+button:hover:not(:disabled) {
+  background: var(--raised);
+}
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--accent-ink);
+}
+.primary:hover:not(:disabled) {
+  background: #9aeedb;
+}
+.danger,
+.primary.danger {
+  background: #b23a4b;
+  border-color: transparent;
+  color: #fff;
+}
+.link {
+  height: auto;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-weight: 500;
+}
+.link:hover:not(:disabled) {
+  background: none;
+  color: var(--accent);
+}
+select,
+input:not([type='checkbox']),
+textarea {
+  padding: 7px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 9px;
+  background: #0b1118;
+}
+input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+input[type='text'] {
+  width: 100%;
+}
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+details {
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+details[open] > summary {
+  margin-bottom: 12px;
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 99px;
+  border: 1px solid var(--line-2);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 600;
+}
+.pill.ok {
+  color: var(--accent);
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+.pill.warn {
+  color: var(--warn);
+  border-color: #f3c37f40;
+  background: #f3c37f12;
+}
+.pill.err {
+  color: var(--danger);
+  border-color: #ff8f8f40;
+  background: #ff8f8f12;
+}
+.label {
+  font: 600 11px/1.4 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+#notice,
+.warn {
+  color: var(--warn);
+}
+#notice {
+  padding: 10px 12px;
+  border: 1px solid #f3c37f33;
+  border-radius: 10px;
+  background: #f3c37f10;
+  font-size: 12px;
+}
+
+/* Connections */
+#connections {
+  display: grid;
+}
+.device {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.device:last-child {
+  border-bottom: 0;
+}
+.device svg {
+  width: 30px;
+  height: 30px;
+  padding: 6px;
+  flex: none;
+  border-radius: 8px;
+  background: var(--surface-2);
+  stroke: var(--muted);
+  fill: none;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.device > div {
+  display: grid;
+  line-height: 1.3;
+}
+.device[data-connected='true'] svg,
+.device[data-needed='true'] svg {
+  stroke: var(--accent);
+  background: var(--accent-soft);
+}
+.device[data-connected='true'] p {
+  color: var(--accent);
+}
+.device[data-needed='true'] p {
+  color: var(--warn);
+}
+.device button {
+  height: 30px;
+  font-size: 12px;
+}
+.device[data-connected='true'] button {
+  color: var(--muted);
+}
+#serialOptions {
+  margin-top: 10px;
+}
+
+/* Approval card */
+#task {
+  padding: 16px 18px;
+  border: 1px solid var(--accent-line);
+  border-radius: 14px;
+  background: linear-gradient(160deg, #11282a, var(--surface) 70%);
+  box-shadow: 0 12px 40px #0006;
+}
+#task:has(.idle) {
+  display: none;
+}
+#queue > div {
+  display: grid;
+  gap: 10px;
+}
+#queue label.row {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  padding: 10px;
+  background: #ff8f8f10;
+  border: 1px solid #ff8f8f40;
+  border-radius: 9px;
+  color: var(--text);
+}
+#queue label.row input {
+  flex: none;
+  margin-top: 2px;
+  accent-color: var(--danger);
+}
+#queue h1,
+#queue p,
+.handoff {
+  overflow-wrap: anywhere;
+}
+#queue h1 {
+  font-size: 16px;
+}
+#queue p {
+  font-size: 13px;
+  color: var(--text-2);
+}
+#queue p.warn {
+  color: var(--warn);
+}
+.cmd,
+pre {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #05080c;
+  color: #aee9dc;
+  font: 12px/1.65 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 300px;
+  overflow: auto;
+}
+.cmd {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  row-gap: 2px;
+}
+.cmd span {
+  color: var(--faint);
+  user-select: none;
+}
+.cmd span.done {
+  color: var(--accent);
+}
+.cmd span.current {
+  color: var(--warn);
+}
+.handoff {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #f3c37f33;
+  background: #f3c37f0d;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.handoff strong {
+  display: block;
+  color: var(--warn);
+  font-size: 13px;
+}
+#queue img {
+  max-width: 100%;
+  max-height: 220px;
+  border-radius: 9px;
+}
+#progress progress {
+  width: 100%;
+  height: 4px;
+  accent-color: var(--accent);
+}
+
+/* Terminal sharing and the owner's local console */
+#sharing,
+#readOptions {
+  border-radius: 12px;
+}
+#liveIndicator {
+  margin-left: auto;
+}
+#console > summary small {
+  margin-left: auto;
+  font: 11px var(--mono);
+  color: var(--faint);
+}
+#term {
+  min-height: 220px;
+  max-height: 55vh;
+  overflow: auto;
+}
+#manualCmd {
+  min-width: 0;
+  flex: 1 1 160px;
+  font-family: var(--mono);
+}
+
+/* Inline mode: only the approval card, plus serial settings when needed. */
+:host([inline]) .grid > .stack > :not(#task, #notice),
+:host([inline]) aside:not(:has(#serialOptions:not([hidden]))),
+:host([inline]) aside > :not(:has(#connections)),
+:host([inline]) .device:not([data-needed='true']),
+details:has(#note) {
+  display: none !important;
+}
+:host([inline]) #task {
+  margin-left: 42px;
+  max-width: 720px;
+}
+:host([inline]) aside > section {
+  margin-left: 42px;
+  max-width: 720px;
+}
+@media (max-width: 760px) {
+  :host([inline]) #task,
+  :host([inline]) aside > section {
+    margin-left: 0;
+  }
+}
+#queue .handoff {
+  overflow-wrap: anywhere;
+}
+#queue .handoff button {
+  justify-self: start;
+  margin-top: 6px;
+}
+#localCopies {
+  margin: 0 16px 16px;
+  overflow-wrap: anywhere;
+}
+#localCopies button {
+  justify-self: start;
+}

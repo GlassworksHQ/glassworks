@@ -260,6 +260,7 @@ abstract class ReadmeSnippets : DefaultTask() {
 val licenceUrls = mapOf(
     "Apache-2.0" to "https://www.apache.org/licenses/LICENSE-2.0",
     "BSD-3-Clause" to "https://opensource.org/license/bsd-3-clause",
+    "OFL-1.1" to "https://openfontlicense.org/open-font-license-official-text/",
 )
 
 /**

@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
 package dev.glassworks
 
 import android.app.Activity
@@ -28,6 +32,8 @@ import dev.glassworks.pane.applyFrom
 import dev.glassworks.pane.intentExtras
 import dev.glassworks.pane.permissionsToAsk
 import dev.glassworks.pane.runningRelayPanes
+import dev.glassworks.page.PageAuth
+import dev.glassworks.page.PageMessages
 import dev.glassworks.platform.Platform
 import dev.glassworks.platform.HotspotAddress
 import dev.glassworks.platform.HotspotFailure
@@ -35,20 +41,14 @@ import dev.glassworks.setup.HotspotPermission
 import dev.glassworks.setup.HotspotStep
 import dev.glassworks.setup.LanSetup
 import dev.glassworks.setup.SetupHotspot
-import dev.glassworks.auth.AuthRedirectGuard
 import dev.glassworks.clarity.ClarityFrames
 import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.HaAuth
-import dev.glassworks.auth.HaTokenClient
-import dev.glassworks.auth.PanelSignIn
-import dev.glassworks.auth.UrlConnectionPoster
 import dev.glassworks.frame.Input
 import dev.glassworks.frame.Orientation
 import dev.glassworks.frame.openSystemSettings
 import dev.glassworks.screen.ScreenHardware
 import dev.glassworks.screen.ScreenRotation
-import dev.glassworks.dashboard.DashboardOptions
-import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.settings.CornerHint
 import dev.glassworks.settings.KioskSettingsOverlay
 import dev.glassworks.settings.PanelBlueprints
@@ -61,6 +61,7 @@ import dev.glassworks.setup.LoadingOverlay
 import dev.glassworks.setup.PageHold
 import dev.glassworks.setup.OfflineText
 import dev.glassworks.setup.holdingPanes
+import dev.glassworks.pocket.PocketMode
 import dev.glassworks.setup.PaneStepFacts
 import dev.glassworks.setup.SetupFlow
 import dev.glassworks.setup.SetupInputs
@@ -78,7 +79,7 @@ import kotlin.system.exitProcess
 
 private val T = Catalog("panel")
 
-open class MainActivity : Activity() {
+open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** The app's runtime, for its parts: the panes' layers over the dashboard ([AppParts.overlays]). */
     private val runtime get() = glassworksRuntime
@@ -135,14 +136,12 @@ open class MainActivity : Activity() {
     /** The setup screen hid for that login page: it comes back once that sign-in ends (#665). */
     private var setupHidForLogin = false
 
-    /** That sign-in: Home Assistant's login page on the panel, for a refresh token of the panel's own (#633). */
-    private val panelSignIn by lazy { PanelSignIn(HaTokenClient(UrlConnectionPoster())) }
+    /** The page's sign-in: its tokens, its `external_auth=1`, and Home Assistant's login page on the panel (#633). */
+    private val pageAuth by lazy { PageAuth(prefs, pageAround) }
+    private val pageMessages by lazy { PageMessages(this, prefs, pageAuth, pageAround) }
 
     /** Signed out on this panel (HA button / frontend logout) and not signed in again (this process). */
     private var signedOutHere = false
-
-    /** Breaks `/auth/authorize` → `external_auth=1` bounce loops when HA rejects auth without revoking the token. */
-    private val authRedirectGuard = AuthRedirectGuard(clock = SystemClock::elapsedRealtime)
 
     /** Setup screen preview (`--ez show_setup true`, `--es setup_step …`): never changes state. */
     private var setupPreview = false
@@ -174,14 +173,14 @@ open class MainActivity : Activity() {
         val testing = glassworks.screen.testDashboard != null
         if (signedIn) {
             Log.i(TAG, "Signed in; loading the dashboard with external auth")
-            authRedirectGuard.reset()
+            pageAuth.redirectGuard.reset()
             usePanelLogin = false
             signedOutHere = false
             if (setupPreview) closeSetupPreview()
             if (!testing) loadDashboard()
         } else {
             Log.i(TAG, "Signed out; showing the sign-in screen")
-            authRedirectGuard.reset()
+            pageAuth.redirectGuard.reset()
             usePanelLogin = false
             signedOutHere = true
             if (!testing) prefs.url.takeIf { it.isNotEmpty() }?.let { page?.load(it) }
@@ -284,9 +283,20 @@ open class MainActivity : Activity() {
         loadDashboard()
     }
 
+    /** The app is Glassworks Pocket: this activity only opened that one ([onCreate]), and nothing of it was made. */
+    private var handedOver = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = KioskPrefs(this)
+        val front = PocketMode.activity(this, runtime)
+        if (front != runtime.components.mainActivity) {
+            // Its launcher entry is off, so only adb and the app itself still start it: what adb asked goes along.
+            handedOver = true
+            startActivity(Intent(this, front).apply { intent?.takeIf(runtime.app::trustsExtras)?.extras?.let(::putExtras) })
+            finish()
+            return
+        }
         val restarted = prefs.takeSetupUpAtRestart()
         if (restarted) Log.i(TAG, "Setup screen: up again after the app's restart")
         // Recreated (a new language, `set_locale`): the first activity read the restart's mark, so it carries on here.
@@ -473,9 +483,9 @@ open class MainActivity : Activity() {
             }
         }
         dashboardLoadAt = SystemClock.elapsedRealtime()
-        authRedirectGuard.onDashboardLoad()
+        pageAuth.redirectGuard.onDashboardLoad()
         awaitingDashboardView = true
-        go(externalize(url))
+        go(pageAuth.externalize(url))
     }
 
     private var dashboardLoadAt = 0L
@@ -518,6 +528,8 @@ open class MainActivity : Activity() {
             dev.glassworks.engine.PageCapture.place(pageHold, area)
         }
         override fun capturePage(done: (android.graphics.Bitmap?) -> Unit) = dev.glassworks.engine.PageCapture.capture(page, done)
+        override fun openBlock(block: dev.glassworks.engine.ViewBlock, done: (View?, dev.glassworks.engine.ViewProblem?) -> Unit) =
+            page?.openBlock(block, done)
         override fun hideMenu() { if (::settingsOverlay.isInitialized && settingsOverlay.isShowing) settingsOverlay.hide() }
         override fun userActivity() = glassworks.screen.userActivity()
         override fun openMoreInfo(entityId: String) {
@@ -560,7 +572,7 @@ open class MainActivity : Activity() {
         if (beforeNotificationPage == null) beforeNotificationPage = currentUrl ?: prefs.url // nothing loaded yet: a new activity
         Log.i(TAG, "Notification: opening a view")
         if (FrontendUrls.sameOrigin(currentUrl, url)) page?.post(navigate(url))
-        else page?.load(externalize(url))
+        else page?.load(pageAuth.externalize(url))
     }
 
     /** The view closed (timeout, Back now, clear_notification): back where the panel was. */
@@ -573,9 +585,6 @@ open class MainActivity : Activity() {
 
     /** In place, replacing the history entry: dashboard → view → dashboard leaves one entry, not three. */
     private fun navigate(url: String) = JSONObject().put("type", "navigate").put("url", url).put("replace", true)
-
-    private fun externalize(url: String): String =
-        if (HaAuth.signedIn && FrontendUrls.sameOrigin(url, HaAuth.signedInBase)) FrontendUrls.withFlag(url) else url
 
     // ---- first-boot setup screen (docs/onboarding.md step 4; rules in setup/SetupState.kt)
 
@@ -1066,43 +1075,8 @@ open class MainActivity : Activity() {
         setupOverlay.hide()
         // HA's login page for the panel's own sign-in, also when the page still has a session of its own: that session
         // isn't the panel's sign-in, and the next start would ask again (#633).
-        if (!HaAuth.signedIn) prefs.haBase?.let { page?.load(panelSignIn.start(it)) }
+        if (!HaAuth.signedIn) pageAuth.loginPage()?.let { page?.load(it) }
         refreshSetup()
-    }
-
-    /**
-     * The code from Home Assistant's login page on the panel becomes the panel's sign-in, stored as the QR code's is.
-     * HaAuth's listener then loads the dashboard. If it fails, the Sign-in step comes back over a new login page.
-     * Called from [PageHost.redirect], whose `about:blank` the engine queues on the main looper once it returns. The
-     * worker starts from a later message, so its outcome always lands after that load and the dashboard is last.
-     */
-    private fun finishPanelSignIn(url: String) = handler.post {
-        if (isDestroyed) return@post
-        showLoadingScreen(LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, prefs.shownHost(url)))
-        Thread({
-            val failed = when (val o = panelSignIn.finish(url)) {
-                is PanelSignIn.Outcome.Failed -> o.reason
-                is PanelSignIn.Outcome.SignedIn -> try {
-                    prefs.auth = o.auth
-                    null
-                } catch (e: SignInNotStored) {
-                    e.message
-                }
-            }
-            if (failed == null) {
-                Log.i(TAG, "Signed in on this panel (refresh token stored)")
-                // Drops any access token cached for an earlier sign-in, and tells every screen.
-                HaAuth.signInStored("Signed in on this panel")
-                return@Thread
-            }
-            Log.w(TAG, "Sign-in on this panel failed: $failed")
-            handler.post {
-                if (isDestroyed) return@post
-                usePanelLogin = false
-                prefs.haBase?.let { page?.load(panelSignIn.start(it)) }
-                refreshSetup()
-            }
-        }, "panel-signin").apply { isDaemon = true }.start()
     }
 
     private fun onManualHaUrl(raw: String) {
@@ -1145,6 +1119,7 @@ open class MainActivity : Activity() {
 
     // ---- intents (see app/README.md):
     //   --es url <url>          set + persist the dashboard URL
+    //   --es mode pocket|panel  Glassworks Pocket (#1878, generic Android only) or the wall panel; restarts the process
     //   --es open <url>         navigate once, without persisting
     //   --ez test_hold true [--ei test_hold_s 1800] [--es test_dashboard http://127.0.0.1:<port>/… or a LAN IP]
     //                           a test's hold (ScreenPolicy.testHold), and its own dashboard while it lasts
@@ -1194,6 +1169,16 @@ open class MainActivity : Activity() {
             prefs.urlSetting = it // a URL, or "auto"
             needsRestart = needsRestart || prefs.engineStart() != oldStart // hosts, or the dashboard's origin (#198)
             if (fromNewIntent) loadDashboard()
+        }
+        intent.getStringExtra("mode")?.let { mode ->
+            intent.removeExtra("mode")
+            if (PocketMode.choose(this, runtime, pocket = mode == "pocket")) {
+                // Posted: only an activity in front may start the app again, and a cold start isn't there yet. No
+                // permission dialog on the way: it would take the front.
+                askingPermissions = true
+                handler.post(::restartProcess)
+                return
+            }
         }
         intent.getStringExtra("ha_discovered")?.let { if (fromNewIntent) onHaFound(it) }
         if (intent.getBooleanExtra("open_settings", false)) glassworks.frame.openSystemSettings(this)
@@ -1278,7 +1263,7 @@ open class MainActivity : Activity() {
             return
         }
         if (fromNewIntent && intent.getBooleanExtra("reload", false)) {
-            authRedirectGuard.onDashboardLoad()
+            pageAuth.redirectGuard.onDashboardLoad()
             page?.reload()
         }
         // One-off navigation that does NOT change the saved dashboard URL.
@@ -1373,7 +1358,7 @@ open class MainActivity : Activity() {
     private var wakeKeyCode: Int? = null
 
     /** A key wakes a screen that sleeps with its backlight off, and its repeats/release do nothing else (ScreenPolicy.blackout). */
-    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+    private fun wakesByKey(event: android.view.KeyEvent): Boolean {
         if (glassworks.screen.blackout) {
             if (event.action == android.view.KeyEvent.ACTION_DOWN) {
                 wakeKeyCode = event.keyCode
@@ -1385,8 +1370,10 @@ open class MainActivity : Activity() {
             if (event.action == android.view.KeyEvent.ACTION_UP || event.isCanceled) wakeKeyCode = null
             return true
         }
-        return super.dispatchKeyEvent(event)
+        return false
     }
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = wakesByKey(event) || super.dispatchKeyEvent(event)
 
     private val idleTouch = IdleTouch(
         screensaverShowing = { extensionLayer?.screensaverShowing == true },
@@ -1422,6 +1409,22 @@ open class MainActivity : Activity() {
         }
         return super.dispatchTouchEvent(ev)
     }
+
+    /** The touch in a dialog woke a screen that slept with its backlight off, whose black lies under the dialog. */
+    private var dialogTouchWoke = false
+
+    /** As [dispatchTouchEvent] and [blackoutView] have it for the page. */
+    override fun takesDialogTouch(ev: MotionEvent): Boolean {
+        val down = ev.actionMasked == MotionEvent.ACTION_DOWN
+        val woke = extensionLayer?.consume(ev.actionMasked) == true
+        if (down) {
+            dialogTouchWoke = !woke && glassworks.screen.blackout
+            if (dialogTouchWoke) glassworks.screen.wake("touch") else glassworks.screen.userActivity()
+        }
+        return woke || dialogTouchWoke
+    }
+
+    override fun takesDialogKey(event: android.view.KeyEvent) = wakesByKey(event)
 
     /**
      * The corner hint shows while it is armed (setup finished, never dismissed) and nothing covers the dashboard; it
@@ -1518,7 +1521,7 @@ open class MainActivity : Activity() {
     private fun openBlueprintLink(url: String) {
         Log.i(TAG, "Blueprints: opening Home Assistant's page in the dashboard")
         if (FrontendUrls.sameOrigin(currentUrl, url)) page?.post(JSONObject().put("type", "navigate").put("url", url).put("replace", false))
-        else page?.load(externalize(url))
+        else page?.load(pageAuth.externalize(url))
     }
 
     private var restartWaitingSince = 0L
@@ -1554,7 +1557,7 @@ open class MainActivity : Activity() {
         VitroSentinel.restarting() // the app's own restart isn't a failed start: a start that stayed up clears its strikes
         // the setup screen comes back first in the new process, so the dashboard never shows in between
         prefs.markSetupUpAtRestart(::setupOverlay.isInitialized && setupOverlay.isShowing && !setupPreview)
-        val main = glassworks.components.mainActivity
+        val main = PocketMode.activity(this, runtime)
         val onScreen = resumed && RestartActivity.start(this, main)
         Log.i(TAG, "restarting: ${if (onScreen) "reopened by RestartActivity" else "reopened by an alarm"}")
         if (!onScreen) {
@@ -1728,11 +1731,7 @@ open class MainActivity : Activity() {
         }
 
         override fun onBlocked(reason: String) {
-            handler.post {
-                frontendLoading = false
-                handler.removeCallbacks(hideLoading)
-                hideConnecting("engine blocked")
-            }
+            handler.post { stopWaiting("engine blocked") }
         }
 
         override fun onLocationChange(url: String?) {
@@ -1744,35 +1743,7 @@ open class MainActivity : Activity() {
             handler.post { refreshSetup() }
         }
 
-        // Once signed in, every top-level HA page gets external_auth=1, so the content script
-        // installs window.externalApp before the frontend starts (also after reloads and redirects).
-        override fun redirect(url: String): String? {
-            // Home Assistant sending the panel's own sign-in back: the app takes the code, the page never loads it.
-            if (panelSignIn.isCallback(url, prefs.haBase)) {
-                finishPanelSignIn(url)
-                return "about:blank"
-            }
-            if (!HaAuth.signedIn) return null
-            val base = HaAuth.signedInBase
-            return when {
-                FrontendUrls.isAuthorizePage(url, base) -> {
-                    val target = prefs.url.takeIf { it.isNotEmpty() }?.let(::externalize) ?: return null
-                    if (!authRedirectGuard.onAuthorizeRedirect()) {
-                        Log.w(TAG, "Stopping /auth/authorize redirect loop; letting the sign-in page load")
-                        handler.post {
-                            frontendLoading = false
-                            handler.removeCallbacks(hideLoading)
-                            hideConnecting("auth redirect loop")
-                        }
-                        null
-                    } else {
-                        target
-                    }
-                }
-                FrontendUrls.needsFlag(url, base) -> FrontendUrls.withFlag(url)
-                else -> null
-            }
-        }
+        override fun redirect(url: String): String? = pageAuth.redirect(url)
 
         override fun onPageStart(url: String) {
             notDrawnAfterAll()
@@ -1783,7 +1754,7 @@ open class MainActivity : Activity() {
             offlineShown = false
             // Not a new session's empty first page: its paint and stop aren't the dashboard's (afterFirstFrame).
             if (url.startsWith("http")) webPageStarted = true
-            if (url.startsWith("http") && !(authRedirectGuard.loopBroken && FrontendUrls.isAuthorizePage(url, prefs.haBase))) {
+            if (url.startsWith("http") && !(pageAuth.redirectGuard.loopBroken && FrontendUrls.isAuthorizePage(url, prefs.haBase))) {
                 if (pageShown && !loadingOverlay.isShowing) {
                     // A page change over a page on screen: keep it, as a browser does, with the bar if it takes a moment.
                     // A browser's next document paints its own first screen before it's ready: hold a picture of this one.
@@ -1825,9 +1796,44 @@ open class MainActivity : Activity() {
 
         // ---- page <-> app messaging (assets/extension/content.js)
 
-        override fun onConnect(port: PagePort) = PageConnect.greet(port, stateJson(), configJson())
+        override fun onConnect(port: PagePort) = pageMessages.onConnect(port)
 
-        override fun onPortMessage(port: PagePort, message: JSONObject) = onPortRequest(message, port)
+        override fun onPortMessage(port: PagePort, message: JSONObject) = pageMessages.onMessage(message, port)
+    }
+
+    /** What the page's sign-in and messages need from this activity ([PageAuth], [PageMessages]). */
+    private val pageAround = object : PageAuth.Host, PageMessages.Host {
+        override fun post(block: () -> Unit) { handler.post(block) }
+        override val alive get() = !isDestroyed
+        override fun stopWaiting(reason: String) = this@MainActivity.stopWaiting(reason)
+
+        override fun signInFinishing(url: String) =
+            showLoadingScreen(LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, prefs.shownHost(url)))
+
+        // The Sign-in step comes back over the new login page.
+        override fun signInFailed(loginPage: String?) {
+            usePanelLogin = false
+            loginPage?.let { page?.load(it) }
+            refreshSetup()
+        }
+
+        override fun state() = stateJson()
+        override fun config() = configJson()
+        override val keepsPageStorage get() = runtime.engine.keepsPageStorage
+
+        override fun launching() {
+            frontendLoading = true
+            Log.i(TAG, "Home Assistant's launch screen is up: waiting for it to go")
+        }
+
+        override fun ready(why: String, settleMs: Long, signInPage: Boolean) = onPageReady(why, settleMs, signInPage)
+    }
+
+    /** The page won't say that it's drawn: the connecting screen goes now, for [reason]. */
+    private fun stopWaiting(reason: String) {
+        frontendLoading = false
+        handler.removeCallbacks(hideLoading)
+        hideConnecting(reason)
     }
 
     private fun configJson() = JSONObject()
@@ -1851,36 +1857,6 @@ open class MainActivity : Activity() {
         page?.post(JSONObject().put("type", "state").put("state", stateJson()))
     }
 
-    /**
-     * Request/response over the native port (content.js `request()`): `{type, id, ...}` in,
-     * `{type: "reply", id, ...}` out. Used instead of sendNativeMessage replies, which don't reach
-     * the page in this GeckoView build ("Invalid event data for callback").
-     */
-    private fun onPortRequest(m: JSONObject, port: PagePort) {
-        if (m.optString("type") == "dashboards") { onDashboards(m, port); return }
-        if (m.optString("type") == "haTheme") { onHaTheme(m, port); return }
-        if (m.optString("type") == "pageStorage") { onPageStorage(m, port); return }
-        if (m.optString("type") == "ready") { onPageReady(port, m.optString("why"), m.optLong("settleMs")); return }
-        if (m.optString("type") == "launch") {
-            if (port.topLevel) handler.post { frontendLoading = true; Log.i(TAG, "Home Assistant's launch screen is up: waiting for it to go") }
-            return
-        }
-        val id = m.optInt("id", -1)
-        if (id < 0) return
-        fun reply(o: JSONObject?) {
-            val out = o ?: JSONObject().put("success", false)
-            out.put("type", "reply").put("id", id)
-            handler.post { runCatching { port.post(out) } }
-        }
-        when (m.optString("type")) {
-            "config" -> reply(JSONObject().put("config", configJson()))
-            "state" -> reply(JSONObject().put("state", stateJson()))
-            "getExternalAuth" -> externalAuth(m, port, ::reply)
-            "revokeExternalAuth" -> revokeExternalAuth(port, ::reply)
-            else -> reply(null)
-        }
-    }
-
     /** What [onPageReady] still has to do for the page that said so; gone with that page ([notDrawnAfterAll]). */
     private var pageDrawn: Runnable? = null
 
@@ -1890,16 +1866,10 @@ open class MainActivity : Activity() {
         pageDrawn = null
     }
 
-    /**
-     * `{type: "ready"}` from content.js: the top-level page is drawn (Home Assistant removed its own
-     * launch screen), so the connecting screen cross-fades into it and the frontend's white splash never
-     * shows (#63 round 2). [settleMs]: how much later its frame is on the glass. A frame's word doesn't count.
-     */
-    private fun onPageReady(sender: PagePort, why: String, settleMs: Long) {
-        if (!sender.topLevel) { Log.i(TAG, "A frame said ready ($why): ignored"); return }
-        if (!FrontendUrls.isAuthorizePage(sender.url, HaAuth.signedInBase)) authRedirectGuard.reset()
+    /** The page is drawn ([PageMessages.Host.ready]): the connecting screen cross-fades into it, once its frame shows. */
+    private fun onPageReady(why: String, settleMs: Long, signInPage: Boolean) {
         // Home Assistant's sign-in page is no page to keep: the dashboard after it gets the full loading screen.
-        val shown = !FrontendUrls.isAuthorizePage(sender.url, prefs.haBase)
+        val shown = !signInPage
         if (awaitingDashboardView && shown) {
             awaitingDashboardView = false
             firstDashboardView = currentUrl
@@ -1918,104 +1888,8 @@ open class MainActivity : Activity() {
         if (settleMs > 0L) handler.postDelayed(drawn, settleMs.coerceAtMost(SETTLE_MAX_MS)) else handler.post(drawn)
     }
 
-    /**
-     * `{type: "dashboards", json: "[{url_path,title}]"}` from the HA frontend (content.js, the page's
-     * own `lovelace/dashboards/list`), for the ESPHome "Dashboard" select. Only the top-level page on
-     * the Home Assistant the panel uses is believed.
-     */
-    private fun onDashboards(m: JSONObject, sender: PagePort) {
-        if (!sender.topLevel || !FrontendUrls.sameOrigin(sender.url, prefs.haBase)) {
-            Log.w(TAG, "dashboard list from ${sender.url} ignored (not the Home Assistant in use)")
-            return
-        }
-        val list = DashboardOptions.parse(m.optString("json")) ?: return
-        Log.d(TAG, "${list.size} dashboard(s) from the frontend")
-        Dashboards.report(list)
-    }
-
-    /**
-     * `{type: "pageStorage", json}` from the HA frontend (content.js: the page's `localStorage`, credentials left out),
-     * kept for cards that run outside Home Assistant's origin, Vitro's web islands (#881, [HaPageStorage]). Only the
-     * top-level page on the Home Assistant the panel uses is believed, as with the dashboards. Kept only while the
-     * engine uses it (Vitro on): with Vitro off, the app keeps no copy of HA's storage.
-     */
-    private fun onPageStorage(m: JSONObject, sender: PagePort) {
-        if (!runtime.engine.keepsPageStorage) return
-        val url = sender.url
-        if (!sender.topLevel || url == null || !FrontendUrls.sameOrigin(url, prefs.haBase)) return
-        val json = m.optString("json").ifEmpty { return }
-        dev.glassworks.web.HaPageStorage.putLater(applicationContext, url, json)
-    }
-
-    /**
-     * `{type: "haTheme", dark?, primary?, accent?, background?}` from the HA frontend (content.js: the page's
-     * `hass.themes.darkMode` and its theme colors as `#rrggbb`), for the overlays that follow Home Assistant's dark mode
-     * or take its colors (#691). Only the top-level page on the Home Assistant the panel uses is believed, as with the
-     * dashboards; saved, so the overlays have them from the next start. A part that isn't one is left as it was.
-     */
-    private fun onHaTheme(m: JSONObject, sender: PagePort) {
-        if (!sender.topLevel || !FrontendUrls.sameOrigin(sender.url, prefs.haBase)) {
-            Log.w(TAG, "theme from ${sender.url} ignored (not the Home Assistant in use)")
-            return
-        }
-        val dark = m.opt("dark") as? Boolean
-        fun colour(k: String) = (m.opt(k) as? String)?.let(dev.glassworks.theme.Themes::colour)
-        val primary = colour("primary"); val background = colour("background")
-        val colors = if (primary != null && background != null) dev.glassworks.theme.Themes.Palette(primary, colour("accent") ?: primary, background) else null
-        handler.post {
-            if (dark != null && prefs.haDark != dark) { prefs.haDark = dark; Log.i(TAG, "Home Assistant is in ${if (dark) "dark" else "light"} mode") }
-            if (colors != null && prefs.haColors != colors) { prefs.haColors = colors; Log.i(TAG, "Home Assistant's theme colors changed") }
-        }
-    }
-
-    /** Only the signed-in HA origin may ask for tokens. */
-    private fun senderAllowed(sender: PagePort): Boolean =
-        sender.topLevel && FrontendUrls.sameOrigin(sender.url, HaAuth.signedInBase)
-
-    /** `externalApp.getExternalAuth` → `{success, access_token, expires_in}` (never logged). */
-    private fun externalAuth(msg: JSONObject, sender: PagePort, reply: (JSONObject) -> Unit) {
-        if (!senderAllowed(sender)) {
-            Log.w(TAG, "getExternalAuth from ${sender.url} refused (not the signed-in Home Assistant)")
-            if (sender.topLevel) {
-                handler.post {
-                    frontendLoading = false
-                    handler.removeCallbacks(hideLoading)
-                    hideConnecting("external auth refused")
-                }
-            }
-            reply(JSONObject().put("success", false))
-            return
-        }
-        HaAuth.accessToken(force = msg.optBoolean("force")) { a ->
-            val r = when (a) {
-                is HaAuth.Access.Ok -> JSONObject().put("success", true)
-                    .put("access_token", a.accessToken)
-                    // GeckoView native-message replies go through GeckoBundle, which has no Long:
-                    // a Long here fails with "Invalid event data for callback" and the page never hears back.
-                    .put("expires_in", a.expiresIn.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt())
-                is HaAuth.Access.Failed -> {
-                    Log.w(TAG, "getExternalAuth failed: ${a.reason}")
-                    authRedirectGuard.onExternalAuthFailed()
-                    handler.post {
-                        frontendLoading = false
-                        handler.removeCallbacks(hideLoading)
-                        hideConnecting("external auth failed: ${a.reason}")
-                    }
-                    JSONObject().put("success", false)
-                }
-            }
-            Log.d(TAG, "getExternalAuth -> success=${r.optBoolean("success")}")
-            reply(r)
-        }
-    }
-
-    /** `externalApp.revokeExternalAuth`: the user logged out in the HA frontend. */
-    private fun revokeExternalAuth(sender: PagePort, reply: (JSONObject) -> Unit) {
-        if (!senderAllowed(sender)) { reply(JSONObject().put("success", false)); return }
-        HaAuth.signOut("logged out in the frontend") { ok -> reply(JSONObject().put("success", ok)) }
-    }
-
     override fun onDestroy() {
+        if (handedOver) return super.onDestroy()
         HaAuth.removeListener(authListener)
         Language.removeListener(languageListener)
         extensionLayer?.detach()

@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
 // The parity harness's islands (ParityIslands.kt): each island page, served by Vitro's own island server and bridge
 // in the JVM test over loopback, drawn by headless Chromium at the island's CSS width and the frame's density, and
 // saved as a PNG with a transparent background, to be laid over Vitro's render where the island sits.

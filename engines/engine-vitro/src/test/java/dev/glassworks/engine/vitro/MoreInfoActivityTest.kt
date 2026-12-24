@@ -468,24 +468,25 @@ class MoreInfoActivityTest {
     }
 
     @Test
-    fun anIntegrationCauseHaWouldDrawAsABrandImageIsUnsupported() {
+    fun anIntegrationWithoutAnIconHasItsPicture() {
         val s = store()
         val viaHue = HaLogbook.rowCause(LogbookEntry(DOOR, null, null, "on", nowSec, contextEventType = "call_service", contextDomain = "hue"),
             HaLogbook.Users.NONE, s::get)!!
-        assertEquals(HaLogbook.UNSUPPORTED, HaLogbook.causeIcon(viaHue))
+        assertEquals(HaLogbook.PICTURE, HaLogbook.causeIcon(viaHue))
         // A domain HA has a fallback icon for draws it.
         val viaLight = HaLogbook.rowCause(LogbookEntry(DOOR, null, null, "on", nowSec, contextEventType = "call_service", contextDomain = "light"),
             HaLogbook.Users.NONE, s::get)!!
         assertEquals("mdi:lightbulb", HaLogbook.causeIcon(viaLight))
     }
 
+    /** #4118: it was handed to Home Assistant's own dialog before. */
     @Test
-    fun aRowVitroCantDrawAsHaDoesHandsTheDialogToHasFrontend() {
+    fun aRowAnIntegrationCausedIsDrawnHere() {
         val sheet = open(store(door()), DOOR)
         logbook().onEvent(message(row(DOOR, "on", 60.0, "context_event_type" to "call_service", "context_domain" to "hue")), true)
         idle()
-        assertEquals(DOOR to "info", handedOff.single().first to handedOff.single().second)
-        assertTrue(sheet.activityView().rows.isEmpty())
+        assertTrue(handedOff.toString(), handedOff.isEmpty())
+        assertEquals(1, sheet.activityView().rows.size)
     }
 
     @Test

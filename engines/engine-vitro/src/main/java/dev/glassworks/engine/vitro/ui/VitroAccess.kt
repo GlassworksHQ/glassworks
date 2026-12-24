@@ -15,6 +15,7 @@ import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.AdapterView
 import android.widget.CompoundButton
 import android.widget.EditText
 import android.widget.SeekBar
@@ -143,7 +144,12 @@ internal object VitroAccess {
     /** Every exposed control under [root] takes keyboard focus, and is a button unless it says what else it is. */
     fun applyDefaults(root: View) {
         if (root.visibility != View.VISIBLE) return
-        if (isControl(root)) {
+        if (root is AdapterView<*>) {
+            // Android's lists are clickable from the start, and say the same of the box round each row. Without a tap of the
+            // list's own only what's in the rows is something to press (#4060).
+            if (root.onItemClickListener == null) root.isClickable = false
+            if (declared.add(root)) root.accessibilityDelegate = LIST
+        } else if (isControl(root)) {
             if (!explicitlyFocusable(root)) root.isFocusable = true
             if (root !in declared && !hasOwnRole(root)) {
                 declared += root
@@ -197,6 +203,19 @@ internal object VitroAccess {
     }
 
     private val BUTTON = RoleDelegate(A11yRole.BUTTON, null, null)
+
+    /** A list is where its rows are, no stop of its own. TalkBack hears how many there are, which newer Androids leave open. */
+    private val LIST = object : View.AccessibilityDelegate() {
+        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(host, info)
+            info.isClickable = false
+            info.isFocusable = false
+            info.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
+            info.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_FOCUS)
+            val rows = (host as? AdapterView<*>)?.adapter?.count ?: return
+            info.collectionInfo = AccessibilityNodeInfo.CollectionInfo.obtain(rows, 1, false)
+        }
+    }
 
     private class RoleDelegate(
         val role: A11yRole,

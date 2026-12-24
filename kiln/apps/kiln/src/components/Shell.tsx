@@ -15,7 +15,7 @@ import { FlowAction, GoControl, LinkContext, LockGlyph, NavContext, type Go, typ
 import { LanguagePicker } from './LanguagePicker';
 import { useText } from '../i18n/I18n';
 import { kilnText, useKilnT } from '../i18n/kiln';
-import { useBench, type BenchDetails } from '../report/Bench';
+import { useBench, type BenchDetails } from '../report/progress';
 import type { Diagnostic } from '../report/diagnostics';
 import { ReportProblem } from '../report/ProblemDialog';
 import { browserLine, whereLine } from '../report/problem';

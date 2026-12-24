@@ -1,0 +1,26 @@
+{
+ "title": "A shortcut card with a thick border (#4125)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "shortcut",
+  "tap_action": {
+   "action": "navigate",
+   "navigation_path": "/config/areas/area/hallway"
+  },
+  "card_mod": {
+   "style": "ha-card { border: 4px solid orange; }"
+  }
+ },
+ "fixture": {
+  "states": {},
+  "areas": [
+   {
+    "area_id": "hallway",
+    "name": "Hallway",
+    "icon": "mdi:door"
+   }
+  ]
+ }
+}
