@@ -1,0 +1,54 @@
+import fs from "node:fs";
+import path from "node:path";
+import catalog from "../../../shards/catalog.json";
+
+/*
+ * Community shards, from marketplace/shards/<id>.json (docs/shards/marketplace.md): their authors' entries, which CI holds
+ * to the packages they name (tools/shards/marketplace.py). What's in one is a stranger's text: it's shown as text, its
+ * links are https://github.com ones, and it carries no picture.
+ */
+export type CommunityShard = {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  version: string;
+  publisher: string;
+  uses: string[];
+  requires: string[];
+  /** its key's fingerprint, as the panel shows it */
+  key: string;
+  license: string;
+  source: string;
+  gwp: { url: string; sha256: string; size: number };
+};
+
+const SITE = "https://www.glassworks.dev";
+
+/** Every entry in [dir], by name. Only next.config.ts and the tests name a folder: the bundler can't follow one it's given, and
+ * would ship the whole repo with each page, so it's told not to try. The entries ship by outputFileTracingIncludes. */
+export function readCommunity(dir = path.join(process.cwd(), "../marketplace/shards")): CommunityShard[] {
+  return fs
+    .readdirSync(/* turbopackIgnore: true */ dir)
+    .filter((f) => f.endsWith(".json"))
+    .map((f) => {
+      const e = JSON.parse(fs.readFileSync(path.join(/* turbopackIgnore: true */ dir, f), "utf8")) as CommunityShard;
+      if (`${e.id}.json` !== f) throw new Error(`marketplace/shards/${f}: its id is ${e.id}`);
+      if (!e.source.startsWith("https://github.com/") || !e.gwp.url.startsWith(`${e.source}/releases/download/`)) throw new Error(`marketplace/shards/${f}: a link that isn't its own repository's`);
+      return e;
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, "en"));
+}
+
+/** The link an owner pastes on the Manage page. It stays the same for every version, so a panel finds updates there. */
+export const installLink = (id: string) => `${SITE}/shards/${id}.gwp`;
+
+/** Where each of those links leads now, for next.config.ts: the version that passed the checks. */
+export const installRedirects = (entries: CommunityShard[]) =>
+  entries.map((e) => ({ source: `/shards/${e.id}.gwp`, destination: e.gwp.url, permanent: false }));
+
+/** Every shard there is, for programs: /shards/index.json. */
+export const shardIndex = (entries: CommunityShard[]) => ({
+  format: 1,
+  shards: [...catalog.shards.map((s) => ({ ...s, official: true })), ...entries.map((e) => ({ ...e, official: false, link: installLink(e.id) }))],
+});

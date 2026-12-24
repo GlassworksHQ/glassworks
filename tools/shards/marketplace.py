@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+"""Checks the community shards' entries, marketplace/shards/<id>.json (docs/shards/marketplace.md).
+
+  python3 tools/shards/marketplace.py                          # every entry's own fields, offline
+  python3 tools/shards/marketplace.py --base origin/main       # and what a pull request may change of what's there
+  python3 tools/shards/marketplace.py --base REF --checker libs/shard-check/build/install/shard-check/bin/shard-check
+        # and downloads each package the pull request adds or changes, and runs shard-check on it
+  python3 tools/shards/marketplace.py --all --checker …        # every package again: a link that died, bytes that changed
+
+An entry repeats what its package says, and the package wins: a difference is an error. Nothing of a shard is ever run.
+"""
+import argparse
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools/release'))
+from check_shard_catalog import ABIS, ID, MAX_ZIP, REQUIRES, SEMVER, SHA256, USES, fingerprint, official_keys, semver  # noqa: E402
+
+FOLDER = 'marketplace/shards'
+CATEGORIES = {'screensaver', 'doorbell', 'notifications', 'audio', 'camera', 'controls', 'information', 'other'}
+REQUIRED = ['id', 'name', 'description', 'category', 'version', 'publisher', 'apiVersion', 'minApp', 'minSdk', 'abis', 'uses', 'requires', 'key', 'publicKey',
+            'license', 'source', 'gwp']
+OPTIONAL = ['homepage']
+TEXT = {'name': 40, 'description': 200, 'publisher': 60, 'license': 60}
+# What the package itself says, by shard-check's name for it.
+FROM_PACKAGE = {'id': 'id', 'name': 'name', 'version': 'version', 'publisher': 'publisher', 'apiVersion': 'apiVersion', 'minApp': 'minApp', 'minSdk': 'minSdk',
+                'abis': 'abis', 'uses': 'uses', 'publicKey': 'key', 'key': 'fingerprint'}
+SOURCE = re.compile(r'^https://github\.com/([A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100})$')
+
+
+class Problem(ValueError):
+    """What's wrong with an entry, for its author."""
+
+
+def need(ok, message):
+    if not ok:
+        raise Problem(message)
+
+
+def check_entry(e, name, official):
+    """Entry [e] of file [name].json on its own. [official]: (ids and names, keys) of Glassworks' own shards."""
+    need(isinstance(e, dict), "it isn't a JSON object")
+    for k in REQUIRED:
+        need(k in e, f'no "{k}"')
+    for k in e:
+        need(k in REQUIRED or k in OPTIONAL, f'an unknown field "{k[:40]}"')
+    for k, most in TEXT.items():
+        v = e[k]
+        need(isinstance(v, str) and v == v.strip() and 0 < len(v) <= most and v.isprintable(), f'{k} is one line of 1 to {most} characters')
+    need(isinstance(e['id'], str) and ID.match(e['id']) and e['id'] == name, f'the file is {name}.json, so the id is "{name}"')
+    names, keys = official
+    need(e['id'] not in names and e['name'].casefold() not in names, f'{e["name"]} is one of Glassworks\' own shards')
+    need('glassworks' not in (e['publisher'] + e['name']).casefold(), 'only Glassworks\' own shards carry its name')
+    need(e['category'] in CATEGORIES, f'category is one of {", ".join(sorted(CATEGORIES))}')
+    for k in ('version', 'minApp'):
+        need(isinstance(e[k], str) and SEMVER.match(e[k]), f'{k} is MAJOR.MINOR.PATCH')
+    for k in ('apiVersion', 'minSdk'):
+        need(type(e[k]) is int and e[k] > 0, f'{k} is a whole number')
+    for k, known in (('abis', ABIS), ('uses', USES), ('requires', REQUIRES)):
+        need(isinstance(e[k], list) and all(isinstance(x, str) for x in e[k]) and set(e[k]) <= known and len(set(e[k])) == len(e[k]), f'{k} is a list of {", ".join(sorted(known))}')
+    need(set(e['requires']) <= set(e['uses']), 'requires names something uses doesn\'t')
+    halves = e['publicKey'].split(' ') if isinstance(e['publicKey'], str) else []
+    need(len(halves) == 2 and all(SHA256.match(h) for h in halves), 'publicKey is the two halves of the key that signed it, as checkShard writes it')
+    need(e['key'] == fingerprint(*halves), 'key isn\'t the fingerprint of publicKey')
+    need(e['publicKey'] not in keys, 'it\'s signed with Glassworks\' own key')
+    source = SOURCE.match(e['source']) if isinstance(e['source'], str) else None
+    need(source, 'source is the shard\'s repository, https://github.com/<owner>/<repository>')
+    if 'homepage' in e:
+        need(isinstance(e['homepage'], str) and re.match(r'^https://[^\s"<>]{1,200}$', e['homepage']), 'homepage is an https:// link')
+    g = e['gwp']
+    need(isinstance(g, dict) and set(g) == {'url', 'sha256', 'size'}, 'gwp has a url, a sha256 and a size')
+    # A release's own file under its version's name, so a listed version's bytes aren't somewhere they can quietly change.
+    need(isinstance(g['url'], str) and re.fullmatch(re.escape(e['source']) + r'/releases/download/[A-Za-z0-9._%/-]{1,100}/' + re.escape(f'{e["id"]}-{e["version"]}.gwp'), g['url']),
+         f'gwp.url is {e["source"]}/releases/download/<tag>/{e["id"]}-{e["version"]}.gwp')
+    need(isinstance(g['sha256'], str) and SHA256.match(g['sha256']), 'gwp.sha256 is 64 lowercase hex digits')
+    need(type(g['size']) is int and 0 < g['size'] <= MAX_ZIP, f'gwp.size is 1 to {MAX_ZIP} bytes')
+
+
+def check_change(old, new):
+    """What an update may not do, whoever sends it. A panel pins the key too, so these are about who the entry belongs to."""
+    need(new['publicKey'] == old['publicKey'], 'it\'s signed with another key than the version listed now. Panels that have it would refuse it: that\'s a new shard, with a new id')
+    need(new['source'] == old['source'], 'source moved. Say so in the pull request, and a maintainer will check that it\'s still you')
+    if new['gwp'] != old['gwp'] or new['version'] != old['version']:
+        need(semver(new['version']) > semver(old['version']), f'the version listed now is {old["version"]}: an update\'s is higher')
+
+
+def download(url, size, to):
+    """At most [size] bytes of [url] into [to]; returns their SHA-256."""
+    digest = hashlib.sha256()
+    got = 0
+    request = urllib.request.Request(url, headers={'User-Agent': 'glassworks-marketplace'})
+    try:
+        with urllib.request.urlopen(request, timeout=60) as r, open(to, 'wb') as f:
+            if not r.url.startswith('https://'):
+                raise Problem(f'{url} leads off https')
+            while chunk := r.read(1 << 16):
+                got += len(chunk)
+                need(got <= size, f'the package is larger than gwp.size, {size}')
+                digest.update(chunk)
+                f.write(chunk)
+    except OSError as e:
+        raise Problem(f'{url} didn\'t download: {e}') from e
+    need(got == size, f'the package is {got} bytes, and gwp.size says {size}')
+    return digest.hexdigest()
+
+
+def check_package(e, checker, fetch=download):
+    """Downloads the package and holds the entry to it. Returns shard-check's report for people."""
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, f'{e["id"]}.gwp')
+        got = fetch(e['gwp']['url'], e['gwp']['size'], path)
+        need(got == e['gwp']['sha256'], f'the package\'s SHA-256 is {got}, not gwp.sha256')
+        extra = ['--requires', ','.join(e['requires'])] if e['requires'] else []
+
+        def run(form):
+            return subprocess.run([*checker, path, form, *extra], capture_output=True, text=True, encoding='utf-8', timeout=120).stdout
+        report = json.loads(run('--json'))
+        need('refused' not in report, f'a panel refuses the package: {report.get("refused")}')
+        for k, theirs in FROM_PACKAGE.items():
+            need(e[k] == report[theirs], f'{k} is {json.dumps(e[k])} here and {json.dumps(report[theirs])} in the package')
+        errors = [f for f in report['findings'] if f['level'] == 'error']
+        need(report['passed'], 'shard-check: ' + ' '.join(f'{f["message"]} {f["fix"]}' for f in errors))
+        return run('--markdown')
+
+
+def at_base(base, root):
+    """The entries as they are at [base], by id."""
+    def git(*args):
+        return subprocess.run(['git', '-C', str(root), *args], capture_output=True, text=True, encoding='utf-8', check=True).stdout
+    names = [n for n in git('ls-tree', '--name-only', base, f'{FOLDER}/').split() if n.endswith('.json')]
+    return {Path(n).stem: json.loads(git('show', f'{base}:{n}')) for n in names}
+
+
+def run(root, base=None, checker=None, everything=False, fetch=download):
+    """Checks the entries under [root]. Returns (problems by id, reports by id)."""
+    catalog = json.loads((root / 'shards/catalog.json').read_text(encoding='utf-8'))['shards']
+    official = ({s['id'] for s in catalog} | {s['name'].casefold() for s in catalog}, set(official_keys(root).values()))
+    before = at_base(base, root) if base else {}
+    problems, reports, now = {}, {}, set()
+    for path in sorted((root / FOLDER).glob('*')):
+        if path.name == '.gitkeep':
+            continue
+        name = path.stem
+        now.add(name)
+        try:
+            need(path.suffix == '.json' and path.is_file(), 'only <id>.json files go here')
+            try:
+                e = json.loads(path.read_text(encoding='utf-8'))
+            except ValueError as err:
+                raise Problem(f'not valid JSON: {err}') from err
+            check_entry(e, name, official)
+            changed = before.get(name) != e
+            if changed and name in before:
+                check_change(before[name], e)
+            if checker and (everything or changed):
+                reports[name] = check_package(e, checker, fetch)
+        except Problem as p:
+            problems[name] = str(p)
+    for gone in set(before) - now:
+        problems[gone] = 'this takes it off the list. A maintainer has to agree: panels that have it stop getting updates'
+    return problems, reports
+
+
+def main():
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    a.add_argument('--base')
+    a.add_argument('--checker')
+    a.add_argument('--all', action='store_true')
+    args = a.parse_args()
+    problems, reports = run(ROOT, args.base, [args.checker] if args.checker else None, args.all)
+    summary = os.environ.get('GITHUB_STEP_SUMMARY')
+    if summary:
+        with open(summary, 'a', encoding='utf-8') as f:
+            f.write('\n\n'.join(reports.values()) + ''.join(f'\n\n**{n}.json**: {p}\n' for n, p in problems.items()) + '\n')
+    for n, p in problems.items():
+        # One line, so a stranger's text can't start a workflow command of its own.
+        line = f'{n}.json: {p}'.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+        print(f'::error file={FOLDER}/{n}.json::{line}' if summary else line)
+    print(f'{len(problems)} problem(s), {len(reports)} package(s) checked')
+    sys.exit(1 if problems else 0)
+
+
+if __name__ == '__main__':
+    main()

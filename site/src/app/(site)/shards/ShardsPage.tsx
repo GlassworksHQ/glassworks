@@ -7,6 +7,7 @@ import { lines, rich } from "@/i18n/rich";
 import { textFor } from "@/i18n/text";
 import { capabilitiesIn } from "@/lib/paneText";
 import { breadcrumbLd, pageMetadata } from "@/lib/seo";
+import { installLink, readCommunity } from "@/lib/community";
 import { shardLine, shards } from "@/lib/shards";
 import s from "./shards.module.css";
 
@@ -37,6 +38,42 @@ function Scene({ lang }: { lang: string }) {
         </div>
       </div>
     </div>
+  );
+}
+
+/** Other people's shards. There's no section until there's one to show. */
+function Community({ lang }: { lang: string }) {
+  const t = textFor(lang);
+  const list = readCommunity();
+  if (!list.length) return null;
+  return (
+    <section className={s.section} aria-labelledby="community">
+      <div className={s.head}>
+        <div>
+          <h2 id="community">{t("shards.community")}</h2>
+          <p>{t("shards.community.lede")}</p>
+        </div>
+      </div>
+      <ul className={s.shards}>
+        {list.map((x) => (
+          <li key={x.id}>
+            <a href={x.source} rel="nofollow noopener">
+              <h3>
+                {x.name} <span aria-hidden="true">↗</span>
+              </h3>
+              <p>{x.description}</p>
+              <p>
+                {t("shards.community.by", { publisher: x.publisher, version: x.version })}
+                <br />
+                {t("shards.community.key", { key: x.key })}
+              </p>
+              <small>{x.requires.length ? t("pane.needs", { needs: capabilitiesIn(lang, x.requires) }) : t("why.nothing")}</small>
+            </a>
+            <code>{installLink(x.id)}</code>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -86,6 +123,8 @@ export function ShardsPage({ lang }: { lang: string }) {
           })}
         </ul>
       </section>
+
+      <Community lang={lang} />
 
       <section className={s.section} aria-labelledby="add">
         <div className={s.head}>

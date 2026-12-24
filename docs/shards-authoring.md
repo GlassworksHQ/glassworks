@@ -44,6 +44,7 @@ More on each step:
 | [Shard Studio](shards/studio.md) | The panel in your browser |
 | [SDK reference](../skills/glassworks-shard/references/sdk.md) | Everything a shard can call |
 | [Shard checks](shards/checks.md) | Every rule, and how to fix it |
+| [Publishing a shard](shards/marketplace.md) | The marketplace |
 
 ### Shards to learn from
 
@@ -470,6 +471,12 @@ from crashing every start:
   them all off, and the Shards page says the shards were paused.
 - **An exception thrown in a callback** (an entity's command, an event) is logged and skipped. It doesn't crash the
   panel, but don't rely on that: catch what you expect.
+
+## Publish
+
+The [marketplace](shards/marketplace.md) lists community shards on glassworks.dev and gives each a link that stays the same
+from version to version, so panels find updates. `npx @glassworks/shard submit` adds yours. You don't have to use it: a
+link to your own `.gwp` works too, as [Install](#install) says.
 
 ## API versions
 
