@@ -34,6 +34,7 @@ then. Every `PageHost` call comes on the main thread.
 | `load(another page)`, such as Home Assistant's sign-in | Load it and report where the page is with `onLocationChange`. An engine with a fallback opens the fallback's page for it, inside its own view |
 | `loadHome(dashboard URL)` | The Home key: load the dashboard as `load` does. An engine with a history of its own (Vitro) starts it over, so Back doesn't return to the page Home left. The default is `load` |
 | `post({"type": "navigate", "url": …})` | Move the page to that URL on the same Home Assistant (a notification's view) |
+| `post({"type": "moreInfo", "entityId": …, "base": …})` | Open that entity's More Info dialog over what shows (a live activity's badge or card). The Gecko engine dispatches Home Assistant's own `hass-more-info` event, only on a page of the panel's Home Assistant (`base`); Vitro opens its native sheet while the native dashboard shows, and forwards the message to Home Assistant's page only while that page is in front |
 | `goBack()` | Return to the previous page or view |
 | `reload()` | Load the page again: another `onPageStop(true)` and another `ready` |
 | `restart()`, then `load` | After the content is gone, give a page in the same view that loads and is ready again |
