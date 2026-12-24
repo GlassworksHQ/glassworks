@@ -92,7 +92,10 @@ internal object OpenWindows {
     fun spot(context: Context, anchor: View? = null): Any? = ownerOf(context, anchor)?.let(::spotOf)
     private fun spotOf(owner: VitroView): Any = owner.currentViewIndex to (visits[owner] ?: 0)
 
-    /** [owner] is its activity's page. Another dashboard view beside it is only looked at, over the photos say: none opens from that one. */
+    /**
+     * [owner] is its activity's page: the engine has one at a time, and ends the one before first (`VitroEngine.open`).
+     * Another dashboard view beside it is only looked at, over the photos say: none opens from that one.
+     */
     fun page(owner: VitroView) { activityOf(owner.context)?.let { pages[it] = WeakReference(owner) } }
     private fun isPage(owner: VitroView): Boolean = activityOf(owner.context)?.let { pages[it]?.get() }.let { it == null || it === owner }
 

@@ -185,6 +185,19 @@ class VitroEngineTest {
         assertTrue("dismissed with the page, hidden as it was", shadowOf(last).hasBeenDismissed())
     }
 
+    /** [dev.glassworks.engine.vitro.ui.OpenWindows.page] takes the newest for the page on screen: so no older one may be left. */
+    @Test fun aNewPageEndsTheOneBeforeAndOpensWindowsOfItsOwn() {
+        val engine = vitro()
+        val before = vitroView(readyPage(engine))
+        assertNotNull(before.session)
+        host.portMessages.clear()
+        val now = readyPage(engine)
+        assertNull("the one before has ended", before.session)
+        assertTrue(vitroView(now) !== before && vitroView(now).session != null)
+        assertTrue(dev.glassworks.engine.vitro.cards.DatePickerDialog(testContext(activity, session = testSession()), null, {}).show())
+        assertTrue(org.robolectric.shadows.ShadowDialog.getLatestDialog().isShowing)
+    }
+
     @Test fun theScreensaverOverThePageRestsTheDashboardAndLeavesThePageInUse() {
         val page = readyPage()
         val view = vitroView(page)
