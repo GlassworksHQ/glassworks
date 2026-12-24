@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.ui
 
 import android.graphics.Bitmap
 import android.graphics.Matrix
+import kotlin.math.abs
 
 /**
  * How a photo is stored turned: a phone writes the sensor's own picture and an EXIF orientation beside it, 1 to 8. A browser
@@ -16,13 +17,17 @@ internal class PhotoTurn private constructor(private val orientation: Int) {
     /** Whether [shown], what [apply] gave for [stored], is as wide as the file's picture is high: turned by a quarter. */
     fun swappedSides(stored: Bitmap?, shown: Bitmap?): Boolean = orientation >= 5 && shown !== stored
 
+    /** Whether the picture is as wide as the file's is high. */
+    val quarter: Boolean get() = orientation >= 5
+
     /**
-     * [stored] as it's meant to be seen, and [stored] let go. [stored] itself when it isn't turned, or when there's no memory
-     * for the second copy: a photo on its side is better than none.
+     * [stored] as it's meant to be seen, [scale] times its size, and [stored] let go. [stored] itself when that changes nothing, or
+     * when there's no memory for the second copy: a photo on its side is better than none.
      */
-    fun apply(stored: Bitmap): Bitmap {
-        if (orientation == 1) return stored
+    fun apply(stored: Bitmap, scale: Float = 1f): Bitmap {
+        if (orientation == 1 && scale == 1f) return stored
         val turn = Matrix()
+        turn.postScale(scale, scale)
         // The turn first, then the mirror: 5 and 7 are a quarter turn, mirrored.
         turn.postRotate(when (orientation) { 3 -> 180f; 5, 6 -> 90f; 7, 8 -> 270f; else -> 0f })
         if (orientation == 2 || orientation == 5 || orientation == 7) turn.postScale(-1f, 1f)
@@ -41,7 +46,7 @@ internal class PhotoTurn private constructor(private val orientation: Int) {
 
         val NONE = PhotoTurn(1)
 
-        private val turnedCopy: (Bitmap, Matrix) -> Bitmap = { b, turn -> Bitmap.createBitmap(b, 0, 0, b.width, b.height, turn, false) }
+        private val turnedCopy: (Bitmap, Matrix) -> Bitmap = { b, turn -> Bitmap.createBitmap(b, 0, 0, b.width, b.height, turn, abs(turn.mapRadius(1f) - 1f) > 1e-3f) }
 
         /** Makes the turned copy; tests have it run out of memory, and [resetCopy] after. */
         internal var copy: (Bitmap, Matrix) -> Bitmap = turnedCopy

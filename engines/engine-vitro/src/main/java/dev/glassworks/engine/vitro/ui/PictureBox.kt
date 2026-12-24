@@ -1,0 +1,40 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.ui
+
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * The box a card shows a picture in, px, for the loader to read the picture at the size it's drawn at (#4153): at no more than
+ * [VitroCardContext.MAX_IMAGE_DIM], and halved until it fits that, a 1920 px photo came in at 480 px and was stretched to three
+ * times that across a tablet. [height] 0: the picture's own shape makes it. [fills]: the picture covers the box (`cover`), else it
+ * lies whole in it (`contain`). [most]: the screen's long side, which no picture's own long side goes past.
+ */
+internal data class PictureBox(val width: Int, val height: Int, val fills: Boolean, val most: Int) {
+    /**
+     * The long side a picture [w] x [h] px is read at: as it's drawn, up to the next [STEP] so cards of nearly the same size share
+     * one, and never larger than the picture itself. 0 for a box without a size.
+     */
+    fun longSide(w: Int, h: Int): Int {
+        if (width <= 0 || w <= 0 || h <= 0) return 0
+        val across = width.toDouble() / w
+        val scale = when {
+            height <= 0 -> across
+            fills -> max(across, height.toDouble() / h)
+            else -> min(across, height.toDouble() / h)
+        }
+        val drawn = ceil(max(w, h) * scale / STEP - 1e-6).toInt() * STEP
+        return min(max(drawn, STEP), min(max(w, h), most))
+    }
+
+    /** The long side of a picture drawn to order (an SVG), whose own size says nothing. */
+    val drawnLongSide: Int get() = max(width, height).coerceIn(1, most)
+
+    companion object {
+        const val STEP = 64
+    }
+}
