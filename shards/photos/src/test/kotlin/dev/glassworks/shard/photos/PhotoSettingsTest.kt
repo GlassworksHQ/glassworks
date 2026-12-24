@@ -14,6 +14,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+private fun photoSettings(words: Words, source: String, immich: ImmichSource.Status?) = photoSettings(words, source, immich, lightSensor = false)
+
 /** The Photos section for each source and each state of the Immich connection. */
 class PhotoSettingsTest {
     /** Words as their keys, with arguments: enough to see which line is shown. */
@@ -53,6 +55,15 @@ class PhotoSettingsTest {
             val night = photoSettings(words, source, null).filterIsInstance<Setting.Switch>().single { it.key == PhotoKeys.NIGHT }
             assertFalse(source, night.default)
             assertEquals("its entity is the shard's own, with an English name", SettingEntity.NONE, night.entity)
+        }
+    }
+
+    @Test fun `a dark room can turn night mode on, off by default, only on a panel with a light sensor`() {
+        for (source in listOf(PhotoKeys.HA, PhotoKeys.IMMICH, PhotoKeys.NONE)) {
+            assertFalse(source, PhotoKeys.NIGHT_AUTO in keys(photoSettings(words, source, null, lightSensor = false)))
+            val auto = photoSettings(words, source, null, lightSensor = true).last() as Setting.Switch
+            assertEquals(source, PhotoKeys.NIGHT_AUTO, auto.key)
+            assertFalse(source, auto.default)
         }
     }
 

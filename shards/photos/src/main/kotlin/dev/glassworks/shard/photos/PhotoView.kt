@@ -33,6 +33,7 @@ internal class PhotoView(
     private val shard: ShardContext,
     private val media: HomeAssistantMedia,
     private val immich: ImmichSource,
+    private val room: RoomLight,
 ) : FrameLayout(context) {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
@@ -92,9 +93,14 @@ internal class PhotoView(
         clock.show(alone || shard.prefs.getBoolean(PhotoKeys.CLOCK, true), alone, screenWidth, screenHeight)
     }
 
-    /** Night mode went on or off. Only colors change: the photo stays, and nothing is loaded again. */
+    /**
+     * Night mode went on or off, or the room got dark or light. Only colors change: the photo stays, and nothing is
+     * loaded again. The light sensor runs only while it has a say.
+     */
     fun updateNight() {
-        night = shard.prefs.getBoolean(PhotoKeys.NIGHT, false)
+        val auto = shard.prefs.getBoolean(PhotoKeys.NIGHT_AUTO, false)
+        if (auto && !worker.isShutdown) room.start() else room.stop()
+        night = shard.prefs.getBoolean(PhotoKeys.NIGHT, false) || auto && room.dark
         val color = if (night) NIGHT_TEXT else Color.WHITE
         clock.color(color)
         message.setTextColor(color)
@@ -206,6 +212,7 @@ internal class PhotoView(
     fun close() {
         cancel()
         clock.stop()
+        room.stop()
         worker.shutdownNow()
     }
 
