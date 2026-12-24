@@ -16,9 +16,10 @@ public interface MediaPlayers {
     /**
      * Follows the player [entityId], such as `media_player.kitchen`, until [MediaPlayer.close] or the shard's stop.
      * [onChange] runs on the main thread with the player's state, once it's known and on every change. A state that
-     * only moved on in time isn't a change: read [MediaPlayerState.positionMs] when you draw it.
+     * only moved on in time isn't a change: read [MediaPlayerState.positionMs] when you draw it. Main thread.
      *
      * @throws IllegalArgumentException when [entityId] isn't a media player's, or the shard follows eight already.
+     * @throws IllegalStateException off the main thread, or after the shard stopped.
      */
     public fun follow(entityId: String, onChange: (MediaPlayerState) -> Unit): MediaPlayer
 }
@@ -36,7 +37,7 @@ public interface MediaPlayer : AutoCloseable {
 
     /**
      * Has Home Assistant do [command]. [done] runs once on the main thread with how it went. Send only what a person asked
-     * for, by touching something. Any thread.
+     * for, by touching something. After [close] it's [MediaCommandResult.NOT_CONNECTED]. Any thread.
      */
     public fun send(command: MediaCommand, done: (MediaCommandResult) -> Unit)
 
@@ -51,7 +52,7 @@ public interface MediaPlayer : AutoCloseable {
      */
     public fun copyArtwork(artwork: String, destination: OutputStream): Boolean
 
-    /** Stops following it. Does nothing the second time. */
+    /** Stops following it. Does nothing the second time. Main thread. */
     override fun close()
 }
 
@@ -149,7 +150,7 @@ public class MediaPlayerState(
     public fun positionMs(now: Long = SystemClock.elapsedRealtime()): Long? {
         val at = positionAtMs ?: return null
         val moved = if (playback == MediaPlayback.PLAYING) (now - positionTimeMs).coerceAtLeast(0) else 0
-        return (at + moved).coerceIn(0, durationMs ?: Long.MAX_VALUE)
+        return (at + moved).coerceIn(0, durationMs?.coerceAtLeast(0) ?: Long.MAX_VALUE)
     }
 
     /** What it does, without what it plays, for logs. */

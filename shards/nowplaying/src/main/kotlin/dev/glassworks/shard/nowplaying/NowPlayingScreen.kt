@@ -14,7 +14,7 @@ import dev.glassworks.shard.MediaCommandResult
 import dev.glassworks.shard.MediaPlayer
 import dev.glassworks.shard.MediaPlayerState
 import dev.glassworks.shard.ShardContext
-import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.ExecutorService
 
@@ -53,6 +53,8 @@ internal class NowPlayingScreen(
     override fun create(context: Context): View {
         pictures = newWorker()
         texts = newWorker()
+        // What a stop in the middle of a picture left behind.
+        pictures?.execute { shard.files.listFiles { f -> f.name.startsWith(TEMPORARY) }?.forEach { it.delete() } }
         picture = null
         song = null
         return NowPlayingView(context, shard.theme, shard.words, actions, now).also {
@@ -108,29 +110,40 @@ internal class NowPlayingScreen(
 
     /** The last song's artwork stays until the next one's is there. */
     private fun load(wanted: Pair<String, String>, player: MediaPlayer, tries: Int) {
+        // An answer for a view that's gone isn't one for the next view, although the song may be the same.
+        val target = view ?: return
         val size = shard.appContext.resources.displayMetrics.let { minOf(it.widthPixels, it.heightPixels) }
         pictures?.execute {
             val cover = try { cover(player, wanted.second, size) } catch (_: IOException) { null }
             main.post {
-                if (picture != wanted || view == null) return@post
+                if (picture != wanted || view !== target) return@post
                 if (cover == null && tries > 1) {
                     main.postDelayed({ if (picture == wanted) load(wanted, player, tries - 1) }, RETRY_PICTURE_MS)
                 } else {
-                    view?.show(cover)
+                    target.show(cover)
                 }
             }
         }
     }
 
+    /** By way of a file: a picture may be 20 MiB, more than a small panel can hold twice. */
     private fun cover(player: MediaPlayer, artwork: String, size: Int): Cover? {
-        val bytes = ByteArrayOutputStream().also { if (!player.copyArtwork(artwork, it)) return null }.toByteArray()
+        val file = File.createTempFile(TEMPORARY, null, shard.files)
+        try {
+            return if (file.outputStream().use { player.copyArtwork(artwork, it) }) decode(file.path, size) else null
+        } finally {
+            file.delete()
+        }
+    }
+
+    private fun decode(path: String, size: Int): Cover? {
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        BitmapFactory.decodeFile(path, options)
         if (options.outWidth <= 0 || options.outHeight <= 0) return null
         options.inJustDecodeBounds = false
         options.inSampleSize = sample(options.outWidth, options.outHeight, size)
         options.inPreferredConfig = Bitmap.Config.RGB_565
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.let { Cover(it, Backdrop.of(it)) }
+        return BitmapFactory.decodeFile(path, options)?.let { Cover(it, Backdrop.of(it)) }
     }
 
     private fun words() {
@@ -143,12 +156,13 @@ internal class NowPlayingScreen(
     }
 
     private fun find(wanted: Song, tries: Int) {
+        val target = view ?: return
         texts?.execute {
             var failed = false
             val found = try { source.find(wanted) } catch (_: IOException) { failed = true; null }
             main.post {
-                if (song != wanted) return@post
-                view?.show(found, pending = false)
+                if (song != wanted || view !== target) return@post
+                target.show(found, pending = false)
                 if (failed && tries > 1) main.postDelayed({ if (song == wanted) find(wanted, tries - 1) }, RETRY_LYRICS_MS)
             }
         }
@@ -175,6 +189,7 @@ internal class NowPlayingScreen(
     internal companion object {
         const val RETRY_PICTURE_MS = 3_000L
         const val RETRY_LYRICS_MS = 20_000L
+        private const val TEMPORARY = "artwork-"
 
         /** The song [state] plays, if it says enough to look its lyrics up. */
         fun songOf(state: MediaPlayerState): Song? {

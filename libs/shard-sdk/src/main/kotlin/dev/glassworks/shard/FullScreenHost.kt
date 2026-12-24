@@ -17,7 +17,10 @@ import android.view.View
  * Main thread. The panel and shard-sdk-testing implement it; later SDKs may add members, abstract ones included.
  */
 public interface FullScreenHost {
-    /** Whether the shard's screen is up, also while something of the panel's covers it. */
+    /**
+     * Whether the shard's screen is up, also while something of the panel's covers it, or while the panel has no activity
+     * to show it in yet.
+     */
     public val isShowing: Boolean
 
     /**
@@ -42,7 +45,10 @@ public interface FullScreen {
      */
     public fun create(context: Context): View
 
-    /** The view left the screen, for any reason. Cancel its work and drop references to it and its context here. */
+    /**
+     * The view left the screen, for any reason. Cancel its work and drop references to it and its context here. Not called
+     * when no view was up, as when the shard closes it before the panel's activity is there: ask [FullScreenHost.isShowing].
+     */
     public fun onHidden() {}
 
     /** A person closed it with Back, after [onHidden]. Don't bring it straight back. */

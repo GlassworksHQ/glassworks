@@ -18,10 +18,10 @@ internal data class Song(val title: String, val artist: String, val album: Strin
 /**
  * Lyrics from LRCLIB (lrclib.net), an open library that needs no account. It gets the song's title, artist, album and
  * length, and nothing about the panel or the home. Only timed lyrics count. The last songs' stay in memory, and nothing is
- * kept on disk. For one worker thread.
+ * kept on disk. For worker threads: one that a closed screen left behind may still ask while the next screen's does.
  */
 internal class LyricsSource(private val get: (path: String) -> String? = ::request) {
-    /** What was found, null inside for a song it has no timed lyrics for. */
+    /** What was found, null inside for a song it has no timed lyrics for. Its own lock: reading one moves it to the end. */
     private val known = object : LinkedHashMap<Song, Array<Lyrics?>>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Song, Array<Lyrics?>>?) = size > MAX_KNOWN
     }
@@ -29,8 +29,10 @@ internal class LyricsSource(private val get: (path: String) -> String? = ::reque
     /** [song]'s lyrics, or null when there are none. Throws [IOException] when it couldn't ask: worth another try. */
     @Throws(IOException::class)
     fun find(song: Song): Lyrics? {
-        known[song]?.let { return it[0] }
-        return (exact(song) ?: search(song)).also { known[song] = arrayOf(it) }
+        synchronized(known) { known[song] }?.let { return it[0] }
+        val found = exact(song) ?: search(song)
+        synchronized(known) { known[song] = arrayOf(found) }
+        return found
     }
 
     private fun exact(song: Song): Lyrics? {

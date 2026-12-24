@@ -56,10 +56,16 @@ class HaMediaPlayersTest {
             if (connected) ids.filter { asked.add(it) }.forEach(::tellNow)
         }
 
+        /** While true, answers to a check wait for [answerNow]. */
+        var slow = false
+        private val waiting = ArrayList<HomeAssistantStateId>()
+
         override fun request(ids: List<HomeAssistantStateId>): Boolean {
-            if (connected) { checks++; ids.forEach(::tellNow) }
+            if (connected) { checks++; if (slow) waiting += ids else ids.forEach(::tellNow) }
             return connected
         }
+
+        fun answerNow() { waiting.toList().also { waiting.clear() }.forEach(::tellNow) }
 
         override fun call(action: HomeAssistantAction, onResult: (HomeAssistantActionResult) -> Unit): Boolean {
             if (connected) { calls += action; answer(onResult) }
@@ -165,6 +171,70 @@ class HaMediaPlayersTest {
             assertEquals("skew $skew", 30_000L, player.state.positionMs(elapsed))
             host.stop()
         }
+    }
+
+    @Test fun `setting the panel's clock doesn't move the song`() {
+        for (step in listOf(3_600_000L, -3_600_000L)) {
+            val host = start()
+            wall = 1_798_124_645_000L - step // as after a start without a network
+            ha.set(kitchen, *song)
+            val player = host.follow(kitchen) {}
+            pass()
+            ha.set(kitchen, *song, "media_position" to "10.5")
+            pass()
+            wall += step
+            elapsed += 20_000; wall += 20_000
+            ha.set(kitchen, *song, "media_position" to "30", "media_position_updated_at" to "2026-12-24 15:04:25.000000+00:00")
+            pass()
+            assertEquals("step $step", 30_000L, player.state.positionMs(elapsed))
+            host.stop()
+        }
+    }
+
+    @Test fun `a new state that comes before a check's answers takes nothing away`() {
+        val host = start()
+        ha.set(kitchen, *song, null to "buffering")
+        val heard = ArrayList<MediaPlayerState>()
+        host.follow(kitchen) { heard += it }
+        pass()
+        heard.clear()
+        ha.slow = true
+        ha.set(kitchen, *song, null to "buffering", "media_title" to "Second Song")
+        pass(HaMediaPlayers.CHECK_MS)
+        ha.set(kitchen, *song, "media_title" to "Second Song")
+        pass(200)
+        ha.answerNow()
+        ha.slow = false
+        pass(2_000)
+        assertEquals(listOf("The Example Trio"), heard.map { it.artist }.distinct())
+        assertEquals(MediaPlayback.PLAYING, heard.last().playback)
+        val checks = ha.checks
+        pass(10_000)
+        assertEquals("and then it's quiet", checks, ha.checks)
+    }
+
+    @Test fun `what goes away while a check runs is noticed`() {
+        val host = start()
+        ha.set(kitchen, *song)
+        val player = host.follow(kitchen) {}
+        pass()
+        ha.slow = true
+        ha.set(kitchen, *song, "media_title" to "Second Song")
+        pass(HaMediaPlayers.CHECK_MS)
+        ha.answerNow()
+        ha.set(kitchen, null to "paused", "friendly_name" to "Kitchen speaker", "media_title" to "Harbor FM")
+        ha.slow = false
+        pass(2_000)
+        assertEquals(listOf("Harbor FM", null, null), player.state.let { listOf(it.title, it.artist, it.artwork) })
+    }
+
+    @Test fun `a shard's mistake while it hears a result stays in the shard`() {
+        start()
+        var caught = 0
+        val player = players.Host { try { it() } catch (_: IllegalStateException) { caught++ } }.follow(kitchen) {}
+        player.send(MediaCommand.PLAY) { throw IllegalStateException("the shard's") }
+        pass()
+        assertEquals(1, caught)
     }
 
     @Test fun `a song found in the middle is placed by when Home Assistant last heard`() {

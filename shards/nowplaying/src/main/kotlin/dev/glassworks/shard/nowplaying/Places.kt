@@ -16,6 +16,7 @@ internal data class Box(val left: Int, val top: Int, val right: Int, val bottom:
  * Where everything goes on a screen, from its size and whether the song has lyrics:
  *
  * - wide: the artwork beside the song and its controls, or with lyrics, all of that beside them;
+ *   A screen too small for that goes without the lyrics;
  * - tall or square: the artwork over the song and its controls, or with lyrics, a small one in a header above them.
  */
 internal class Places(
@@ -26,6 +27,9 @@ internal class Places(
     val titlePx: Float, val artistPx: Float, val smallPx: Float, val lyricPx: Float,
     val titleLines: Int,
 ) {
+    /** How large each of the three buttons is: they stand side by side on the narrowest screen too. */
+    val button get() = min(controls.height, controls.width / 3)
+
     companion object {
         /** [dp]: pixels in one. */
         fun of(w: Int, h: Int, dp: Float, lyrics: Boolean): Places {
@@ -57,20 +61,21 @@ internal class Places(
 
             if (w > h * 1.25f) {
                 val right = close.left - gap
-                if (!lyrics) {
-                    val side = min(h - 2 * pad, (w * 0.42f).toInt())
-                    val art = Box(pad, (h - side) / 2, pad + side, (h + side) / 2)
-                    val height = songH(2) + gap / 2 + progressH + controlsH
-                    val (song, progress, controls) = column(art.right + pad, right, (h - height) / 2, 2)
-                    return places(art, song, progress, controls, null, false, 2)
+                fun height(lines: Int) = songH(lines) + gap / 2 + progressH + controlsH
+                // On a screen that's hardly wide, the three buttons need more than their share.
+                val column = max((w * 0.42f).toInt(), pad + 3 * controlsH)
+                val under = min(h - 2 * pad - gap - height(1) + pad / 2, column - pad)
+                if (lyrics && under >= part(0.2f) && right - column - pad >= 6 * lyric) {
+                    val top = (h - under - gap - height(1)) / 2
+                    val art = Box(pad, top, pad + under, top + under)
+                    val (song, progress, controls) = column(pad, column, art.bottom + gap, 1)
+                    return places(art, song, progress, controls, Box(column + pad, pad / 2, right, h - pad / 2), false, 1)
                 }
-                val column = (w * 0.42f).toInt()
-                val rest = songH(1) + gap / 2 + progressH + controlsH
-                val side = min(h - 2 * pad - gap - rest + pad / 2, column - pad)
-                val top = (h - side - gap - rest) / 2
-                val art = Box(pad, top, pad + side, top + side)
-                val (song, progress, controls) = column(pad, column, art.bottom + gap, 1)
-                return places(art, song, progress, controls, Box(column + pad, pad / 2, right, h - pad / 2), false, 1)
+                val side = minOf(h - 2 * pad, (w * 0.42f).toInt(), right - 2 * pad - 3 * controlsH)
+                val art = Box(pad, (h - side) / 2, pad + side, (h + side) / 2)
+                val lines = if (height(2) <= h - pad) 2 else 1
+                val (song, progress, controls) = column(art.right + pad, right, (h - height(lines)) / 2, lines)
+                return places(art, song, progress, controls, null, false, lines)
             }
 
             val controls = Box(pad, h - pad / 2 - controlsH, w - pad, h - pad / 2)

@@ -460,12 +460,16 @@ public class ApiServer(
 
     /**
      * Called with true (on a connection thread) each time a connection starts sending Home Assistant's states, right after
-     * the device asked it for the ones it follows, and with false when the last such connection is gone.
+     * the device asked it for the ones it follows, and with false when the last such connection is gone. One call at a
+     * time, in the order it happened.
      */
     @Volatile public var onHomeAssistantStates: ((available: Boolean) -> Unit)? = null
 
     @Volatile private var followedHaStates: Set<HomeAssistantStateId> = emptySet()
     private val haStatesLock = Any()
+    /** What [onHomeAssistantStates] still has to hear, in the order it happened, and whether a thread is saying it. Guarded by [haStatesLock]. */
+    private val haStatesNews = ArrayDeque<Boolean>()
+    private var tellingHaStates = false
 
     /**
      * What the device follows of Home Assistant's from now on: Home Assistant sends each one's value now and whenever it
@@ -515,10 +519,21 @@ public class ApiServer(
         return sent
     }
 
-    /** A connection that sent states stopped: says so once none is left. */
-    private fun haStatesClosed() {
-        if (connections.any { it.subscribedHaStates }) return
-        try { onHomeAssistantStates?.invoke(false) } catch (t: Throwable) { EspHomeLog.w("onHomeAssistantStates failed", t) }
+    /**
+     * Says what's in [haStatesNews], one at a time: connections come and go on threads of their own, and the end of an old
+     * one, told late, would pass for the end of the new one. A thread that finds another at it leaves its news to that one.
+     */
+    private fun tellHaStates() {
+        synchronized(haStatesLock) {
+            if (tellingHaStates) return
+            tellingHaStates = true
+        }
+        while (true) {
+            val available = synchronized(haStatesLock) {
+                haStatesNews.removeFirstOrNull().also { if (it == null) tellingHaStates = false }
+            } ?: return
+            try { onHomeAssistantStates?.invoke(available) } catch (t: Throwable) { EspHomeLog.w("onHomeAssistantStates failed", t) }
+        }
     }
 
     /** Binds the port and starts accepting connections. Throws [IOException] if the port is taken. */
@@ -832,11 +847,25 @@ public class ApiServer(
             if (new.isNotEmpty()) send(new.map { Frame(Msg.SUBSCRIBE_HA_STATE_RESPONSE, it.encode(once = false).toByteArray()) })
         }
 
+        /** It offers states. One that's closing already isn't asked: nothing would say later that it's gone. */
+        private fun startHaStates() {
+            synchronized(haStatesLock) {
+                if (!isOpen || retired || disconnecting.get()) return
+                subscribedHaStates = true
+                askForHaStates()
+                haStatesNews += true
+            }
+            tellHaStates()
+        }
+
         /** It's closing: no more states from it. */
         private fun endHaStates() {
-            if (!subscribedHaStates) return
-            subscribedHaStates = false
-            haStatesClosed()
+            synchronized(haStatesLock) {
+                if (!subscribedHaStates) return
+                subscribedHaStates = false
+                if (connections.none { it.subscribedHaStates }) haStatesNews += false
+            }
+            tellHaStates()
         }
 
         private fun visibleCameras(): List<CameraEntity> =
@@ -1077,13 +1106,7 @@ public class ApiServer(
                     send(frames)
                 }
                 Msg.SUBSCRIBE_HA_SERVICES_REQUEST -> subscribedHaServices = true
-                Msg.SUBSCRIBE_HA_STATES_REQUEST -> if (trusted) {
-                    synchronized(haStatesLock) {
-                        subscribedHaStates = true
-                        askForHaStates()
-                    }
-                    try { onHomeAssistantStates?.invoke(true) } catch (t: Throwable) { EspHomeLog.w("onHomeAssistantStates failed", t) }
-                }
+                Msg.SUBSCRIBE_HA_STATES_REQUEST -> if (trusted) startHaStates()
                 Msg.HOME_ASSISTANT_STATE_RESPONSE -> if (subscribedHaStates) {
                     HomeAssistantState.decode(m)?.takeIf { it.id in followedHaStates }?.let { state ->
                         try { onHomeAssistantState?.invoke(state) } catch (t: Throwable) { EspHomeLog.w("onHomeAssistantState failed", t) }

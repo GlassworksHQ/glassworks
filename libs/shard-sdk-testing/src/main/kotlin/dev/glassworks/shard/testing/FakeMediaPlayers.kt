@@ -3,6 +3,8 @@
 package dev.glassworks.shard.testing
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import dev.glassworks.shard.FullScreen
 import dev.glassworks.shard.FullScreenHost
@@ -40,11 +42,16 @@ public class FakeMediaPlayers : MediaPlayers {
         followed.filter { it.entityId == entityId }.forEach { it.change(state) }
     }
 
-    /** Follows it. A state [set] before is there at once, but [onChange] hears only changes from now on. */
+    /** Follows it. A state [set] before is there at once, and [onChange] hears it with the main thread's next work. */
     override fun follow(entityId: String, onChange: (MediaPlayerState) -> Unit): MediaPlayer {
+        onMain("MediaPlayers.follow")
         require(Regex("media_player\\.[a-z0-9_]+").matches(entityId)) { "not a media player: '$entityId'" }
         require(followed.size < MAX_FOLLOWED) { "a shard follows $MAX_FOLLOWED media players at most" }
-        return FakeMediaPlayer(this, entityId, states[entityId] ?: MediaPlayerState(MediaPlayback.UNAVAILABLE), onChange).also { all += it }
+        val known = states[entityId]
+        val player = FakeMediaPlayer(this, entityId, known ?: MediaPlayerState(MediaPlayback.UNAVAILABLE), onChange).also { all += it }
+        // Not a state that a later set has replaced, and told, by then.
+        if (known != null) Handler(Looper.getMainLooper()).post { if (!player.isClosed && player.state === known) onChange(known) }
+        return player
     }
 
     private companion object {
@@ -79,15 +86,15 @@ public class FakeMediaPlayer internal constructor(
         onChange(state)
     }
 
-    /** Records it, and answers with [FakeMediaPlayers.result] on this thread. */
-    override fun send(command: MediaCommand, done: (MediaCommandResult) -> Unit) {
-        sent += command.name
-        done(players.result)
-    }
+    /** Records it, and answers with [FakeMediaPlayers.result] on this thread. Once closed, it does neither: it's not connected. */
+    override fun send(command: MediaCommand, done: (MediaCommandResult) -> Unit): Unit = ask(command.name, done)
 
-    /** Records it, and answers with [FakeMediaPlayers.result] on this thread. */
-    override fun seek(positionMs: Long, done: (MediaCommandResult) -> Unit) {
-        sent += "seek $positionMs"
+    /** Records it, and answers, as [send] does. */
+    override fun seek(positionMs: Long, done: (MediaCommandResult) -> Unit): Unit = ask("seek $positionMs", done)
+
+    private fun ask(what: String, done: (MediaCommandResult) -> Unit) {
+        if (isClosed) return done(MediaCommandResult.NOT_CONNECTED)
+        sent += what
         done(players.result)
     }
 
@@ -100,11 +107,15 @@ public class FakeMediaPlayer internal constructor(
 
     /** Stops it hearing changes. */
     override fun close() {
+        onMain("MediaPlayer.close")
         isClosed = true
     }
 }
 
-/** A [FullScreenHost] that makes the shard's view, and lets a test press Back. */
+/** The panel refuses these off its main thread, so a test does too. */
+private fun onMain(what: String) = check(Looper.myLooper() == Looper.getMainLooper()) { "$what is for the main thread" }
+
+/** A [FullScreenHost] that makes the shard's view, and lets a test press Back or take the panel's activity away. */
 public class FakeFullScreenHost(private val context: Context) : FullScreenHost {
     /** Every screen the shard showed, in order. */
     public val shown: MutableList<FullScreen> = ArrayList()
@@ -117,26 +128,46 @@ public class FakeFullScreenHost(private val context: Context) : FullScreenHost {
         private set
 
     private var screen: FullScreen? = null
+    private var activity = true
 
     /** Whether a screen is up. */
     override val isShowing: Boolean get() = screen != null
 
     /** Makes [screen]'s view, unless [available] is false. */
     override fun show(screen: FullScreen): Boolean {
+        onMain("FullScreenHost.show")
         if (!available) return false
         close()
         this.screen = screen
         shown += screen
-        view = screen.create(context)
+        if (activity) view = screen.create(context)
         return true
     }
 
-    /** Takes it down. */
+    /** Takes it down. A screen whose view isn't up, after [detach], doesn't hear of it. */
     override fun close() {
+        onMain("FullScreenHost.close")
         val gone = screen ?: return
         screen = null
+        hide(gone)
+    }
+
+    private fun hide(gone: FullScreen) {
+        if (view == null) return
         view = null
         gone.onHidden()
+    }
+
+    /** The panel's activity goes, as when Android makes it again: the view goes with it, and the shard still wants its screen. */
+    public fun detach() {
+        activity = false
+        screen?.let(::hide)
+    }
+
+    /** The panel's activity is there again: a screen the shard still wants gets a fresh view. */
+    public fun attach() {
+        activity = true
+        if (view == null) view = screen?.create(context)
     }
 
     /** A person presses Back while the shard's screen is up. */

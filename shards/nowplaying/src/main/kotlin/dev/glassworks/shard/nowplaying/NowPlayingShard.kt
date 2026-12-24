@@ -88,7 +88,7 @@ class NowPlayingShard internal constructor(
             is ShardEvent.LanguageChanged -> {
                 settings()
                 // Its words are in its views: a fresh one says them in the new language.
-                if (screen != null) { shard.fullScreen.close(); decide() }
+                if (screen != null) { takeDown(); decide() }
             }
             is ShardEvent.SettingChanged -> when (event.key) {
                 Keys.PLAYERS -> follow()
@@ -125,12 +125,14 @@ class NowPlayingShard internal constructor(
     /** Shows, changes or closes the screen, as the players and the settings say now. */
     private fun decide() {
         main.removeCallbacks(again)
+        // The panel let go of it without a word, as when it couldn't make its view again.
+        if (!shard.fullScreen.isShowing) screen = null
         val at = now()
         val id = session.decide(on(Keys.AUTO, true), at)
         val player = players[id]
         var next = session.nextAt()
         if (player == null) {
-            if (screen != null) shard.fullScreen.close()
+            if (screen != null) takeDown()
         } else {
             val up = screen ?: NowPlayingScreen(shard, source, newWorker, now, control).also {
                 it.screen(screenOn)
@@ -147,6 +149,12 @@ class NowPlayingShard internal constructor(
         next = listOfNotNull(next, stayAwake(at)).minOrNull()
         next?.let { main.postDelayed(again, (it - at).coerceAtLeast(MIN_WAIT_MS)) }
         status()
+    }
+
+    /** Closes the screen. It hears of that only while its view is up, which it isn't before the panel's activity is there. */
+    private fun takeDown() {
+        shard.fullScreen.close()
+        screen = null
     }
 
     /** Keeps the screen on while music plays on it, if the owner wants that. Returns when to ask again: Core lets go in time. */

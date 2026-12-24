@@ -8,6 +8,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.InetAddress
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
@@ -96,6 +97,26 @@ class HomeAssistantStatesServerTest {
             assertEquals(true, said.poll(5, TimeUnit.SECONDS))
             assertEquals(true, said.poll(5, TimeUnit.SECONDS))
             assertNull("one is left", said.poll(200, TimeUnit.MILLISECONDS))
+        }
+        assertEquals(false, said.poll(5, TimeUnit.SECONDS))
+    }
+
+    @Test fun `the end of an old connection, told slowly, isn't heard after the new one`() {
+        val server = server()
+        val said = LinkedBlockingQueue<Boolean>()
+        val ending = CountDownLatch(1)
+        val goOn = CountDownLatch(1)
+        server.onHomeAssistantStates = {
+            if (!it) { ending.countDown(); goOn.await(5, TimeUnit.SECONDS) }
+            said += it
+        }
+        PlainClient(server.localPort).use { a -> a.send(Msg.SUBSCRIBE_HA_STATES_REQUEST); a.roundTrip() }
+        assertTrue(ending.await(5, TimeUnit.SECONDS))
+        PlainClient(server.localPort).use { b ->
+            b.send(Msg.SUBSCRIBE_HA_STATES_REQUEST)
+            b.roundTrip() // the new connection doesn't wait for the slow listener either
+            goOn.countDown()
+            assertEquals(listOf(true, false, true), List(3) { said.poll(5, TimeUnit.SECONDS) })
         }
         assertEquals(false, said.poll(5, TimeUnit.SECONDS))
     }

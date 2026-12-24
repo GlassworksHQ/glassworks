@@ -123,6 +123,8 @@ internal class NowPlayingView(
                 position(bar.progress)?.let(::moveTo)
             }
         })
+        // A song runs from left to right in every language, as its buttons do.
+        for (v in listOf(bar, elapsed, length)) v.layoutDirection = LAYOUT_DIRECTION_LTR
         label()
         tint(Color.WHITE)
     }
@@ -231,7 +233,7 @@ internal class NowPlayingView(
         val height = (6 * dp).toInt().coerceAtLeast(3)
         fun strip(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = height / 2f; setSize(-1, height) }
         val at = bar.progress
-        bar.progressDrawable = LayerDrawable(arrayOf(strip(0x4DFFFFFF), ClipDrawable(strip(accent), Gravity.START, ClipDrawable.HORIZONTAL))).apply {
+        bar.progressDrawable = LayerDrawable(arrayOf(strip(0x4DFFFFFF), ClipDrawable(strip(accent), Gravity.LEFT, ClipDrawable.HORIZONTAL))).apply {
             setId(0, android.R.id.background)
             setId(1, android.R.id.progress)
             for (n in 0..1) { setLayerHeight(n, height); setLayerGravity(n, Gravity.CENTER_VERTICAL or Gravity.FILL_HORIZONTAL) }
@@ -331,7 +333,7 @@ internal class NowPlayingView(
         bar.fit(p.progress.width + 2 * thumb, p.progress.height * 3 / 5)
         elapsed.fit(p.progress.width / 2, p.progress.height * 2 / 5)
         length.fit(p.progress.width / 2, p.progress.height * 2 / 5)
-        for (b in listOf(previous, play, next)) b.fit(p.controls.height, p.controls.height)
+        for (b in listOf(previous, play, next)) b.fit(p.button, p.button)
         close.fit(p.close.width, p.close.height)
         p.lyrics?.let { lyrics.fit(it.width, it.height) }
         message.measure(MeasureSpec.makeMeasureSpec((w * 0.8f).toInt(), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
@@ -349,14 +351,15 @@ internal class NowPlayingView(
         bar.at(p.progress.left - thumb, p.progress.top)
         elapsed.at(p.progress.left, p.progress.top + bar.measuredHeight)
         length.at(p.progress.right - length.measuredWidth, p.progress.top + bar.measuredHeight)
-        val size = p.controls.height
+        val size = p.button
         val step = minOf(size * 5 / 4, (p.controls.width - size) / 2)
         val middle = p.controls.left + (p.controls.width - size) / 2
-        previous.at(middle - step, p.controls.top)
-        play.at(middle, p.controls.top)
-        next.at(middle + step, p.controls.top)
+        val top = p.controls.top + (p.controls.height - size) / 2
+        previous.at(middle - step, top)
+        play.at(middle, top)
+        next.at(middle + step, top)
         close.at(p.close.left, p.close.top)
-        p.lyrics?.let { lyrics.at(it.left, it.top) }
+        p.lyrics.let { if (it != null) lyrics.at(it.left, it.top) else lyrics.layout(0, 0, 0, 0) }
         message.at((width - message.measuredWidth) / 2, p.progress.top - message.measuredHeight)
     }
 

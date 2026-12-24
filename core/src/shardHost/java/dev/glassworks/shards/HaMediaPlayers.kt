@@ -26,7 +26,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * Home Assistant sends each attribute on its own, and before 2026.12 it says nothing when one goes away: a radio station
  * after a song would keep the song's artist. So after a change this asks for every attribute once more, with the state
- * last. The answers come in the order asked, so an attribute without one by the time the state's arrives is gone.
+ * last. The answers come in the order asked, so an attribute without one by the time the state's arrives is gone. News may
+ * come in between and looks the same: then it asks again.
  *
  * Everything but [Handle.send] and [Handle.copyArtwork] runs on the main thread. Nothing runs while no shard follows one.
  */
@@ -74,12 +75,15 @@ class HaMediaPlayers(
 
         /** The attributes answered since the check that runs now asked; null while none runs. */
         private var answered: HashSet<String?>? = null
+        /** Something came twice during that check: news among the answers. */
+        private var mixed = false
         /** Whether what comes now is news, and not what was so before the panel asked. */
         private var live = false
         private var positionTime = 0L
 
         private val check = Runnable {
             answered = if (link.request(ids)) HashSet() else null
+            mixed = false
             if (answered != null) main.postDelayed(unanswered, ANSWER_MS)
         }
         /** Home Assistant has no such entity: it doesn't even send a state. */
@@ -87,7 +91,7 @@ class HaMediaPlayers(
         private val publish = Runnable { publishNow() }
 
         fun heard(attribute: String?, value: String, at: Long) {
-            answered?.add(attribute)
+            if (answered?.add(attribute) == false) mixed = true
             val new = value.takeUnless { it.isEmpty() || it == HomeAssistantState.GONE }
             val old = if (new == null) values.remove(attribute) else values.put(attribute, new)
             if (new != old) {
@@ -96,18 +100,22 @@ class HaMediaPlayers(
                 if (attribute in TELLING && answered == null) soon(check, CHECK_MS)
                 soon(publish, PUBLISH_MS)
             }
-            if (attribute == null) checked()
+            if (attribute == null) checked(news = old != null && new != old)
         }
 
         private fun moved(at: Long) {
-            val age = HaMediaState.time(values[HaMediaState.POSITION_AT])?.let { wall() - it }
-            positionTime = if (age == null) at else at - clocks.age(age, live)
+            val time = HaMediaState.time(values[HaMediaState.POSITION_AT])
+            positionTime = if (time == null) at else at - clocks.age(time, live, at, wall() - (elapsed() - at))
         }
 
-        private fun checked() {
+        /** The state came, which ends a check. [news]: it's another than before, so it may not be the answer. */
+        private fun checked(news: Boolean) {
             val got = answered ?: return
             answered = null
             main.removeCallbacks(unanswered)
+            // The answers may still be on their way: nothing is gone until a check says so undisturbed.
+            if (news || mixed) soon(check, CHECK_MS)
+            if (news) return
             if (values.keys.retainAll { it == null || it in got }) soon(publish, PUBLISH_MS)
             live = true
         }
@@ -149,7 +157,7 @@ class HaMediaPlayers(
     }
 
     /** The players for one shard's run: [stop] lets go of them all. */
-    inner class Host(private val guard: (() -> Unit) -> Unit) : MediaPlayers {
+    inner class Host(internal val guard: (() -> Unit) -> Unit) : MediaPlayers {
         private val open = ArrayList<Handle>()
         private val pictures = PerMinute(MAX_PICTURES, elapsed)
         @Volatile private var stopped = false
@@ -210,7 +218,7 @@ class HaMediaPlayers(
         private fun act(action: String, data: Map<String, String>, done: (MediaCommandResult) -> Unit) {
             val once = AtomicBoolean()
             fun finish(result: MediaCommandResult) {
-                if (once.compareAndSet(false, true)) main.post { if (host.running) done(result) }
+                if (once.compareAndSet(false, true)) main.post { if (host.running) host.guard { done(result) } }
             }
             val sent = !closed && host.running &&
                 link.call(HomeAssistantAction("media_player.$action", mapOf("entity_id" to entityId) + data)) {
@@ -265,15 +273,22 @@ class HaMediaPlayers(
 
 /**
  * How old a time of Home Assistant's is, although its clock and the panel's differ. A time just reported can't be from the
- * future, and the freshest one so far was new when it came, so its apparent age is how far the clocks are apart.
+ * future, and the freshest one so far was new when it came, so it says how far the clocks are apart. That's kept against the
+ * time since the panel started, which goes on evenly when the panel's clock is set, as after a start without a network.
  */
 internal class ClockSkew {
-    private var freshest: Long? = null
+    /** Home Assistant's clock is at most this far behind the time since the panel started. */
+    private var apart: Long? = null
 
-    /** The true age of a time that looks [apparent] ms old. [live]: it was just reported, not found when the panel asked. */
-    fun age(apparent: Long, live: Boolean): Long {
-        if (live || apparent < 0) freshest = minOf(freshest ?: apparent, apparent)
-        return (apparent - (freshest ?: 0)).coerceAtLeast(0)
+    /**
+     * The true age of [time], which came when the panel had run for [elapsed] ms and its clock said [wall]. [live]: it was
+     * just reported, not found when the panel asked.
+     */
+    fun age(time: Long, live: Boolean, elapsed: Long, wall: Long): Long {
+        val since = elapsed - time
+        if (live || wall < time) apart = minOf(apart ?: since, since)
+        // Until Home Assistant reported one, the panel's clock is all there is to go by.
+        return (since - (apart ?: (elapsed - wall))).coerceAtLeast(0)
     }
 }
 

@@ -114,6 +114,29 @@ class NowPlayingShardTest {
         assertTrue(context.fullScreen.isShowing)
     }
 
+    @Test fun `music that stops before the panel's activity is there doesn't keep the next from opening`() = run {
+        context.fullScreen.detach()
+        play()
+        assertTrue(context.fullScreen.isShowing)
+        play(song(MediaPlayback.IDLE)); pass(Session.STOPPED_MS)
+        assertFalse(context.fullScreen.isShowing)
+        context.fullScreen.attach()
+        play()
+        assertNotNull(context.fullScreen.view)
+        // The same with a view that was up before, and a new language in between.
+        context.fullScreen.detach()
+        context.languageChanged(shard, "de")
+        pass()
+        context.fullScreen.attach()
+        assertTrue("Paper Lanterns" in texts())
+        context.fullScreen.detach()
+        play(song(MediaPlayback.IDLE)); pass(Session.STOPPED_MS)
+        context.fullScreen.attach()
+        context.press(shard.entities().single() as ButtonEntity)
+        play()
+        assertTrue("Paper Lanterns" in texts())
+    }
+
     @Test fun `the buttons ask Home Assistant, and say so when it doesn't allow it`() = run {
         play()
         button("nowplaying.pause")!!.performClick()
@@ -180,6 +203,7 @@ class NowPlayingShardTest {
         assertTrue(context.fullScreen.isShowing)
         play(song(artwork = "2"))
         assertTrue("a missing picture breaks nothing", context.fullScreen.isShowing)
+        assertEquals("nothing left in its folder", emptyList<String>(), context.files.list().orEmpty().filter { it.startsWith("artwork") })
     }
 
     @Test fun `it keeps the screen on only if asked to, and lets go when the music stops`() {
