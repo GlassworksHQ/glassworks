@@ -14,6 +14,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
@@ -76,6 +77,22 @@ class ThickBorderTest {
         for (type in listOf("tile", "shortcut", "custom:mushroom-light-card")) {
             val left = name(type, "1px").first
             assertEquals(type, left - 6, name(type, "1px", "--ha-card-border-width: 5px;").first)
+        }
+    }
+
+    /** A template card's feature beside its info ends where the border does: 6 px and the 1.5 the margin takes back, and what the right side has more. */
+    @Test fun anInlineFeatureEndsInsideTheBorder() {
+        store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Lamp", "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness", "brightness" to 128)))
+        fun end(css: String, features: String): Int {
+            val card = shown("custom:mushroom-template-card", "4px", css) {
+                it.replaceFirst("{", """{"primary": "Lamp", "icon": "mdi:lamp", "features_position": "inline", "features": [$features], """)
+            }
+            val slider = all(card).filterIsInstance<HaHorizontalSliderView>().first { it.isShown }
+            return card.width - generateSequence(slider as View) { it.parent as? View }.takeWhile { it !== card }.sumOf { it.left } - slider.width
+        }
+        val one = """{"type": "light-brightness"}"""
+        for (features in listOf(one, "$one, $one")) {
+            assertEquals("the right side 9 device px wider, with ${features.count { it == '{' }}", end("", features) + 9, end("border-right-width: 10px;", features))
         }
     }
 
