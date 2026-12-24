@@ -1,0 +1,198 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.settings
+
+import android.app.Application
+import android.content.Context
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import dev.glassworks.auth.HaTokenClient
+import dev.glassworks.auth.HttpPoster
+import dev.glassworks.auth.SignInServer
+import dev.glassworks.KioskPrefs
+import dev.glassworks.glassworks
+import dev.glassworks.manage.AppManage
+import dev.glassworks.manage.ManageApi
+import dev.glassworks.manage.SettingsBackup
+import dev.glassworks.radio.FixedReadout
+import dev.glassworks.radio.radioDefinition
+import dev.glassworks.s1.KioskApp
+import dev.glassworks.ui.Mockup
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLog
+
+/**
+ * The PIN's row and keypad in the menu, and that the keypad fits each screen. With -Ps1MockupDir=<dir> the screens are
+ * written as mock-ups (`pin-*`). Made-up PINs.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class PinPadTest {
+    @Before fun inter() = Mockup.interFromSources()
+
+    private val app = RuntimeEnvironment.getApplication()
+    private var uptime = 1_000_000L
+    private val lock by lazy { PinLock(app.getSharedPreferences("kiosk", Context.MODE_PRIVATE), elapsed = { uptime }) }
+
+    private fun menu(touch: Boolean = true): KioskSettingsOverlay {
+        val o = Mockup.show(KioskSettingsOverlay(Mockup.activity()))
+        fun model() = MenuFixture.model(o.context, radioDefinition(o.context, FixedReadout(null, running = true)), pin = lock, panelIp = { "192.0.2.40" },
+            hardware = if (touch) MenuFixture.S1_HARDWARE else dev.glassworks.screen.ScreenHardware(dev.glassworks.screen.ScreenHardware.Presence.None, light = false, touch = false))
+        o.lock = lock
+        o.reload = ::model
+        o.show(model())
+        Mockup.idle()
+        return o
+    }
+
+    private fun views(v: View): Sequence<View> = sequence {
+        yield(v)
+        if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(views(v.getChildAt(i)))
+    }
+    private fun words(o: View) = views(o).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
+    private fun tap(o: View, digits: String) { for (d in digits) views(o).filterIsInstance<TextView>().first { it.isShown && it.text.toString() == d.toString() }.performClick() }
+    private fun done(o: View) {
+        views(o).first { it.isShown && it.contentDescription == "Done" }.performClick()
+        val until = System.currentTimeMillis() + 10_000
+        do { Mockup.idle(); Thread.sleep(5) } while ("Checking…" in words(o) && System.currentTimeMillis() < until)
+        Mockup.idle()
+    }
+    private fun row(o: View): View { var v: View = Mockup.label(o, "Settings PIN"); while (!v.isClickable) v = v.parent as View; return v }
+
+    @Test fun chosenTwiceItIsSetThenTurnedOffFromTheMenu() {
+        val o = menu()
+        o.previewSection(CoreSettings.SECURITY); Mockup.idle()
+        row(o).performClick()
+        assertTrue(words(o).toString(), "Choose a PIN" in words(o) && "Turn off" !in words(o))
+        tap(o, "258")
+        assertFalse("too short", views(o).first { it.contentDescription == "Done" }.isEnabled)
+        tap(o, "0"); done(o)
+        assertTrue("Type it again" in words(o))
+        tap(o, "2581"); done(o)
+        assertTrue(words(o).toString(), "Those didn't match. Start again." in words(o) && "Choose a PIN" in words(o))
+        assertFalse(lock.isSet)
+        tap(o, "2580"); done(o); tap(o, "2580"); done(o)
+        assertEquals(PinLock.Check.Ok, lock.check("2580"))
+        assertTrue("back on the page: ${words(o)}", "Settings PIN" in words(o) && "On" in words(o))
+
+        row(o).performClick()
+        assertTrue(words(o).toString(), "Choose a new PIN" in words(o))
+        o.back()
+        assertTrue("Back leaves the keypad, not the menu", o.isShowing && lock.isSet && "Settings PIN" in words(o))
+        row(o).performClick()
+        views(o).filterIsInstance<TextView>().first { it.isShown && it.text.toString() == "Turn off" }.performClick()
+        val until = System.currentTimeMillis() + 5_000
+        while (lock.isSet && System.currentTimeMillis() < until) Thread.sleep(5)
+        Mockup.idle()
+        assertFalse(lock.isSet)
+        assertTrue(words(o).toString(), "Settings PIN" in words(o))
+    }
+
+    /** Something else closed the menu (a notification) while a PIN was being chosen: the next opening is whole. */
+    @Test fun closedWhileChoosingTheMenuOpensAsUsual() {
+        val o = menu()
+        o.previewEdit("Settings PIN")
+        tap(o, "25")
+        o.hide(); Mockup.idle()
+        o.show(o.reload!!()); Mockup.idle()
+        assertTrue(words(o).toString(), "Security" in words(o) && "Choose a PIN" !in words(o))
+        o.previewEdit("Settings PIN")
+        assertTrue("nothing left over", views(o).any { it.isShown && it.contentDescription == "0 digits typed" })
+    }
+
+    @Test fun withoutTouchTheRowSaysWhatThePinIsFor() {
+        val o = menu(touch = false)
+        o.previewSection(CoreSettings.SECURITY); Mockup.idle()
+        assertTrue(words(o).toString(), words(o).any { it.startsWith("This panel has no settings menu to lock") })
+        assertFalse(words(o).any { it.startsWith("Asked before this panel's settings open") })
+    }
+
+    /** The app's own diagnostics, settings API, backup and Log, with the PIN set through the app's own lock. */
+    @Test @Config(application = KioskApp::class)
+    fun thePinIsInNothingTheAppWrites() {
+        val prefs = KioskPrefs(app).also { it.urlSetting = "http://homeassistant.local:8123/lovelace/0" }
+        val tokens = HaTokenClient(object : HttpPoster {
+            override fun postForm(url: String, body: String) = 0 to ""
+            override fun get(url: String, maxBytes: Int) = 0 to ""
+        })
+        val runtime = app.glassworks as dev.glassworks.GlassworksRuntime
+        assertNull(runtime.pinLock(app).set("86427531", "Alex"))
+        runtime.pinLock(app).check("97531864")
+        val m = AppManage(app, runtime, SignInServer(0, { null }, tokens, { _, _ -> }), tokens, prefs)
+        val logged = ShadowLog.getLogs().map { it.msg }
+        assertTrue("who set it is in the Log", logged.any { it == "The settings PIN was set by Alex" })
+        val written = listOf(m.diagnostics(), ManageApi.settings(m.status()).toString(), SettingsBackup.of(m.status(), 0).write(), logged.toString())
+        for (text in written) for (secret in listOf("86427531", "97531864", app.getSharedPreferences("kiosk", 0).getString(PinLock.PIN, null)!!)) assertFalse(secret in text)
+        assertTrue("whether one is set helps support", m.diagnostics().contains("Settings PIN: On"))
+        assertFalse(written[1].contains("Settings PIN") || written[2].contains("Settings PIN"))
+    }
+
+    // ------------------------------------------------------------------ every screen
+
+    /** Everything on the keypad is on the screen, whole, and no key is under 40 dp. */
+    private fun fits(name: String, w: Int, h: Int) {
+        lock.set("2580")
+        val dp = app.resources.displayMetrics.density
+        fun shot(state: String, o: KioskSettingsOverlay) {
+            Mockup.layout(o, w, h)
+            if (Mockup.dir != null) Mockup.save("pin-$name-$state", o, w, h)
+            val pad = o.previewPad()!!
+            for (v in views(pad).filter { it.isShown && (it is TextView || it.contentDescription != null) }) {
+                val r = android.graphics.Rect(0, 0, v.width, v.height).also { (pad as ViewGroup).offsetDescendantRectToMyCoords(v, it) }
+                assertTrue("$name $state: ${(v as? TextView)?.text} at $r in ${w}x$h", r.left >= 0 && r.top >= 0 && r.right <= w && r.bottom <= h)
+                if (v is TextView && v.text.isNotEmpty()) Mockup.assertFullText(v)
+            }
+            val keys = views(pad).filterIsInstance<TextView>().filter { it.isShown && it.text.length == 1 }.toList()
+            assertEquals(10, keys.size)
+            assertTrue("$name: a key is ${keys[0].width / dp} dp", keys.all { it.width >= 40 * dp })
+        }
+        val o = menu()
+        shot("enter", o)
+        tap(o, "123")
+        shot("typed", o)
+        tap(o, "4"); done(o)
+        shot("wrong", o)
+        repeat(4) { tap(o, "1111"); done(o) }
+        uptime += 3_000
+        Mockup.idle()
+        shot("wait", o)
+        uptime += 40_000; Mockup.idle()
+        tap(o, "2580"); done(o)
+        o.previewSection(CoreSettings.SECURITY); Mockup.idle()
+        Mockup.layout(o, w, h)
+        if (Mockup.dir != null) Mockup.save("pin-$name-security", o, w, h)
+        o.previewEdit("Settings PIN"); Mockup.idle()
+        shot("change", o)
+        lock.clear()
+        menu().let { it.previewEdit("Settings PIN"); Mockup.idle(); shot("choose", it) }
+    }
+
+    @Test fun fitsTheS1() = fits("s1", 1440, 720)
+    @Test @Config(qualifiers = "w500dp-h889dp-port-hdpi") fun fitsAPortraitPanel() = fits("portrait", 750, 1334)
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi") fun fitsASquareScreen() = fits("square", 480, 480)
+    @Test @Config(qualifiers = "w320dp-h320dp-hdpi") fun fitsADenseSquareScreen() = fits("square-dense", 480, 480)
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi") fun fitsATablet() = fits("tablet", 1280, 800)
+    @Test @Config(qualifiers = "w360dp-h640dp-port-xhdpi") fun fitsAPhone() = fits("phone", 720, 1280)
+
+    @Test fun theNoTouchPageMockup() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
+        val o = menu(touch = false)
+        o.previewSection(CoreSettings.SECURITY); Mockup.idle()
+        Mockup.save("pin-no-touch-security", o)
+    }
+}

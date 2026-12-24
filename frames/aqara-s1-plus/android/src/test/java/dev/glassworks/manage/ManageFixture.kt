@@ -28,13 +28,15 @@ class ManageFixture(
     usb: ManageUsbDebugging? = null,
     /** Installing shards on the Shards page (#940); none by default. */
     shards: ManageShards? = null,
+    /** The settings PIN; none by default. */
+    pin: dev.glassworks.settings.PinLock? = null,
 ) {
     val dir: File = Files.createTempDirectory("manage").toFile()
     var now = 1_763_000_000_000L
     /** The server's monotonic clock, ms: tests move it past a question's five minutes. */
     var monoMs = 0L
     val log = ManageLog(File(dir, "log"), clock = { now })
-    val sessions = SessionStore(File(dir, "sessions.json"), clock = { now })
+    val sessions = SessionStore(File(dir, "sessions.json"), clock = { now }, pin = { pin?.id })
     val code = PanelCode(clock = { now })
     val shown = Collections.synchronizedList(ArrayList<PanelCode.Shown?>())
     val ran = Collections.synchronizedList(ArrayList<String>())
@@ -188,6 +190,7 @@ class ManageFixture(
         background = { work -> deferred?.add(work) ?: work() },
         usb = usb,
         shards = shards,
+        pin = pin,
     )
 
     init {

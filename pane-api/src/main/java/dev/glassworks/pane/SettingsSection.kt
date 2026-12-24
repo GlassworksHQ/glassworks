@@ -324,7 +324,8 @@ sealed interface SettingsItem {
      * new one to change it. Never in a log, an entity, the diagnostics or a response. `save` gets the user
      * name and the new password, or null for the password to keep the stored one; or null for Clear.
      * [SettingsChange.signIn] checks it first. [askUser] false: a secret alone (an API key), with no user name
-     * field; `save` then gets "" for the user name.
+     * field; `save` then gets "" for the user name. [digits]: a PIN of that many digits, which the panel takes on its own
+     * keypad; only the panel's own settings have one, and no list of settings to copy or save names it.
      */
     class SignIn(
         val title: String,
@@ -332,6 +333,7 @@ sealed interface SettingsItem {
         val user: () -> String? = { null },
         val shown: (Boolean) -> String = { if (it) T("pane.sign_in.set") else T("pane.sign_in.not_set") },
         val askUser: Boolean = true,
+        val digits: IntRange? = null,
         val save: (Pair<String, String?>?, done: (String?) -> Unit) -> Unit,
     ) : SettingsItem
 

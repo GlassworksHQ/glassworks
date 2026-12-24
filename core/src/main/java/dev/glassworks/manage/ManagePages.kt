@@ -83,6 +83,10 @@ ${if (problem != null) """<p class="err">${esc(problem)}</p>""" else ""}
         return PageShell.document(name, MANAGE_CSS + DIALOG_CSS, body).inPanelLanguage()
     }
 
+    /** The code sign-in's second step, while a PIN is set ([ManagePin]): over nothing, as its first. */
+    fun pinDialog(name: String, hidden: Map<String, String>, problem: String?): String =
+        PageShell.document(name, MANAGE_CSS + DIALOG_CSS, ManagePin.dialog(hidden, problem)).inPanelLanguage()
+
     /** A page that only loads [to] from here, so a link from another site (HA's "Visit") arrives with the SameSite=Strict cookie. */
     fun bounce(name: String, to: String): String =
         PageShell.document(name, "", """<meta http-equiv="refresh" content="0;url=${esc(to)}"><noscript></noscript>""").inPanelLanguage()
@@ -461,7 +465,11 @@ ${foot(viewer)}"""
                     sheet(item.title, "", chips(now.toString(), all.map { it.toString() to safe { item.shown(it) }.removePrefix(settingsText("settings.edit.after")) }), null, d.problem)
                 }
                 // The stored password never comes back: the field starts empty and takes a new one.
-                is SettingsItem.SignIn -> {
+                is SettingsItem.SignIn -> if (item.digits != null) {
+                    val set = runCatching { item.isSet() }.getOrDefault(false)
+                    sheet(item.title, manageText("manage.pin.about"), ManagePin.fields(set, askCurrent = set && !v.homeAssistant), manageText("manage.edit.save"), d.problem,
+                        more = if (set) ManagePin.off() else "")
+                } else {
                     val set = runCatching { item.isSet() }.getOrDefault(false)
                     // A secret alone (an API key) has no user name field, and its password field takes the focus.
                     val user = if (!item.askUser) "" else

@@ -182,19 +182,8 @@ class HaSignIn(
         pending.entries.removeAll { now - it.value.createdMs >= ttlMs }
     }
 
-    /**
-     * True when [haBase]'s host is on the local network: a private, link-local or loopback address, an
-     * mDNS `.local` name, or a name that resolves only to such addresses. A Nabu Casa or other public URL
-     * is refused.
-     */
-    fun isLocal(haBase: String): Boolean {
-        val host = try { URI(haBase).host } catch (_: Exception) { null }?.trim('[', ']')?.lowercase() ?: return false
-        if (host.isEmpty() || host.endsWith(".nabu.casa")) return false
-        // mDNS names only exist on the local link (RFC 6762), and Android 10 can't resolve them itself.
-        if (host.endsWith(".local")) return true
-        val addrs = try { resolve(host) } catch (_: Exception) { return false }
-        return addrs.isNotEmpty() && addrs.all(local)
-    }
+    /** Whether [haBase] is on the local network, by this sign-in's way of looking names up ([Companion.isLocal]). */
+    fun isLocal(haBase: String): Boolean = isLocal(haBase, resolve, local)
 
     private fun token(bytes: Int): String {
         val b = ByteArray(bytes)
@@ -211,6 +200,23 @@ class HaSignIn(
         fun isLocalAddress(a: InetAddress): Boolean =
             a.isSiteLocalAddress || a.isLinkLocalAddress || a.isLoopbackAddress ||
                 (a is Inet6Address && (a.address[0].toInt() and 0xfe) == 0xfc) // fc00::/7, unique local
+
+        /**
+         * True when [haBase]'s host is on the local network: a private, link-local or loopback address, an
+         * mDNS `.local` name, or a name that resolves only to such addresses. A Nabu Casa or other public URL
+         * is refused.
+         */
+        fun isLocal(
+            haBase: String, resolve: (String) -> List<InetAddress> = { InetAddress.getAllByName(it).toList() },
+            local: (InetAddress) -> Boolean = ::isLocalAddress,
+        ): Boolean {
+            val host = try { URI(haBase).host } catch (_: Exception) { null }?.trim('[', ']')?.lowercase() ?: return false
+            if (host.isEmpty() || host.endsWith(".nabu.casa")) return false
+            // mDNS names only exist on the local link (RFC 6762), and Android 10 can't resolve them itself.
+            if (host.endsWith(".local")) return true
+            val addrs = try { resolve(host) } catch (_: Exception) { return false }
+            return addrs.isNotEmpty() && addrs.all(local)
+        }
 
         fun challenge(verifier: String): String =
             Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)))
