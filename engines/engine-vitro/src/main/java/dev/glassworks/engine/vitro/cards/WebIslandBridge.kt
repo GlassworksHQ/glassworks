@@ -356,8 +356,7 @@ abstract class WebIslandBridge internal constructor(
             "callWs" -> {
                 val callId = msg.optInt("id", -1)
                 val inner = msg.optJSONObject("msg") ?: return
-                // The page's own, whose cards ask by themselves: its island waits while it's hidden ([IslandCard.setShown]).
-                ctx.session.callWs(inner) { ok, result, error ->
+                ctx.callWs(inner) { ok, result, error ->
                     val reply = JSONObject().put("type", "wsReply").put("id", callId).put("ok", ok)
                     if (ok) reply.put("result", result ?: JSONObject.NULL)
                     else reply.put("error", error ?: JSONObject().put("message", "callWS failed"))

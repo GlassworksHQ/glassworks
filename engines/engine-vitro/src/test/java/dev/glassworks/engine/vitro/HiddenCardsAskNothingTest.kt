@@ -8,12 +8,22 @@ import android.app.Activity
 import android.app.Application
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardGate
+import dev.glassworks.engine.vitro.ui.CardScope
+import dev.glassworks.engine.vitro.ui.ViewBuildTag
+import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.buildCard
+import dev.glassworks.engine.vitro.ui.releaseBuildListeners
+import dev.glassworks.engine.vitro.ui.whileShown
+import dev.glassworks.engine.vitro.ui.wrapVisibility
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -25,6 +35,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
@@ -223,7 +234,7 @@ class HiddenCardsAskNothingTest {
         val gate = CardGate(null, shown = true)
         val ended = ArrayList<Int>()
         var n = 0
-        gate.hold { val i = ++n; if (i == 1) gate.hide(); { ended += i } }
+        val first = gate.hold { val i = ++n; if (i == 1) gate.hide(); { ended += i } }
         assertEquals("hidden as it started", listOf(1), ended)
         gate.show()
         assertEquals(2, n)
@@ -232,16 +243,120 @@ class HiddenCardsAskNothingTest {
         assertEquals("ended once", listOf(1, 9), ended)
         gate.hide(); gate.hide()
         assertEquals(listOf(1, 9, 2), ended)
-        assertEquals(0, gate.running)
-        // Questions wait, the last of each kind.
-        val asked = ArrayList<String>()
-        gate.ask({ "a" }) { asked += "old" }
-        gate.ask({ "b" }) { asked += "other" }
-        gate.ask({ "a" }) { asked += "new" }
+        first()
+        gate.show()
+        assertEquals("ended while hidden: not made again", 2, n)
+        assertEquals(0, gate.holds)
+    }
+
+    /** Two cards that ask the same each get their own answer. */
+    @Test fun cardsThatAskTheSameEachGetTheirAnswer() {
+        for (name in listOf("mini-graph-card", "statistic", "history-graph")) {
+            val card = cards.getValue(name)
+            gate(false)
+            show(masonry(JSONObject("""{"type": "vertical-stack", "cards": [$card, $card]}""").put("visibility", JSONArray(on)).toString()))
+            val both = askedIn(3_000) { gate(true) }
+            assertEquals("$name: $both", emptyList<String>(), both.groupBy { it }.filterValues { it.size != 2 }.keys.toList())
+        }
+    }
+
+    private fun context(gate: CardGate?): VitroCardContext {
+        val session = testSession(
+            store = store, callWs = { msg, _ -> asked += msg.getString("type") }, callService = { d, s, _, _ -> asked += "$d.$s" },
+            subscribeTemplate = { _, _ -> hold("template") }, subscribeForecast = { _, _, _ -> hold("forecast") },
+            subscribeWs = { msg, _, onError -> hold(msg.getString("type")).also { if (msg.has("refused")) onError(JSONObject()) } },
+            subscribeWsFresh = { msg, _, _ -> hold(msg().getString("type")) },
+            fetchHistory = { _, _, _ -> asked += "history" }, fetchStateHistory = { _, _, _, _, _ -> asked += "history" },
+        )
+        return VitroCardContext(session, CardScope(activity, ThemeResolver.resolve(ThemeCatalog(), true), ViewBuildTag(), gate = gate))
+    }
+
+    private fun msg(type: String) = JSONObject().put("type", type)
+
+    /**
+     * A dialog a card opened, a change it sends, an answer other cards wait for too: whatever hides the card, they go out at
+     * once, and never later. Only what a card names in [VitroCardContext.whileShown] goes by its showing.
+     */
+    @Test fun everythingElseOfAHiddenCardGoesOutAtOnce() {
+        val gate = CardGate(null, shown = false)
+        val ctx = context(gate)
+        ctx.callWs(msg("todo/item/update")) { _, _, _ -> }
+        ctx.callService("light", "turn_on", null, null)
+        ctx.callWs(msg("get_services")) { _, _, _ -> }
+        ctx.subscribeWs(msg("camera/stream"), {}, {})
+        ctx.subscribeWsFresh({ msg("logbook/event_stream") }, { _, _ -> }, {})
+        ctx.subscribeWsStarted(msg("render_template"), {}, {}, {})
+        ctx.subscribeTemplate("x") {}
+        ctx.subscribeForecast("weather.home", "daily") {}
+        ctx.fetchHistory(listOf("sensor.temp"), 24) {}
+        ctx.fetchHistoryUntil(listOf("sensor.temp"), 24, 0L) {}
+        ctx.fetchStateHistory("sensor.temp", 24, null, { null }) {}
+        val all = listOf("todo/item/update", "light.turn_on", "get_services", "camera/stream", "logbook/event_stream", "render_template", "template", "forecast", "history", "history", "history")
+        assertEquals(all, asked)
+        gate.show(); gate.hide(); gate.show()
+        assertEquals("nothing is sent again, and nothing ended", all, asked)
+        assertEquals(5, running.size)
+        assertEquals(0, gate.holds)
+    }
+
+    @Test fun aRefusedSubscriptionIsntAskedForAgain() {
+        val gate = CardGate(null, shown = false)
+        val ctx = context(gate)
+        val errors = ArrayList<JSONObject?>()
+        ctx.whileShown.subscribeWs(msg("todo/item/subscribe").put("refused", true), {}) { errors += it }
         assertEquals(emptyList<String>(), asked)
         gate.show()
-        assertEquals(listOf("other", "new"), asked)
-        gate.ask({ "a" }) { asked += "now" }
-        assertEquals("now", asked.last())
+        assertEquals("told once", 1, errors.size)
+        gate.hide(); gate.show()
+        assertEquals(listOf("todo/item/subscribe"), asked)
+        assertEquals(0, gate.holds)
+        // The same when it's refused before the card has its handle.
+        ctx.whileShown.subscribeWs(msg("todo/item/subscribe").put("refused", true), {}) {}
+        assertEquals(0, gate.holds)
+    }
+
+    /** A card inside one with conditions, built again and again (auto-entities as its entities change), leaves nothing there. */
+    @Test fun aCardBuiltAgainInsideAnotherLeavesNothingBehind() {
+        gate(true)
+        val vv = show(masonry("""{"type": "markdown", "content": "x"}"""))
+        val outer = CardGate(null, shown = true)
+        val ctx = context(outer)
+        val card = LovelaceParser.parseCard(JSONObject(own(cards.getValue("history-graph"))))
+        fun build() = vv.wrapVisibility(card, vv.buildCard(card, ctx, false), ctx)
+        val page = FrameLayout(activity)
+        activity.setContentView(page)
+        repeat(20) {
+            val view = build()
+            page.addView(view)
+            idle(10)
+            assertEquals(1, outer.within)
+            page.removeView(view)
+        }
+        assertEquals("off the page", 0, outer.within)
+        repeat(20) { releaseBuildListeners(build()) }
+        assertEquals("never on it", 0, outer.within)
+        assertEquals(emptyList<String>(), running)
+        // Back on the page, it follows the card it's in again.
+        val view = build()
+        page.addView(view); idle(10)
+        page.removeView(view)
+        outer.hide()
+        page.addView(view); idle(10)
+        assertEquals("hidden meanwhile", emptyList<String>(), running)
+        outer.show()
+        assertEquals(listOf("history/stream"), running)
+    }
+
+    /** Who loads by a card's showing: the cards' own data. A dialog, a change or a shared answer never does (see [CardAsks]). */
+    @Test fun onlyTheCardsOwnDataGoesByTheirShowing() {
+        val root = File("src/main/java/dev/glassworks/engine/vitro").takeIf { it.isDirectory } ?: File("engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro")
+        val uses = root.walkTopDown().filter { it.extension == "kt" && it.name != "CardGate.kt" && "whileShown." in it.readText() }
+        assertEquals(
+            listOf(
+                "CardModSubscription", "ClockWeatherCard", "GraphFooterView", "HistoryGraphCard", "MarkdownCard", "MiniGraphCard", "ModernCircularGaugeCard",
+                "MushroomTileLayout", "StatisticCard", "TemplateVariables", "TileForecastCommon", "TileTrendGraphFeature", "TodoListCard", "WeatherCard", "WeatherRow",
+            ),
+            uses.map { it.nameWithoutExtension }.sorted().toList(),
+        )
     }
 }

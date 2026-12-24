@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.ui.Draft
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.whileShown
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONArray
@@ -341,7 +342,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
      */
     private fun subscribeItems(eid: String) {
         val mine = AtomicReference<(() -> Unit)?>(null)
-        val sub = ctx.subscribeWs(JSONObject().put("type", "todo/item/subscribe").put("entity_id", eid), { ev ->
+        val sub = ctx.whileShown.subscribeWs(JSONObject().put("type", "todo/item/subscribe").put("entity_id", eid), { ev ->
             val parsed = parseItems(ev)
             ctx.main.post {
                 if (!isAttachedToWindow) return@post

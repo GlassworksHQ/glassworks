@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.whileShown
 import org.json.JSONObject
 
 /** Has every feature in this view that draws from the tile's exact top read it ([ReadsTileOriginY]), as the tile lays out. */
@@ -186,7 +187,7 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
         val s = HaGraph.Stream(hoursToShow)
         stream = s
         val blind = components == null
-        unsubscribe = ctx.subscribeWsFresh({
+        unsubscribe = ctx.whileShown.subscribeWsFresh({
             HaGraph.historyStreamMessage(listOf(entityId), hoursToShow, ctx.now()) { ctx.store[it] != null }
         }, { ev, first ->
             ctx.main.post {

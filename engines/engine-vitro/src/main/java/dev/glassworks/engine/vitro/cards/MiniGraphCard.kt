@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.guardedRunnable
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.whileShown
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import dev.glassworks.engine.vitro.model.text
@@ -367,6 +368,8 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
      */
     private fun loadHistory() {
         ctx.main.removeCallbacks(historyRefresh)
+        // Hidden by its conditions: it reads as it shows.
+        if (!ctx.whileShown.now) return
         val gen = historyGeneration
         lastReadAt = ctx.now()
         if (isAttachedToWindow && isShown && !paused) ctx.main.postDelayed(historyRefresh, HISTORY_REFRESH_MS)
@@ -510,7 +513,7 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         val again = attachedBefore
         attachedBefore = true
         if (isShown && !paused) {
-            if (again) loadHistory() else {
+            if (again || lastReadAt == 0L) loadHistory() else {
                 ctx.main.removeCallbacks(historyRefresh)
                 ctx.main.postDelayed(historyRefresh, HISTORY_REFRESH_MS)
             }

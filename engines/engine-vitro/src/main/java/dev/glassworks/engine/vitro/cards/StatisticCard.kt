@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.whileShown
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -80,7 +81,11 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
      * The value is read again every five minutes while attached. It waits while the card does ([paused]), and reads at
      * once on resume if five minutes went by meanwhile.
      */
-    private val refetch = PausableTimer(ctx.main) { fetch(); scheduleRefetch() }
+    private val refetch = PausableTimer(ctx.main) {
+        // Hidden by its conditions: it reads as it shows again.
+        if (ctx.whileShown.now) fetch()
+        scheduleRefetch()
+    }
 
     init {
         val header = LinearLayout(ctx.context).apply {
@@ -114,8 +119,9 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
         if (statisticId.isNotEmpty() && !external) observe(statisticId) { render() } else render()
         // What HA's card names a statistic without a state by: on the energy period too, where whether it asks depends on
         // which of its scripts came first. The statistic itself is read there once the collection has its period.
-        if (energy == null || external) fetchMetadata()
-        if (energy == null) fetch()
+        if (energy == null || external) renewing { ctx.whileShown.eachTime { if (metadata == null) fetchMetadata() } }
+        // Read again each time it's back on the page too (a layout that moved the card), as HA does on reconnect.
+        if (energy == null) renewing { ctx.whileShown.eachTime(::fetch) }
     }
 
     private fun lineBox(tv: TextView, cssPx: Float) {
@@ -233,15 +239,10 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
         refetch.setPaused(paused)
     }
 
-    /** Attached before: a later attach (a layout that moved the card) fetches again, as HA does on reconnect. */
-    private var attachedBefore = false
-
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         running = true
         refetch.setPaused(paused)
-        if (attachedBefore && energy == null) fetch()
-        attachedBefore = true
         scheduleRefetch()
         followEnergy()
     }

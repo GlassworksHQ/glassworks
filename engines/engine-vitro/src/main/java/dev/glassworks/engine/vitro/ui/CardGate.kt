@@ -5,97 +5,91 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.os.Handler
+import dev.glassworks.engine.vitro.data.ForecastDay
+import org.json.JSONObject
 
 /**
- * What a card with conditions of its own asks Home Assistant for goes through here, with everything of the cards inside
- * it ([VitroCardContext] hands it on): hidden by them, it asks for nothing (#3834), as Home Assistant takes such a card
- * out of the page. A card doesn't notice: a subscription ends and starts again as it does when the connection drops and
- * comes back, so a card that shows again draws what it had last at once, and the new answer replaces it. A single
- * question waits until the card shows.
+ * Whether a card with conditions of its own shows, for what it and the cards in it load from Home Assistant: hidden by
+ * them, they ask for nothing (#3834), as Home Assistant takes such a card out of the page.
  *
- * [shown]: whether the card shows as it's built. After that [wrapConditions] tells it ([show], [hide]): it stays open
- * for [KEEP_MS] after the card hides, so a sensor around its limit doesn't end and start everything each time. Cards ask
- * from any thread.
+ * Only what a card loads by [CardAsks] ([VitroCardContext.whileShown]) goes by it. Everything else a card's context sends
+ * goes out at once, whatever hides the card: a write, a dialog's own questions, an answer other cards share.
+ *
+ * [shown]: whether the card shows as it's built. After that [wrapConditions] says it ([show], [hide]), and ties the gate to
+ * the one [outer] around it for as long as the card is on the page ([tie]). It stays open for [KEEP_MS] after the card
+ * hides, so a sensor around its limit doesn't end and start everything each time.
+ *
+ * Shown, hidden and tied on the main thread. Subscriptions start and end on any.
  */
-class CardGate internal constructor(outer: CardGate?, shown: Boolean) {
-    /** One subscription: [start] makes it, and [handle] ends it while it runs. Its lock is the gate's. */
+class CardGate internal constructor(private val outer: CardGate?, shown: Boolean) {
+    /** One thing that runs while the gate is open: [start] makes it, and [handle] ends it. Its lock is the gate's. */
     private class Held(val start: () -> (() -> Unit)) {
         var handle: (() -> Unit)? = null
         var running = false
+        var ended = false
+
         /** Counts its starts: one that was ended and started again meanwhile isn't the one that comes back. */
         var turn = 0
-        var ended = false
     }
 
     private val held = LinkedHashSet<Held>()
 
-    /** The questions that wait, the last of each kind. */
-    private val waiting = LinkedHashMap<Any, () -> Unit>()
+    /** The gates of the cards in this one. Main thread. */
+    private val inner = LinkedHashSet<CardGate>()
     private var shown = shown
-    private var outerOpen = outer == null
-    private var open = false
-
-    init {
-        // The card this one is in: a subscription of its own there runs exactly while that one is open.
-        if (outer == null) settle() else outer.hold {
-            set { outerOpen = true }
-            return@hold { set { outerOpen = false } }
-        }
-    }
+    private var outerOpen = outer?.isOpen != false
+    private var open = shown && outerOpen
 
     /** Whether the card itself shows, whatever is around it. */
     internal val isShown: Boolean get() = synchronized(this) { shown }
 
+    /** Whether the card asks Home Assistant now: it shows, and so does every card around it. */
     internal val isOpen: Boolean get() = synchronized(this) { open }
 
-    /** How many subscriptions run now (tests). */
-    internal val running: Int get() = synchronized(this) { held.count { it.running } }
+    /** How many subscriptions it holds, and how many gates in it (tests). */
+    internal val holds: Int get() = synchronized(this) { held.size }
+    internal val within: Int get() = inner.size
 
     internal fun show() = set { shown = true }
 
     internal fun hide() = set { shown = false }
 
-    /** Runs [start] while the card shows, and what it returns when it doesn't any more, until the handle this returns is called. */
+    /** Follows the gate around it, until what this returns is called: the card left the page, or never came on it. */
+    internal fun tie(): () -> Unit {
+        val around = outer ?: return {}
+        around.inner += this
+        val now = around.isOpen
+        set { outerOpen = now }
+        return { around.inner -= this }
+    }
+
+    /** Runs [start] while the gate is open, and what it returned when it closes, until the handle this returns is called. */
     internal fun hold(start: () -> (() -> Unit)): () -> Unit {
         val h = Held(start)
-        val now = synchronized(this) { held += h; open }
-        if (now) start(h)
+        synchronized(this) { held += h }
+        start(h)
         return { end(h) }
     }
 
-    /** Runs [question] now, or once the card shows. One waiting under the same [key] is dropped: only the latest answer counts. */
-    internal inline fun ask(key: () -> Any, crossinline question: () -> Unit) {
-        if (isOpen || !keep(key()) { question() }) question()
-    }
-
-    /** Keeps [question] until the card shows; false when it does already. */
-    internal fun keep(key: Any, question: () -> Unit): Boolean = synchronized(this) {
-        if (!open) { waiting.remove(key); waiting[key] = question }
-        !open
-    }
-
     private fun set(change: () -> Unit) {
-        synchronized(this, change)
-        settle()
-    }
-
-    private fun settle() {
-        val (now, subscriptions, questions) = synchronized(this) {
+        val subscriptions = synchronized(this) {
+            change()
             val now = shown && outerOpen
             if (now == open) return
             open = now
-            Triple(now, held.toList(), if (now) waiting.values.toList().also { waiting.clear() } else emptyList())
+            held.toList()
         }
-        if (now) {
-            subscriptions.forEach(::start)
-            questions.forEach { it() }
-        } else {
-            subscriptions.forEach(::stop)
-        }
+        val now = isOpen
+        for (h in subscriptions) if (now) start(h) else stop(h)
+        for (gate in inner.toList()) gate.set { gate.outerOpen = now }
     }
 
     private fun start(h: Held) {
-        val turn = synchronized(this) { if (h.running || h.ended || !open) return else h.running = true; ++h.turn }
+        val turn = synchronized(this) {
+            if (h.running || h.ended || !open) return
+            h.running = true
+            ++h.turn
+        }
         val handle = h.start()
         // Ended or hidden while it started.
         val late = synchronized(this) { if (h.running && h.turn == turn) { h.handle = handle; false } else true }
@@ -103,12 +97,18 @@ class CardGate internal constructor(outer: CardGate?, shown: Boolean) {
     }
 
     private fun stop(h: Held) {
-        val handle = synchronized(this) { h.running = false; h.handle.also { h.handle = null } }
+        val handle = synchronized(this) {
+            h.running = false
+            h.handle.also { h.handle = null }
+        }
         handle?.invoke()
     }
 
     private fun end(h: Held) {
-        synchronized(this) { h.ended = true; held -= h }
+        synchronized(this) {
+            h.ended = true
+            held -= h
+        }
         stop(h)
     }
 
@@ -117,6 +117,69 @@ class CardGate internal constructor(outer: CardGate?, shown: Boolean) {
         internal const val KEEP_MS = 5_000L
     }
 }
+
+/**
+ * What a card loads while it shows ([VitroCardContext.whileShown]): the page's own subscriptions, which end when its
+ * conditions, or those of a card around it, hide it, and are asked for again when it shows. The card doesn't notice: it's
+ * as when the connection drops and comes back. So a card that shows again draws what it had last at once, and the new
+ * answer replaces it.
+ *
+ * For a card's own data alone. Nothing here may change anything in Home Assistant, belong to a dialog, or be shared with
+ * another card: those outlive the card's showing ([VitroCardContext]'s own).
+ */
+internal class CardAsks(private val session: VitroSession, private val gate: CardGate?) {
+    /** Whether the card asks now: false while it's hidden. For one that asks as it shows, or on a timer. */
+    val now: Boolean get() = gate?.isOpen != false
+
+    private fun hold(start: () -> (() -> Unit)): () -> Unit = gate?.hold(start) ?: start()
+
+    /** [onError] for a subscription Home Assistant refused, which it has ended itself: it isn't asked for again. Null only says there's no connection yet. */
+    private fun refusable(onError: (JSONObject?) -> Unit, start: ((JSONObject?) -> Unit) -> (() -> Unit)): () -> Unit {
+        if (gate == null) return start(onError)
+        val refused = java.util.concurrent.atomic.AtomicBoolean()
+        val own = java.util.concurrent.atomic.AtomicReference<(() -> Unit)?>()
+        val end = gate.hold {
+            start { error ->
+                if (error != null) {
+                    refused.set(true)
+                    own.getAndSet(null)?.invoke()
+                }
+                onError(error)
+            }
+        }
+        own.set(end)
+        // Refused before it had its handle.
+        if (refused.get()) own.getAndSet(null)?.invoke()
+        return end
+    }
+
+    /** [VitroSession.subscribeWs]. */
+    fun subscribeWs(msg: JSONObject, onEvent: (JSONObject) -> Unit, onError: (JSONObject?) -> Unit): () -> Unit =
+        refusable(onError) { failed -> session.subscribeWs(msg, onEvent, failed) }
+
+    /** [VitroSession.subscribeWsFresh]. */
+    fun subscribeWsFresh(message: () -> JSONObject, onEvent: (event: JSONObject, first: Boolean) -> Unit, onError: (JSONObject?) -> Unit): () -> Unit =
+        refusable(onError) { failed -> session.subscribeWsFresh(message, onEvent, failed) }
+
+    /** [VitroSession.subscribeTemplate]. */
+    fun subscribeTemplate(template: String, onRendered: (String) -> Unit): () -> Unit = hold { session.subscribeTemplate(template, onRendered) }
+
+    /** [VitroSession.subscribeForecast]. */
+    fun subscribeForecast(entityId: String, forecastType: String, onForecast: (List<ForecastDay>) -> Unit): () -> Unit =
+        hold { session.subscribeForecast(entityId, forecastType, onForecast) }
+
+    /** Runs [ask], a question with one answer, now or once the card shows, and each time it shows again, until the handle this returns is called. */
+    fun eachTime(ask: () -> Unit): () -> Unit = hold {
+        ask()
+        return@hold {}
+    }
+}
+
+/**
+ * What a card loads for itself while it shows ([CardAsks]). Everything the context sends by itself goes out at once, also from
+ * a hidden card: a write, a dialog's questions, an answer cards share.
+ */
+internal val VitroCardContext.whileShown: CardAsks get() = CardAsks(session, scope.gate)
 
 /**
  * Runs [start] as a card shows, and [stop] once it has been hidden for [CardGate.KEEP_MS]: a card that comes back within

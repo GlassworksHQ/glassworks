@@ -201,36 +201,26 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     internal fun callServiceWithOutcome(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome) -> Unit) =
         session.callServiceWithOutcome(domain, service, data, target) { outcome -> main.post { done(outcome) } }
 
-    /** [plain], or [through] the card's gate when its conditions can hide it ([CardGate]). */
-    private inline fun <T> gated(plain: T, through: (CardGate) -> T): T = scope.gate?.let(through) ?: plain
-
     /** Answers on the socket's thread, where a large answer is read: a card posts to [main] before it touches a view. */
-    val callWs: (msg: JSONObject, done: (success: Boolean, result: Any?, error: JSONObject?) -> Unit) -> Unit
-        get() = gated(session.callWs) { gate -> { msg, done -> gate.ask(msg::toString) { session.callWs(msg, done) } } }
+    val callWs: (msg: JSONObject, done: (success: Boolean, result: Any?, error: JSONObject?) -> Unit) -> Unit get() = session.callWs
     val navigate: (path: String) -> Unit get() = session.navigate
     val openMoreInfo: (entityId: String) -> Unit get() = session.openMoreInfo
-    val fetchHistory: (entityIds: List<String>, hours: Int, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit
-        get() = gated(session.fetchHistory) { gate -> { ids, hours, done -> gate.ask({ ids to hours }) { session.fetchHistory(ids, hours, done) } } }
-    val fetchHistoryUntil: (entityIds: List<String>, hours: Int, endMs: Long, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit
-        get() = gated(session.fetchHistoryUntil) { gate -> { ids, hours, end, done -> gate.ask({ ids to hours }) { session.fetchHistoryUntil(ids, hours, end, done) } } }
-    val fetchStateHistory: (entityId: String, hours: Int, endMs: Long?, value: (String) -> Double?, done: (List<HistoryPoint>) -> Unit) -> Unit
-        get() = gated(session.fetchStateHistory) { gate -> { id, hours, end, value, done -> gate.ask({ id to hours }) { session.fetchStateHistory(id, hours, end, value, done) } } }
-    val subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit
-        get() = gated(session.subscribeTemplate) { gate -> { template, onRendered -> gate.hold { session.subscribeTemplate(template, onRendered) } } }
+    val fetchHistory: (entityIds: List<String>, hours: Int, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit get() = session.fetchHistory
+    val fetchHistoryUntil: (entityIds: List<String>, hours: Int, endMs: Long, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit get() = session.fetchHistoryUntil
+    val fetchStateHistory: (entityId: String, hours: Int, endMs: Long?, value: (String) -> Double?, done: (List<HistoryPoint>) -> Unit) -> Unit get() = session.fetchStateHistory
+    val subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit get() = session.subscribeTemplate
     val islandServer: VitroIslandServer? get() = session.islandServer
     val openIslandPage: ((url: String) -> Page?)? get() = session.openIslandPage
     val subscribeForecast: (entityId: String, forecastType: String, onForecast: (List<ForecastDay>) -> Unit) -> () -> Unit
-        get() = gated(session.subscribeForecast) { gate -> { id, type, onForecast -> gate.hold { session.subscribeForecast(id, type, onForecast) } } }
+        get() = session.subscribeForecast
     val haUser: () -> JSONObject get() = session.haUser
     val cameraPlayers: CameraPlayers? get() = session.cameraPlayers
-    val subscribeWs: (msg: JSONObject, onEvent: (JSONObject) -> Unit, onError: (JSONObject?) -> Unit) -> () -> Unit
-        get() = gated(session.subscribeWs) { gate -> { msg, onEvent, onError -> gate.hold { session.subscribeWs(msg, onEvent, onError) } } }
+    val subscribeWs: (msg: JSONObject, onEvent: (JSONObject) -> Unit, onError: (JSONObject?) -> Unit) -> () -> Unit get() = session.subscribeWs
     val subscribeWsFresh: (
         message: () -> JSONObject,
         onEvent: (event: JSONObject, first: Boolean) -> Unit,
         onError: (JSONObject?) -> Unit,
-    ) -> () -> Unit
-        get() = gated(session.subscribeWsFresh) { gate -> { message, onEvent, onError -> gate.hold { session.subscribeWsFresh(message, onEvent, onError) } } }
+    ) -> () -> Unit get() = session.subscribeWsFresh
     val subscribeWsStarted: (
         msg: JSONObject,
         onStarted: () -> Unit,
