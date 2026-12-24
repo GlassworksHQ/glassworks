@@ -27,6 +27,8 @@ internal class CameraPlayerOverlay(
     private val badge: CameraStreamBadge,
     private val poster: View,
     private val stream: View,
+    /** The exact place of the side its buttons are at, from the px it's drawn at ([MoreInfoHost.dialogEndFraction]). */
+    private val endFraction: () -> Float,
     private val expand: (Boolean) -> Unit,
 ) : FrameLayout(ctx.context) {
     private val zoom = CameraZoom()
@@ -45,7 +47,7 @@ internal class CameraPlayerOverlay(
         contentDescription = HaText.ui("ui.components.camera-player.reset_zoom")
         setIcon("mdi:magnify-minus-outline", Color.WHITE)
     }
-    private val map = Minimap(ctx, zoom)
+    private val map = Minimap(ctx, zoom, endFraction)
     private val group = LinearLayout(context).apply {
         gravity = Gravity.CENTER_VERTICAL
         addView(map, LinearLayout.LayoutParams(0, 0).apply { marginEnd = inset })
@@ -87,8 +89,6 @@ internal class CameraPlayerOverlay(
 
     private fun control(action: () -> Unit) = MdiIconView(context).apply {
         glyphPx = ctx.px(22f).toFloat()
-        // An icon half a pixel from the middle goes down and to the right there: read off GeckoView at 1.5.
-        setPadding(1, 1, 0, 0)
         background = CssBox(0x73000000, 999f, border, 0x26ffffff)
         isFocusable = true
         setOnGuardedClick { action() }
@@ -119,6 +119,9 @@ internal class CameraPlayerOverlay(
 
     private fun refit() {
         if (width == 0 || height == 0) return
+        // Gecko rounds an icon's own exact place, a half up: one in the middle of an odd px goes down, and to the right
+        // unless the dialog's side is a little short of the px it's drawn at.
+        for (v in arrayOf(fullscreen, reset)) v.setPadding(if (endFraction() < 0) 0 else 1, 1, 0, 0)
         zoom.fit(width.toFloat(), height.toFloat(), pictureWidth, pictureHeight)
         refresh()
     }
@@ -232,7 +235,7 @@ internal fun fadeControl(view: View, visible: Boolean, now: Boolean) {
 }
 
 /** HA draws the picture in the same direction in every locale. */
-private class Minimap(private val ctx: VitroCardContext, private val zoom: CameraZoom) : View(ctx.context) {
+private class Minimap(private val ctx: VitroCardContext, private val zoom: CameraZoom, private val fraction: () -> Float) : View(ctx.context) {
     private val border = ctx.px(1f).coerceAtLeast(1)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x33ffffff }
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -273,8 +276,11 @@ private class Minimap(private val ctx: VitroCardContext, private val zoom: Camer
         val (x, y, w, h) = part
         val across = width - 2f * border
         val down = height - 2f * border
-        // Gecko puts a box's edges on whole pixels.
-        val area = RectF((border + x * across).roundToInt().toFloat(), (border + y * down).roundToInt().toFloat(), (border + (x + w) * across).roundToInt().toFloat(), (border + (y + h) * down).roundToInt().toFloat())
+        // Gecko puts a box's sides on whole pixels, from where they exactly are.
+        val off = fraction()
+        fun sideAt(share: Float) = (off + border + share * across).roundToInt().toFloat()
+        fun levelAt(share: Float) = (border + share * down).roundToInt().toFloat()
+        val area = RectF(sideAt(x), levelAt(y), sideAt(x + w), levelAt(y + h))
         val r = 2f * ctx.dp
         canvas.drawRoundRect(area, r, r, fill)
         val half = edge.strokeWidth / 2
