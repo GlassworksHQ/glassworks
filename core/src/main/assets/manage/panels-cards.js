@@ -11,7 +11,8 @@ import { chip, countText, dot, h, head, note, redraw, save } from './panels-bits
 
 /**
  * [ctx]: `card` (the section to draw in), `panels()` (the list now), `access()` (a token, or null once it has said why
- * there's none), `again(p)` (asks one panel anew), `open(p)` (its own Manage page), `signOut`.
+ * there's none), `again(p)` (asks one panel anew), `open(p)` (its own Manage page), `signOut`, `stale()` (makes a check for
+ * "signed out since"): what a panel answers after a sign-out is neither drawn nor saved, and no token goes out again.
  */
 export function cards(ctx) {
   /** By address: `shot` ({ url, asleep, at }), `why` there's none, `drawing`, and `said`, the last action's line. */
@@ -21,6 +22,17 @@ export function cards(ctx) {
   /** The action waiting for its second click: its name and whose button. */
   let asking = null;
   let user = '';
+  /** The open menu, by whose it is: a redraw leaves it open. */
+  let opened = null;
+  /** A press on the card under way, and a redraw that waits for its end: the button under it must still be there. */
+  let pressed = false;
+  let waiting = false;
+  ctx.card.addEventListener('pointerdown', () => { pressed = true; });
+  for (const over of ['pointerup', 'pointercancel']) addEventListener(over, () => {
+    pressed = false;
+    // The click comes after the pointer's own events.
+    if (waiting) setTimeout(() => { if (waiting && !pressed) draw(); }, 0);
+  });
   const of = (p) => more.get(p.origin) ?? more.set(p.origin, {}).get(p.origin);
   const picked = () => ctx.panels().filter((p) => usable(p) && !out.has(p.origin));
 
@@ -31,32 +43,36 @@ export function cards(ctx) {
 
   /** Runs [what] on [list], each on its own, and says on each card how it went. */
   async function each(list, what) {
+    const stale = ctx.stale();
     const access = await ctx.access();
-    if (!access) return;
+    if (!access || stale()) return;
     await Promise.all(list.map(async (p) => {
-      const r = await what(p, access);
+      const r = await what(p, access, stale);
+      if (stale()) return;
       of(p).said = r.ok ? { tone: 'ok', text: r.text } : { tone: 'bad', text: r.why };
       draw();
     }));
   }
 
-  const act = (list, action) => each(list, async (p, access) => {
-    const r = await run(p, access, action);
+  const act = (list, action) => each(list, async (p, access, stale) => {
+    const r = await run(p, access, action, undefined, undefined, undefined, stale);
     if (r.ok) for (const ms of AGAIN[action] || []) setTimeout(() => ctx.again(p), ms);
     return r.ok ? { ok: true, text: words[action === 'install' && p.health.update?.tap ? 'didInstallTap' : DID[action]] } : r;
   });
 
-  const show = (list) => each(list, async (p, access) => ({ text: words.didIdentify, ...(await identify(p, access)) }));
+  const show = (list) => each(list, async (p, access, stale) => ({ text: words.didIdentify, ...(await identify(p, access, undefined, undefined, undefined, stale)) }));
 
   async function look(list, size = 'small') {
+    const stale = ctx.stale();
     const access = await ctx.access();
-    if (!access) return;
+    if (!access || stale()) return;
     await Promise.all(list.map(async (p) => {
       const m = of(p);
       if (m.drawing) return;
       m.drawing = true;
       draw();
       const r = await picture(p, access, size);
+      if (stale()) return;
       m.drawing = false;
       if (m.shot) URL.revokeObjectURL(m.shot.url);
       m.shot = r.blob ? { url: URL.createObjectURL(r.blob), asleep: r.asleep, at: new Date() } : null;
@@ -67,17 +83,20 @@ export function cards(ctx) {
   }
 
   async function backUp(list) {
+    const stale = ctx.stale();
     const access = await ctx.access();
-    if (!access) return;
+    if (!access || stale()) return;
     const files = [];
     const names = new Set();
     // Names first, in the list's order: the same panels give the same files each time.
     const wanted = list.map((p) => [p, fileName(p.name, names)]);
     await Promise.all(wanted.map(async ([p, name]) => {
-      const text = await backupOf(p, access);
+      const text = await backupOf(p, access, undefined, undefined, undefined, stale);
+      if (stale()) return;
       if (text) files.push([name, text]);
       of(p).said = text ? { tone: 'ok', text: words.didBackup } : { tone: 'bad', text: fill(words.noBackup, { name: p.name }) };
     }));
+    if (stale()) return;
     draw();
     if (!files.length) return;
     const d = new Date();
@@ -140,8 +159,7 @@ export function cards(ctx) {
     const save = list.filter((p) => can(p, 'backup'));
     if (save.length && whose !== 'all') kids.push(h('button', { class: 'fitem', type: 'button', 'data-f': whose + ':backup', onclick: () => backUp(save) }, words.backUp));
     if (!kids.length) return null;
-    // Stays open while one of its buttons asks its question.
-    return h('details', { class: 'fmenu', open: asking?.startsWith(whose + ':') || undefined }, h('summary', { class: 'pill sm', 'data-f': whose + ':more' }, words.more), h('div', {}, ...kids));
+    return h('details', { class: 'fmenu', open: opened === whose || undefined, ontoggle: (e) => { if (e.target.open) opened = whose; else if (opened === whose) opened = null; } }, h('summary', { class: 'pill sm', 'data-f': whose + ':more' }, words.more), h('div', {}, ...kids));
   }
 
   function card(p) {
@@ -189,6 +207,8 @@ export function cards(ctx) {
 
   function draw(name = user) {
     user = name;
+    waiting = pressed;
+    if (pressed) return;
     const list = ctx.panels();
     const t = tally(list);
     const sum = [t.fine && countText(words.fine, t.fine), t.look && countText(words.needLook, t.look), t.asking && countText(words.stillAsking, t.asking)].filter(Boolean).join(' · ');
@@ -205,7 +225,8 @@ export function cards(ctx) {
     big.replaceChildren();
     for (const m of more.values()) if (m.shot) URL.revokeObjectURL(m.shot.url);
     more.clear();
-    asking = null;
+    asking = opened = null;
+    waiting = false;
   }
 
   /** Whether a redraw now would take something from under the person's hand: an open menu. */

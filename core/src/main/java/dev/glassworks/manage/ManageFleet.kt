@@ -9,7 +9,6 @@ import dev.glassworks.web.HttpRequest
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
@@ -26,13 +25,25 @@ class ManageFleet(
     /** The Log. */
     private val log: (String) -> Unit,
     private val now: () -> Long = System::currentTimeMillis,
-    private val pictureMs: Long = PICTURE_MS,
+    private val pictureMs: Long = PanelScreen.WAIT_MS,
+    private val monoMs: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     /** An answer: JSON, or bytes of [type]. */
     class Answer(val status: Int, val json: JSONObject? = null, val bytes: ByteArray? = null, val type: String = "", val headers: Map<String, String> = emptyMap())
 
-    /** One picture at a time: a second browser, or a page asked twice, gets "busy" rather than a queue on a slow panel. */
-    private val drawing = Semaphore(1)
+    /**
+     * The picture being drawn, by when it was asked for; one at a time. A second browser, or a page asked twice, gets
+     * "busy" rather than a queue on a slow panel, also after the first one gave up waiting: the panel is still at it.
+     */
+    private val drawing = AtomicReference<Long?>()
+
+    private fun startDrawing(): Long? {
+        val now = monoMs()
+        val before = drawing.get()
+        // One that never ended (the app's window went meanwhile) doesn't hold the next one off for good.
+        if (before != null && now - before < LOST_MS) return null
+        return now.takeIf { drawing.compareAndSet(before, it) }
+    }
 
     fun takes(path: String) = path in PATHS
 
@@ -67,15 +78,15 @@ class ManageFleet(
     /** A picture for [who], or why there is none. Also what the panel's own Manage page shows ([ManageScreen]). */
     fun picture(maxSide: Int, who: String?): Answer {
         val screen = host.screen ?: return problem(409, manageText("manage.screen.none"))
-        if (!drawing.tryAcquire()) return problem(503, manageText("manage.screen.busy"), mapOf("Retry-After" to "1"))
+        val mine = startDrawing() ?: return problem(503, manageText("manage.screen.busy"), mapOf("Retry-After" to "1"))
         val shot = AtomicReference<PanelScreen.Shot>()
-        try {
-            val drawn = CountDownLatch(1)
-            screen.picture(maxSide) { shot.compareAndSet(null, it); drawn.countDown() }
-            drawn.await(pictureMs, TimeUnit.MILLISECONDS)
-        } finally {
-            drawing.release()
+        val drawn = CountDownLatch(1)
+        screen.picture(maxSide) {
+            shot.compareAndSet(null, it)
+            drawing.compareAndSet(mine, null)
+            drawn.countDown()
         }
+        drawn.await(pictureMs, TimeUnit.MILLISECONDS)
         return when (val s = shot.get()) {
             is PanelScreen.Shot.Picture -> {
                 who?.let { log("$it looked at the panel's screen") }
@@ -128,7 +139,6 @@ class ManageFleet(
         const val INSTALL = "install"
         private val ACTIONS = OverviewAction.entries.map { it.key } + INSTALL
 
-        /** How long a slow panel may take to draw itself. */
-        private const val PICTURE_MS = 8_000L
+        private const val LOST_MS = 60_000L
     }
 }

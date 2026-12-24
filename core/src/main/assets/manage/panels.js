@@ -148,6 +148,7 @@ const end = (t) => (t.viaPanel ? panelForget(csrf) : revokeAt(ha, t.refresh));
 
 async function signOut() {
   const t = stored();
+  panels = [];
   keep(KEY, null);
   if (!t) return start();
   return ending(t);
@@ -345,21 +346,27 @@ function drawList(user) {
 /** How often the page asks the panels how they are, while someone looks at it. */
 const EVERY_MS = 60_000;
 setInterval(async () => {
-  if (document.hidden || applying || view.busy() || many.busy() || !panels.some(usable)) return;
+  if (document.hidden || applying || view.busy() || many.busy() || !panels.length || !stored()) return;
+  // The first round is still coming in.
+  if (panels.some((p) => p.reach.state === 'asking')) return;
   const mine = generation;
+  const asked = panels;
   const stale = () => mine !== generation;
   let t = null;
   try {
     t = await token();
   } catch { /* an outage shows when a person asks for something */ }
   if (!t || stale()) return;
-  const now = await Promise.all(panels.map(async (p) => ({ origin: p.origin, ...(await readHealth(p, t, undefined, undefined, undefined, stale)) })));
-  if (stale() || view.busy()) return;
-  panels = panels.map((p) => {
-    const n = now.find((x) => x.origin === p.origin);
-    return n?.health ? { ...p, health: n.health } : p;
-  });
+  // One that's up only says how it is; one that doesn't, or wasn't up, is asked from the start: it may be gone, or back.
+  const now = await Promise.all(asked.map(async (p) => {
+    const h = usable(p) ? await readHealth(p, t, undefined, undefined, undefined, stale) : {};
+    return h.health || h.old ? { ...p, ...h } : readAll(p, t, stale);
+  }));
+  if (stale()) return;
+  // What a person did meanwhile read some of them anew: those stay as they are.
+  panels = panels.map((p, i) => (p === asked[i] ? now[i] : p));
   drawList(stored()?.user || '');
+  if (!many.busy()) many.draw();
 }, EVERY_MS);
 
 // ------------------------------------------------------------------ copying settings

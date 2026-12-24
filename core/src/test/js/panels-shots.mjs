@@ -85,6 +85,8 @@ let olderBedroom = false;
 const did = [];
 /** Why a panel gives no picture, by host. */
 const noPicture = {};
+/** While set, a panel's picture waits for the test to let it go. */
+let pictureHeld = null;
 /** A made-up dashboard for a panel's picture, drawn by the browser once it runs. */
 const dashboards = {};
 const hellos = { 'kitchen-panel.local:8099': S1, 'bedroom-panel.local:8099': S1, 'garage-panel.local:8099': 'ESP32-CAM', 'porch-panel.local:8099': S1, '203.0.113.7:8099': S1 };
@@ -231,6 +233,7 @@ async function handle(req, res) {
     const f = await form(req);
     did.push([u.host.split('-')[0], u.pathname.split('/').pop(), f.get('size') ?? f.get('name') ?? f.get('action')].join(' '));
     if (!u.pathname.endsWith('/screen')) return send(res, 200, { ok: true });
+    if (pictureHeld) await pictureHeld.promise;
     if (noPicture[u.host]) return send(res, 409, { problem: noPicture[u.host] });
     res.writeHead(200, { 'Content-Type': 'image/jpeg', ...CORS, 'Access-Control-Expose-Headers': 'Retry-After, X-Glassworks-Asleep', 'X-Glassworks-Asleep': u.host.startsWith('bedroom') ? '1' : '0' });
     return res.end(dashboards[u.host]);
@@ -385,6 +388,10 @@ try {
 
 /** Looking after several panels: their health and screens, their actions, one setting on many, their backups. */
 async function fleet() {
+  // The page's own once-a-minute check, run when the test says so.
+  await call('Page.addScriptToEvaluateOnNewDocument', { source: 'window.setInterval = (f) => { window.gwMinute = f; return 0; };' });
+  await call('Page.navigate', { url: PAGE });
+  await until(listed + " && !document.getElementById('gw-copy').hidden", 'the panels, with the check in hand');
   // How each panel is doing, from the panel itself.
   await until("document.querySelectorAll('#gw-list .ftiles').length === 2", 'both panels\' health');
   const of = (name) => `[...document.querySelectorAll('#gw-list .fcard')].find((r) => r.textContent.includes('${name}'))`;
@@ -454,6 +461,44 @@ async function fleet() {
   await js("document.querySelector('.gse .cpa button').click()");
   await until("!document.querySelector('.gse .cpa') && document.querySelector('.gse')?.textContent.includes('Changed.')", 'the agreed change');
   assert.equal(panels['bedroom-panel.local:8099'].sections.find((x) => x.id === 'radio').items[0].value, 'on');
+  // A panel that goes away shows as down within the minute, not as it last was; back again, it's up without a reload.
+  Object.assign(panels, JSON.parse(initial));
+  await call('Page.navigate', { url: PAGE });
+  await until(listed + " && !document.getElementById('gw-copy').hidden", 'the panels before one goes away');
+  const gone = [panels['bedroom-panel.local:8099'], hellos['bedroom-panel.local:8099']];
+  delete panels['bedroom-panel.local:8099'];
+  delete hellos['bedroom-panel.local:8099'];
+  await js('window.gwMinute()');
+  assert.equal(await js(of('Bedroom') + ".querySelector('.chip').textContent"), 'Down');
+  [panels['bedroom-panel.local:8099'], hellos['bedroom-panel.local:8099']] = gone;
+  await js('window.gwMinute()');
+  assert.equal(await js(of('Bedroom') + ".querySelector('.chip').textContent"), 'Needs a look', 'back, with its health');
+  // A redraw leaves an open menu open, and waits for a press to end: the button under the finger is still the same.
+  await js(of('Kitchen') + ".querySelector('summary').click()");
+  await until(of('Kitchen') + ".querySelector('details').open", 'the menu');
+  await js("document.querySelector('[data-f=\"all:identify\"]').click()");
+  await until("document.querySelectorAll('.fsaid').length === 2", 'a redraw');
+  assert.ok(await js(of('Kitchen') + ".querySelector('details').open"), 'still open after it');
+  await js("{ const b = " + of('Bedroom') + ".querySelector('[data-f$=\":identify\"]'); window.gwButton = b; b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); }");
+  await js("document.querySelector('[data-f=\"all:screen\"]').click()");
+  await sleep(400);
+  assert.ok(await js('window.gwButton.isConnected'), 'nothing redrawn under a press');
+  await js("window.gwButton.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))");
+  await until("document.querySelectorAll('.fscreen.has').length === 2 && !window.gwButton.isConnected", 'redrawn once it ends');
+  // Signed out while a panel draws its screen: its late answer brings nothing back.
+  await sleep(100);
+  pictureHeld = Promise.withResolvers();
+  did.length = 0;
+  await js("document.querySelector('[data-f=\"all:screen\"]').click()");
+  for (let i = 0; i < 50 && did.length < 2; i++) await sleep(50);
+  await js("document.querySelector('[data-f=\"signout\"]').click()");
+  await until("document.querySelector('#gw-list .note')?.textContent.includes('Sign in with a Home Assistant administrator')", 'signed out');
+  pictureHeld.resolve();
+  pictureHeld = null;
+  await sleep(500);
+  assert.equal(await js("document.querySelectorAll('.fcard, .fscreen').length"), 0, 'no panel on the page after the sign-out');
+  await js("document.querySelector('#gw-list button').click()");
+  await until(listed, 'signed in again');
   // A panel on a version from before all this still lists, copies and opens; the rest of it isn't offered.
   olderBedroom = true;
   Object.assign(panels, JSON.parse(initial));

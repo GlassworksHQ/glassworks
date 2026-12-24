@@ -34,6 +34,9 @@ interface PanelScreen {
         const val FULL = 1280
         const val SMALL = 640
 
+        /** How long whoever asked for a picture waits for it: a slow panel may need seconds to draw itself. */
+        const val WAIT_MS = 8_000L
+
         /** How long [identify] stays up, and the longest name it draws. */
         const val IDENTIFY_MS = 12_000L
         const val MAX_NAME = 60

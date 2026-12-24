@@ -72,10 +72,10 @@ export function can(p, what) {
 }
 
 /** One POST to [p] as `{ ok: true }` or `{ why }`. */
-async function send(p, access, path, form, fetchFn, ms, sleep) {
+async function send(p, access, path, form, fetchFn, ms, sleep, stop) {
   if (!usable(p)) return { why: fill(words.untrusted, { name: p.name }) };
   try {
-    const r = await retrying(() => timed(fetchFn, p.origin + path, { method: 'POST', headers: auth(access), body: new URLSearchParams(form) }, ms), sleep);
+    const r = await retrying(() => timed(fetchFn, p.origin + path, { method: 'POST', headers: auth(access), body: new URLSearchParams(form) }, ms), sleep, stop);
     if (r.status === 200) return { ok: true };
     return { why: (r.body && r.body.problem) || fill(words.notTaken, { status: r.status }) };
   } catch {
@@ -84,12 +84,12 @@ async function send(p, access, path, form, fetchFn, ms, sleep) {
 }
 
 /** Has [p] show its name (as Home Assistant has it) across its own screen for a few seconds. */
-export const identify = (p, access, fetchFn = fetch, ms = HEALTH_MS, sleep = undefined) =>
-  send(p, access, '/manage/api/identify', { name: p.name }, fetchFn, ms, sleep);
+export const identify = (p, access, fetchFn = fetch, ms = HEALTH_MS, sleep = undefined, stop = undefined) =>
+  send(p, access, '/manage/api/identify', { name: p.name }, fetchFn, ms, sleep, stop);
 
 /** Runs [action] on [p]: `reload`, `restart`, `update` (look for one) or `install`. */
-export const run = (p, access, action, fetchFn = fetch, ms = HEALTH_MS, sleep = undefined) =>
-  send(p, access, '/manage/api/action', { action }, fetchFn, ms, sleep);
+export const run = (p, access, action, fetchFn = fetch, ms = HEALTH_MS, sleep = undefined, stop = undefined) =>
+  send(p, access, '/manage/api/action', { action }, fetchFn, ms, sleep, stop);
 
 /** [p]'s screen now as `{ blob, asleep }`, or `{ why }`. [size]: `full`, or `small` for the list. */
 export async function picture(p, access, size, fetchFn = fetch, ms = PICTURE_MS) {
@@ -190,10 +190,10 @@ export function takers(row, value) {
 // ------------------------------------------------------------------ every panel's backup
 
 /** [p]'s settings as its Backup page saves them, as text; null when it didn't give them. */
-export async function backupOf(p, access, fetchFn = fetch, ms = HEALTH_MS, sleep = undefined) {
+export async function backupOf(p, access, fetchFn = fetch, ms = HEALTH_MS, sleep = undefined, stop = undefined) {
   if (!can(p, 'backup')) return null;
   try {
-    const r = await retrying(() => timed(fetchFn, p.origin + '/manage/api/backup', { headers: auth(access) }, ms), sleep);
+    const r = await retrying(() => timed(fetchFn, p.origin + '/manage/api/backup', { headers: auth(access) }, ms), sleep, stop);
     if (r.status !== 200 || !r.body || r.body.glassworks !== 'settings-backup') return null;
     // Its name in Home Assistant tells the files apart; the panel itself only knows "Glassworks Panel".
     return JSON.stringify({ ...r.body, panel: { ...r.body.panel, name: p.name } }, null, 2) + '\n';

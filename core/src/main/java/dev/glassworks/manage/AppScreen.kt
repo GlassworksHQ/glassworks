@@ -6,6 +6,7 @@ package dev.glassworks.manage
 
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 
 /**
  * The app's [PanelScreen]: the activity gives it the picture ([picture]) while it's there, the service the overlay that
@@ -19,10 +20,12 @@ class AppScreen : PanelScreen {
     @Volatile var show: ((name: String) -> String?)? = null
 
     override fun picture(maxSide: Int, done: (PanelScreen.Shot) -> Unit) {
+        val asked = SystemClock.uptimeMillis()
         Handler(Looper.getMainLooper()).post {
-            // Read here, not before: the activity may go while this waits its turn.
+            // Read here, not before: the activity may go while this waits its turn. A busy panel that gets to it only once
+            // nobody waits any more has better things to do.
             val take = picture
-            if (take == null) done(PanelScreen.Shot.Nothing) else take(maxSide, done)
+            if (take == null || SystemClock.uptimeMillis() - asked > PanelScreen.WAIT_MS) done(PanelScreen.Shot.Nothing) else take(maxSide, done)
         }
     }
 

@@ -48,12 +48,20 @@ class ScreenPicture(
         if ((!front && !asleep) || w <= 0 || h <= 0) return done(PanelScreen.Shot.Nothing)
         var once = false
         fun behind(below: Bitmap?) {
-            if (once) return
+            // Too late: the picture went on without it.
+            if (once) { below?.recycle(); return }
             once = true
             // Asleep with no page to show, there's only black.
             if (asleep && below == null) return done(PanelScreen.Shot.Nothing)
             val scale = (maxSide.toFloat() / max(w, h)).coerceAtMost(1f)
-            val out = Bitmap.createBitmap((w * scale).roundToInt().coerceAtLeast(1), (h * scale).roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+            // A panel short of memory gives no picture, and goes on: nothing here is worth the dashboard.
+            val out = try {
+                Bitmap.createBitmap((w * scale).roundToInt().coerceAtLeast(1), (h * scale).roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+            } catch (e: OutOfMemoryError) {
+                Log.w(AppManage.TAG, "no memory for the screen's picture", e)
+                below?.recycle()
+                return done(PanelScreen.Shot.Nothing)
+            }
             fun finish() {
                 below?.recycle()
                 // Looked at again: a menu that opened while the picture was taken may be in it.
@@ -111,13 +119,15 @@ class ScreenPicture(
         }
     }
 
-    private fun encode(b: Bitmap, asleep: Boolean): PanelScreen.Shot {
+    private fun encode(b: Bitmap, asleep: Boolean): PanelScreen.Shot = try {
         val out = ByteArrayOutputStream(64 * 1024)
-        val shot = PanelScreen.Shot.Picture(
-            jpeg = run { b.compress(Bitmap.CompressFormat.JPEG, QUALITY, out); out.toByteArray() }, width = b.width, height = b.height, asleep = asleep,
-        )
+        b.compress(Bitmap.CompressFormat.JPEG, QUALITY, out)
+        PanelScreen.Shot.Picture(out.toByteArray(), b.width, b.height, asleep)
+    } catch (e: OutOfMemoryError) {
+        Log.w(AppManage.TAG, "no memory for the screen's picture", e)
+        PanelScreen.Shot.Nothing
+    } finally {
         b.recycle()
-        return shot
     }
 
     private companion object {
