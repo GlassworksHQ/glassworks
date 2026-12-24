@@ -456,6 +456,25 @@ class HaChartAxisTest {
     }
 
     @Test
+    fun aTurnedOverAxisNameStandsClearOfTheLowestValueLabel() {
+        // `s-history-graph-max_y_axis-2` at 324 px (#4068): "1,000.0" ends below the grid, and ECharts moves the unit's name
+        // off it (resolveAxisNameOverlapDefault), 1.95 px lower than its 2 px gap alone. GeckoView 159: 166.153 and 178.053.
+        val to = 1_794_499_680_000L // 10:08
+        val from = to - 24 * 3_600_000L
+        val line = ChartLine(
+            doubleArrayOf(from.toDouble(), (from + 6 * 3_600_000L).toDouble(), to.toDouble()), doubleArrayOf(1013.0, 1019.0, 1017.0), Color.BLUE, 1.5f, step = true,
+        )
+        fun texts(height: Float) = HaLineChart.scene(LineChartSpec(listOf(line), from, to, "hPa", height, false, maxYAxis = 2.0, paddingYAxis = 47.275f), 291f, chartTestContext(to)).texts
+        val short = texts(200f)
+        assertEquals(166.153f, short.single { it.text == "1,000.0" }.cy, 0.01f)
+        assertEquals(178.053f, short.single { it.text == "hPa" }.cy, 0.01f)
+        // Taller, the label ends higher above the grid's end, and the name keeps its gap.
+        val tall = texts(600f)
+        val gridEnd = tall.first { it.text.endsWith("PM") }.cy - 14f
+        assertEquals(gridEnd + 2f + 6f, tall.single { it.text == "hPa" }.cy, 0.01f)
+    }
+
+    @Test
     fun axisLinesSnapToTheHalfPixelAsZrenderDoes() {
         // subPixelOptimize(position, 1, true): a 1 px line centered on a half pixel, rounding half up.
         assertEquals(10.5f, ECharts.subPixel(10.0, 1f), 0f)

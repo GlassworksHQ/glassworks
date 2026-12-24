@@ -90,9 +90,9 @@ object EntityFilterConfig {
                 is JSONObject -> e
                 else -> continue
             }
-            // A row with its own `type` (a divider, a section) isn't an entity: processConfigEntities keeps it, and
-            // `hass.states[undefined]` filters it out.
-            val id = conf.text("entity").takeIf { !conf.has("type") } ?: continue
+            // A row without an entity (a divider, a section) is kept by processConfigEntities, and `hass.states[undefined]`
+            // filters it out. One with a `type` and an entity is filtered by it like any other.
+            val id = conf.text("entity") ?: continue
             val entryConditions = conf.optJSONArray("conditions") ?: cardConditions
             val useConditions = entryConditions != null && !conf.has("state_filter")
             val conditions = if (useConditions) aimedOnce(entryConditions!!, id) else null
@@ -136,7 +136,7 @@ object EntityFilterConfig {
                 is JSONObject -> e
                 else -> continue
             }
-            val id = conf.text("entity").takeIf { !conf.has("type") } ?: continue
+            val id = conf.text("entity") ?: continue
             out += id
             val conditions = conf.optJSONArray("conditions") ?: cardConditions
             if (conditions != null && !conf.has("state_filter")) {

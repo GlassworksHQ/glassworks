@@ -286,6 +286,13 @@ class EnergyFlowsTest {
         assertEquals("Total energy imported: 3 kWh", said.first())
     }
 
+    /** The device run's `energy-grid-balance`: 180 device px tall at 1.5x, and 223 at 150 px, where the numbers take three lines. */
+    @Test
+    fun theGridBalanceIsAsTallAsItsExactLines() {
+        assertEquals(180, show(card("energy-grid-balance"), 1008).height)
+        assertEquals(223, show(card("energy-grid-balance"), 225).height)
+    }
+
     // ------------------------------------------------------------------ the flows
 
     @Test

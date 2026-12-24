@@ -583,7 +583,7 @@ class _Walk:
                 self.fail(path, "not a number in range", why)
         elif "entity" in spec:
             domain = value.split(".", 1)[0].strip() if isinstance(value, str) and "." in value else ""
-            if not domain or domain in spec.get("except", ()) or not any(d in ("*", domain) for d in spec["entity"]):
+            if not domain or not any(d in ("*", domain) for d in spec["entity"]):
                 self.fail(path, f"a `{domain}` entity" if domain and SAFE.match(domain) else "this entity", why)
             elif re.search(r"\{\{|\{%|\[\[\[", value):
                 self.fail(path, "this entity", why)
@@ -650,6 +650,11 @@ class _Walk:
                 picked = json.dumps(raw)
             else:
                 picked = str(raw)
+            # "own": a row type that names the one the entity's domain gets anyway is the default (NativeOptions.kt).
+            entity = value.get("entity")
+            domain = entity.split(".", 1)[0].strip() if isinstance(entity, str) and "." in entity else ""
+            if picked not in spec["cases"] and domain in spec.get("own", {}) and picked == f"{spec['own'][domain]}-entity":
+                picked = spec["default"]
             case = spec["cases"].get(picked)
             if case is None:
                 self.fail(_join(f"{path}.{field}" if path else field, _shown(picked)), why=why)
@@ -922,6 +927,38 @@ def _is_html(s: str) -> bool:
     return bool(_HTML.search(s)) or any(not decodes(m) for m in re.findall(r"&(#[0-9]+|#[xX][0-9a-fA-F]+);", s))
 
 
+_ONE_URL = re.compile(r"""url\(\s*(?:"([^"\\]+)"|'([^'\\]+)'|([^\s"'()\\]+))\s*\)""", re.I)
+_PICTURE_SIDE = r"(?:auto|0|(?:\d+(?:\.\d+)?|\.\d+)(?:px|%))"
+_PICTURE_LAYOUT = {
+    "background-size": re.compile(rf"cover|contain|{_PICTURE_SIDE}(?:\s+{_PICTURE_SIDE})?", re.A),
+    "background-repeat": re.compile(r"repeat|no-repeat|repeat-x|repeat-y"),
+}
+
+
+def button_card_picture_reason(texts: list) -> str | None:
+    """A picture in a style the engine doesn't draw (ButtonCardPicture): it draws one `url()` behind the card."""
+    card = []
+    for styles in (t["styles"] for t in texts if isinstance(t.get("styles"), dict)):
+        parts = {**styles, **(styles["custom_fields"] if isinstance(styles.get("custom_fields"), dict) else {})}
+        for part, entries in parts.items():
+            for e in entries if isinstance(entries, list) else []:
+                for name, value in e.items() if isinstance(e, dict) else ():
+                    value = strip_css_comments(str(value)).strip().rstrip(";").removesuffix("!important").strip()
+                    name = name.lower()
+                    if part == "card":
+                        card.append((name, value.lower()))
+                    if name in ("background", "background-image") and "url(" in value.lower() and "var(" not in value.lower():
+                        one = _ONE_URL.fullmatch(value)
+                        if part != "card" or not one or next(g for g in one.groups() if g).strip().lower().startswith("media-source:"):
+                            return "a picture in its styles it doesn't draw natively"
+    for name, value in card:
+        if name in _PICTURE_LAYOUT and "var(" not in value and value not in ("initial", "unset", "inherit", "revert") and not _PICTURE_LAYOUT[name].fullmatch(value):
+            return f"a {name} it doesn't draw natively"
+    if any(n in _PICTURE_LAYOUT for n, _ in card) and any(n in ("background", "background-image") and ("gradient(" in v or "var(" in v) for n, v in card):
+        return "a gradient it lays out by background-size or background-repeat"
+    return None
+
+
 def button_card_reason(card: dict, templates: dict) -> str | None:
     cfg = expand_button_card(card, templates)
     if cfg is None:
@@ -992,7 +1029,7 @@ def button_card_reason(card: dict, templates: dict) -> str | None:
     parts = [p for t in texts for p in (t["name"] if isinstance(t.get("name"), list) else [t.get("name")]) if isinstance(p, dict)]
     if any(isinstance(p.get("text"), str) and _is_html(p["text"]) for p in parts):
         return "HTML in its texts"
-    return None
+    return button_card_picture_reason(texts)
 
 
 TEMPLATES: dict = {}
@@ -2587,6 +2624,11 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             warnings.append(f"  WARN  {loc}: the pop-up opens in Home Assistant's frontend: {why}")
         return
 
+    # A type HA has no card for is its error card (VitroSupport.isUnknownBuiltIn): nothing else in its config is read.
+    if ctype and not ctype.startswith("custom:") and ctype not in NATIVE_CORE_TYPES and ctype not in HA_ONLY_CARD_TYPES:
+        counts["tier1"] += 1
+        return
+
     follower = energy_follower(card)
     if follower:
         counts["tier3"] += 1
@@ -2633,9 +2675,6 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             triggers.append(f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': a `{ctype}` card wrapping the built-in `{built_in}` card")
             return
         reasons = ["a custom card with no native renderer"]
-    elif ctype and ctype not in HA_ONLY_CARD_TYPES:
-        counts["tier1"] += 1
-        return
     else:
         # A built-in card Vitro has no renderer for (`map`, the gas and water flows): the island can't draw it, so its view
         # opens in HA's frontend (WebFallback).

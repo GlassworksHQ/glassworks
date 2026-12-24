@@ -41,10 +41,15 @@ if [ "$EVENT" = pull_request ]; then
     *,device-full,*) set -- --full-label ;;
     *) set -- --pr-no-full ;;
   esac
+  # `device-fresh`: Home Assistant's page is drawn afresh on every screen (lib/reusecheck.mjs asks for it when the
+  # stored pictures are out of date), with the shards of a cold run.
+  case ",$labels," in
+    *,device-fresh,*) echo "web_fresh=true" >> "$GITHUB_OUTPUT"; fresh=1 ;;
+  esac
   # Cap warm PR runs (e.g. device-full or large affected sets) to cut startup/boot overhead when the web render
-  # cache for this exact global hash exists; stay uncapped when cold so shards do not hit the 60-minute timeout.
+  # cache for this exact global hash exists; stay uncapped when cold so shards do not hit the 50-minute timeout.
   cache_key="${WEB_CACHE_KEY:-$(node tools/vitro-parity/lib/webcache.mjs --global-hash 2>/dev/null || true)}"
-  if [ -n "$cache_key" ]; then
+  if [ -n "$cache_key" ] && [ "${fresh:-0}" = 0 ]; then
     hits=$(gh api "repos/$REPO/actions/caches?key=vitro-parity-web-$cache_key-" -q '.total_count' 2>/dev/null || echo 0)
     if [ "${hits:-0}" -gt 0 ] 2>/dev/null; then
       WARM_CACHE=1

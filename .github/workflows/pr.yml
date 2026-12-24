@@ -1452,6 +1452,7 @@ jobs:
       smoke: ${{ steps.pick.outputs.smoke }}
       affected_cases: ${{ steps.pick.outputs.affected_cases }}
       web_cache_key: ${{ steps.webcache.outputs.key }}
+      web_fresh: ${{ steps.pick.outputs.web_fresh }}
     steps:
       # A pull request checks out its merge commit: its first parent is the base it merges into.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -1551,9 +1552,11 @@ jobs:
     needs: [changes, vitro-parity-select, vitro-parity-apk]
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && github.event.pull_request.draft != true && (github.event_name != 'push' || github.ref != 'refs/heads/main') && needs.vitro-parity-select.outputs.mode != 'skip' && (github.event_name != 'pull_request' || needs.vitro-parity-select.outputs.big == 'false') }}
     runs-on: ubuntu-24.04
-    # 60: a batch whose Vitro screen stops drawing is split to find the card (at most 6 redraws a shard, #1318), and
-    # a shard can hold a dozen such screens at about 90 s each.
-    timeout-minutes: 60
+    # 50: the slowest shards take about 33 minutes, and a run capped at 16 shards whose stored web pictures mostly don't
+    # match could need nearly 50. A batch whose Vitro screen stops drawing is split to find the card (at most 6 redraws a
+    # shard, #1318), at about 90 s a screen. device.mjs stops a hung run itself (lib/hangwatch.mjs); this limit is for a
+    # machine that freezes whole.
+    timeout-minutes: 50
     # issues: read for the parity issue reporter's dry run (below), which reads the open parity issues.
     permissions: &draw-permissions
       contents: read
@@ -1677,8 +1680,9 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ inputs.base }}
           KEY: ${{ needs.vitro-parity-select.outputs.web_cache_key }}
+          FRESH: ${{ needs.vitro-parity-select.outputs.web_fresh }}
         run: |
-          if [ -z "$KEY" ]; then
+          if [ -z "$KEY" ] || [ "$FRESH" = true ]; then
             echo "mode=off" >> "$GITHUB_OUTPUT"
           elif [ "$EVENT" = schedule ] || { [ "$EVENT" = workflow_dispatch ] && [ -z "$BASE" ]; }; then
             echo "mode=write" >> "$GITHUB_OUTPUT"
@@ -1687,6 +1691,7 @@ jobs:
           fi
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         if: steps.webcache-mode.outputs.mode == 'read'
+        id: webcache-restore
         with:
           path: ${{ runner.temp }}/web-cache
           key: vitro-parity-web-${{ needs.vitro-parity-select.outputs.web_cache_key }}-${{ github.run_id }}
@@ -1696,6 +1701,7 @@ jobs:
           ANDROID_SERIAL: emulator-${{ env.EMULATOR_PORT }}
           WEB_CACHE_DIR: ${{ steps.webcache-mode.outputs.mode != 'off' && format('{0}/web-cache', runner.temp) || '' }}
           WEB_CACHE_MODE: ${{ steps.webcache-mode.outputs.mode }}
+          WEB_CACHE_FROM: ${{ steps.webcache-restore.outputs.cache-matched-key }}
         run: bash tools/vitro-parity/draw-ci.sh ${{ matrix.shard }}
       - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         if: steps.parity-sdk-cache.outputs.cache-hit != 'true' && matrix.shard == 0 && github.event_name != 'pull_request'
@@ -1707,6 +1713,11 @@ jobs:
           key: vitro-parity-sdk-${{ runner.os }}-android-29-x86_64-${{ hashFiles('tools/vitro-parity/sdk-install.sh') }}
       - name: Compare
         run: ./gradlew :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=$PWD/build/vitro-parity-device $DEVICE_AFFECTED
+      # The screens drawn again to check the reused pictures: red here says that the stored set is out of date, never
+      # that Vitro differs.
+      - name: Reused pictures
+        if: ${{ !cancelled() && hashFiles('build/vitro-parity-device/reuse-check/driver.json') != '' }}
+        run: node tools/vitro-parity/lib/reusecheck.mjs build/vitro-parity-device
       # Each card's web | Vitro | diff strip is img/<case>.png in the report artifact: tools/vitro-parity/summary.py,
       # the host harness's, lists the device's differences (and errors) with their strips. On a PR the shard's
       # summary also gets the issue reporter's dry run for its cards; on main and the nightly, vitro-parity-issues
@@ -1795,7 +1806,7 @@ jobs:
     needs: [changes, vitro-parity-select, vitro-parity-apk, vitro-parity-go]
     if: ${{ !cancelled() && needs.vitro-parity-go.result == 'success' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 50
     permissions: *draw-permissions
     strategy: *draw-shards
     name: vitro-parity (${{ matrix.shard }} of ${{ strategy.job-total }})

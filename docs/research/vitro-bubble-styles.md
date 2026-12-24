@@ -114,5 +114,7 @@ Such web cards count toward the pages a view may open. Without Bubble Card's scr
 opens in Home Assistant's frontend. If the theme then has a color again, the view comes back to Vitro at the next visit to the
 dashboard, not while Home Assistant's page is showing.
 
-A card without `styles` isn't checked at all. Under a theme with a gradient behind one of Bubble's own colors, it has the next
-color in Bubble's list where Home Assistant's page has none (#3676).
+A card without `styles` stays native. Under a theme with a gradient behind one of Bubble's own colors, that part has no
+background, as on Home Assistant's page: `background-color` takes no gradient, and the next color in Bubble's list is only for a
+name without a value. A pop-up's close button has `background`, which does draw it, so such a pop-up opens in Home Assistant's
+frontend.
