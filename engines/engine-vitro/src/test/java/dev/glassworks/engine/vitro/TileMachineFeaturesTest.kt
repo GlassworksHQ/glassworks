@@ -127,6 +127,71 @@ class TileMachineFeaturesTest {
 
     private val opens = """lock.open {"entity_id":"lock.a"}"""
 
+    private fun pass(ms: Long) = ShadowLooper.idleMainLooper(ms, TimeUnit.MILLISECONDS)
+
+    /** Whether it says "Done", in the button's place. */
+    private fun done(door: View) = all(door).filterIsInstance<TextButtonGroup>().single().visibility == View.INVISIBLE
+
+    /** Asks, waits for the question to be read, and answers it. */
+    private fun confirm(door: View) {
+        button(door).press()
+        pass(500)
+        button(door).press()
+    }
+
+    @Test
+    fun aFastDoubleTapDoesntOpenTheDoor() {
+        val door = door()
+        val ask = says(door)
+        button(door).press()
+        val really = says(door)
+        repeat(3) {
+            pass(120)
+            button(door).press()
+        }
+        assertTrue("nobody has read the question yet", calls.isEmpty())
+        assertEquals("it's still there", really, says(door))
+        pass(140)
+        button(door).press()
+        assertEquals("half a second after it came", listOf(opens), calls)
+        pass(2_100)
+        button(door).press()
+        pass(100)
+        button(door).press()
+        pass(4_950)
+        assertEquals("an early tap doesn't keep the question up either", ask, says(door))
+        assertEquals(1, calls.size)
+    }
+
+    @Test
+    fun aDoorIsDoneOnlyOnceTheCallWentOut() {
+        val door = door("locked", "code_format" to "^\\d{4}$")
+        val ask = says(door)
+        fun toTheCode() {
+            confirm(door)
+            assertEquals("not done while it asks", false, done(door))
+            lookups.removeAt(0)(true, JSONObject("""{"options":{}}"""), null)
+            ShadowLooper.idleMainLooper()
+        }
+        toTheCode()
+        HaCodeDialog.lastShown!!.cancel()
+        ShadowLooper.idleMainLooper()
+        assertTrue(calls.isEmpty())
+        assertEquals("cancelled", false, done(door))
+        assertEquals(ask, says(door))
+        toTheCode()
+        state("lock.a", "unavailable", "supported_features" to 1)
+        HaCodeDialog.lastView!!.submitButton!!.press()
+        assertTrue(calls.isEmpty())
+        assertEquals("the lock went away meanwhile", false, done(door))
+        state("lock.a", "locked", "supported_features" to 1, "code_format" to "^\\d{4}$")
+        toTheCode()
+        HaCodeDialog.lastView!!.codeInput.setText("4321")
+        HaCodeDialog.lastView!!.submitButton!!.press()
+        assertEquals(1, calls.size)
+        assertEquals(true, done(door))
+    }
+
     @Test
     fun aDoorOpensOnlyOnASecondTapWithinFiveSeconds() {
         val door = door()
@@ -139,6 +204,7 @@ class TileMachineFeaturesTest {
         assertEquals("nobody answered", ask, says(door))
         button(door).press()
         assertTrue("it asks again", calls.isEmpty())
+        pass(500)
         button(door).press()
         assertEquals(listOf(opens), calls)
         val group = all(door).filterIsInstance<TextButtonGroup>().single()
@@ -152,12 +218,13 @@ class TileMachineFeaturesTest {
     fun aDoorThatCantBeOpenedNowIsntAndNorIsOneWithoutTheFeature() {
         for (s in listOf("unavailable", "open", "opening", "unlocking", "locking")) {
             val door = door(s)
-            repeat(3) { button(door).press() }
+            repeat(3) { confirm(door) }
             assertTrue(s, calls.isEmpty())
             assertEquals(s, false, button(door).isEnabled)
         }
         val door = door()
         button(door).press()
+        pass(500)
         state("lock.a", "unavailable", "supported_features" to 1)
         button(door).press()
         assertTrue("it went between the taps", calls.isEmpty())
@@ -176,6 +243,7 @@ class TileMachineFeaturesTest {
         root.addView(tile)
         ShadowLooper.idleMainLooper()
         assertEquals(ask, says(door))
+        pass(500)
         button(door).press()
         assertTrue(calls.isEmpty())
     }
@@ -197,14 +265,14 @@ class TileMachineFeaturesTest {
     @Test
     fun aLockWithACodeAsksForItUnlessHomeAssistantHasOne() {
         val door = door("locked", "code_format" to "^\\d{4}$")
-        repeat(2) { button(door).press() }
+        confirm(door)
         assertTrue("nothing goes out before the entry is read", calls.isEmpty())
         lookups.removeAt(0)(true, JSONObject("""{"options":{"lock":{"default_code":"1234"}}}"""), null)
         ShadowLooper.idleMainLooper()
         assertEquals("its own code stays with Home Assistant", listOf(opens), calls)
         calls.clear()
         ShadowLooper.idleMainLooper(2_100, TimeUnit.MILLISECONDS)
-        repeat(2) { button(door).press() }
+        confirm(door)
         lookups.removeAt(0)(true, JSONObject("""{"options":{}}"""), null)
         ShadowLooper.idleMainLooper()
         assertTrue("it asks", calls.isEmpty())

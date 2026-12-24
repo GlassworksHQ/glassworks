@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.View.GONE
@@ -24,8 +25,9 @@ private enum class OpenDoor { NORMAL, CONFIRM, DONE }
 
 /**
  * HA's `hui-lock-open-door-card-feature`, for a lock that can open its door: "Open door", which asks "Really open?" for 5 s, and
- * only a second tap then opens it ([protectedLock]: a lock with a code asks for it), and "Done" for 2 s. A card that goes off
- * screen in between asks again.
+ * only a second tap then opens it ([protectedLock]: a lock with a code asks for it), and "Done" for 2 s. Not as HA's: a second
+ * tap counts once the question could be read ([MoreInfoLockView.READ_MS]), "Done" waits for the call to go out, and a card
+ * that goes off screen in between asks again.
  */
 internal fun TileCardView.buildLockOpenDoorFeature(entityId: String): View {
     val ctx = cardContext
@@ -44,24 +46,29 @@ internal fun TileCardView.buildLockOpenDoorFeature(entityId: String): View {
         addView(done, FrameLayout.LayoutParams(MATCH_PARENT, ctx.px(40f)))
     }
     var at = OpenDoor.NORMAL
+    var askedAt = 0L
     var show: (EntityState?) -> Unit = {}
     val back = holder.guardedRunnable("open door") {
         at = OpenDoor.NORMAL
         show(ctx.store[entityId])
     }
-    fun go(to: OpenDoor, ms: Long) {
+    fun go(to: OpenDoor, ms: Long = 0L) {
         holder.removeCallbacks(back)
         at = to
-        holder.postDelayed(back, ms)
+        if (ms > 0) holder.postDelayed(back, ms)
         show(ctx.store[entityId])
     }
 
     fun press() {
         val now = ctx.store[entityId]
         if (now == null || !canOpenDoor(now) || !MoreInfoLockView.canOpen(now)) return
-        if (at != OpenDoor.CONFIRM) return go(OpenDoor.CONFIRM, MoreInfoLockView.CONFIRM_MS)
-        open("open")
-        go(OpenDoor.DONE, MoreInfoLockView.DONE_MS)
+        if (at != OpenDoor.CONFIRM) {
+            askedAt = SystemClock.uptimeMillis()
+            return go(OpenDoor.CONFIRM, MoreInfoLockView.CONFIRM_MS)
+        }
+        if (SystemClock.uptimeMillis() - askedAt < MoreInfoLockView.READ_MS) return
+        go(OpenDoor.NORMAL)
+        open("open") { go(OpenDoor.DONE, MoreInfoLockView.DONE_MS) }
     }
     show = { s ->
         val shown = s != null && canOpenDoor(s)

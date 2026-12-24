@@ -262,9 +262,9 @@ internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: Str
 /**
  * `callProtectedLockService` for the lock [entityId]: sends `lock`, `unlock` or `open`, with a code asked for in
  * [HaCodeDialog] when the lock has a `code_format` and its entity registry entry no `default_code`. A later call, or the
- * card going away, takes back one that still asks.
+ * card going away, takes back one that still asks. `sent` runs once the call went out, and never for one that didn't.
  */
-internal fun TileCardView.protectedLock(entityId: String): (service: String) -> Unit {
+internal fun TileCardView.protectedLock(entityId: String): (service: String, sent: () -> Unit) -> Unit {
     var detached = false
     var requestGen = 0
     renewingSubscription {
@@ -274,7 +274,7 @@ internal fun TileCardView.protectedLock(entityId: String): (service: String) -> 
             requestGen++
         }
     }
-    return invoke@{ service ->
+    return invoke@{ service, sent ->
         val cur = ctx.store[entityId] ?: return@invoke
         val gen = ++requestGen
         fun send(code: String?) {
@@ -283,6 +283,7 @@ internal fun TileCardView.protectedLock(entityId: String): (service: String) -> 
             val payload = JSONObject().put("entity_id", entityId)
             if (code != null) payload.put("code", code)
             ctx.callService("lock", service, payload, null)
+            sent()
         }
         val codeFormat = cur.attributes["code_format"]?.toString()?.takeIf { it.isNotEmpty() }
         if (codeFormat == null) {
@@ -327,13 +328,13 @@ internal fun TileCardView.buildLockCommandsFeature(entityId: String): View {
                         icon = "mdi:lock",
                         label = HaText.ui("ui.card.lock.lock").ifEmpty { "Lock" },
                         disabled = !canLock(s),
-                    ) { invokeLock("lock") },
+                    ) { invokeLock("lock") {} },
                     GroupButton(
                         key = "unlock",
                         icon = "mdi:lock-open-variant",
                         label = HaText.ui("ui.card.lock.unlock").ifEmpty { "Unlock" },
                         disabled = !canUnlock(s),
-                    ) { invokeLock("unlock") },
+                    ) { invokeLock("unlock") {} },
                 ),
             )
         }

@@ -234,10 +234,12 @@ object MdiIcons {
             "script" -> if (st == "on") "mdi:script-text-play" else "mdi:script-text"
             "automation" -> if (st == "off") "mdi:robot-off" else "mdi:robot"
             "todo" -> "mdi:clipboard-list"
-            "schedule", "datetime", "input_datetime" -> if (domain != "input_datetime") "mdi:calendar-clock" else entity!!.attributes.let { if (it["has_date"] != true) "mdi:clock" else if (it["has_time"] != true) "mdi:calendar" else "mdi:calendar-clock" }
+            "schedule", "datetime" -> "mdi:calendar-clock"
+            "input_datetime" -> inputDatetimeIcon(entity)
             "date" -> "mdi:calendar"
             "time" -> "mdi:clock"
-            "timer" -> "mdi:timer-outline"; "counter" -> "mdi:counter"
+            "timer" -> "mdi:timer-outline"
+            "counter" -> "mdi:counter"
             "calendar" -> when (st) { "off" -> "mdi:calendar-blank"; "on" -> "mdi:calendar-check"; else -> "mdi:calendar" }
             "alarm_control_panel" -> when (st) {
                 "armed_away" -> "mdi:shield-lock"
