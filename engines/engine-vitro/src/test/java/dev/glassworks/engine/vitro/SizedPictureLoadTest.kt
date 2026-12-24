@@ -1,0 +1,124 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.view.View
+import android.widget.LinearLayout
+import com.sun.net.httpserver.HttpServer
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.ui.PictureBox
+import dev.glassworks.engine.vitro.ui.SizedPicture
+import dev.glassworks.engine.vitro.ui.VitroImageCache
+import dev.glassworks.engine.vitro.ui.VitroSession
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+import java.io.ByteArrayOutputStream
+import java.net.InetSocketAddress
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
+import java.util.zip.CRC32
+
+/** One picture in cards of several sizes, asked for at once (#4153): how often it's fetched, and that every card gets it. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w1440dp-h720dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class SizedPictureLoadTest {
+    private val asked = CopyOnWriteArrayList<String>()
+    private val files = HashMap<String, ByteArray>()
+    private lateinit var server: HttpServer
+
+    @Before fun serve() {
+        VitroImageCache.clear()
+        server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            executor = Executors.newCachedThreadPool()
+            createContext("/") { ex ->
+                asked += ex.requestURI.path
+                val body = files[ex.requestURI.path]
+                if (body == null) ex.sendResponseHeaders(404, -1) else { ex.sendResponseHeaders(200, body.size.toLong()); ex.responseBody.use { it.write(body) } }
+                ex.close()
+            }
+            start()
+        }
+    }
+
+    @After fun stop() = server.stop(0)
+
+    private fun image(w: Int, h: Int, format: Bitmap.CompressFormat) =
+        ByteArrayOutputStream().also { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).compress(format, 85, it) }.toByteArray()
+
+    /** [png] made [bytes] longer by a chunk decoders skip, as the parity harness makes its oversized picture. */
+    private fun padded(png: ByteArray, bytes: Int): ByteArray {
+        val type = "vtPd".toByteArray()
+        val data = ByteArray(bytes)
+        val crc = CRC32().apply { update(type); update(data) }.value.toInt()
+        fun int(v: Int) = ByteArray(4) { (v shr (24 - 8 * it)).toByte() }
+        return png.copyOf(33) + int(bytes) + type + data + int(crc) + png.copyOfRange(33, png.size)
+    }
+
+    /** The long sides that cards [widths] px wide show of [path], in one row. */
+    private fun shown(path: String, widths: List<Int>): List<Int> = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+        val store = EntityStore()
+        val session = VitroSession(
+            haBase = "http://127.0.0.1:${server.address.port}", store = store, accessToken = { "test-token" }, callService = { _, _, _, _ -> }, navigate = {},
+            openMoreInfo = {}, fetchHistory = { _, _, done -> done(emptyMap()) }, subscribeTemplate = { _, _ -> {} }, callWs = { _: JSONObject, done -> done(false, null, null) },
+        )
+        val ctx = testContext(a.get(), store, session = session)
+        val row = LinearLayout(a.get())
+        val seen = IntArray(widths.size)
+        val cards = widths.map { w -> View(a.get()).also { row.addView(it, LinearLayout.LayoutParams(w, 100)) } }
+        a.get().setContentView(row)
+        cards.forEachIndexed { i, v -> SizedPicture(ctx, v) { PictureBox(v.width, 0, fills = true, most = 1440) }.load(path) { b -> if (b != null) seen[i] = maxOf(b.width, b.height) } }
+        val end = System.currentTimeMillis() + 20_000
+        while (seen.any { it == 0 } && System.currentTimeMillis() < end) { ShadowLooper.idleMainLooper(); Thread.sleep(10) }
+        seen.toList()
+    }
+
+    @Test fun aPictureTooLargeForMemoryReachesEveryCard() {
+        files["/big.png"] = padded(image(300, 300, Bitmap.CompressFormat.PNG), 13 shl 20)
+        assertEquals(listOf(300, 300, 300, 300), shown("/big.png", listOf(150, 324, 400, 500)))
+        assertEquals("fetched once: it has one size for all of them", 1, asked.size)
+    }
+
+    @Test fun cardsOfOneSizeShareAFetchAndOthersGetTheirOwn() {
+        files["/photo.jpg"] = image(1920, 1080, Bitmap.CompressFormat.JPEG)
+        assertEquals(listOf(640, 640, 480), shown("/photo.jpg", listOf(600, 620, 200)))
+        assertTrue("once for the two large ones, once for the small: $asked", asked.size == 2)
+    }
+
+    /** One that isn't there fails for all of them at once, not one card after the other. */
+    @Test fun aMissingPictureIsAskedForOnce() {
+        shownNothing("/none.jpg", 3)
+        assertEquals(1, asked.size)
+    }
+
+    private fun shownNothing(path: String, cards: Int) = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+        val session = VitroSession(
+            haBase = "http://127.0.0.1:${server.address.port}", store = EntityStore(), accessToken = { "test-token" }, callService = { _, _, _, _ -> }, navigate = {},
+            openMoreInfo = {}, fetchHistory = { _, _, done -> done(emptyMap()) }, subscribeTemplate = { _, _ -> {} }, callWs = { _: JSONObject, done -> done(false, null, null) },
+        )
+        val ctx = testContext(a.get(), session.store, session = session)
+        val row = LinearLayout(a.get())
+        val views = List(cards) { i -> View(a.get()).also { row.addView(it, LinearLayout.LayoutParams(200 + 100 * i, 100)) } }
+        a.get().setContentView(row)
+        var ended = 0
+        for (v in views) SizedPicture(ctx, v) { PictureBox(v.width, 0, fills = true, most = 1440) }.load(path) { ended++ }
+        val end = System.currentTimeMillis() + 10_000
+        while (ended < cards && System.currentTimeMillis() < end) { ShadowLooper.idleMainLooper(); Thread.sleep(10) }
+        assertEquals("each card hears that there's none", cards, ended)
+    }
+}
