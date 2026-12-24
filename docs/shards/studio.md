@@ -30,6 +30,7 @@ It isn't a panel in these ways:
 
 - **There's no sound,** and nothing to record. Claims work.
 - **Native libraries don't run.** They're built for Android's processors, not your computer's.
+- **A full screen doesn't show, and no music plays.** `fullScreen` and `mediaPlayers` take calls, and nothing comes of them. Try those in a test: `shard-sdk-testing` has a fake of each, and the tests of [Now Playing](../../shards/nowplaying) use both.
 - **Video doesn't show.** A `SurfaceView` or a `TextureView` stays empty.
 - **It compiles your Kotlin and Java itself,** which is what makes a save quick. Compiler plugins (kotlinx.serialization), generated code (`BuildConfig`) and your own compiler options don't apply, so a shard that needs them builds in Gradle and doesn't compile here.
 - **One build only.** A module with product flavors has no `shardStudio` task.

@@ -30,7 +30,7 @@ change the dashboard's view, start Assist or keep the screen on. It needs a Glas
   three taps in the same corner.
 - **Some gestures may be missing.** Gestures leaves out those with more fingers than the touchscreen follows.
 - **Nothing happens** on the touch that wakes the screen or ends the screensaver, or while setup, the settings menu, a
-  notification or a call is in front.
+  notification, a call or another shard's full screen is in front.
 
 ## What a gesture can do
 

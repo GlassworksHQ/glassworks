@@ -12,6 +12,7 @@ on:
       - 'shards/photos/src/main/shard/words/*.json'
       - 'shards/intercom/src/main/shard/words/*.json'
       - 'shards/gestures/src/main/shard/words/*.json'
+      - 'shards/nowplaying/src/main/shard/words/*.json'
       - '.tolgeerc.json'
   schedule:
     - cron: '47 5 * * *'
@@ -146,6 +147,7 @@ jobs:
             shards/photos/src/main/shard/words/*.json
             shards/intercom/src/main/shard/words/*.json
             shards/gestures/src/main/shard/words/*.json
+            shards/nowplaying/src/main/shard/words/*.json
             :(exclude)**/en.json
             kiln/apps/kiln/src/i18n/loaders.generated.ts
             packages/frames/src/words.generated.ts

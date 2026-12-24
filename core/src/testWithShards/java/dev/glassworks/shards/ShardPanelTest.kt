@@ -63,6 +63,7 @@ class ShardPanelTest {
     private var micHeld = false
     private var urgentOther = false
     private var urgentAny = false
+    private var fullScreen = false
     private var cardAt: (Float, Float) -> Boolean = { _, _ -> false }
     private var areas = 0
     private var now = 0L
@@ -73,6 +74,7 @@ class ShardPanelTest {
         microphoneHeld = { micHeld },
         urgentFromAnother = { urgentOther },
         urgentShowing = { urgentAny },
+        fullScreenShowing = { fullScreen },
         cardAt = { x, y -> cardAt(x, y) },
         clock = { now },
     ).apply {
@@ -368,6 +370,9 @@ class ShardPanelTest {
         urgentAny = true
         hold()
         urgentAny = false
+        fullScreen = true
+        hold()
+        fullScreen = false
         hold(during = { panel.covered = { true } })
         panel.covered = { false }
         assertEquals("not even one that comes up during it", emptyList<ShardEvent>(), heard)
@@ -375,11 +380,11 @@ class ShardPanelTest {
         assertEquals(1, heard.size)
     }
 
-    @Test fun `a gesture ends when an urgent card comes up during it, or the dashboard is another`() {
+    @Test fun `a gesture ends when an urgent card or a full screen comes up during it, or the dashboard is another`() {
         val (a, heard) = shard()
         a.listen(setOf(PanelEventKind.GESTURES))
         // It's gone again before the hold is over, and no touch came meanwhile.
-        hold(during = { urgentAny = true; panel.urgentShown(); urgentAny = false })
+        hold(during = { urgentAny = true; panel.cameInFront(); urgentAny = false })
         hold(during = { panel.page = Page() })
         assertEquals(emptyList<ShardEvent>(), heard)
         hold()

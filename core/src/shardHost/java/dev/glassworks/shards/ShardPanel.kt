@@ -49,6 +49,8 @@ class ShardPanel(
     private val urgentFromAnother: (String) -> Boolean = { false },
     /** Whether any shard shows an urgent card: no touch is a gesture then. Main thread. */
     private val urgentShowing: () -> Boolean = { false },
+    /** Whether a shard's full screen hides the dashboard ([FullScreens.showing]): a touch is that screen's then. Main thread. */
+    private val fullScreenShowing: () -> Boolean = { false },
     /** Whether any shard's card is at this place in the window ([ShardOverlays.cardAt]): a touch there is the card's. Main thread. */
     private val cardAt: (Float, Float) -> Boolean = { _, _ -> false },
     private val main: Handler = Handler(Looper.getMainLooper()),
@@ -153,14 +155,14 @@ class ShardPanel(
         g.touch(ev, if (first) area() else NO_AREA, watch = first && dashboard && screen.on && !inFront() && !onCard(ev))
     }
 
-    /** An urgent card came up: a gesture under way isn't one any more, not even once the card is gone. Main thread. */
-    fun urgentShown() { gestures?.reset() }
+    /** An urgent card or a shard's full screen came up: a gesture under way isn't one any more, not even once that's gone. Main thread. */
+    fun cameInFront() { gestures?.reset() }
 
     /** Whether the finger that just landed is on a shard's card. */
     private fun onCard(ev: MotionEvent) = cardAt(ev.getX(ev.actionIndex), ev.getY(ev.actionIndex))
 
-    /** Something matters more than a gesture: what's [covered], or a shard's urgent card. */
-    private fun inFront() = covered() || urgentShowing()
+    /** Something is over the dashboard that a touch is for: what's [covered], a shard's urgent card or its full screen. */
+    private fun inFront() = covered() || urgentShowing() || fullScreenShowing()
 
     private fun gestureMade(gesture: TouchGesture) {
         // The settings menu or a call may have come up since the touch began.

@@ -31,6 +31,7 @@
  "shards/gestures": 0,
  "shards/hello": 0,
  "shards/intercom": 0,
+ "shards/nowplaying": 0,
  "shards/photos": 0,
  "tools/mirror/probe-app": 0
 }

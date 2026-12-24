@@ -83,6 +83,12 @@ class ShardCheckTest {
         }
     }
 
+    @Test fun `a shard for an older panel can't call what a newer SDK added`() {
+        assertFinds(Level.ERROR, "sdk-version", Packages.report(FillsTheScreen::class, Quiet::class))
+        assertClean(Packages.report(FillsTheScreen::class, Quiet::class, apiVersion = 2))
+        for (version in 1..ShardManifest.API_VERSION) assertTrue("SDK $version is known", SdkApi.of(version) != null)
+    }
+
     @Test fun `storage, secrets and addresses from the author's home are caught, and secrets never quoted`() {
         assertFinds(Level.WARNING, "panel-storage", Packages.report(PanelStorage::class, Quiet::class))
         assertFinds(Level.WARNING, "home-address", Packages.report(HomeAddress::class, Quiet::class))

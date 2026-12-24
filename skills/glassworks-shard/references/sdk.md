@@ -60,6 +60,8 @@ interface ShardContext
 - `val camera: ShardCamera`: The camera: claim it, then analyze its frames (`ShardCamera`). Declare `camera` in your manifest's `uses`.
 - `val theme: ShardTheme`: Panel type, colours, dimensions and ready-made views. Use on the main thread. The dark fallback is for test hosts. The panel always supplies the real theme.
 - `val overlays: OverlayHost`: Overlays over the dashboard. They stay below voice, timers and the setup screens.
+- `val fullScreen: FullScreenHost`: The whole screen, above the dashboard and the screensaver (`FullScreenHost`). Since `apiVersion` 2.
+- `val mediaPlayers: MediaPlayers`: Home Assistant's media players: what they play, and play, pause and skip (`MediaPlayers`). Since `apiVersion` 2.
 - `val volume: PanelVolume`: The panel's master volume. Changing it changes the panel's volume for everyone.
 - `val panel: PanelControls`: The panel's own UI: its screen, voice, keys, dashboard and player (`PanelControls.listen`), and a few controls.
 - `val peers: PeerDirectory`: This same shard's published `peer` value on the other Glassworks panels in this Home Assistant (`PeerDirectory`). The empty fallback is for test hosts, so a shard built against an older SDK still has a context to fake; the panel always supplies the real directory.
@@ -720,6 +722,39 @@ fun interface Screensaver
 - `fun create(context: Context, media: HomeAssistantMedia): View`: A fresh full-screen view for the idle screen, made with the supplied activity `context`. Read pictures through `media`. Don't wake the display or keep it on. The first touch belongs to Core.
 - `fun onHidden()`: The view left the screen, including when the shard stops. Cancel work and drop references to the view and its context here.
 
+### FullScreenHost
+
+The whole screen, for a shard that has something to show for a while (`ShardContext.fullScreen`), such as what's playing.
+It covers the dashboard and the screensaver, and takes touches. Everything of the panel's stays above it: voice, timers,
+notifications, setup, the settings menu, and shards' overlays.
+
+It isn't a screensaver: it never waits for the panel to be idle, and it doesn't keep the screen awake
+(`PanelControls.wakeScreen` does). When it goes, the panel is back where the time since the last touch says it should be:
+the dashboard, or the owner's screensaver.
+
+Main thread. The panel and shard-sdk-testing implement it; later SDKs may add members, abstract ones included.
+
+```kotlin
+interface FullScreenHost
+```
+
+- `val isShowing: Boolean`: Whether the shard's screen is up, also while something of the panel's covers it, or while the panel has no activity to show it in yet.
+- `fun show(screen: FullScreen): Boolean`: Shows `screen`, in place of this shard's earlier one. False, and nothing changes, when another shard's is up, the shard stopped, or it asked too often: six a minute. Give people a way to close it: a button that calls `close`. Back closes it too.
+- `fun close()`: Takes it down. Does nothing when none is up.
+
+### FullScreen
+
+What a shard shows full screen (`FullScreenHost.show`). The panel calls it on the main thread. Later SDKs may add members
+here, each with a default body, so one built against this SDK keeps working.
+
+```kotlin
+interface FullScreen
+```
+
+- `fun create(context: Context): View`: A fresh view that fills the screen, made with the supplied activity `context`. Asked for again if Android makes the panel's activity again while the screen is up, after an `onHidden` for the earlier view.
+- `fun onHidden()`: The view left the screen, for any reason. Cancel its work and drop references to it and its context here. Not called when no view was up, as when the shard closes it before the panel's activity is there: ask `FullScreenHost.isShowing`.
+- `fun onDismissed()`: A person closed it with Back, after `onHidden`. Don't bring it straight back.
+
 ### ShardTheme
 
 The panel's style for a shard's own views. Main thread. Colours are Android ARGB values. The panel and
@@ -1003,6 +1038,100 @@ class HomeAssistantImage(val id: String, val title: String)
 
 - `id`: Opaque handle valid only for the current listing.
 - `title`: Display name supplied by Home Assistant or the image file name.
+
+### MediaPlayers
+
+Home Assistant's media players, for a shard (`ShardContext.mediaPlayers`): what one plays, its artwork, and its
+play, pause, skip and seek. Nothing else of Home Assistant's. The panel implements it over its ESPHome connection.
+
+Follow only players the owner picked, with a `Setting.EntityPicker` for `media_player`. The panel does no work for one
+nobody follows. The panel and shard-sdk-testing implement it; later SDKs may add members, abstract ones included.
+
+```kotlin
+interface MediaPlayers
+```
+
+- `fun follow(entityId: String, onChange: (MediaPlayerState) -> Unit): MediaPlayer`: Follows the player `entityId`, such as `media_player.kitchen`, until `MediaPlayer.close` or the shard's stop. `onChange` runs on the main thread with the player's state, once it's known and on every change. A state that only moved on in time isn't a change: read `MediaPlayerState.positionMs` when you draw it. Main thread. @throws IllegalArgumentException when `entityId` isn't a media player's, or the shard follows eight already. @throws IllegalStateException off the main thread, or after the shard stopped.
+
+### MediaPlayer
+
+A media player a shard follows (`MediaPlayers.follow`). The panel and shard-sdk-testing implement it.
+
+```kotlin
+interface MediaPlayer : AutoCloseable
+```
+
+- `val entityId: String`: Its entity id.
+- `val state: MediaPlayerState`: Its state now: `MediaPlayback.UNAVAILABLE` with no text until Home Assistant answers, or while the panel isn't connected to it.
+- `fun send(command: MediaCommand, done: (MediaCommandResult) -> Unit)`: Has Home Assistant do `command`. `done` runs once on the main thread with how it went. Send only what a person asked for, by touching something. After `close` it's `MediaCommandResult.NOT_CONNECTED`. Any thread.
+- `fun seek(positionMs: Long, done: (MediaCommandResult) -> Unit)`: Plays on from `positionMs`, as `send` does. Only for a player whose `MediaPlayerState.canSeek` is true.
+- `fun copyArtwork(artwork: String, destination: OutputStream): Boolean`: Writes the picture named `artwork` (`MediaPlayerState.artwork`) to `destination`, which you own. False when it isn't the player's picture any more, or couldn't be fetched: discard any partial output. The panel fetches it from its own Home Assistant only, caps it at 20 MiB, and allows 20 a minute per shard. Downsample it when you decode. For a worker thread.
+
+### MediaPlayerState
+
+A media player's state. Text is null where the player doesn't say.
+
+Its constructor keeps its parameters, in their order, for good: a later SDK adds a parameter only at the end, in a new
+constructor, and keeps this one as an explicit secondary constructor (the SDK's README, API versions).
+
+```kotlin
+class MediaPlayerState(val playback: MediaPlayback, val name: String? = null, val title: String? = null, val artist: String? = null, val album: String? = null, val contentType: String? = null, val artwork: String? = null, val durationMs: Long? = null, val positionAtMs: Long? = null, val positionTimeMs: Long = 0, val commands: Set<MediaCommand> = emptySet(), val canSeek: Boolean = false)
+```
+
+- `playback`: Playing, paused and so on.
+- `name`: What the owner calls the player, such as "Kitchen speaker".
+- `title`: The track's title.
+- `artist`: Its artist.
+- `album`: Its album.
+- `contentType`: Home Assistant's word for what it plays, such as `music`, `tvshow` or `movie`.
+- `artwork`: Names the picture of what it plays, for `MediaPlayer.copyArtwork`; another name is another picture.
+- `durationMs`: How long the track is.
+- `positionAtMs`: Where it was in the track at `positionTimeMs`; null when the player doesn't say.
+- `positionTimeMs`: When it was at `positionAtMs`, in `SystemClock.elapsedRealtime`'s time.
+- `commands`: What the player can do now.
+- `canSeek`: Whether `MediaPlayer.seek` works.
+- `fun positionMs(now: Long = SystemClock.elapsedRealtime()): Long?`: Where it is in the track at `now`, in `SystemClock.elapsedRealtime`'s time: it moves on by itself while the player plays, and never passes the end. Null when the player doesn't say.
+
+### MediaPlayback
+
+What a media player does (`MediaPlayerState.playback`). Later SDKs may add values.
+
+```kotlin
+enum class MediaPlayback
+```
+
+- `PLAYING`: Playing.
+- `BUFFERING`: Waiting for more of what it plays.
+- `PAUSED`: Paused.
+- `IDLE`: On, and playing nothing.
+- `OFF`: Off, or in standby.
+- `UNAVAILABLE`: Unknown: Home Assistant can't reach it, or the panel can't reach Home Assistant.
+
+### MediaCommand
+
+Something a person asks of a media player (`MediaPlayer.send`). Later SDKs may add commands.
+
+```kotlin
+enum class MediaCommand
+```
+
+- `PLAY`: Play on.
+- `PAUSE`: Pause.
+- `NEXT`: The next track.
+- `PREVIOUS`: The previous track, or the start of this one, as the player decides.
+
+### MediaCommandResult
+
+How a command went (`MediaPlayer.send`). Later SDKs may add values.
+
+```kotlin
+enum class MediaCommandResult
+```
+
+- `DONE`: Home Assistant did it.
+- `FAILED`: Home Assistant tried, and it failed.
+- `NO_ANSWER`: Home Assistant didn't answer in time. Usually it doesn't let the panel perform actions: the owner turns on "Allow the device to perform Home Assistant actions" in the panel's options under Settings, Devices & services, ESPHome.
+- `NOT_CONNECTED`: The panel isn't connected to Home Assistant.
 
 ### PeerDirectory
 

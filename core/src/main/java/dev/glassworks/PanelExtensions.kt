@@ -7,6 +7,7 @@ package dev.glassworks
 import android.content.Context
 import android.view.MotionEvent
 import android.widget.FrameLayout
+import dev.glassworks.device.HomeAssistantLink
 import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.manage.ManageExtensions
 import dev.glassworks.pane.Pane
@@ -16,8 +17,11 @@ import dev.glassworks.pane.VoiceMicrophone
 
 /** The boundary between the panel and optional installed code. Play has no implementation. */
 interface PanelExtensions {
-    /** [voice] belongs to this device, even when its replacement has already published its panes. */
-    fun panes(context: PaneContext, identity: () -> DeviceIdentity, voice: VoiceMicrophone?): List<Pane>
+    /**
+     * [voice] belongs to this device, even when its replacement has already published its panes. [homeAssistant]: what the
+     * device reads from Home Assistant over ESPHome.
+     */
+    fun panes(context: PaneContext, identity: () -> DeviceIdentity, voice: VoiceMicrophone?, homeAssistant: HomeAssistantLink): List<Pane>
     fun forget(stopped: List<Pane>)
     fun screensavers(): List<Pair<String, String>>
     fun settings(): List<SettingsSection>

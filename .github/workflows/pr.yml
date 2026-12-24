@@ -1093,6 +1093,8 @@ jobs:
         run: ./gradlew -p shards/photos --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/photos-shard.key" assemble testDebugUnitTest
       - name: Build and test the gestures shard against the published SDK
         run: ./gradlew -p shards/gestures --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/gestures-shard.key" assemble testDebugUnitTest
+      - name: Build and test Now Playing against the published SDK
+        run: ./gradlew -p shards/nowplaying --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/nowplaying-shard.key" assemble testDebugUnitTest
 
       # The reference shards, and one shard from each of the CLI's templates (packages/shard-cli), each built, tested and
       # checked (checkShard) as its author would.
@@ -2003,7 +2005,7 @@ jobs:
   # The Immich client (libs/immich, #940) against real Immich servers: the oldest release it supports and the newest it
   # was checked with, each from that release's own docker-compose.yml and example.env (pinned by SHA-256 in
   # libs/immich/contract/releases.sha256), with only the server, Postgres and Redis: no machine learning. setup.py
-  # makes an admin, an API key with exactly the documented permissions, two images and an album; ImmichContractTest runs
+  # makes an admin, an API key with exactly the documented permissions, two images, a video and an album; ImmichContractTest runs
   # the client against them.
   immich-contract:
     needs: changes
@@ -2072,7 +2074,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - name: An admin, a key, two images and an album
+      - name: An admin, a key, two images, a video and an album
         run: |
           python3 -m pip install --quiet pillow==11.3.0
           python3 libs/immich/contract/setup.py "$IMMICH_URL" >> "$GITHUB_ENV"

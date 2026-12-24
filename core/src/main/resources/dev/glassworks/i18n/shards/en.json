@@ -5,6 +5,7 @@
   "shards.add.configure": "Configure {name}",
   "shards.add.description.gestures": "Touch gestures that tell Home Assistant, change the view or start Assist.",
   "shards.add.description.intercom": "Call another panel or answer your SIP door station right from the wall.",
+  "shards.add.description.nowplaying": "See what a media player is playing, full screen, with artwork, playback controls and lyrics.",
   "shards.add.description.photos": "Show a clock over photos from Home Assistant or Immich when the panel is idle.",
   "shards.add.failed": "Couldn't install it. Try again.",
   "shards.add.fetch": "Couldn't download it. Check the panel's internet connection and try again.",

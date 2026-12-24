@@ -56,13 +56,16 @@ class LogbookPanelViewTest {
     private var manifests: JSONArray? = null
     private var typeStates: JSONArray? = null
 
+    /** What the panel asked Home Assistant for the state of. */
+    private val watched = ArrayList<String>()
+
     private fun panel(
         path: String = url, wide: Boolean = false, budget: Long = Long.MAX_VALUE, causes: List<String> = emptyList(),
         store: EntityStore = EntityStore(), theme: ResolvedTheme = testTheme(),
         reroute: (String) -> String? = { null }, worker: java.util.concurrent.Executor = java.util.concurrent.Executor { it.run() },
     ): LogbookPanelView {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        val session = testSession(store = store, now = { now }, callWs = { msg, done ->
+        val session = testSession(store = store, now = { now }, watchEntity = { watched += it }, callWs = { msg, done ->
             when (msg.optString("type")) {
                 "get_states" -> done(typeStates != null, typeStates, null)
                 "frontend/get_translations" -> done(true, JSONObject().put("resources", JSONObject()), null)
@@ -141,6 +144,23 @@ class LogbookPanelViewTest {
         settle(v)
         assertTrue(HaText.ui("ui.components.logbook.entries_not_found") in texts(v))
         assertTrue(HaText.ui("ui.panel.logbook.change_sources") !in texts(v))
+    }
+
+    /**
+     * The panel opened for an entity the dashboard doesn't have: its state is asked for, also with nothing to list, and the
+     * source gets its name and icon as it comes. It stood there by its id, with a circle.
+     */
+    @Test
+    fun aSourceTheDashboardDoesntHaveGetsItsNameOnceItsStateComes() {
+        val store = EntityStore()
+        val v = panel("/logbook?entity_id=binary_sensor.front_door&start_date=2026-11-11T16%3A00%3A00.000Z&end_date=2026-11-12T16%3A00%3A00.000Z", wide = true, store = store)
+        subs.last().event(events(0), true)
+        settle(v)
+        assertTrue("${texts(v)}", "binary_sensor.front_door" in texts(v))
+        assertTrue("$watched", "binary_sensor.front_door" in watched)
+        store.putLocal(EntityState("binary_sensor.front_door", "off", mapOf("device_class" to "door", "friendly_name" to "Front Door")))
+        settle(v)
+        assertTrue("${texts(v)}", "Front Door" in texts(v) && "binary_sensor.front_door" !in texts(v))
     }
 
     private fun changeSources(panel: View) = all(panel).filterIsInstance<TextView>()

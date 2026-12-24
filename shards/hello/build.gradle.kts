@@ -22,12 +22,11 @@ android {
 
 shard {
     id = "hello"
+    apiVersion = 1  // it uses nothing newer, so Glassworks 1.2 runs it too
     name = "Hello"
     version = "1.0.0"
     publisher = "Glassworks"
     main = "dev.glassworks.shard.hello.HelloShard"
-    // The oldest shard SDK it needs, so panels on Glassworks 1.2 can install it too.
-    apiVersion = 1
     // Its icon is src/main/shard/icon.svg and its words src/main/shard/words/<lang>.json, the defaults.
 }
 

@@ -2,7 +2,8 @@
 """Readies a fresh Immich for ImmichContractTest (pr.yml's immich-contract job), through its own API.
 
 Waits for the server, signs up its admin, makes an API key with exactly the permissions ImmichClient documents,
-uploads two generated JPEGs, puts them in an album, and waits until Immich has made both previews. Prints the
+uploads two generated JPEGs and a one-second video (video.mp4 beside this file: ffmpeg's test pattern), puts them in an
+album, and waits until Immich has made each preview. Prints the
 test's environment (IMMICH_API_KEY, IMMICH_ALBUM) as KEY=value lines for $GITHUB_ENV. Only for a throwaway server
 in CI: the admin's password is fixed.
 
@@ -11,6 +12,7 @@ Usage: python3 libs/immich/contract/setup.py http://localhost:2283 >> "$GITHUB_E
 
 import io
 import json
+import pathlib
 import sys
 import time
 import urllib.error
@@ -62,13 +64,13 @@ def jpeg(color):
     return out.getvalue()
 
 
-def multipart(fields, file_name, file_bytes):
+def multipart(fields, file_name, file_bytes, file_type):
     boundary = uuid.uuid4().hex
     parts = []
     for k, v in fields.items():
         parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
     parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="assetData"; filename="{file_name}"\r\n'
-                 f"Content-Type: image/jpeg\r\n\r\n".encode() + file_bytes + b"\r\n")
+                 f"Content-Type: {file_type}\r\n\r\n".encode() + file_bytes + b"\r\n")
     parts.append(f"--{boundary}--\r\n".encode())
     return b"".join(parts), f"multipart/form-data; boundary={boundary}"
 
@@ -90,7 +92,9 @@ def main(base):
     key = made["secret"]
 
     ids = []
-    for n, color in enumerate(["#1f6feb", "#d29922"]):
+    video = pathlib.Path(__file__).with_name("video.mp4").read_bytes()
+    files = [("jpg", "image/jpeg", jpeg("#1f6feb")), ("jpg", "image/jpeg", jpeg("#d29922")), ("mp4", "video/mp4", video)]
+    for n, (ending, file_type, content) in enumerate(files):
         fields = {"fileCreatedAt": "2026-10-01T08:30:00.000Z", "fileModifiedAt": "2026-10-01T08:30:00.000Z", "metadata": "[]"}
         if major < 3:
             # 2.x requires these; 3.x dropped them and refuses unknown fields. 2.0.0 also fails on an empty metadata list
@@ -98,7 +102,7 @@ def main(base):
             fields["deviceAssetId"] = f"contract-{n}"
             fields["deviceId"] = "contract"
             fields["metadata"] = json.dumps([{"key": "mobile-app", "value": {"iCloudId": f"contract-{n}"}}])
-        body, ctype = multipart(fields, f"contract-{n}.jpg", jpeg(color))
+        body, ctype = multipart(fields, f"contract-{n}.{ending}", content, file_type)
         status, asset = call(base, "POST", "/assets", token=token, raw=body, content_type=ctype)
         assert status in (200, 201), f"upload: HTTP {status} {asset}"
         ids.append(asset["id"])

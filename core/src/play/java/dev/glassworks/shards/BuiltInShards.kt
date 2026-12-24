@@ -7,11 +7,12 @@ package dev.glassworks.shards
 import dev.glassworks.shard.Shard
 import dev.glassworks.shard.gestures.GesturesShard
 import dev.glassworks.shard.intercom.IntercomShard
+import dev.glassworks.shard.nowplaying.NowPlayingShard
 import dev.glassworks.shard.photos.PhotosShard
 
 /**
  * The official shards compiled into the Google Play build (#2483). Play's policy lets an app run only code that came
- * with it from Play, so this build never loads a package: Photos, Intercom and Gestures are built from `shards/<id>` as the
+ * with it from Play, so this build never loads a package: Photos, Intercom, Gestures and Now Playing are built from `shards/<id>` as the
  * app's own code, made here by their constructors, and arrive with each Play update. The owner turns each one on or
  * off on the Shards page; nothing is downloaded or uploaded. tools/release/check_shard_dex.py requires this class in
  * the Play dex and forbids any class loader in it.
@@ -65,6 +66,14 @@ object BuiltInShards {
             packagePrefix = "dev.glassworks.shard.gestures.",
             libraries = emptyList(),
         ) { GesturesShard() },
+        BuiltIn(
+            id = "nowplaying",
+            name = "Now Playing",
+            version = "1.0.0",
+            uses = listOf("network"),
+            packagePrefix = "dev.glassworks.shard.nowplaying.",
+            libraries = emptyList(),
+        ) { NowPlayingShard() },
     )
 
     /** The built-in shard [id], or null. */
