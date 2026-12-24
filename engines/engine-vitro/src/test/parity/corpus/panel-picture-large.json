@@ -1,0 +1,15 @@
+{
+ "title": "A photo of 1920 x 1080 across a panel view, as sharp as the page has it (#4153)",
+ "frames": [
+  "s1"
+ ],
+ "view_config": {
+  "type": "panel",
+  "cards": [
+   {
+    "type": "picture",
+    "image": "/local/vitro-harness-fixtures/images/photo-large.jpg"
+   }
+  ]
+ }
+}
