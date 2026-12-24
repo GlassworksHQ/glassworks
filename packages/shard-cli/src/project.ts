@@ -26,9 +26,10 @@ export interface Options {
 }
 
 const LETTERS = /^[a-z][a-z0-9]{1,31}$/;
-const PACKAGE = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/;
 /** Words Kotlin and Java keep, which a package name can't use. */
-const KEPT = /(^|\.)(as|break|case|class|continue|default|do|else|enum|false|for|fun|if|import|in|int|interface|is|new|null|object|package|private|public|return|static|super|switch|this|throw|true|try|typealias|typeof|val|var|void|when|while)(\.|$)/;
+const KEPT = new Set(('as break case class continue default do else enum false for fun if import in int interface is new null object package private public return static super '
+  + 'switch this throw true try typealias typeof val var void when while').split(' '));
+const isPackage = (s: string) => s.includes('.') && s.split('.').every((part) => /^[a-z][a-z0-9_]*$/.test(part) && !KEPT.has(part));
 
 /** Why these options can't make a shard, in words for a person, or nothing. The panel's own limits (shard-format). */
 export function problem(o: Options): string | undefined {
@@ -36,22 +37,24 @@ export function problem(o: Options): string | undefined {
   if (!text(o.name, 40)) return 'The name is one line of 1 to 40 characters.';
   if (!text(o.publisher, 60)) return 'The publisher is one line of 1 to 60 characters.';
   if (/glassworks/i.test(o.publisher)) return 'Panels keep the name Glassworks for shards signed with its key. Publish under your own name.';
-  if (!PACKAGE.test(o.pkg) || KEPT.test(o.pkg)) return `"${o.pkg}" can't be a Kotlin package: use something like com.example.${o.id}.`;
+  if (!isPackage(o.pkg)) return `"${o.pkg}" can't be a Kotlin package: use something like com.example.${o.id}.`;
   if (/^(dev\.glassworks|android|java|javax|kotlin)\./.test(`${o.pkg}.`)) return `${o.pkg} belongs to the panel or to Android. Use a package of your own.`;
   if (!Object.hasOwn(TEMPLATES, o.template)) return `There's no "${o.template}" template: it's one of ${Object.keys(TEMPLATES).join(', ')}.`;
   return undefined;
 }
 const text = (s: string, max: number) => s.trim() === s && s.length > 0 && [...s].length <= max && !/[\p{Cc}\u2028\u2029]/u.test(s);
 
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 /** A class name from a shard's name: "Door bell 2" → DoorBell2Shard. */
 export const className = (o: Pick<Options, 'id' | 'name'>) => {
   const words = o.name.normalize('NFD').replace(/\p{M}/gu, '').split(/[^A-Za-z0-9]+/).filter(Boolean);
-  const joined = words.map((w) => w[0]!.toUpperCase() + w.slice(1)).join('').replace(/^\d+/, '');
-  return `${joined || o.id[0]!.toUpperCase() + o.id.slice(1)}Shard`.replace(/ShardShard$/, 'Shard');
+  const joined = words.map(capital).join('').replace(/^\d+/, '');
+  return `${joined || capital(o.id)}Shard`.replace(/ShardShard$/, 'Shard');
 };
 
 /** Files that can't have their own names here (npm drops a .gitignore, and this repo has rules for its own CLAUDE.md), by the name they have. */
-const RENAMED: Record<string, string> = { gitignore: '.gitignore', github: '.github', 'claude-md': 'CLAUDE.md' };
+const RENAMED: Partial<Record<string, string>> = { gitignore: '.gitignore', github: '.github', 'claude-md': 'CLAUDE.md' };
 
 /** The first of [places] that's there: in the npm package, or in a Glassworks checkout. */
 const find = (...places: string[]) => places.map((p) => join(HERE, p)).find((p) => existsSync(p));
@@ -62,13 +65,13 @@ const files = (dir: string): string[] =>
 export function project(o: Options): Map<string, Uint8Array> {
   const why = problem(o);
   if (why) throw new Error(why);
-  const templates = find('../template')!;
+  const templates = find('../template');
   const skill = find('../skill', '../../../skills/glassworks-shard');
   const wrapper = find('../wrapper', '../../../gradle/wrapper');
   const scripts = find('../wrapper', '../../..');
-  if (!skill || !wrapper || !scripts) throw new Error('This copy of the CLI is missing files. Install it again.');
+  if (!templates || !skill || !wrapper || !scripts) throw new Error('This copy of the CLI is missing files. Install it again.');
   const kotlin = (s: string) => s.replace(/[\\"$]/g, (c) => `\\${c}`);
-  const values: Record<string, (path: string) => string> = {
+  const values: Partial<Record<string, (path: string) => string>> = {
     ID: () => o.id,
     // Quoted for the file it lands in.
     NAME: (path) => (path.endsWith('.kts') ? kotlin(o.name) : path.endsWith('.json') ? JSON.stringify(o.name).slice(1, -1) : o.name),

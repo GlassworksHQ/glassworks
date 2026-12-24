@@ -94,19 +94,23 @@ async function create(): Promise<void> {
   }
 }
 
-async function main(): Promise<void> {
-  if (values.version) return console.log((JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version);
-  if (values.help || !command) return console.log(HELP);
-  switch (command) {
-    case 'new': return create();
-    case 'dev': return gradle('shardStudio', '--console=plain', '-q');
-    case 'test': return gradle('testDebugUnitTest');
-    case 'check': return gradle('checkShard', '-q');
-    case 'install': gradle('packageShard', '-q'); return install(process.cwd(), values);
-    case 'submit': gradle('checkShard', '-q'); return submit(process.cwd(), values['dry-run']);
-    case 'doctor': process.exitCode = doctor() ? 0 : 1; return;
-    default: throw new Stop(`There's no "${command}".\n\n${HELP}`);
+async function run(name: string): Promise<void> {
+  switch (name) {
+    case 'new': await create(); break;
+    case 'dev': gradle('shardStudio', '--console=plain', '-q'); break;
+    case 'test': gradle('testDebugUnitTest'); break;
+    case 'check': gradle('checkShard', '-q'); break;
+    case 'install': gradle('packageShard', '-q'); install(process.cwd(), values); break;
+    case 'submit': gradle('checkShard', '-q'); await submit(process.cwd(), values['dry-run']); break;
+    case 'doctor': process.exitCode = doctor() ? 0 : 1; break;
+    default: throw new Stop(`There's no "${name}".\n\n${HELP}`);
   }
+}
+
+async function main(): Promise<void> {
+  if (values.version) console.log((JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version);
+  else if (values.help || !command) console.log(HELP);
+  else await run(command);
 }
 
 main().catch((e: unknown) => {

@@ -14,8 +14,9 @@ const run = (command: string, ...args: string[]) => {
 
 /** The Android SDK's folder, from where the tools look: the environment, then each system's usual place. */
 export function androidSdk(env: NodeJS.ProcessEnv = process.env): string | undefined {
-  const usual = { win32: join(env.LOCALAPPDATA ?? homedir(), 'Android/Sdk'), darwin: join(homedir(), 'Library/Android/sdk') }[process.platform as 'win32' | 'darwin'];
-  return [env.ANDROID_HOME, env.ANDROID_SDK_ROOT, usual ?? join(homedir(), 'Android/Sdk')].find((p) => p && existsSync(p));
+  const usual = process.platform === 'win32' ? join(env.LOCALAPPDATA ?? homedir(), 'Android/Sdk')
+    : join(homedir(), process.platform === 'darwin' ? 'Library/Android/sdk' : 'Android/Sdk');
+  return [env.ANDROID_HOME, env.ANDROID_SDK_ROOT, usual].find((p) => p && existsSync(p));
 }
 
 /** adb, from the SDK or the PATH. */
