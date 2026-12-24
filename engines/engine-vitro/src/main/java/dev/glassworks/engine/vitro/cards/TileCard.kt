@@ -105,8 +105,9 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     // same in a vertical tile; Mushroom's state-info the same, src/shared/state-info.ts:43-61): cut where GeckoView cuts
     // them, and at their box, not ellipsized, where not even the first letter fits before the ellipsis ([CutNameText]).
     internal val verticalInfo = config.raw.optBoolean("vertical", false) || config.raw.optString("layout") == "vertical"
-    internal val titleView = cutTextView(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM)
-    internal val stateView = cutTextView(ctx, 12f, ctx.theme.primaryTextColor, Inter.REGULAR)
+    internal val infoStyle = TileInfoStyle(ctx, own = config.type == "tile")
+    internal val titleView = infoStyle.primary.let { cutTextView(ctx, it.size, it.color, it.weight) }
+    internal val stateView = infoStyle.secondary.let { cutTextView(ctx, it.size, it.color, it.weight) }
 
     /** The 20% oval behind the badge icon, kept so its tint can cross-fade instead of being replaced. */
     private val badgeOval = GradientDrawable().apply { shape = GradientDrawable.OVAL }
@@ -272,8 +273,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         val below = container.height - row.height
         val box = GeckoSnap.au((height - paddingTop - paddingBottom - below).toFloat(), dp)
         val start = (paddingTop - GeckoSnap.topIn(labels, this)) * GeckoSnap.perPx(dp)
-        val primary = GeckoSnap.lineAu(titleView.paint, dp)
-        val secondary = GeckoSnap.au(1.2f * stateView.textSize, dp)
+        val primary = infoStyle.primary.boxAu(titleView, 1.6f, dp)
+        val secondary = infoStyle.secondary.boxAu(stateView, 1.2f, dp)
         val top = start + (box - primary - secondary) / 2 + primary
         stateView.baselineAt(GeckoSnap.snap(top + GeckoSnap.baselineInLine(stateView.paint, secondary, dp), dp))
     }
@@ -466,7 +467,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         titleView.cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, scaled)
         stateView.textSize = sub
         stateView.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sub)
-        val (primary, secondary) = tileLinePx(ctx, sp)
+        val (primary, secondary) = tileLinePx(ctx, infoStyle, sp)
         titleView.layoutParams?.let { it.height = tilePrimaryBoxPx(ctx, primary, fixedInfoTitle); titleView.layoutParams = it }
         stateView.layoutParams?.let { it.height = secondary.roundToInt(); stateView.layoutParams = it }
     }
@@ -531,8 +532,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             // ha-tile-info: 14 px / 500 on a 22.4 px line over 12 px on a 14.4 px line, both centered in their box.
             titleView.gravity = Gravity.CENTER_VERTICAL or (if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START)
             stateView.gravity = titleView.gravity
-            titleView.setCssLetterSpacing(0.1f / 14f)
-            stateView.setCssLetterSpacing(0.4f / 12f)
+            titleView.setCssLetterSpacing(infoStyle.primary.spacingEm)
+            stateView.setCssLetterSpacing(infoStyle.secondary.spacingEm)
             // ha-tile-info's fixed-height cell: the primary centred in its 32 px box, 2 px over the secondary, the
             // block at least 48 px tall and centred (`justify-content: center`), so a hidden state keeps the height.
             if (fixedInfo) {
@@ -540,13 +541,13 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 minimumHeight = ctx.px(48f)
             }
             addView(titleView, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else MATCH_PARENT,
-                tilePrimaryBoxPx(ctx, tileLinePx(ctx, null).first, fixedInfo)))
+                tilePrimaryBoxPx(ctx, tileLinePx(ctx, infoStyle, null).first, fixedInfo)))
             // With hide_state, hui-tile-card still renders an empty `<span slot="secondary">` (lit's `nothing` is
             // truthy): in a fixed info height it keeps its 2 px gap at 0 px, so the 32 px primary sits 7 px down the
             // 48 px block, not 8.
             val emptySecondary = fixedInfo && config.raw.optBoolean("hide_state", false)
             addView(stateView, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else MATCH_PARENT,
-                if (emptySecondary) 0 else tileSecondaryBoxPx(ctx, tileVertical && !fixedInfo)).apply {
+                if (emptySecondary) 0 else tileSecondaryBoxPx(ctx, infoStyle, tileVertical && !fixedInfo)).apply {
                 if (fixedInfo) topMargin = ctx.px(2f)
             })
         }

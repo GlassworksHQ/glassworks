@@ -33,6 +33,7 @@ class PlatformTest {
         Triple("hasSetProgressAction", 24) { it.hasSetProgressAction },
         Triple("hasProcessStartTime", 24) { it.hasProcessStartTime },
         Triple("hasLogcatEpoch", 24) { it.hasLogcatEpoch },
+        Triple("hasIcuBreakIterator", 24) { it.hasIcuBreakIterator },
         Triple("hasIsrgRootX1", 25) { it.hasIsrgRootX1 },
         Triple("hasActivityManagerGetService", 26) { it.hasActivityManagerGetService },
         Triple("hasNotificationChannels", 26) { it.hasNotificationChannels },
@@ -140,6 +141,16 @@ class PlatformOnDeviceTest {
         assertEquals(Build.SUPPORTED_ABIS.toList(), Platform.supportedAbis)
     }
 
+    /** Unicode's: after a blank, after a slash before a letter, between two ideographs; not at a no-break space. */
+    @Test
+    fun `lineBreaks are ICU's from Android 7`() {
+        assertEquals(listOf(3, 6), Platform.lineBreaks("ab cde"))
+        assertEquals(listOf(5, 6), Platform.lineBreaks("5\u00A0m³/h"))
+        assertEquals(listOf(1, 2), Platform.lineBreaks("不可"))
+        assertEquals(emptyList<Int>(), Platform.lineBreaks(""))
+        assertEquals("java.text's below it", listOf(3, 6), PlatformApi(23).lineBreaks("ab cde"))
+    }
+
     @Test
     fun `intentExtra returns the nested Intent`() {
         val inner = Intent("test.INNER")
@@ -162,6 +173,11 @@ class PlatformApi23Test {
         val layout = Platform.withFallbackSpacing(builder).build()
         assertEquals("abc", layout.text.toString())
         assertEquals(1, layout.lineCount)
+    }
+
+    @Test
+    fun `lineBreaks need no android icu on Android 6`() {
+        assertEquals(listOf(3, 6), Platform.lineBreaks("ab cde"))
     }
 
     @Test

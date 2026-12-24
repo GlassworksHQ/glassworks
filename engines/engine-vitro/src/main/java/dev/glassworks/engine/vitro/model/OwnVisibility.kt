@@ -24,3 +24,19 @@ internal fun visibilityOf(raw: JSONObject?): List<VisibilityCondition> {
         else -> emptyList()
     }
 }
+
+/**
+ * Adds the entities of [c]'s `badges` (objects or bare ids), and a heading's deprecated `entities`, which HA appends to them,
+ * with those their `visibility` names: one that isn't asked for reads as gone, which hides the badge.
+ */
+internal fun scanBadges(c: CardConfig, out: MutableSet<String>) {
+    for (key in if (c.type == "heading") listOf("badges", "entities") else listOf("badges")) {
+        val badges = c.raw.optJSONArray(key) ?: continue
+        for (i in 0 until badges.length()) {
+            val badge = badges.optJSONObject(i)
+            val id = if (badge != null) badge.text("entity") else badges.opt(i) as? String
+            if (id != null && CardRouter.isEntityId(id)) out += id
+            visibilityOf(badge).forEach { it.referencedEntities(out) }
+        }
+    }
+}

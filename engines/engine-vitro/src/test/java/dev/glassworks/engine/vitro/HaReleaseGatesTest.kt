@@ -22,9 +22,11 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.holds
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -63,6 +65,14 @@ class HaReleaseGatesTest {
         accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
     )
+
+    /** `condition-evaluator-controller.ts`: an error hid the card before 2026.12, even beside a condition that holds. */
+    @Test
+    fun aConditionCoreAnswersWithAnErrorLeavesTheOthersToDecideFrom202612() {
+        val or = VisibilityCondition.parseList(JSONArray("""[{"condition": "or", "conditions": [
+            {"condition": "view_columns", "min": 1}, {"condition": "state", "entity": "light.gone", "state": "on"}]}]"""))
+        assertEquals(listOf(false, false, true), listOf("2026.10.4", "2026.11.3", "2026.12.2").map { ctx(it, EntityStore()).holds(or) })
+    }
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
