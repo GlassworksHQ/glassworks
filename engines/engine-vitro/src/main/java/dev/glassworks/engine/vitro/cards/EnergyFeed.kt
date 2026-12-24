@@ -128,7 +128,8 @@ abstract class EnergyCardView internal constructor(ctx: VitroCardContext, config
             below.addView(alert, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(side, 0, side, side) })
         } else {
             others(shown = false)
-            // Nothing over and under it: a gauge can be one row of a section, 56 px, and the words two lines there.
+            // Nothing over and under it: a gauge can be one row of a section, 56 px, and the words two lines there, or five.
+            alert.fits = true
             addView(alert, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER).apply { setMargins(ctx.px(8f), 0, ctx.px(8f), 0) })
         }
         notice = alert
