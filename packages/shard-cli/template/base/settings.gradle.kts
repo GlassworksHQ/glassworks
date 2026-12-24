@@ -5,6 +5,8 @@ pluginManagement {
             mavenLocal { content { includeGroupByRegex("dev\\.glassworks(\\..*)?") } }
         }
         google()
+        // Google's mirror of Maven Central first: Central answers bursts of requests with 429s.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
         gradlePluginPortal()
     }
@@ -17,6 +19,8 @@ dependencyResolutionManagement {
             mavenLocal { content { includeGroupByRegex("dev\\.glassworks(\\..*)?") } }
         }
         google()
+        // Google's mirror of Maven Central first: Central answers bursts of requests with 429s.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
     }
 }
