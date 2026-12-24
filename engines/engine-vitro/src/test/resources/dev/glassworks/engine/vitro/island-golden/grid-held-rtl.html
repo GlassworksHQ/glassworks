@@ -3142,7 +3142,8 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
 // move, so the page heard a touch start and its cancel, with no move between. A browser that scrolls its own page always
 // reports a move first, and cards count on that: custom-card-helpers' action-handler, which many copy, takes the end or the
 // cancel of a touch that never moved for a tap, and a swipe switched the light it started on. So the page hears the move,
-// where the finger was last. On the window, in the capture phase: before any handler of the card's hears the cancel.
+// where the finger went down: no handler of the cards most used here measures how far it came once it's cancelled. On the
+// window, in the capture phase: before any handler of the card's hears the cancel.
 let vitroTouchMoved = false;
 function vitroTouchCancelled(ev) {
   if (vitroTouchMoved || typeof TouchEvent !== 'function') return;
