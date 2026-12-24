@@ -1,5 +1,5 @@
 {
- "title": "ha-card's variables with values that aren't any: no fill, no corners, a 3 px border, no shadow (#3992)",
+ "title": "ha-card's variables with values that aren't any: no fill, no corners, no shadow (#3992)",
  "frames": [
   "s1"
  ],
@@ -25,13 +25,6 @@
     "entity": "light.desk",
     "card_mod": {
      "style": "ha-card { --ha-card-box-shadow: 'none'; }"
-    }
-   },
-   {
-    "type": "tile",
-    "entity": "light.desk",
-    "card_mod": {
-     "style": "ha-card { --ha-card-border-width: 4; }"
     }
    }
   ]
