@@ -24,12 +24,14 @@ internal fun CardConfig.fillsPanel(): Boolean = when {
     type == "entity-filter" -> EntityFilterConfig.innerCard(this).fillsPanel()
     // An empty state in it centers its text in the view.
     type == "vertical-stack" -> hasPanelEmptyState()
-    // `ha-card.is-panel { height: 100% }`; the other flow cards stay 400 px there (HA 2026.12.2's page, #3904).
-    type == "energy-sankey" -> true
+    isFlowCard -> true
     type == "custom:mushroom-template-card" -> true
     type.startsWith("custom:mushroom-") -> raw.optBoolean("fill_container", false)
     else -> CardSpecs[type]?.fullHeight == true
 }
+
+/** HA's flow cards (`energy-sankey`, `power-sankey`, the water and gas ones), `ha-card.is-panel { height: 100% }` and 400 or 500 px tall without that class. */
+internal val CardConfig.isFlowCard: Boolean get() = !type.startsWith("custom:") && type.endsWith("-sankey")
 
 /**
  * The height card_mod gives a panel view's card, px of a view [viewHeight] px tall, or null for none that counts. Only one with

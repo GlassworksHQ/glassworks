@@ -67,8 +67,8 @@ internal fun VitroView.pinIfFixed(
  */
 internal fun VitroView.buildPanelView(view: ViewConfig, ctx: VitroCardContext): View {
     val card = view.cards.first()
-    // hui-energy-sankey-card draws itself into the view's height: its `is-panel`, 400 px tall without it.
-    val flow = card.type == "energy-sankey"
+    // A flow card draws itself into the view's height, told that it's in one.
+    val flow = card.isFlowCard
     val built = buildCard(card, ctx.forPanel(card.type), fillViewport = true, layout = if (flow) "panel" else null)
     val island = built.unwrapMarginFrame() is IslandCard
     val wrapped = wrapVisibility(card, built, ctx).let { if (view.cards.size > 1) PanelWarning(ctx, it, scrolls = !island) else it }

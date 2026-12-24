@@ -83,7 +83,7 @@ class PanelFillTest {
             """{"type":"entities","entities":["light.a"]}""", """{"type":"glance","entities":["light.a"]}""", """{"type":"markdown","content":"Hi"}""",
             """{"type":"entity","entity":"sensor.a"}""", """{"type":"button","entity":"light.a","icon_height":"60px"}""", """{"type":"light","entity":"light.a"}""",
             """{"type":"tile","entity":"light.a"}""", """{"type":"thermostat","entity":"climate.a"}""", """{"type":"gauge","entity":"sensor.a"}""",
-            """{"type":"media-control","entity":"media_player.a"}""", """{"type":"clock"}""", """{"type":"date"}""", """{"type":"energy-sankey"}""",
+            """{"type":"media-control","entity":"media_player.a"}""", """{"type":"clock"}""", """{"type":"date"}""", """{"type":"energy-sankey"}""", """{"type":"power-sankey"}""",
             """{"type":"entity-filter","entities":["light.a"],"conditions":[{"condition":"state","state":"on"}]}""",
             """{"type":"conditional","conditions":[],"card":{"type":"entities","entities":["light.a"]}}""",
             """{"type":"custom:mushroom-template-card","primary":"Hi"}""", """{"type":"custom:mushroom-light-card","entity":"light.a","fill_container":true}""",
