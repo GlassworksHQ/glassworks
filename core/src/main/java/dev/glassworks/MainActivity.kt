@@ -1376,7 +1376,11 @@ open class MainActivity : Activity() {
     }
 
     /** What proves someone stands at the panel is on screen: its menu, setup, a QR code. Never in a picture of it. */
-    private fun showsPrivate() = setupOverlay.isShowing || settingsOverlay.isShowing || threadJoinOverlay.isShowing
+    private fun showsPrivate() =
+        // Home Assistant's login page, where someone types their name and password: setup's, or after a sign-out.
+        (usePanelLogin && !HaAuth.signedIn) || FrontendUrls.isAuthorizePage(currentUrl, prefs.haBase) ||
+            // On screen, not only open: each of them fades out after it's closed, and shows all it had until then.
+            listOf(setupOverlay, settingsOverlay, threadJoinOverlay).any { it.isShown }
 
     /** The screen for the Manage page ([dev.glassworks.manage.PanelScreen]). */
     private val pictureOfThis: (Int, (dev.glassworks.manage.PanelScreen.Shot) -> Unit) -> Unit = { maxSide, done ->

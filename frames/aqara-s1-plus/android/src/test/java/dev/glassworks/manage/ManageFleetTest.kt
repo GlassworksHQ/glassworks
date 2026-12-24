@@ -10,7 +10,6 @@ import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -104,13 +103,15 @@ class ManageFleetTest {
     /** A panel that never answers holds one worker for a while, and a second picture meanwhile is "busy", not a queue. */
     @Test fun oneSlowPictureDoesNotPileUp() {
         val asked = java.util.concurrent.CountDownLatch(1)
+        var now = 0L
+        var finish: (PanelScreen.Shot) -> Unit = {}
         val host = object : ManageHost by f.host {
             override val screen = object : PanelScreen {
-                override fun picture(maxSide: Int, done: (PanelScreen.Shot) -> Unit) = asked.countDown()
+                override fun picture(maxSide: Int, done: (PanelScreen.Shot) -> Unit) { finish = done; asked.countDown() }
                 override fun identify(name: String): String? = null
             }
         }
-        val fleet = ManageFleet(host, {}, pictureMs = 1_500)
+        val fleet = ManageFleet(host, {}, pictureMs = 1_500, monoMs = { now })
         var first = 0
         val t = Thread { first = fleet.picture(100, null).status }.apply { start() }
         assertTrue(asked.await(5, java.util.concurrent.TimeUnit.SECONDS))
@@ -119,7 +120,11 @@ class ManageFleetTest {
         assertEquals("1", second.headers["Retry-After"])
         t.join(10_000)
         assertEquals("the slow one gives up", 503, first)
-        assertNull("and says nothing about trying again at once", fleet.picture(100, null).headers["Retry-After"])
+        assertEquals("the panel is still at the one nobody waits for", "1", fleet.picture(100, null).headers["Retry-After"])
+        finish(PanelScreen.Shot.Nothing)
+        assertEquals("done with it, it takes the next", null, fleet.picture(100, null).headers["Retry-After"])
+        now += 61_000
+        assertEquals("one that never ends doesn't hold it for good", null, fleet.picture(100, null).headers["Retry-After"])
     }
 
     @Test fun identifyShowsTheNameHomeAssistantHasAsPlainText() {
