@@ -345,7 +345,7 @@ class NSPanelRadio(unittest.TestCase):
 class AWorkflowChange(unittest.TestCase):
     """A pull request that changes pr.yml: only the jobs it touches, and everything whenever that isn't certain."""
     yml = (ROOT / '.github/workflows/pr.yml').read_text(encoding='utf-8')
-    # Every job nothing else needs, that decides nothing for others and shares no anchors.
+    # Every job nothing else needs or takes text from.
     ALONE = {'libs-api23', 'api23', 'api23-generic-lint', 'vitro-parity-coverage', 'vitro-parity-issues', 'libs-publish', 'intercom', 'wake-word', 'web', 'refract',
              'scripts', 'vitro-parity-web-cache', 'perf-webrtc', 'immich-contract', 'nspanel-radio', 'root', 'size', 'size-generic', 'branding', 'site'}
 
@@ -377,17 +377,18 @@ class AWorkflowChange(unittest.TestCase):
         self.assertEqual(self.runs(self.edited('root'), site)[0], {'root', 'app', 'app_others'} | running(site))
         self.assertEqual(self.runs(self.edited('root'), 'gradle.properties')[0], set(changes.RULES))
 
-    def test_every_job_is_judged_and_any_doubt_runs_everything(self):
+    def test_every_job_runs_with_all_that_depend_on_it(self):
         _, jobs = changes.split_workflow(self.yml)
-        self.assertLess(self.ALONE, set(jobs))
-        for job in jobs:
-            ran, _ = self.runs(self.edited(job))
+        needs = {job: changes.needs_of(job, text) for job, text in jobs.items()}
+        for job in set(jobs) - {'changes'}:
+            touched, ran = changes.workflow_jobs(self.yml, self.edited(job)), self.runs(self.edited(job))[0]
+            self.assertIn(job, touched)
+            for other in jobs:
+                self.assertTrue(other in touched or not needs[other] & touched, (job, other))
+            for one in touched:
+                self.assertLessEqual(set(re.findall(r'needs\.changes\.outputs\.([a-z0-9_]+)', jobs[one])), ran, (job, one))
             if job in self.ALONE:
-                self.assertLess(len(ran), 7, job)
-                key = job.replace('-', '_')
-                self.assertTrue(key not in changes.RULES or key in ran, job)
-            else:
-                self.assertEqual(ran, set(changes.RULES), job)
+                self.assertEqual(touched, {job})
 
     def test_what_every_job_shares_runs_everything(self):
         above = 'what stands above the jobs changed'
@@ -396,14 +397,17 @@ class AWorkflowChange(unittest.TestCase):
             self.assertIn(a, self.yml)
             self.everything(self.yml.replace(a, b, 1), above)
         self.everything(self.edited('changes'), 'changes decides what other jobs run')
-        self.everything(self.edited('vitro-parity-select'), 'vitro-parity-select decides what other jobs run')
 
-    def test_a_job_others_need_or_that_shares_anchors_runs_everything(self):
-        self.everything(self.edited('app-apk'), 'other jobs need app-apk')
-        self.everything(self.edited('vitro-parity-big'), 'vitro-parity-big shares YAML anchors')
-        # An anchor the change itself adds or takes away.
-        self.everything(self.edited('root', line='    env: &mine'), 'root shares YAML anchors')
-        self.everything(self.yml, 'root shares YAML anchors', before=self.edited('root', line='    env: *mine'))
+    def test_a_job_others_need_or_take_text_from_runs_them_too(self):
+        touched = lambda *jobs: changes.workflow_jobs(self.yml, self.edited(*jobs))
+        # The app check gates the big draw, whose job runs vitro-parity's steps, and the reporter reads both.
+        self.assertEqual(touched('app-apk'), {'app-apk', 'app', 'vitro-parity-go', 'vitro-parity-big', 'vitro-parity-issues'})
+        self.assertEqual(touched('vitro-parity'), {'vitro-parity', 'vitro-parity-big', 'vitro-parity-issues', 'vitro-parity-web-cache'})
+        self.assertLess(touched('vitro-parity'), touched('vitro-parity-select'))
+        # An anchor the change adds, or one it takes away, with another job using it.
+        shared = self.edited('root', line='    env: &mine').replace('\n  site:\n', '\n  site:\n    env: *mine\n')
+        self.assertEqual(changes.workflow_jobs(shared, shared.replace('&mine', '&mine # x')), {'root', 'site'})
+        self.assertEqual(changes.workflow_jobs(shared, shared.replace('    env: &mine\n', '')), {'root', 'site'})
 
     def test_a_new_missing_renamed_or_moved_job_runs_everything(self):
         moved = 'a job was added, removed, renamed or moved'
@@ -418,9 +422,12 @@ class AWorkflowChange(unittest.TestCase):
             self.assertNotEqual(after, self.yml)
             self.everything(after, 'pr.yml')
 
-    def test_pull_request_4080s_change_runs_everything(self):
-        # It changed the case selection, the picture job others need, and the job that shares its steps.
-        self.everything(self.edited('vitro-parity-select', 'vitro-parity', 'vitro-parity-big'), 'pr.yml')
+    def test_pull_request_4080s_change_runs_the_picture_jobs_and_what_its_files_need(self):
+        # Its pr.yml edit: the case selection, the picture job and the big draw that shares its steps. Its other files:
+        files = ['docs/ci.md', 'tools/vitro-parity/device.mjs', 'tools/vitro-parity/select-ci.sh', 'tools/vitro-parity/test/test_affected.py',
+                 'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/DeviceParityReportTest.kt']
+        ran, _ = self.runs(self.edited('vitro-parity-select', 'vitro-parity', 'vitro-parity-big'), *files)
+        self.assertEqual(ran, {'app', 'app_others', 'app_vitro', 'vitro_parity', 'web', 'site', 'parity_ffmpeg'})
 
     def test_only_a_pull_request_is_narrowed(self):
         diff = subprocess.CompletedProcess([], 0, stdout=f'M\0{changes.WORKFLOW}\0')

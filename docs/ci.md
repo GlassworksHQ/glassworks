@@ -21,10 +21,10 @@ of that was jobs waiting for a runner (run 44246997798: 14 jobs queued at 05:50,
 
 It fails closed. Without a base commit, when `git diff` fails, or when `changes` itself fails, every job
 runs. A change to `pr.yml`, to `.github/actions`, to this selector or to a file every Gradle module or npm workspace builds
-with runs every job. One exception, on pull requests only: a `pr.yml` change that stays inside the text of jobs nothing
-else needs runs those jobs, the `core` tests that read the file, and what the pull request's other files need. A change
-above the jobs, to `changes` or `vitro-parity-select`, to a job another one needs, to one that shares YAML anchors, a job
-added, removed, renamed or moved, and anything the selector can't read still run every job. Edits to `release.yml` and `test-build.yml` run the `core` unit tests (`app`, `app-tests-others`),
+with runs every job. One exception, on pull requests only: a `pr.yml` change that stays inside the text of jobs runs
+those jobs, every job that needs one of them or uses its YAML anchors, the `core` tests that read the file, and what the
+pull request's other files need. A change above the jobs or to `changes`, a job added, removed, renamed or moved, and
+anything the selector can't read still run every job. Edits to `release.yml` and `test-build.yml` run the `core` unit tests (`app`, `app-tests-others`),
 and edits to other workflows only run `scripts`. The nightly run (and a manual run, `workflow_dispatch`) runs every job too, to catch
 anything the map misses. A manual run given a `base` (a commit or branch) checks only what changed since it, as a pull
 request against it would, the device parity run's selection included: a way to try a branch's CI without opening one

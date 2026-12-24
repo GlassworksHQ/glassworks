@@ -10,8 +10,8 @@ Usage:
   tools/ci/changes.py --table                             # the Markdown table docs/ci.md carries
 
 It fails closed: without a base, or when git fails, every job runs. A change to any path in EVERYTHING
-runs every job, but for one case: on a pull request, a change to pr.yml inside the text of jobs that nothing else
-needs runs those jobs and what the other files need (workflow_jobs). A job skipped here still reports success, so a
+runs every job, but for one case: on a pull request, a change to pr.yml inside the text of jobs runs those jobs, every
+job that depends on them, and what the other files need (workflow_jobs). A job skipped here still reports success, so a
 required check stays green.
 
 Patterns: a pattern matches a path and everything under it; `*` matches within one folder,
@@ -289,8 +289,6 @@ def everything(why):
 
 
 WORKFLOW = '.github/workflows/pr.yml'
-# Jobs whose text decides what others run.
-SELECTORS = ('changes', 'vitro-parity-select')
 # Unit tests that read pr.yml itself: core's ApkAbiListsTest. ParityShardTest reads only what stands above `jobs:`, and
 # the tests under tools/ run in the scripts job, on every change.
 WORKFLOW_READERS = ('app', 'app_others')
@@ -338,9 +336,10 @@ def needs_of(job, text):
 
 def workflow_jobs(before, after):
     """
-    The jobs a change of pr.yml from [before] to [after] touches, when it stays inside jobs of their own; [Unreadable]
-    with why for anything else: what stands above `jobs:` (triggers, permissions, env, concurrency), a job added,
-    removed, renamed or moved, a job another one needs, a selector, or YAML anchors, which share a job's text.
+    The jobs a change of pr.yml from [before] to [after] touches: those whose text changed, those that use a YAML anchor
+    one of them holds, and every job that needs one of them, in turn. [Unreadable] with why for anything else: what stands
+    above `jobs:` (triggers, permissions, env, concurrency), `changes`, which every job needs, and a job added, removed,
+    renamed or moved.
     """
     (head, old), (new_head, new) = split_workflow(before), split_workflow(after)
     if head != new_head:
@@ -348,15 +347,17 @@ def workflow_jobs(before, after):
     if list(old) != list(new):
         raise Unreadable('a job was added, removed, renamed or moved')
     touched = {job for job in new if old[job] != new[job]}
-    needed = {n for jobs in (old, new) for job, text in jobs.items() for n in needs_of(job, text)}
-    for job in sorted(touched):
-        if job in SELECTORS:
-            raise Unreadable(f'{job} decides what other jobs run')
-        if job in needed:
-            raise Unreadable(f'other jobs need {job}')
-        if re.search(r'(?m)(?:^|[\s:-])[&*][A-Za-z][\w-]*\s*$', old[job] + '\n' + new[job]):
-            raise Unreadable(f'{job} shares YAML anchors')
-    return touched
+    if 'changes' in touched:
+        raise Unreadable('changes decides what other jobs run')
+    both = {job: old[job] + '\n' + new[job] for job in new}
+    needs = {job: needs_of(job, old[job]) | needs_of(job, new[job]) for job in new}
+    while True:
+        # Any `&name` in a touched job may be an anchor, and any `*name` its use: too many matches only run more.
+        anchors = {a for job in touched for a in re.findall(r'&([A-Za-z][\w-]*)', both[job])}
+        more = {job for job in new if needs[job] & touched or anchors & set(re.findall(r'\*([A-Za-z][\w-]*)', both[job]))}
+        if more <= touched:
+            return touched
+        touched |= more
 
 
 def narrow_workflow(before, after, changed, deleted=()):
@@ -369,7 +370,7 @@ def narrow_workflow(before, after, changed, deleted=()):
     _, jobs = split_workflow(after)
     for job in touched:
         for key in re.findall(r'needs\.changes\.outputs\.([a-z0-9_]+)', jobs[job]):
-            out[key] = (True, f'{WORKFLOW}: its job {job} changed')
+            out[key] = (True, f'{WORKFLOW}: its job {job} changed, or one it depends on')
     for key in WORKFLOW_READERS:
         if not out[key][0]:
             out[key] = (True, f'{WORKFLOW} changed, which a unit test reads')
