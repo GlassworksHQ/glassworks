@@ -699,7 +699,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         private set
 
     /** Whether a seamless container stripped this card's border radius (`keep.border_radius == false`). */
-    private var stripRadius: Boolean = false
+    internal var stripRadius: Boolean = false
+        private set
 
     /**
      * Shares a parent card's surface (stack-in-card): strips shadow unless [keepBoxShadow], strips fill unless
@@ -808,7 +809,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     /** Parses one rendered `card_mod` CSS string and restyles the surface from it. */
     fun applyStyleCss(css: String) {
         val theme = ctx.theme
-        val mod = ThemeResolver.parseCardMod(css, ctx.styleVars())
+        val mod = ThemeResolver.parseCardMod(css, ctx.styleVars(), theme)
         val previous = activeCardMod
         activeCardMod = mod
         activeCardCss = css

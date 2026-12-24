@@ -1,0 +1,36 @@
+{
+ "title": "A theme with its own colors for the switch thumb and its border (#3878)",
+ "frames": [
+  "s1"
+ ],
+ "theme_vars": {
+  "ha-switch-checked-thumb-border-color": "#ff9800",
+  "ha-switch-thumb-border-color": "#4caf50",
+  "ha-switch-thumb-background-color": "#263238"
+ },
+ "card": {
+  "type": "entities",
+  "entities": [
+   "switch.pump",
+   "switch.fan"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.pump": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Pond pump"
+    }
+   },
+   "switch.fan": {
+    "state": "off",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Attic fan"
+    }
+   }
+  }
+ }
+}

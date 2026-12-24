@@ -9,9 +9,9 @@ evidence: verified
 natively: the icon or the art's thumbnail, the name and media line, the powerstrip (power, the idle view, the source
 menu, the controls when the card is collapsed), the volume slider or its buttons and level, the media controls,
 shuffle, repeat, jump and stop, the progress bar and its times, the `cover`, `full-cover` and `full-cover-fit` art,
-`group`, `scale` and every `hide` flag but `sound_mode`. Since 2026-12-23 also `background`, a `speaker_group` that lists no
-speakers (its platform and count), and the card's theme variables. `artwork: material`, `adaptive_color`, `info: scroll`,
-speakers to group, `shortcuts`, `tts`, the sound menu, `icon_image` and `idle_view.after` still go to the
+`group`, `scale` and every `hide` flag but `sound_mode`. Since 2026-12-23 also `background`, the card's theme variables, `shortcuts`,
+`tts` and `speaker_group`, with its list on `sonos`, `media_player` and `heos`. `artwork: material`, `adaptive_color`,
+`info: scroll`, speakers on another platform, the sound menu, `icon_image` and `idle_view.after` still go to the
 card's island, option by option. The device run (how it looks on Android) has judged these cases at its four widths
 (runs 47921266114, 47935915945 and 47953829703; what each found and fixed is under What we tried). One w150 case is
 still open: mini-media-player-long-title, where GeckoView breaks "at" onto one line of the 12 px info and Vitro breaks
@@ -95,8 +95,10 @@ and the group list), so the honest route was a port of its stylesheet and its mo
 | `hide.*` | every flag, `sound_mode` only `true` |
 | `idle_view`: `when_idle`, `when_paused`, `when_standby` | yes; `after` falls back |
 | `background` | a path or an `http(s)` address without spaces, quotes or parentheses: the card writes it into `url(…)` without quotes, so a browser drops the others |
-| `speaker_group` | without `entities`: `platform` says which attribute holds the group, `show_group_count` whether "+2" follows the name. With speakers, `expanded: true` or `sync_volume: true` it falls back |
-| `adaptive_color`, `shortcuts`, `tts`, `sound_mode`, `icon_image` | fall back |
+| `speaker_group` | without `entities`: `platform` says which attribute holds the group, `show_group_count` whether "+2" follows the name. With `entities` on `sonos`, `media_player` or `heos`: the speaker list (`MmpAddsView.kt`), `expanded`, `sync_volume`, `icon`, `supports_master` and `group_mgmt_entity`. Speakers on another platform fall back: most of what the card sends for those isn't in Home Assistant any more |
+| `shortcuts` | the buttons in 1 to 6 columns and the list. One without its `type` or `id`, or a `script` or `service` that isn't `domain.name`, falls back |
+| `tts` | every platform, with a service it can send to: `service` without `data.service` and `webos` for several players throw in the original, and fall back |
+| `adaptive_color`, `sound_mode`, `icon_image` | fall back |
 | a theme's `--mini-media-player-scale`, `-name-font-weight`, `-progress-height`, `-background-opacity`, `-artwork-opacity` and its colors | yes (`MmpTheme.kt`) |
 
 A theme's `--mini-media-player-progress-height` also moves the padding under the player, in two different ways
@@ -107,13 +109,25 @@ Service calls follow `src/model.ts:245-367` (`MiniMediaPlayerCardTest`): power i
 mute sends the opposite of `is_volume_muted`, the slider `volume_set` in its steps, stateless buttons `volume_up` /
 `volume_down` or, with `volume_step`, a `volume_set` that far, repeat goes off, all, one, jump seeks within the track.
 
+What the shortcuts, the speaker list and the text field send (`MmpCommands.kt`) is held to the card's own code:
+`tools/vitro-parity/test/mini-media-oracle.mjs` runs `model.ts`, `shortcuts.js`, `groupList.ts` and `tts.js` on 83 setups and writes down
+their 248 calls, which `MmpCommandsOracleTest` compares. It was checked against that code only, not on real speakers
+(`read`, not `verified`).
+
+Three things the source doesn't show at a glance:
+
+- `.mmp-player__adds > *:nth-child(2)` has no top margin. That's the text field's 8 px in a card without controls over it.
+- The list button's `margin: 2px 0` and the field's 8 px collapse, so a field under a list starts 2 px higher.
+- The speaker list's switches are `ha-switch`'s own 48 x 24, not the 38 x 20 an entity's toggle has.
+
 ## How to reproduce
 
 `tools/vitro-parity/run.sh --refresh --cases 'mini-media-player*,s-mini-media-player*,t-mini-media-player*,x-census-mini-media-player-*'` (fake HA, read-only, writes the corpus's refs), then
-`./gradlew :engine-vitro:testDebugUnitTest --tests '*MiniMediaPlayer*'`.
+`./gradlew :engine-vitro:testDebugUnitTest --tests '*MiniMediaPlayer*' --tests '*Mmp*'`. The calls:
+`node tools/vitro-parity/test/mini-media-oracle.mjs --check`.
 
 ## Open questions
 
 - w150/mini-media-player-long-title: GeckoView keeps "at" on one line of the 12 px info where Android's measure says it
   doesn't fit; the media line breaks an over-wide word itself (`breakWordLines`), as Android's breaker already did.
-- `material` needs node-vibrant's colors from the art (`colorGenerator.js`); speakers to group need the group list.
+- `material` needs node-vibrant's colors from the art (`colorGenerator.js`).

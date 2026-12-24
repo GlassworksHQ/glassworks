@@ -1,0 +1,42 @@
+{
+ "title": "card_mod variables set from Home Assistant's own (#3984)",
+ "frames": [
+  "s1"
+ ],
+ "text_rows": true,
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "heading",
+    "heading": "Living room",
+    "icon": "mdi:sofa",
+    "card_mod": {
+     "style": "ha-card { --ha-heading-card-title-font-size: var(--ha-font-size-xl); --ha-heading-card-title-color: var(--ha-color-text-secondary); }"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk",
+    "card_mod": {
+     "style": "ha-card { --ha-tile-info-primary-font-size: var(--ha-font-size-2xl); border-radius: var(--ha-border-radius-pill); background: var(--not-there, var(--ha-color-fill-neutral-normal-resting)); }"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   }
+  }
+ }
+}

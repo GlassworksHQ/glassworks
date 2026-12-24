@@ -14,6 +14,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.compat.AttributeValues
 import dev.glassworks.engine.vitro.compat.IgnoredKeys
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
@@ -38,7 +39,6 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.ui.Inter
-import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -54,7 +54,11 @@ import dev.glassworks.engine.vitro.model.EntityFilterConfig
  * `state_filter` or `conditions` hide the rows that don't pass; null for an entities card of its own, which HA never
  * filters (its own `state_filter` or `conditions` are keys HA doesn't read).
  */
-class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val filter: JSONObject? = null) : CardSurface(ctx), ExactHeight {
+class EntitiesCardView(
+    ctx: VitroCardContext, config: CardConfig, private val filter: JSONObject? = null,
+    /** Builds a row that is a card ([EntityRowConfig.CARD_ROWS]). */
+    private val cardBuilder: CardBuilder? = null,
+) : CardSurface(ctx), ExactHeight {
     /** The card's title and rows ([build]), stacked at their unrounded heights. */
     private var column: FractionalColumn? = null
 
@@ -206,7 +210,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 header.addView(MdiIconView(ctx.context).apply { setIcon(headerIcon, ctx.theme.primaryTextColor) },
                     LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginStart = ctx.px(8f); marginEnd = ctx.px(18f) })
             }
-            header.addView(cutTextView(ctx, 24f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
+            header.addView(cutTextView(ctx.headerText(), 24f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
                 text = if (headerIcon != null && title != null) " $title" else title.orEmpty() // `${headerIcon} ${title}`
                 (this as? GeckoCutText)?.afterInline = headerIcon != null // the icon shares the title's line box
                 maxLines = 1
@@ -468,13 +472,29 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             return row
         }
 
+        fun weatherRow(rowCfg: EntityRowConfig): View {
+            val idx = rowViews.size; val row = WeatherRow(ctx, rowCfg)
+            rowViews += row; rowVisible += (rowFilter == null); gapRows += row
+            observe(rowCfg.entity, numbersWait) { s ->
+                if (rowFilter != null) { rowVisible[idx] = rowFilter(rowCfg.entity, s); refreshFilter() }
+                if (rowVisible[idx] && !rowNotFound(row, rowCfg.entity)) row.bind(s)
+            }
+            return row
+        }
+
         fun entityRow(rowCfg: EntityRowConfig): View {
+            if (rowCfg.rowType == "entity" && rowCfg.entity.startsWith("weather.")) return weatherRow(rowCfg)
             val mode = EntityRowSupport.rowMode(rowCfg)
             val hasSecondary = EntityRowSupport.hasSecondaryLine(rowCfg)
             val hasDomainControl = EntityRowControls.hasControl(rowCfg)
             val isCover = rowCfg.rowType == "entity" && rowCfg.entity.startsWith("cover.")
             val hasAttrAffix = EntityRowSupport.hasAttributeAffix(rowCfg)
-            if (EntityRowView.enabled && !isCover && !hasSecondary && !hasDomainControl && !mode.twoLines && !hasAttrAffix) {
+            // A fan's row can have a speed slider, and what it supports can change while the card is open.
+            val isFan = mode == EntityRowSupport.RowMode.FAN
+            // An attribute that's an address as the row is made: a view of its own for its underline. One that becomes one later stays plain text.
+            val linkOf = rowCfg.attribute?.takeIf { mode == EntityRowSupport.RowMode.ATTRIBUTE && rowCfg.timeFormat == null }
+                ?.takeIf { AttributeValues.isLink(ctx.store[rowCfg.entity]?.attributes?.get(it)) }
+            if (EntityRowView.enabled && linkOf == null && !isFan && !isCover && !hasSecondary && !hasDomainControl && !mode.twoLines && !hasAttrAffix) {
                 return flatEntityRow(rowCfg, mode)
             }
             val idx = rowViews.size
@@ -500,7 +520,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             val dynamicSwitch = control == null && mode.comesAndGoes
             val switchView = if (hasSwitch) HaSwitchView(ctx, this@EntitiesCardView) else null
             val alignStart = EntityRowSupport.alignsStateStart(mode, rowCfg.entity)
-            val valueView = if (control == null && !isCover && (!hasSwitch || dynamicSwitch)) EntityRowSupport.buildRowValueView(ctx, alignStart) else null
+            val valueView = if (control == null && !isCover && (!hasSwitch || dynamicSwitch)) EntityRowSupport.buildRowValueView(ctx, alignStart, link = linkOf != null) else null
             // The row, with the line a control has under it: what the card shows, hides and spaces.
             val shell = control?.below?.let { RowWithLine(row, it) } ?: row
             rowViews += shell
@@ -520,7 +540,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 EntityRowSupport.rowStateDisplay(mode, rowCfg, st, nowMs, ctx.haConfig()).takeIf { it.tickMs != null }?.text
             }
             control?.rowHeightDp?.let { row.minimumHeight = ctx.px(it) }
-            row.clipsEnd = control?.clipsRowEnd == true
+            val fan = if (isFan) FanRow(ctx, rowCfg.entity, { spokenName }, { row.contentWidth }) else null
+            row.clipsEnd = control?.clipsRowEnd == true || isFan
             if (control?.spills == true) row.clipChildren = false
             val badge = control?.badge != false
             if (!badge) iconView.visibility = GONE
@@ -549,6 +570,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 cover == null -> {
                     switchView?.let { row.addView(it, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)) }
                     valueView?.let { row.addView(it, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)); row.value = it; row.wrapEnd = it }
+                    fan?.let { row.addView(it.view, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)) }
                 }
             }
 
@@ -599,7 +621,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                         } else if (valueView != null) {
                             val disp = EntityRowSupport.rowStateDisplay(mode, rowCfg, s, ctx.now(), ctx.haConfig())
                             ctx.showRelativeOr(valueView, s, disp.text, stateTicker)
+                            linkOf?.let { AttributeLink.style(valueView, s?.attributes?.get(it), ctx.theme) }
                         }
+                        if (fan?.bind(s) == true) valueView?.visibility = GONE
                     }
                 }
             }
@@ -630,11 +654,12 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
 
         /** A special row ([SpecialRows]), or a conditional row around one (or around an entity row). */
         fun specialRow(rowCfg: EntityRowConfig): View? {
+            rowCfg.card()?.let { card -> return cardBuilder?.let { CardRow(ctx, it(card)) } }
             if (rowCfg.rowType != "conditional") return SpecialRows.build(ctx, rowCfg) { id, cb -> observe(id, cb) }
             val inner = rowCfg.inner ?: return null
             val built = when {
                 inner.isEntity -> entityRow(inner)
-                inner.rowType == "conditional" -> specialRow(inner)
+                inner.rowType == "conditional" || inner.rowType in EntityRowConfig.CARD_ROWS -> specialRow(inner)
                 inner.rowType == "divider" -> LinearLayout(ctx.context).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(dividerLine(ctx), LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1)).apply {
@@ -717,8 +742,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 toggleRows += rowCfg.entity to { rowVisible[idx] }
             }
         }
-        // A button row names its entity too, and is never filtered out.
-        rows.filter { it.rowType == "button" && it.countsForHeaderToggle() }.forEach { toggleRows += it.entity to { true } }
+        // A button row or a card names its entity too, and is never filtered out.
+        rows.filter { !it.isEntity && it.countsForHeaderToggle() }.forEach { toggleRows += it.entity to { true } }
         // Every toggle entity keeps the header switch current, a button row's included (its own row doesn't).
         if (masterSwitch != null) toggleRows.map { it.first }.distinct().forEach { id -> observe(id) { refreshMaster() } }
         building = false
@@ -729,39 +754,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
     }
 
     private companion object {
-        /**
-         * state-badge's icon color on a row with a control: `--state-unavailable-color` when unavailable, else HA's
-         * `stateColorCss` for the state-colored domains among them (a lock's locked, unlocked and jammed colors, a
-         * running script's and an active media player's color), where an inactive state (`--state-inactive-color: initial` in the badge)
-         * keeps `--state-icon-color`.
-         */
-        fun controlRowTint(ctx: VitroCardContext, s: EntityState?): Int {
-            if (s == null) return ctx.theme.stateIconColor
-            if (s.state == "unavailable") return HaStateColor.of(ctx, s) ?: ctx.theme.stateIconColor
-            if (s.domain != "lock" && s.domain != "script" && s.domain != "media_player") return ctx.theme.stateIconColor
-            val key = s.state.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_")
-            val activeKey = if (s.isActive) "active" else "inactive"
-            val props = buildList {
-                s.deviceClass?.let { add("state-${s.domain}-$it-$key-color") }
-                add("state-${s.domain}-$key-color")
-                add("state-${s.domain}-$activeKey-color")
-                if (s.isActive) add("state-active-color")
-            }
-            for (p in props) HaStateColor.property(ctx, p)?.let { return it }
-            return ctx.theme.stateIconColor
-        }
-        /**
-         * state-badge's icon color on an entity row: hui-entities-card gives its rows `color: "state"` (its default,
-         * the only one the compat rule claims), so the badge takes `stateColorCss` (`--state-unavailable-color` when
-         * unavailable, an inactive state keeping `--state-icon-color`), then `rgb_color`, then the climate's
-         * `hvac_action`, under the brightness filter (`stateColorBrightness`): a dimmed light's icon is darker.
-         */
-        fun rowBadgeTint(ctx: VitroCardContext, s: EntityState?): Int =
-            stateColorBrightness(s, HaStateColor.icon(ctx, s, hvacOverRgb = true))
-
         /** The header toggle counts and switches HA's DOMAINS_TOGGLE ([ActionConfig.DOMAINS_TOGGLE]). */
         fun EntityRowConfig.countsForHeaderToggle(): Boolean =
-            (isEntity || rowType == "button") && entity.substringBefore('.') in ActionConfig.DOMAINS_TOGGLE
+            (isEntity || rowType == "button" || rowType in EntityRowConfig.CARD_ROWS) && entity.substringBefore('.') in ActionConfig.DOMAINS_TOGGLE
 
         fun dividerLine(ctx: VitroCardContext): View = View(ctx.context).apply { setBackgroundColor(ctx.theme.dividerColor) }
     }
@@ -772,7 +767,7 @@ private const val HEAVY_ENTITY_ROWS = 10
 
 internal object EntitiesCardSpec : CardSpec(
     type = "entities",
-    build = { EntitiesCardView(ctx, card) },
+    build = { EntitiesCardView(ctx, card, cardBuilder = childBuilder) },
     // hui-entities-card's getCardSize: 2 for a title or the header toggle, its rows (at least 1), the header and
     // footer's.
     masonry = MasonrySize.Static {

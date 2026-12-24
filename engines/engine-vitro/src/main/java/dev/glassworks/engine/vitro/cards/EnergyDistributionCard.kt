@@ -53,7 +53,7 @@ class EnergyDistributionCardView(ctx: VitroCardContext, private val config: Card
 
     init {
         config.raw.truthyText("title")?.let { title ->
-            column.addView(cssBlockText(ctx, 24f, ctx.theme.primaryTextColor).apply {
+            column.addView(cssBlockText(ctx.headerText(), 24f, ctx.theme.primaryTextColor).apply {
                 text = title
                 setCssLetterSpacing(-0.012f)
                 lineBox(ctx, this, 24f, 1.2f, gecko = true)

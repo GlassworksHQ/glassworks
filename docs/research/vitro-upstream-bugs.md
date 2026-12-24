@@ -785,6 +785,68 @@ asks for sizes, but says "the final layout is unchanged", so it doesn't address 
   entities: [sensor.dishwasher_runtime]
   ```
 
+#### H69 The Activity panel shows an empty square, or a warning, where an integration's picture belongs
+
+- Source: `panels/logbook/logbook-entry-templates.ts#L92-L112, #L133-L138` (`brandImage`, `renderLogbookGlyph`) hands the
+  picture to `state-badge` as `overrideImage`; `components/entity/state-badge.ts#L167-L211` applies it only inside
+  `if (stateObj)`, and a row without an entity has none.
+- Status: reproduced on the page (Chromium, frontend 20261125.5, 2026-12-23) with rows that have no icon and no entity. A
+  loaded integration's row has an empty square; one that isn't loaded has `state-badge`'s warning triangle, as it gets neither
+  an icon nor a picture. 20261028.8 and 20260930.5 have the same lines, and so has `dev` on 2026-12-23.
+- Reported: none found ("logbook integration icon missing", "activity integration picture empty", "state-badge
+  overrideImage", "logbook warning icon integration").
+- Vitro: draws the domain's icon in both cases, on purpose (#3730). No parity case has such a row; one that gets it names this
+  difference in its own title and mask.
+- Draft: **Activity shows an empty square instead of the integration's icon.** Entries an integration writes without an icon or
+  an entity (for example `logbook.log` with only a `domain`) should show the integration's brand picture on the timeline. The
+  square stays empty, and for a domain that isn't loaded it shows a warning. `state-badge` ignores `overrideImage` when it has
+  no `stateObj`. Expected: the picture is applied without a state object too, and a domain that isn't loaded gets a neutral icon.
+  ```yaml
+  # Developer tools > Actions, then open Activity on a wide screen
+  action: logbook.log
+  data:
+    name: MQTT
+    message: reconnected
+    domain: mqtt
+  ```
+
+#### H70 Tile forecast features reverse their day and hour labels in right-to-left while keeping the bars and line left-to-right
+
+- Source: `panels/lovelace/card-features/common/graph-labels.ts#L35, #L57, #L72, #L104-L122` lays out `.day-labels` and
+  `.hour-labels` with `display: flex` and `.hour-slot-labels` with `display: grid` (`grid-column: i + 1`), so under
+  `dir="rtl"` day 0 (today) and the earliest hour sit on the right. Meanwhile
+  `panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts#L365-L384` (daily/twice-daily `<rect>` bars and
+  hourly `<path>` line/area) and `hui-precipitation-forecast-card-feature.ts#L348-L379, #L435-L461` (daily/twice-daily and
+  hourly `<path>`/`<circle>` marks) compute `<svg>` coordinates strictly left-to-right (`x = 0` on the left). Every bar and
+  hourly point therefore sits above the mirrored (wrong) day or hour.
+- Status: reproduced on the page (GeckoView, frontend 20261125.5, 2026-12-23) in Hebrew (`he`) on daily
+  `temperature-forecast` and `precipitation-forecast`, and verified in source for hourly charts across `20260930.0`,
+  `20261028.1`, `20261125.5`, and `dev` (2026-12-23).
+- Reported: none found ("temperature-forecast rtl", "precipitation-forecast rtl", "graph-labels rtl", "forecast rtl").
+- Vitro: mirrors the bars and the hourly temperature line horizontally in right-to-left so each bar and point sits above its
+  own label, on purpose (#4078, `docs/vitro-differences.md`). The Hebrew parity case (`rtl-he-tile-forecast-features.json`)
+  uses symmetric daily and hourly forecasts so every pixel still compares cleanly against GeckoView while Robolectric tests
+  verify the mirroring on asymmetric forecasts.
+- Draft: **Temperature and precipitation forecast tile features pair bars and hourly lines with the wrong day/hour in RTL languages.**
+  In a right-to-left profile language such as Hebrew (`he`), `common/graph-labels.ts` renders `.day-labels` (`display: flex`),
+  `.hour-labels` (`display: flex`), and `.hour-slot-labels` (`display: grid`) from right to left (today / earliest hour on the
+  right), while the `<svg>` bars in `hui-temperature-forecast-card-feature.ts` and `hui-precipitation-forecast-card-feature.ts`
+  and the hourly temperature line plot left to right. Today's label on the right sits under the last day's bar, and every day
+  and hour is reversed relative to its data. Expected: flip the SVG plot horizontally in RTL (or keep the chart and labels in
+  the same direction) so each bar and point aligns with its label.
+  ```yaml
+  # User profile language: עברית (Hebrew)
+  type: tile
+  entity: weather.forecast_home
+  features:
+    - type: temperature-forecast
+    - type: precipitation-forecast
+    - type: temperature-forecast
+      forecast_type: hourly
+    - type: precipitation-forecast
+      forecast_type: hourly
+  ```
+
 ### HA frontend: class (a), already reported or fixed
 
 | ID | What | Source and fix | Vitro |

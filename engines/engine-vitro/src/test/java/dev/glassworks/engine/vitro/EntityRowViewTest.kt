@@ -34,6 +34,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -428,6 +429,87 @@ class EntityRowViewTest {
         val single = all(wide).filterIsInstance<EntityRowView>().single()
         assertEquals(1, single.drawnTexts().last().layout.lineCount)
         assertEquals(12, single.iconBounds().top)
+    }
+
+    /** The device run's rows in 24 languages (#4010): the state's exact width leaves the name room for "T…" at 150 px, and at 324 px the Italian date wraps before "ore". */
+    @Test
+    fun theStatesExactWidthDecidesTheNamesCutAndTheWrap() {
+        put("sensor.time", "01:05", "friendly_name" to "Time")
+        put("sensor.date", "9 novembre 2026 alle ore 01:05", "friendly_name" to "Datetime")
+        val d = activity.resources.displayMetrics.density
+        fun rows(css: Int) = all(render("""{"type": "entities", "entities": ["sensor.time", "sensor.date"]}""", widthPx = (css * d).roundToInt()).first).filterIsInstance<EntityRowView>()
+        val time = rows(150)[0]
+        assertFalse(time.nameSqueezed)
+        assertEquals("T\u2026", time.drawnTexts().first().layout.text.toString().filter { it != '\u200e' && it != '\ufeff' })
+        val date = rows(324)[1].drawnTexts().last()
+        assertEquals("9 novembre 2026 alle", date.layout.text.substring(0, date.layout.getLineEnd(0)).trim())
+    }
+
+    /** The device run's rows at 150 px (#4085, #4091): lines end between Chinese characters and after a hyphen, so no text runs off the card. */
+    @Test
+    fun aStateWrapsBetweenChineseCharactersAndAfterAHyphen() {
+        put("sensor.zh", "2026年11月9日 凌晨1:05", "friendly_name" to "時間")
+        put("sensor.mode", "Semi-automatic cleaning", "friendly_name" to "Mode")
+        val d = activity.resources.displayMetrics.density
+        val rows = all(render("""{"type": "entities", "entities": ["sensor.zh", "sensor.mode"]}""", widthPx = (150 * d).roundToInt()).first).filterIsInstance<EntityRowView>()
+        fun lines(row: EntityRowView) = row.drawnTexts().last().layout.let { l -> (0 until l.lineCount).map { l.text.substring(l.getLineStart(it), l.getLineEnd(it)).trim { c -> c == '\u200b' || c.isWhitespace() } } }
+        assertEquals(listOf("2026", "年11", "月9日", "凌晨", "1:05"), lines(rows[0]))
+        assertEquals(listOf("Semi-", "automatic", "cleaning"), lines(rows[1]))
+        for (row in rows) row.drawnTexts().last().let { st -> assertTrue("${st.text} fits", (0 until st.layout.lineCount).all { st.layout.getLineMax(it) <= st.clipWidth + 1f }) }
+    }
+
+    /** The same beside two lines, where the state is a view of its own. */
+    @Test
+    fun aHyphenatedStateBesideTwoLinesWrapsAfterItsHyphen() {
+        put("sensor.mode", "Semi-automatic cleaning", "friendly_name" to "Mode")
+        val d = activity.resources.displayMetrics.density
+        val card = render("""{"type": "entities", "entities": [{"entity": "sensor.mode", "secondary_info": "entity-id"}]}""", widthPx = (150 * d).roundToInt()).first
+        val state = all(card).filterIsInstance<android.widget.TextView>().single { it.text.startsWith("Semi-") }
+        val l = state.layout
+        assertEquals(listOf("Semi-", "automatic", "cleaning"), (0 until l.lineCount).map { l.text.substring(l.getLineStart(it), l.getLineEnd(it)).trim { c -> c == '\u200b' || c.isWhitespace() } })
+        assertEquals("the view's own text is the state's", "Semi-automatic cleaning", state.text.toString())
+        // The same state again, with another attribute changed: nothing to lay out.
+        put("sensor.mode", "Semi-automatic cleaning", "friendly_name" to "Mode", "battery" to 80)
+        repeat(3) { idle() }
+        assertSame(l, state.layout)
+        put("sensor.mode", "Off", "friendly_name" to "Mode")
+        repeat(3) { idle() }
+        assertEquals("Off", state.layout.text.toString())
+    }
+
+    /** A row sets its end's bounds in every measure: once they're set, measuring it again asks for no layout. */
+    @Test
+    fun measuringARowAgainAsksForNoLayoutOfItsEnd() {
+        put("sensor.mode", "Semi-automatic cleaning", "friendly_name" to "Mode")
+        put("sensor.temp", "21.4", "friendly_name" to "Temperature", "unit_of_measurement" to "°C")
+        put("event.bell", "2026-11-09T07:05:00+00:00", "friendly_name" to "Bell", "event_type" to "Pressed two times in a row")
+        val d = activity.resources.displayMetrics.density
+        val card = render("""{"type": "entities", "entities": [{"entity": "sensor.mode", "secondary_info": "entity-id"}, {"entity": "sensor.temp", "secondary_info": "entity-id"}, "event.bell"]}""", widthPx = (150 * d).roundToInt()).first
+        val rows = all(card).filterIsInstance<EntityRowLayout>()
+        assertEquals(3, rows.size)
+        for (row in rows) {
+            val texts = all(row.wrapEnd!!).filterIsInstance<android.widget.TextView>()
+            assertTrue(texts.isNotEmpty())
+            assertTrue(texts.none { it.isLayoutRequested })
+            row.forceLayout()
+            row.measure(View.MeasureSpec.makeMeasureSpec(row.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            assertEquals(emptyList<String>(), texts.filter { it.isLayoutRequested }.map { it.text.toString() })
+        }
+    }
+
+    /** #4086: a wrapped state's baselines are 22.4 px apart and where a Latin state's are, whatever font draws its lines. */
+    @Test
+    fun aWrappedStatesLinesKeepTheRowsLineHeightInAnyFont() {
+        put("sensor.zh", "2026年11月9日 凌晨1:05", "friendly_name" to "A")
+        put("sensor.latin", "November 9, 2026 at 01:05", "friendly_name" to "A")
+        val d = activity.resources.displayMetrics.density
+        val rows = all(render("""{"type": "entities", "entities": ["sensor.zh", "sensor.latin"]}""", widthPx = (324 * d).roundToInt()).first).filterIsInstance<EntityRowView>()
+        fun baselines(row: EntityRowView) = row.drawnTexts().last().let { st -> (0 until st.layout.lineCount).map { st.top + st.lineShift(it) + st.layout.getLineBaseline(it) } }
+        val (zh, latin) = rows.map(::baselines)
+        assertEquals(2, zh.size)
+        assertEquals(22.4f * d, zh[1] - zh[0], 0.01f)
+        assertEquals(latin[0], zh[0], 0.01f)
+        assertEquals(latin[1], zh[1], 0.01f)
     }
 
     @Test

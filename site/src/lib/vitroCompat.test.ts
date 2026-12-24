@@ -13,6 +13,7 @@ import {
   topLevelAtRules,
 } from "./vitroCompat";
 import { kotlin, kotlinCardModSheets, kotlinSet, kotlinSetMap, kotlinStringMap } from "./vitroSupportSource";
+import { cssPaint } from "./vitroCssPaint";
 import { confirmationNotes } from "./vitroNativeOptions";
 
 const repo = join(import.meta.dirname, "../../..");
@@ -23,6 +24,24 @@ const engineReads = join(repo, "engines/engine-vitro/src/main/resources/dev/glas
 const nativeOptionsCases = JSON.parse(
   readFileSync(join(repo, "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"), "utf8"),
 );
+
+describe("mixed colors", () => {
+  const mixes: { css: string; vitro?: boolean }[] = JSON.parse(
+    readFileSync(join(repo, "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/css-color-mix-cases.json"), "utf8"),
+  ).cases;
+  const names = new Set<string>(published.nativeOptions.defs.cssNamedOpaque.values);
+
+  it("are read where the engine reads them", () => {
+    expect(mixes.length).toBeGreaterThan(350);
+    for (const { css, vitro = true } of mixes) expect(cssPaint(css, "mix", names), css).toBe(vitro);
+  });
+
+  it("take a theme's variable in a card's own CSS, not in its config", () => {
+    const themed = "color-mix(in srgb, var(--a) 20%, transparent)";
+    expect(cssPaint(themed, "color", names)).toBe(true);
+    expect(cssPaint(themed, "mix", names)).toBe(false);
+  });
+});
 
 function pythonSet(name: string): string[] {
   const body = python.match(new RegExp(`^${name} = \\{([\\s\\S]*?)\\}`, "m"))?.[1];
@@ -41,6 +60,8 @@ describe("the published compatibility manifest", () => {
     expect(published.nativeHacsTypes).toEqual(kotlinSet("HACS_CARD_TYPES"));
     expect(published.energyFollowers).toEqual(kotlinStringMap("ENERGY_FOLLOWERS"));
     expect(published.nativeCoreTypes).toHaveLength(69);
+    expect(published.haOnlyCoreTypes).toEqual(kotlinSet("HA_ONLY_CARD_TYPES"));
+    expect(published.haOnlyCoreTypes).toEqual([...pythonSet("HA_ONLY_CARD_TYPES")].sort());
     expect(published.nativeHacsTypes).toHaveLength(33);
   });
 
@@ -54,6 +75,9 @@ describe("the published compatibility manifest", () => {
     expect(published.stackTypes).toEqual(kotlinSet("STACK_TYPES"));
     expect(published.cardModSheets).toEqual(kotlinCardModSheets());
     expect(published.cardModOtherKeys).toEqual(kotlinStringMap("CARD_MOD_OTHER_KEYS"));
+    expect(published.mushroomCardParts).toEqual(kotlinSet("MUSHROOM_CARD_PARTS"));
+    expect(published.mushroomTemplateParts).toEqual(kotlinSet("MUSHROOM_TEMPLATE_PARTS"));
+    expect(published.mushroomTitleParts).toEqual(kotlinSet("MUSHROOM_TITLE_PARTS"));
     expect(published.cardModNotApplied).toEqual(kotlinStringMap("CARD_MOD_NOT_APPLIED"));
     expect(published.fontSizeTypes).toEqual(kotlinSet("FONT_SIZE_TYPES"));
     expect(published.cardProperties).toEqual(kotlinSet("CARD_PROPERTIES"));
@@ -62,6 +86,7 @@ describe("the published compatibility manifest", () => {
     expect(published.noSideBorderTypes).toEqual(kotlinSet("NO_SIDE_BORDER_TYPES"));
     expect(published.stackProperties).toEqual(kotlinSet("STACK_PROPERTIES"));
     expect(published.cardVariables).toEqual(kotlinSet("CARD_VARIABLES"));
+    expect(published.cardVariableReaders).toEqual(kotlinSetMap("CARD_VARIABLE_READERS"));
     expect(published.cascadeProperties).toEqual(kotlinSet("CASCADE_PROPERTIES"));
     expect(published.markdownDisplay).toEqual(kotlinSet("MARKDOWN_DISPLAY"));
     expect(published.pseudoClasses).toEqual(kotlinSet("PSEUDO_CLASSES"));
@@ -214,6 +239,8 @@ describe("auditDashboard and custom:button-card", () => {
 
   it("routes the other fast paths", () => {
     expect(audit([{ type: "entity-button", entity: "light.a" }]).totals).toEqual({ tier1: 1, tier2: 0, tier3: 0 });
+    // A type Home Assistant has no card for is its error card, a built-in one.
+    expect(audit([{ type: "divider" }]).totals).toEqual({ tier1: 1, tier2: 0, tier3: 0 });
     expect(audit([{ type: "custom:mushroom-empty-card" }, { type: "custom:weather-card", entity: "weather.home" }]).totals.tier2).toBe(2);
     expect(audit([{ type: "custom:weather-card" }]).totals.tier3).toBe(1);
     const swipe = (parameters: unknown, cards: unknown[]) => audit([{ type: "custom:swipe-card", parameters, cards }]).totals;
@@ -405,8 +432,10 @@ views:
     const card = { type: "vertical-stack", cards: [], card_mod: { class: "hero", style } };
     const warnings = () => auditDashboard(JSON.stringify({ views: [{ cards: [card] }] })).warnings;
     expect(warnings()).toEqual([]);
-    card.card_mod.style = ":host(.hero) { background: red }";
-    expect(warnings().join()).toContain("background");
+    card.card_mod.style = ":host(.hero) { display: block; background: red; border: 1px solid blue }";
+    expect(warnings()).toEqual([]);
+    card.card_mod.style = ":host(.hero) { box-shadow: 0 1px 2px red }";
+    expect(warnings().join()).toContain("box-shadow");
   });
 
   it("checks the geometry of the matching placement rule with highest specificity", () => {
@@ -427,6 +456,24 @@ views:
     expect(check("ha-card.hero[foo]").warnings.join()).toContain("compound");
     expect(check("ha-card.active").warnings.join()).toContain("state or layout");
     expect(check(":host(.hero.warn) ha-card .label").warnings).not.toEqual([]);
+  });
+
+  it("keeps a card_mod that names Home Assistant's own variables", () => {
+    // The same styles as CompatCheckerTest and test_audit_vitro_dashboard.py (#3984).
+    for (const style of [
+      "ha-card { --ha-tile-info-primary-font-size: var(--ha-font-size-l); }",
+      "ha-card { --ha-heading-card-title-font-size: var(--ha-font-size-xl); }",
+      "ha-card { padding: var(--ha-space-4); border-radius: var(--ha-border-radius-pill, 9px); }",
+      "ha-card { --grid-card-gap: var(--stack-card-gap); --stack-card-gap: var(--grid-card-gap); }",
+    ]) {
+      for (const type of ["tile", "heading", "entities"]) {
+        const report = auditDashboard(JSON.stringify({ views: [{ cards: [{ type, ...(type === "entities" ? { entities: ["light.a"] } : type === "tile" ? { entity: "light.a" } : { heading: "A" }), card_mod: { style } }] }] }));
+        expect(report.triggers, `${type}: ${style}`).toEqual([]);
+        // Only the card that reads a variable goes without the note about it.
+        const reader = style.includes("--ha-tile-info-") ? "tile" : style.includes("--ha-heading-card-") ? "heading" : type;
+        expect(report.warnings.length, `${type}: ${style}`).toBe(type === reader ? 0 : 1);
+      }
+    }
   });
 
   it("reads a card_mod style map's own entry as native, and warns on the rest", () => {
@@ -602,10 +649,11 @@ describe("auditDashboard and the cards built from a configuration", () => {
     expect(custom.totals).toEqual({ tier1: 0, tier2: 0, tier3: 1 });
   });
 
-  it("treats a type named like an inherited property as an unknown card", () => {
+  it("treats a type named like an inherited property as one Home Assistant doesn't know, which both draw as an error card", () => {
     const r = auditDashboard(JSON.stringify({ views: [{ cards: [{ type: "constructor" }, { type: "__proto__" }] }] }));
     expect(r.ok).toBe(true);
-    expect(r.totals.tier3).toBe(2);
+    expect(r.totals.tier3).toBe(0);
+    expect(r.isFullyNative).toBe(true);
   });
 
   it("inspects what auto-entities builds: its inner card and explicit card entries", () => {
@@ -696,13 +744,13 @@ describe("auditDashboard and the cards built from a configuration", () => {
     // Other unsupported options on an original-states view still send it to HA's frontend.
     const withUnsupported = auditDashboard(
       JSON.stringify({
-        views: [{ path: "overview", strategy: { type: "original-states" }, dense_section_placement: true }],
+        views: [{ path: "overview", strategy: { type: "original-states" }, top_margin: true }],
       }),
     );
     expect(withUnsupported.isFullyNative).toBe(false);
     expect(withUnsupported.checkOnPanel).toBe(false);
     expect(withUnsupported.views[0].checkOnPanel).toBe(false);
-    expect(withUnsupported.triggers.some((t) => t.reasons.some((r) => /dense_section_placement/.test(r)))).toBe(true);
+    expect(withUnsupported.triggers.some((t) => t.reasons.some((r) => /top_margin/.test(r)))).toBe(true);
 
     // Other view strategies (map, custom, non-object) still open in HA's frontend.
     for (const strategy of [{ type: "map" }, { type: "custom:my-strategy" }, "original-states"]) {
@@ -844,6 +892,28 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(native(style("ha-card { font-family: Lobster, cursive }"))).toEqual([]);
   });
 
+  // CompatCheckerTest.aVariableIsNotedOnACardThatDoesntReadIt, the same cases.
+  it("notes a variable on a card that doesn't read it", () => {
+    const cases: [Record<string, unknown>, string, boolean][] = [
+      [{"type": "heading", "heading": "Hall"}, "--ha-heading-card-title-font-size: 20px", false],
+      [{"type": "heading", "heading": "Hall", "heading_style": "subtitle"}, "--ha-heading-card-title-font-size: 20px", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-tile-info-primary-color: red", false],
+      [{"type": "button", "entity": "light.a"}, "--ha-tile-info-primary-color: red", true],
+      [{"type": "entities", "entities": ["light.a"]}, "--ha-switch-thumb-border-color: red; --ha-slider-thumb-color: red; --ha-card-header-font-family: serif", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-switch-thumb-border-color: red", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-header-font-family: serif", true],
+      [{"type": "tile", "entity": "light.a"}, "color: red; /* --ha-slider-thumb-color: red; */", false],
+      [{"type": "markdown", "title": "A", "content": "x"}, "--ha-card-header-font-family: serif", false],
+      [{"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.a"}]}, "--ha-tile-info-primary-color: red", false],
+      [{"type": "custom:stack-in-card", "cards": [{"type": "tile", "entity": "light.a"}]}, "--ha-tile-info-primary-color: red", false],
+      [{"type": "entity-filter", "entities": ["light.a"], "state_filter": ["on"]}, "--ha-switch-thumb-border-color: red", false],
+    ];
+    for (const [card, css, noted] of cases) {
+      const notes = native({ ...card, card_mod: { style: `ha-card { ${css} }` } }).filter((n) => n.includes("`--ha-"));
+      expect(notes.length > 0, `${JSON.stringify(card)} with ${css}`).toBe(noted);
+    }
+  });
+
   // CompatCheckerTest.markdownTableSheetsWithStructuralSelectorsAreNative: Markdown draws a cut line, so no note.
   it("draws a Markdown line that doesn't wrap or ends in an ellipsis without a note", () => {
     const md = (css: string) => ({ type: "markdown", content: "Milk, eggs, bread, butter", card_mod: { style: { "ha-markdown$": css } } });
@@ -873,12 +943,12 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
   it("doesn't let a quoted comment opener hide the rules after it", () => {
     const mushroom = (css: string) => ({ type: "custom:mushroom-template-card", primary: "x", card_mod: { style: css } });
     island(mushroom('ha-card { --label: "/*"; } @media (max-width: 1px) { ha-card { padding: 0 } } /* note */'), "`@media`");
-    island(mushroom("ha-card { --label: '/*'; } ha-card .primary { font-size: 20px } /* note */"), "reaches inside the card");
+    island(mushroom("ha-card { --label: '/*'; } ha-card .content { font-size: 20px } /* note */"), "reaches inside the card");
     expect(native(mushroom("/* @media (max-width: 1px) { } */ ha-card { opacity: 0.5 }"))).toEqual([]);
     // Native, and the rule is read (its custom property is noted): the quoted brace doesn't swallow it.
     expect(native(mushroom('ha-card { --label: "/* { */"; opacity: 0.5 }')).join(" | ")).toContain("`--label`");
     expect(native(mushroom('ha-card[data-label="a;b{"] { opacity: 0.5 }'))).toEqual([]);
-    island(mushroom('ha-card { --label: "{"; } ha-card .primary { font-size: 20px }'), "reaches inside the card");
+    island(mushroom('ha-card { --label: "{"; } ha-card .content { font-size: 20px }'), "reaches inside the card");
     expect(stripCssComments('a { content: "/*" } /* x */ b { c: d }')).toBe('a { content: "/*" }   b { c: d }');
     expect(stripCssComments("a { content: '*/ /*' } /* never closed")).toBe("a { content: '*/ /*' }  ");
     expect(stripCssComments('a { content: "\\" /*" }')).toBe('a { content: "\\" /*" }');
@@ -914,9 +984,9 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     island({ type: "custom:acme-floorplan-card" }, "custom card with no native renderer");
     frontend({ type: "map" }, "the built-in `map` card");
     const mushroom = (css: string | object) => ({ type: "custom:mushroom-template-card", card_mod: { style: css } });
-    island(mushroom({ "mushroom-shape-icon$": ".shape { --icon-size: 64px }" }), "card_mod path `mushroom-shape-icon$`");
+    island(mushroom({ "ha-tile-icon$": ".shape { --icon-size: 64px }" }), "card_mod path `ha-tile-icon$`");
     island(mushroom({ ".": { "ha-card$": "x" } }), "nests further");
-    island(mushroom("ha-card .primary { font-size: 20px }"), "reaches inside the card");
+    island(mushroom("ha-card .content { font-size: 20px }"), "reaches inside the card");
     island(mushroom("ha-card { background: url('/local/wood.jpg') center / cover }"), "background images");
     island(mushroom("ha-card { background: radial-gradient(circle, #fff, #000) }"), "only linear gradients");
     island(mushroom("ha-card { transform: scale(0.9) }"), "transform");
@@ -963,12 +1033,12 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
 
   it("names both reasons of a Bubble card's sub-buttons", () => {
     const card = { type: "custom:bubble-card", card_type: "button", button_type: "state", entity: "select.mode", card_layout: "large-2-rows", sub_button: [{ icon: "mdi:cog", content_layout: "icon-top" }] };
-    island(card, "opens a menu");
+    island(card, "squeezes the arrow");
     island(card, "too short for both");
   });
 
   it("sends the view of a built-in card with an option or content Vitro doesn't draw to HA's frontend", () => {
-    frontend({ type: "tile", entity: "light.a", features: [{ type: "light-color-favorites" }] }, "`features[0].type: light-color-favorites`");
+    frontend({ type: "tile", entity: "light.a", features: [{ type: "custom:clock-feature" }] }, "`features[0].type: custom:clock-feature`");
     frontend({ type: "entities", entities: [{ type: "custom:multiple-entity-row", entity: "light.a" }] }, "`entities[0].type: custom:multiple-entity-row`");
     frontend({ type: "entities", entities: [{ type: "cast", dashboard: "lovelace" }] }, "`entities[0].type: cast`");
     frontend({ type: "entities", entities: ["light.a"], footer: { type: "custom:banner" } }, "`footer.type: custom:banner`");

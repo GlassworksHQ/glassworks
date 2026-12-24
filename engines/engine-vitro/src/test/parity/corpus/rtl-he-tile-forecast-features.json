@@ -1,0 +1,110 @@
+{
+ "title": "Hebrew profile (right to left): daily and hourly forecast features — symmetric forecasts so every pixel compares while Vitro mirrors bars and hourly line in RTL (#4078, docs/vitro-differences.md)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "weather.forecast_home",
+    "features": [
+     {
+      "type": "temperature-forecast",
+      "days_to_show": 5
+     },
+     {
+      "type": "precipitation-forecast",
+      "days_to_show": 5
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "weather.forecast_home_hourly_temp",
+    "features": [
+     {
+      "type": "temperature-forecast",
+      "forecast_type": "hourly",
+      "hours_to_show": 6
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "weather.forecast_home",
+    "features": [
+     {
+      "type": "precipitation-forecast",
+      "forecast_type": "hourly",
+      "hours_to_show": 6
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "weather.forecast_home": {
+    "state": "cloudy",
+    "last_changed": "-159m",
+    "attributes": {
+     "temperature": 18.0,
+     "temperature_unit": "°C",
+     "precipitation_unit": "mm",
+     "friendly_name": "Home",
+     "supported_features": 7
+    }
+   },
+   "weather.forecast_home_hourly_temp": {
+    "state": "partlycloudy",
+    "last_changed": "-159m",
+    "attributes": {
+     "temperature": 18.0,
+     "temperature_unit": "°C",
+     "precipitation_unit": "mm",
+     "friendly_name": "Hourly",
+     "supported_features": 2
+    }
+   }
+  },
+  "forecast": {
+   "weather.forecast_home": {
+    "daily": [
+     { "condition": "sunny", "datetime": "@D+0 12:00", "temperature": 20.0, "templow": 10.0, "precipitation": 0.0, "precipitation_probability": 0 },
+     { "condition": "partlycloudy", "datetime": "@D+1 12:00", "temperature": 24.0, "templow": 13.0, "precipitation": 2.5, "precipitation_probability": 40 },
+     { "condition": "rainy", "datetime": "@D+2 12:00", "temperature": 28.0, "templow": 16.0, "precipitation": 6.0, "precipitation_probability": 80 },
+     { "condition": "partlycloudy", "datetime": "@D+3 12:00", "temperature": 24.0, "templow": 13.0, "precipitation": 2.5, "precipitation_probability": 40 },
+     { "condition": "sunny", "datetime": "@D+4 12:00", "temperature": 20.0, "templow": 10.0, "precipitation": 0.0, "precipitation_probability": 0 }
+    ],
+    "hourly": [
+     { "condition": "cloudy", "datetime": "@D+0 11:00", "temperature": 18.0, "precipitation": 0.0, "precipitation_probability": 0 },
+     { "condition": "partlycloudy", "datetime": "@D+0 12:00", "temperature": 21.0, "precipitation": 1.5, "precipitation_probability": 40 },
+     { "condition": "rainy", "datetime": "@D+0 13:00", "temperature": 24.0, "precipitation": 3.0, "precipitation_probability": 80 },
+     { "condition": "rainy", "datetime": "@D+0 14:00", "temperature": 24.0, "precipitation": 3.0, "precipitation_probability": 80 },
+     { "condition": "partlycloudy", "datetime": "@D+0 15:00", "temperature": 21.0, "precipitation": 1.5, "precipitation_probability": 40 },
+     { "condition": "cloudy", "datetime": "@D+0 16:00", "temperature": 18.0, "precipitation": 0.0, "precipitation_probability": 0 }
+    ]
+   },
+   "weather.forecast_home_hourly_temp": {
+    "hourly": [
+     { "condition": "partlycloudy", "datetime": "@D+0 11:06", "temperature": 21.0, "precipitation": 0.0 },
+     { "condition": "sunny", "datetime": "@D+0 12:05", "temperature": 24.0, "precipitation": 0.0 },
+     { "condition": "sunny", "datetime": "@D+0 13:04", "temperature": 27.0, "precipitation": 0.0 },
+     { "condition": "sunny", "datetime": "@D+0 14:03", "temperature": 24.0, "precipitation": 0.0 },
+     { "condition": "partlycloudy", "datetime": "@D+0 15:02", "temperature": 21.0, "precipitation": 0.0 },
+     { "condition": "partlycloudy", "datetime": "@D+0 16:00", "temperature": 18.0, "precipitation": 0.0 }
+    ]
+   }
+  }
+ }
+}

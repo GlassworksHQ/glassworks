@@ -6,13 +6,17 @@ package dev.glassworks.shards
 
 import android.app.Application
 import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
+import dev.glassworks.IdleTouch
 import dev.glassworks.KioskPrefs
 import dev.glassworks.PanelExtensions
 import dev.glassworks.engine.ViewBlock
 import dev.glassworks.engine.ViewProblem
 import dev.glassworks.screen.SaverView
+import dev.glassworks.shard.HomeAssistantMedia
+import dev.glassworks.shard.Screensaver
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -135,6 +139,49 @@ class IdleViewTest {
             assertEquals("and none asked for", asked + 1, page.asked.size)
             assertEquals("each one closed", page.asked.size, page.closes)
         }
+    }
+
+    /** A badge or a running timer sits above the screensaver's layer (#3551), and so above the view. */
+    @Test fun `a touch on a live badge over the view is the badge's, and one on the view closes the screensaver`() {
+        prefs.saverDashboard = "panels"
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val root = FrameLayout(activity)
+        activity.setContentView(root)
+        val pressed = ArrayList<String>()
+        fun button(name: String) = View(activity).apply { setOnClickListener { pressed += name } }
+        root.addView(button("dashboard"), 720, 360)
+        root.addView(button("badge").apply { elevation = 12f }, 100, 48)
+        val host = IdleHost("photos", "Photos", false, { true }, { it() })
+        host.register(object : Screensaver {
+            override fun create(context: android.content.Context, media: HomeAssistantMedia) = View(context)
+        })
+        val display = IdleDisplay(root, { host }, 0, { false }, above = { IdleView(prefs, page).open(it) })
+        val wake = WakeTouch()
+        val touch = IdleTouch({ display.showing }, { x, y -> x < 100 && y < 48 }) { action -> wake.consume(action, display::dismiss) }
+        val main = shadowOf(Looper.getMainLooper())
+        fun tap(x: Float, y: Float) {
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(0, 0, action, x, y, 0)
+                if (touch.route(event) != IdleTouch.Route.WAKE) root.dispatchTouchEvent(event)
+                event.recycle()
+            }
+            main.idleFor(Duration.ofMillis(100))
+        }
+        display.idle(1)
+        val view = View(activity)
+        page.answer(view, null)
+        view.layoutParams = view.layoutParams.apply { width = 720; height = 360 }
+        main.idleFor(Duration.ofMillis(100))
+        tap(20f, 20f)
+        assertEquals(listOf("badge"), pressed)
+        assertTrue("the screensaver stays, with its view", display.showing && view.isAttachedToWindow)
+        tap(300f, 200f)
+        assertEquals("nothing under the view is pressed", listOf("badge"), pressed)
+        assertFalse(display.showing)
+        assertFalse(view.isAttachedToWindow)
+        assertEquals(1, page.closes)
+        tap(300f, 200f)
+        assertEquals(listOf("badge", "dashboard"), pressed)
     }
 
     /** Bright text that never moves can stay on some screens as a shadow. */

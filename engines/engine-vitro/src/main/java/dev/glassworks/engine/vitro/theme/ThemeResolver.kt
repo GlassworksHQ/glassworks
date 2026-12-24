@@ -205,6 +205,20 @@ data class ResolvedTheme(
 
     private val colors = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
+    private val inherited = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /**
+     * Home Assistant's own `--<name>` ([HaRootVars]) as its page has it under this theme, for this mode, or null when it
+     * has none: what a card inherits for a name that neither a card_mod nor the theme sets. Its value is worked out on the
+     * page, so it follows the theme (`var(--primary-color)`) and never a card's own properties. A name the theme declares
+     * and gets wrong (a loop) is invalid there, and hides Home Assistant's.
+     */
+    internal fun pageVar(name: String): String? = inherited.getOrPut(name) {
+        val ha = HaRootVars.of(dark)
+        val declared = ha[name]?.takeIf { name !in themeDeclared && name !in vars } ?: return null
+        ThemeResolver.resolveValue(declared, Over(vars, ha), 0)
+    }.ifEmpty { null }
+
     /**
      * The theme's `--<name>` as a color: the theme's own value, else HA's declaration of it ([HaRootVars]) through the
      * theme's variables (`var(--ha-color-neutral-60)` takes the theme's neutral 60), else HA's value ([ThemeDefaults]),
@@ -880,7 +894,7 @@ object ThemeResolver {
         return out.toString()
     }
 
-    /** Parses CSS colors (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`, `hsl()`, `hsla()`, `hwb()`, named) to Android ARGB. */
+    /** Parses CSS colors (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`, `hsl()`, `hsla()`, `hwb()`, `color-mix()`, named) to Android ARGB. */
     fun parseColor(raw: String?): Int? {
         val s = raw?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
         NAMED_COLORS[s]?.let { return it }
@@ -1078,14 +1092,27 @@ object ThemeResolver {
     /**
      * Parses one card's `card_mod.style` CSS (already rendered if it was a template). Takes declarations inside
      * `ha-card { }` / `:host { }` blocks and bare top-level declarations; rules for other selectors only set
-     * [CardModStyle.hasComplexSelectors]. `var(--x)` resolves against [vars] (theme variables, no `--` prefix).
+     * [CardModStyle.hasComplexSelectors]. `var(--x)` resolves against [vars] (theme variables, no `--` prefix), then
+     * against what Home Assistant's page declares itself under [theme] ([ResolvedTheme.pageVar]).
      */
-    fun parseCardMod(css: String, vars: Map<String, String> = emptyMap()): CardModStyle {
-        val key = CardModKey(css, vars)
+    fun parseCardMod(css: String, vars: Map<String, String> = emptyMap(), theme: ResolvedTheme? = null): CardModStyle {
+        val key = CardModKey(css, vars, theme)
         synchronized(cardModCache) { cardModCache[key] }?.let { return it }
-        val parsed = parseCardModUncached(css, vars)
+        val parsed = parseCardModUncached(css, theme?.let { withPageVars(css, vars, it) } ?: vars)
         synchronized(cardModCache) { cardModCache[key] = parsed }
         return parsed
+    }
+
+    /** [vars] and, only for a [css] that names one they lack, Home Assistant's own of those names under [theme]. */
+    internal fun withPageVars(css: String, vars: Map<String, String>, theme: ResolvedTheme): Map<String, String> {
+        if ("var(" !in css) return vars
+        var own: HashMap<String, String>? = null
+        for (m in VAR_NAME.findAll(css)) {
+            val name = m.groupValues[1]
+            if (name in vars) continue
+            theme.pageVar(name)?.let { (own ?: HashMap<String, String>().also { map -> own = map })[name] = it }
+        }
+        return own?.let { vars + it } ?: vars
     }
 
     /**
@@ -1093,8 +1120,8 @@ object ThemeResolver {
      * variables) and often across cards, against the same theme. [CardModStyle] is an immutable value, so the result is
      * kept per text and theme variable map (by identity: a theme resolves to one map), at most [CARD_MOD_CACHE] of them.
      */
-    private class CardModKey(val css: String, val vars: Map<String, String>) {
-        override fun equals(other: Any?) = other is CardModKey && other.vars === vars && other.css == css
+    private class CardModKey(val css: String, val vars: Map<String, String>, val theme: ResolvedTheme?) {
+        override fun equals(other: Any?) = other is CardModKey && other.vars === vars && other.theme === theme && other.css == css
         override fun hashCode() = css.hashCode() * 31 + System.identityHashCode(vars)
     }
 
@@ -1490,8 +1517,8 @@ object ThemeResolver {
     }
 
     /** Static parse of a card's `card_mod` (templates stripped), for layout decisions such as pinning. */
-    fun parseCardMod(cardMod: JSONObject?, vars: Map<String, String>): CardModStyle =
-        selectedStyle(cardMod, null, vars, cardModStyleString(cardMod))?.let { parseCardMod(it, vars) } ?: CardModStyle()
+    fun parseCardMod(cardMod: JSONObject?, vars: Map<String, String>, theme: ResolvedTheme? = null): CardModStyle =
+        selectedStyle(cardMod, null, vars, cardModStyleString(cardMod))?.let { parseCardMod(it, vars, theme) } ?: CardModStyle()
 
     fun cardStyle(raw: JSONObject, vars: Map<String, String>, css: String? = cardModStyleString(raw.optJSONObject("card_mod"))): String? =
         selectedStyle(raw.optJSONObject("card_mod"), raw, vars, css)
@@ -1500,8 +1527,8 @@ object ThemeResolver {
         return CardModClasses.select(vars["card-mod-card"], css, mod, raw)
     }
 
-    fun cardStyleForLayout(raw: JSONObject, vars: Map<String, String>): CardModStyle =
-        cardStyle(raw, vars)?.let { parseCardMod(it, vars) } ?: CardModStyle()
+    fun cardStyleForLayout(raw: JSONObject, vars: Map<String, String>, theme: ResolvedTheme? = null): CardModStyle =
+        cardStyle(raw, vars)?.let { parseCardMod(it, vars, theme) } ?: CardModStyle()
 
     internal fun selectorList(selector: String) = CssSelector.splitTopLevel(selector, ',')
 

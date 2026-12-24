@@ -183,12 +183,12 @@ class AuditVitroDashboardTest(unittest.TestCase):
             "views": [{
                 "path": "overview",
                 "strategy": {"type": "original-states"},
-                "dense_section_placement": True,
+                "top_margin": True,
             }]
         })
         self.assertEqual(rc, 1)
         self.assertIn("-> BOOTS GECKOVIEW", out)
-        self.assertIn("dense_section_placement", out)
+        self.assertIn("top_margin", out)
         self.assertIn("FAIL:", out)
 
     def test_mixed_original_states_and_tier3_view_fails_overall(self):
@@ -222,11 +222,31 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual(out, "")
                 self.assertIn(auditor.AUTO_GENERATED_DASHBOARD_ERROR, err)
 
+    def test_mixed_colors_are_the_ones_the_engine_reads(self):
+        cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/css-color-mix-cases.json"
+        cases = json.loads(cases_path.read_text(encoding="utf-8"))["cases"]
+        self.assertGreater(len(cases), 350)
+        for case in cases:
+            read = case.get("vitro", True)
+            self.assertEqual((read, read), (auditor.css_paint(case["css"], "mix"), auditor._is_plain_css_color(case["css"])), case["css"])
+        self.assertTrue(auditor.css_paint("color-mix(in srgb, var(--a) 20%, transparent)", "color"))
+        self.assertFalse(auditor.css_paint("color-mix(in srgb, var(--a) 20%, transparent)", "mix"), "a card's config has no theme behind it")
+
     def test_color_cases_match_engine_shared_cases(self):
         # #3425: the shared HA color and bar-card color rules, value for value with the panel and the site.
         cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
-        cases = [c for c in json.loads(cases_path.read_text(encoding="utf-8"))["cards"] if c["what"].startswith("#3425:")]
+        cases = [c for c in json.loads(cases_path.read_text(encoding="utf-8"))["cards"] if c["what"].startswith(("#3425:", "#4069:"))]
         self.assertGreater(len(cases), 30)
+        for case in cases:
+            with self.subTest(what=case["what"]):
+                rc, out, err = run_audit({"views": [{"cards": [case["card"]]}]})
+                self.assertEqual(err, "")
+                self.assertEqual("-> NATIVE" in out, case["route"] == "native", out)
+
+    def test_mushroom_card_mod_cases_match_engine_shared_cases(self):
+        cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
+        cases = [c for c in json.loads(cases_path.read_text(encoding="utf-8"))["cards"] if "(#4011)" in c["what"] or "(#4012)" in c["what"]]
+        self.assertGreater(len(cases), 15)
         for case in cases:
             with self.subTest(what=case["what"]):
                 rc, out, err = run_audit({"views": [{"cards": [case["card"]]}]})
@@ -246,6 +266,15 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual(rc, 0 if case["route"] == "native" else 1, out)
                 self.assertEqual("[HA FRONTEND]" in out, case["route"] == "frontend", out)
                 self.assertNotIn(auditor.MATCHED_ROWS_NOTE, out)
+
+    def test_a_card_mod_that_names_home_assistants_own_variables_stays(self):
+        """The same styles as CompatCheckerTest and vitroCompat.test.ts (#3984)."""
+        for style in ("ha-card { --ha-tile-info-primary-font-size: var(--ha-font-size-l); }",
+                      "ha-card { --ha-heading-card-title-font-size: var(--ha-font-size-xl); }",
+                      "ha-card { padding: var(--ha-space-4); border-radius: var(--ha-border-radius-pill, 9px); }",
+                      "ha-card { --grid-card-gap: var(--stack-card-gap); --stack-card-gap: var(--grid-card-gap); }"):
+            for kind in ("tile", "heading", "entities"):
+                self.assertIsNone(auditor.card_mod_reason({"type": kind, "card_mod": {"style": style}}, kind), f"{kind}: {style}")
 
     def test_a_named_theme_gets_a_note_on_its_other_card_mod_styles(self):
         tile = {"type": "tile", "entity": "light.a"}
@@ -354,7 +383,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
         card = {"type": "custom:bubble-card", "card_type": "button", "button_type": "state", "entity": "select.mode",
                 "card_layout": "large-2-rows", "sub_button": [{"icon": "mdi:cog", "content_layout": "icon-top"}]}
         reasons = auditor.option_reasons(card, "custom:bubble-card")
-        self.assertEqual([True, True], ["opens a menu" in reasons[0], "too short for both" in reasons[1]], reasons)
+        self.assertEqual([True, True], ["squeezes the arrow" in reasons[0], "too short for both" in reasons[1]], reasons)
 
     def test_bubble_styles_match_engine_shared_cases(self):
         path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/bubble-styles-cases.json"
@@ -477,6 +506,15 @@ class AuditVitroDashboardTest(unittest.TestCase):
         )
         self.assertLess(time.monotonic() - t0, 0.5)
 
+    def test_an_unknown_types_other_options_are_not_read(self):
+        """Home Assistant's error card reads only the type, so a card nested in it that would need HA's page doesn't count."""
+        nested = {"type": "custom:acme", "collection_key": "energy_x"}
+        for ctype, tiers in (("divider", (1, 0)), ("vertical-stack", (0, 1))):
+            with self.subTest(type=ctype):
+                counts, triggers = {"tier1": 0, "tier2": 0, "tier3": 0}, []
+                auditor.walk_card({"type": ctype, "card": nested, "cards": [nested]}, "card", counts, triggers, [])
+                self.assertEqual((counts["tier1"], counts["tier3"]), tiers, triggers)
+
     def test_entity_filter_nested_quantifier_regex_goes_to_ha_frontend(self):
         for label, card in (
             ("card-level", {"type": "entity-filter", "entities": ["sensor.a"], "state_filter": [{"operator": "regex", "value": "(a+)+$"}]}),
@@ -536,6 +574,30 @@ class AuditVitroDashboardTest(unittest.TestCase):
         self.assertEqual(err, "")
         self.assertEqual(rc, 0, out)
         self.assertIn("-> NATIVE", out)
+
+    def test_analog_clock_face_background_selector_classes_and_strict_gradients(self):
+        native_cards = [
+            ("unmatched-no-background-class", {"type": "clock", "clock_style": "analog", "no_background": False, "card_mod": {"style": "ha-card.no-background { --ha-clock-card-analog-face-background: url(/local/dial.png); }"}}),
+            ("supported-layered-gradient", {"type": "clock", "clock_style": "analog", "card_mod": {"style": "ha-card { --ha-clock-card-analog-face-background: linear-gradient(180deg, rgba(255,0,0,0.4), transparent), radial-gradient(circle at center, #112233, #000000); }"}}),
+        ]
+        for label, card in native_cards:
+            with self.subTest(native=label):
+                rc, out, err = run_audit({"views": [{"path": "home", "cards": [card]}]})
+                self.assertEqual(err, "")
+                self.assertEqual(rc, 0, out)
+                self.assertIn("-> NATIVE", out)
+
+        fallback_cards = [
+            ("matched-no-background-class", {"type": "clock", "clock_style": "analog", "no_background": True, "card_mod": {"style": "ha-card.no-background { --ha-clock-card-analog-face-background: url(/local/dial.png); }"}}),
+            ("four-token-radial-pos", {"type": "clock", "clock_style": "analog", "card_mod": {"style": "ha-card { --ha-clock-card-analog-face-background: radial-gradient(circle at right 20px bottom 30px, red, blue); }"}}),
+            ("mixed-valid-and-invalid-layers", {"type": "clock", "clock_style": "analog", "card_mod": {"style": "ha-card { --ha-clock-card-analog-face-background: linear-gradient(red, blue), radial-gradient(circle at right 20px bottom 30px, red, blue); }"}}),
+        ]
+        for label, card in fallback_cards:
+            with self.subTest(fallback=label):
+                rc, out, err = run_audit({"views": [{"path": "home", "cards": [card]}]})
+                self.assertEqual(err, "")
+                self.assertEqual(rc, 1, out)
+                self.assertIn("TIER 3 [HA FRONTEND]", out)
 
 
 if __name__ == "__main__":

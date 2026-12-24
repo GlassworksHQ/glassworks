@@ -1,0 +1,66 @@
+{
+ "title": "A theme that styles both lines of a tile (#3878)",
+ "frames": [
+  "s1"
+ ],
+ "text_rows": true,
+ "theme_vars": {
+  "ha-tile-info-primary-font-size": "18px",
+  "ha-tile-info-primary-font-weight": "700",
+  "ha-tile-info-primary-color": "#ff9800",
+  "ha-tile-info-primary-letter-spacing": "0.5px",
+  "ha-tile-info-primary-line-height": "1.3",
+  "ha-tile-info-secondary-font-size": "10px",
+  "ha-tile-info-secondary-font-weight": "500",
+  "ha-tile-info-secondary-color": "#4caf50",
+  "ha-tile-info-secondary-letter-spacing": "1px",
+  "ha-tile-info-secondary-line-height": "18px"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.desk"
+   },
+   {
+    "type": "tile",
+    "entity": "light.hall",
+    "vertical": true
+   },
+   {
+    "type": "tile",
+    "entity": "light.hall",
+    "card_mod": {
+     "style": "ha-card { --ha-tile-info-primary-font-size: 12px; --ha-tile-info-primary-color: #4caf50; }"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   },
+   "light.hall": {
+    "state": "off",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": null
+    }
+   }
+  }
+ }
+}

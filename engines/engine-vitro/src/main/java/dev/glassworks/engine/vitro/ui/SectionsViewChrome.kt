@@ -11,6 +11,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.ViewHeader
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -56,8 +58,10 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     val pins = scheduler.pendingPinned
     val sidePinsFrom = pins?.size ?: 0
     val sidebar = view.sidebar?.let { sb ->
+        val drawSidebarBackground = HaRelease.has(HaChange.SECTION_SIDEBAR_BACKGROUND, ctx.haConfig())
         val none = dev.glassworks.engine.vitro.model.ViewHeader.NONE
-        val sideView = view.copy(sections = sb.sections, sidebar = null, header = none, badges = if (stacked) emptyList() else view.badges)
+        val sideSections = if (drawSidebarBackground) sb.sections else sb.sections.map { it.copy(background = null) }
+        val sideView = view.copy(sections = sideSections, sidebar = null, header = none, badges = if (stacked) emptyList() else view.badges)
         val slicing = scheduler.pendingSteps != null && scheduler.sliceSections && sb.sections.isNotEmpty()
         val sideStart = if (slicing && stacked && !tabbed) {
             IntArray(1).also { sectionSlices(view.copy(sidebar = null, header = none), ctx, { 1 }, rowGap, bottom = it) }[0]
@@ -65,7 +69,7 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
             0
         }
         val sideSlices = if (slicing) {
-            val hidden = if (conditionsHoldNow(sb.visibility, ctx) && (!tabbed || sideTabChosen)) emptySet() else sb.sections.indices.toSet()
+            val hidden = if (ctx.holds(sb.visibility) && (!tabbed || sideTabChosen)) emptySet() else sb.sections.indices.toSet()
             sectionSlices(sideView, ctx, { 1 }, rowGap, gone = hidden, startPx = sideStart, quiet = hidden)
         } else {
             null
@@ -77,7 +81,10 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
             for ((i, sec) in sb.sections.withIndex()) {
                 // A sidebar section is one column wide, whatever its `column_span` (`hui-view-sidebar`'s flex column),
                 // and hidden with the sidebar: its pinned cards leave the overlay with it.
-                val inner = buildSection(sec, ctx, 1, cardOffset, sideSlices?.get(i), sideSteps, outerVisibility = sb.visibility)
+                val inner = buildSection(
+                    sec, ctx, 1, cardOffset, sideSlices?.get(i), sideSteps,
+                    outerVisibility = sb.visibility, drawBackground = drawSidebarBackground,
+                )
                 cardOffset += sec.cards.size
                 wrapConditions(sec.visibility, inner, ctx, contentShown = { !sectionContentHidden(sec, inner) }, onRecheck = { r -> inner.onChildVisibilityChanged = { snap -> r(snap) } })
                 addView(inner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))

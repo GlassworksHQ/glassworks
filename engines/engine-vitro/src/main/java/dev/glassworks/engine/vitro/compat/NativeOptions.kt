@@ -33,7 +33,7 @@ private val T = Catalog("vitro")
  *   notation. `"exclusive": ["min"]` (or `"max"`) leaves that bound out: `{"range": [0, null], "exclusive": ["min"]}`
  *   is any positive number. Use `"numberOnly": true` when HA adds a number without coercing strings.
  *   Use `"integer": true` for whole numbers (a quoted count must also be written as an integer).
- * - `{"entity": ["light", ...]}`: an entity id of one of these domains (`"*"`: any).
+ * - `{"entity": ["light", ...]}`: an entity id of one of these domains (`"*"`: any), never one a template completes.
  * - `{"keys": {"key": spec}, "required": ["key"]}`: an object; a key the spec doesn't list isn't drawn, and neither is
  *   an object without a `required` key. A null value counts as absent, except for a key `"notNull": ["key"]` names:
  *   HA reads that one's null as a value of its own (`{default, ...config}` keeps it), so it isn't drawn. `"others": spec` checks every key it doesn't
@@ -42,7 +42,8 @@ private val T = Catalog("vitro")
  *   With `"array": true` a single value isn't drawn: the card itself expects a list (bar-card's `severity.forEach`).
  * - `{"anyOf": [spec, ...]}`: passes when one of them does.
  * - `{"by": "field", "default": "value", "cases": {"value": spec}}`: an object whose `field` (or `default`, when it
- *   has none) picks the case that checks it; a value with no case isn't drawn.
+ *   has none) picks the case that checks it; a value with no case isn't drawn. `"own": {"climate": "climate"}` maps an
+ *   entity's domain to its row type: a value with no case that names the entity's own (`climate-entity`) is the default.
  * - `{"dataImage": {...}}`: a `data:` image Vitro draws exactly ([DataImages]: a raster within `maxChars`, or an SVG
  *   made only of the `svg` list's elements, attributes and values); any other value is checked by its `otherwise`.
  * - `{"paint": "color"}`: a color of a card's own CSS ([CssPaint]): a CSS color name, hex, `rgb()`, `hsl()`, `hwb()`, or a
@@ -200,7 +201,8 @@ object NativeOptions {
                     val domains = spec.getJSONArray("entity")
                     val domain = (value as? String)?.substringBefore('.', "")?.trim().orEmpty()
                     val ok = domain.isNotEmpty() && (0 until domains.length()).any { domains.optString(it) == "*" || domains.optString(it) == domain }
-                    if (!ok) fail(path, if (domain.isNotEmpty() && SAFE.matches(domain)) "a `$domain` entity" else "this entity", why)
+                    val template = ok && ENTITY_TEMPLATE.containsMatchIn(value as String)
+                    if (!ok || template) fail(path, if (!template && domain.isNotEmpty() && SAFE.matches(domain)) "a `$domain` entity" else "this entity", why)
                 }
                 spec.has("keys") -> {
                     val obj = value as? JSONObject ?: return fail(path, "not an object", why)
@@ -249,9 +251,11 @@ object NativeOptions {
                 spec.has("by") -> {
                     val obj = value as? JSONObject ?: return fail(path, "not an object", why)
                     val field = spec.getString("by")
-                    val picked = obj.opt(field).takeUnless { it == null || it == JSONObject.NULL }?.toString()
-                        ?: spec.optString("default", "")
-                    val case = spec.getJSONObject("cases").opt(picked)
+                    val default = spec.optString("default", "")
+                    val picked = obj.opt(field).takeUnless { it == null || it == JSONObject.NULL }?.toString() ?: default
+                    val cases = spec.getJSONObject("cases")
+                    val own = spec.optJSONObject("own")?.opt((obj.opt("entity") as? String)?.substringBefore('.', "")?.trim().orEmpty())
+                    val case = cases.opt(if (own != null && picked == "$own-entity" && !cases.has(picked)) default else picked)
                     if (case == null) fail(join(if (path.isEmpty()) field else "$path.$field", shown(picked)), why = why)
                     else check(obj, case, path, extra)
                 }
@@ -263,6 +267,7 @@ object NativeOptions {
             val function = { f: String -> colorFunction.containsMatchIn(f) }
             return when (kind) {
                 "border" -> CssPaint.border(value, function) != null
+                "mix" -> CssPaint.isMix(value, function)
                 else -> kind == "background" && value.cssTrim().lowercase(java.util.Locale.ROOT) == "none" || CssPaint.parse(value, function) != null
             }
         }
@@ -309,6 +314,8 @@ object NativeOptions {
     private val NUMBER = Regex("""^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$""")
 
     /** Values that can be named in a reason: a key, a type, an enum value. Never a path, a URL or an entity id. */
+    /** A template or a JavaScript one in an entity id: what it gives isn't known here, and Vitro would look for it as written. */
+    private val ENTITY_TEMPLATE = Regex("""\{\{|\{%|\[\[\[""")
     private val SAFE = Regex("""^[A-Za-z0-9_:+\-]{1,48}$""")
     private val CSS_NAME = Regex("""[.:]?[A-Za-z0-9_-]{1,64}""")
 

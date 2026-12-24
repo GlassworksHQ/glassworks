@@ -97,6 +97,10 @@ test('webScreenKey ignores batch.id but changes on render inputs', () => {
   // Changing release or fakeApp changes key
   assert.notEqual(k1, webScreenKey({ ...base, release: '2026.11.3', batch: baseBatch() }));
   assert.notEqual(k1, webScreenKey({ ...base, fakeApp: 'app.456.js', batch: baseBatch() }));
+  // Another system image on the emulator, or another value in a case's own theme, whose name the view keeps
+  assert.notEqual(webScreenKey({ ...base, emulatorImage: 'build 1', batch: baseBatch() }), webScreenKey({ ...base, emulatorImage: 'build 2', batch: baseBatch() }));
+  const themed = (color) => webScreenKey({ ...base, casesById: new Map([['tile-light', { id: 'tile-light', dark: true, theme_vars: { 'primary-color': color } }]]), batch: baseBatch() });
+  assert.notEqual(themed('red'), themed('blue'));
   // Changing unrelated button-card templates does NOT invalidate a tile batch
   assert.equal(k1, webScreenKey({ ...base, dashboardTemplates: { t1: { name: 'b' } }, batch: baseBatch() }));
   // ... but DOES invalidate a button-card batch

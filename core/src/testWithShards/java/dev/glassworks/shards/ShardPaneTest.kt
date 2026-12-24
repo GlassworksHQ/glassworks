@@ -283,9 +283,11 @@ class ShardPaneTest {
         display.idle(clock)
         assertEquals(1, created)
         assertEquals(1, root.childCount)
+        assertTrue(display.showing)
         covered = true
         display.onPreDraw()
         assertEquals(0, root.childCount)
+        assertFalse(display.showing)
         assertEquals(1, hidden)
         covered = false
         display.idle(clock)

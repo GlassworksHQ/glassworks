@@ -1,0 +1,888 @@
+{
+ "case": "rtl-he-tile-forecast-features",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "18c2bf330c59ef44a9676af5a1edc28782e6fe5a97128120ff85fb14deee32a1",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 416
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 400,
+   "type": "hui-vertical-stack-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Home",
+   "x": 405.98,
+   "y": 12.61,
+   "w": 38.02,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "מעונן",
+   "x": 415.86,
+   "y": 32,
+   "w": 28.14,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "ה׳",
+   "x": 435.81,
+   "y": 87.5,
+   "w": 9.17,
+   "h": 10,
+   "size": 9,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "ו׳",
+   "x": 342.28,
+   "y": 87.5,
+   "w": 5.81,
+   "h": 10,
+   "size": 9,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "ש׳",
+   "x": 244.97,
+   "y": 87.5,
+   "w": 10.05,
+   "h": 10,
+   "size": 9,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "א׳",
+   "x": 150.22,
+   "y": 87.5,
+   "w": 9.13,
+   "h": 10,
+   "size": 9,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "ב׳",
+   "x": 55.16,
+   "y": 87.5,
+   "w": 8.86,
+   "h": 10,
+   "size": 9,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "ה׳",
+   "x": 435.81,
+   "y": 141.5,
+   "w": 9.17,
+   "h": 10,
+   "size": 9,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "ו׳",
+   "x": 342.28,
+   "y": 141.5,
+   "w": 5.81,
+   "h": 10,
+   "size": 9,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "ש׳",
+   "x": 244.97,
+   "y": 141.5,
+   "w": 10.05,
+   "h": 10,
+   "size": 9,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "א׳",
+   "x": 150.22,
+   "y": 141.5,
+   "w": 9.13,
+   "h": 10,
+   "size": 9,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "ב׳",
+   "x": 55.16,
+   "y": 141.5,
+   "w": 8.86,
+   "h": 10,
+   "size": 9,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Hourly",
+   "x": 402.39,
+   "y": 184.61,
+   "w": 41.61,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "מעונן חלקית",
+   "x": 377.98,
+   "y": 204,
+   "w": 66.02,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "10",
+   "x": 477.89,
+   "y": 259.5,
+   "w": 10.11,
+   "h": 10,
+   "size": 9,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "12",
+   "x": 244.95,
+   "y": 259.5,
+   "w": 10.11,
+   "h": 10,
+   "size": 9,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "14",
+   "x": 12.02,
+   "y": 259.5,
+   "w": 10.11,
+   "h": 10,
+   "size": 9,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Home",
+   "x": 405.98,
+   "y": 302.61,
+   "w": 38.02,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "מעונן",
+   "x": 415.86,
+   "y": 322,
+   "w": 28.14,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "11",
+   "x": 443.28,
+   "y": 377.5,
+   "w": 10.11,
+   "h": 10,
+   "size": 9,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "13",
+   "x": 284.61,
+   "y": 377.5,
+   "w": 10.11,
+   "h": 10,
+   "size": 9,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "15",
+   "x": 125.95,
+   "y": 377.5,
+   "w": 10.11,
+   "h": 10,
+   "size": 9,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "weather.forecast_home": {
+   "s": "cloudy",
+   "a": {
+    "temperature": 18,
+    "temperature_unit": "°C",
+    "precipitation_unit": "mm",
+    "friendly_name": "Home",
+    "supported_features": 7
+   },
+   "lc": 1794490140,
+   "lu": 1794490140
+  },
+  "weather.forecast_home_hourly_temp": {
+   "s": "partlycloudy",
+   "a": {
+    "temperature": 18,
+    "temperature_unit": "°C",
+    "precipitation_unit": "mm",
+    "friendly_name": "Hourly",
+    "supported_features": 2
+   },
+   "lc": 1794490140,
+   "lu": 1794490140
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "weather"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "weather": {
+     "_": {
+      "default": "mdi:weather-partly-cloudy",
+      "state": {
+       "clear-night": "mdi:weather-night",
+       "cloudy": "mdi:weather-cloudy",
+       "exceptional": "mdi:alert-circle-outline",
+       "fog": "mdi:weather-fog",
+       "hail": "mdi:weather-hail",
+       "lightning": "mdi:weather-lightning",
+       "lightning-rainy": "mdi:weather-lightning-rainy",
+       "pouring": "mdi:weather-pouring",
+       "rainy": "mdi:weather-rainy",
+       "snowy": "mdi:weather-snowy",
+       "snowy-rainy": "mdi:weather-snowy-rainy",
+       "sunny": "mdi:weather-sunny",
+       "windy": "mdi:weather-windy",
+       "windy-variant": "mdi:weather-windy-variant"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.weather.entity_component._.state.clear-night": "לילה בהיר",
+    "component.weather.entity_component._.state.cloudy": "מעונן",
+    "component.weather.entity_component._.state.exceptional": "יוצא דופן",
+    "component.weather.entity_component._.state.fog": "ערפל",
+    "component.weather.entity_component._.state.hail": "ברד",
+    "component.weather.entity_component._.state.lightning": "ברקים",
+    "component.weather.entity_component._.state.lightning-rainy": "ברקים, גשום",
+    "component.weather.entity_component._.state.partlycloudy": "מעונן חלקית",
+    "component.weather.entity_component._.state.pouring": "גשם זלעפות",
+    "component.weather.entity_component._.state.rainy": "גשום",
+    "component.weather.entity_component._.state.snowy": "מושלג",
+    "component.weather.entity_component._.state.snowy-rainy": "מושלג, גשום",
+    "component.weather.entity_component._.state.sunny": "שמשי",
+    "component.weather.entity_component._.state.windy": "סוער",
+    "component.weather.entity_component._.state.windy-variant": "סוער, מעונן",
+    "component.weather.entity_component._.state_attributes.apparent_temperature.name": "טמפרטורה מורגשת",
+    "component.weather.entity_component._.state_attributes.cloud_coverage.name": "כיסוי עננים",
+    "component.weather.entity_component._.state_attributes.dew_point.name": "טמפרטורת נקודת הטל",
+    "component.weather.entity_component._.state_attributes.forecast.name": "תחזית",
+    "component.weather.entity_component._.state_attributes.humidity.name": "לחות",
+    "component.weather.entity_component._.state_attributes.ozone.name": "אוזון",
+    "component.weather.entity_component._.state_attributes.precipitation_unit.name": "יחידת משקעים",
+    "component.weather.entity_component._.state_attributes.pressure.name": "לחץ",
+    "component.weather.entity_component._.state_attributes.pressure_unit.name": "יחידת לחץ",
+    "component.weather.entity_component._.state_attributes.temperature.name": "טמפרטורה",
+    "component.weather.entity_component._.state_attributes.temperature_unit.name": "יחידת טמפרטורה",
+    "component.weather.entity_component._.state_attributes.uv_index.name": "מדד קרינה אולטרה סגולה",
+    "component.weather.entity_component._.state_attributes.visibility.name": "ראות",
+    "component.weather.entity_component._.state_attributes.visibility_unit.name": "יחידת ראות",
+    "component.weather.entity_component._.state_attributes.wind_bearing.name": "כיוון הרוח",
+    "component.weather.entity_component._.state_attributes.wind_gust_speed.name": "מהירות משב הרוח",
+    "component.weather.entity_component._.state_attributes.wind_speed.name": "מהירות הרוח",
+    "component.weather.entity_component._.state_attributes.wind_speed_unit.name": "יחידת מהירות הרוח"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "weather/subscribe_forecast",
+    "forecast_type": "daily",
+    "entity_id": "weather.forecast_home"
+   },
+   "events": [
+    {
+     "type": "daily",
+     "forecast": [
+      {
+       "condition": "sunny",
+       "datetime": "2026-11-12T12:00:00-06:00",
+       "temperature": 20,
+       "templow": 10,
+       "precipitation": 0,
+       "precipitation_probability": 0
+      },
+      {
+       "condition": "partlycloudy",
+       "datetime": "2026-11-13T12:00:00-06:00",
+       "temperature": 24,
+       "templow": 13,
+       "precipitation": 2.5,
+       "precipitation_probability": 40
+      },
+      {
+       "condition": "rainy",
+       "datetime": "2026-11-14T12:00:00-06:00",
+       "temperature": 28,
+       "templow": 16,
+       "precipitation": 6,
+       "precipitation_probability": 80
+      },
+      {
+       "condition": "partlycloudy",
+       "datetime": "2026-11-15T12:00:00-06:00",
+       "temperature": 24,
+       "templow": 13,
+       "precipitation": 2.5,
+       "precipitation_probability": 40
+      },
+      {
+       "condition": "sunny",
+       "datetime": "2026-11-16T12:00:00-06:00",
+       "temperature": 20,
+       "templow": 10,
+       "precipitation": 0,
+       "precipitation_probability": 0
+      }
+     ]
+    }
+   ],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "weather/subscribe_forecast",
+    "forecast_type": "daily",
+    "entity_id": "weather.forecast_home"
+   },
+   "events": [
+    {
+     "type": "daily",
+     "forecast": [
+      {
+       "condition": "sunny",
+       "datetime": "2026-11-12T12:00:00-06:00",
+       "temperature": 20,
+       "templow": 10,
+       "precipitation": 0,
+       "precipitation_probability": 0
+      },
+      {
+       "condition": "partlycloudy",
+       "datetime": "2026-11-13T12:00:00-06:00",
+       "temperature": 24,
+       "templow": 13,
+       "precipitation": 2.5,
+       "precipitation_probability": 40
+      },
+      {
+       "condition": "rainy",
+       "datetime": "2026-11-14T12:00:00-06:00",
+       "temperature": 28,
+       "templow": 16,
+       "precipitation": 6,
+       "precipitation_probability": 80
+      },
+      {
+       "condition": "partlycloudy",
+       "datetime": "2026-11-15T12:00:00-06:00",
+       "temperature": 24,
+       "templow": 13,
+       "precipitation": 2.5,
+       "precipitation_probability": 40
+      },
+      {
+       "condition": "sunny",
+       "datetime": "2026-11-16T12:00:00-06:00",
+       "temperature": 20,
+       "templow": 10,
+       "precipitation": 0,
+       "precipitation_probability": 0
+      }
+     ]
+    }
+   ],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "weather/subscribe_forecast",
+    "forecast_type": "daily",
+    "entity_id": "weather.forecast_home"
+   },
+   "events": [
+    {
+     "type": "daily",
+     "forecast": [
+      {
+       "condition": "sunny",
+       "datetime": "2026-11-12T12:00:00-06:00",
+       "temperature": 20,
+       "templow": 10,
+       "precipitation": 0,
+       "precipitation_probability": 0
+      },
+      {
+       "condition": "partlycloudy",
+       "datetime": "2026-11-13T12:00:00-06:00",
+       "temperature": 24,
+       "templow": 13,
+       "precipitation": 2.5,
+       "precipitation_probability": 40
+      },
+      {
+       "condition": "rainy",
+       "datetime": "2026-11-14T12:00:00-06:00",
+       "temperature": 28,
+       "templow": 16,
+       "precipitation": 6,
+       "precipitation_probability": 80
+      },
+      {
+       "condition": "partlycloudy",
+       "datetime": "2026-11-15T12:00:00-06:00",
+       "temperature": 24,
+       "templow": 13,
+       "precipitation": 2.5,
+       "precipitation_probability": 40
+      },
+      {
+       "condition": "sunny",
+       "datetime": "2026-11-16T12:00:00-06:00",
+       "temperature": 20,
+       "templow": 10,
+       "precipitation": 0,
+       "precipitation_probability": 0
+      }
+     ]
+    }
+   ],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "weather/subscribe_forecast",
+    "forecast_type": "daily",
+    "entity_id": "weather.forecast_home"
+   },
+   "events": [
+    {
+     "type": "daily",
+     "forecast": [
+      {
+       "condition": "sunny",
+       "datetime": "2026-11-12T12:00:00-06:00",
+       "temperature": 20,
+       "templow": 10,
+       "precipitation": 0,
+       "precipitation_probability": 0
+      },
+      {
+       "condition": "partlycloudy",
+       "datetime": "2026-11-13T12:00:00-06:00",
+       "temperature": 24,
+       "templow": 13,
+       "precipitation": 2.5,
+       "precipitation_probability": 40
+      },
+      {
+       "condition": "rainy",
+       "datetime": "2026-11-14T12:00:00-06:00",
+       "temperature": 28,
+       "templow": 16,
+       "precipitation": 6,
+       "precipitation_probability": 80
+      },
+      {
+       "condition": "partlycloudy",
+       "datetime": "2026-11-15T12:00:00-06:00",
+       "temperature": 24,
+       "templow": 13,
+       "precipitation": 2.5,
+       "precipitation_probability": 40
+      },
+      {
+       "condition": "sunny",
+       "datetime": "2026-11-16T12:00:00-06:00",
+       "temperature": 20,
+       "templow": 10,
+       "precipitation": 0,
+       "precipitation_probability": 0
+      }
+     ]
+    }
+   ],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "weather/subscribe_forecast",
+    "forecast_type": "hourly",
+    "entity_id": "weather.forecast_home_hourly_temp"
+   },
+   "events": [
+    {
+     "type": "hourly",
+     "forecast": [
+      {
+       "condition": "partlycloudy",
+       "datetime": "2026-11-12T11:06:00-06:00",
+       "temperature": 21,
+       "precipitation": 0
+      },
+      {
+       "condition": "sunny",
+       "datetime": "2026-11-12T12:05:00-06:00",
+       "temperature": 24,
+       "precipitation": 0
+      },
+      {
+       "condition": "sunny",
+       "datetime": "2026-11-12T13:04:00-06:00",
+       "temperature": 27,
+       "precipitation": 0
+      },
+      {
+       "condition": "sunny",
+       "datetime": "2026-11-12T14:03:00-06:00",
+       "temperature": 24,
+       "precipitation": 0
+      },
+      {
+       "condition": "partlycloudy",
+       "datetime": "2026-11-12T15:02:00-06:00",
+       "temperature": 21,
+       "precipitation": 0
+      },
+      {
+       "condition": "partlycloudy",
+       "datetime": "2026-11-12T16:00:00-06:00",
+       "temperature": 18,
+       "precipitation": 0
+      }
+     ]
+    }
+   ],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "weather/subscribe_forecast",
+    "forecast_type": "hourly",
+    "entity_id": "weather.forecast_home_hourly_temp"
+   },
+   "events": [
+    {
+     "type": "hourly",
+     "forecast": [
+      {
+       "condition": "partlycloudy",
+       "datetime": "2026-11-12T11:06:00-06:00",
+       "temperature": 21,
+       "precipitation": 0
+      },
+      {
+       "condition": "sunny",
+       "datetime": "2026-11-12T12:05:00-06:00",
+       "temperature": 24,
+       "precipitation": 0
+      },
+      {
+       "condition": "sunny",
+       "datetime": "2026-11-12T13:04:00-06:00",
+       "temperature": 27,
+       "precipitation": 0
+      },
+      {
+       "condition": "sunny",
+       "datetime": "2026-11-12T14:03:00-06:00",
+       "temperature": 24,
+       "precipitation": 0
+      },
+      {
+       "condition": "partlycloudy",
+       "datetime": "2026-11-12T15:02:00-06:00",
+       "temperature": 21,
+       "precipitation": 0
+      },
+      {
+       "condition": "partlycloudy",
+       "datetime": "2026-11-12T16:00:00-06:00",
+       "temperature": 18,
+       "precipitation": 0
+      }
+     ]
+    }
+   ],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "weather/subscribe_forecast",
+    "forecast_type": "hourly",
+    "entity_id": "weather.forecast_home"
+   },
+   "events": [
+    {
+     "type": "hourly",
+     "forecast": [
+      {
+       "condition": "cloudy",
+       "datetime": "2026-11-12T11:00:00-06:00",
+       "temperature": 18,
+       "precipitation": 0,
+       "precipitation_probability": 0
+      },
+      {
+       "condition": "partlycloudy",
+       "datetime": "2026-11-12T12:00:00-06:00",
+       "temperature": 21,
+       "precipitation": 1.5,
+       "precipitation_probability": 40
+      },
+      {
+       "condition": "rainy",
+       "datetime": "2026-11-12T13:00:00-06:00",
+       "temperature": 24,
+       "precipitation": 3,
+       "precipitation_probability": 80
+      },
+      {
+       "condition": "rainy",
+       "datetime": "2026-11-12T14:00:00-06:00",
+       "temperature": 24,
+       "precipitation": 3,
+       "precipitation_probability": 80
+      },
+      {
+       "condition": "partlycloudy",
+       "datetime": "2026-11-12T15:00:00-06:00",
+       "temperature": 21,
+       "precipitation": 1.5,
+       "precipitation_probability": 40
+      },
+      {
+       "condition": "cloudy",
+       "datetime": "2026-11-12T16:00:00-06:00",
+       "temperature": 18,
+       "precipitation": 0,
+       "precipitation_probability": 0
+      }
+     ]
+    }
+   ],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "weather/subscribe_forecast",
+    "forecast_type": "hourly",
+    "entity_id": "weather.forecast_home"
+   },
+   "events": [
+    {
+     "type": "hourly",
+     "forecast": [
+      {
+       "condition": "cloudy",
+       "datetime": "2026-11-12T11:00:00-06:00",
+       "temperature": 18,
+       "precipitation": 0,
+       "precipitation_probability": 0
+      },
+      {
+       "condition": "partlycloudy",
+       "datetime": "2026-11-12T12:00:00-06:00",
+       "temperature": 21,
+       "precipitation": 1.5,
+       "precipitation_probability": 40
+      },
+      {
+       "condition": "rainy",
+       "datetime": "2026-11-12T13:00:00-06:00",
+       "temperature": 24,
+       "precipitation": 3,
+       "precipitation_probability": 80
+      },
+      {
+       "condition": "rainy",
+       "datetime": "2026-11-12T14:00:00-06:00",
+       "temperature": 24,
+       "precipitation": 3,
+       "precipitation_probability": 80
+      },
+      {
+       "condition": "partlycloudy",
+       "datetime": "2026-11-12T15:00:00-06:00",
+       "temperature": 21,
+       "precipitation": 1.5,
+       "precipitation_probability": 40
+      },
+      {
+       "condition": "cloudy",
+       "datetime": "2026-11-12T16:00:00-06:00",
+       "temperature": 18,
+       "precipitation": 0,
+       "precipitation_probability": 0
+      }
+     ]
+    }
+   ],
+   "result": null
+  }
+ ]
+}

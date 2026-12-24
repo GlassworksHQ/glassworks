@@ -193,6 +193,12 @@ open class PlatformApi(
     val hasFrameCommitCallbacks: Boolean get() = apiLevel >= 29
 
     /**
+     * A view can keep Android's Back swipe off a part of itself near the screen's side (`setSystemGestureExclusionRects`,
+     * Android 10, which brought the swipe). Below it there's no such swipe.
+     */
+    val hasGestureExclusion: Boolean get() = apiLevel >= 29
+
+    /**
      * `Typeface.Builder` can open a font file at a variation (`'wght' 500`) (Android 8). Below it, a variable font
      * loads at its default instance only, and other weights are the nearest static face or a synthesized bold.
      */
@@ -545,10 +551,33 @@ open class PlatformApi(
     fun deviceProtectedContext(context: Context): Context =
         if (apiLevel >= 24) context.createDeviceProtectedStorageContext() else context
 
+    /**
+     * Where a line of [text] may end, as offsets, its own end the last: by Unicode's rules ([hasIcuBreakIterator]). A
+     * device's `java.text` is ICU too; only a JVM test's has rules of its own (it keeps "µS/cm" whole).
+     */
+    fun lineBreaks(text: String): List<Int> {
+        if (hasIcuBreakIterator) Api24.lineBreaks(text)?.let { return it }
+        val breaks = java.text.BreakIterator.getLineInstance()
+        breaks.setText(text)
+        breaks.first()
+        return generateSequence { breaks.next().takeIf { it != java.text.BreakIterator.DONE } }.toList()
+    }
+
     // The calls above Android 10, each in a class of its own and reached only behind its query. Android 10's verifier
     // can't find them, and one it can't find in PlatformApi itself would have it verify PlatformApi, Platform and
     // everything that extends them again at every start (docs/research/art-start-path.md, StartPathVerifyTest).
     // Their arguments and results are types Android 10 has.
+
+    private object Api24 {
+        fun lineBreaks(text: String): List<Int>? {
+            // The SDK check next to the calls, so the legacy NewApi lint sees it.
+            if (Build.VERSION.SDK_INT < 24) return null
+            val breaks = android.icu.text.BreakIterator.getLineInstance()
+            breaks.setText(text)
+            breaks.first()
+            return generateSequence { breaks.next().takeIf { it != android.icu.text.BreakIterator.DONE } }.toList()
+        }
+    }
 
     private object Api28 {
         fun withFallbackSpacing(builder: StaticLayout.Builder): StaticLayout.Builder =

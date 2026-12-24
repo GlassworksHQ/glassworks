@@ -217,6 +217,7 @@ class DeviceParityRun {
             "filter_types", "filter_types_scrolled" -> "ui.components.filter-entity-types.caption"
             "filter_causes" -> "ui.components.logbook.cause_filter.caption"
             "filter_integrations" -> "ui.panel.config.integrations.caption"
+            "zoom" -> ""
             else -> error("Unknown panel action $action")
         }
         fun current(): RecorderPanelView? {
@@ -229,6 +230,10 @@ class DeviceParityRun {
             val done = onMain {
                 val panel = current() ?: return@onMain false
                 if (panel.isLoading) return@onMain false
+                if (action == "zoom") {
+                    val zoom = VitroDump.all(panel).filterIsInstance<dev.glassworks.engine.vitro.panels.HistoryZoom>().single()
+                    return@onMain zoom.show(40.0, 60.0)
+                }
                 val pane = panel.sourcesPaneView ?: return@onMain false
                 if (!tapped) {
                     val label = dev.glassworks.engine.vitro.data.HaText.ui(key)
@@ -566,6 +571,8 @@ class DeviceParityRun {
                     // aborts via dialogAbortReason, or exhausts the budget (#2226).
                     if (dialogOpen && moreInfoTab != null && n == 0) continue
                     if (panelOpen && d.optInt("panelPending") > 0 && waited < timeoutMs / 2) continue
+                    // Never a page whose charts aren't zoomed for a case that zooms them: two such pages would match.
+                    if (panelOpen && d.optBoolean("panelZoomPending")) continue
                     // Requested chrome surfaces (header, overflow menu, docked/overlay sidebar, underlying cards) are
                     // required for a valid comparison: never accept a capture while chromePending > 0 (#2211).
                     if (chromeOpen && d.optInt("chromePending") > 0) {
@@ -877,7 +884,8 @@ class DeviceParityRun {
                     SystemClock.sleep(CardTapStep.SETTLE_MS)
                 } else {
                     if (!CardTapStep.awaitGraph({ onMain { CardTapStep.graphDrawn(page.view) } })) Log.w(TAG, "$id vitro: tapped without a graph")
-                    CardTapStep.send(cardTap.onScreen(last!!, slot), instrumentation::sendPointerSync)
+                    val at = CardTapStep.settledPlace({ dump(freeze = false)?.let { d -> d.optJSONArray("slots")?.optJSONObject(0)?.let { cardTap.onScreen(d, it) } } })
+                    CardTapStep.send(at ?: cardTap.onScreen(last!!, slot), instrumentation::sendPointerSync)
                     SystemClock.sleep(CardTapStep.SETTLE_MS)
                 }
                 since = SystemClock.elapsedRealtime()
@@ -1130,6 +1138,8 @@ class DeviceParityRun {
             // times over in strings, which outgrew a 48 MB app heap on a canvas this tall.
             val png = ByteArrayOutputStream().also { cap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
             http("POST", "$control/png?batch=${java.net.URLEncoder.encode(id, "UTF-8")}&engine=$engine", png, "image/png")
+            // It scrolls the page, so not before the picture. A dialog's charts are on the screen.
+            if (engine == "web" && ready && !dialogOpen && ChartsInView.wanted(finalDump)) ChartsInView.merge(finalDump, webProbe(control, freeze = false, chartsInView = true))
             val result = JSONObject()
                 .put("batch", id).put("engine", engine).put("ready", ready).put("loaded", loaded).put("stable", stable)
                 .put("ms", SystemClock.elapsedRealtime() - t0)
@@ -1428,7 +1438,7 @@ class DeviceParityRun {
     private fun webProbe(
         control: String, freeze: Boolean, moreInfo: String? = null, dialogKind: String? = null,
         toast: Boolean = false, popup: Boolean = false, frameMark: Boolean = false, deadline: Long = Long.MAX_VALUE,
-        cardTap: Boolean = false,
+        cardTap: Boolean = false, chartsInView: Boolean = false,
     ): JSONObject? {
         if (SystemClock.elapsedRealtime() >= deadline) return null
         val ask = JSONObject().put("freeze", freeze).apply {
@@ -1438,6 +1448,7 @@ class DeviceParityRun {
             if (popup) put("popup", true)
             if (frameMark) put("frameMark", true)
             if (cardTap) put("cardTap", true)
+            if (chartsInView) put("chartsInView", true)
         }
         val id = JSONObject(http("POST", "$control/probe/request", ask.toString().toByteArray())).getString("id")
         val until = minOf(deadline, SystemClock.elapsedRealtime() + 10_000)

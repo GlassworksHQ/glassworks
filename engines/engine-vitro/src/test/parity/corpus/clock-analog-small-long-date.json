@@ -1,0 +1,22 @@
+{
+ "title": "Analog clock: small, upright numbers, quarter ticks, long date style, no background",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "clock",
+  "clock_style": "analog",
+  "clock_size": "small",
+  "face_style": "numbers_upright",
+  "ticks": "quarter",
+  "date_format": [
+   "month-long"
+  ],
+  "no_background": true,
+  "time_zone": "UTC"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

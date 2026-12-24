@@ -14,6 +14,7 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.HaCodeDialog
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityRowControls
@@ -113,6 +114,82 @@ class EntityRowControlsTest {
     private fun calls() = calls.map { "${it.first}.${it.second}" }
 
     // ---- numbers ----
+
+    /**
+     * `.state` wraps in the box it shrank to, where GeckoView breaks it: at a space, and after a slash before a letter (Chrome
+     * doesn't there; the device run's `entities-slider-long-state` at 498 px had "1,250 m³/" over "h"). TalkBack reads it whole.
+     */
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun aLongStateBesideASliderWrapsAndTheRowGrows() {
+        // 360 px: 50 of them are left for the state beside the name's share and the slider's 100.
+        fun row(state: String, unit: String, width: Int = 360): Pair<View, TextView> {
+            put("input_number.flow", state, "min" to 0, "max" to 100000, "step" to 10, "mode" to "slider", "unit_of_measurement" to unit, "friendly_name" to "Flow")
+            val c = entities("\"input_number.flow\"")
+            layout(c, width)
+            return c to all(c).filterIsInstance<TextView>().single { shown(it, c) && it.text.any(Char::isDigit) }
+        }
+        val dp = activity.resources.displayMetrics.density
+        val (short, one) = row("1250", "W")
+        assertEquals(1, one.lineCount)
+        val (tall, two) = row("1250", "m³/hour")
+        assertEquals(listOf("1,250\u00A0m³/", "hour"), two.text.toString().split('\n'))
+        assertEquals("1,250\u00A0m³/hour", two.contentDescription.toString())
+        // Two lines of 22.4 px in place of the row's 40.
+        assertEquals(4.8f * dp, (tall.height - short.height).toFloat(), 1.01f)
+        val (_, cut) = row("81250", "m³")
+        assertEquals("no place to break it", 1, cut.lineCount)
+        assertTrue("cut at the box's end", cut.width > (cut.parent as View).width)
+        assertEquals("from its start", 0, cut.left)
+        assertEquals("the row's end cuts it", (cut.parent as View).width, (cut.parent as View).clipBounds.right)
+        assertNull("nothing to cut", (row("35", "%").second.parent as View).clipBounds)
+        // A line that fits stands at the box's end, and a word too wide under it still starts at the box's start.
+        val (_, mixed) = row("5", "W Donaudampfschifffahrt")
+        assertEquals("5\u00A0W", mixed.text.toString().substringBefore('\n'))
+        assertTrue("at its end", mixed.layout.getPrimaryHorizontal(mixed.layout.getLineStart(0)) > 0f)
+        assertEquals("at its start", 0f, mixed.layout.getPrimaryHorizontal(mixed.layout.getLineStart(1)), 0f)
+        // Between any two characters of a Japanese word, as Unicode has it.
+        val (_, japanese) = row("1250", "利用不可能な")
+        assertTrue("wrapped: ${japanese.text}", japanese.lineCount > 1)
+        // With room for it a state shows whole, where HA would still cut it (#3768); the slider keeps its 100 px.
+        val (_, whole) = row("81250", "m³/hour", width = 474)
+        assertEquals(1, whole.lineCount)
+        assertNull("not cut", (whole.parent as View).clipBounds)
+        assertTrue((whole.parent as View).width >= whole.width)
+    }
+
+    /** #3768: HA's own page cuts "Unavaila" in an entities card 498 px wide; Vitro shows the word while there's room, and lays it out as HA does when there isn't. */
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun aStateBesideASliderShowsWholeWhileTheRowHasRoom() {
+        put("input_number.boiler", "unavailable", "min" to 0, "max" to 100, "step" to 1, "mode" to "slider", "friendly_name" to "Boiler")
+        val dp = activity.resources.displayMetrics.density
+        for ((width, fits) in listOf(672 to true, 498 to true, 420 to true, 350 to false)) {
+            val c = entities("\"input_number.boiler\"")
+            layout(c, width)
+            val text = all(c).filterIsInstance<TextView>().single { shown(it, c) && it.text.toString() == "Unavailable" }
+            val box = text.parent as View
+            assertEquals("$width: whole", fits, box.clipBounds == null && box.width >= text.width)
+            val slider = all(c).filterIsInstance<HaRowSlider>().single { shown(it, c) }
+            assertTrue("$width: the slider's 100 px and its 8 each side", slider.width >= (100 * dp).toInt())
+        }
+    }
+
+    /** Without a value the slider compares with NaN, so its lowest place is news too (#3768). */
+    @Test fun aSliderRowWithoutAValueCanBeSetToItsLowest() {
+        put("input_number.volume", "unknown", "min" to 10, "max" to 100, "step" to 5, "mode" to "slider")
+        val c = entities("\"input_number.volume\"")
+        layout(c, 500)
+        val slider = all(c).filterIsInstance<HaRowSlider>().single { shown(it, c) }
+        touch(slider, MotionEvent.ACTION_DOWN, 0f)
+        touch(slider, MotionEvent.ACTION_UP, 0f)
+        idle()
+        assertEquals(listOf(10L), calls.map { (it.third!!.get("value") as Number).toLong() })
+        put("input_number.volume", "10", "min" to 10, "max" to 100, "step" to 5, "mode" to "slider")
+        calls.clear()
+        touch(slider, MotionEvent.ACTION_DOWN, 0f)
+        touch(slider, MotionEvent.ACTION_UP, 0f)
+        idle()
+        assertTrue("nothing for the value it has", calls.isEmpty())
+    }
 
     @Test fun aSliderRowSendsTheSteppedValueWhenLetGo() {
         put("input_number.volume", "35.0", "min" to 0, "max" to 100, "step" to 5, "mode" to "slider", "friendly_name" to "Volume")
@@ -375,6 +452,21 @@ class EntityRowControlsTest {
     }
 
     // ---- dropdowns ----
+
+    /** ha-combo-box-item centers a 16.1 px label line over a 22.4 px value line in the 56 px field, at 1.5x (#4005). */
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "hdpi")
+    fun aDropdownsLabelAndValueSitOnTheirLines() {
+        put("input_select.mode", "Evening", "options" to listOf("Day", "Evening"), "friendly_name" to "House mode")
+        val c = entities("\"input_select.mode\"")
+        activity.setContentView(c)
+        layout(c, 324)
+        /** The top of the text's own box in the field: its ascent over the baseline. */
+        fun top(text: String) = (button(c, text)).let { t ->
+            t.top + t.baseline - CssLineBoxSpan.geckoAscentDescent(-t.paint.fontMetrics.ascent, t.paint.fontMetrics.descent, t.textSize)[0]
+        }
+        assertEquals("the label, 13.1 px down on a 24.2 px line", 16, top("House mode"))
+        assertEquals("the value, on the 33.6 px line under it", 41, top("Evening"))
+    }
 
     @Test fun aDropdownSelectsAnotherOptionOnTheEntitysDomain() {
         put("input_select.mode", "Evening", "options" to listOf("Day", "Evening", "Night"), "friendly_name" to "House mode")

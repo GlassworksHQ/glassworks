@@ -235,6 +235,17 @@ internal object WeatherForecastHelpers {
         return null
     }
 
+    /** `getDefaultForecastType` (`data/weather.ts:747-758`): daily, else twice daily, else hourly, of those the entity has. */
+    fun defaultForecastType(state: EntityState?): ForecastType? {
+        val features = (state?.attributes?.get("supported_features") as? Number)?.toInt() ?: return null
+        return when {
+            features and 1 != 0 -> ForecastType.DAILY
+            features and 4 != 0 -> ForecastType.TWICE_DAILY
+            features and 2 != 0 -> ForecastType.HOURLY
+            else -> null
+        }
+    }
+
     /** `getWeatherUnit` (`data/weather.ts:257-293`). */
     fun weatherUnit(haConfig: JSONObject, state: EntityState, measure: String): String {
         val unitSystem = haConfig.optJSONObject("unit_system")
@@ -463,7 +474,7 @@ internal object WeatherForecastHelpers {
                 text = label
                 maxLines = 1
                 gravity = Gravity.CENTER
-                lineBox(ctx, this, 12f, 1f)
+                openLineBox(ctx, this, 12f, 1f)
             },
             LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT),
         )
@@ -504,7 +515,7 @@ internal object WeatherForecastHelpers {
                         text = dayHeader
                         maxLines = 1
                         gravity = Gravity.CENTER
-                        lineBox(ctx, this, 12f, 1f)
+                        openLineBox(ctx, this, 12f, 1f)
                     },
                     FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply {
                         bottomMargin = ctx.px(4f)
@@ -523,7 +534,7 @@ internal object WeatherForecastHelpers {
                 text = labelText
                 maxLines = 1
                 gravity = Gravity.CENTER
-                lineBox(ctx, this, 12f, 1f)
+                openLineBox(ctx, this, 12f, 1f)
             },
             LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { if (showDayHeader) topMargin = gap },
         )
@@ -547,7 +558,7 @@ internal object WeatherForecastHelpers {
                 text = day.temperature?.let { formatTemperatureNumber(it, roundTemperature) + "°" } ?: "—"
                 maxLines = 1
                 gravity = Gravity.CENTER
-                lineBox(ctx, this, 16f, 1f)
+                openLineBox(ctx, this, 16f, 1f)
             },
             LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gap },
         )

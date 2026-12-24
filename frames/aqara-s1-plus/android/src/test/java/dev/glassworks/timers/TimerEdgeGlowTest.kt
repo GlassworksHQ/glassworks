@@ -209,6 +209,32 @@ class TimerEdgeGlowTest {
         assertNull("no timers clears bounds", last)
     }
 
+    @Test fun theBoundsTakeInHideTimersWhileItIsUp() {
+        val t = overlay()
+        var last: RectF? = null
+        t.onDockBounds = { last = it?.let(::RectF) }
+        fun layout() {
+            t.rootView.measure(View.MeasureSpec.makeMeasureSpec(1440, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY))
+            t.rootView.layout(0, 0, 1440, 720)
+        }
+        TimerBoard.update(listOf(Entry("p", "Pasta", 600, 480, true)))
+        t.refresh(); idle(); layout(); t.refresh(); idle()
+        val dock = t.getChildAt(1)
+        val chip = t.getChildAt(2)
+        val alone = last!!
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val e = MotionEvent.obtain(0, 0, action, dock.width / 2f, dock.height / 2f, 0)
+            dock.dispatchTouchEvent(e)
+            e.recycle()
+            layout()
+        }
+        idle(300)
+        assertEquals(View.VISIBLE, chip.visibility)
+        assertTrue("$last reaches past ${chip.y} + ${chip.height}", chip.height > 0 && last!!.bottom >= chip.y + chip.height && chip.y > alone.bottom)
+        idle(5_000)
+        assertEquals("and the timers alone once it is gone", alone, last)
+    }
+
     @Test fun edgeGlowLayerDrawsFirstUnderneathOtherChildren() {
         val t = overlay()
         val m = TimerOverlay::class.java.getDeclaredMethod("getChildDrawingOrder", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)

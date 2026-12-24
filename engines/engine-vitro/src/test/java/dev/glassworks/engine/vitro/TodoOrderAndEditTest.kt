@@ -44,6 +44,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
 import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
@@ -244,7 +245,7 @@ class TodoOrderAndEditTest {
             val v = dlg.view!!
 
             // Save starts disabled while clean.
-            assertFalse(dlg.isDirty)
+            assertFalse(dlg.hasChanges)
             assertFalse(v.saveButton.isEnabled)
 
             // Edit summary, description, and checkbox.
@@ -252,7 +253,7 @@ class TodoOrderAndEditTest {
             v.descriptionField!!.editor.setText("Check attic fan")
             v.checkboxSlot.performClick()
             idle()
-            assertTrue(dlg.isDirty)
+            assertTrue(dlg.hasChanges)
             assertTrue(v.saveButton.isEnabled)
 
             // Pick a new due date via DatePickerDialog + MonthGrid, and a time via HaTimeField.
@@ -286,6 +287,38 @@ class TodoOrderAndEditTest {
         } finally {
             HaLocale.deviceTimeZone = prevTz
         }
+    }
+
+    /** The name is a one-line `<input>`: a pasted line break doesn't get in, and one the item had goes only with an edit (#3965). */
+    @Test
+    fun aNamesLineBreakIsntPastedInNorTakenOutUnasked() {
+        for (paste in listOf(true, false)) {
+            wsCalls.clear()
+            val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores"}""", items = listOf(TodoItem("u1", "Buy\nmilk", false)))
+            descendants(card).filterIsInstance<TodoItemRow>().first().performClick()
+            idle()
+            val v = card.editDialog!!.view!!
+            if (paste) v.summaryField.editor.setText("Oat\r\nmilk") else v.descriptionField!!.editor.setText("Two\nbottles")
+            idle()
+            v.saveButton.performClick()
+            idle()
+            val data = wsCalls.single { it.optString("service") == "update_item" }.getJSONObject("service_data")
+            if (paste) assertEquals("Oatmilk", data.getString("rename"))
+            else {
+                assertFalse("nobody renamed it", data.has("rename"))
+                assertEquals("a description has lines", "Two\nbottles", data.getString("description"))
+            }
+        }
+    }
+
+    @Test
+    fun aPastedLineBreakIsntAddedWithAnItem() {
+        val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores"}""")
+        val input = descendants(card).filterIsInstance<android.widget.EditText>().first()
+        input.setText("Oat\nmilk")
+        input.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE)
+        idle()
+        assertTrue("$wsCalls", wsCalls.any { it.optString("service") == "add_item" && it.getJSONObject("service_data").getString("item") == "Oatmilk" })
     }
 
     @Test
@@ -477,6 +510,45 @@ class TodoOrderAndEditTest {
         assertEquals(JSONArray(listOf("u5", "u6")).toString(), call.getJSONObject("service_data").getJSONArray("item").toString())
     }
 
+    private fun press(v: View, key: Int) {
+        for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) v.rootView.dispatchKeyEvent(KeyEvent(a, key))
+        idle(600)
+    }
+
+    /** `.preventScrimClose=${this.isDirtyState}`, whether Android still has the editor to draw (`View.isDirty`) or not (#4031). */
+    @Test
+    fun itClosesWithNothingChangedAndKeepsWhatIsTypedDrawnOrNot() {
+        val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores"}""")
+        val ways = mapOf<String, (View) -> Unit>("Back" to { press(it, KeyEvent.KEYCODE_BACK) }, "Escape" to { press(it, KeyEvent.KEYCODE_ESCAPE) }, "a tap outside" to { it.performClick(); idle(600) })
+        val wrong = ArrayList<String>()
+        for ((how, leave) in ways) for (typed in listOf(false, true)) for (typing in listOf(false, true)) for (drawn in listOf(false, true)) {
+            val what = "$how, text typed: $typed, in the field: $typing, drawn: $drawn"
+            descendants(card).filterIsInstance<TodoItemRow>().first().performClick()
+            idle(600)
+            val dlg = card.editDialog!!
+            val v = dlg.view!!
+            val before = v.summaryField.editor.text.toString()
+            fun check(says: String, holds: Boolean) { if (!holds) wrong += "$what: $says" }
+            check("Save is on at first", !v.saveButton.isEnabled)
+            v.summaryField.editor.setText("Oat milk"); idle()
+            check("Save is off after a change", v.saveButton.isEnabled)
+            if (!typed) v.summaryField.editor.setText(before)
+            idle()
+            check("Save is ${if (typed) "off" else "on"} in the end", typed == v.saveButton.isEnabled)
+            if (typing) v.summaryField.editor.requestFocus()
+            idle()
+            v.invalidate()
+            // PFLAG_DIRTY: a real frame clears it. Here a draw asks for the next one at once.
+            if (drawn) ReflectionHelpers.setField(View::class.java, v, "mPrivateFlags", ReflectionHelpers.getField<Int>(v, "mPrivateFlags") and 0x00200000.inv())
+            assertEquals("$what: Android's own flag", !drawn, v.isDirty)
+            leave(v)
+            check(if (typed) "what was typed is lost" else "it stays open", typed == dlg.isShowing)
+            dlg.close(); idle(600)
+        }
+        assertEquals("", wrong.joinToString("\n"))
+        assertTrue(wsCalls.none { it.optString("service") == "update_item" })
+    }
+
     @Test
     fun typingOnlyATimeEnablesSaveAndPreventsScrimOrBackFromDroppingIt() {
         val prevTz = HaLocale.deviceTimeZone
@@ -487,7 +559,7 @@ class TodoOrderAndEditTest {
             idle()
             val dlg = card.editDialog!!
             val v = dlg.view!!
-            assertFalse(dlg.isDirty)
+            assertFalse(dlg.hasChanges)
             assertFalse(v.saveButton.isEnabled)
 
             // Type ONLY into the hour box without pressing Done or leaving focus.
@@ -496,18 +568,17 @@ class TodoOrderAndEditTest {
             hour.setText("14")
             idle()
 
-            assertTrue("dialog is dirty while typing time", dlg.isDirty)
+            assertTrue("dialog is dirty while typing time", dlg.hasChanges)
             assertTrue("Save is enabled immediately while typing time", v.saveButton.isEnabled)
 
             // Scrim tap commits pending time and refuses to close because dialog is dirty.
             v.performClick()
             idle()
             assertTrue("scrim tap does not close dirty time edit", dlg.isShowing)
-            assertTrue("dialog stays dirty after scrim tap", dlg.isDirty)
+            assertTrue("dialog stays dirty after scrim tap", dlg.hasChanges)
 
             // Back key also commits pending time and refuses to close.
-            v.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
-            idle()
+            press(v, KeyEvent.KEYCODE_BACK)
             assertTrue("Back does not close dirty time edit", dlg.isShowing)
 
             // Save sends due_datetime with the typed time.
