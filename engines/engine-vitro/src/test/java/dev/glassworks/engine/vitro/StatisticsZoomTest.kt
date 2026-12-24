@@ -338,4 +338,33 @@ class StatisticsZoomTest {
             assertEquals(type, top, labels().max(), 0.0)
         }
     }
+
+    /** With every entry hidden there isn't one value to fit an axis to: the chart stays, blank, with its legend and its height. */
+    @Test fun withAllOfAStatisticsGraphHiddenItStaysBlankUntilOneIsShown() {
+        for (type in listOf("line", "bar")) for (more in listOf(JSONObject(), JSONObject().put("min_y_axis", 0).put("max_y_axis", 80))) {
+            val card = card(type, more = more)
+            val fixed = more.has("min_y_axis")
+            fun scene() = host(card).chart.builtScene!!
+            fun labels() = scene().texts.mapNotNull { it.text.toDoubleOrNull() }
+            fun entry(of: String) = all(card).filterIsInstance<android.widget.TextView>().single { it.text.toString() == "T (${StatisticsGraphCardView.typeName(of)})" }.parent as View
+            val (tall, before) = card.height to labels()
+            val times = scene().texts.map { it.text }.filter { ":" in it }
+            for (t in listOf("min", "mean", "max")) { entry(t).performClick(); settle() }
+            assertTrue("$type: nothing is drawn", scene().fills.isEmpty() && scene().strokes.none { it.clip != null })
+            assertTrue("$type: ${labels()}", if (fixed) labels().isNotEmpty() else labels().isEmpty())
+            assertEquals("$type: over the same time", times, scene().texts.map { it.text }.filter { ":" in it })
+            assertEquals(tall, card.height)
+            host(card).show(40.0, 60.0); settle()
+            assertTrue("$type: zoomed as well", scene().fills.isEmpty())
+            host(card).show(0.0, 100.0); settle()
+            host(card).chart.performClick(); settle()
+            assertEquals("$type: a tap has nothing to say", null, ChartTips.showing)
+            again(card)
+            assertTrue("$type: with new statistics too", scene().fills.isEmpty())
+            entry("max").performClick(); settle()
+            assertTrue("$type: ${labels()}", labels().isNotEmpty())
+            for (t in listOf("min", "mean")) { entry(t).performClick(); settle() }
+            assertEquals(type, before, labels())
+        }
+    }
 }
