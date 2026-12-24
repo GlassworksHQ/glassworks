@@ -68,7 +68,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     /** The header temperature's unit: `${temperature}${unit}` is two text nodes in HA's segment, read as two runs. */
     internal val temperatureUnitView: TextView
     internal val conditionView: TextView
-    private val headerIcon = MeteoconView(ctx.context) { paused }
+    private val headerIcon = MeteoconView(ctx.context) { paused || ctx.scope.lookOnly }
     private val header: HeaderGrid?
     private val stripSection = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private val listSection = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
@@ -178,6 +178,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         model.title?.let { t ->
             // `h1.card-header { padding-bottom: 0 }`, then the content 8 px up with no top padding.
             col.addView(cssBlockText(ctx.headerText(), 24f, text).apply {
+                tag = CARD_TITLE
                 this.text = t
                 setCssLetterSpacing(-0.012f)
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), 0)
@@ -486,7 +487,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             ellipsize = TextUtils.TruncateAt.END
             lined(this, rem * 0.8f, 1f)
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        addView(MeteoconView(ctx.context, besideHeader = true) { paused }.apply { set(model.stripIconType, ClockWeatherCardModel.iconFile(item.condition, item.isNight), model.stripAnimated) },
+        addView(MeteoconView(ctx.context, besideHeader = true) { paused || ctx.scope.lookOnly }.apply { set(model.stripIconType, ClockWeatherCardModel.iconFile(item.condition, item.isNight), model.stripAnimated) },
             LinearLayout.LayoutParams(ctx.px(40f), ctx.px(40f)))
         if (item.sunrise != null) {
             // `.label` (inline-flex, 14 px, line-height 1) holds an `ha-icon`: its line is taller than 14 px ([iconLine]).

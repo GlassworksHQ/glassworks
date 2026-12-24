@@ -66,8 +66,11 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private var anchor: Long = ctx.now()
     /** The [anchor] the view was last drawn from. */
     private var drawnAnchor = 0L
-    /** `rows: auto` in a sections grid: the calendar is as tall as its events (hui-calendar-card.ts, `autoHeight`). */
-    private val autoHeight = ctx.cardLayout == "grid" &&
+    /**
+     * `rows: auto` in a sections grid: the calendar is as tall as its events (hui-calendar-card.ts, `autoHeight`). So it is
+     * over the screensaver, where nobody can scroll it and an empty rest would only make the cards smaller.
+     */
+    private val autoHeight = ctx.scope.lookOnly || ctx.cardLayout == "grid" &&
         (config.raw.optJSONObject("grid_options")?.opt("rows") ?: config.raw.optJSONObject("layout_options")?.opt("grid_rows")) == "auto"
 
     /** The day [midnight] was last set from: today's start in the calendar's zone. */

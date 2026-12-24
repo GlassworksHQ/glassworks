@@ -57,6 +57,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
      */
     private val modern = HaRelease.has(HaChange.TODO_LIST_ROWS, ctx.haConfig())
     private val titleView = cssBlockText(ctx.headerText(), 24f, ctx.theme.primaryTextColor).apply {
+        tag = CARD_TITLE
         if (!modern) textSize = 24f
     }
     private val activeMenu = HaDropdownPopup()

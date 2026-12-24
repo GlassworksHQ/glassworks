@@ -109,8 +109,9 @@ class MushroomShapeParityTest {
             fun top(v: View) = GeckoSnap.topIn(v, card)
             return listOf(card.height, top(card.titleView), card.titleView.height, top(card.stateView), card.stateView.height)
         }
-        assertEquals("beside the 54 px icon, centered on it", listOf(84, 15, 30, 45, 24), at(""))
-        assertEquals("15 px under the icon", listOf(153, 84, 30, 114, 24), at(""", "layout": "vertical""""))
+        // The heights, 83 and 152: GeckoView's in the device parity run's `mushroom-entity-stack` (#4107).
+        assertEquals("beside the 54 px icon, centered on it", listOf(83, 15, 30, 45, 24), at(""))
+        assertEquals("15 px under the icon", listOf(152, 84, 30, 114, 24), at(""", "layout": "vertical""""))
     }
 
     @Test

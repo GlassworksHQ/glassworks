@@ -225,7 +225,7 @@ class PrTypes(unittest.TestCase):
 
     def test_non_pr_workflows_are_scoped(self):
         for f in ('.github/workflows/core-emulators.yml', '.github/workflows/web-deploy.yml',
-                  '.github/workflows/discord-releases.yml', '.github/workflows/vitro-web-cache.yml'):
+                  '.github/workflows/discord-releases.yml'):
             self.assertEqual(running(f), set(), f)
         for f in ('.github/workflows/release.yml', '.github/workflows/test-build.yml'):
             jobs = running(f)

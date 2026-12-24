@@ -655,7 +655,11 @@ object CardCompat {
             // A templated or var() value can't be checked here: the property alone decides.
             val checkable = TPL !in value && "var(" !in value
             if (name.startsWith("--")) {
-                if (!cascade && name.removePrefix("--") !in VitroSupport.CARD_VARIABLES) notes += variableGap(name, type)
+                val undrawn = checkable && when (name) {
+                    "--ha-card-background" -> backgroundProblem(value, allowGradient = true) != null
+                    else -> CardVariables.undrawnShape(name, value)
+                }
+                if (!cascade && name.removePrefix("--") !in VitroSupport.CARD_VARIABLES || undrawn) notes += variableGap(name, type)
                 continue
             }
             val asCard = surface && (name in VitroSupport.CARD_PROPERTIES ||

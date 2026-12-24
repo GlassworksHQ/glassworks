@@ -9,6 +9,7 @@ import android.graphics.Paint
 import android.view.Gravity
 import android.view.View
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 
 /**
  * Where GeckoView draws a line of text, worked out in its own units. Gecko lays a page out in app units, 60 to a CSS px
@@ -76,6 +77,17 @@ internal object GeckoSnap {
 }
 
 /**
+ * Where this one-line text draws its baseline, px under its own top: where Android has it, but for a text that draws its
+ * line on its CSS line box itself ([GeckoCutText.lineBoxShiftPx]), a Hebrew one in Roboto. Placed by Android's, that one
+ * was put right twice: the weather card's Hebrew state was 4 to 6 px too high (#4102).
+ */
+internal val TextView.drawnBaseline: Int
+    get() {
+        val shift = (this as? GeckoCutText)?.lineBoxShiftPx ?: 0
+        return if (shift == 0) baseline else extendedPaddingTop + layout.getLineBaseline(0) + shift
+    }
+
+/**
  * Moves this one-line text so its baseline is [baseline] px under its parent's top (a text of more lines stays as it
  * is). A text with a box of its own drawn
  * under it (a pill's fill) stays where it is, its text moved inside it: on its top padding, from its top
@@ -85,7 +97,7 @@ internal fun TextView.baselineAt(baseline: Int) {
     // A label that wraps (a tight row's "Cancel 2") isn't one centered line.
     if (layout?.lineCount != 1) return
     if (background == null) {
-        val by = baseline - (top + this.baseline)
+        val by = baseline - (top + drawnBaseline)
         if (by != 0) offsetTopAndBottom(by)
         return
     }

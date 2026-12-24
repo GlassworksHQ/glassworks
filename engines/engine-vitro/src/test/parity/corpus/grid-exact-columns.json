@@ -1,0 +1,96 @@
+{
+ "title": "Grid, two columns: cards as tall as their exact column is wide (gauge, light, picture elements), a labeled picture under them",
+ "card": {
+  "type": "grid",
+  "columns": 2,
+  "square": false,
+  "cards": [
+   {
+    "type": "gauge",
+    "entity": "sensor.humidity",
+    "min": 0,
+    "max": 100
+   },
+   {
+    "type": "gauge",
+    "entity": "sensor.humidity",
+    "min": 0,
+    "max": 100
+   },
+   {
+    "type": "picture-elements",
+    "image": "/local/vitro-harness-fixtures/images/album.png",
+    "elements": [
+     {
+      "type": "state-label",
+      "entity": "sensor.humidity",
+      "style": {
+       "top": "50%",
+       "left": "50%",
+       "color": "white"
+      }
+     }
+    ]
+   },
+   {
+    "type": "picture-elements",
+    "image": "/local/vitro-harness-fixtures/images/album.png",
+    "elements": [
+     {
+      "type": "state-label",
+      "entity": "sensor.humidity",
+      "style": {
+       "top": "50%",
+       "left": "50%",
+       "color": "white"
+      }
+     }
+    ]
+   },
+   {
+    "type": "light",
+    "entity": "light.hall"
+   },
+   {
+    "type": "light",
+    "entity": "light.hall"
+   },
+   {
+    "type": "picture-entity",
+    "entity": "light.hall",
+    "image": "/local/vitro-harness-fixtures/images/album.png"
+   },
+   {
+    "type": "picture-entity",
+    "entity": "light.hall",
+    "image": "/local/vitro-harness-fixtures/images/album.png"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.humidity": {
+    "state": "46",
+    "last_changed": "-5m",
+    "attributes": {
+     "device_class": "humidity",
+     "unit_of_measurement": "%",
+     "friendly_name": "Humidity"
+    }
+   },
+   "light.hall": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 128,
+     "friendly_name": "Hall",
+     "supported_features": 0
+    }
+   }
+  }
+ }
+}

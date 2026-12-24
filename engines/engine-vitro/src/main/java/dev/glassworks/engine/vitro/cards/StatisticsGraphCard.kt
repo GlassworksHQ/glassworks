@@ -45,9 +45,9 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
     private var picked: EnergyRange? = null
     private val feed = if (!truthy(config.raw.opt("energy_date_selection"))) null else EnergyFeed(ctx, EnergyFeed.key(ctx, config)) { d -> guarded("energy") { follow(d) } }
 
-    // HA defaults a missing period or `auto` to `hour`, or over a picked period to the one that suits it. An explicit JSON
-    // null goes to the recorder unchanged.
-    private val asked = config.raw.opt("period")?.takeUnless { it == "auto" }
+    // HA defaults a missing period or `auto` to `hour`, or over a picked period to the one that suits it. A blank one is the
+    // same since frontend#57214; before, HA sent it on, and the recorder refused it.
+    private val asked = config.raw.opt("period")?.takeUnless { it == "auto" || !truthy(it) }
     private var period: Any = asked ?: "hour"
     private var metadata: Map<String, JSONObject>? = null
     private val statTypes: List<String> = readStatTypes(config.raw.opt("stat_types"))
@@ -159,7 +159,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         val zones = feed?.collection?.calendar()?.first ?: return
         val end = d.end
         picked = end?.let { EnergyRange(d.start, it) }
-        period = if (end != null && (asked == null || asked == JSONObject.NULL)) EnergyPeriod.suggestedPeriod(d.start, end, zones.local, ctx.now()) else asked ?: "hour"
+        period = if (end != null && asked == null) EnergyPeriod.suggestedPeriod(d.start, end, zones.local, ctx.now()) else asked ?: "hour"
         fetch()
     }
 

@@ -75,7 +75,12 @@ data class CardScope(
     val normalLines: Boolean = false,
     /** Whether the card shows, when its conditions or those of a card around it can hide it ([VitroCardContext.whileShown]); null when none can. */
     val gate: CardGate? = null,
+    /** The card is in a view over the screensaver ([IdleBlock]); null anywhere else. */
+    val idle: IdleLook? = null,
 ) {
+    /** Nobody can use the card: it acts on nothing ([VitroCardContext]). Controls that only move it around go, and cameras show stills: a stream would run all night. */
+    val lookOnly: Boolean get() = idle != null
+
     /** The screen's density, read once for [context] (a font copy reads its own). */
     val dp: Float = context.resources.displayMetrics.density
 
@@ -104,3 +109,6 @@ data class CardScope(
     /** This scope for a card inside this one: the custom properties in force for it ([vars]) and its [layout]. */
     fun forChild(vars: Map<String, String>, layout: String?): CardScope = copy(cardVars = vars, cardLayout = layout)
 }
+
+/** How a view over the screensaver draws its cards. [clearCards]: with nothing behind them, whatever theme a card picks for itself ([withoutCardSurface]). */
+data class IdleLook(val clearCards: Boolean)

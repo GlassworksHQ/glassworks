@@ -153,7 +153,8 @@ Limit setup, Home Assistant options and stored mode requests to roles verified o
 **Stock 4.x (2026-12-15):** no `zgateway`; SONOFF's app runs the Zigbee stack, and the radio reports EZSP v14 /
 EmberZNet 8.0.2. The radio firmware, its UART pins and what Thread would take are in [firmware-4x.md](firmware-4x.md).
 
-**Thread remains unverified.** A Matter bridge alone says nothing about the radio's
+**Thread was unverified at this point; it has since been tested on a panel, forwarding included
+([radio.md](../docs/radio.md)).** A Matter bridge alone says nothing about the radio's
 Thread interface. Require evidence of compatible firmware and host transport before
 offering either Thread role. The Android eMMC capture does not establish a recovery
 path for the radio's own firmware or network state. No radio writes were performed.
@@ -697,7 +698,7 @@ A second `NSPANEL PRO 120 V1.2` unit running stock **4.5.3** (`V 4.5 - 453 - 453
 | Stock 4.5.3 U-Boot (`uboot`) | `U-Boot 2017.09 (Jun 22 2026 - 10:26:39 +0800)`, unsigned legacy `LOADER  ` (`ver=0`, `load=0x200000`, `size=950568`, `signTag=0`), Copy A == Copy B, full-partition SHA-256 `208a2767…`, header SHA-256 `d2871ef6f3d506bbac788074ed2e7c2d6ccd78b3f4630a41f16d6c58ad98accc` | verified |
 | Patcher offline check | Offline check against Copy A confirmed `crc_ok=True`, `hash_ok=True`, 1 read guard at `0xf1b4`, 1 `BOOT_LOADER` branch at `0x3188` — identical offsets to 3.7.0 | verified (offline) |
 | Temporary loader unlock & rollback on 4.5.3 | Live run on the 4.5.3 unit verified Copy A temporary-loader flash, auto-Loader reconnect without a second pad bridge, read-wall lift, and clean stock Copy A restore + boot back to stock 4.5.3 (stopped before writing `boot` due to `recipe.ts` `checkLayout` missing `minSectors`) | verified |
-| Live Kiln install & post-boot on 4.5.3 | Fixed `recipe.ts` `checkLayout` to honor `minSectors`; full `boot` patch + post-boot radio/proximity verification on 4.5.3 pending | untested |
+| Live Kiln install & post-boot on 4.5.3 | Fixed `recipe.ts` `checkLayout` to honor `minSectors`. The full `boot` patch, Setup, presence wake, and app and frame updates then worked on the reporting unit ([#2410](https://github.com/GlassworksHQ/glassworks/issues/2410), 2026-12-15), and the radio roles on the dev panel ([#2835](https://github.com/GlassworksHQ/glassworks/pull/2835), 2026-12-16) | verified |
 
 ## Screen mode on stock 4.5.3 with Glassworks 0.4.0
 

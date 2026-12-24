@@ -105,9 +105,6 @@ data:
 
 Some things are worth keeping an eye on for a while: a wash cycle, a delivery on its way, a car that is charging. Send those as a live activity, and the panel keeps them as a small badge at the top of the screen that updates in place, over your dashboard and over the screensaver. The keys are the same ones the Companion app uses for [its live activities](https://companion.home-assistant.io/docs/notifications/live-activities), so an automation you wrote for your phone carries over.
 
-> [!NOTE]
-> Live activities are new. They have been tested in the app's own test suite, but not yet on a wall panel.
-
 Start one when the washing machine starts. The countdown runs on the panel, so there is no need to send an update every minute:
 
 ```yaml

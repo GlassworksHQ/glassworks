@@ -179,7 +179,8 @@ internal object ExactOrigin {
     /**
      * [view]'s exact width, device px, when it spans a cell whose exact width its placing parent knows: a sections cell's
      * [HaGridLayout.LayoutParams.exactWidthCss], a horizontal stack card's [CarrierParams.exactWidthPx] (#2919: the
-     * stack's `flex: 1 1 0` share, 106.5 px where the card is laid out 107). The whole-px paddings and margins between
+     * stack's `flex: 1 1 0` share, 106.5 px where the card is laid out 107), a grid card's column (#4104: 367.5 px, laid
+     * out 368, which made its square pictures' rows half a px too tall each). The whole-px paddings and margins between
      * them come off, when they add up to that cell's rounded width; null otherwise, and at the dashboard ([VitroView]).
      * Layout only, no allocation: a view that asks as it measures says how wide ([measuring]), before any is laid out.
      */
@@ -191,6 +192,8 @@ internal object ExactOrigin {
             val exact = when (lp) {
                 is HaGridLayout.LayoutParams -> lp.exactWidthCss * v.resources.displayMetrics.density
                 is CarrierParams -> lp.exactWidthPx
+                // A grid card's column, when the grid knows its own width: else as without it.
+                is GridCardLayout.CellParams -> (v.parent as? GridCardLayout)?.exactTrackPx
                 else -> null
             }
             if (exact != null) {

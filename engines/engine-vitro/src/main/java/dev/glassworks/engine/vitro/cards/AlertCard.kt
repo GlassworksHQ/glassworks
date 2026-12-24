@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.drawnBorderPx
 import android.animation.ValueAnimator
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -52,9 +53,8 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
 
     init {
         // `ha-card::before { inset: 0 }`: the padding box, inside the card's border.
-        val border = borderPx(ctx.theme.cardBorderWidthDp, ctx.dp)
-        wash.cornerRadius = (ctx.theme.cardBorderRadiusDp * ctx.dp - border).coerceAtLeast(0f)
-        addView(washView, 0, LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(border, border, border, border) })
+        addView(washView, 0, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        shapeWash()
         val tap = ActionConfig.parse(raw.actionOf("tap_action"), "more-info")
         val hold = ActionConfig.parse(raw.actionOf("hold_action"), "none")
         val doubleTap = ActionConfig.doubleTap(raw)
@@ -71,6 +71,15 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
     }
 
     override val actionsBlocked: Boolean get() = super.actionsBlocked || empty
+
+    /** The wash inside the card's border and corners, as they are now. */
+    private fun shapeWash() {
+        val border = cardTheme.drawnBorderPx(ctx.dp)
+        wash.cornerRadius = (cardTheme.cardBorderRadiusDp * ctx.dp - border).coerceAtLeast(0f)
+        (washView.layoutParams as MarginLayoutParams).setMargins(border, border, border, border)
+    }
+
+    override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) = shapeWash()
 
     private fun render(s: EntityState?) {
         if (empty != (s == null)) {
@@ -143,9 +152,9 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
         // device px at 1.5x) where GeckoView draws the border floored (1): the container runs half a px past each edge, and
         // GeckoView snaps its far edge out to the next px. The info is a px wider than the card's content leaves it, and a
         // text that fits only there keeps a letter more ("Locked · 3 hr.…", "Open · 5 min. ago · Ha…": device run, w150).
-        val over = drawnBorderPx - ctx.theme.cardBorderWidthDp * ctx.dp
+        val over = laidBorderPx - cardTheme.cardBorderWidthDp * ctx.dp
         val far = -kotlin.math.floor(-over + 0.5f).toInt()
-        (row.layoutParams as MarginLayoutParams).let { lp -> if (lp.rightMargin != far) lp.setMargins(0, 0, far, 0) }
+        (row.layoutParams as MarginLayoutParams).let { lp -> if (lp.rightMargin != far) lp.setMargins(0, lp.topMargin, far, lp.bottomMargin) }
         hostInset = 0
         if (empty && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) {
             // The empty host of a card that rendered nothing: no height of its own outside a grid cell.

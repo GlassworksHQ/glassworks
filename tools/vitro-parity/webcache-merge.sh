@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Merges the web render caches the parity shards wrote (one directory each) into one directory, for one Actions cache
-# entry. For CI: pr.yml's vitro-parity-web-cache, and vitro-web-cache.yml, which does it again from a finished run.
+# Merges the web render caches the parity shards wrote (one directory each) into one directory, for one artifact.
+# For CI: pr.yml's vitro-parity-web-cache.
 #
 # Usage: webcache-merge.sh <directory of shard directories> <output directory>
 # Prints "Merged <screens> cached web screen(s) (<size>)." and, in a workflow, writes `count=<screens>` to GITHUB_OUTPUT.

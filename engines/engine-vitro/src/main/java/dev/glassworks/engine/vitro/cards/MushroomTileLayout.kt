@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.drawnBorderPx
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
@@ -20,6 +21,8 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoWrapText
+import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.HaWeatherSvg
@@ -40,7 +43,6 @@ import android.view.View.VISIBLE
 import android.view.View.TEXT_ALIGNMENT_CENTER
 import android.widget.FrameLayout.LayoutParams
 import dev.glassworks.engine.vitro.ui.CardSurface.Companion.withAlpha
-import dev.glassworks.engine.vitro.ui.CardSurface.Companion.borderPx
 import dev.glassworks.engine.vitro.cards.TileCardView.Companion.mushroomIconDefault
 import dev.glassworks.engine.vitro.data.HaChange
 
@@ -94,7 +96,7 @@ internal fun TileCardView.buildMushroomTemplate() {
     val interactiveIcon = iconAction.action != "none" || iconHold.action != "none" || iconDoubleTap != null
     // With nothing to show (no icon, picture or text: the row is GONE) the `ha-card` is still there, as tall as its
     // top and bottom border, and holds its grid slot.
-    minimumHeight = 2 * borderPx(ctx.theme.cardBorderWidthDp, ctx.dp)
+    minimumHeight = 2 * ctx.theme.drawnBorderPx(ctx.dp)
 
     val avatarBg = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
@@ -137,7 +139,7 @@ internal fun TileCardView.buildMushroomTemplate() {
         addView(badgeIcon, LayoutParams(ctx.px(12f), ctx.px(12f), Gravity.CENTER))
         addView(badgeText, LayoutParams(WRAP_CONTENT, ctx.px(16f), Gravity.CENTER))
     }
-    val avatarFrame = FrameLayout(ctx.context).apply {
+    val avatarFrame = MirrorFrameLayout(ctx.context).apply {
         clipChildren = false
         clipToPadding = false
         addView(avatar, LayoutParams(shapeSize, shapeSize, Gravity.CENTER))
@@ -194,7 +196,7 @@ internal fun TileCardView.buildMushroomTemplate() {
     val gap = ctx.px(4f)
     // `.content:has(.multiline)`: 10 px above and below, which one line's 56 px have room for.
     val linesPad = if (multiline) ctx.px(10f) else 0
-    val row = LinearLayout(ctx.context).apply {
+    val row = MirrorLinearLayout(ctx.context).apply {
         orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         gravity = if (vertical) Gravity.CENTER_HORIZONTAL or Gravity.TOP else Gravity.CENTER_VERTICAL
         clipChildren = false

@@ -389,10 +389,11 @@ data class CardConfig(
 
     /**
      * A `conditional` card's `conditions`, which show or hide it; none for any other card, whose `conditions` aren't
-     * about its own visibility (an entity-filter's are aimed at each of its rows).
+     * about its own visibility (an entity-filter's are aimed at each of its rows). None either for one whose config HA
+     * refuses: its error card is there whatever they say, and only the card's `visibility` hides it.
      */
     fun conditionalConditions(): List<VisibilityCondition> =
-        if (type == "conditional") VisibilityCondition.parseList(raw.optJSONArray("conditions")) else emptyList()
+        if (type == "conditional" && HaConfigErrors.of(this) == null) VisibilityCondition.parseList(raw.optJSONArray("conditions")) else emptyList()
 
     /**
      * The card's `name` for its [entity], whose state is [s], as HA's `formatEntityName` gives it: text as it is, HA's

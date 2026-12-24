@@ -1,6 +1,6 @@
 # Zigbee and Thread on the SONOFF NSPanel Pro 120
 
-**Experimental.** Choose one role in Settings → Radio or the Home Assistant **Radio mode** select. A role change can reprogram the radio. Keep power connected until **Radio status** finishes. Before switching away from a coordinator, save a current ZHA or Zigbee2MQTT backup. If asked, confirm it on the panel under **Coordinator backup**. The automatic loopback backup alone does not authorize a switch.
+**Beta.** Choose one role in Settings → Radio or the Home Assistant **Radio mode** select. A role change can reprogram the radio. Keep power connected until **Radio status** finishes. Before switching away from a coordinator, save a current ZHA or Zigbee2MQTT backup. If asked, confirm it on the panel under **Coordinator backup**. The automatic loopback backup alone does not authorize a switch.
 
 Frame 0.5.0 needs SONOFF's NCP GBL in `/oem/firmware/` to switch back. Stock 4.x has it. Stock 3.x lacks it and uses a separate `zgateway` process, so 3.x and earlier agents retain Off and Zigbee coordinator only. Panel testing used 4.5.3. See the [S1 rationale](../../aqara-s1-plus/docs/radio.md) for avoiding multi-PAN. This frame has one UART owner and one protocol at a time.
 
@@ -76,7 +76,7 @@ The maintainer formed a temporary coordinator network with bellows and zigpy and
 - **Coordinator.** Over TCP, bellows and zigpy formed a temporary network, opened joining for 60 seconds, scanned energy, backed up the network and recovered it after restart. HA already had a ZHA coordinator, so this test used ZHA's stack directly.
 - **Zigbee router.** With ZHA permit open, `plugin network-steering start 0` joined the real network. ZHA interviewed the router and exposed Identify. The maintainer ran `network leave` and removed it from ZHA. A follow-up panel test of the renamed build showed **Glassworks NSPanel Pro 120 router** in ZHA.
 - **Thread router.** With auto-attach disabled and the dataset from HA's OTBR, `ifconfig up` and `thread start` produced a child, then a router after about 50 seconds. The router table populated.
-- **Thread border router.** On the same VLAN as HA's OTBR, `br state` reported running. The panel published a route, saw the peer border router and shared its favored on-link prefix. SRP, REST and `_meshcop._udp` discovery worked. A Mac reached the panel's Thread address with no packet loss. This did not isolate forwarding through the panel. A reflector retained stale records after SIGTERM.
+- **Thread border router.** On the same VLAN as HA's OTBR, `br state` reported running. The panel published a route, saw the peer border router and shared its favored on-link prefix. SRP, REST and `_meshcop._udp` discovery worked. A Mac reached the panel's Thread address with no packet loss. This run did not isolate forwarding through the panel, which was confirmed later (below). A reflector retained stale records after SIGTERM.
 
 The supervisor now requires a `Done` response to each of `srp server disable`, `br disable`, `thread stop` and `ifconfig down` before sending SIGTERM. An unconfirmed shutdown or failed IPv6 rule deletion keeps cleanup pending for the next pass. If OTBR exits unexpectedly, the supervisor retries after 5, 15 and 60 seconds. After three failed restarts, switch Off and back to retry. A minute of healthy operation resets the retry budget.
 
@@ -84,4 +84,13 @@ The supervisor now requires a `Done` response to each of `srp server disable`, `
 
 Run `tools/radio/build.sh OUT` from the frame directory. The [builder](../tools/radio/build.sh) pins Nabu Casa's source and image, Simplicity SDK 2026.6.1, GCC 14.2.1.20241119 and the build timestamp. The [ZAP override](../tools/radio/config/zcl/zcl_config.zap) changes only the Basic cluster manufacturer and model. The router retains router_nvram_reset, eui64_unique, beacon_filter and bootloader_cli. Its generated HFXO configuration is 38.4 MHz with CTUNE 140 fallback. The [arm64 OTBR build](../tools/radio/build-otbr.sh) follows S1's pinned REST profile and uses `spinel+hdlc+uart:///dev/ttyS5?uart-baudrate=115200` without CPC. Kiln and the signed frame bundle include both application images. The NCP stays on the panel.
 
-**Still untested on the panel.** The maintainer approved merging with the integrated supervisor run owed at the next Kiln install. Exercise switching and recovery, joined v14 coordinator backup, UART ownership, reboot and Off. Isolate forwarding through this border router and check netd rules, Wi-Fi reconnect, firewall denial from another host, mDNS goodbyes and restoration of forwarding and RA settings.
+**Verified with the integrated supervisor (2026-12-16),** on a stock 4.5.3 panel installed through Kiln ([test notes](https://github.com/GlassworksHQ/glassworks/pull/2835)). The panel switched through every role and back to the coordinator:
+
+- **Thread router:** took the dataset through the panel's QR page and came up as `router`.
+- **Thread border router:** `ok thread: REST :8081, waiting for Home Assistant to add this border router`.
+- **Zigbee router:** flashed and reported `not joined`.
+- **Zigbee coordinator:** SONOFF's NCP restored, `ok zigbee_tcp: EZSP on tcp:6638`.
+
+**Forwarding through the border router works** on a panel, tested by the maintainer (reported 2026-12-24).
+
+**Still untested on the panel.** The backup question when leaving a coordinator network that is in use, recovery from a failed switch, and a reboot in each role. Also check netd rules, Wi-Fi reconnect, firewall denial from another host, mDNS goodbyes and restoration of forwarding and RA settings.
