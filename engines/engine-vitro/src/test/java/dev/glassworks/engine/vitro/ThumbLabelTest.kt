@@ -181,6 +181,69 @@ class ThumbLabelTest {
         assertEquals("none of them sent a value", emptyList<Double>(), sent)
     }
 
+    /** Gives [s] a keyboard's focus, which shows the number without a finger. */
+    private fun focus(s: HaRowSlider) {
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        ShadowLooper.idleMainLooper()
+        s.requestFocus()
+        ShadowLooper.idleMainLooper(200, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue("shown by focus", s.tip.visible)
+    }
+
+    @Test
+    fun itFollowsTheSliderWhenThePageScrolls() {
+        for (keyboard in listOf(false, true)) {
+            layer.removeAllViews()
+            (layer.parent as? VitroView)?.removeView(layer)
+            layer.scrollTo(0, 0)
+            val s = slider(x = 146, top = 232, max = 100)
+            show()
+            if (keyboard) focus(s) else s.finger(MotionEvent.ACTION_DOWN, 50f)
+            val before = s.tip.box
+            layer.scrollTo(0, 100)
+            page.viewTreeObserver.dispatchOnPreDraw()
+            assertEquals("keyboard $keyboard", before.top - 100f, s.tip.box.top, 0f)
+            assertEquals(before.left, s.tip.box.left, 0f)
+            // So far up that there's no room over the thumb any more.
+            layer.scrollTo(0, 215)
+            page.viewTreeObserver.dispatchOnPreDraw()
+            assertTrue("under the thumb: ${s.tip.box}", s.tip.box.top > 17f + 16f)
+            assertFalse("no layout for it", page.isLayoutRequested)
+            s.stop()
+        }
+    }
+
+    @Test
+    fun itGoesWithAViewThatIsHiddenAndKept() {
+        for (keyboard in listOf(false, true)) {
+            layer.removeAllViews()
+            (layer.parent as? VitroView)?.removeView(layer)
+            layer.visibility = View.VISIBLE
+            val s = slider(x = 146, top = 132, max = 100)
+            show()
+            if (keyboard) focus(s) else s.finger(MotionEvent.ACTION_DOWN, 50f)
+            assertTrue(s.tip.visible)
+            layer.visibility = View.GONE
+            assertFalse("keyboard $keyboard", s.tip.visible)
+            // The finger is still down: moving it brings nothing back.
+            if (!keyboard) s.finger(MotionEvent.ACTION_MOVE, 80f)
+            assertFalse(s.tip.visible)
+        }
+    }
+
+    @Test
+    fun aFingerStillDownUnderADialogBringsNothingBack() {
+        val s = slider(x = 146, top = 132, max = 100)
+        show()
+        s.finger(MotionEvent.ACTION_DOWN, 50f)
+        s.dispatchWindowFocusChanged(false)
+        s.finger(MotionEvent.ACTION_MOVE, 80f)
+        assertFalse(s.tip.visible)
+        s.dispatchWindowFocusChanged(true)
+        s.finger(MotionEvent.ACTION_MOVE, 60f)
+        assertEquals("60", s.tip.showing)
+    }
+
     @Test
     fun whereATouchMayBeAScrollItWaitsForTheSlide() {
         val s = slider(x = 146, top = 132, max = 100, scrolls = true)

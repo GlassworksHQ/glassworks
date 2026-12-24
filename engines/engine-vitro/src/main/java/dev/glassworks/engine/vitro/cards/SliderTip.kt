@@ -13,6 +13,7 @@ import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -22,7 +23,8 @@ import dev.glassworks.ui.Inter
 /**
  * A value a slider shows over the page while it's moved ([SliderBubble], [ThumbLabel]). It's drawn over the whole layer
  * the slider is in (the dashboard with its header, or the [MoreInfoSheet]), so neither the slider nor its card cuts it,
- * and what opens over that layer covers it too. It asks for no layout: a move draws it again, nothing else.
+ * and what opens over that layer covers it too. It asks for no layout: a move draws it again, nothing else. While it's
+ * there it stands where the slider is, also when the page scrolls under it: looked up before each frame, and only then.
  */
 internal abstract class SliderTip(protected val ctx: VitroCardContext, protected val slider: View, sizeCss: Float, private val fadeMs: Long) {
     protected val dp = ctx.dp
@@ -45,6 +47,16 @@ internal abstract class SliderTip(protected val ctx: VitroCardContext, protected
     private val fadeOut = Runnable { fade(0f) }
     private val from = IntArray(2)
     private val to = IntArray(2)
+
+    /** Where the slider was in the window when it was last placed. */
+    private val placed = IntArray(2)
+    private val follow = ViewTreeObserver.OnPreDrawListener {
+        host?.let { h ->
+            slider.getLocationInWindow(from)
+            if (!from.contentEquals(placed)) placeIn(h)
+        }
+        true
+    }
 
     /** What it says while it's up, else null. */
     var showing: String? = null
@@ -72,6 +84,7 @@ internal abstract class SliderTip(protected val ctx: VitroCardContext, protected
 
     private fun placeIn(host: ViewGroup) {
         slider.getLocationInWindow(from)
+        from.copyInto(placed)
         host.getLocationInWindow(to)
         // Where it was, and where it is.
         drawable.invalidateSelf()
@@ -95,8 +108,14 @@ internal abstract class SliderTip(protected val ctx: VitroCardContext, protected
         animator = null
         showing = null
         shown = 0f
-        host?.overlay?.remove(drawable)
+        detach()
+    }
+
+    private fun detach() {
+        val h = host ?: return
         host = null
+        h.overlay.remove(drawable)
+        slider.viewTreeObserver.removeOnPreDrawListener(follow)
     }
 
     private fun attach(): ViewGroup? {
@@ -105,6 +124,7 @@ internal abstract class SliderTip(protected val ctx: VitroCardContext, protected
         return (v as? ViewGroup)?.also {
             host = it
             it.overlay.add(drawable)
+            slider.viewTreeObserver.addOnPreDrawListener(follow)
         }
     }
 
@@ -114,10 +134,7 @@ internal abstract class SliderTip(protected val ctx: VitroCardContext, protected
         animator = HaMotion.run(slider, fadeMs) { t ->
             shown = HaMotion.lerp(from, to, t)
             drawable.invalidateSelf()
-            if (t >= 1f && to == 0f) {
-                host?.overlay?.remove(drawable)
-                host = null
-            }
+            if (t >= 1f && to == 0f) detach()
         }
     }
 

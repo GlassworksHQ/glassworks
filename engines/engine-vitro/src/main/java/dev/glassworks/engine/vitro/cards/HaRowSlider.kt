@@ -59,7 +59,12 @@ internal class HaRowSlider(
         SliderAccess.install(this)
     }
 
-    private fun showTip() = tip.show(value, thumbX())
+    /** Something is over the page: a finger still down under it brings no number back. */
+    private var covered = false
+
+    private fun showTip() {
+        if (!covered && isShown) tip.show(value, thumbX())
+    }
 
     /** A new number, or a new place for it, while the label is up. */
     private fun renewTip() {
@@ -284,7 +289,14 @@ internal class HaRowSlider(
     /** A dialog, or another app, came over the page. */
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
-        if (!hasWindowFocus) tip.hide()
+        covered = !hasWindowFocus
+        if (covered) tip.hide()
+    }
+
+    /** Its view was hidden and kept, for another one: no detach and no cancelled touch says so. */
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (!isShown) tip.remove()
     }
 
     /** The screen went off, or the page is no longer shown. */
