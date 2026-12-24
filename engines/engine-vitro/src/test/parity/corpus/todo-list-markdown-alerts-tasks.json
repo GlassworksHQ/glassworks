@@ -10,7 +10,7 @@
  "fixture": {
   "states": {
    "todo.chores": {
-    "state": "6",
+    "state": "7",
     "last_changed": "-20m",
     "attributes": {
      "friendly_name": "Chores",
@@ -28,11 +28,18 @@
   "todo": {
    "todo.chores": [
     {
-     "summary": "Task list",
-     "uid": "item-1",
+     "summary": "Open task",
+     "uid": "item-1a",
      "status": "needs_action",
      "due": null,
-     "description": "- [ ] Filters\n- [x] Bulbs"
+     "description": "- [ ] Filters"
+    },
+    {
+     "summary": "Done task",
+     "uid": "item-1b",
+     "status": "needs_action",
+     "due": null,
+     "description": "- [x] Bulbs"
     },
     {
      "summary": "Short note",

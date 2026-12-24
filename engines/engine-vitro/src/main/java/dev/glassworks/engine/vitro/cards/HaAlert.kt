@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.ui.Inter
+import kotlin.math.ceil
 
 /**
  * `ha-alert` (error by default): 8 px around, its type's color at 12 % over it (4 px corners), the type's 24 px icon in
@@ -66,6 +67,42 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
             marginEnd = ctx.px(8f)
         })
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        // In HA's ha-alert, `.main-content` sits inside `.content { display: flex }` with `min-width: auto`
+        // (its min-content width: the widest single character under `overflow-wrap: anywhere`), so on a very
+        // narrow card it refuses to shrink below its widest glyph and eats into its end margin instead.
+        if (text.parent === this && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+            val lp = text.layoutParams as LayoutParams
+            val endDefault = ctx.px(8f)
+            val avail = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - ctx.px(24f) - lp.marginStart - endDefault
+            val needed = if (avail > 0 && avail < ctx.px(24f)) maxGlyphAdvancePx() else 0
+            val end = if (needed > avail) (endDefault - (needed - avail)).coerceAtLeast(0) else endDefault
+            if (lp.marginEnd != end) {
+                lp.marginEnd = end
+                lp.resolveLayoutDirection(layoutDirection)
+            }
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    private fun maxGlyphAdvancePx(): Int {
+        val s = text.wholeText
+        if (s.isEmpty()) return 0
+        val p = text.paint
+        var best = 0f
+        var i = 0
+        while (i < s.length) {
+            val next = Character.offsetByCodePoints(s, i, 1)
+            val ch = s[i]
+            if (ch != '\n' && ch != ' ' && ch != '\t') {
+                val w = p.measureText(s, i, next)
+                if (w > best) best = w
+            }
+            i = next
+        }
+        return ceil(best).toInt()
     }
 
     fun bind(message: String) {

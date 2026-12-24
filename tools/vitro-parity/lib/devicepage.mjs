@@ -1106,13 +1106,14 @@ export async function pageProbe(opts, topLevelViewCards) {
     let clamp = 0;
     let clampEll = null;
     let block = null;
+    let clampBlocked = false;
     const topLayer = (el) => { try { return el.matches(':popover-open') || el.matches(':modal'); } catch { return false; } };
     for (let e = box; e && e.nodeType === 1; e = up(e)) {
       const es = getComputedStyle(e);
       const lc = parseInt(es.webkitLineClamp || es.getPropertyValue('-webkit-line-clamp'), 10);
       const own = !block && es.display !== 'inline' && es.display !== 'contents';
       if (own) block = e;
-      if (lc > 0 && !clamp) {
+      if (lc > 0 && !clamp && !clampBlocked) {
         clamp = lc;
         // A clamped block draws its ellipsis whatever its text-overflow says: at its own content edge.
         const cr = e.getBoundingClientRect();
@@ -1121,6 +1122,9 @@ export async function pageProbe(opts, topLevelViewCards) {
           width: ellipsisWidth(es), slack: 0, rtl: es.direction === 'rtl',
         };
       }
+      // CSS -webkit-line-clamp only clamps lines in the same block formatting context; it does not descend across
+      // flex, grid, table, or inline-block containers (such as <ha-alert>'s shadow .issue-type/.content inside .description).
+      if (/(flex|grid|table|inline-block)/.test(es.display)) clampBlocked = true;
       // `overflow` doesn't apply to a non-replaced inline box, nor to one with no box (`display: contents`): HA's
       // `#states > div > * { overflow: clip visible }` clips a block row host (the number rows') at its padding box,
       // and clips nothing on an inline one (`hui-sensor-entity-row`, the script, scene, lock and select rows, which

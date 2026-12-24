@@ -399,11 +399,15 @@ class TodoDescriptionTest {
         val twoAlerts = card("> [!TIP]\n> First alert\n\n> [!CAUTION]\n> Second alert")
         assertEquals(2, all(twoAlerts).count { it.isShown && it.javaClass.simpleName == "HaAlert" })
 
-        // Narrow card (150 dp): a tall multi-line alert measures unconstrained and is not capped by pass 1's row height.
-        val narrow = card("> [!WARNING]\n> First sentence of a long warning about the attic hatch that wraps past three lines in the card.")
+        // Narrow card (150 dp): a tall multi-line alert measures unconstrained and is not capped by pass 1's row height,
+        // and honors CSS flexbox min-width: auto so its text view doesn't collapse narrower than its widest glyph.
+        val narrow = card("> [!WARNING]\n> First sentence of a long warning about the attic hatch that wraps past three lines in Home Assistant.")
         narrow.layoutParams = narrow.layoutParams.apply { width = (150f * ctx("2026.12.0").dp).toInt() }
         idleMainLooper(100, TimeUnit.MILLISECONDS)
-        val narrowAlert = all(narrow).single { it.javaClass.simpleName == "HaAlert" }
+        val narrowAlert = all(narrow).single { it.javaClass.simpleName == "HaAlert" } as ViewGroup
         assertTrue("narrow tall alert is not capped at default row height (${narrowAlert.height} px)", narrowAlert.height > 400)
+        val alertText = all(narrowAlert).filterIsInstance<TextView>().single()
+        val mWidth = alertText.paint.measureText("m")
+        assertTrue("narrow alert text (${alertText.width} px) is at least as wide as 'm' ($mWidth px)", alertText.width >= mWidth.toInt())
     }
 }
