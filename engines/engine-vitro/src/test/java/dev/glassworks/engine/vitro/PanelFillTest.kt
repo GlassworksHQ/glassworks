@@ -1,0 +1,130 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Rect
+import android.view.View
+import android.view.View.MeasureSpec
+import android.widget.TextView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.parity.ParityViews
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.PanelScrollView
+import dev.glassworks.engine.vitro.ui.VitroView
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+
+/**
+ * A panel view's card is as tall as the view, as `ha-card { height: 100% }` is in hui-panel-view (#3904). What's inside goes
+ * where each card's own styles put it. The device run of 2026-12-24 drew HA 2026.12's page for all of these.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class PanelFillTest {
+    private val store = EntityStore().apply {
+        putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Lamp")))
+        putLocal(EntityState("sensor.a", "21.5", mapOf("friendly_name" to "Room", "unit_of_measurement" to "°C")))
+        putLocal(EntityState("fan.a", "on", mapOf("friendly_name" to "Fan", "supported_features" to 1, "percentage" to 20, "percentage_step" to 10)))
+        putLocal(EntityState("climate.a", "heat", mapOf("friendly_name" to "Heat", "temperature" to 20, "current_temperature" to 19, "min_temp" to 7, "max_temp" to 35, "hvac_modes" to listOf("heat", "off"), "supported_features" to 1)))
+        putLocal(EntityState("media_player.a", "playing", mapOf("friendly_name" to "Speaker", "supported_features" to 16385, "media_title" to "Song")))
+    }
+
+    private fun panel(card: String, height: Int = 480, check: (PanelScrollView) -> Unit) {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val view = VitroView(activity.get(), store, 0xFF000000.toInt()).apply {
+                holdFirstBuildForStatesMs = 0
+                useTestSession(accessToken = { FakeHaServer.TOKEN })
+                setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"type":"panel","cards":[$card]}]}""")), null)
+            }
+            ShadowLooper.idleMainLooper()
+            view.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+            view.layout(0, 0, 960, height)
+            check(ParityViews.all(view).filterIsInstance<PanelScrollView>().single())
+        }
+    }
+
+    private fun cards(scroll: PanelScrollView) = ParityViews.all(scroll).filterIsInstance<CardSurface>().toList()
+
+    private fun PanelScrollView.at(v: View) = Rect(0, 0, v.width, v.height).also { offsetDescendantRectToMyCoords(v, it) }
+    private fun PanelScrollView.text(t: String) = at(ParityViews.all(this).filterIsInstance<TextView>().first { it.isShown && it.text.toString() == t })
+
+    @Test
+    fun theCardIsAsTallAsTheView() {
+        for (card in listOf(
+            """{"type":"entities","entities":["light.a"]}""", """{"type":"glance","entities":["light.a"]}""", """{"type":"markdown","content":"Hi"}""",
+            """{"type":"entity","entity":"sensor.a"}""", """{"type":"button","entity":"light.a"}""", """{"type":"light","entity":"light.a"}""",
+            """{"type":"tile","entity":"light.a"}""", """{"type":"thermostat","entity":"climate.a"}""", """{"type":"gauge","entity":"sensor.a"}""",
+            """{"type":"media-control","entity":"media_player.a"}""", """{"type":"clock"}""", """{"type":"date"}""", """{"type":"energy-sankey"}""",
+            """{"type":"entity-filter","entities":["light.a"],"conditions":[{"condition":"state","state":"on"}]}""",
+            """{"type":"conditional","conditions":[],"card":{"type":"entities","entities":["light.a"]}}""",
+            """{"type":"custom:mushroom-template-card","primary":"Hi"}""", """{"type":"custom:mushroom-light-card","entity":"light.a"}""",
+        )) panel(card) { scroll -> assertEquals(card, 480, cards(scroll).last().height) }
+    }
+
+    @Test
+    fun aCardLongerThanTheViewScrolls() = panel("""{"type":"entities","entities":[${List(20) { "\"light.a\"" }.joinToString()}]}""") { scroll ->
+        assertEquals(20 * 40 + 19 * 8 + 32, cards(scroll).single().height)
+        assertTrue(scroll.canScrollVertically(1))
+    }
+
+    @Test
+    fun cardsSideBySideAreEachAsTallAsTheView() {
+        val two = """{"type":"entities","entities":["light.a"]},{"type":"thermostat","entity":"climate.a"}"""
+        panel("""{"type":"horizontal-stack","cards":[$two]}""") { scroll -> assertEquals(listOf(480, 480), cards(scroll).map { it.height }) }
+        panel("""{"type":"grid","columns":2,"square":false,"cards":[$two]}""") { scroll -> assertEquals(listOf(480, 480), cards(scroll).map { it.height }) }
+    }
+
+    @Test
+    fun aVerticalStacksCardsAndCardsWithoutAFullHeightKeepTheirOwn() {
+        panel("""{"type":"vertical-stack","cards":[{"type":"entities","entities":["light.a"]}]}""") { scroll -> assertEquals(72, cards(scroll).single().height) }
+        panel("""{"type":"custom:stack-in-card","cards":[{"type":"entities","entities":["light.a"]}]}""") { scroll -> assertTrue(cards(scroll).all { it.height < 480 }) }
+    }
+
+    @Test
+    fun whatsInsideGoesWhereTheCardsOwnStylesPutIt() {
+        panel("""{"type":"entities","title":"Rooms","entities":["light.a"]}""") { assertTrue("rows stay at the top", it.text("Lamp").bottom < 140) }
+        panel("""{"type":"heading","heading":"Rooms"}""") { assertTrue("a heading sits at the bottom", it.text("Rooms").bottom > 460) }
+        panel("""{"type":"custom:mushroom-template-card","primary":"Hi"}""") { assertEquals("centered", 240, it.text("Hi").centerY(), 2) }
+        panel("""{"type":"tile","entity":"fan.a","features":[{"type":"fan-speed"}]}""") { assertEquals("centered over its feature", (480 - 54) / 2, it.text("Fan").bottom, 6) }
+        panel("""{"type":"media-control","entity":"media_player.a"}""") { scroll ->
+            assertTrue("the name at the top", scroll.text("Speaker").top < 40)
+            val lowest = ParityViews.all(scroll).filterIsInstance<MdiIconView>().filter { it.isShown }.maxOf { scroll.at(it).bottom }
+            assertTrue("its buttons at the bottom: $lowest", lowest > 440)
+        }
+    }
+
+    /** A height card_mod sets counts only with `!important`: without it the card's own `height: 100%` wins (card-mod's style comes first). */
+    @Test
+    fun aCardModHeightCountsOnlyWhenItsImportant() {
+        fun card(height: String) = """{"type":"entities","entities":["light.a"],"card_mod":{"style":"ha-card { height: $height; }"}}"""
+        panel(card("260px !important")) { assertEquals(260, cards(it).single().height) }
+        panel(card("260px")) { assertEquals(480, cards(it).single().height) }
+    }
+
+    /** The view's height changes (the header shows, a keyboard): the card follows, shorter too. */
+    @Test
+    fun theCardFollowsTheViewsHeight() = panel("""{"type":"entities","entities":["light.a"]}""") { scroll ->
+        for (h in listOf(300, 420)) {
+            scroll.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+            assertEquals(h, cards(scroll).single().measuredHeight)
+        }
+    }
+
+    private fun assertEquals(what: String, want: Int, got: Int, within: Int) = assertTrue("$what: $got, not $want", kotlin.math.abs(want - got) <= within)
+}
