@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.ErrorCardView
+import dev.glassworks.engine.vitro.ui.HaCardDrawable
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.After
@@ -345,6 +346,12 @@ class IslandHandOffReportsTest {
         val header = error.getChildAt(0)
         assertEquals("the title's row at the top", 0, header.top)
         assertTrue("as tall as its title: ${header.height}", header.height < 100)
+        // `border-width: 0`, until the script arrives and the card's own surface is back.
+        val surface = c.background as HaCardDrawable
+        assertTrue("no border round the error card", surface.borderHidden)
+        c.handleIslandMessage(cardDefined(), noReply)
+        idle()
+        assertFalse("the card's border is back", surface.borderHidden)
     }
 
     @Test

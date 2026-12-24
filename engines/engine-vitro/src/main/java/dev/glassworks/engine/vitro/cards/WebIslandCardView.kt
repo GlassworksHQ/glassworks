@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.compat.IslandCardSizes
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.HaCardDrawable
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.filledErrorCard
@@ -827,6 +828,7 @@ class WebIslandCardView(
         // The page draws nothing yet: the card's height is the error card's.
         if (!fillViewport) islandPage?.view?.let { it.layoutParams = pageParams(1, overflowEndPx, overflowBottomPx) }
         addView(error, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        (background as? HaCardDrawable)?.borderHidden = true
         ctx.main.postDelayed(giveUpWaiting, SCRIPT_WAIT_MS)
     }
 
@@ -838,6 +840,7 @@ class WebIslandCardView(
         // Until the card reports its size, the page holds the error card's: no jump in the column.
         val h = error.height.takeIf { it > 0 }
         removeView(error)
+        (background as? HaCardDrawable)?.borderHidden = false
         if (!fillViewport && h != null) islandPage?.view?.let { it.layoutParams = pageParams(h, overflowEndPx, overflowBottomPx) }
     }
 
