@@ -41,9 +41,12 @@ internal class EventEndBox(
         val widest = max(wWidest, tWidest)
         val target = EntityRowSupport.shrinkEndWidth(content, dp, full, widest)
         val cap = if (target < full) target else Int.MAX_VALUE
-        whenView.maxWidth = cap
-        whatView.maxWidth = cap
-        if (target < full) with(EntityRowSupport) { for (tv in listOf(whenView, whatView)) tv.wrapsAsCss() }
+        with(EntityRowSupport) {
+            for (tv in listOf(whenView, whatView)) {
+                tv.capTo(cap)
+                if (target < full) tv.wrapsAsCss()
+            }
+        }
     }
 
     fun exactHeight(): Float {

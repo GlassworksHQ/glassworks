@@ -320,6 +320,12 @@ internal object EntityRowSupport {
         return full to ceil(widest.toDouble()).toInt()
     }
 
+    /** At most [width] px and [lines] lines. Set only when they differ: a row does this in every measure, and each setter asks for a layout. */
+    fun TextView.capTo(width: Int, lines: Int = maxLines) {
+        if (maxLines != lines) maxLines = lines
+        if (maxWidth != width) maxWidth = width
+    }
+
     /** Lines of this text's own font's height, and one may end after a hyphen ([RowTextWidth.Breakable]). */
     fun TextView.wrapsAsCss() {
         ownFontLineHeight()
@@ -334,12 +340,11 @@ internal object EntityRowSupport {
                 val (full, widest) = textWrapWidths(endView)
                 val target = shrinkEndWidth(content, dp, full, widest)
                 val wraps = widest < full && target < full
-                endView.maxLines = if (wraps) Int.MAX_VALUE else 1
-                endView.maxWidth = if (wraps) target else Int.MAX_VALUE
+                endView.capTo(if (wraps) target else Int.MAX_VALUE, lines = if (wraps) Int.MAX_VALUE else 1)
                 // Lines of 22.4 px whatever font draws them: a Chinese one would grow its own (#4086).
                 if (wraps) endView.wrapsAsCss()
                 val add = if (wraps) (22.4f * dp * fontScale - endView.paint.getFontMetricsInt(null)).coerceAtLeast(0f) else 0f
-                endView.setLineSpacing(add, 1f)
+                if (endView.lineSpacingExtra != add) endView.setLineSpacing(add, 1f)
             }
             is EventEndBox -> endView.applyWrap(content, dp)
         }

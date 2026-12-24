@@ -477,6 +477,26 @@ class EntityRowViewTest {
         assertEquals("Off", state.layout.text.toString())
     }
 
+    /** A row sets its end's bounds in every measure: once they're set, measuring it again asks for no layout. */
+    @Test
+    fun measuringARowAgainAsksForNoLayoutOfItsEnd() {
+        put("sensor.mode", "Semi-automatic cleaning", "friendly_name" to "Mode")
+        put("sensor.temp", "21.4", "friendly_name" to "Temperature", "unit_of_measurement" to "°C")
+        put("event.bell", "2026-11-09T07:05:00+00:00", "friendly_name" to "Bell", "event_type" to "Pressed two times in a row")
+        val d = activity.resources.displayMetrics.density
+        val card = render("""{"type": "entities", "entities": [{"entity": "sensor.mode", "secondary_info": "entity-id"}, {"entity": "sensor.temp", "secondary_info": "entity-id"}, "event.bell"]}""", widthPx = (150 * d).roundToInt()).first
+        val rows = all(card).filterIsInstance<EntityRowLayout>()
+        assertEquals(3, rows.size)
+        for (row in rows) {
+            val texts = all(row.wrapEnd!!).filterIsInstance<android.widget.TextView>()
+            assertTrue(texts.isNotEmpty())
+            assertTrue(texts.none { it.isLayoutRequested })
+            row.forceLayout()
+            row.measure(View.MeasureSpec.makeMeasureSpec(row.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            assertEquals(emptyList<String>(), texts.filter { it.isLayoutRequested }.map { it.text.toString() })
+        }
+    }
+
     /** #4086: a wrapped state's baselines are 22.4 px apart and where a Latin state's are, whatever font draws its lines. */
     @Test
     fun aWrappedStatesLinesKeepTheRowsLineHeightInAnyFont() {
