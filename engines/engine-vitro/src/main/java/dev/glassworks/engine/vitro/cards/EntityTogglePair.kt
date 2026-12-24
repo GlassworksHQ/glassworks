@@ -20,25 +20,85 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 
+/** How long `ha-entity-toggle` holds an optimistic toggle before reverting when no new state arrives (`setTimeout(..., 2000)`). */
+private const val UNANSWERED_MS = 2_000L
+
 /**
  * `ha-entity-toggle` (frontend 20261125.5) while HA can't be sure of the state ([uncertain]): in place of the switch, a
  * crossed-out flash that turns the entity off and a flash that turns it on, two `ha-icon-button`s of 40 px. Each sends its
  * own command, whatever the last known state. The one that state matches takes the primary color; an unknown one matches
- * neither.
+ * neither, except that pressing On lights the On button optimistically for [UNANSWERED_MS] (or until the next state arrives),
+ * matching `ha-entity-toggle.ts`'s `_isOn = turnOn` and 2 s revert timer.
  */
-internal class EntityTogglePair(private val ctx: VitroCardContext, entityId: String) : MirrorLinearLayout(ctx.context) {
-    private val off = Half("mdi:flash-off") { EntityRowSupport.turnRowEntity(ctx, entityId, on = false) }
-    private val on = Half("mdi:flash") { EntityRowSupport.turnRowEntity(ctx, entityId, on = true) }
+internal class EntityTogglePair(private val ctx: VitroCardContext, private val entityId: String) : MirrorLinearLayout(ctx.context) {
+    private val off = Half("mdi:flash-off") { press(on = false) }
+    private val on = Half("mdi:flash") { press(on = true) }
+    private var lastState: EntityState? = null
+    private var lastName: CharSequence = ""
+    private var tappedAt: EntityState? = null
+    private var optimisticOn: Boolean? = null
+    private var taps = 0
+    private var pendingRevert: Runnable? = null
 
     init {
         orientation = HORIZONTAL
         for (half in listOf(off, on)) addView(half, LayoutParams(ctx.px(40f), ctx.px(40f)))
     }
 
+    private fun press(on: Boolean) {
+        val current = ctx.store[entityId] ?: lastState
+        val tap = ++taps
+        pendingRevert?.let(ctx.main::removeCallbacks)
+        pendingRevert = null
+        tappedAt = current
+        optimisticOn = on
+        repaint()
+        EntityRowSupport.turnRowEntity(ctx, entityId, on) { ok ->
+            if (tap != taps) return@turnRowEntity
+            if (!ok) {
+                tappedAt = null
+                optimisticOn = null
+                repaint()
+                return@turnRowEntity
+            }
+            val revert = Runnable {
+                pendingRevert = null
+                if (tap == taps && tappedAt != null && ctx.store[entityId] === tappedAt) {
+                    tappedAt = null
+                    optimisticOn = null
+                    repaint()
+                }
+            }
+            pendingRevert = revert
+            ctx.main.postDelayed(revert, UNANSWERED_MS)
+        }
+    }
+
     fun bind(s: EntityState, name: CharSequence) {
-        val isOn = EntityRowSupport.isToggleChecked(s)
-        off.bind(!isOn && s.state != "unknown", s, EntityRowSupport.turnLabel(name, on = false))
-        on.bind(isOn, s, EntityRowSupport.turnLabel(name, on = true))
+        lastState = s
+        lastName = name
+        if (s !== tappedAt) {
+            pendingRevert?.let(ctx.main::removeCallbacks)
+            pendingRevert = null
+            tappedAt = null
+            optimisticOn = null
+        }
+        repaint()
+    }
+
+    private fun repaint() {
+        val s = lastState ?: return
+        val isOn = optimisticOn ?: EntityRowSupport.isToggleChecked(s)
+        off.bind(!isOn && s.state != "unknown", s, EntityRowSupport.turnLabel(lastName, on = false))
+        on.bind(isOn, s, EntityRowSupport.turnLabel(lastName, on = true))
+    }
+
+    override fun onDetachedFromWindow() {
+        pendingRevert?.let(ctx.main::removeCallbacks)
+        pendingRevert = null
+        tappedAt = null
+        optimisticOn = null
+        super.onDetachedFromWindow()
     }
 
     private inner class Half(private val image: String, press: () -> Unit) : FrameLayout(ctx.context) {
@@ -116,9 +176,5 @@ internal class RowToggle(private val ctx: VitroCardContext, private val entityId
             switch.isEnabled = s?.state != "unavailable"
         }
         return before != switch.visibility to pair?.visibility
-    }
-
-    private companion object {
-        const val UNANSWERED_MS = 2_000L
     }
 }
