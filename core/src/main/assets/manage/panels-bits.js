@@ -25,6 +25,16 @@ export function h(tag, attrs, ...kids) {
   return e;
 }
 
+/** "Kitchen panel, Bedroom panel, and Hallway tablet", in the page's language. */
+export const listed = (names) => new Intl.ListFormat(document.documentElement.lang, { type: 'conjunction' }).format(names);
+
+/** [some] by what [key] says of each, as `[key, [...]]`, in the order they come. */
+export function grouped(some, key) {
+  const by = new Map();
+  for (const x of some) by.set(key(x), [...(by.get(key(x)) || []), x]);
+  return [...by];
+}
+
 export const dot = (tone) => h('i', { class: 'dot ' + tone });
 export const chip = (tone, word) => h('span', { class: 'chip' }, dot(tone), word);
 export const head = (title, ...right) => h('div', { class: 'lh' }, h('b', {}, title), ...right);

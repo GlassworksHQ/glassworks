@@ -215,11 +215,17 @@ Each panel has these on its own card. The bar above the cards does them for ever
 
 **Open its screen**, under **More**, goes to that panel's [Remote](#remote-control) page. A reboot, a reset and setup over the network aren't here: they need the code from the panel's screen, on its own Manage page.
 
-**Settings on several panels** lists every setting your panels have, starting with the ones that differ. Pick one, choose a value and which panels get it, and see how it went on each. Panels that can't take the value say so and are left alone, and changes that ask first still ask.
+**The Settings tab** has your panels' settings as each panel's own page shows them. At the top, *Applying settings to* says which panels they're for: all of them, until you pick others. A panel that can't be reached keeps its settings.
 
-**Shards** lists the official shards and which panels have them. Pick one, choose the panels, and click **Install**: each panel downloads it from GitHub, checks it, and restarts its app to start it. This needs no code from the panels, because a panel installs only the exact file its own version of Glassworks lists, signed with Glassworks' key. A shard from a file or a link still takes the code from that panel's screen, on its own **Shards** page.
+- **A change saves at once** on every panel you picked, and the row says where it's saved and where it isn't. **Undo** gives each panel back the value it had.
+- **A setting that differs** shows as **Mixed**, with what each panel has. Set it once for all of them, or click **Each panel** to set them apart. **Different** at the top lists only these.
+- **Changes that ask first**, such as turning on a radio, still ask, for the panels they're about. A panel that can't take a value is left alone, and one that has to restart its app for it says so.
 
-**Copy settings** makes one panel like another: pick a source and a destination to see every setting that differs (*current value → new value*), then copy only the ones you leave checked. Hardware-specific or unsupported options, credentials, and each panel's Home Assistant URL are never copied.
+Each panel's own things (its Home Assistant address, its dashboard, its relays) and sign-ins stay on its own Manage page.
+
+**The Shards tab** lists the official shards and which panels have them. Pick one, choose the panels, and click **Install**: each panel downloads it from GitHub, checks it, and restarts its app to start it. This needs no code from the panels, because a panel installs only the exact file its own version of Glassworks lists, signed with Glassworks' key. A shard from a file or a link still takes the code from that panel's screen, on its own **Shards** page.
+
+**Copy settings**, at the bottom of the Settings tab, makes one panel like another: pick a source and a destination to see every setting that differs (*current value → new value*), then copy only the ones you leave checked. Hardware-specific or unsupported options, credentials, and each panel's Home Assistant URL are never copied.
 
 Panels on an older Glassworks still list, open and copy. Update them to get the rest.
 

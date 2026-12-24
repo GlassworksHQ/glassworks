@@ -2,156 +2,230 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-// All panels' "Settings on several panels": every setting the panels have, what each has it set to, and one value for as
-// many of them as the person picks. The logic is panels-fleet.js'; each change goes to each panel as its own page sends it,
-// checked there like any other.
+// All panels' Settings: the settings as a panel's own page has them, for the panels named at the top (panels-scope.js). A
+// change is saved at once on all of them, a value they don't share shows as mixed, and the last change can be undone. The
+// logic is panels-fleet.js'; each change goes to each panel as its own page sends it, checked there like any other.
 
 import { WRITE_MS, fill, usable, words, writeSetting } from './panels-core.js';
-import { matrix, options, search, spread, takers } from './panels-fleet.js';
-import { countText, h, head, note, pressing, redraw } from './panels-bits.js';
+import { matrix, options, run, search, spread, takers } from './panels-fleet.js';
+import { countText, grouped, h, listed, note, pressing, redraw } from './panels-bits.js';
+import { scope } from './panels-scope.js';
 
-/** [ctx]: `card`, `panels()`, `access()`, `again(p)`, `stale()` (makes a check for "signed out since"), as panels-cards.js'. */
+/** [ctx]: `card`, `panels()`, `access()`, `again(p)`, `open(p)`, `stale()` (makes a check for "signed out since"), as panels-cards.js'. */
 export function settings(ctx) {
   let text = '';
-  let all = false;
-  /** The open row: `id`, the `value` picked for it, the panels left `out`, and each panel's `result`. */
-  let edit = null;
-  let sending = false;
-  const list = h('div', { class: 'gs' });
-  const tabs = h('div', { class: 'gst' });
-  const box = h('input', { class: 'fld', type: 'search', placeholder: words.findSetting, 'aria-label': words.findSetting, oninput: (e) => { text = e.target.value; rows(); } });
+  /** What shows: every section (''), what differs ('~'), or one section by its title. */
+  let part = '';
+  /** The rows opened to each panel's own value, by id. */
+  const opened = new Set();
+  /** What the last change of a row did, by its id: `value`, `was` (each panel's value before), `result`, `saving`, `undo`. */
+  const did = new Map();
+  /** One change at a time per panel, in the order they were made. */
+  const turns = new Map();
 
+  const to = scope({ panels: ctx.panels, changed: () => { did.clear(); draw(); } });
+  const list = h('div', { class: 'gs' });
+  const parts = h('div', { class: 'gst' });
+  const box = h('input', { class: 'fld', type: 'search', placeholder: words.findSetting, 'aria-label': words.findSetting, oninput: (e) => { text = e.target.value; rows(); } });
+  const top = [h('div', { class: 'gsb' }, to.el, box), parts];
   const held = pressing(ctx.card, () => draw());
 
+  /** Someone is typing a value: the field must still be there when they're done. */
+  const typing = () => {
+    const a = document.activeElement;
+    return list.contains(a) && a.matches('input[type=text],input[type=time]') && a.value !== a.defaultValue;
+  };
+  let later = false;
+  list.addEventListener('focusout', () => setTimeout(() => { if (later) draw(); }, 0));
+
   function draw() {
-    const up = ctx.panels().filter(usable);
-    ctx.card.hidden = up.length < 2;
+    ctx.card.hidden = ctx.panels().filter(usable).length < 2;
     if (ctx.card.hidden || held()) return;
-    if (!ctx.card.contains(list)) ctx.card.replaceChildren(head(words.several, h('span', {}, words.severalHint)), h('div', { class: 'gsb' }, box, tabs), list);
+    if ((later = typing())) return;
+    if (!ctx.card.contains(list)) ctx.card.replaceChildren(...top, list);
+    to.draw();
     rows();
   }
 
   function rows() {
-    const every = matrix(ctx.panels());
+    const on = to.chosen();
+    const every = matrix(on);
     const differ = every.filter((r) => !r.same);
-    const tab = (on, label, n) => h('button', { class: 'pc' + (all === on ? ' on' : ''), type: 'button', 'aria-pressed': String(all === on), 'data-f': 'tab' + on, onclick: () => { all = on; rows(); } }, label + ' · ' + n);
-    redraw(tabs, tab(false, words.different, differ.length), tab(true, words.allSettings, every.length));
-    // Searching looks through all of them: a setting that's the same everywhere is still one to change everywhere.
-    const from = text.trim() || all ? every : every.filter((r) => !r.same || r.id === edit?.id);
-    const shown = search(from, text);
+    const groups = [...new Set(every.map((r) => r.group))];
+    if (part && part !== '~' && !groups.includes(part)) part = '';
+    const tab = (id, label) => h('button', { class: 'pc' + (part === id ? ' on' : ''), type: 'button', 'aria-pressed': String(part === id), 'data-f': 'part:' + id, onclick: () => { part = id; rows(); } }, label);
+    redraw(parts, tab('', words.everything), on.length > 1 ? tab('~', words.different + ' · ' + differ.length) : null, ...groups.map((g) => tab(g, g)));
+    // Searching looks everywhere, whichever part shows.
+    const from = text.trim() || !part ? every : part === '~' ? every.filter((r) => !r.same || did.has(r.id)) : every.filter((r) => r.group === part);
     let group = null;
-    const kids = shown.flatMap((r) => {
+    const kids = search(from, text).flatMap((r) => {
       const title = r.group === group ? null : h('div', { class: 'gl' }, (group = r.group));
-      return [title, row(r)];
+      return [title, row(r, on)];
     });
-    redraw(list, ...(kids.length ? kids : [note(text.trim() ? words.noSetting : words.allSame)]));
+    redraw(list, ...(kids.length ? kids : [note(!on.length ? words.pickSome : text.trim() ? words.noSetting : words.allSame)]),
+      on.length === 1 ? h('div', { class: 'row static note' }, h('span', {}, fill(words.ownPage, { name: on[0].name })), h('button', { class: 'pill sm', type: 'button', 'data-f': 'own', onclick: () => ctx.open(on[0]) }, words.manage)) : null);
   }
 
-  function row(r) {
-    const open = edit?.id === r.id;
-    const values = spread(r);
-    const line = values.length === 1 ? values[0].shown + ' · ' + countText(words.onPanels, r.on.length)
-      : values.map((v) => v.shown + ' (' + v.names.join(', ') + ')').join(' · ');
+  /** One setting: its name, its control for all the picked panels, and under them each panel's own when it's opened. */
+  function row(r, on) {
+    const now = did.get(r.id);
+    // While it saves, a control shows what was picked, on the panels it was picked for.
+    const coming = (origins) => now?.saving && now.value !== null && origins.every((o) => now.was.has(o));
+    const all = coming(r.on.map((x) => x.panel.origin));
+    const mixed = !r.same && !all;
+    const missing = on.filter((p) => !r.on.some((x) => x.panel.origin === p.origin)).map((p) => p.name);
+    // On a phone, anything but a switch goes under the name.
+    const wide = r.kind !== 'switch';
+    const says = [r.on.find((x) => x.item.hint)?.item.hint, missing.length && fill(words.notOn, { names: listed(missing) })].filter(Boolean).join(' ');
+    // What each has now, as long as that fits in a line or two.
+    const has = mixed ? spread(r).map((v) => v.shown + ' (' + listed(v.names) + ')').join(' · ') : '';
+    const open = opened.has(r.id) && r.on.length > 1;
+    const each = r.on.length > 1 ? h('button', { class: 'chip mx' + (mixed ? ' is' : ''), type: 'button', 'aria-expanded': String(open), 'data-f': 'each:' + r.id, onclick: () => {
+      if (open) opened.delete(r.id); else opened.add(r.id);
+      rows();
+    } }, words.each, h('i', { class: 'chev', 'aria-hidden': 'true' }, '›')) : null;
     return h('div', { class: 'gsr' + (open ? ' on' : '') },
-      h('button', { class: 'row', type: 'button', 'aria-expanded': String(open), 'data-f': r.id, disabled: sending, onclick: () => {
-        edit = open ? null : { id: r.id, value: values[0].value, out: new Set(), result: null };
-        rows();
-      } }, h('div', {}, h('b', {}, r.label), h('span', {}, line)), h('i', { class: 'chev', 'aria-hidden': 'true' }, '›')),
-      open ? editor(r) : null);
+      h('div', { class: 'row static' + (wide ? ' wide' : '') }, h('div', {}, h('b', {}, r.label), says ? h('span', {}, says) : null, has ? h('span', { class: 'has' }, has) : null), each,
+        control(r, r.on, all ? now.value : mixed ? null : r.on[0].item.value, 'v:' + r.id)),
+      open ? h('div', { class: 'gse' }, ...r.on.map((x) => h('div', { class: 'row static' + (wide ? ' wide' : '') }, h('div', {}, h('b', {}, x.panel.name)),
+        control(r, [x], coming([x.panel.origin]) ? now.value : x.item.value, 'v:' + r.id + '\n' + x.panel.origin)))) : null,
+      now ? outcome(r, now) : null);
   }
 
-  /** The control for one value, by the setting's kind. [set] takes what a person picks. */
-  function control(r, set) {
-    const now = edit.value;
-    const name = { 'aria-label': r.label, 'data-f': 'value', disabled: sending };
-    const listed = options(r);
-    if (listed) return h('select', { class: 'fld', ...name, onchange: (e) => set(e.target.value) }, ...listed.map(([v, n]) => h('option', { value: v, selected: v === now }, n)));
+  /** The control for [on]'s panels at [value]; null when they don't share one. What a person picks is saved at once. */
+  function control(r, on, value, f) {
+    const mixed = value === null;
+    const name = { 'aria-label': on.length === 1 && r.on.length > 1 ? r.label + ', ' + on[0].panel.name : r.label, 'data-f': f, disabled: !!did.get(r.id)?.saving };
+    const set = (v) => change(r, on, v);
+    if (r.kind === 'switch') {
+      return h('button', { class: 'tg' + (mixed ? ' mix' : value === 'on' ? ' on' : ''), type: 'button', role: 'checkbox', 'aria-checked': mixed ? 'mixed' : String(value === 'on'), ...name, onclick: () => set(value === 'on' ? 'off' : 'on') }, h('i', {}));
+    }
+    const choices = options({ ...r, on });
+    if (choices) {
+      return h('select', { class: 'fld', ...name, onchange: (e) => set(e.target.value) }, mixed ? h('option', { value: '', selected: true, disabled: true }, words.mixed) : null,
+        ...choices.map(([v, n]) => h('option', { value: v, selected: v === value }, n)));
+    }
     if (r.kind === 'slider') {
-      const i = r.on[0].item;
-      const shown = h('output', {}, now);
-      return h('div', { class: 'slr' }, h('input', { type: 'range', ...name, min: i.min, max: i.max, step: i.step, value: now,
-        oninput: (e) => { shown.textContent = e.target.value; set(e.target.value); } }), shown);
+      const i = on[0].item;
+      const shown = h('output', {}, mixed ? words.mixed : on[0].item.value === value ? i.shown || value : value);
+      return h('div', { class: 'slr' }, h('input', { type: 'range', ...name, min: i.min, max: i.max, step: i.step, value: mixed ? spread(r)[0].value : value,
+        oninput: (e) => { shown.textContent = e.target.value; }, onchange: (e) => set(e.target.value) }), shown);
     }
     if (r.kind === 'time-range') {
-      const [from = '', to = ''] = now.split('-');
-      const send = () => set(on.checked && a.value && b.value ? a.value + '-' + b.value : '');
-      const time = (label, value) => h('input', { class: 'fld', type: 'time', 'aria-label': label, value, disabled: sending, oninput: send });
-      const on = h('input', { type: 'checkbox', checked: !!now, ...name, onchange: send });
-      const a = time(words.from, from || '22:00');
-      const b = time(words.to, to || '07:00');
-      return h('div', { class: 'gsw' }, h('label', {}, on, words.on), a, h('span', {}, '–'), b);
+      const [from = '', until = ''] = (value || '').split('-');
+      const send = () => { const v = yes.checked ? (a.value && b.value ? a.value + '-' + b.value : null) : ''; if (v !== null && v !== value) set(v); };
+      const time = (label, v, part) => h('input', { class: 'fld', type: 'time', 'aria-label': r.label + ', ' + label, 'data-f': f + part, value: v, disabled: name.disabled, onchange: send });
+      const yes = h('input', { type: 'checkbox', checked: !!value, ...name, onchange: send });
+      yes.indeterminate = mixed;
+      const a = time(words.from, from || '22:00', ':from');
+      const b = time(words.to, until || '07:00', ':to');
+      return h('div', { class: 'gsw' }, h('label', {}, yes, mixed ? words.mixed : words.on), a, h('span', {}, '–'), b);
     }
-    return h('input', { class: 'fld', type: 'text', ...name, value: now, spellcheck: 'false', autocomplete: 'off', oninput: (e) => set(e.target.value.trim()) });
+    return h('input', { class: 'fld', type: 'text', ...name, value: value ?? '', placeholder: mixed ? words.mixed : '', spellcheck: 'false', autocomplete: 'off',
+      onchange: (e) => set(e.target.value.trim()), onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') { e.target.value = e.target.defaultValue; e.target.blur(); } } });
   }
 
-  /** The control, and under it who gets the value. Only that part redraws as the value changes, never the control in use. */
-  function editor(r) {
-    const under = h('div', {});
-    const fresh = () => redraw(under, ...who(r));
-    fresh();
-    return h('form', { class: 'gse', onsubmit: (e) => { e.preventDefault(); apply(r, goes(r), null); } },
-      control(r, (v) => { edit.value = v; edit.result = null; fresh(); }), under);
+  /** What the last change did, under its row: where it's saved, where it isn't and why, or the panels' question. */
+  function outcome(r, o) {
+    if (o.saving) return h('p', { class: 'gso', role: 'status' }, words.saving);
+    const of = (...states) => [...o.result].filter(([, x]) => states.includes(x.state));
+    const names = (some) => listed(some.map(([origin]) => o.names.get(origin)));
+    const saved = of('done', 'pending');
+    const failed = grouped(of('failed'), ([, x]) => x.why);
+    const asks = grouped(of('ask'), ([, x]) => x.ask.title + '\n' + x.ask.detail);
+    const restart = saved.filter(([, x]) => x.restart);
+    const link = (f, label, onclick) => h('button', { class: 'lk', type: 'button', 'data-f': f + ':' + r.id, onclick }, label);
+    const pick = (some) => some.map(([origin]) => r.on.find((x) => x.panel.origin === origin)).filter(Boolean);
+    return h('div', { class: 'gso', role: 'status' },
+      saved.length ? h('p', { class: 'ok' }, o.undo ? words.undone : countText(words.savedOn, saved.length), ' ', o.undo || asks.length ? null : link('undo', words.undo, () => undo(r, o))) : null,
+      restart.length ? h('p', {}, fill(words.restartOn, { names: names(restart) }), ' ', link('restart', words.restartNow, () => restartThem(r, o, pick(restart).map((x) => x.panel)))) : null,
+      o.cant.length ? h('p', {}, fill(words.cantTake, { names: listed(o.cant) })) : null,
+      ...failed.map(([why, some]) => h('p', { class: 'bad' }, h('b', {}, names(some)), ' ' + why + ' ', link('retry:' + why, words.retry, () => send(r, some.map(([origin, x]) => [origin, x.value]), o)))),
+      ...asks.map(([, some]) => {
+        const q = some[0][1].ask;
+        return h('div', { class: 'cpa' }, h('b', {}, q.title), h('p', {}, names(some) + ': ' + q.detail),
+          h('div', { class: 'gsq' },
+            h('button', { class: 'pill sm danger', type: 'button', 'data-f': 'yes:' + r.id, onclick: () => send(r, some.map(([origin, x]) => [origin, x.value, x.ask.id]), o) }, q.action || words.confirm),
+            h('button', { class: 'pill sm', type: 'button', 'data-f': 'no:' + r.id, onclick: () => {
+              for (const [origin] of some) o.result.delete(origin);
+              if (!o.result.size) did.delete(r.id);
+              rows();
+            } }, words.cancel)));
+      }));
   }
 
-  /** The panels the open row's value goes to: the ones it changes, less the ones left out. */
-  const goes = (r) => takers(r, edit.value).change.filter((p) => !edit.out.has(p.origin));
-
-  function who(r) {
-    const t = takers(r, edit.value);
-    const send = goes(r);
-    const asks = edit.result ? r.on.filter((x) => edit.result.get(x.panel.origin)?.state === 'ask') : [];
-    const lines = r.on.map(({ panel, item }) => {
-      const o = edit.result?.get(panel.origin);
-      const can = t.change.includes(panel);
-      const say = o && o.state !== 'done' ? (o.state === 'ask' ? words.asks : o.state === 'pending' ? words.pending : o.why)
-        : o ? words.changed + (o.restart ? ' ' + fill(words.restartOne, { name: panel.name }) : '')
-          : t.have.includes(panel) ? words.hasIt : can ? item.shown || words.none : fill(words.cant, { name: panel.name });
-      return h('label', { class: 'row cp' + (o?.state === 'failed' ? ' bad' : '') + (can ? '' : ' quiet') },
-        h('input', { type: 'checkbox', checked: can && !edit.out.has(panel.origin), disabled: !can || sending, 'data-f': 'to:' + panel.origin, onchange: (e) => {
-          if (e.target.checked) edit.out.delete(panel.origin); else edit.out.add(panel.origin);
-          rows();
-        } }), h('div', {}, h('b', {}, panel.name), h('span', {}, say)));
-    });
-    return [...lines,
-      asks.length ? h('div', { class: 'cpa' }, ...asks.map(({ panel }) => { const a = edit.result.get(panel.origin).ask; return h('p', {}, panel.name + ': ' + a.title + ' ' + a.detail); }),
-        h('button', { class: 'pill danger', type: 'button', 'data-f': 'confirm', disabled: sending, onclick: () => apply(r, asks.map((x) => x.panel), edit.result) }, words.confirm)) : null,
-      h('div', { class: 'cpf' }, h('span', {}), h('button', { class: 'pill primary', type: 'submit', 'data-f': 'set', disabled: !send.length || sending },
-        sending ? words.setting : send.length ? countText(words.setOn, send.length) : words.nothingToSet))];
+  /** [value] for [on]'s panels: to the ones it changes. The ones that can't take it keep theirs, and the row says so. */
+  function change(r, on, value) {
+    const t = takers({ ...r, on }, value);
+    if (!t.change.length && !t.cant.length) return rows();
+    const o = { value, was: new Map(on.map((x) => [x.panel.origin, x.item.value])), names: new Map(on.map((x) => [x.panel.origin, x.panel.name])), cant: t.cant.map((p) => p.name), result: new Map() };
+    did.set(r.id, o);
+    return t.change.length ? send(r, t.change.map((p) => [p.origin, value]), o) : rows();
   }
 
-  /** Sends the open row's value to [to], all at once: they're separate panels. [asked]: the questions a person agreed to. */
-  async function apply(r, to, asked) {
-    if (sending) return;
-    sending = true;
-    const e = edit;
+  /** Each panel's value from before the change, on the ones that took it. */
+  function undo(r, o) {
+    const back = [...o.result].filter(([, x]) => x.state === 'done' || x.state === 'pending').map(([origin]) => [origin, o.was.get(origin)]);
+    const u = { ...o, value: null, undo: true, cant: [], result: new Map() };
+    did.set(r.id, u);
+    return send(r, back, u);
+  }
+
+  /** Saves `[address, value, answer]` each, all panels at once; [answer] is the question's a person agreed to. */
+  async function send(r, writes, o) {
     const stale = ctx.stale();
+    o.saving = true;
     rows();
     try {
       const access = await ctx.access();
       if (!access || stale()) return;
-      const result = new Map(asked);
-      await Promise.all(to.map(async (p) => {
-        const id = asked?.get(p.origin)?.ask?.id;
-        result.set(p.origin, await writeSetting(p, access, { section: r.section, key: r.key, value: e.value, ...(id ? { answer: id } : {}) }, undefined, WRITE_MS, undefined, stale));
-      }));
+      const went = await Promise.all(writes.map(([origin, value, answer]) => inTurn(origin, async () => {
+        const p = ctx.panels().find((x) => x.origin === origin);
+        const x = stale() || !p ? { state: 'failed', why: words.pickSome }
+          : await writeSetting(p, access, { section: r.section, key: r.key, value, ...(answer ? { answer } : {}) }, undefined, WRITE_MS, undefined, stale);
+        o.result.set(origin, { ...x, value });
+        return ['done', 'pending'].includes(x.state) ? p : null;
+      })));
       if (stale()) return;
-      e.result = result;
       // Read back rather than assumed: a panel may round a value, and one change can bring other settings along.
-      await Promise.all(to.filter((p) => ['done', 'pending'].includes(result.get(p.origin).state)).map((p) => ctx.again(p)));
+      await Promise.all(went.filter(Boolean).map((p) => ctx.again(p)));
     } finally {
-      sending = false;
+      o.saving = false;
       if (!stale()) draw();
     }
   }
 
+  function inTurn(origin, f) {
+    const next = (turns.get(origin) ?? Promise.resolve()).then(f);
+    turns.set(origin, next.catch(() => {}));
+    return next;
+  }
+
+  async function restartThem(r, o, panels) {
+    const stale = ctx.stale();
+    const access = await ctx.access();
+    if (!access || stale()) return;
+    await Promise.all(panels.map(async (p) => {
+      const x = await run(p, access, 'restart', undefined, undefined, undefined, stale);
+      const was = o.result.get(p.origin);
+      o.result.set(p.origin, x.ok ? { ...was, restart: false } : { ...was, state: 'failed', why: x.why });
+      if (x.ok) for (const ms of [15_000, 40_000]) setTimeout(() => { if (!stale()) ctx.again(p); }, ms);
+    }));
+    if (!stale()) draw();
+  }
+
   function clear() {
     held.drop();
-    edit = null;
+    later = false;
     text = '';
+    part = '';
     box.value = '';
+    did.clear();
+    opened.clear();
+    to.clear();
     ctx.card.hidden = true;
     ctx.card.replaceChildren();
   }
 
-  return { draw, clear, busy: () => sending || edit !== null };
+  return { draw, clear, busy: () => typing() || [...did.values()].some((o) => o.saving || [...o.result.values()].some((x) => x.state === 'ask')) };
 }
