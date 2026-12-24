@@ -1,0 +1,146 @@
+{
+ "title": "Entities weather rows: today's high and low, the first day's precipitation, the humidity, a secondary line, and states with no picture",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   "weather.home",
+   {
+    "entity": "weather.home",
+    "name": "Garden",
+    "secondary_info": "entity-id"
+   },
+   "weather.coast",
+   "weather.bare",
+   {
+    "type": "weather-entity",
+    "entity": "weather.odd",
+    "icon": "mdi:home"
+   },
+   "weather.gone"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "weather.home": {
+    "state": "partlycloudy",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Home",
+     "temperature": 16.7,
+     "supported_features": 1,
+     "temperature_unit": "°C",
+     "precipitation_unit": "mm",
+     "humidity": 64
+    }
+   },
+   "weather.coast": {
+    "state": "rainy",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Coast",
+     "temperature": 14,
+     "supported_features": 1,
+     "temperature_unit": "°C",
+     "precipitation_unit": "mm",
+     "humidity": 64
+    }
+   },
+   "weather.bare": {
+    "state": "clear-night",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Bare",
+     "temperature": 8.5,
+     "temperature_unit": "°C",
+     "precipitation_unit": "mm",
+     "humidity": 64
+    }
+   },
+   "weather.odd": {
+    "state": "exceptional",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Odd",
+     "temperature": 31,
+     "temperature_unit": "°C"
+    }
+   },
+   "weather.gone": {
+    "state": "unavailable",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Gone"
+    }
+   }
+  },
+  "forecast": {
+   "weather.home": {
+    "daily": [
+     {
+      "condition": "sunny",
+      "datetime": "@D+0 12:00",
+      "temperature": 21.4,
+      "templow": 12.8,
+      "precipitation": 2.35
+     },
+     {
+      "condition": "sunny",
+      "datetime": "@D+1 12:00",
+      "temperature": 19,
+      "templow": 11,
+      "precipitation": 0
+     },
+     {
+      "condition": "sunny",
+      "datetime": "@D+2 12:00",
+      "temperature": 17.5,
+      "templow": 9.5,
+      "precipitation": 4
+     },
+     {
+      "condition": "sunny",
+      "datetime": "@D+3 12:00",
+      "temperature": 18,
+      "templow": 10,
+      "precipitation": 0
+     }
+    ]
+   },
+   "weather.coast": {
+    "daily": [
+     {
+      "condition": "sunny",
+      "datetime": "@D+1 12:00",
+      "temperature": 21.4,
+      "templow": 12.8,
+      "precipitation": 2.35
+     },
+     {
+      "condition": "sunny",
+      "datetime": "@D+2 12:00",
+      "temperature": 19,
+      "templow": 11,
+      "precipitation": 0
+     },
+     {
+      "condition": "sunny",
+      "datetime": "@D+3 12:00",
+      "temperature": 17.5,
+      "templow": 9.5,
+      "precipitation": 4
+     },
+     {
+      "condition": "sunny",
+      "datetime": "@D+4 12:00",
+      "temperature": 18,
+      "templow": 10,
+      "precipitation": 0
+     }
+    ]
+   }
+  }
+ }
+}

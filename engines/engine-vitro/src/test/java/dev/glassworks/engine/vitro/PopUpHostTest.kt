@@ -49,9 +49,10 @@ class PopUpHostTest {
     }
     private val moves = ArrayList<String>()
     private var url = "https://ha.example/lovelace/a"
+    private var version = "2026.12.0"
     private val vv = VitroView(activity, store, Color.BLACK).also { v ->
         v.holdFirstBuildForStatesMs = 0
-        v.useTestSession(haBase = FakeHaServer.BASE, accessToken = { FakeHaServer.TOKEN })
+        v.useTestSession(haBase = FakeHaServer.BASE, accessToken = { FakeHaServer.TOKEN }, haConfig = { JSONObject().put("version", version) })
         v.resourcesList = LovelaceResourceList(listOf(LovelaceResource("/hacsfiles/Bubble-Card/bubble-card.js", "module")), bubbleModules = false)
         // What the engine does (bindFrontend): the view is shown at the page's address.
         v.onViewLink = { view -> v.popUps.ask(view, url); false }
@@ -316,6 +317,16 @@ class PopUpHostTest {
             assertNull("scripted $scripted", vv.popUps.sheet)
             assertTrue("the dashboard is there", "On the dashboard" in texts())
         }
+    }
+
+    /** A made-up 2027.1 may have a card our lists don't know: the pop-up that holds it opens in HA's page, its view stays Vitro's. */
+    @Test fun aTypeWeDoNotKnowInAPopUpIsAnErrorCardUntilANewerRelease() {
+        show(dashboard(new(tile("Inside"), """{"type": "heat-pump"}""")))
+        val view = vv.dashboard!!.views.first()
+        assertTrue(vv.popUps.draws(view, "$url#kitchen"))
+        version = "2027.1.0"
+        assertFalse(vv.popUps.draws(view, "$url#kitchen"))
+        assertNull(view.webFallback)
     }
 
     /** One Vitro can't draw whole goes to HA's frontend for its visit; the view stays Vitro's. */
