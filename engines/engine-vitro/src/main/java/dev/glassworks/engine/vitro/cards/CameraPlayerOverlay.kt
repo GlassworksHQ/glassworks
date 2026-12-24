@@ -16,6 +16,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.camera.CameraZoom
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.HaCardDrawable
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -58,7 +59,7 @@ internal class CameraPlayerOverlay(
         text = HaText.ui("ui.components.camera-player.zoom_hint", "modifier" to "Ctrl")
         setPadding(ctx.px(12f) + border, 0, ctx.px(12f) + border, 0)
         gravity = Gravity.CENTER
-        background = CssBox(0x73000000, 999f, border, 0x26ffffff)
+        background = controlBackground(999f, border, 0x26ffffff)
         visibility = GONE
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
@@ -89,7 +90,7 @@ internal class CameraPlayerOverlay(
 
     private fun control(action: () -> Unit) = MdiIconView(context).apply {
         glyphPx = ctx.px(22f).toFloat()
-        background = CssBox(0x73000000, 999f, border, 0x26ffffff)
+        background = controlBackground(999f, border, 0x26ffffff)
         isFocusable = true
         setOnGuardedClick { action() }
         onFocusChangeListener = OnFocusChangeListener { _, focused -> if (focused) badge.reveal() }
@@ -234,6 +235,12 @@ internal fun fadeControl(view: View, visible: Boolean, now: Boolean) {
     else view.animate().alpha(to).setDuration(NORMAL_MS).interpolator = EASE_IN_OUT
 }
 
+private fun controlBackground(radius: Float, border: Int, edge: Int) = HaCardDrawable().apply {
+    cornerRadius = radius
+    setColor(0x73000000)
+    setStroke(border, edge)
+}
+
 /** HA draws the picture in the same direction in every locale. */
 private class Minimap(private val ctx: VitroCardContext, private val zoom: CameraZoom, private val fraction: () -> Float) : View(ctx.context) {
     private val border = ctx.px(1f).coerceAtLeast(1)
@@ -248,7 +255,7 @@ private class Minimap(private val ctx: VitroCardContext, private val zoom: Camer
     private var moving: android.animation.ValueAnimator? = null
 
     init {
-        background = CssBox(0x73000000, 4f * ctx.dp, border, 0x4dffffff)
+        background = controlBackground(4f * ctx.dp, border, 0x4dffffff)
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 

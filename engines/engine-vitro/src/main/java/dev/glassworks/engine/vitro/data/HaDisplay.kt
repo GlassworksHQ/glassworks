@@ -425,6 +425,8 @@ object HaDisplay {
             }
             "sun" -> if (s.state == "above_horizon") "mdi:white-balance-sunny" else "mdi:weather-night"
             "input_datetime" -> when {
+                // One made up to ask for the domain's own icon (the logbook's causes, the History panel's filter).
+                a.isEmpty() -> null
                 a["has_date"].let { it == null || it == false } -> "mdi:clock"
                 a["has_time"].let { it == null || it == false } -> "mdi:calendar"
                 else -> null

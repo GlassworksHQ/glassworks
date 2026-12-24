@@ -23,7 +23,7 @@ Two cases need extra care.
 
 ## Tile features
 
-**Tile domains** — `alarm_control_panel`, `alert`, `automation`, `binary_sensor`, `button`, `calendar`, `climate`, `counter`, `cover`, `datetime`, `device_tracker`, `event`, `fan`, `group`, `humidifier`, `image`, `input_boolean`, `input_button`, `input_number`, `input_select`, `input_text`, `lawn_mower`, `light`, `lock`, `media_player`, `notify`, `number`, `person`, `plant`, `remote`, `scene`, `schedule`, `script`, `select`, `sensor`, `siren`, `sun`, `switch`, `text`, `timer`, `todo`, `update`, `vacuum`, `valve`, `water_heater`, `weather`, `zone`
+**Tile domains** — `alarm_control_panel`, `alert`, `automation`, `binary_sensor`, `button`, `calendar`, `climate`, `counter`, `cover`, `date`, `datetime`, `device_tracker`, `event`, `fan`, `group`, `humidifier`, `image`, `input_boolean`, `input_button`, `input_datetime`, `input_number`, `input_select`, `input_text`, `lawn_mower`, `light`, `lock`, `media_player`, `notify`, `number`, `person`, `plant`, `remote`, `scene`, `schedule`, `script`, `select`, `sensor`, `siren`, `sun`, `switch`, `text`, `timer`, `todo`, `update`, `vacuum`, `valve`, `water_heater`, `weather`, `zone`
 
 **`features_position`** — `bottom`, `inline`
 
@@ -31,29 +31,35 @@ Two cases need extra care.
 | --- | --- | --- |
 | `alarm-modes` | — | `modes` |
 | `area-controls` | — | `controls` |
+| `bar-gauge` | — | `max`, `min`, `segments`, `severity` |
+| `button` | — | `action_name`, `data` |
 | `climate-fan-modes` | `dropdown`, `icons` | `fan_modes` |
 | `climate-hvac-modes` | `dropdown`, `icons` | `hvac_modes` |
 | `climate-preset-modes` | `dropdown`, `icons` | `preset_modes` |
 | `climate-swing-horizontal-modes` | `dropdown`, `icons` | `swing_horizontal_modes` |
 | `climate-swing-modes` | `dropdown`, `icons` | `swing_modes` |
+| `counter-actions` | — | `actions` |
 | `cover-open-close` | — | — |
 | `cover-position` | — | — |
 | `cover-position-favorite` | — | — |
 | `cover-tilt` | — | — |
 | `cover-tilt-favorite` | — | — |
 | `cover-tilt-position` | — | — |
+| `date-set` | — | — |
 | `fan-direction` | — | — |
 | `fan-oscillate` | — | — |
 | `fan-preset-modes` | `dropdown`, `icons` | `preset_modes` |
 | `fan-speed` | `buttons`, `slider` | — |
 | `humidifier-modes` | `dropdown`, `icons` | `modes` |
 | `humidifier-toggle` | — | — |
+| `lawn-mower-commands` | — | `commands` |
 | `light-brightness` | — | — |
 | `light-color` | — | `controls` |
 | `light-color-favorites` | — | — |
 | `light-color-temp` | — | — |
 | `light-effect` | — | `effects` |
 | `lock-commands` | — | — |
+| `lock-open-door` | — | — |
 | `media-player-playback` | — | `controls`, `hide_disabled_controls` |
 | `media-player-sound-mode` | — | `sound_modes` |
 | `media-player-source` | — | `sources` |
@@ -65,9 +71,13 @@ Two cases need extra care.
 | `target-humidity` | `buttons`, `slider` | — |
 | `target-temperature` | `buttons`, `slider` | — |
 | `temperature-forecast` | — | `color`, `days_to_show`, `forecast_type`, `hours_to_show`, `show_labels` |
+| `timer-actions` | — | `actions` |
+| `timer-presets` | `buttons`, `dropdown` | — |
 | `toggle` | — | — |
 | `trend-graph` | — | `detail`, `hours_to_show` |
+| `update-actions` | — | `backup` |
 | `vacuum-commands` | — | `commands` |
+| `vacuum-fan-speed` | — | `fan_speeds` |
 | `valve-open-close` | — | — |
 | `valve-position` | — | — |
 | `valve-position-favorite` | — | — |
@@ -338,7 +348,7 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `shortcut` — `color`, `description`, `double_tap_action`, `hold_action`, `icon`, `label`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `starting` — no additional keys
 - `statistic` — `collection_key`, `energy_date_selection: true | false`, `entity`, `icon`, `name`, `period`, `stat_type: change | max | mean | min`, `unit`
-- `statistics-graph` — `chart_type: line | bar`, `collection_key`, `days_to_show`, `energy_date_selection: true | false`, `entities`, `expand_legend: true | false`, `fit_y_data: true | false`, `hide_legend: true | false`, `logarithmic_scale: false`, `max_y_axis`, `min_y_axis`, `period: 5minute | hour | day | week | month | auto`, `stat_types`, `title`, `unit`
+- `statistics-graph` — `chart_type: line | bar`, `collection_key`, `days_to_show`, `energy_date_selection: true | false`, `entities`, `expand_legend: true | false`, `fit_y_data: true | false`, `hide_legend: true | false`, `logarithmic_scale: false`, `max_y_axis`, `min_y_axis`, `period: 5minute | hour | day | week | month | auto | ""`, `stat_types`, `title`, `unit`
 - `thermostat` — `entity`, `features`, `name`, `show_current_as_primary: true | false`
 - `tile` — `color`, `double_tap_action`, `entity`, `features`, `features_position: bottom | inline`, `hide_state: true | false`, `hold_action`, `icon`, `icon_double_tap_action`, `icon_hold_action`, `icon_tap_action`, `name`, `show_entity_picture: true | false`, `state_content`, `tap_action`, `time_format`, `vertical: true | false`
 - `todo-list` — `display_order: none | alpha_asc | alpha_desc | duedate_asc | duedate_desc`, `entity`, `hide_completed: true | false`, `hide_create: true | false`, `hide_section_headers: false`, `item_tap_action: edit | toggle`, `title`
@@ -373,6 +383,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.confirmation.anyOf[2].why` | the dialog's words are text, and an exemption names a user by its ID |
 | `defs.confirmationText.why` | the dialog's words are text, and an exemption names a user by its ID |
 | `defs.mediaQuery.why` | Vitro reads a width or a height in px and the orientation in a media query |
+| `defs.conditionEntityText.why` | an entity named by its registry ID is one only Home Assistant can look up |
 | `defs.condition.cases.time.keys.after.why` | a time from an entity isn't read |
 | `defs.condition.cases.time.keys.before.why` | a time from an entity isn't read |
 | `defs.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
@@ -412,9 +423,15 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.tileFeature.cases.humidifier-modes.keys.modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.tileFeature.cases.water-heater-operation-modes.keys.operation_modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.tileFeature.cases.light-effect.keys.effects.why` | HA's filterModes throws on effects that aren't a list |
+| `defs.tileFeature.cases.lawn-mower-commands.keys.commands.why` | HA looks each command up and cannot draw one it doesn't know |
 | `defs.tileFeature.cases.area-controls.keys.controls.why` | HA maps the controls array and cannot map a single string or object |
+| `defs.tileFeature.cases.bar-gauge.keys.segments.why` | HA filters its segments as a list and cannot filter anything else |
+| `defs.tileFeature.cases.counter-actions.keys.actions.why` | HA filters its actions as a list and cannot filter anything else |
 | `defs.tileFeature.cases.media-player-source.keys.sources.why` | HA's filterModes throws on sources that aren't a list |
 | `defs.tileFeature.cases.media-player-sound-mode.keys.sound_modes.why` | HA's filterModes throws on sound_modes that aren't a list |
+| `defs.tileFeature.cases.timer-actions.keys.actions.why` | HA filters its actions as a list and cannot filter anything else |
+| `defs.tileFeature.cases.update-actions.keys.backup.why` | HA asks about the backup in a dialog of its own |
+| `defs.tileFeature.cases.vacuum-fan-speed.keys.fan_speeds.why` | HA's filterModes throws on fan_speeds that aren't a list |
 | `defs.filterCondition.why` | only state, numeric_state and logical conditions are drawn in entity-filter |
 | `defs.stateFilter.anyOf[1].why` | only HA's evaluateStateFilter operators are drawn |
 | `defs.filterCard.why` | entity-filter passes an entities list to its inner card, which Vitro draws only for cards that take entities |

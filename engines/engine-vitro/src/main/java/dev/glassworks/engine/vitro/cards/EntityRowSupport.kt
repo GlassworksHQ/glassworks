@@ -321,6 +321,9 @@ internal object EntityRowSupport {
         return width
     }
 
+    /** Whether an end [full] px wide has to shrink in a row of [content] px, or would but for the px it's rounded up ([shrinkEndWidth]). */
+    fun tight(content: Int, dp: Float, full: Int): Boolean = 0.3f * content + 64f * dp + full > content - 1
+
     /**
      * Unconstrained width and widest unbreakable word width of [tv]: words break at whitespace, after a slash and
      * where Thai or Chinese does, as CSS breaks them ([RowTextWidth.widestRun]). A no-break space (HaFormat.blankBeforeUnit, before a state's unit) isn't whitespace here, so a
@@ -352,7 +355,8 @@ internal object EntityRowSupport {
         when (endView) {
             is TextView -> {
                 val (full, widest) = textWrapWidths(endView)
-                val target = shrinkEndWidth(content, dp, full, widest)
+                val shrunk = shrinkEndWidth(content, dp, full, widest)
+                val target = if (tight(content, dp, full) && !pageRtl(endView)) RowTextWidth.wrapWidth(shrunk, widest, content, dp, listOf(endView)) else shrunk
                 val wraps = widest < full && target < full
                 endView.capTo(if (wraps) target else Int.MAX_VALUE, lines = if (wraps) Int.MAX_VALUE else 1)
                 // Lines of 22.4 px whatever font draws them: a Chinese one would grow its own (#4086).

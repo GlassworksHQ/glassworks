@@ -35,6 +35,9 @@ internal val VitroCardContext.featureColumnGapCss: Float
 internal class FeatureColumn(context: Context, private val row: View) : LinearLayout(context) {
     /** The place of the feature beside the info (`features_position: inline`). */
     var inlineSlot: View? = null
+
+    /** The rows of two under an inline feature. */
+    internal var pairs: List<InlineFeaturePair> = emptyList()
     private var taken = false
 
     init { orientation = VERTICAL }
@@ -43,6 +46,32 @@ internal class FeatureColumn(context: Context, private val row: View) : LinearLa
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) taken = isOutsideInfo(event.x, event.y)
         return taken || super.onTouchEvent(event)
+    }
+
+    /**
+     * `hui-card-features` is a grid with a 12 px gap, and a feature that draws nothing ([View.GONE]) is still in it, 0 px
+     * tall: its gap stays. Each row that shows takes the gaps of the hidden ones above it, and the column those of the
+     * last ones. In a row of two the one that shows keeps its half, and the divider stays. Call it once the features know
+     * what they draw: it moves what's there, and asks for a layout only if something changed.
+     */
+    fun syncRows() {
+        for (p in pairs) p.line.visibility = if (p.left.visibility == GONE && p.right.visibility == GONE) GONE else VISIBLE
+        var gaps = 0
+        for (i in 1 until childCount) {
+            val row = getChildAt(i)
+            val lp = row.layoutParams as LinearLayout.LayoutParams
+            if (row.visibility == GONE) {
+                gaps += lp.bottomMargin
+                continue
+            }
+            if (lp.topMargin != gaps) {
+                lp.topMargin = gaps
+                row.requestLayout()
+            }
+            gaps = 0
+        }
+        // The top inset is the template card's (`feature-only`, [buildMushroomTemplate]).
+        if (paddingBottom != gaps) setPadding(paddingLeft, paddingTop, paddingRight, gaps)
     }
 
     private fun isOutsideInfo(x: Float, y: Float): Boolean {
@@ -112,13 +141,14 @@ internal fun addFeatureRows(
                         setPaddingRelative(dividerW, 0, 0, 0)
                         addView(pair[1], LayoutParams(MATCH_PARENT, MATCH_PARENT))
                     }
+                    val leftWrap = MirrorFrameLayout(ctx.context).apply { addView(pair[0], LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
                     val line = MirrorLinearLayout(ctx.context).apply {
                         orientation = LinearLayout.HORIZONTAL
-                        addView(pair[0], LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+                        addView(leftWrap, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
                         addView(gutter, LinearLayout.LayoutParams(gutterW, MATCH_PARENT))
                         addView(rightWrap, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
                     }
-                    inlinePairs += InlineFeaturePair(line, pair[0], gutter, rightWrap, pair[1], dividerW, gapCss * ctx.dp)
+                    inlinePairs += InlineFeaturePair(line, leftWrap, pair[0], rightWrap, pair[1], dividerW, gapCss * ctx.dp)
                     rootCol.addView(line, featureLp())
                 }
             }
@@ -128,6 +158,7 @@ internal fun addFeatureRows(
             addView(first, LayoutParams(MATCH_PARENT, inlineHeight, Gravity.CENTER_VERTICAL))
         }
         rootCol.inlineSlot = slot
+        rootCol.pairs = inlinePairs
         onInline(slot)
         row.addView(slot, LinearLayout.LayoutParams(0, inlineHeight))
     } else {
@@ -136,11 +167,25 @@ internal fun addFeatureRows(
     return inlinePairs
 }
 
-/** A 2-column row under an inline feature so [bindFeatures] can hide the divider or row when children hide. */
+/**
+ * Keeps the inline [slot] [start] px from its row's start, as wide as it is (`flex: none`): on a tile too narrow for the
+ * icon and its gaps beside it, the info (`min-width: 0`) runs under the feature, and the feature isn't pushed out of the
+ * card. [MirrorLinearLayout] mirrors where it ends up.
+ */
+internal fun keepAtRowEnd(slot: View, start: Int) {
+    val row = slot.parent as? LinearLayout ?: return
+    val before = (0 until row.indexOfChild(slot)).map(row::getChildAt).filter { it.visibility != View.GONE }.sumOf {
+        val lp = it.layoutParams as LinearLayout.LayoutParams
+        maxOf(lp.width, 0) + lp.marginStart + lp.marginEnd
+    }
+    (slot.layoutParams as LinearLayout.LayoutParams).leftMargin = (start - row.paddingLeft - before).coerceAtMost(0)
+}
+
+/** A row of two under an inline feature, each in its half ([FeatureColumn.syncRows]). */
 internal class InlineFeaturePair(
     val line: LinearLayout,
+    val leftWrap: FrameLayout,
     val left: View,
-    val gutter: View,
     val rightWrap: FrameLayout,
     val right: View,
     val dividerW: Int,
@@ -149,6 +194,6 @@ internal class InlineFeaturePair(
 
 /** What [buildFeatures] made: the card's column and any inline 2-column feature rows. */
 internal class TileFeatureViews(
-    val rootCol: LinearLayout,
+    val rootCol: FeatureColumn,
     val inlinePairs: List<InlineFeaturePair>,
 )

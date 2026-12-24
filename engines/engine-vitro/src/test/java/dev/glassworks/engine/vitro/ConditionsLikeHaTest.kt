@@ -9,12 +9,14 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaRelease
+import dev.glassworks.engine.vitro.model.ConditionsError
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.visibilityOf
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.time.OffsetDateTime
@@ -72,6 +74,20 @@ class ConditionsLikeHaTest {
         list(c), list(group("not", c)), list(group("or", c, cores)), list(group("or", c, pages)),
         list(group("not", c, group("not", cores))), list(group("not", c, group("not", pages))),
     )
+
+    /** Which conditions a conditional card is an error card for ([ConditionsError]), however it shows without them. */
+    @Test fun aConditionalCardRefusesTheConditionsHomeAssistantRefuses() {
+        val differ = ArrayList<String>()
+        val cases = home.getJSONArray("cases").let { a -> (0 until a.length()).map(a::getJSONObject) }.filter { it.has("condition") }
+        for (c in cases) {
+            val valid = c.opt("valid") ?: "y"
+            assertTrue("the same in each release: $c", valid is String)
+            val error = ConditionsError.of(JSONObject().put("conditions", list(c.get("condition"))))
+            if ((valid == "y") != (error == null)) differ += "$valid, Vitro ${error ?: "takes it"}: ${c.get("condition")}"
+        }
+        assertTrue("some are refused", cases.count { it.has("valid") } > 50)
+        assertEquals("${differ.size} differ", "", differ.take(40).joinToString("\n"))
+    }
 
     @Test fun everyConditionShowsOrHidesTheCardAsInHomeAssistant() {
         TimeZone.setDefault(TimeZone.getTimeZone(home.getString("zone")))

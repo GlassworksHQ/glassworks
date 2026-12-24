@@ -1,0 +1,155 @@
+{
+ "title": "Grid, two columns: a mini-graph and a media player over a labeled picture, each as tall as its exact column makes it (#4104)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "grid",
+  "columns": 2,
+  "square": false,
+  "cards": [
+   {
+    "type": "custom:mini-graph-card",
+    "entities": [
+     "sensor.living_room_temperature"
+    ],
+    "name": "Living room",
+    "hours_to_show": 24
+   },
+   {
+    "type": "custom:mini-graph-card",
+    "entities": [
+     "sensor.living_room_temperature"
+    ],
+    "name": "Living room",
+    "hours_to_show": 24
+   },
+   {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.living_room_speaker",
+    "artwork": "cover"
+   },
+   {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.living_room_speaker",
+    "artwork": "cover"
+   },
+   {
+    "type": "picture-entity",
+    "entity": "light.hall",
+    "image": "/local/vitro-harness-fixtures/images/album.png"
+   },
+   {
+    "type": "picture-entity",
+    "entity": "light.hall",
+    "image": "/local/vitro-harness-fixtures/images/album.png"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.living_room_temperature": {
+    "state": "19.72",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Living Room Sensor Temperature"
+    }
+   },
+   "media_player.living_room_speaker": {
+    "state": "playing",
+    "last_changed": "-12m",
+    "attributes": {
+     "volume_level": 0.31,
+     "is_volume_muted": false,
+     "media_content_type": "music",
+     "media_duration": 245,
+     "media_position": 92,
+     "media_position_updated_at": "@-60s",
+     "media_title": "Evening Tide",
+     "media_artist": "The Placeholder Trio",
+     "media_album_name": "Synthetic Seasons",
+     "shuffle": false,
+     "repeat": "off",
+     "entity_picture": "/local/vitro-harness-fixtures/images/album.png",
+     "device_class": "speaker",
+     "friendly_name": "Living Room Speaker",
+     "supported_features": 8321599
+    }
+   },
+   "light.hall": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 128,
+     "friendly_name": "Hall",
+     "supported_features": 0
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.living_room_temperature",
+    "pl": "esphome",
+    "di": "dev-living-room-sensor",
+    "en": "Temperature",
+    "dp": 1,
+    "np": "device"
+   },
+   {
+    "ei": "sensor.bedroom_pressure",
+    "pl": "esphome",
+    "dp": 0,
+    "di": "dev-bedroom-sensor",
+    "en": "Pressure",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.living_room_pressure",
+    "pl": "esphome",
+    "dp": 0,
+    "di": "dev-living-room-sensor",
+    "en": "Pressure",
+    "np": "device"
+   },
+   {
+    "ei": "media_player.living_room_speaker",
+    "pl": "demo",
+    "di": "dev-speaker",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room-sensor",
+    "name": "Living Room Sensor"
+   },
+   {
+    "id": "dev-bedroom-sensor",
+    "name": "Bedroom Sensor"
+   },
+   {
+    "id": "dev-speaker",
+    "name": "Living Room Speaker"
+   }
+  ],
+  "history": {
+   "sensor.living_room_temperature": {
+    "wave": {
+     "min": 19.6,
+     "max": 23.4,
+     "period": "24h",
+     "step": "10m",
+     "decimals": 2,
+     "phase": 4.4
+    }
+   }
+  }
+ }
+}

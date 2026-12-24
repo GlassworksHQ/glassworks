@@ -1,0 +1,116 @@
+{
+ "title": "Tile: a lawn mower's commands, a vacuum's fan speed and a door to open",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "lawn_mower.garden",
+    "features": [
+     {
+      "type": "lawn-mower-commands"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "lawn_mower.meadow",
+    "features": [
+     {
+      "type": "lawn-mower-commands",
+      "commands": [
+       "dock",
+       "start_pause"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "vacuum.robo",
+    "features": [
+     {
+      "type": "vacuum-fan-speed"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "lock.front_door",
+    "features": [
+     {
+      "type": "lock-open-door"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "lawn_mower.garden": {
+    "state": "mowing",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Garden",
+     "supported_features": 15
+    }
+   },
+   "lawn_mower.meadow": {
+    "state": "docked",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Meadow",
+     "supported_features": 7
+    }
+   },
+   "vacuum.robo": {
+    "state": "cleaning",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Robo",
+     "fan_speed": "medium",
+     "fan_speed_list": [
+      "min",
+      "medium",
+      "high",
+      "max"
+     ],
+     "supported_features": 16316
+    }
+   },
+   "lock.front_door": {
+    "state": "locked",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Front Door",
+     "supported_features": 1
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "lawn_mower.garden",
+    "pl": "demo",
+    "en": "Garden"
+   },
+   {
+    "ei": "lawn_mower.meadow",
+    "pl": "demo",
+    "en": "Meadow"
+   },
+   {
+    "ei": "vacuum.robo",
+    "pl": "demo",
+    "en": "Robo"
+   },
+   {
+    "ei": "lock.front_door",
+    "pl": "demo",
+    "en": "Front Door"
+   }
+  ]
+ }
+}

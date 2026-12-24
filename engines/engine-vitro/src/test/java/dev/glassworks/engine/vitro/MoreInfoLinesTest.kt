@@ -14,9 +14,12 @@ import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.LightWhiteSliders
 import dev.glassworks.engine.vitro.cards.MoreInfoAutomationView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.cards.drawnBaseline
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,6 +38,9 @@ import org.robolectric.shadows.ShadowLooper
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MoreInfoLinesTest {
     private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val previousLocale = HaLocale.current
+
+    @After fun restoreLocale() = HaLocale.set(previousLocale, notify = false)
 
     private fun all(v: View): List<View> =
         listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
@@ -61,6 +67,25 @@ class MoreInfoLinesTest {
         view.update(EntityState("automation.porch", "on", mapOf("friendly_name" to "Porch lights at sunset")))
         show(view)
         assertEquals("the last run, then the button's label", 50, top(view, "Run actions") - top(view, "Never"))
+    }
+
+    /**
+     * The device run's `rtl-he-more-info-automation` (#4103): `line-height: normal` counts the Hebrew font, so the row is
+     * 30 device px tall, 2 more than a Latin one, and its baseline 2 px further down.
+     */
+    @Test
+    fun aHebrewLastRunHasTheTallerLineItsFontMakes() {
+        fun row(language: String): Pair<Int, Int> {
+            HaLocale.set(previousLocale.copy(language = language), notify = false)
+            val view = MoreInfoAutomationView(testContext(activity), "automation.porch")
+            view.update(EntityState("automation.porch", "on", mapOf("friendly_name" to "Porch", "last_triggered" to "2026-11-09T07:05:00+00:00")))
+            show(view)
+            val value = all(view).filterIsInstance<GeckoCutText>().filter { it.isShown }.let { texts -> texts[texts.indexOfFirst { it.text.endsWith(":") } + 1] }
+            assertEquals(value.text.toString(), language == "he", value.text.any { it in '\u05d0'..'\u05ea' })
+            return (value.parent as View).height to value.drawnBaseline + value.top
+        }
+        val (latinHeight, latinBaseline) = row("en")
+        assertEquals(latinHeight + 2 to latinBaseline + 2, row("he"))
     }
 
     @Test
