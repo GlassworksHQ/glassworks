@@ -311,7 +311,8 @@ test('anyone working on the session can share a file, observers and strangers ca
   const { observe } = await o.until((d) => d.observe);
   assert.equal((await put(observe, log, 'x')).status, 404);
   const file = shared.files[0].id;
-  const read = (who) => mf.dispatchFetch(origin + '/artifacts/' + file, { headers: { Authorization: 'Bearer ' + who } });
+  const read = (who) =>
+    mf.dispatchFetch(origin + '/artifacts/' + file, { headers: { Authorization: 'Bearer ' + who } });
   assert.equal((await read(observe)).status, 404);
   assert.equal((await read(owner)).status, 200);
   m.send({ op: 'end' });

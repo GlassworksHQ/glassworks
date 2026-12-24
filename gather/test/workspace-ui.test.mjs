@@ -1,10 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { app, read } from './page.mjs';
 import { JSDOM } from 'jsdom';
 import { setTimeout as delay } from 'node:timers/promises';
-
-const read = (file) => readFileSync(new URL('../worker/public/' + file, import.meta.url), 'utf8');
 
 test('a directory error can be retried without signing out or requiring a live catalog', async (t) => {
   const { window } = new JSDOM(read('index.html'), {
@@ -26,7 +24,7 @@ test('a directory error can be retried without signing out or requiring a live c
     });
   };
   const el = (id) => window.document.getElementById(id);
-  window.eval(read('app.js'));
+  window.eval(app());
   await delay(0);
   assert.match(el('error').textContent, /session directory/);
   el('error').querySelector('button').click();
@@ -68,7 +66,7 @@ test('dashboard uses frame metadata and scopes linked work and files to the sele
     local: true,
   };
   w.fetch = async (url) => Response.json(url === '/workspace' ? data : []);
-  w.eval(read('app.js'));
+  w.eval(app());
   await delay(0);
   const el = (id) => w.document.getElementById(id);
   assert.match(el('specs').textContent, /Android API 29/);

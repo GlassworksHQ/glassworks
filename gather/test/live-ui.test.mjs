@@ -1,13 +1,13 @@
 // Opt in with a local Wrangler instance. The DOM and app code are always read
 // from this checkout. Only session protocol traffic goes to the local Worker.
 import assert from 'node:assert/strict';
+import { app, read } from './page.mjs';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { JSDOM } from 'jsdom';
 import { setTimeout as delay } from 'node:timers/promises';
 
-const origin = 'http://127.0.0.1:8792';
-const read = (file) => readFileSync(new URL('../worker/public/' + file, import.meta.url), 'utf8');
+const origin = 'http://127.0.0.1:' + (process.env.GATHER_PORT || 8792);
 async function wait(check) {
   const deadline = Date.now() + 3500;
   while (!check()) {
@@ -28,7 +28,7 @@ function tab(t, url = origin) {
     );
     return { attachGather: window.attachGather };
   };
-  window.eval(read('app.js').replace("import('/bench/device.js')", 'window.loadBench()'));
+  window.eval(app().replace('import("/bench/device.js")', 'window.loadBench()'));
   const el = (id) => window.document.getElementById(id);
   return {
     el,
@@ -106,6 +106,7 @@ test(
     remove.click();
     await wait(() => !o.el('fileCount').textContent);
     m.el('end').click();
+    m.el('sheetActions').querySelector('.danger').click();
     await wait(() => o.el('room').hidden);
   },
 );
@@ -254,6 +255,7 @@ test(
     await wait(() => o.el('review').hidden);
     assert.equal(await call('say', { text: 'No more access' }), 'denied');
     m.el('end').click();
+    m.el('sheetActions').querySelector('.danger').click();
     await wait(() => o.el('room').hidden);
   },
 );

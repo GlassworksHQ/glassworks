@@ -1,5 +1,6 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { Miniflare } from 'miniflare';
 import { readFileSync } from 'node:fs';
 
@@ -275,7 +276,7 @@ test(
     const ready = await m.until((d) => d.files.length);
     assert.equal(ready.files[0].archive, true);
     assert.equal(ready.files[0].object, undefined);
-    assert.equal(ready.files[0].sha, undefined);
+    assert.equal(ready.files[0].sha, createHash('sha256').update(bytes).digest('hex'));
     assert.equal((await transfer(owner, id, 'PUT', bytes)).status, 404);
     for (const who of [credential, other.key, other.owner]) assert.equal((await transfer(who, id)).status, 404);
     const received = await transfer(key, id);

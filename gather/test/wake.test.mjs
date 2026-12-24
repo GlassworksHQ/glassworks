@@ -64,11 +64,15 @@ test('disconnect during the T3 lookup cancels a pending notification', async () 
   const listing = Promise.withResolvers();
   const started = Promise.withResolvers();
   const calls = [];
-  const w = watcher(id, async (args) => {
-    calls.push(args[1]);
-    started.resolve();
-    return listing.promise;
-  }, 1);
+  const w = watcher(
+    id,
+    async (args) => {
+      calls.push(args[1]);
+      started.resolve();
+      return listing.promise;
+    },
+    1,
+  );
   w.update([]);
   w.update([{ type: 'shared', seq: 1 }]);
   await started.promise;

@@ -38,7 +38,7 @@ const authObject = (env, key) => env.LOGINS.get(env.LOGINS.idFromName(key));
 export const hosted = (url, env) =>
   url.origin === appOrigin && env.LOCAL_DEMO !== '1' && !!env.GITHUB_CLIENT_ID && !!env.GITHUB_CLIENT_SECRET;
 export const local = (url, env) =>
-  env.LOCAL_DEMO === '1' && ['http://127.0.0.1:8792', 'http://localhost:8792'].includes(url.origin);
+  env.LOCAL_DEMO === '1' && /^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/.test(url.origin);
 
 async function api(path, token) {
   const res = await fetch('https://api.github.com/' + path, {

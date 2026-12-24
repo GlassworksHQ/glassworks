@@ -1023,7 +1023,7 @@ export class Room extends DurableObject {
       events: room.events.filter((e) => visible(role, e)),
       request: room.request ?? null,
       links: room.links || [],
-      files: (room.files || []).map(({ object, sha, lock, release, backup, renewed, ...publicFile }) => ({
+      files: (room.files || []).map(({ object, lock, release, backup, renewed, ...publicFile }) => ({
         ...publicFile,
         target: backup?.target,
         publishing: !!lock,

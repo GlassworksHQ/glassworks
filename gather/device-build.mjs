@@ -1,5 +1,5 @@
 import { build } from 'vite';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 const root = new URL('../tools/remote-bench/', import.meta.url);
 const out = new URL('worker/public/bench/', import.meta.url);
@@ -21,3 +21,5 @@ const markup = source
   .replace('The engineer can see', 'The maintainer and any paired AI can see')
   .replace('id="recent" checked', 'id="recent"');
 writeFileSync(new URL('owner.txt', out), markup);
+// The page filters shared text files with the same rules as device output.
+copyFileSync(new URL('policy.mjs', root), new URL('policy.mjs', out));

@@ -1,10 +1,22 @@
+import { formatted } from './text.mjs';
+import { qrImage } from './qr.mjs';
+import { asks, steps } from './steps.mjs';
+import { markdown } from './report.mjs';
+import * as seats from './seats.mjs';
+import { download, upload } from './transfers.mjs';
+import { redact } from './bench/policy.mjs';
+
 const denied = location.search === '?access=denied';
 const el = (id) => document.getElementById(id);
 // Only the current tab may resume a participant. Never include credentials in the request URL.
 const fileView = location.search === '?files';
 let key = location.hash.slice(1);
 try {
-  if (!key && location.search === '?session' && !window.opener) key = sessionStorage.getItem('gather.room') || '';
+  // Signing in again returns a maintainer to the room they were in.
+  const back = location.pathname === '/' && !location.search && sessionStorage.getItem('gather.return');
+  sessionStorage.removeItem('gather.return');
+  if (!key && (back || location.search === '?session') && !window.opener)
+    key = sessionStorage.getItem('gather.room') || '';
   if (/^[a-f0-9]{64}$/.test(key)) sessionStorage.setItem('gather.room', key);
 } catch {
   /* A reload with storage disabled needs a new link. */
@@ -19,13 +31,21 @@ const show = (id) => {
   for (const section of document.querySelectorAll('section')) section.hidden = section.id !== id;
 };
 let renew;
-function end(message) {
+function end(message, keepSeat = false) {
+  if (key && !keepSeat) seats.drop(key);
+  if (el('sheet').open) el('sheet').close();
   closeDevice();
+  log.clear();
+  unread(0);
   el('consoleText').textContent = '';
   Object.assign(term, { text: '', queued: '', live: false, seen: false, follow: true });
   releasePreview();
+  drawn = undefined;
+  ordered = [];
+  complete = older = false;
   el('review').replaceChildren();
   clearTimeout(renew);
+  clearTimeout(retry);
   try {
     sessionStorage.removeItem('gather.room');
   } catch {}
@@ -46,13 +66,13 @@ function send(event) {
   socket.send(JSON.stringify(event));
   return true;
 }
-async function create() {
+async function create(body = { frame: selected }) {
   el('error').textContent = '';
   try {
     const res = await fetch('/rooms', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ frame: selected }),
+      body: JSON.stringify(body),
     });
     if (!res.ok) throw Error();
     return await res.json();
@@ -62,14 +82,21 @@ async function create() {
 }
 function render() {
   const owner = room.role === 'owner';
-  el('account').textContent = owner ? 'Panel owner' : room.local ? 'Local demo' : '@' + room.login;
-  el('roomName').textContent = room.frame.name;
-  el('crumb').textContent = owner ? 'Live support' : 'Session';
+  const watching = room.role === 'observer';
+  el('account').textContent = owner
+    ? room.you || 'Panel owner'
+    : watching
+      ? 'Observer'
+      : room.local
+        ? 'Local demo'
+        : '@' + (room.you || room.login);
+  el('roomName').textContent = room.title || room.frame.name;
+  el('rename').hidden = room.role !== 'maintainer';
+  el('crumb').textContent = owner ? 'Live support' : room.title ? room.frame.name : 'Session';
   el('home').hidden = true;
-  el('back').hidden = owner;
-  if (owner && !room.joined) {
-    el('welcome').textContent = 'Get help with your ' + room.frame.name;
-    show('invitation');
+  el('back').hidden = room.role !== 'maintainer';
+  if (!room.joined && room.role !== 'maintainer') {
+    drawInvitation();
     return;
   }
   show('room');
@@ -77,6 +104,9 @@ function render() {
     piece('span', '', 'dot' + (room.joined ? '' : ' pending')),
     (room.joined ? 'Live' : 'Waiting for the owner') + ' · Ends after 24 h idle',
   );
+  el('end').hidden = el('report').hidden = watching;
+  el('bell').hidden = !('Notification' in window);
+  el('report').hidden ||= !room.joined;
   el('invite').hidden = owner || room.joined;
   if (!owner && room.invite) el('openOwner').href = '/#' + room.invite;
   else el('openOwner').removeAttribute('href');
@@ -128,6 +158,13 @@ const labels = {
   paused: 'Kiln progress stopped',
   approved: 'Owner approved the step',
 };
+Object.assign(labels, {
+  observerJoined: 'joined as an observer',
+  observersLeft: 'Observers can no longer see this session',
+  phoneJoined: 'The owner added their phone',
+  reinvite: 'created a new owner link',
+  rejoined: 'The owner joined from another browser',
+});
 const transports = { adb: 'ADB', serial: 'Serial', fastboot: 'Fastboot', fel: 'FEL', rockusb: 'RockUSB' };
 const clock = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 function icon(name) {
@@ -139,7 +176,7 @@ function icon(name) {
   svg.append(use);
   return svg;
 }
-function avatar(role) {
+function avatar(role, name) {
   if (role === 'agent') {
     const span = piece('span', '', 'avatar ai');
     const img = document.createElement('img');
@@ -148,35 +185,60 @@ function avatar(role) {
     span.append(img);
     return span;
   }
-  const name = role === 'maintainer' ? (room.local ? 'M' : (room.login || 'M').slice(0, 1).toUpperCase()) : 'O';
-  return piece('span', name, 'avatar ' + role);
+  const from = name || (role === 'maintainer' ? (room.local ? 'M' : room.login) : roleTag[role]) || '?';
+  return piece('span', Array.from(from)[0].toUpperCase(), 'avatar ' + role);
 }
-const speakerName = (role) =>
-  role === room.role ? 'You' : role === 'agent' ? 'Gather AI' : role === 'maintainer' ? room.login : 'Owner';
-const roleTag = { maintainer: 'Maintainer', owner: 'Owner', agent: 'AI assistant' };
+const mine = (e) => e.role === room.role && (e.by || '') === (room.you || '');
+const speakerName = (e) =>
+  e.role === 'agent'
+    ? 'Gather AI'
+    : mine(e)
+      ? 'You'
+      : e.by || (e.role === 'maintainer' ? room.login : roleTag[e.role] || 'Guest');
+const roleTag = { maintainer: 'Maintainer', owner: 'Owner', agent: 'AI assistant', observer: 'Observer' };
 function renderRoster() {
-  const owner = room.role === 'owner';
-  const rows = [
-    ['maintainer', owner ? room.login : 'You', 'Maintainer', true],
-    ['owner', owner ? 'You' : 'Owner', room.joined ? 'Panel owner' : 'Invited', room.joined],
-  ];
+  const rows = [];
+  for (const p of room.people || []) {
+    const self = p.role === room.role && (p.name || '') === (room.you || '');
+    const name = p.name || roleTag[p.role];
+    rows.push([p.role, self ? 'You' : name, p.role === 'owner' ? 'Panel owner' : roleTag[p.role], p.online, name]);
+  }
+  const order = ['maintainer', 'owner', 'observer'];
+  rows.sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
   const a = room.agent;
   if (a)
     rows.push([
       'agent',
       'Gather AI',
-      a.stage === 'connected' ? 'AI assistant' : a.stage === 'review' ? 'Confirming thread' : 'Awaiting approval',
-      a.stage === 'connected',
+      a.offline
+        ? 'Reconnecting'
+        : a.stage === 'connected'
+          ? 'AI assistant'
+          : a.stage === 'review'
+            ? 'Confirming thread'
+            : 'Awaiting approval',
+      a.stage === 'connected' && !a.offline,
     ]);
   el('roster').replaceChildren(
-    ...rows.map(([role, name, sub, on]) => {
+    ...rows.map(([role, name, sub, on, full]) => {
       const row = piece('div', '', 'person');
       const text = piece('div', '');
-      text.append(piece('b', name), piece('small', sub));
-      row.append(avatar(role), text, piece('span', '', 'dot' + (on ? '' : ' off')));
+      text.append(piece('b', name), piece('small', on || role === 'agent' ? sub : sub + ' · Away'));
+      row.append(avatar(role, full), text, piece('span', '', 'dot' + (on ? '' : ' off')));
       return row;
     }),
   );
+  const actions = el('peopleActions');
+  actions.replaceChildren();
+  if (room.role === 'owner') actions.append(iconButton('phone', 'Add your phone', addPhone));
+  if (room.role === 'maintainer') actions.append(iconButton('link', 'New owner link', replaceOwner));
+  if (room.observe) actions.append(iconButton('eye', 'Observers', manageObservers));
+  else if (room.role === 'maintainer') actions.append(iconButton('eye', 'Add observers', askObservers));
+}
+function iconButton(glyph, label, handler) {
+  const b = button('', handler, 'quiet');
+  b.append(icon(glyph), piece('span', label));
+  return b;
 }
 function button(label, handler, style = 'secondary') {
   const element = piece('button', label, style);
@@ -200,7 +262,7 @@ function renderAgent() {
   card.hidden = false;
   const detach = () => send({ op: 'detach' });
   if (!a) {
-    if (owner) {
+    if (room.role !== 'maintainer') {
       card.hidden = true;
       return;
     }
@@ -220,7 +282,10 @@ function renderAgent() {
     return;
   }
   if (a.stage === 'connected') {
-    card.append(piece('strong', 'Gather AI connected'), button('Disconnect AI', detach, 'quiet'));
+    if (a.offline)
+      card.append(piece('p', 'The AI’s connection dropped. It rejoins by itself when its thread is running again.'));
+    else card.append(piece('strong', 'Gather AI connected'));
+    if (room.role !== 'observer') card.append(button('Disconnect AI', detach, 'quiet'));
     return;
   }
   if (a.stage === 'review') {
@@ -246,7 +311,8 @@ function renderAgent() {
 
 function renderThread(scroll = false) {
   const owner = room.role === 'owner';
-  const chat = ['all', 'direct', 'notes'].includes(tab);
+  const watching = room.role === 'observer';
+  const chat = ['all', 'direct', 'notes'].includes(tab) && (!watching || room.observers?.chat);
   const shared = tab === 'all' || tab === 'requests';
   renderAgent();
   renderDevice();
@@ -256,9 +322,11 @@ function renderThread(scroll = false) {
   for (const option of el('kind').options)
     option.disabled = option.value === 'device' ? !deviceAsk : option.value !== 'physical' && !room.uploads;
   if (el('kind').selectedOptions[0].disabled) el('kind').value = 'physical';
-  el('fileCount').parentElement.hidden = !room.uploads;
+  el('fileCount').parentElement.hidden = !room.uploads || watching;
+  el('attachFile').hidden = !room.uploads || tab !== 'all' || watching;
   for (const option of el('kind').options) option.hidden = option.disabled;
-  el('notes').hidden = owner;
+  el('notes').hidden = room.role !== 'maintainer';
+  el('dm').hidden = watching;
   el('dmLabel').textContent = owner ? 'Maintainer only' : 'Owner only';
   el('requestCount').textContent = room.pending || room.request || room.device?.proposal ? '1' : '';
   el('fileCount').textContent = room.files.length || '';
@@ -267,8 +335,16 @@ function renderThread(scroll = false) {
   el('subject').textContent = rooms[tab];
   const who = owner ? 'the maintainer' : 'the owner';
   el('audience').textContent = {
-    all: 'You and ' + who + (room.agent?.stage === 'connected' ? ' · Gather AI can read and reply' : ''),
-    direct: 'Only you and ' + who + '. Never shared with Gather AI.',
+    all: watching
+      ? room.observers?.chat
+        ? 'You are observing. You can read and write here.'
+        : 'You are observing. You can read along, but not write.'
+      : 'You and ' +
+        who +
+        (room.agent?.stage === 'connected' ? ' · Gather AI can read and reply' : '') +
+        (room.observers ? ' · Observers can read' + (room.observers.chat ? ' and write' : '') : ''),
+    direct:
+      'Only ' + (owner ? 'you and the maintainers' : 'maintainers and the owner') + '. Never shared with Gather AI.',
     notes: 'Only maintainers can read these. Hidden from the owner and Gather AI.',
     requests: 'Open and past requests. Kiln diagnostics are approved inside Kiln.',
     files: 'Shared with the maintainer and any approved AI. Files expire with the session.',
@@ -279,22 +355,51 @@ function renderThread(scroll = false) {
     github: 'GlassworksHQ / glassworks · Visible to everyone in the session',
     activity: 'Connections and decisions. Private messages are left out.',
   }[tab];
-  el('ask').hidden = owner || !shared || room.progress?.support === false;
+  el('ask').hidden = room.role !== 'maintainer' || !shared || room.progress?.support === false;
   el('ask').disabled = room.pending || room.request || room.device?.proposal;
   if (el('ask').hidden || el('ask').disabled) el('composeRequest').hidden = true;
-  el('actions').hidden = owner || !shared || !room.progress?.support;
+  el('actions').hidden = room.role !== 'maintainer' || !shared || !room.progress?.support;
   el('chat').hidden = !chat;
   el('message').placeholder =
     tab === 'all' ? 'Message everyone' : tab === 'notes' ? 'Write an internal note' : 'Message ' + who + ' privately';
   el('send').textContent = tab === 'notes' ? 'Save note' : tab === 'direct' ? 'Send privately' : 'Send';
   const scroller = el('scroller');
-  const log = chat || ['requests', 'activity'].includes(tab);
-  const follow = log && (scroll || scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60);
-  if (scroll && !log) scroller.scrollTop = 0;
+  const isLog = logTabs.includes(tab);
+  if (scroll) pinned = true;
+  const follow = isLog && pinned;
+  if (scroll && !isLog) scroller.scrollTop = 0;
+  const events = timeline();
+  // Device progress arrives several times a second. Only rebuild the
+  // conversation when something in it changed, so reading and selecting stay calm.
+  const p = room.device?.proposal;
+  const signature = JSON.stringify([
+    tab,
+    visibleRows,
+    events.length,
+    events.at(-1)?.seq,
+    older,
+    room.you,
+    room.files,
+    room.request?.id,
+    room.diagnostic?.id,
+    p && [p.id, p.status, p.progress?.detail],
+    !!hardware,
+    room.device?.attached,
+    room.uploads,
+    room.archive,
+  ]);
+  const same = signature === drawn && el('feed').childElementCount;
+  drawn = signature;
   const rows = [];
-  const decisions = new Map(room.events.filter((e) => e.requestId).map((e) => [e.requestId, e]));
+  const decisions = new Map(
+    timeline()
+      .filter((e) => e.requestId)
+      .map((e) => [e.requestId, e]),
+  );
   let last;
-  for (const e of room.events) {
+
+  const asked = new Map(events.filter((e) => e.type === 'request' && e.id).map((e) => [e.id, e]));
+  for (const e of events) {
     if (e.type === 'chat' ? (e.channel || 'all') !== tab : !shared && tab !== 'activity') continue;
     if (tab === 'requests' && !['request', 'result', 'shared', 'approved'].includes(e.type)) continue;
     if (tab === 'activity' && e.type === 'chat') continue;
@@ -307,14 +412,17 @@ function renderThread(scroll = false) {
     )
       continue;
     if (tab === 'all' && e.type === 'progress') continue;
-    const li = entry(e, last);
-    if (tab === 'all' && e.type === 'shared' && room.files.some((f) => f.id === e.requestId))
-      li.append(button('View files', () => selectTab('files'), 'quiet'));
+    const li = entry(e, last, asked.get(e.requestId));
+    const file = e.type === 'shared' && room.files.find((f) => f.id === e.requestId);
+    if (tab === 'all' && file) li.append(sharedFile(file));
     last = e;
     rows.push(li);
   }
   if (shared && room.device?.proposal && !(owner && hardware && room.device.attached)) rows.push(proposalCard());
-  if (tab === 'files') for (const file of room.files) rows.push(fileCard(file));
+  const hiddenRows = Math.max(0, rows.length - visibleRows);
+  rows.splice(0, hiddenRows);
+  el('earlier').hidden = !logTabs.includes(tab) || !(hiddenRows || older);
+  if (tab === 'files') for (const file of [...room.files].reverse()) rows.push(fileCard(file));
   if (!rows.length && (!room.pending || !shared) && !(shared && room.request))
     rows.push(
       piece(
@@ -331,7 +439,7 @@ function renderThread(scroll = false) {
         'empty',
       ),
     );
-  el('feed').replaceChildren(...rows);
+  if (!same) el('feed').replaceChildren(...rows);
   const request = room.request || room.diagnostic;
   el('review').hidden = !shared || !request;
   if (!request || reviewId !== request.id) {
@@ -344,22 +452,32 @@ function renderThread(scroll = false) {
     el('decision').textContent = request.running ? 'Running in Kiln…' : 'Waiting for the owner to review in Kiln.';
   if (follow) scroller.scrollTop = scroller.scrollHeight;
 }
+// Stay with the newest message until the reader scrolls away, including when a
+// picture finishes loading and pushes everything down.
+let drawn,
+  pinned = true;
+const settle = () => {
+  if (pinned && logTabs.includes(tab)) el('scroller').scrollTop = el('scroller').scrollHeight;
+};
+const logTabs = ['all', 'direct', 'notes', 'requests', 'activity'];
+const shown = (command) => command.replaceAll('\x03', 'Ctrl+C');
 const outcome = (status = '') =>
   /declin|cancel|fail|error|refus|unknown|removed/i.test(status)
     ? 'bad'
     : /complet|reply|approved|enabled|shared|verified|published|finished/i.test(status)
       ? 'ok'
       : 'neutral';
-function entry(e, prev) {
+function entry(e, prev, request) {
   const time = piece('time', clock(e.at));
   if (e.type === 'chat') {
     const li = piece('li', '', 'msg' + (e.channel === 'notes' ? ' notes' : ''));
-    if (prev?.type === 'chat' && prev.role === e.role && e.at - prev.at < 300000) li.classList.add('cont');
+    if (prev?.type === 'chat' && prev.role === e.role && prev.by === e.by && e.at - prev.at < 300000)
+      li.classList.add('cont');
     const body = piece('div', '');
     const who = piece('div', '', 'who');
-    who.append(piece('b', speakerName(e.role)), piece('span', roleTag[e.role] || ''), time);
-    body.append(who, piece('p', e.text));
-    li.append(avatar(e.role), body);
+    who.append(piece('b', speakerName(e)), piece('span', roleTag[e.role] || ''), time);
+    body.append(who, formatted(e.text));
+    li.append(avatar(e.role, e.by), body);
     return li;
   }
   if ((e.type === 'result' && (e.output || e.reason)) || (e.type === 'request' && (e.reason || e.title))) {
@@ -376,6 +494,9 @@ function entry(e, prev) {
     li.append(top);
     if (e.title && e.title !== e.status) li.append(piece('h3', e.title));
     if (e.reason) li.append(piece('p', e.reason));
+    // Keep what ran next to what came back.
+    const commands = e.commands || request?.commands;
+    if (commands) li.append(piece('pre', commands.map((c) => '$ ' + shown(c)).join('\n'), 'ran'));
     if (e.output) {
       const text = String(e.output);
       li.append(piece(/\n|\s{2,}/.test(text) || text.length > 160 || e.status !== 'Owner reply' ? 'pre' : 'p', text));
@@ -384,7 +505,9 @@ function entry(e, prev) {
   }
   const li = piece('li', '', 'event ' + e.type + (e.type === 'result' ? ' ' + outcome(e.status) : ''));
   const text =
-    labels[e.type] ||
+    (e.type === 'observerJoined' || e.type === 'reinvite' ? (e.by || 'A maintainer') + ' ' : '') +
+      (labels[e.type] || '') ||
+    (e.type === 'shared' && e.role ? speakerName(e) + ' shared ' + e.title : '') ||
     e.text ||
     [
       e.status && e.status !== e.title ? e.status : '',
@@ -414,7 +537,7 @@ function proposalCard() {
     piece('small', p.requestedBy === 'agent' ? 'From Gather AI' : 'From the maintainer'),
   );
   li.append(top, piece('h3', p.title), piece('p', p.explanation));
-  if (p.commands?.length) li.append(piece('pre', p.commands.map((c) => c.replaceAll('\x03', 'Ctrl+C')).join('\n')));
+  if (p.commands?.length) li.append(piece('pre', p.commands.map(shown).join('\n')));
   const row = piece('div', '', 'row');
   if (owner && !hardware) {
     li.append(
@@ -426,7 +549,8 @@ function proposalCard() {
     const enable = button('Enable device controls', attachDevice, 'primary');
     enable.disabled = el('attach').disabled;
     row.append(enable);
-  } else if (owner) row.append(button('Review on Device', () => selectTab('device')));
+  } else if (room.role === 'observer') row.append(piece('small', 'Waiting for the owner'));
+  else if (owner) row.append(button('Review on Device', () => selectTab('device')));
   else {
     row.append(piece('small', p.status === 'pending' ? 'Waiting for the owner' : p.progress?.detail || 'Running'));
     if (p.status === 'pending')
@@ -444,13 +568,15 @@ function reviewCard(r) {
         ? 'Physical step'
         : r.check === 'archive'
           ? 'Archive permission'
-          : room.diagnostic
-            ? 'Kiln check'
-            : 'File request';
+          : r.check === 'observers'
+            ? 'Observers'
+            : room.diagnostic
+              ? 'Kiln check'
+              : 'File request';
   box.append(
     piece(
       'span',
-      (kind === r.title ? 'Request' : kind) + ' · ' + (r.requestedBy === 'agent' ? 'Gather AI' : room.login),
+      (kind === r.title ? 'Request' : kind) + ' · ' + (r.requestedBy === 'agent' ? 'Gather AI' : r.by || room.login),
       'eyebrow',
     ),
     piece('h3', r.title),
@@ -472,6 +598,10 @@ function reviewCard(r) {
   }
   box.append(piece('p', r.reason));
   const resolve = (action, text) => send({ op: 'resolve', id: r.id, action, text });
+  if (room.role === 'observer') {
+    box.append(piece('small', 'Waiting for the owner'));
+    return;
+  }
   if (room.role === 'maintainer') {
     const row = piece('div', '', 'row');
     row.append(
@@ -493,6 +623,16 @@ function reviewCard(r) {
     const enable = button('Enable device controls', attachDevice, 'primary');
     enable.disabled = el('attach').disabled || !!room.progress;
     controls.append(enable);
+  } else if (r.check === 'observers') {
+    box.append(
+      piece(
+        'p',
+        'Observers see the Everyone conversation from the start, requests, device output and who is here. They never see private text or files, and cannot approve or run anything. You can remove them at any time.' +
+          (r.chat ? ' They can also write in Everyone.' : ''),
+        'muted',
+      ),
+    );
+    controls.append(button('Allow observers', () => resolve('allow'), 'primary'));
   } else if (r.check !== 'archive')
     box.append(piece('small', 'Shared with the maintainer and any approved AI participant.'));
   if (r.check === 'archive') {
@@ -507,8 +647,14 @@ function reviewCard(r) {
     };
     box.append(reply);
     controls.append(button('Done', () => resolve('answer', reply.value), 'primary'));
-  } else if (r.check !== 'device') filePicker(box, controls, r);
-  controls.append(button('Decline', () => resolve('decline'), 'quiet'));
+  } else if (r.check !== 'device' && r.check !== 'observers') filePicker(box, controls, r);
+  controls.append(
+    button(
+      'Decline',
+      () => resolve('decline', box.querySelector('input:not([type=file],[type=checkbox])')?.value),
+      'quiet',
+    ),
+  );
   box.append(controls);
 }
 let preview;
@@ -641,7 +787,14 @@ function filePicker(box, controls, r) {
     }
   };
 }
-const size = (n) => (n < 1024 ? n + ' bytes' : (n / 1048576).toFixed(2) + ' MiB');
+const size = (n) =>
+  n < 1024
+    ? n + ' bytes'
+    : n < 1048576
+      ? (n / 1024).toFixed(1) + ' KiB'
+      : n < 1073741824
+        ? (n / 1048576).toFixed(1) + ' MiB'
+        : (n / 1073741824).toFixed(2) + ' GiB';
 function fileCard(file) {
   const li = piece('li', '', 'card file');
   const glyph = piece('span', '', 'fileicon');
@@ -650,8 +803,13 @@ function fileCard(file) {
   li.append(
     glyph,
     piece('strong', file.name),
-    piece('p', size(file.size) + ' · ' + (file.archive ? 'Private archiving permitted' : 'Session use only')),
-    piece('small', 'Shared ' + clock(file.at)),
+    piece(
+      'p',
+      [size(file.size), file.target, file.archive ? 'Private archiving permitted' : 'Session use only']
+        .filter(Boolean)
+        .join(' · '),
+    ),
+    piece('small', (file.by ? 'From ' + file.by + ' · ' : 'Shared ') + clock(file.at)),
     actions,
   );
   if (file.name === 'boot.img' && !file.archive && room.role === 'maintainer') {
@@ -699,6 +857,7 @@ function fileCard(file) {
       'quiet',
     ),
   );
+  if (file.sha) li.append(piece('code', 'SHA-256 ' + file.sha, 'sha'));
   archiveCard(li, file);
   return li;
 }
@@ -728,11 +887,11 @@ function deviceRPC(action, body = {}) {
       receipts.delete(ack);
       reject(Error('No confirmation'));
     }, 15000);
-    const finish = (ok) => {
+    const finish = (ok, reason) => {
       clearTimeout(timer);
       receipts.delete(ack);
       if (ok) resolve();
-      else reject(Error('Request refused'));
+      else reject(Error(reason || ''));
     };
     receipts.set(ack, finish);
     if (!send({ op: 'device', action, body, ack, build: initialBuild })) finish(false);
@@ -746,18 +905,14 @@ function closeDevice() {
   }
   el('deviceMount').hidden = true;
 }
-async function uploadBinary(path, bytes, sha) {
-  const { upload } = await import('/transfers.mjs');
-  return upload(location.origin, key, path, bytes, sha);
-}
-async function downloadBinary(id) {
-  const { download } = await import('/transfers.mjs');
-  return download(
+const uploadBinary = (path, bytes, sha, name, progress) =>
+  upload(location.origin, key, path, bytes, sha, name, progress);
+const downloadBinary = (id) =>
+  download(
     location.origin,
     key,
     room.files.find((f) => f.id === id),
   );
-}
 async function attachDevice() {
   const root = el('deviceMount');
   el('attach').disabled = true;
@@ -869,6 +1024,7 @@ function renderDevice() {
     p = d?.proposal;
   el('devicePanel').hidden = tab !== 'device';
   el('terminalTab').hidden = owner;
+  const manager = room.role === 'maintainer';
   placeTerminal();
   el('githubPanel').hidden = tab !== 'github';
   el('feed').hidden = ['github', 'device', 'terminal'].includes(tab);
@@ -901,24 +1057,24 @@ function renderDevice() {
               ? 'Device controls are on. Connect your panel below.'
               : 'Device controls are on. Waiting for the owner to connect the panel.',
   );
-  el('askDevice').hidden = owner || !!d || !!room.progress;
+  el('askDevice').hidden = !manager || !!d || !!room.progress;
   el('askDevice').disabled = room.pending;
   if (hardware && d?.attached) hardware.receive(p || undefined);
   else if (hardware) closeDevice();
-  el('propose').hidden = owner || !d || !!p;
+  el('propose').hidden = !manager || !d || !!p;
   el('proposeButton').disabled = room.pending;
   const full = room.benchMode === 'full';
   el('diagnosticsNotice').hidden = full;
   el('staging').hidden = !full || !room.uploads;
   el('impact').disabled = !full;
   if (!full) el('impact').value = 'read-only';
-  el('stageUpload').disabled = !full || !room.uploads || uploading || room.files.length >= 16;
+  el('stageUpload').disabled = !full || !room.uploads || uploading || room.files.length >= 128;
   const staged = room.files.filter((f) => f.staged);
   el('staged').replaceChildren(
     ...staged.map((f) => {
       const block = piece('div', '', 'staged');
       block.append(
-        piece('small', size(f.size) + ' · ' + f.id),
+        piece('small', f.name + ' · ' + size(f.size)),
         button('Use in command', () => {
           const transport = el('transport').value;
           const input = el('commands');
@@ -959,10 +1115,10 @@ function renderDevice() {
         p.status === 'pending' ? 'Waiting for the owner to approve' : p.progress?.detail || 'Running on the panel…',
       ),
     );
-    if (p.status === 'pending')
+    if (p.status === 'pending' && manager)
       status.append(button('Cancel request', () => deviceRPC('cancel', { id: p.id }).catch(deviceFailure), 'quiet'));
   }
-  const result = room.events.findLast((e) => e.type === 'result');
+  const result = timeline().findLast((e) => e.type === 'result');
   el('lastOutput').replaceChildren();
   if (result && !owner)
     el('lastOutput').append(
@@ -970,8 +1126,9 @@ function renderDevice() {
       piece('pre', result.output || result.title),
     );
 }
-function deviceFailure() {
+function deviceFailure(error) {
   el('feedback').textContent =
+    error?.message ||
     'Request refused or not confirmed. Review the device, command syntax, impact and backup before retrying.';
 }
 el('attach').onclick = attachDevice;
@@ -989,8 +1146,8 @@ el('release').onclick = async () => {
   try {
     await deviceRPC('release');
     closeDevice();
-  } catch {
-    deviceFailure();
+  } catch (error) {
+    deviceFailure(error);
   }
 };
 let uploading = false;
@@ -1003,12 +1160,12 @@ el('stageUpload').onclick = async () => {
   try {
     uploading = el('stageUpload').disabled = true;
     el('feedback').textContent = 'Verifying and uploading…';
-    const res = await uploadBinary('stage', file, await digest(file));
+    const res = await uploadBinary('stage', file, await digest(file), file.name);
     if (!res.ok) throw Error();
     el('stageFile').value = '';
     el('feedback').textContent = 'Staged for this room. No device changes made.';
-  } catch {
-    deviceFailure();
+  } catch (error) {
+    deviceFailure(error);
   } finally {
     uploading = false;
     if (room) renderDevice();
@@ -1050,27 +1207,36 @@ el('saveTerm').onclick = () => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 15000);
 };
-const probes = {
-  adb: [
-    'getprop sys.boot_completed',
-    'Check Android startup',
-    'Read the startup flag. A value of 1 means Android finished starting.',
-  ],
-  fastboot: ['getvar product', 'Identify the panel', 'Read the product name reported by Fastboot.'],
-  fel: ['version', 'Check FEL connectivity', 'Read the Allwinner chip and protocol version.'],
-  rockusb: ['info', 'Check RockUSB connectivity', 'Read the chip type and storage capacity.'],
-  serial: [
-    'version',
-    'Read the bootloader version',
-    'Only approve at a U-Boot prompt. The console should print its version and return to the prompt.',
-  ],
+function fillTemplate(select, first, groups) {
+  select.replaceChildren(new Option(first, ''));
+  for (const [label, items] of groups) {
+    const group = document.createElement('optgroup');
+    group.label = label;
+    for (const item of items) group.append(new Option(item.name, item.id));
+    select.append(group);
+  }
+}
+fillTemplate(
+  el('template'),
+  'Start from a ready-made step…',
+  Object.entries(transports).map(([id, name]) => [name, steps.filter((s) => s.transport === id)]),
+);
+el('template').onchange = () => {
+  const step = steps.find((s) => s.id === el('template').value);
+  if (!step) return;
+  el('transport').value = step.transport;
+  el('impact').value = step.impact;
+  el('taskTitle').value = step.title;
+  el('explain').value = step.explanation;
+  el('commands').value = step.commands.join('\n');
+  el('template').value = '';
 };
-el('probe').onclick = () => {
-  const [cmd, title, reason] = probes[el('transport').value];
-  el('commands').value = cmd;
-  el('taskTitle').value = title;
-  el('explain').value = reason;
-  el('impact').value = 'read-only';
+fillTemplate(el('askTemplate'), 'Write your own…', [['Ready to send', asks]]);
+el('askTemplate').onchange = () => {
+  const ask = asks.find((a) => a.id === el('askTemplate').value);
+  if (!ask) return;
+  el('kind').value = ask.check;
+  el('reason').value = ask.reason;
 };
 el('propose').onsubmit = async (e) => {
   e.preventDefault();
@@ -1091,8 +1257,8 @@ el('propose').onsubmit = async (e) => {
     });
     el('commands').value = '';
     el('feedback').textContent = 'Sent for review.';
-  } catch {
-    deviceFailure();
+  } catch (error) {
+    deviceFailure(error);
   }
 };
 async function githubAction(body) {
@@ -1197,27 +1363,182 @@ function archiveCard(li, file) {
   li.append(form);
 }
 
+// The whole conversation as this tab knows it. A snapshot only carries the
+// newest events, so older pages are fetched and merged by sequence number.
+const log = new Map();
+let ordered = [],
+  complete = false,
+  older = false,
+  backfill = 0,
+  visibleRows = 200;
+const pageWaiters = new Set();
+const timeline = () => ordered;
+function merge(events) {
+  const newest = ordered.at(-1)?.seq ?? 0;
+  const fresh = events.filter((e) => !log.has(e.seq));
+  if (!fresh.length) return [];
+  for (const e of fresh) log.set(e.seq, e);
+  ordered = [...log.values()].sort((a, b) => a.seq - b.seq);
+  return newest ? fresh.filter((e) => e.seq > newest) : [];
+}
+function takePage({ events, more }) {
+  merge(events);
+  if (!more) complete = true;
+  older = !complete;
+  // After a reconnect, close the gap between what we had and what we have now.
+  if (more && backfill && events[0]?.seq > backfill + 1) send({ op: 'history', before: events[0].seq });
+  else backfill = 0;
+  const { scrollHeight, scrollTop } = el('scroller');
+  renderThread();
+  el('scroller').scrollTop = Math.max(el('scroller').scrollTop, scrollTop + el('scroller').scrollHeight - scrollHeight);
+  for (const done of [...pageWaiters]) done();
+}
+async function loadAll() {
+  while (!complete) {
+    if (!send({ op: 'history', before: ordered[0]?.seq })) throw Error('offline');
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pageWaiters.delete(done);
+        reject(Error('No history'));
+      }, 10000);
+      const done = () => {
+        clearTimeout(timer);
+        pageWaiters.delete(done);
+        resolve();
+      };
+      pageWaiters.add(done);
+    });
+  }
+  return timeline();
+}
+el('earlier').onclick = () => {
+  visibleRows += 200;
+  if (older) send({ op: 'history', before: ordered[0]?.seq });
+  else renderThread();
+};
+
+function remember(name, value) {
+  try {
+    if (value) localStorage.setItem(name, value);
+    else localStorage.removeItem(name);
+  } catch {
+    /* Preferences are a convenience. */
+  }
+}
+const recall = (name) => {
+  try {
+    return localStorage.getItem(name) || '';
+  } catch {
+    return '';
+  }
+};
+let missed = 0;
+function unread(count) {
+  missed = count;
+  document.title =
+    (count ? '(' + count + ') ' : '') + (room && count ? room.title || room.frame.name : 'Gather · Glassworks');
+}
+const alerting = () => recall('gather.notify') === 'on' && window.Notification?.permission === 'granted';
+// Say that something arrived, never what it says. Lock screens are public.
+function announce(fresh) {
+  const news = fresh.filter(
+    (e) => ['chat', 'request', 'result', 'shared', 'joined', 'agentJoined'].includes(e.type) && !(e.role && mine(e)),
+  );
+  if (!news.length || !document.hidden) return;
+  unread(missed + news.length);
+  if (!alerting()) return;
+  const e = news.at(-1);
+  const body =
+    e.type === 'chat'
+      ? 'New message from ' + speakerName(e)
+      : e.type === 'request'
+        ? room.role === 'owner'
+          ? 'A step is waiting for you'
+          : 'New request'
+        : e.type === 'joined'
+          ? 'The owner joined'
+          : e.type === 'shared'
+            ? 'A file was shared'
+            : e.type === 'result'
+              ? 'A step finished'
+              : 'Gather AI joined';
+  const note = new Notification(room.title || room.frame.name, { body, icon: '/mark.svg', tag: 'gather' });
+  note.onclick = () => {
+    window.focus();
+    note.close();
+  };
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) unread(0);
+});
+const drawBell = () => el('bell').setAttribute('aria-pressed', String(alerting()));
+el('bell').onclick = async () => {
+  if (alerting()) remember('gather.notify', '');
+  else if ((await Notification.requestPermission()) === 'granted') remember('gather.notify', 'on');
+  else el('feedback').textContent = 'Your browser is blocking notifications for Gather. Allow them in the address bar.';
+  if (alerting()) el('feedback').textContent = 'You’ll get a notification when something arrives while you’re away.';
+  drawBell();
+};
+drawBell();
+
+let retry,
+  failures = 0,
+  refused = 0,
+  fallback;
+// This browser may already hold a seat in the room. Prefer it over an old
+// invitation link, which people naturally open again.
+{
+  const seat = seats.list().find((s) => s.key.slice(0, 24) === key.slice(0, 24));
+  if (seat && seat.key !== key && /^[a-f0-9]{64}$/.test(key)) [fallback, key] = [key, seat.key];
+}
+function setKey(next) {
+  key = next;
+  try {
+    sessionStorage.setItem('gather.room', key);
+  } catch {
+    /* The tab works until it is closed. */
+  }
+}
 function listen() {
-  socket = new WebSocket(endpoint, ['gather', key]);
-  socket.onmessage = (e) => {
+  clearTimeout(retry);
+  const ws = new WebSocket(endpoint, ['gather', key]);
+  socket = ws;
+  let opened = false,
+    synced = false;
+  ws.onopen = () => (opened = true);
+  ws.onmessage = (e) => {
+    if (ws !== socket || stopped) return;
     const update = JSON.parse(e.data);
-    if (update.reload || (update.role === 'owner' && initialBuild && update.build !== initialBuild)) {
+    if (update.reload || (update.role === 'owner' && initialBuild && update.build && update.build !== initialBuild)) {
       closeDevice();
-      el('error').textContent = 'Gather was updated. Reload this tab before using device controls again.';
+      el('error').replaceChildren(
+        'Gather was updated. Reload before using device controls again. ',
+        button('Reload', () => location.reload()),
+      );
       el('attach').disabled = true;
-      return;
+      if (update.reload) return;
     }
     if (update.role === 'owner') initialBuild ??= update.build;
     if (update.terminal) {
       terminalPacket(update.terminal);
       return;
     }
+    if (update.history) {
+      takePage(update.history);
+      return;
+    }
+    if (update.presence) {
+      if (!room) return;
+      room.people = update.presence;
+      if (room.joined) renderRoster();
+      return;
+    }
     if (update.ack) {
-      receipts.get(update.ack)?.(update.ok);
+      receipts.get(update.ack)?.(update.ok, update.reason);
       return;
     }
     if (update.ended) {
-      end('Session ended.');
+      end(update.reason || 'Session ended.');
       return;
     }
     if (update.error) {
@@ -1225,59 +1546,112 @@ function listen() {
       return;
     }
     if (update.resume) {
-      key = update.resume;
-      try {
-        sessionStorage.setItem('gather.room', key);
-      } catch {}
+      setKey(update.resume);
+      fallback = undefined;
+      seats.keep(key, { name: update.title || update.frame.name });
     }
     if (update.reauthorize && !update.local) {
       clearTimeout(renew);
       renew = setTimeout(
-        () => socket.close(4001, 'Refresh access'),
+        () => ws.close(4001, 'Refresh access'),
         Math.max(10000, update.reauthorize - Date.now() - 3000),
       );
     }
-    failures = 0;
+    if (update.role === 'observer') {
+      const seat = seats.list().find((s) => s.key === key);
+      if (update.joined) seats.keep(key, { name: update.title || update.frame.name, you: update.you });
+      else if (seat?.you) {
+        room ??= update;
+        ws.send(JSON.stringify({ op: 'join', name: seat.you }));
+        return;
+      }
+    }
+    failures = refused = 0;
     room = update;
-    el('error').textContent = '';
+    if (!initialBuild || !update.build || update.build === initialBuild) el('error').textContent = '';
+    if (room.joined && room.events) {
+      if (!synced) {
+        synced = true;
+        backfill = ordered.at(-1)?.seq ?? 0;
+        send({ op: 'history', before: room.events[0]?.seq });
+      }
+      announce(merge(room.events));
+    }
     render();
   };
-  socket.onclose = (e) => {
+  ws.onclose = async (e) => {
+    if (ws !== socket) return;
     closeDevice();
     clearTimeout(renew);
     if (stopped) return;
+    if (e.code === 4000) {
+      if (fallback) {
+        setKey(fallback);
+        fallback = undefined;
+        listen();
+        return;
+      }
+      end('This session has ended, or the link was already used. Ask your maintainer for a new link.');
+      return;
+    }
     if (e.code === 4001) {
       listen();
       return;
     }
-    if (e.code === 4000 || !room || ++failures > 3) {
-      end('Session unavailable or expired. Open a new invitation.');
-      return;
-    }
-    el('error').textContent = 'Connection lost. Reconnecting…';
-    setTimeout(() => {
-      if (!stopped) listen();
-    }, 2500);
+    if (room) el('error').textContent = 'Connection lost. Reconnecting…';
+    if (!opened && (await turnedAway(ws))) return;
+    if (ws !== socket || stopped) return;
+    retry = setTimeout(listen, Math.min(15000, 800 * 2 ** failures++));
   };
 }
-el('create').onclick = async () => {
-  el('create').disabled = true;
-  const res = await create();
-  el('create').disabled = false;
-  if (res) {
-    key = res.key;
-    try {
-      sessionStorage.setItem('gather.room', key);
-    } catch {}
-    history.replaceState(null, '', '/?session');
-    show(null);
-    listen();
+// A refused connection and a missing network look the same to a WebSocket.
+// Never give up a seat because somebody's Wi-Fi dropped.
+async function turnedAway(ws) {
+  const manager = !room || room.role === 'maintainer';
+  let status = 0;
+  try {
+    status = (await fetch(manager ? '/workspace' : '/mark.svg', { cache: 'no-store' })).status;
+  } catch {
+    if (!room) el('error').textContent = 'Cannot reach Gather. Check your connection. Trying again…';
+    return false;
   }
-};
+  if (ws !== socket || stopped) return true;
+  if (status === 401 && room) {
+    stopped = true;
+    el('error').replaceChildren(
+      'Your GitHub sign-in expired. The session is still open. ',
+      button('Sign in again', signBackIn),
+    );
+    return true;
+  }
+  if (status >= 500 || status === 429) return false;
+  if (++refused < (room ? 4 : 2)) return false;
+  if (fallback) {
+    setKey(fallback);
+    fallback = undefined;
+    refused = 0;
+    listen();
+    return true;
+  }
+  end('This session has ended, or the link is no longer valid. Ask your maintainer for a new link.');
+  return true;
+}
+function signBackIn() {
+  try {
+    sessionStorage.setItem('gather.return', '1');
+  } catch {
+    /* The dashboard lists the session anyway. */
+  }
+  location.href = '/auth/login';
+}
+window.addEventListener('online', () => {
+  if (!stopped && room && socket?.readyState > 1) listen();
+});
 el('decline').onclick = () => end('Invitation declined.');
-el('join').onclick = () => send({ op: 'join' });
-el('end').onclick = () => {
-  send({ op: 'end' });
+el('join').onclick = () => {
+  const name = el('myName').value.trim();
+  remember('gather.name', name);
+  send({ op: 'join', name });
 };
 for (const check of ['screen', 'startup']) el(check).onclick = () => send({ op: 'request', check });
 el('chat').onsubmit = (e) => {
@@ -1285,12 +1659,13 @@ el('chat').onsubmit = (e) => {
   const text = el('message').value;
   if (text.trim() && send({ op: 'chat', text, channel: tab }) && el('message').value === text) {
     el('message').value = '';
+    fit();
+    pinned = true;
     drafts[tab] = '';
   }
 };
 let selected = 'aqara-s1-plus',
-  workspace,
-  failures = 0;
+  workspace;
 const github = 'https://github.com/GlassworksHQ/glassworks';
 function piece(type, text, style) {
   const element = document.createElement(type);
@@ -1302,6 +1677,18 @@ function drawFrames() {
   const nav = el('frames'),
     filter = el('filter').value.trim().toLowerCase();
   nav.replaceChildren();
+  const other = piece('button', 'A new device', 'frame new');
+  other.setAttribute('aria-pressed', String(selected === 'other'));
+  other.prepend(icon('plus'));
+  const waiting = workspace.rooms.filter((r) => r.frame === 'other').length;
+  if (waiting) other.append(piece('span', waiting, 'count'));
+  other.onclick = () => {
+    selected = 'other';
+    view = 'overview';
+    drawFrames();
+    drawDetail();
+  };
+  nav.append(other);
   const stages = ['alpha', 'beta', 'stable', 'development', 'planned'];
   for (const stage of stages) {
     const rows = workspace.frames
@@ -1329,7 +1716,7 @@ function drawFrames() {
       nav.append(button);
     }
   }
-  if (!nav.childElementCount) nav.append(piece('p', 'No matching frames.'));
+  if (nav.childElementCount === 1) nav.append(piece('p', 'No matching frames.'));
 }
 let recipes = [];
 function checkLinks(frame) {
@@ -1367,6 +1754,13 @@ function checkLinks(frame) {
   if (!list.childElementCount) list.append(piece('small', 'No checks available.'));
 }
 let view = 'overview';
+const unlisted = {
+  id: 'other',
+  name: 'A new device',
+  status: 'bring-up',
+  summary:
+    'Start here for a panel Glassworks doesn’t support yet. You get the same room, with chat, files and device controls for ADB, Serial, Fastboot, RockUSB and FEL.',
+};
 el('overview').onclick = () => {
   view = 'overview';
   drawDetail();
@@ -1375,7 +1769,10 @@ function drawDetail() {
   el('overview').hidden = true;
   for (const id of ['sessions', 'checks', 'github', 'files'])
     el(id + 'View').hidden = view !== 'overview' && view !== id && !(id === 'sessions' && view === 'pending');
-  const frame = workspace.frames.find((f) => f.id === selected);
+  const frame = selected === 'other' ? unlisted : workspace.frames.find((f) => f.id === selected);
+  const fresh = frame === unlisted;
+  el('githubView').hidden ||= fresh;
+  el('source').hidden = fresh;
   checkLinks(frame);
   const sessions = workspace.rooms.filter((r) => r.frame === frame.id);
   el('panelArt').hidden = !frame.image;
@@ -1426,12 +1823,17 @@ function drawDetail() {
     const state = item.pending ? 'Review pending' : item.joined ? 'Live' : 'Invited';
     const badge = piece('span', '', 'badge ' + (item.pending ? 'pending' : item.joined ? 'live' : ''));
     badge.append(piece('span', '', 'dot' + (item.pending ? ' pending' : item.joined ? '' : ' off')), state);
-    header.append(piece('strong', item.links?.[0]?.title || item.step || 'Support session' + started), badge);
+    header.append(
+      piece('strong', item.title || item.device || item.links?.[0]?.title || item.step || 'Support session' + started),
+      badge,
+    );
     row.append(
       header,
       piece(
         'small',
         [
+          item.title && item.device,
+          item.login && !workspace.local ? 'Opened by @' + item.login : '',
           item.step,
           item.percent != null ? item.percent + '%' : '',
           ...(item.transports || []).map((t) => transports[t] || t),
@@ -1537,6 +1939,7 @@ async function load() {
     status = res.status;
     if (res.status === 401) {
       show('signin');
+      drawSeats();
       if (denied) el('error').textContent = 'Could not verify maintainer access. Check your GitHub role and try again.';
       return;
     }
@@ -1548,7 +1951,7 @@ async function load() {
     } catch {
       recipes = [];
     }
-    if (!workspace.frames.some((f) => f.id === selected)) selected = workspace.frames[0].id;
+    if (selected !== 'other' && !workspace.frames.some((f) => f.id === selected)) selected = workspace.frames[0].id;
     el('account').textContent = workspace.local ? 'Local workspace' : '@' + workspace.login;
     el('crumb').textContent = 'Frames';
     el('logout').hidden = workspace.local;
@@ -1604,6 +2007,562 @@ el('copy').onclick = async () => {
   } catch {
     el('error').textContent = 'Copy the owner link using the link menu.';
   }
+};
+// One reusable dialog. An action keeps it open by returning false.
+function sheet(title, body, actions) {
+  const box = el('sheet');
+  el('sheetTitle').textContent = title;
+  el('sheetBody').replaceChildren(...body);
+  const close = () => (box.close ? box.close() : box.removeAttribute('open'));
+  el('sheetActions').replaceChildren(
+    ...actions.map(([label, handler, style = 'secondary']) =>
+      button(
+        label,
+        async (e) => {
+          const pressed = e.currentTarget;
+          pressed.disabled = true;
+          const stay = (await handler?.(pressed)) === false;
+          pressed.disabled = false;
+          if (!stay) close();
+        },
+        style,
+      ),
+    ),
+  );
+  if (box.showModal) {
+    if (!box.open) box.showModal();
+  } else box.setAttribute('open', '');
+}
+el('sheet').onclick = (e) => {
+  if (e.target === el('sheet')) el('sheet').close();
+};
+// Enter in a field presses the main action rather than silently closing.
+el('sheet').querySelector('form').onsubmit = (e) => {
+  e.preventDefault();
+  el('sheetActions').querySelector('.primary')?.click();
+};
+function field(label, input) {
+  const wrap = piece('label', label);
+  wrap.append(input);
+  return wrap;
+}
+function textInput(value = '', placeholder = '', max = 90) {
+  const input = piece('input', '');
+  Object.assign(input, { value, placeholder, maxLength: max });
+  return input;
+}
+const linkFor = (secret) => location.origin + '/#' + secret;
+function linkRow(secret) {
+  const input = textInput(linkFor(secret), '', 200);
+  input.readOnly = true;
+  input.onfocus = () => input.select();
+  input.setAttribute('aria-label', 'Private link');
+  const row = piece('div', '', 'linkrow');
+  row.append(
+    input,
+    copyButton('Copy link', () => input.value),
+  );
+  return row;
+}
+function copyButton(label, value) {
+  return button(label, async (e) => {
+    const pressed = e.currentTarget;
+    try {
+      await navigator.clipboard.writeText(await value());
+      pressed.textContent = 'Copied';
+    } catch {
+      pressed.textContent = 'Select and copy it';
+    }
+    setTimeout(() => (pressed.textContent = label), 2500);
+  });
+}
+// Ask the room for a link, and wait for the snapshot that carries it.
+async function issue(op, name) {
+  const before = room[name];
+  if (!send(op)) return;
+  for (let i = 0; i < 40; i++) {
+    if (room[name] && room[name] !== before) return room[name];
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+el('create').onclick = async () => {
+  if (selected === 'other') {
+    const device = textInput('', 'Sonoff NSPanel Pro 86', 80),
+      title = textInput('', 'First look: can we get in over USB?');
+    const problem = piece('small', '', 'bad');
+    sheet(
+      'Start a session for a new device',
+      [
+        piece(
+          'p',
+          'For panels Glassworks doesn’t support yet. Everything works the same way, including device controls.',
+        ),
+        field('Device', device),
+        field('What is it about? (optional)', title),
+        problem,
+      ],
+      [
+        [
+          'Create session',
+          async () => {
+            if (!device.value.trim()) {
+              problem.textContent = 'Give the device a name.';
+              return false;
+            }
+            return open(await create({ device: device.value, title: title.value }));
+          },
+          'primary',
+        ],
+        ['Cancel', undefined, 'quiet'],
+      ],
+    );
+    device.focus();
+    return;
+  }
+  el('create').disabled = true;
+  open(await create());
+  el('create').disabled = false;
+};
+function open(res) {
+  if (!res) return false;
+  setKey(res.key);
+  history.replaceState(null, '', '/?session');
+  show(null);
+  listen();
+}
+el('rename').onclick = () => {
+  const title = textInput(room.title, 'Loader won’t start after 4.10.0');
+  sheet(
+    'Name this session',
+    [piece('p', 'Everyone in the session sees this name.'), field('Name', title)],
+    [
+      ['Save', () => void send({ op: 'title', text: title.value }), 'primary'],
+      ['Cancel', undefined, 'quiet'],
+    ],
+  );
+  title.select();
+};
+el('end').onclick = () => {
+  const count = room.files?.length || 0;
+  sheet(
+    'End this session for everyone?',
+    [
+      piece(
+        'p',
+        'This deletes the conversation' +
+          (count ? ' and ' + count + (count === 1 ? ' file' : ' files') : '') +
+          ' for everyone, right away. It can’t be undone. You can also just close this tab and come back within 24 hours.',
+      ),
+      ...(room.files?.some((f) => f.target)
+        ? [
+            piece(
+              'p',
+              'Some of these files are backups from the panel. Make sure the owner has saved a copy first.',
+              'notice',
+            ),
+          ]
+        : []),
+    ],
+    [
+      ...(room.joined ? [['Save report first', () => (saveReport(), false)]] : []),
+      ['End session', () => void send({ op: 'end' }), 'danger'],
+      ['Keep it open', undefined, 'quiet'],
+    ],
+  );
+};
+function saveText(name, text, type = 'text/markdown') {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+function saveReport() {
+  const chat = document.createElement('input');
+  chat.type = 'checkbox';
+  const choice = piece('label', '', 'choice');
+  choice.append(chat, 'Include the Everyone conversation');
+  const status = piece('small', '');
+  const build = async () => {
+    status.textContent = 'Reading the whole session…';
+    try {
+      const text = markdown(room, await loadAll(), { chat: chat.checked });
+      status.textContent = '';
+      return text;
+    } catch (error) {
+      status.textContent = 'Could not read the whole session. Check your connection and try again.';
+      throw error;
+    }
+  };
+  const name =
+    'gather-' +
+    (room.title || room.frame.name)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .slice(0, 50) +
+    '.md';
+  sheet(
+    'Save a session report',
+    [
+      piece(
+        'p',
+        'A Markdown draft with every step, its commands, output and result, plus file checksums. Private text and team notes are left out.',
+      ),
+      piece('p', 'Read it before you publish it. Filtering can miss a serial number or a network name.', 'notice'),
+      choice,
+      status,
+    ],
+    [
+      [
+        'Save file',
+        async () => (
+          await build().then(
+            (text) => saveText(name, text),
+            () => {},
+          ),
+          false
+        ),
+        'primary',
+      ],
+      [
+        'Copy',
+        async (b) => (
+          await build()
+            .then((t) => navigator.clipboard.writeText(t))
+            .then(
+              () => (b.textContent = 'Copied'),
+              () => {},
+            ),
+          false
+        ),
+      ],
+      ['Done', undefined, 'quiet'],
+    ],
+  );
+}
+el('report').onclick = saveReport;
+
+async function addPhone() {
+  const secret = await issue({ op: 'phone' }, 'phone');
+  if (!secret) return;
+  sheet(
+    'Add your phone',
+    [
+      piece(
+        'p',
+        'Scan this with your phone’s camera to chat and send photos from it. Keep device controls open on this computer.',
+      ),
+      qrImage(linkFor(secret)),
+      piece('small', 'Works once, for the next ten minutes. Don’t share it: it joins as you.'),
+    ],
+    [['Done', undefined, 'primary']],
+  );
+}
+async function replaceOwner() {
+  const show = (secret) =>
+    sheet(
+      'New owner link',
+      [
+        piece(
+          'p',
+          'Use this if the owner lost their tab or switched computers. The current owner stays connected until someone opens the new link, then their old browser is signed out.',
+        ),
+        linkRow(secret),
+        piece('small', 'Works once. Everyone in the session can see that a new link was created.'),
+      ],
+      [
+        ['Done', undefined, 'primary'],
+        ['Cancel this link', () => void send({ op: 'reinvite', cancel: true }), 'quiet'],
+      ],
+    );
+  if (room.reinvite) return show(room.reinvite);
+  sheet(
+    'Create a new owner link?',
+    [piece('p', 'Whoever opens it becomes the owner and approves device steps. Send it only to the panel’s owner.')],
+    [
+      [
+        'Create link',
+        async () => {
+          const secret = await issue({ op: 'reinvite' }, 'reinvite');
+          if (secret) setTimeout(() => show(secret));
+        },
+        'primary',
+      ],
+      ['Cancel', undefined, 'quiet'],
+    ],
+  );
+}
+function askObservers() {
+  const reason = textInput('', 'Another maintainer’s friend with the same panel wants to follow along', 300);
+  const write = document.createElement('input');
+  write.type = 'checkbox';
+  const choice = piece('label', '', 'choice');
+  choice.append(write, 'Let observers write in Everyone');
+  sheet(
+    'Add observers',
+    [
+      piece('p', 'Observers follow along without a panel or an account. The owner has to agree first.'),
+      field('Who are they, and why?', reason),
+      choice,
+    ],
+    [
+      [
+        'Ask the owner',
+        () =>
+          void send({
+            op: 'ask',
+            check: 'observers',
+            chat: write.checked,
+            reason: reason.value.trim() || 'We’d like to let a few people follow along.',
+          }),
+        'primary',
+      ],
+      ['Cancel', undefined, 'quiet'],
+    ],
+  );
+  reason.focus();
+}
+function manageObservers() {
+  const write = document.createElement('input');
+  write.type = 'checkbox';
+  write.checked = !!room.observers?.chat;
+  write.onchange = () => send({ op: 'observers', chat: write.checked });
+  const choice = piece('label', '', 'choice');
+  choice.append(write, 'Observers can write in Everyone');
+  sheet(
+    'Observers',
+    [
+      piece('p', 'Anyone with this link can watch the session. They never see private text or files.'),
+      linkRow(room.observe),
+      choice,
+    ],
+    [
+      ['Done', undefined, 'primary'],
+      ['Remove observers', () => void send({ op: 'observers', off: true }), 'danger'],
+    ],
+  );
+}
+
+const invitations = {
+  owner: [
+    'Glassworks live support',
+    () => 'Get help with your ' + room.frame.name,
+    () =>
+      (room.login && !room.local ? '@' + room.login + ' from Glassworks' : 'A Glassworks maintainer') +
+      ' is ready to help with your panel. Joining opens a chat. It never gives anyone access to your device.',
+    'Join chat',
+  ],
+  phone: [
+    'Add this phone',
+    () => 'Use this phone in your session',
+    () => 'Chat and send photos from here. Keep device controls open on the computer the panel is plugged into.',
+    'Add this phone',
+  ],
+  invite: [
+    'Rejoin your session',
+    () => 'Pick up where you left off',
+    () =>
+      'The conversation and files are still here. If the session is open in another browser, that one is signed out.',
+    'Rejoin',
+  ],
+  observer: [
+    'Observer invitation',
+    () => 'Watch the ' + room.frame.name + ' session',
+    () =>
+      'Follow the shared conversation and device output as they happen.' +
+      (room.chat ? ' You can write in Everyone too.' : ' You can read, not write.') +
+      ' Everyone in the session can see that you’re here.',
+    'Join as an observer',
+  ],
+};
+function drawInvitation() {
+  const kind = room.role === 'observer' ? 'observer' : room.via || 'owner';
+  const [label, title, text, action] = invitations[kind];
+  el('inviteKind').textContent = label;
+  el('welcome').textContent = title();
+  el('inviteText').textContent = text();
+  el('join').textContent = action;
+  el('inviteFacts').hidden = kind !== 'owner';
+  el('nameField').hidden = kind === 'phone' || kind === 'invite';
+  if (!el('myName').value) el('myName').value = recall('gather.name');
+  show('invitation');
+}
+function drawSeats() {
+  const rows = seats.list();
+  el('seats').hidden = !rows.length;
+  el('seatList').replaceChildren(
+    ...rows.map((seat) => {
+      const row = button('', () => {
+        setKey(seat.key);
+        location.href = '/#' + seat.key;
+        location.reload();
+      });
+      row.append(
+        piece('span', seat.name || 'Session'),
+        piece('small', 'Last open ' + new Date(seat.at).toLocaleString()),
+      );
+      return row;
+    }),
+  );
+}
+
+// Files can come from anyone, at any time, by button, paste or drop.
+const textual = /\.(?:txt|log|json|xml|csv|md|conf|cfg|prop|dts|ini|rc|ya?ml)$/i;
+async function offerFile(file) {
+  if (!file || !room?.joined || !room.uploads || room.role === 'observer') return;
+  const status = piece('small', '');
+  const body = [];
+  let blob = file,
+    name = file.name || 'file',
+    hint = 'This file is shared exactly as it is. Check it for passwords, serial numbers and addresses first.';
+  try {
+    if (/^image\/(?:jpeg|png|webp)$/.test(file.type)) {
+      const kind = file.type === 'image/jpeg' ? 'photo' : 'screenshot';
+      blob = await prepareFile(file, kind);
+      name = name.replace(/\.[^.]*$/, '') + (kind === 'photo' ? '.jpg' : '.png');
+      hint = 'Location and camera details are removed. Anything visible in the picture is shared.';
+      releasePreview();
+      const img = document.createElement('img');
+      img.src = preview = URL.createObjectURL(blob);
+      img.alt = 'Preview';
+      img.className = 'preview';
+      body.push(img);
+    } else if ((textual.test(name) || /^text\//.test(file.type)) && file.size <= 5 * 1024 * 1024) {
+      const text = await file.text();
+      const filtered = redact(text);
+      blob = new Blob([filtered], { type: 'text/plain' });
+      hint =
+        (filtered === text ? 'Nothing that looks like' : 'We hid what looked like') +
+        ' an address, key or serial number' +
+        (filtered === text ? ' was found' : '') +
+        '. That check isn’t perfect, so read it before you share it.';
+    }
+  } catch (error) {
+    el('feedback').textContent = error.message || 'Could not read that file.';
+    return;
+  }
+  if (!blob.size || blob.size > 512 * 1024 * 1024) {
+    el('feedback').textContent = 'Choose a file between 1 byte and 512 MiB.';
+    return;
+  }
+  const readers =
+    (room.role === 'owner' ? 'the maintainers' : 'the owner and maintainers') +
+    (room.agent?.stage === 'connected' ? ' and Gather AI' : '');
+  sheet(
+    'Share this file?',
+    [
+      piece('strong', name + ' · ' + size(blob.size)),
+      ...body,
+      piece('p', hint),
+      piece('p', 'Shared with ' + readers + '. Deleted when the session ends.', 'muted'),
+      status,
+    ],
+    [
+      [
+        'Share',
+        async () => {
+          try {
+            status.textContent = 'Checking the file…';
+            const sha = await digest(blob);
+            const res = await uploadBinary('share', blob, sha, name, (done) => {
+              status.textContent = 'Sharing… ' + Math.round(done * 100) + '%';
+            });
+            if (!res.ok) throw Error();
+          } catch {
+            status.textContent = 'That didn’t go through. Check your connection and try again.';
+            return false;
+          }
+        },
+        'primary',
+      ],
+      ['Cancel', undefined, 'quiet'],
+    ],
+  );
+}
+el('attachFile').onclick = () => el('pickFile').click();
+el('pickFile').onchange = async () => {
+  const [file] = el('pickFile').files;
+  await offerFile(file);
+  el('pickFile').value = '';
+};
+el('message').onpaste = (e) => {
+  const file = [...(e.clipboardData?.files || [])][0];
+  if (!file || tab !== 'all') return;
+  e.preventDefault();
+  void offerFile(file);
+};
+el('scroller').onscroll = () => {
+  const { scrollHeight, scrollTop, clientHeight } = el('scroller');
+  if (logTabs.includes(tab)) pinned = scrollHeight - scrollTop - clientHeight < 60;
+};
+window.addEventListener('resize', settle);
+el('scroller').ondragover = (e) => {
+  if (tab === 'all' && [...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault();
+};
+el('scroller').ondrop = (e) => {
+  const file = e.dataTransfer?.files?.[0];
+  if (!file || tab !== 'all') return;
+  e.preventDefault();
+  void offerFile(file);
+};
+const thumbs = new Map();
+function sharedFile(file) {
+  const box = piece('div', '', 'attachment');
+  if (file.image && room.role !== 'observer') {
+    const img = document.createElement('img');
+    img.alt = file.name;
+    img.loading = 'lazy';
+    const known = thumbs.get(file.id);
+    if (typeof known === 'string') img.src = known;
+    else if (!known) {
+      const loading = downloadBinary(file.id)
+        .then((res) => res.blob())
+        .then((blob) => {
+          const url = URL.createObjectURL(new Blob([blob], { type: 'image/*' }));
+          thumbs.set(file.id, url);
+          for (const other of document.querySelectorAll('[data-thumb="' + file.id + '"]')) other.src = url;
+        })
+        .catch(() => thumbs.delete(file.id));
+      thumbs.set(file.id, loading);
+    }
+    img.dataset.thumb = file.id;
+    img.onload = settle;
+    img.onclick = () => {
+      const full = document.createElement('img');
+      full.src = img.src;
+      full.alt = file.name;
+      full.className = 'full';
+      sheet(
+        file.name,
+        [full],
+        [
+          ['Download', () => saveFile(file)],
+          ['Close', undefined, 'primary'],
+        ],
+      );
+    };
+    box.append(img);
+    return box;
+  }
+  const row = piece('div', '', 'row');
+  row.append(icon('file'), piece('span', file.name), piece('small', size(file.size)));
+  if (room.role !== 'observer') row.append(button('Download', () => saveFile(file), 'quiet'));
+  box.append(row);
+  return box;
+}
+
+// Enter sends, Shift+Enter adds a line, and the box grows with the text.
+const message = el('message');
+const fit = () => {
+  message.style.height = 'auto';
+  message.style.height = Math.min(message.scrollHeight, 180) + 'px';
+};
+message.oninput = fit;
+message.onkeydown = (e) => {
+  if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+  e.preventDefault();
+  el('chat').requestSubmit();
 };
 if (/^[a-f0-9]{64}$/.test(key)) listen();
 else if (key) end('Invalid invitation.');
