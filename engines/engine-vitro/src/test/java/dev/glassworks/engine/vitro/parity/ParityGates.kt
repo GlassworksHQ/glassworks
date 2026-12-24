@@ -390,7 +390,7 @@ object ParityGates {
             if (!local) return Profile(0.0, 0, 0)
             // A tight crop can have more foreground than paper. Local paper
             // then supplies the bounds as well as the weight.
-            return color?.let { LocalInk.profile(sub, boxW, it, null, withColumns, sharedCore = core) }
+            return color?.let { LocalInk.profile(sub, boxW, it, null, withColumns, sharedCore = core, originY = y0) }
                 ?: Profile(0.0, 0, 0, unjudged = "insufficient stroke contrast")
         }
         val bg = luma(bgColor)
@@ -449,7 +449,7 @@ object ParityGates {
         val profile = Profile(mass, width, maxY - minY + 1, minY, shares, weightWidth)
         if (!local) return profile
         val excluded = beforeFilter?.let { before -> BooleanArray(on.size) { before[it] && !on[it] } }
-        return color?.let { LocalInk.profile(sub, boxW, it, excluded, withColumns, profile, core) }
+        return color?.let { LocalInk.profile(sub, boxW, it, excluded, withColumns, profile, core, originY = y0) }
             ?: profile.copy(unjudged = "insufficient paper or stroke contrast")
     }
 

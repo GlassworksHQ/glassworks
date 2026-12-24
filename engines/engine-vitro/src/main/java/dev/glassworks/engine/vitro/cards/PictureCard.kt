@@ -599,7 +599,9 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     /** Where a picture that ends above its card's bottom does, px in the card, from its exact shape and place (#4104); null with no exact width. */
     private val pictureEnd: Int?
         get() = ExactOrigin.exactWidthOf(this)?.let {
-            ExactOrigin.snap(ExactOrigin.ofY(this), paddingTop + (it - paddingLeft - paddingRight).toDouble() / (slotAspect ?: imageAspect ?: aspect))
+            // At least a px each way, as [measureCard] has it: a padding wider than the card leaves the picture no width.
+            val inner = (it - paddingLeft - paddingRight).coerceAtLeast(1f).toDouble()
+            ExactOrigin.snap(ExactOrigin.ofY(this), paddingTop + (inner / (slotAspect ?: imageAspect ?: aspect)).coerceAtLeast(1.0))
         }
 
     override fun onAttachedToWindow() {
