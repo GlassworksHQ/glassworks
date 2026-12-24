@@ -157,4 +157,17 @@ class MushroomSideBorderTest {
     @Test @Config(qualifiers = "hdpi") fun aCardInAStackIsAsHighAsHomeAssistants() {
         for (css in listOf("", "ha-card { border-right: 3px solid red; }")) for (type in listOf("template", "entity")) assertEquals("$type $css", 83, card(type, css).height)
     }
+
+    /** A stack inside a grid cell: measured at a free height first, then at the cell's. */
+    @Test @Config(qualifiers = "hdpi") fun aCardGivenAHeightLaterKeepsItsContentWhereItWas() {
+        for (layout in listOf("horizontal", "vertical")) {
+            val extra = """, "layout": "$layout""""
+            val given = card("entity", "", extra, height = 150)
+            val later = card("entity", "", extra)
+            later.measure(MeasureSpec.makeMeasureSpec(300, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(150, MeasureSpec.EXACTLY))
+            later.layout(0, 0, 300, later.measuredHeight)
+            assertEquals(layout, 150, later.height)
+            assertEquals(layout, name(given), name(later))
+        }
+    }
 }
