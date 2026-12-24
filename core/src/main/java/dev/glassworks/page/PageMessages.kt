@@ -46,6 +46,9 @@ internal class PageMessages(context: Context, private val prefs: KioskPrefs, pri
          * Assistant's sign-in page, so no dashboard.
          */
         fun ready(why: String, settleMs: Long, signInPage: Boolean)
+
+        /** Someone tapped Home Assistant's own row for the app's settings. It has one only when [config] says so (`settingsScreen`). */
+        fun openSettings() {}
     }
 
     private val app = context.applicationContext
@@ -64,6 +67,10 @@ internal class PageMessages(context: Context, private val prefs: KioskPrefs, pri
         if (m.optString("type") == "ready") { onReady(port, m.optString("why"), m.optLong("settleMs")); return }
         if (m.optString("type") == "launch") {
             if (port.topLevel) host.post(host::launching)
+            return
+        }
+        if (m.optString("type") == "settings") {
+            if (port.topLevel && FrontendUrls.sameOrigin(port.url, prefs.haBase)) host.post(host::openSettings)
             return
         }
         val id = m.optInt("id", -1)

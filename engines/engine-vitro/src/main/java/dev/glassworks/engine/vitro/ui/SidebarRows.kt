@@ -24,6 +24,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.engine.SidebarRow
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.applyHaRipple
 import dev.glassworks.engine.vitro.data.HaText
@@ -35,6 +36,16 @@ import kotlin.math.roundToInt
 
 /** Each sidebar row's inset from the list's edge (ha-sidebar.ts `ha-md-list-item`'s 4 px margin), in CSS px. */
 private const val ROW_INSET = 4
+
+/** Under this height the app's rows scroll with the pages. */
+private const val LOW_SCREEN_DP = 480
+
+// The app's own rows (glassworks.dev/brand: sky #38bdf8, violet #a78bfa), over whatever the theme's sidebar is.
+private const val APP_SKY = 0x1f38bdf8
+private const val APP_VIOLET = 0x24a78bfa
+private const val APP_EDGE = 0x33a78bfa
+private const val APP_INK_DARK = 0xffc4b5fd.toInt()
+private const val APP_INK_LIGHT = 0xff6d28d9.toInt()
 
 /** ha-sidebar.ts, ha-user-badge.ts. The scrollable list and fixed footer have separate block margins. */
 internal class SidebarRows(
@@ -75,12 +86,14 @@ internal class SidebarRows(
     val controls = mutableListOf<View>()
     val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false }
 
-    fun build(panels: List<SidebarPanel>, user: JSONObject?, notices: Int, problems: Int?): View {
+    fun build(panels: List<SidebarPanel>, user: JSONObject?, notices: Int, problems: Int?, app: List<SidebarRow> = emptyList()): View {
         val list = column()
         for (panel in panels) list.row(panel.path, panel.label(), panel.icon)
         val fixed = column()
         if (problems != null) fixed.row("config", HaText.ui("panel.config"), "mdi:cog", problems)
         fixed.row(null, HaText.ui("ui.notification_drawer.title"), "mdi:bell", notices)
+        // On a low screen (a phone on its side) they'd leave the pages no room: with the pages then, to scroll.
+        if (app.isNotEmpty()) (if (context.resources.configuration.screenHeightDp < LOW_SCREEN_DP) list else fixed).appRows(app)
         fixed.row("profile", (user?.opt("name") as? String).orEmpty(), null, user = user)
         // ha-sidebar.ts's safe area (#2208): the host's `padding-bottom`, the menu's height and `padding-top` from the
         // top inset, and each `ha-list-nav`'s `margin-left` from the left one (physical sides, as HA's CSS has them).
@@ -174,6 +187,44 @@ internal class SidebarRows(
         // at 0 where CSS clamps it: a layout width under 0 would be MATCH_PARENT (-1) or WRAP_CONTENT (-2).
         val width = if (drawer) (px(240) - safe.left).coerceAtLeast(0) else px(if (expanded) 248 else 48)
         addView(item, LinearLayout.LayoutParams(width, px(40)).apply { marginStart = px(ROW_INSET); bottomMargin = px(4) })
+    }
+
+    /** The app's own rows, together on a tint of the brand's two lights: Home Assistant's rows are above and below. */
+    private fun LinearLayout.appRows(rows: List<SidebarRow>) {
+        val group = column().apply {
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(APP_SKY, APP_VIOLET)).apply {
+                cornerRadius = px(12).toFloat()
+                setStroke(px(1).coerceAtLeast(1), APP_EDGE)
+            }
+        }
+        for (row in rows) {
+            val item = FrameLayout(context).apply {
+                tag = "app:${row.key}"
+                isFocusable = true
+                contentDescription = row.label
+                applyHaRipple(this, px(12).toFloat(), theme.dark)
+                val glyph = "glassworks:${row.key}"
+                if (MdiIcons.pathDataOrNull(glyph) != row.icon) MdiIcons.register(glyph, row.icon)
+                addView(MdiIconView(context).apply { setIcon(glyph, if (theme.dark) APP_INK_DARK else APP_INK_LIGHT) }, frame(px(24), px(24), 12))
+                if (expanded) {
+                    val start = ROW_INSET + 52
+                    val text = label(row.label, theme.headerSize(false), 500, textColor, SidebarLabel(context, owner.dp * start, px(ROW_INSET)))
+                    addView(text.also { labels += it }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.START or Gravity.CENTER_VERTICAL).apply {
+                        marginStart = px(start) - px(ROW_INSET)
+                        marginEnd = px(40)
+                    })
+                    addView(MdiIconView(context).apply {
+                        setIcon(if (row.leaves) "mdi:open-in-new" else "mdi:chevron-right", iconColor)
+                        if (!row.leaves && owner.layoutDirection == View.LAYOUT_DIRECTION_RTL) scaleX = -1f
+                    }, frame(px(18), px(18), 0, Gravity.END).apply { marginEnd = px(12) })
+                }
+                setOnClickListener { owner.sidebar.openAppRow(row) }
+            }
+            controls += item
+            group.addView(item, LinearLayout.LayoutParams(MATCH_PARENT, px(44)))
+        }
+        val width = if (drawer) (px(240) - safe.left).coerceAtLeast(0) else px(if (expanded) 248 else 48)
+        addView(group, LinearLayout.LayoutParams(width, WRAP_CONTENT).apply { marginStart = px(ROW_INSET); topMargin = px(4); bottomMargin = px(8) })
     }
 
     private fun label(value: String, size: Float, weight: Int, ink: Int, view: TextView = TextView(context)) = view.apply {
