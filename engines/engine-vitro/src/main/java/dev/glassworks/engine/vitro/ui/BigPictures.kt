@@ -33,8 +33,14 @@ internal class BigPictures(private val limit: Long) {
     /** A view that was hidden, or whose cards above changed, is laid out again. */
     private val laidOut = ViewTreeObserver.OnGlobalLayoutListener { soon() }
 
-    /** What the pictures held take, each counted once however many cards show it. */
-    val used: Long get() = holds.values.map { it.bitmap }.distinct().sumOf { it.allocationByteCount.toLong() }
+    /** What the pictures held take ([cost]), each counted once however many cards show it. */
+    val used: Long get() = holds.values.map { it.bitmap }.distinct().sumOf { cost(it.allocationByteCount.toLong()) }
+
+    /**
+     * What a picture of [bytes] takes once it's drawn: its pixels, and the copy Android makes of them for the graphics chip. Twenty photos
+     * of 13 MB took 27 MB more than their small ones on an S1 (2026-12-24).
+     */
+    private fun cost(bytes: Long) = 2 * bytes
 
     /**
      * [owner] wants to show [bitmap]: true when it may, with others sent back to a small copy ([letGo]) for it if they're farther off.
@@ -62,7 +68,7 @@ internal class BigPictures(private val limit: Long) {
     fun fits(owner: SizedPicture, bytes: Long): Boolean {
         val away = owner.away()
         return holds.filter { (it, _) -> it !== owner && it.view.isAttachedToWindow && it.away() <= away }.values.map { it.bitmap }.distinct()
-            .sumOf { it.allocationByteCount.toLong() } + bytes <= limit
+            .sumOf { cost(it.allocationByteCount.toLong()) } + cost(bytes) <= limit
     }
 
     fun drop(owner: SizedPicture) {

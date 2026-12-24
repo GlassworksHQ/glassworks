@@ -60,11 +60,11 @@ class BigPicturesTest {
     private fun photo() = Bitmap.createBitmap(1024, 512, Bitmap.Config.RGB_565) // 1 MB
 
     @Test fun theOneFarthestOffScreenGivesWay() = page { scroll, rows ->
-        val pictures = BigPictures(3 * mb)
+        val pictures = BigPictures(6 * mb) // Three: each counts for its pixels and its copy in graphics memory.
         val gone = ArrayList<Int>()
         fun hold(i: Int) = pictures.hold(rows[i], photo()) { gone += i }
         assertTrue(hold(0) && hold(1) && hold(5))
-        assertEquals(3 * mb, pictures.used)
+        assertEquals(6 * mb, pictures.used)
         assertTrue("the third is nearer than the last", hold(2))
         assertEquals(listOf(5), gone)
         assertFalse("farther than all that's held", hold(4))
@@ -72,16 +72,16 @@ class BigPicturesTest {
         scroll.scrollTo(0, 4 * 720)
         assertTrue("on screen now", hold(4))
         assertEquals("the top went", listOf(5, 0), gone)
-        assertEquals(3 * mb, pictures.used)
+        assertEquals(6 * mb, pictures.used)
     }
 
     @Test fun onePictureInTwoCardsCountsOnce() = page { _, rows ->
-        val pictures = BigPictures(2 * mb)
+        val pictures = BigPictures(4 * mb)
         val one = photo()
         for (i in 0..3) assertTrue(pictures.hold(rows[i], one) {})
-        assertEquals(1 * mb, pictures.used)
+        assertEquals(2 * mb, pictures.used)
         pictures.drop(rows[0])
-        assertEquals("three still show it", 1 * mb, pictures.used)
+        assertEquals("three still show it", 2 * mb, pictures.used)
     }
 
     /** A card squeezed to nothing, or hidden: its picture is asked for as before, not waited on for a size it never gets. */
@@ -125,7 +125,7 @@ class BigPicturesTest {
      * Room for one photo, three near each other: the one on screen is the sharp one, wherever the page goes, though there was no room
      * for it when it was asked for. None is read just to be refused again.
      */
-    @Test fun theOneOnScreenIsSharpThoughItWasRefusedBefore() = page(limit = 3 * mb) { scroll, rows ->
+    @Test fun theOneOnScreenIsSharpThoughItWasRefusedBefore() = page(limit = 6 * mb) { scroll, rows ->
         val three = rows.take(3)
         val now = IntArray(3)
         val sharp = IntArray(3)
@@ -187,7 +187,7 @@ class BigPicturesTest {
         SizedPicture(ctx, view) { PictureBox(view.width, view.height, fills = true, most = 1440) }.load(large) { b -> width = b!!.width }
         until { width > 0 }
         assertEquals(1440, width)
-        val one = 1440L * 810 * 2
+        val one = 2 * 1440L * 810 * 2
         val pictures = ctx.session.bigPictures(a.get())
         assertEquals(one, pictures.used)
         host.removeView(view)
