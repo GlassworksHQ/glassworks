@@ -141,7 +141,7 @@ test("a screen's halvings stop at the time budget, counted from its first", () =
   assert.equal(b.describe('b070'), '2 halvings in 10 s');
 });
 
-test('the default budget keeps a bisected screen well inside a 60-minute shard', () => {
+test('the default budget keeps a bisected screen well inside a 50-minute shard', () => {
   const b = new SplitBudget();
   // Two screens per halving at ~45 s each (#1447's CI): the steps alone stay under the time budget.
   assert.ok(b.steps * 2 * 45_000 <= b.ms, `${b.steps} halvings`);
