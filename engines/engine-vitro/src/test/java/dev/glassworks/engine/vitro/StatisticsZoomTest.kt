@@ -213,8 +213,10 @@ class StatisticsZoomTest {
         return card
     }
 
+    /** The card asks again as it comes back, once it has been away long enough to stop. */
     private fun again(card: StatisticsGraphCardView) {
         card.visibility = View.GONE
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(dev.glassworks.engine.vitro.ui.CardGate.KEEP_MS + 1))
         card.visibility = View.VISIBLE
         settle()
     }
