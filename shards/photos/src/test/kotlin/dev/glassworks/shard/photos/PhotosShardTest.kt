@@ -132,9 +132,9 @@ class PhotosShardTest {
         assertEquals("Screensaver night mode", night.name)
         assertEquals(EntityCategory.CONFIG, night.category)
         assertFalse("enabled in Home Assistant", night.disabledByDefault)
-        assertEquals("off", night.shownState())
+        assertEquals("Off", night.shownState())
         prefs.edit().putBoolean(PhotoKeys.NIGHT, true).commit()
-        assertEquals("the panel's setting shows", "on", night.shownState())
+        assertEquals("the panel's setting shows", "On", night.shownState())
     }
 
     @Test fun `an answer for an address changed since never reaches the settings`() {
