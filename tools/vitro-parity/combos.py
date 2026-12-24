@@ -625,6 +625,9 @@ NATIVE_SINCE = {
     "mini-graph-card-bounds-small", "mini-graph-card-weekly-bars", "bar-card-split-inside-severity",
     "mini-media-player-bare", "mini-media-player-cover", "mini-media-player-full-cover-progress-source",
     "bubble-separator-large-sub-buttons", "mini-graph-card-thresholds-extrema-style",
+    "horizontal-stack-cardmod-mushroom-nav", "mushroom-template-cardmod-alert-inner",
+    "mushroom-template-cardmod-nav-vertical", "mushroom-template-cardmod-stat", "mushroom-title-cardmod-subtitle",
+    "mushroom-title-cardmod",
 }
 
 
