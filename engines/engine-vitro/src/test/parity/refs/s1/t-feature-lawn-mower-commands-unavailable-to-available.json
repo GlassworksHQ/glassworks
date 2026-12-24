@@ -1,0 +1,147 @@
+{
+ "case": "t-feature-lawn-mower-commands-unavailable-to-available",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "08db3f531ba5beb8de016af51cae8d37fbf9120ceded92caf9cc07672d8778f1",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 262,
+  "height": 136
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 246,
+   "h": 120,
+   "type": "hui-tile-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Garden",
+   "x": 56,
+   "y": 17.61,
+   "w": 45.7,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Mowing",
+   "x": 56,
+   "y": 37,
+   "w": 45.02,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "lawn_mower.garden": {
+   "s": "mowing",
+   "a": {
+    "friendly_name": "Garden",
+    "supported_features": 15
+   },
+   "lc": 1794499080,
+   "lu": 1794499080
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "lawn_mower.garden",
+    "pl": "demo",
+    "en": "Garden"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "lawn_mower"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "lawn_mower": {
+     "_": {
+      "default": "mdi:robot-mower"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.lawn_mower.entity_component._.state.docked": "Docked",
+    "component.lawn_mower.entity_component._.state.error": "Error",
+    "component.lawn_mower.entity_component._.state.idle": "Idle",
+    "component.lawn_mower.entity_component._.state.mowing": "Mowing",
+    "component.lawn_mower.entity_component._.state.paused": "Paused",
+    "component.lawn_mower.entity_component._.state.returning": "Returning"
+   },
+   "entity": {}
+  }
+ },
+ "statesBefore": {
+  "lawn_mower.garden": {
+   "s": "unavailable",
+   "a": {
+    "friendly_name": "Garden",
+    "supported_features": 15
+   },
+   "lc": 1794499620,
+   "lu": 1794499620
+  }
+ },
+ "controls": {
+  "total": 6,
+  "enabled": 6
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

@@ -281,6 +281,22 @@ def bases():
             copy.deepcopy(mp_fx),
             {"media_player.lounge": "playing"},
         )
+    last_fx = view_fixture("tile-machine-features")
+    gauge_fx = view_fixture("tile-bar-gauge")
+    action_fx = view_fixture("tile-action-features")
+    timer_fx = view_fixture("tile-timer-features")
+    date_fx = view_fixture("tile-date-features")
+    update_fx = view_fixture("tile-update-features")
+    for feat_type, entity, state, fx in (
+        ("button", "input_button.ring_doorbell", "unknown", action_fx), ("counter-actions", "counter.visits", "3", action_fx),
+        ("date-set", "input_datetime.birthday", "2026-07-09", date_fx), ("update-actions", "update.hallway_display", "on", update_fx),
+        ("lawn-mower-commands", "lawn_mower.garden", "mowing", last_fx), ("lock-open-door", "lock.front_door", "locked", last_fx),
+        ("vacuum-fan-speed", "vacuum.robo", "cleaning", last_fx), ("bar-gauge", "sensor.phone_battery", "64", gauge_fx),
+        ("timer-actions", "timer.tea", "paused", timer_fx), ("timer-presets", "timer.tea", "paused", timer_fx),
+    ):
+        b["feature:" + feat_type] = (
+            {"type": "tile", "entity": entity, "features": [{"type": feat_type}]}, copy.deepcopy(fx), {entity: state},
+        )
     light_fx = view_fixture("tile-light-features")
     for feat_type in ("light-color-favorites", "light-effect"):
         b["feature:" + feat_type] = (

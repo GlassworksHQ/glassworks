@@ -14,6 +14,10 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | A question still open when the panel signs in again or moves to another Home Assistant | Not compared | The confirmation or code dialog closes, and nothing runs | Its OK would act on the new Home Assistant, on a lock too | #3886, `VitroSignInTest` |
 | A lock's or an alarm's code lookup that answers after such a change | Not compared | The answer is dropped: nothing is sent or asked | The same | #3886, #3934, `RowConfirmationTest`, `MushroomAlarmCardTest` |
 | A confirmation with `exemptions` before the signed-in user is known | The page always knows its user | Vitro asks | A question too many is better than one skipped | #3885, `HaConfirmDialogTest` |
+| A fast double tap on "Open door" | The second tap opens the door (read in the source, not tried) | The second tap counts once "Really open?" has been there for half a second. An earlier one does nothing, and the question stays | Nobody can have read it yet | #3641, `TileMachineFeaturesTest`, `MoreInfoLockTest` |
+| "Done" after "Open door", on a lock that asks for a code | It says "Done" at once, also when the code is then cancelled (read in the source, not tried) | It says "Done" once the call went out. After a cancel it's "Open door" again | "Done" should mean the door was told to open | #3641, `TileMachineFeaturesTest`, `MoreInfoLockTest` |
+| "Done" after "Open door", without a connection to Home Assistant | It says "Done" at once (read in the source, not tried) | It doesn't say "Done" | Nothing was sent, so the door stays shut | #3641, `TilePressTest` |
+| "Really open?" on a tile that goes off screen | It stays until its five seconds are over (read in the source, not tried) | The tile asks again | Whoever comes back to it hasn't been asked | #3641, `TileMachineFeaturesTest` |
 
 ## Pictures
 
@@ -32,6 +36,10 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
 | `temperature-forecast` and `precipitation-forecast` in right-to-left languages | The day and hour labels run right to left (CSS flex/grid), while the SVG bars and hourly line stay left to right, so every bar or point sits above the wrong day or hour (seen on its page in Hebrew and confirmed in `dev`) | Mirrors the bars and the hourly temperature line right to left to match their labels (today / earliest hour on the right) | A chart whose bars sit over the wrong day or hour misleads the user | #4078, `TileForecastFeaturesTest` |
+| A tile while it says "Done" after opening a door | It grows by 10 px for two seconds (read in the source, not tried) | It keeps its size | The cards under it don't jump | #3641, `TileMachineFeaturesTest` |
+| A script's `button` feature that needs a field its `data` doesn't fill | More Info opens with `data` filled in (read in the source, not tried) | More Info opens without it | Vitro hands that dialog over to Home Assistant's page, which it can't give the data | #3641, `TileActionFeaturesTest` |
+| A lawn mower's start button for a screen reader | It has no name: the text it asks for doesn't exist (read in the source) | "Start mowing" | A button needs a name | #3641, `TileMachineFeaturesTest` |
+| A light's own default colors, for a light that's missing when the page opens | The row stays empty until its registry entry changes (read in the source, not tried) | The colors come with the light | An empty row looks broken | #3641, `TileLightFeaturesTest` |
 
 ## Custom cards
 

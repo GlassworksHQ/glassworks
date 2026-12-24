@@ -1,0 +1,322 @@
+{
+ "case": "tile-machine-features",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "d0daa3431cf501d59f8f9984a3435ca8baa69bc866991a80016a23c757d033c5",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 480
+ },
+ "docSize": {
+  "width": 960,
+  "height": 512
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 464,
+   "type": "hui-vertical-stack-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Garden",
+   "x": 56,
+   "y": 12.61,
+   "w": 45.7,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Mowing",
+   "x": 56,
+   "y": 32,
+   "w": 45.02,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Meadow",
+   "x": 56,
+   "y": 130.61,
+   "w": 54.23,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Docked",
+   "x": 56,
+   "y": 150,
+   "w": 42.48,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Robo",
+   "x": 56,
+   "y": 248.61,
+   "w": 32.97,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Cleaning",
+   "x": 56,
+   "y": 268,
+   "w": 49.7,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "medium",
+   "x": 52,
+   "y": 305,
+   "w": 52.47,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Front Door",
+   "x": 56,
+   "y": 366.61,
+   "w": 67.11,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Locked",
+   "x": 56,
+   "y": 386,
+   "w": 41.08,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Open door",
+   "x": 217.44,
+   "y": 422.8,
+   "w": 65.11,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "lawn_mower.garden": {
+   "s": "mowing",
+   "a": {
+    "friendly_name": "Garden",
+    "supported_features": 15
+   },
+   "lc": 1794499080,
+   "lu": 1794499080
+  },
+  "lawn_mower.meadow": {
+   "s": "docked",
+   "a": {
+    "friendly_name": "Meadow",
+    "supported_features": 7
+   },
+   "lc": 1794499080,
+   "lu": 1794499080
+  },
+  "lock.front_door": {
+   "s": "locked",
+   "a": {
+    "friendly_name": "Front Door",
+    "supported_features": 1
+   },
+   "lc": 1794499080,
+   "lu": 1794499080
+  },
+  "vacuum.robo": {
+   "s": "cleaning",
+   "a": {
+    "friendly_name": "Robo",
+    "fan_speed": "medium",
+    "fan_speed_list": [
+     "min",
+     "medium",
+     "high",
+     "max"
+    ],
+    "supported_features": 16316
+   },
+   "lc": 1794499080,
+   "lu": 1794499080
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "lawn_mower.garden",
+    "pl": "demo",
+    "en": "Garden"
+   },
+   {
+    "ei": "lawn_mower.meadow",
+    "pl": "demo",
+    "en": "Meadow"
+   },
+   {
+    "ei": "lock.front_door",
+    "pl": "demo",
+    "en": "Front Door"
+   },
+   {
+    "ei": "vacuum.robo",
+    "pl": "demo",
+    "en": "Robo"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "lawn_mower",
+    "lock",
+    "vacuum"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "lawn_mower": {
+     "_": {
+      "default": "mdi:robot-mower"
+     }
+    },
+    "lock": {
+     "_": {
+      "default": "mdi:lock",
+      "state": {
+       "jammed": "mdi:lock-alert",
+       "locking": "mdi:lock-clock",
+       "open": "mdi:lock-open-variant",
+       "opening": "mdi:lock-clock",
+       "unlocked": "mdi:lock-open-variant",
+       "unlocking": "mdi:lock-clock"
+      }
+     }
+    },
+    "vacuum": {
+     "_": {
+      "default": "mdi:robot-vacuum"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.lawn_mower.entity_component._.state.docked": "Docked",
+    "component.lawn_mower.entity_component._.state.error": "Error",
+    "component.lawn_mower.entity_component._.state.idle": "Idle",
+    "component.lawn_mower.entity_component._.state.mowing": "Mowing",
+    "component.lawn_mower.entity_component._.state.paused": "Paused",
+    "component.lawn_mower.entity_component._.state.returning": "Returning",
+    "component.lock.entity_component._.state.jammed": "Jammed",
+    "component.lock.entity_component._.state.locked": "Locked",
+    "component.lock.entity_component._.state.locking": "Locking",
+    "component.lock.entity_component._.state.open": "Open",
+    "component.lock.entity_component._.state.opening": "Opening",
+    "component.lock.entity_component._.state.unlocked": "Unlocked",
+    "component.lock.entity_component._.state.unlocking": "Unlocking",
+    "component.lock.entity_component._.state_attributes.changed_by.name": "Changed by",
+    "component.lock.entity_component._.state_attributes.code_format.name": "Code format",
+    "component.vacuum.entity_component._.state.cleaning": "Cleaning",
+    "component.vacuum.entity_component._.state.docked": "Docked",
+    "component.vacuum.entity_component._.state.error": "Error",
+    "component.vacuum.entity_component._.state.idle": "Idle",
+    "component.vacuum.entity_component._.state.off": "Off",
+    "component.vacuum.entity_component._.state.on": "On",
+    "component.vacuum.entity_component._.state.paused": "Paused",
+    "component.vacuum.entity_component._.state.returning": "Returning to dock"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

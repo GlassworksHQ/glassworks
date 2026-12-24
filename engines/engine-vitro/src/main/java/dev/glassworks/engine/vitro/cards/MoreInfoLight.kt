@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.HaCardDrawable
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -627,11 +628,11 @@ internal class FavoriteColorsView(private val ctx: VitroCardContext) : ViewGroup
             favorites.forEachIndexed { i, f ->
                 val rgb = favoriteRgb(f)
                 addView(View(ctx.context).apply {
-                    val light = luminosity(rgb) > 0.8
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
+                    // The color goes on under its border, see-through on a light one and there without a color on the others.
+                    background = HaCardDrawable().apply {
+                        cornerRadius = size / 2f
                         setColor(rgb)
-                        setStroke(ctx.px(1f).coerceAtLeast(1), if (light) ctx.theme.dividerColor else Color.TRANSPARENT)
+                        if (luminosity(rgb) > 0.8) setStroke(ctx.px(1f).coerceAtLeast(1), ctx.theme.dividerColor)
                     }
                     contentDescription = HaText.ui("ui.dialogs.more_info_control.light.favorite_color.set", "number" to (i + 1))
                     isClickable = true

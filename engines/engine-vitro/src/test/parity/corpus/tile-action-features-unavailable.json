@@ -1,0 +1,103 @@
+{
+ "title": "Tile: a counter's, a button's, a date's and an update's features when unavailable",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "counter.visits",
+    "features": [
+     {
+      "type": "counter-actions"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "input_button.ring_doorbell",
+    "features": [
+     {
+      "type": "button"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "date.trip",
+    "features": [
+     {
+      "type": "date-set"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "update.hallway_display",
+    "features": [
+     {
+      "type": "update-actions"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "counter.visits": {
+    "state": "unavailable",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Visits"
+    }
+   },
+   "input_button.ring_doorbell": {
+    "state": "unavailable",
+    "last_changed": "-10m",
+    "attributes": {
+     "icon": "mdi:doorbell",
+     "friendly_name": "Ring doorbell"
+    }
+   },
+   "date.trip": {
+    "state": "unavailable",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Trip"
+    }
+   },
+   "update.hallway_display": {
+    "state": "unavailable",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Hallway Display",
+     "supported_features": 5
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "counter.visits",
+    "pl": "demo",
+    "en": "Visits"
+   },
+   {
+    "ei": "input_button.ring_doorbell",
+    "pl": "demo",
+    "en": "Ring doorbell"
+   },
+   {
+    "ei": "date.trip",
+    "pl": "demo",
+    "en": "Trip"
+   },
+   {
+    "ei": "update.hallway_display",
+    "pl": "demo",
+    "en": "Hallway Display"
+   }
+  ]
+ }
+}

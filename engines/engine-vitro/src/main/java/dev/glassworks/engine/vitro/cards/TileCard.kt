@@ -299,19 +299,12 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         val spills = reachesPastEdge(frame) || unavailableBadge?.let { reachesPastEdge(it) } == true
         if (spills == iconSpills) return
         iconSpills = spills
-        if (spills) clipToPaddingBeforeIconSpill = clipToPadding
-        contentSpills = spills
-        if (!spills) {
-            clipChildren = true
-            // As unspillContent puts it back: the setter above took the padding box's clip off with the spill.
-            clipToPadding = clipToPaddingBeforeIconSpill
-        }
-        // The tile's column (its features' and the info row's) clips nothing then either: the row is its child.
-        tileContainer?.clipChildren = !spills
-        // The view's layer budget: a card that spills has no hardware layer, one that doesn't any more may have one.
-        layerHostSpillChanged()
+        // A row of the tile's buttons may run past the card too ([RowSpill]): what's round both clips again once neither does.
+        val spill = iconSpill ?: dev.glassworks.engine.vitro.ui.CardSpill(frame).also { iconSpill = it }
+        if (spills) spill.spill() else spill.unspill()
     }
 
+    private var iconSpill: dev.glassworks.engine.vitro.ui.CardSpill? = null
     private var templateSpill: dev.glassworks.engine.vitro.ui.CardSpill? = null
 
     /** Mushroom's template card clips nothing either: in a row's 56 px, card_mod padding pushes its texts past the card's end. */
@@ -323,7 +316,6 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
 
     /** What [spillIcon] measures each layout, kept: the card's layout runs for every card on every pass. */
     private val spillRect = Rect()
-    private var clipToPaddingBeforeIconSpill = true
 
     /** Whether the visible [v] (the icon, its badge) reaches past the card's edges. */
     private fun reachesPastEdge(v: View): Boolean {
@@ -378,10 +370,12 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 // Snap the two edges separately. The negative margins extend equally past the card
                 // before snapping, so the 50% line still passes through the card's true midpoint.
                 val cardW = MeasureSpec.getSize(widthMeasureSpec)
-                val far = cardW - ((tileContainer?.layoutParams as? MarginLayoutParams)?.rightMargin ?: 0)
+                val outer = tileContainer?.layoutParams as? MarginLayoutParams
+                val far = cardW - (outer?.rightMargin ?: 0)
                 val start = Math.round(cardW / 2f + (colGap / 2f + 12f) * ctx.dp)
                 val w = (far - start).coerceAtLeast(0)
                 if (slot.layoutParams.width != w) slot.layoutParams.width = w
+                keepAtRowEnd(slot, start - (outer?.leftMargin ?: 0))
             }
         }
         super.measureCard(widthMeasureSpec, tileHeightSpec(heightMeasureSpec))
