@@ -138,6 +138,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             setHintTextColor(ctx.theme.secondaryTextColor)
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            takesOneLine()
             imeOptions = EditorInfo.IME_ACTION_DONE
             setPadding(ctx.px(16f), 0, ctx.px(56f), 0)
             background = null

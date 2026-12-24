@@ -653,7 +653,7 @@ class HaCodeDialogTest {
         // A text code: HA's field and footer, submitted with Disarm.
         val dialog = HaCodeDialog.lastView!!
         assertFalse(dialog.numeric)
-        dialog.codeInput.setText("abc")
+        dialog.codeInput.setText("abc\n") // a pasted one often ends in a line break (#3965)
         dialog.submitButton!!.performClick()
         idle()
         assertEquals("alarm_disarm", calls.single().second)
