@@ -1155,7 +1155,7 @@ jobs:
           JOBS: '4'
         run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" shards/intercom/native/build.sh armeabi-v7a arm64-v8a
       # Even on a cache hit, build the patched library on the runner for both panel calls and video loopback.
-      - name: Intercom panel calls and receive-only H.264 loopback
+      - name: Intercom panel calls and H.264 both ways, on loopback
         env:
           JOBS: '4'
         run: shards/intercom/native/test/run.sh

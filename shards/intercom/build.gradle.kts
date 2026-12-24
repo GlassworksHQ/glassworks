@@ -7,7 +7,7 @@ plugins {
     id("dev.glassworks.shard") version "0.1.0"
 }
 
-val shardVersion = "1.0.0"
+val shardVersion = "1.1.0"
 
 // native/build.sh's output for API 26: <abi>/libre.so, libbaresip.so, libintercom.so (and the test CLI, left out).
 val nativeOut = layout.projectDirectory.dir(providers.gradleProperty("intercom.native").orElse("native/build/api26"))
@@ -28,6 +28,7 @@ android {
         version = release(37) { minorApiLevel = 2 }
     }
     defaultConfig.minSdk = 26
+    defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -51,7 +52,7 @@ shard {
     main = "dev.glassworks.shard.intercom.IntercomShard"
     // The oldest shard SDK it needs, so panels on Glassworks 1.2 can install it too.
     apiVersion = 1
-    uses = listOf("network", "microphone", "speaker")
+    uses = listOf("network", "microphone", "speaker", "camera")
 }
 
 dependencies {
@@ -64,6 +65,12 @@ dependencies {
     // Android's org.json is stubbed in JVM tests: the real one for pairing's messages, as Core's tests use.
     testImplementation("org.json:json:20250517")
     testImplementation("dev.glassworks:shard-format:0.1.0")
+
+    // VideoOnDeviceTest, run by hand.
+    androidTestImplementation("dev.glassworks:shard-sdk:0.1.0")
+    androidTestImplementation("dev.glassworks:shard-sdk-testing:0.1.0")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
 }
 
 // The package test reads the .gwp, so the package comes first.
