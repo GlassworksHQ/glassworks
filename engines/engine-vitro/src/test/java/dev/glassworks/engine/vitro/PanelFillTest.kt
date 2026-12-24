@@ -157,7 +157,7 @@ class PanelFillTest {
         panel(card("260px")) { assertEquals(480, cards(it).single().height) }
     }
 
-    /** The card is asked for its own height before the view's: that measures the card twice, but not its rows. */
+    /** The card is asked for its own height before the view's: that measures the card and the row that changed twice, and the other rows not at all. */
     @Test
     fun aRowThatChangesHasNoOtherMeasuredAgain() {
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
@@ -185,7 +185,8 @@ class PanelFillTest {
             assertEquals("nothing changed in the card", listOf(0, 0, 0, 0, 0), rows.map { it.measures })
             rows[2].requestLayout()
             measure()
-            assertEquals("a new text in a row", listOf(0, 0, 1, 0, 0), rows.map { it.measures })
+            assertEquals("a new text in a row: only that one, for each of the two", listOf(0, 0, 2, 0, 0), rows.map { it.measures })
+            rows.forEach { it.measures = 0 }
             rows[2].css = 60
             rows[2].requestLayout()
             measure()
