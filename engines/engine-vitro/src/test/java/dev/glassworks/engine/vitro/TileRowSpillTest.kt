@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.After
@@ -146,14 +147,12 @@ class TileRowSpillTest {
         for (rtl in listOf(false, true)) check("timer.tea", """{"type":"timer-presets"}""", "timer.start 300", 24, rtl)
     }
 
-    /** A dashboard as wide as four small tiles, with [first] in the first of them, drawn. */
-    private fun dashboard(first: String, layout: (String, String) -> String): Pair<VitroView, Bitmap> {
-        val press = """{"action":"perform-action","perform_action":"light.toggle"}"""
-        val light = """{"type":"tile","entity":"light.desk","tap_action":$press,"icon_tap_action":$press}"""
+    /** A dashboard as wide as four small tiles, with [first] in the first of them and [others] after it, drawn. */
+    private fun dashboard(first: String, others: String, layout: (String, String) -> String): Pair<VitroView, Bitmap> {
         val vitro = VitroView(activity, store, 0xFF000000.toInt()).apply { holdFirstBuildForStatesMs = 0 }
         vitro.useTestSession(session)
         activity.setContentView(vitro)
-        vitro.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"type":"panel","cards":[${layout(first, light)}]}]}""")), null)
+        vitro.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"type":"panel","cards":[${layout(first, others)}]}]}""")), null)
         repeat(3) {
             ShadowLooper.idleMainLooper()
             vitro.measure(View.MeasureSpec.makeMeasureSpec(330, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY))
@@ -178,26 +177,34 @@ class TileRowSpillTest {
             "columns" to { a, b -> """{"type":"horizontal-stack","cards":[{"type":"vertical-stack","cards":[$a,$b]},{"type":"vertical-stack","cards":[$b,$b]},$b,$b]}""" },
             "titled column" to { a, b -> """{"type":"horizontal-stack","cards":[$a,{"type":"vertical-stack","title":"Den","cards":[$b]},$b,$b]}""" },
         )
-        for (rtl in listOf(false, true)) for ((name, layout) in layouts) {
+        fun light(action: String) = """{"type":"tile","entity":"light.desk","tap_action":$action,"icon_tap_action":$action}"""
+        // Android offers a touch to the tile on top first. One that has no use for it is where the button under it could get it.
+        val neighbors = mapOf(
+            light("""{"action":"perform-action","perform_action":"light.toggle"}""") to listOf("light.toggle"),
+            light("""{"action":"none"}""") to emptyList(),
+            """{"type":"markdown","content":"Hi"}""" to emptyList(),
+        )
+        for (rtl in listOf(false, true)) for ((neighbor, its) in neighbors) for ((nest, layout) in layouts) {
+            val name = "$nest of $neighbor"
             HaLocale.set(FrontendLocale(language = if (rtl) "he" else "en"), notify = false)
             // First: only the page put on the screen last takes taps.
-            val (_, bare) = dashboard(lock(""), layout)
-            val (vitro, drawn) = dashboard(lock("""{"type":"lock-commands"}"""), layout)
+            val (_, bare) = dashboard(lock(""), neighbor, layout)
+            val (vitro, drawn) = dashboard(lock("""{"type":"lock-commands"}"""), neighbor, layout)
             val own = all(vitro).filterIsInstance<TileCardView>().first { t -> all(t).any { it is ButtonGroup } }
             // Its place on that page too: the last of two 14.25 px buttons, 12 px apart, from 50.25 px.
             val from = all(own).filterIsInstance<ButtonGroup>().single().let { boxOf(it, vitro) }
             val card = boxOf(own, vitro)
             assertEquals("$name, rtl $rtl: the row in the tile", 50.25, (if (rtl) card.right - from.right else from.left - card.left).toDouble(), 1.0)
             val unlock = boxOf(all(own).filterIsInstance<ButtonGroup>().single().getChildAt(1), vitro)
-            val tiles = all(vitro).filterIsInstance<TileCardView>().filter { it !== own }.map { boxOf(it, vitro) }
+            val tiles = all(vitro).filterIsInstance<CardSurface>().filter { it !== own }.map { boxOf(it, vitro) }
             var over = 0
             var past = 0
-            for (y in unlock.top + 1 until unlock.bottom step 3) for (x in unlock.left until unlock.right) {
+            for (y in unlock.top + 1 until unlock.bottom step 5) for (x in unlock.left until unlock.right) {
                 val at = "$name, rtl $rtl: $x, $y of $unlock"
                 val tile = tiles.firstOrNull { it.contains(x, y) }
                 if (tile != null) {
                     over++
-                    assertEquals(at, listOf("light.toggle"), tap(vitro, x + 0.5f, y + 0.5f))
+                    assertEquals(at, its, tap(vitro, x + 0.5f, y + 0.5f))
                     // What's behind a tile shows past its round corners, 12 px. The tap there is the tile's all the same.
                     val corner = minOf(x - tile.left, tile.right - 1 - x) < 12 && minOf(y - tile.top, tile.bottom - 1 - y) < 12
                     if (!corner) assertEquals("$at: the tile is on top", bare.getPixel(x, y), drawn.getPixel(x, y))
