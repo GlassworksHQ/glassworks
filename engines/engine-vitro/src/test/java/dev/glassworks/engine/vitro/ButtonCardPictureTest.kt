@@ -206,13 +206,13 @@ class ButtonCardPictureTest {
         assertEquals(Integer.toHexString(c), Integer.toHexString(shot(card("background" to png(c, c, c, c), "background-size" to "100% 100%")).getPixel(100, 50)))
     }
 
-    /** Device parity run, `button-card-picture-tiled`: a picture shrunk to a quarter had ragged edges. */
+    /** Device parity run, `button-card-picture-tiled`: a PNG shrunk to a quarter had ragged edges, as the decoder skips pixels. */
     @Test fun aPictureShrunkALotIsAveraged() {
-        // Every eighth pixel is the middle of a stripe of the same color: taken alone, they make the card one color.
+        // Stripes of 1 px: every pixel the decoder keeps at a half, a quarter, … has the same color.
         val stripes = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888)
-        for (y in 0 until 200) for (x in 0 until 200) stripes.setPixel(x, y, if ((x + 2) / 4 % 2 == 0) Color.BLACK else Color.WHITE)
-        val b = shot(card("background" to url(stripes), "background-size" to "25px 25px"))
-        for (x in 5..15) assertEquals("the pixel at $x", 128f, Color.red(b.getPixel(x, 10)).toFloat(), 40f)
+        for (y in 0 until 200) for (x in 0 until 200) stripes.setPixel(x, y, if (x % 2 == 0) Color.BLACK else Color.WHITE)
+        val b = shot(card("background" to url(stripes), "background-size" to "50px 50px"))
+        for (x in 5..45) assertEquals("the pixel at $x", 128f, Color.red(b.getPixel(x, 10)).toFloat(), 40f)
     }
 
     /** The bitmap a card holds. */
