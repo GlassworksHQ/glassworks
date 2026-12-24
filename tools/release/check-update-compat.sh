@@ -57,7 +57,8 @@ case "$app" in
       "$PKG.improv.ImprovActivity"
       "$PKG.BootReceiver"
     ) ;;
-  generic-android) PKG=dev.glassworks.generic_android CERT_FILE=generic-release-cert.sha256 COMPONENTS=("${GENERIC_COMPONENTS[@]}") ;;
+  # Glassworks Pocket's launcher entry too: a phone's home-screen icon names it, and the legacy build has none.
+  generic-android) PKG=dev.glassworks.generic_android CERT_FILE=generic-release-cert.sha256 COMPONENTS=("${GENERIC_COMPONENTS[@]}" dev.glassworks.generic.Pocket) ;;
   generic-android-legacy) PKG=dev.glassworks.generic_android.legacy CERT_FILE=generic-release-cert.sha256 COMPONENTS=("${GENERIC_COMPONENTS[@]}") ;;
   shelly-wall-display-x1i)
     PKG=dev.glassworks.shelly_x1i CERT_FILE=generic-release-cert.sha256
