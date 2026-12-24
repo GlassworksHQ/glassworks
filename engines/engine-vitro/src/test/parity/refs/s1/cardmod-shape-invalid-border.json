@@ -2,7 +2,7 @@
  "case": "cardmod-shape-invalid-border",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "6a83ccbc54f317c1d13b7bd706a36748c2f75f387bde601ebc99e9912622928f",
+ "pngSha256": "b5b3100f8d2bc82e2e29a718e94f7f2d090bd3f92026481512b0bd9a568d583e",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -50,10 +50,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "Desk lamp",
+   "text": "Den temperature",
    "x": 75,
    "y": 79.59,
-   "w": 65.52,
+   "w": 103.72,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -63,10 +63,36 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "Shelf",
+   "text": "21.4 °C",
+   "x": 435.92,
+   "y": 79.59,
+   "w": 45.08,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Den humidity",
    "x": 75,
    "y": 127.59,
-   "w": 31.7,
+   "w": 81.38,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "48%",
+   "x": 455.02,
+   "y": 127.59,
+   "w": 25.98,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -113,16 +139,27 @@
    "lc": 1794498480,
    "lu": 1794498480
   },
-  "light.shelf": {
-   "s": "off",
+  "sensor.den_humidity": {
+   "s": "48",
    "a": {
-    "friendly_name": "Shelf",
-    "supported_color_modes": [
-     "onoff"
-    ]
+    "state_class": "measurement",
+    "unit_of_measurement": "%",
+    "device_class": "humidity",
+    "friendly_name": "Den humidity"
    },
-   "lc": 1794496680,
-   "lu": 1794496680
+   "lc": 1794499200,
+   "lu": 1794499200
+  },
+  "sensor.den_temperature": {
+   "s": "21.4",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "°C",
+    "device_class": "temperature",
+    "friendly_name": "Den temperature"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
   }
  },
  "templates": {},
@@ -131,7 +168,8 @@
   "devices": [],
   "requested": {
    "domains": [
-    "light"
+    "light",
+    "sensor"
    ],
    "platforms": []
   },
@@ -151,6 +189,17 @@
         }
        }
       }
+     }
+    },
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "humidity": {
+      "default": "mdi:water-percent"
+     },
+     "temperature": {
+      "default": "mdi:thermometer"
      }
     }
    },
@@ -188,7 +237,18 @@
     "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbww": "RGBWW",
     "component.light.entity_component._.state_attributes.supported_color_modes.state.unknown": "Unknown",
     "component.light.entity_component._.state_attributes.supported_color_modes.state.white": "White",
-    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY"
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY",
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.humidity.name": "Humidity",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
