@@ -200,6 +200,22 @@ class PanelFillTest {
         }
     }
 
+    /** What's drawn of such a row: down to the card's edge, over the 16 px of padding under the rows, and nothing past it (`entities-section-low`). */
+    @Test
+    fun aCutRowIsDrawnToTheCardsEdge() {
+        val five = List(5) { "\"light.a\"" }.joinToString()
+        // The third row is 112 to 152 px down, its icon and name around 132: the card ends in the middle of them.
+        panel("""{"type":"entities","entities":[$five],"card_mod":{"style":"ha-card { height: 136px !important; }"}}""") { scroll ->
+            val card = cards(scroll).single()
+            assertEquals(136, card.height)
+            val page = android.graphics.Bitmap.createBitmap(960, 480, android.graphics.Bitmap.Config.ARGB_8888)
+            scroll.draw(android.graphics.Canvas(page))
+            fun ink(rows: IntRange) = rows.count { y -> (17 until 900).any { x -> page.getPixel(x, y) != page.getPixel(8, y) } }
+            assertEquals("rows of the icon and the name over the padding", 12, ink(122..133))
+            assertEquals("none under the card", 0, ink(136..200))
+        }
+    }
+
     /** The card is asked for its own height before the view's: that measures the card and the row that changed twice, and the other rows not at all. */
     @Test
     fun aRowThatChangesHasNoOtherMeasuredAgain() {
