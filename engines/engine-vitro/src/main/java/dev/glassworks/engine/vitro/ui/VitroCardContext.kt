@@ -481,6 +481,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         // The same picture at the two depths is two cache entries, and at another size one more ([sizeKey]).
         val depthKey = if (fullColor) "$fullUrl#argb8888" else fullUrl
         val cacheKey = depthKey + VitroImageCache.sizeKey(fullUrl, maxDim) + VitroImageCache.boxKey(fullUrl, box)
+        val shape = if (box != null && cacheable) ShapeFirst(this, fullUrl, depthKey) else null
+        if (shape?.waits(again = { fetchImage(rawUrl, public, fullColor, done, maxDim = maxDim, box = box) }, none = done) == true) return
         val load = ImageLoads.start("image", fullUrl)
         // The cache generation this load started under: a clear while it was in flight (another sign-in) keeps its
         // image out of the cache and off the card; a critical memory trim keeps it out of the cache while delivering.
@@ -504,11 +506,12 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         if (cacheable) {
             val hit = synchronized(IMAGES_IN_FLIGHT) {
                 VitroImageCache.getBitmap(cacheKey) ?: run {
-                    if (!IMAGES_IN_FLIGHT.join(key, deliver)) return
+                    if (!IMAGES_IN_FLIGHT.join(key) { got -> shape?.over(got ?: LoadedPicture(null)); deliver(got) }) return
                     null
                 }
             }
             if (hit != null) {
+                shape?.over(LoadedPicture(hit))
                 deliver(LoadedPicture(hit))
                 return
             }

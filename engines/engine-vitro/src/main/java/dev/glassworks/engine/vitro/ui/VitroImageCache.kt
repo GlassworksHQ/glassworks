@@ -104,6 +104,9 @@ internal object VitroImageCache {
         return if (side <= usual) "" else "$BOX$side"
     }
 
+    /** Whether [url]'s own size is known, and with it the size any box needs. */
+    fun knowsShape(url: String): Boolean = synchronized(shapes) { url in shapes }
+
     /**
      * The pictures read for a box, as long as a card shows one: they're too large to be kept beside the small ones, whose place three
      * photos would take, and [BigPictures] says how many a page may hold.
