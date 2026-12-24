@@ -625,7 +625,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             if (tap.action != "none") item.setGuardedClickListener { ctx.performAction(tap, null) }
             if (hold.action != "none") item.bindHoldAction(ctx, hold, null)
             item.bindDoubleTapAction(ctx, doubleTap, null)
-            applyHaRipple(item, radius, ctx.theme.dark) { cardRipple(color ?: ctx.theme.secondaryTextColor) }
+            applyCardRipple(item, radius, ctx.theme.dark) { cardRipple(color ?: ctx.theme.secondaryTextColor) }
             VitroAccess.role(item, A11yRole.BUTTON)
         }
         // `.label=${config.label ?? config.text}`: a label of "" is no name, not the text.

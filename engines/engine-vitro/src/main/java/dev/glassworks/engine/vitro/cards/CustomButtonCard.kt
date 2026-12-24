@@ -630,7 +630,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         val double = actionFor("double_tap_action", null)
         val clickable = tap != null || hold != null || double != null
         val ripple = raw.opt("show_ripple").let { if (it is Boolean) it else clickable }
-        if (ripple) applyHaRipple(surface, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark) { buttonCardPress(drawnVars, ctx.theme.secondaryTextColor, { c, v -> resolveColor(c, v) }) }
+        if (ripple) applyCardRipple(surface, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark) { buttonCardPress(drawnVars, ctx.theme.secondaryTextColor, { c, v -> resolveColor(c, v) }) }
         if (!clickable) return
         // The tap runs through the view's click, so an accessibility or keyboard activation (`performClick`) runs it
         // too. The hold and the double tap are timed by the action handler every native card shares (HA's timing: a

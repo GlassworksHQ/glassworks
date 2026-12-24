@@ -4,7 +4,6 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -16,6 +15,7 @@ import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
 import kotlin.math.roundToInt
@@ -36,8 +36,8 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
     internal val style = TileInfoStyle(ctx)
     protected val primary: TextView = style.primary.let { smallText(ctx, it.size, it.color, it.weight) }
     protected val secondary: TextView = style.secondary.let { smallText(ctx, it.size, it.color, it.weight) }
-    private val disc = GradientDrawable().apply { shape = GradientDrawable.OVAL }
-    protected val row = LinearLayout(ctx.context)
+    private val disc = CornerShape(ctx.dp) { ctx.tileIconCorners() }
+    protected val row: LinearLayout = MirrorLinearLayout(ctx.context)
     private val info = LinearLayout(ctx.context)
 
     /** ha-tile-info's lines, CSS px: the primary's 14 px on `--ha-line-height-normal` (1.6), the secondary's 12 px on
@@ -66,6 +66,7 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
             gravity = if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START
             primary.gravity = Gravity.CENTER_VERTICAL or (if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START)
             secondary.gravity = primary.gravity
+            for (line in listOf(primary, secondary)) (line as? GeckoCutText)?.pageParagraph = true
             primary.setCssLetterSpacing(style.primary.spacingEm)
             secondary.setCssLetterSpacing(style.secondary.spacingEm)
             // Each line as wide as the info, its text centered in it when vertical: Android lays a centered line out at a

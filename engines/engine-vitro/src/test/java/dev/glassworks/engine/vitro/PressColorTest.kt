@@ -13,7 +13,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.HaRipple
-import dev.glassworks.engine.vitro.cards.applyHaRipple
+import dev.glassworks.engine.vitro.cards.applyCardRipple
 import dev.glassworks.engine.vitro.cards.buttonCardPress
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -96,7 +96,7 @@ class PressColorTest {
     }
 
     @Test fun aDrawnWaveHasTheColor() {
-        val v = View(activity).apply { isClickable = true; applyHaRipple(this, 0f, true) { 0x80FF0000.toInt() } }
+        val v = View(activity).apply { isClickable = true; applyCardRipple(this, 0f, true) { 0x80FF0000.toInt() } }
         activity.setContentView(v, ViewGroup.LayoutParams(200, 100)); settle()
         v.drawableHotspotChanged(100f, 50f)
         v.isPressed = true

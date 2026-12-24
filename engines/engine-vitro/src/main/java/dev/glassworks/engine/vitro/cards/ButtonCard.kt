@@ -129,7 +129,7 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         bindHoldAction(hold, eid)
         bindDoubleTapAction(doubleTap, eid)
         // `ha-ripple` draws only on a press, a hover or a keyboard focus, never at rest.
-        applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark) { cardRipple(pressColor(eid?.let { ctx.store[it] })) }
+        applyCardRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark) { cardRipple(pressColor(eid?.let { ctx.store[it] })) }
         if (eid != null) {
             observe(eid) { s ->
                 // hui-button-card: `entity && !stateObj` renders hui-warning instead of the button.
