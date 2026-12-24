@@ -32,8 +32,8 @@ internal object PhotoKeys {
  * The Photos section: the source, then its own rows, then the interval and the clock. For Immich: the address, the API
  * key (write-only, in the shard's secrets), what the connection says, and the album, a choice of the albums the server
  * listed. Before a connection there's no choice, only a line saying what's missing. No photos has no rows of its own: the
- * clock is all it shows. Night mode is last for every source, and a switch in Home Assistant too: when it's night is for
- * an automation to say, so the shard has no schedule. Drawn again whenever the source, the connection or the language changes.
+ * clock is all it shows. Night mode is last for every source. It's a switch in Home Assistant too
+ * ([PhotosShard.entities]): when it's night is for an automation to say, so the shard has no schedule. Drawn again whenever the source, the connection or the language changes.
  */
 internal fun photoSettings(words: Words, source: String, immich: ImmichSource.Status?): List<Setting> {
     val rows = ArrayList<Setting>()
@@ -63,7 +63,7 @@ internal fun photoSettings(words: Words, source: String, immich: ImmichSource.St
 }
 
 private fun night(words: Words) =
-    Setting.Switch(PhotoKeys.NIGHT, words("photos.night"), words("photos.nightHint"), false, SettingEntity.ENABLED)
+    Setting.Switch(PhotoKeys.NIGHT, words("photos.night"), words("photos.nightHint"), false, SettingEntity.NONE)
 
 /**
  * The shard's status line on the Shards page (#2492): where its photos come from, and for Immich, what the connection
