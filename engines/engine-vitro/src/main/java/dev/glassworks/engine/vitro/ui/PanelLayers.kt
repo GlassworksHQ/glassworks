@@ -12,7 +12,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
  * The hardware layers of a panel view that scrolls ([cacheCardAsLayer]): its card gets one, or, when that's a vertical
  * stack, each of the stack's cards does. A chart then isn't drawn again in every frame of a scroll: with a month of
  * hourly values as wide as the screen in the stack, a frame took 44 to 73 ms on the S1 and 32 to 38 on the Shelly XL,
- * and takes 5 and 7 (#4063). [scroller] holds [wrapped], the panel's card as built ([built]) in its conditions.
+ * and takes 5 and 8 (#4063). [scroller] holds [wrapped], the panel's card as built ([built]) in its conditions.
  *
  * The view's 16 MB go to charts first ([PanelLayers.rank]), and plain cards take none. A stack as a whole would often
  * be over that, and each value that changes would draw in all of it. A card too tall for the limit draws as before, and
