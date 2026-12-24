@@ -12,6 +12,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ClippedNameText
 import dev.glassworks.engine.vitro.cards.HaLogbook
+import dev.glassworks.engine.vitro.cards.LogbookDetails
 import dev.glassworks.engine.vitro.cards.LogbookEntry
 import dev.glassworks.engine.vitro.cards.LogbookItem
 import dev.glassworks.engine.vitro.cards.LogbookRow
@@ -86,7 +87,7 @@ class LogbookRowMeasureTest {
     private fun counts(layout: LogbookRows.Layout, cause: Boolean, showCause: Boolean, fraction: Float): Pair<Int, Int> {
         val store = EntityStore().apply { putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Ceiling light"))) }
         val ctx = testContext(activity, store, session = testSession(store = store))
-        val rows = LogbookRows(ctx, { HaLogbook.Users.NONE }, layout, showCause)
+        val rows = LogbookRows(ctx, { HaLogbook.Users.NONE }, layout, showCause, LogbookDetails(ctx))
         val e = LogbookEntry("light.a", null, null, "on", 1_794_499_680.0,
             contextEventType = if (cause) "automation_triggered" else null, contextName = if (cause) "Good night" else null)
         val item = LogbookItem(activity)
@@ -121,7 +122,7 @@ class LogbookRowMeasureTest {
         for (scale in listOf(1f, 1.25f, 1.6f)) {
             val ctx = testContext(activity, store, theme = testTheme().copy(fontScale = scale), session = testSession(store = store))
             for (width in 300..500) {
-                val row = LogbookRows(ctx, { HaLogbook.Users.NONE }, LogbookRows.Layout.LIST)
+                val row = LogbookRows(ctx, { HaLogbook.Users.NONE }, LogbookRows.Layout.LIST, details = LogbookDetails(ctx))
                     .row(LogbookEntry("light.a", null, null, "a longer state that wraps over lines", 1_794_499_680.0), false, false, HaLogbook.NameDetail.AREA)
                 val item = LogbookItem(activity).apply { addView(row, LinearLayout.LayoutParams(-1, -2)) }
                 item.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))

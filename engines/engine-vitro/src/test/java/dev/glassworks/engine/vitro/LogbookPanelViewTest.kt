@@ -213,8 +213,9 @@ class LogbookPanelViewTest {
         sub.event(events(1), true)
         settle(v)
         assertEquals(1, list(v).count)
-        list(v).getChildAt(0).performClick()
-        assertEquals(listOf(v.shown.path()), handedOff)
+        all(list(v)).last { it.hasOnClickListeners() }.performClick()
+        assertTrue("the entry's detail, over the panel", org.robolectric.shadows.ShadowDialog.getLatestDialog().isShowing)
+        assertTrue(handedOff.isEmpty())
     }
 
     @Test
