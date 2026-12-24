@@ -333,7 +333,7 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
         if (IslandCardSizes.size(card.raw) == size) return
         val v = view
         val cfg = v.dashboard
-        val width = (v.resources.displayMetrics.widthPixels / v.dp).toInt()
+        val width = v.viewport.widthDp
         fun holds(c: ViewConfig) = c.cards.any { root -> v.holdsCard(root, card.raw.toString()) }
         val masonry = cfg?.views?.withIndex()?.filter { (i, c) -> v.viewCache[i] != null && v.isMasonry(c) && holds(c) }.orEmpty()
         // A read-only look at the states: this probe isn't a build, and mustn't note guesses for one in progress.

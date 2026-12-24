@@ -6,7 +6,6 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
@@ -52,6 +51,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Instant
+import dev.glassworks.engine.vitro.ui.HostViewport
 
 /** HA's energy sources table, grid balance and flows as a person uses them: what they say, and what a tap on them does. */
 @RunWith(RobolectricTestRunner::class)
@@ -558,14 +558,16 @@ class EnergyFlowsTest {
     /** `layout: auto` follows HA's `mobileSizeQuery`, 450 px wide or 500 high, as the window changes (#3831). */
     @Test
     fun aFlowTurnsWithTheWindow() {
-        fun window(w: Int, h: Int) = Configuration(activity.resources.configuration).apply { screenWidthDp = w; screenHeightDp = h }
         for (type in listOf("energy-sankey", "power-sankey")) {
+            val page = HostViewport(activity.resources).also { ctx.session.viewport = it }
             val c = show(card(type))
             fun tall() = Math.round(c.height / ctx.dp)
             /** Whether the flow is drawn again in a window that size. */
             fun turns(w: Int, h: Int, card: View = c): Boolean {
                 val before = chart(card).builtScene
-                card.dispatchConfigurationChanged(window(w, h))
+                page.roots.clear()
+                page.roots += card
+                page.resized(ctx.px(w.toFloat()), ctx.px(h.toFloat()))
                 idle()
                 return chart(card).builtScene !== before
             }

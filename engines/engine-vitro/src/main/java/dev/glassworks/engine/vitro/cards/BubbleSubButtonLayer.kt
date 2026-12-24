@@ -30,6 +30,7 @@ import dev.glassworks.engine.vitro.ui.holds
 import org.json.JSONObject
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.FollowsViewport
 
 /**
  * A Bubble card's sub-buttons ([BubbleSubButtons]) over its other parts, placed by [BubbleSubLayout]: one layer as large
@@ -47,7 +48,7 @@ internal class BubbleSubButtonLayer(
     private val wire: BubbleSubButtonView.Wire,
     /** The card's layout puts the ones at its end in a grid, [rowSize] rows of the card tall, [rowHeight] each and [rowGap] apart. */
     grid: BubbleSubButtons.Grid?, rowSize: Float, rowHeight: Float, rowGap: Float,
-) : ViewGroup(ctx.context) {
+) : ViewGroup(ctx.context), FollowsViewport {
     val views: Map<BubbleSubButtons.Button, BubbleSubButtonView> = subs.all.associateWith { b ->
         BubbleSubButtonView(ctx, card, b, colors, wire, inBottom = subs.bottom.any { b in it.buttons }, atStart = grid == BubbleSubButtons.Grid.TWO_ROWS).also(::addView)
     }
@@ -80,9 +81,11 @@ internal class BubbleSubButtonLayer(
     private var unwatchUser: (() -> Unit)? = null
     private fun checkAgain() = views.values.forEach { it.check() }
 
+    override fun viewportChanged() { if (checksScreen) checkAgain() }
+
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration?) {
         super.onConfigurationChanged(newConfig)
-        if (checksScreen) checkAgain()
+        viewportChanged()
     }
 
     override fun onAttachedToWindow() {

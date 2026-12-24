@@ -62,11 +62,14 @@ class VitroView(
     internal val store: EntityStore,
     /** The page's own color: what shows before (and between) Home Assistants' themes. */
     private val neutralBackground: Int,
-) : FrameLayout(context) {
+) : FrameLayout(context), FollowsViewport {
     /** Internal so VitroViewRouting.kt, VitroViewBuilders.kt and VitroCardBuilder.kt can reach it; VitroView owns it. */
     internal val dp = resources.displayMetrics.density
     /** Internal so VitroViewBuilders.kt and VitroCardBuilder.kt can reach it; VitroView owns it. */
     internal fun px(v: Float) = (v * dp).toInt()
+
+    /** The window Home Assistant's page would have here. A view over the screensaver takes its page's ([IdleBlock]). */
+    internal var viewport = HostViewport(resources, this)
 
     private val surfaces = DashboardSurfaces()
     private val shell = object : LinearLayout(context) {
@@ -123,7 +126,7 @@ class VitroView(
      * HA's `notification-manager`: the toasts HA's frontend shows over the page (an update that failed after its dialog
      * closed, a tap with nothing to do, the connection lost), over the view and any sheet.
      */
-    private val toasts = HaToastHost(context) { ThemeResolver.resolve(themeCatalog, darkMode, userThemeName) }
+    private val toasts = HaToastHost(context) { ThemeResolver.resolve(themeCatalog, darkMode, userThemeName) }.also { it.viewport = viewport }
 
     /** The toast layer over the dashboard and sheets, for device parity dumps (#2213). */
     internal val toastsHost: HaToastHost get() = toasts
@@ -366,6 +369,7 @@ class VitroView(
         set(value) {
             field = value
             value?.stateDraws?.sheetOpen = { sheetOpen }
+            value?.viewport = viewport
         }
 
     /**
@@ -390,8 +394,9 @@ class VitroView(
     internal fun removeScreenCheck(check: Runnable) { screenChecks -= check }
     override fun onConfigurationChanged(newConfig: Configuration?) {
         super.onConfigurationChanged(newConfig)
-        screenChecks.toList().forEach { it.run() }
+        viewportChanged()
     }
+    override fun viewportChanged() = screenChecks.toList().forEach { it.run() }
 
     /** Time and user conditions also re-check just after each minute boundary. */
     internal val periodicChecks = LinkedHashSet<PeriodicCheck>()
@@ -463,6 +468,7 @@ class VitroView(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val mh = MeasureSpec.getSize(heightMeasureSpec)
         if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED && mh > 0) measuredViewportHeightPx = mh
+        if (viewport.page === this) viewport.resized(MeasureSpec.getSize(widthMeasureSpec), mh)
         val previous = sidebar.inset
         sidebar.prepare(MeasureSpec.getSize(widthMeasureSpec))
         if (sidebar.inset != previous) {
@@ -1063,8 +1069,8 @@ class VitroView(
      * content centered). Otherwise the card's own height.
      */
     internal fun pinnedLayoutParams(mod: CardModStyle, fillsHeight: Boolean = false): FrameLayout.LayoutParams {
-        val viewportW = if (width > 0) width else resources.displayMetrics.widthPixels
-        val viewportH = if (height > 0) height else resources.displayMetrics.heightPixels
+        val viewportW = viewport.widthPx
+        val viewportH = viewport.heightPx
         fun length(raw: String?, extent: Int): Int? {
             val v = raw?.trim()?.lowercase() ?: return null
             Regex("""^(-?[\d.]+)%$""").matchEntire(v)?.let { m ->
@@ -1118,12 +1124,12 @@ class VitroView(
             isFillViewport = true
             isVerticalScrollBarEnabled = false
         }
-        val widthDp = (resources.displayMetrics.widthPixels / dp).toInt()
+        val widthDp = viewport.widthDp
 
         val layoutCard = view.layoutCardType
         val container: View = when {
             view.isSectionsLayout -> buildSectionsView(view, ctx)
-            view.type == "sidebar" -> buildSidebarLayout(view.cards, ctx, widthDp)
+            view.type == "sidebar" -> buildSidebarLayout(view.cards, ctx, widthDp).also { rebuildWhenOther(it, scheduler.buildingIndex) { viewport.widthDp >= 760 } }
             // layout-card as the view's own layout: the same layouts as the card, with the view's `layout:`.
             layoutCard != null -> LayoutCardView(ctx, layoutViewCard(view), { child ->
                 // A pinned card (card-mod `position: fixed`) goes to the overlay. Its host stays in the layout as an
@@ -1138,7 +1144,7 @@ class VitroView(
                         startCamerasEarly(v)
                     }
                 }
-            }, widthDp)
+            })
             else -> buildMasonryLayout(view.cards, ctx, widthDp)
         }
         // Columns and grid sections draw only the cards near the viewport: the render thread walks only those ([ViewportCull]).

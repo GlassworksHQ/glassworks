@@ -38,7 +38,7 @@ import java.util.concurrent.TimeUnit
 
 /** Built views nobody looks at give their memory back ([KeptViews]), and come back as they were left. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w1440dp-h720dp") // the size it's measured at below
 class KeptViewsTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()

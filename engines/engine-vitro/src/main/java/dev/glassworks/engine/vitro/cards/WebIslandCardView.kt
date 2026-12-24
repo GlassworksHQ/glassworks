@@ -22,6 +22,8 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.errorCardContent
 import org.json.JSONObject
 import kotlin.math.abs
+import dev.glassworks.engine.vitro.ui.FollowsViewport
+import dev.glassworks.engine.vitro.ui.viewport
 
 /**
  * A card drawn in a browser page of its own (a web island, or the iframe card's frame): what VitroView does with its
@@ -72,7 +74,7 @@ class WebIslandCardView(
      * page and slot instead of opening a new page, and restyles it to its own theme. Null opens a new page.
      */
     adopted: Island? = null,
-) : WebIslandBridge(ctx, config, adopted?.watchedEntities.orEmpty()), IslandCard, CssMinContent {
+) : WebIslandBridge(ctx, config, adopted?.watchedEntities.orEmpty()), IslandCard, CssMinContent, FollowsViewport {
 
     override val islandConfig: CardConfig get() = config
 
@@ -868,10 +870,9 @@ class WebIslandCardView(
     /** The dashboard's window in CSS px as the pages were last told it (the page's own copy is baked in at its start). */
     private var viewportSent = currentViewport()
 
-    private fun currentViewport(): Pair<Float, Float> {
-        val dm = ctx.context.resources.displayMetrics
-        return dm.widthPixels / ctx.dp to dm.heightPixels / ctx.dp
-    }
+    private fun currentViewport(): Pair<Float, Float> = ctx.viewport.run { widthCss to heightCss }
+
+    override fun viewportChanged() = syncViewport()
 
     /**
      * Tells every page of this card the window's new size when it changed since they were told: an island's media

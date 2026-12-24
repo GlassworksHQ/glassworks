@@ -444,7 +444,7 @@ class VitroEngine(
         private fun cardModPanel(viewIndex: Int): JSONObject {
             val path = LovelaceParser.parseRoute(lastNativeUrl ?: currentUrl.orEmpty()).first ?: HaDashboardClient.DEFAULT_DASHBOARD_PANEL
             val index = viewIndex.takeIf { it >= 0 } ?: vitroView.currentViewIndex
-            return CardModPanel.of(path, client?.panels()?.panel(path), vitroView.dashboard?.views?.getOrNull(index), index, activity.resources.configuration.screenWidthDp <= 870)
+            return CardModPanel.of(path, client?.panels()?.panel(path), vitroView.dashboard?.views?.getOrNull(index), index, vitroView.viewport.widthDp <= 870)
         }
 
         private val handBack = DashboardHandBack(main) { fallbackPage?.canGoBack == true }

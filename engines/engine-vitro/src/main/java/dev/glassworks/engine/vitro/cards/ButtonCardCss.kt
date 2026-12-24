@@ -12,6 +12,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
+import dev.glassworks.engine.vitro.ui.HostViewport
 
 /**
  * The CSS in button-card's `styles:` lists, read the way the browser reads lit's `styleMap` on each element: each
@@ -156,38 +157,23 @@ object ButtonCardCss {
     // ---------------------------------------------------------------------------------------------------------
 
     /** A CSS length: [value] in [unit] (`px`, `%`, `em`, `rem`, `vw`, `vh`), or `auto`. */
-    data class Length(val value: Float, val unit: String) {
+    data class Length(val value: Float, val unit: String, val page: HostViewport? = null) {
         val isAuto: Boolean get() = unit == "auto"
 
         /**
          * In CSS px: % of [percentOf], em of [fontPx], rem of HA's root font (14 px: button-card's `1.2rem` is 16.8 px),
-         * vw and vh of the viewport ([vwPx], [vhPx]).
+         * vw and vh of the window ([page]).
          */
-        fun px(percentOf: Float, fontPx: Float = 16f, vwPx: Float = viewportWidth, vhPx: Float = viewportHeight): Float = when (unit) {
+        fun px(percentOf: Float, fontPx: Float = 16f): Float = when (unit) {
             "%" -> value * percentOf / 100f
             "em" -> value * fontPx
             "rem" -> value * ROOT_FONT_PX
-            "vw" -> value * vwPx / 100f
-            "vh" -> value * vhPx / 100f
+            "vw" -> value * (page?.widthCss ?: 0f) / 100f
+            "vh" -> value * (page?.heightCss ?: 0f) / 100f
             "pt" -> value * 4f / 3f
             "auto" -> Float.NaN
             else -> value
         }
-    }
-
-    /** The viewport `vw` and `vh` are a hundredth of, in CSS px: the panel's screen ([viewport]). */
-    @Volatile
-    var viewportWidth = 0f
-        private set
-
-    @Volatile
-    var viewportHeight = 0f
-        private set
-
-    /** Sets the viewport (the kiosk shows the dashboard full screen): the panel's screen in CSS px. */
-    fun viewport(widthCss: Float, heightCss: Float) {
-        viewportWidth = widthCss
-        viewportHeight = heightCss
     }
 
     /** HA's root font size: `html { font-size }` in its frontend (`1.2rem` measures 16.8 px, 2026-11-24). */
@@ -196,21 +182,21 @@ object ButtonCardCss {
     private val LENGTH = Regex("""^([+-]?(?:\d+\.?\d*|\.\d+))(px|%|em|rem|vw|vh|pt)?$""", RegexOption.IGNORE_CASE)
 
     /** A single length (`12px`, `40%`, `1.2em`, `0`), `auto` when [auto], else null. A unitless number is only 0. */
-    fun length(raw: String, auto: Boolean = false): Length? {
+    fun length(raw: String, auto: Boolean = false, page: HostViewport? = null): Length? {
         val s = raw.trim().lowercase(Locale.ROOT)
         if (auto && s == "auto") return Length(0f, "auto")
         val m = LENGTH.matchEntire(s) ?: return null
         val n = m.groupValues[1].toFloatOrNull() ?: return null
         val unit = m.groupValues[2]
         if (unit.isEmpty() && n != 0f) return null
-        return Length(n, unit.ifEmpty { "px" })
+        return Length(n, unit.ifEmpty { "px" }, page)
     }
 
     /** One to four lengths (`padding: 4px 8px`), as top, right, bottom, left. */
-    fun box(raw: String, auto: Boolean = false): List<Length>? {
+    fun box(raw: String, auto: Boolean = false, page: HostViewport? = null): List<Length>? {
         val parts = raw.trim().split(SPACES).filter { it.isNotEmpty() }
         if (parts.isEmpty() || parts.size > 4) return null
-        val l = parts.map { length(it, auto) ?: return null }
+        val l = parts.map { length(it, auto, page) ?: return null }
         return when (l.size) {
             1 -> listOf(l[0], l[0], l[0], l[0])
             2 -> listOf(l[0], l[1], l[0], l[1])
@@ -452,4 +438,15 @@ object CssGridSpec {
         }
         return if (bad || "(" in out) null else out
     }
+}
+
+/** One card's lengths and boxes: one in `vw` or `vh` is of its page's window ([page]), and the card then follows that ([askPage]). */
+internal class PageLengths(private val page: () -> HostViewport) {
+    var askPage = false
+        private set
+
+    fun length(raw: String, auto: Boolean = false) = ButtonCardCss.length(raw, auto, page())?.also(::note)
+    fun box(raw: String, auto: Boolean = false) = ButtonCardCss.box(raw, auto, page())?.onEach(::note)
+
+    private fun note(length: ButtonCardCss.Length) { if (length.unit == "vw" || length.unit == "vh") askPage = true }
 }

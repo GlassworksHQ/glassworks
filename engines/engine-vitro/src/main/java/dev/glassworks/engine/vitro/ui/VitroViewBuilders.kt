@@ -38,6 +38,7 @@ import dev.glassworks.ui.Inter
 import kotlin.math.roundToInt
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.min
 
 /**
  * Sends a `position: fixed` card to the current view's overlay instead of the scrolling layout. False (and
@@ -607,20 +608,16 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
     val docked = sidebar.docked
     val states = CardStates(store, ::stateForBuild)
     val (placement, count) = HaMasonry.place(placed.map { it.value }, widthDp, states, docked) { shownNow(it, ctx) }
-    val row = MasonryColumnsLayout(context, px(if (widthDp < 600) 600f else 500f)).apply { applyViewPadding(this, ctx) }
+    // A view over the screensaver has a width of its own ([widthDp]).
+    val ofPage = scheduler.buildingIndex >= 0
+    val row = MasonryColumnsLayout(context) { px(if ((if (ofPage) viewport.widthDp else widthDp) < 600) 600f else 500f) }.apply { applyViewPadding(this, ctx) }
     val columns = (0 until count).map { cardColumn(ctx) }
     columns.forEach { row.addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT)) }
     val viewIndex = scheduler.buildingIndex
     // hui-masonry-view._updateColumns counts viewport media queries, then
     // subtracts one column for an open dock. A cached view checks on return.
-    if (placed.size > 1) {
-        var asked = false
-        row.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            if (!asked && docked != sidebar.docked) {
-                asked = true
-                post { rebuildForColumns(viewIndex) }
-            }
-        }
+    rebuildWhenOther(row, viewIndex) {
+        min(HaMasonry.available(viewport.widthDp, sidebar.docked), placed.size)
     }
     fun make(configIndex: Int, card: CardConfig): View {
         val v = wrapVisibility(card, buildCard(card, ctx, fillViewport = false), ctx)
@@ -640,7 +637,7 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
     // within the first screen is built with it (shown again, it's in place at once); one below it is built in its
     // turn, and shows from then on if its conditions hold by then.
     val margin = cardMargin(ctx)
-    val viewportDp = (if (height > 0) height else resources.displayMetrics.heightPixels) / dp
+    val viewportDp = viewport.heightPx / dp
     val firstScreenDp = viewportDp * FIRST_SCREEN_SHARE
     val tops = DoubleArray(count) { 4.0 }
     placed.forEachIndexed { k, (configIndex, card) ->

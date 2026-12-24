@@ -27,6 +27,19 @@ internal fun layoutCardLayout(raw: JSONObject): JSONObject {
 }
 
 /**
+ * A grid's [layout] in the page's window now (`_setGridStyles`, grid.ts): the first of its `mediaquery` that holds gives its
+ * `grid…`, `place-items` and `place-content` over the layout's own, and nothing else.
+ */
+internal fun layoutCardGridNow(ctx: VitroCardContext, layout: JSONObject): JSONObject {
+    val queries = layout.optJSONObject("mediaquery") ?: return layout
+    val holds = queries.keys().asSequence().firstOrNull { ctx.holds(listOf(VisibilityCondition.Screen(it))) } ?: return layout
+    val over = queries.optJSONObject(holds) ?: return layout
+    return JSONObject(layout.toString()).apply {
+        for (k in over.keys()) if (k.startsWith("grid") || k == "place-items" || k == "place-content") put(k, over.get(k))
+    }
+}
+
+/**
  * `_shouldShow` (base-layout.ts, then grid.ts and base-column-layout.ts): `view_layout.show` is `always`, `never`, or
  * says beside which sidebar and at which screen width the card shows. An `always_hidden` sidebar is neither.
  */

@@ -241,6 +241,8 @@ internal class IdleBlock(
         stale = false
         val h = VitroView(page.context, page.store, Color.TRANSPARENT)
         h.removeAllViews() // the header, sidebar and toasts: only the cards go in
+        h.viewport = page.viewport // its cards stand over the page: its conditions are the page's, not this block's size
+        page.viewport.roots += h
         h.session = session
         // Setting it said that sheets open over the block: they open over the page.
         session.stateDraws.sheetOpen = { page.sheetOpen }
@@ -312,6 +314,7 @@ internal class IdleBlock(
     private fun release(it: Shown) {
         it.cards.forEach(::releaseBuildListeners)
         releaseBuildListeners(it.host)
+        page.viewport.roots -= it.host
         it.host.cancelPendingBuilds()
         WebFonts.removeListener(it.host.fontListener)
         it.host.session = null

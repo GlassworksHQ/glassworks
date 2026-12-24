@@ -45,6 +45,7 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.model.truthyText
+import dev.glassworks.engine.vitro.ui.FollowsViewport
 
 /**
  * Native Tier 2 fast-path for `custom:mushroom-chips-card`: entity, template, weather, light, alarm-control-panel, action,
@@ -54,7 +55,7 @@ import dev.glassworks.engine.vitro.model.truthyText
  * row (`gap: --chip-spacing`, `alignment` start / end / center / justify); each chip follows [ChipStyle]. Mushroom
  * makes `alignment` a class (`align-<value>`) that only end, center and justify style, so any other value is start.
  */
-class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfig) : ViewGroup(ctx.context), SpillsPastEdges {
+class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfig) : ViewGroup(ctx.context), SpillsPastEdges, FollowsViewport {
     private val subscriptions = ArrayList<() -> Unit>()
 
     /** Every subscription as a way to make it again: a view that is detached and attached again listens again. */
@@ -647,6 +648,8 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
     private fun refreshScreenConditions() {
         if (screenRefreshes.isNotEmpty()) runGuarded("resize") { screenRefreshes.forEach { it() } }
     }
+
+    override fun viewportChanged() = refreshScreenConditions()
 
     override fun onConfigurationChanged(newConfig: Configuration?) {
         super.onConfigurationChanged(newConfig)

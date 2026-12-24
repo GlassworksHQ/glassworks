@@ -70,6 +70,9 @@ class HaToast(
  */
 class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : FrameLayout(context) {
     private val dp = resources.displayMetrics.density
+
+    /** The page's, once it's in one. */
+    internal var viewport = HostViewport(resources)
     private val main = Handler(Looper.getMainLooper())
     private val stack = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -282,7 +285,7 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             // `width: max-content` between `min(350px, 100vw - 16px)` and `min(650px, 100vw)`; the window's width on a
             // narrow one.
-            val windowPx = (this@HaToastHost.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels)
+            val windowPx = (this@HaToastHost.width.takeIf { it > 0 } ?: viewport.widthPx)
             val maxW = if (narrowWindow()) windowPx else minOf(px(650f), windowPx)
             val minW = if (narrowWindow()) windowPx else minOf(px(350f), windowPx - px(16f))
             super.onMeasure(MeasureSpec.makeMeasureSpec(maxW, MeasureSpec.AT_MOST), heightMeasureSpec)
@@ -293,10 +296,7 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
     }
 
     /** `(max-width: 450px), (max-height: 500px)`. */
-    private fun narrowWindow(): Boolean {
-        val c = resources.configuration
-        return c.screenWidthDp <= 450 || c.screenHeightDp <= 500
-    }
+    private fun narrowWindow(): Boolean = viewport.phoneSized
 
     private fun onNeutralLoud(t: ResolvedTheme): Int = t.color("ha-color-on-neutral-loud")
 
