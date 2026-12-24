@@ -1573,16 +1573,14 @@ class WebFallbackTest {
             assertTrue(t, reason("""{"type": "$t", "name": "x", "entity": "light.b"}""")!!.startsWith("`entities` `entities[1].type: $t` isn't drawn natively"))
         }
         // In a conditional row too.
-        assertEquals("`entities` `entities[1].row.type: cast` isn't drawn natively: a row type Vitro doesn't draw as HA does (cast, another explicit *-entity type or a custom row)", reason(
+        assertEquals("`entities` `entities[1].row.type: cast` isn't drawn natively: a row type Vitro doesn't draw as HA does (cast, another domain's *-entity type or a custom row)", reason(
             """{"type": "conditional", "conditions": [], "row": {"type": "cast", "view": "0"}}""",
         ))
-        // A plain row of a domain HA draws with something Vitro doesn't have (a forecast).
-        assertTrue(reason("\"weather.x\"")!!.contains("(a `weather` entity) isn't drawn natively"))
         // The rows Vitro draws natively.
         for (domain in listOf(
             "input_number", "number", "input_select", "select", "script", "scene", "button", "input_button", "lock", "cover",
             "device_tracker", "person", "group", "remote", "vacuum", "alert", "event", "update", "timer",
-            "media_player", "text", "input_text", "date", "time", "datetime", "input_datetime",
+            "media_player", "text", "input_text", "date", "time", "datetime", "input_datetime", "weather",
         )) {
             assertNull(domain, reason("\"$domain.x\""))
         }
@@ -1648,9 +1646,9 @@ class WebFallbackTest {
     }
 
     @Test fun autoEntitiesMatchingARowVitroDoesntDrawOpensTheViewInHomeAssistantsFrontend() {
-        // The config passes the strict rule, but what it matches (a weather row, which HA draws with its forecast) doesn't.
+        // The config passes the strict rule, but what it matches (a row with a color Vitro doesn't read) doesn't.
         withEntity("weather.garden", "closed")
-        server.dashboardConfig = autoEntitiesView("""{"domain": "weather"}""")
+        server.dashboardConfig = autoEntitiesView("""{"domain": "weather", "options": {"color": "color-mix(in srgb, red, blue)"}}""")
         assertNull("the config alone is native", WebFallback.viewReason(LovelaceParser.parseView(0, server.dashboardConfig.getJSONArray("views").getJSONObject(0))))
         page().load("$base/wall-test/auto")
         awaitMain("fallback") { pageFallback() != null }
@@ -1693,7 +1691,7 @@ class WebFallbackTest {
     @Test fun anAutoEntitiesViewWhoseLateStatesMatchARowVitroDoesntDrawOpensInHomeAssistantsFrontend() {
         withEntity("weather.garden", "closed")
         server.holdEntitySnapshot = true
-        server.dashboardConfig = autoEntitiesView("""{"domain": "weather"}""")
+        server.dashboardConfig = autoEntitiesView("""{"domain": "weather", "options": {"color": "color-mix(in srgb, red, blue)"}}""")
         page().load("$base/wall-test/auto")
         awaitEveryEntitySubscribed()
         idle()
@@ -1723,7 +1721,7 @@ class WebFallbackTest {
     @Test fun statesThatLandAfterTheWaitRanOutAndMatchARowVitroDoesntDrawOpenTheViewInHomeAssistantsFrontend() {
         withEntity("weather.garden", "closed")
         server.holdEntitySnapshot = true
-        server.dashboardConfig = autoEntitiesView("""{"domain": "weather"}""")
+        server.dashboardConfig = autoEntitiesView("""{"domain": "weather", "options": {"color": "color-mix(in srgb, red, blue)"}}""")
         page().load("$base/wall-test/auto")
         awaitEveryEntitySubscribed()
         waitRunsOut()
@@ -1736,7 +1734,7 @@ class WebFallbackTest {
     }
 
     @Test fun anEntityThatAppearsAndMatchesARowVitroDoesntDrawSendsTheViewOnScreenToHomeAssistantsFrontend() {
-        server.dashboardConfig = autoEntitiesView("""{"entity_id": "/^(light|weather)\\./"}""")
+        server.dashboardConfig = autoEntitiesView("""{"domain": "light"}, {"domain": "weather", "options": {"color": "color-mix(in srgb, red, blue)"}}""")
         val p = page()
         p.load("$base/wall-test/auto")
         awaitMain("ready") { host.messages("ready").isNotEmpty() }
@@ -1753,7 +1751,7 @@ class WebFallbackTest {
 
     @Test fun theMatchedRowsAreDecidedFromTheStatesOfNow() {
         val view = LovelaceParser.parseView(0, JSONObject(
-            """{"cards": [{"type": "vertical-stack", "cards": [{"type": "custom:auto-entities", "filter": {"include": [{"domain": "/^(light|weather)$/"}]}}]}]}""",
+            """{"cards": [{"type": "vertical-stack", "cards": [{"type": "custom:auto-entities", "filter": {"include": [{"domain": "light"}, {"domain": "weather", "options": {"color": "color-mix(in srgb, red, blue)"}}]}}]}]}""",
         ))
         val lamp = EntityState("light.lamp", "on", mapOf("friendly_name" to "Lamp"))
         val garden = EntityState("weather.garden", "closed", mapOf("friendly_name" to "Garden"))
@@ -1761,8 +1759,8 @@ class WebFallbackTest {
         assertNull(reason(lamp))
         // The matches keep the states' order (HA's `hass.states`, where the lamp came first): the weather is the second row.
         assertEquals(
-            "a row `custom:auto-entities` matched: `entities` `entities[1].entity` (a `weather` entity) isn't drawn natively: HA draws this domain's row with its own control or picture",
-            reason(lamp, garden),
+            true,
+            reason(lamp, garden)!!.startsWith("a row `custom:auto-entities` matched: `entities` `entities[1].color` isn't drawn natively"),
         )
         // The weather gone again: native again (nothing is remembered).
         assertNull(reason(lamp))
@@ -1805,7 +1803,7 @@ class WebFallbackTest {
         // The outer card matches lights; its `card:` is another auto-entities that adds weathers to the lights it's given.
         val view = LovelaceParser.parseView(0, JSONObject(
             """{"cards": [{"type": "custom:auto-entities", "filter": {"include": [{"domain": "light"}]},
-                "card": {"type": "custom:auto-entities", "filter": {"include": [{"domain": "weather"}]}}}]}""",
+                "card": {"type": "custom:auto-entities", "filter": {"include": [{"domain": "weather", "options": {"color": "color-mix(in srgb, red, blue)"}}]}}}]}""",
         ))
         val lamp = EntityState("light.lamp", "on", mapOf("friendly_name" to "Lamp"))
         val garden = EntityState("weather.garden", "closed", mapOf("friendly_name" to "Garden"))
@@ -1813,14 +1811,14 @@ class WebFallbackTest {
             WebFallback.matchedRowsReason(v, IslandScripts.ANY, states.toList()) { id -> states.firstOrNull { it.entityId == id } }
         assertNull(reason(view, lamp))
         assertEquals(
-            "a row `custom:auto-entities` matched: `entities` `entities[1].entity` (a `weather` entity) isn't drawn natively: HA draws this domain's row with its own control or picture",
-            reason(view, lamp, garden),
+            true,
+            reason(view, lamp, garden)!!.startsWith("a row `custom:auto-entities` matched: `entities` `entities[1].color` isn't drawn natively"),
         )
         // Two levels down, inside a stack: the innermost one's weather is found as well.
         val deep = LovelaceParser.parseView(0, JSONObject(
             """{"cards": [{"type": "vertical-stack", "cards": [{"type": "custom:auto-entities", "filter": {"include": [{"domain": "light"}]},
                 "card": {"type": "custom:auto-entities", "filter": {"include": [{"domain": "switch"}]},
-                  "card": {"type": "custom:auto-entities", "filter": {"include": [{"domain": "weather"}]}}}}]}]}""",
+                  "card": {"type": "custom:auto-entities", "filter": {"include": [{"domain": "weather", "options": {"color": "color-mix(in srgb, red, blue)"}}]}}}}]}]}""",
         ))
         assertNull(reason(deep, lamp))
         assertNotNull(reason(deep, lamp, garden))
