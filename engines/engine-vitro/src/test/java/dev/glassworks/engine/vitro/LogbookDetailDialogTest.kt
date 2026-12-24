@@ -6,10 +6,13 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.app.Dialog
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.BrandBadge
 import dev.glassworks.engine.vitro.cards.HaAlert
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
 import dev.glassworks.engine.vitro.cards.HaLogbook
@@ -294,6 +297,29 @@ class LogbookDetailDialogTest {
         assertSame(row, v.control("Wake up"))
     }
 
+    /** #4118: a puzzle piece stood there. Home Assistant's token for its pictures is asked for only then. */
+    @Test
+    fun anIntegrationHasItsPictureOnceTheTokenIsHere() {
+        fun asked() = calls.filter { it.message.getString("type") == "brands/access_token" }
+        open()
+        chain()
+        assertTrue(asked().isEmpty())
+        val d = open(effect.copy(contextEventType = "call_service", contextName = null, contextEntityId = null, contextId = null,
+            contextDomain = "hue", contextService = "pair"))
+        val v = d.view!!
+        fun pictures() = all(v).filterIsInstance<ImageView>().filter { it.javaClass == ImageView::class.java }
+        assertEquals(1, asked().size)
+        assertEquals("its place, still empty", 0, pictures().size)
+        assertEquals(0, all(v).filterIsInstance<BrandBadge>().single().childCount)
+        asked().single().done(true, JSONObject().put("token", "made-up"), null)
+        pass(1)
+        assertEquals(1, pictures().size)
+        assertEquals("once", 1, asked().size)
+        d.close()
+        pass(31 * 60_000)
+        assertEquals("nothing is read for a closed one", 1, asked().size)
+    }
+
     @Test
     fun anEntryWithoutAnEntityOpensToo() {
         val note = LogbookEntry(null, "Backup", "finished", null, 1_794_499_680.5, domain = "backup")
@@ -303,28 +329,50 @@ class LogbookDetailDialogTest {
         assertFalse("no state to look up", calls.any { it.message.getString("type") == "history/history_during_period" })
     }
 
-    @Test
-    fun aNewConnectionLeavesTheCardsDetailToItsReader() {
-        val streams = ArrayList<(JSONObject, Boolean) -> Unit>()
-        val ctx = testContext(activity, store, session = testSession(store, subscribeWsFresh = { _, onEvent, _ -> streams += onEvent; ({}) }, now = { 1_794_499_800_000L }))
+    /** A logbook card on the page with a row, and that row's detail open. */
+    private fun cardsDetail(streams: MutableList<(JSONObject, Boolean) -> Unit>, ended: () -> Unit = {}): Pair<LogbookCardView, Dialog> {
+        val session = testSession(store, subscribeWsFresh = { _, onEvent, _ -> streams += onEvent; ended }, now = { 1_794_499_800_000L })
         has("light.ceiling" to "Ceiling")
-        val card = LogbookCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "logbook", "entities": ["light.ceiling"]}""")))
+        val card = LogbookCardView(testContext(activity, store, session = session), LovelaceParser.parseCard(JSONObject("""{"type": "logbook", "entities": ["light.ceiling"]}""")))
         activity.setContentView(card)
         pass(1_000)
-        val rows = JSONObject().put("events", JSONArray().put(JSONObject().put("when", 1_794_499_680.5).put("entity_id", "light.ceiling").put("state", "on")))
-        streams.last()(rows, true)
+        streams.last()(rowOfTheCard(), true)
         pass(1_000)
         all(card).last { it.hasOnClickListeners() && "On" in texts(it) }.performClick()
         pass(1_000)
-        val detail = ShadowDialog.getLatestDialog()
-        assertTrue(detail.isShowing)
+        return card to ShadowDialog.getLatestDialog().also { assertTrue(it.isShowing) }
+    }
+
+    private fun rowOfTheCard() =
+        JSONObject().put("events", JSONArray().put(JSONObject().put("when", 1_794_499_680.5).put("entity_id", "light.ceiling").put("state", "on")))
+
+    @Test
+    fun aNewConnectionLeavesTheCardsDetailToItsReader() {
+        val streams = ArrayList<(JSONObject, Boolean) -> Unit>()
+        val (_, detail) = cardsDetail(streams)
         // The connection was lost and is back: the stream starts over.
-        streams.last()(rows, true)
+        streams.last()(rowOfTheCard(), true)
         pass(1_000)
         assertTrue("still there", detail.isShowing)
         activity.setContentView(View(activity))
         pass(1_000)
         assertFalse("gone with its card", detail.isShowing)
+    }
+
+    /** The card keeps its rows' stream a few seconds longer when it's hidden (#3834); its detail doesn't wait for that. */
+    @Test
+    fun aHiddenCardsDetailGoesAtOnce() {
+        val streams = ArrayList<(JSONObject, Boolean) -> Unit>()
+        var ended = 0
+        val (card, detail) = cardsDetail(streams) { ended++ }
+        card.visibility = View.GONE
+        pass(1_000)
+        assertFalse("it would stand over the next view", detail.isShowing)
+        assertEquals("its rows' stream goes on", 0, ended)
+        card.visibility = View.VISIBLE
+        pass(10_000)
+        assertFalse("and it doesn't come back by itself", detail.isShowing)
+        assertEquals(1, streams.size)
     }
 
     @Test

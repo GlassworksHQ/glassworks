@@ -10,14 +10,17 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.ArrayAdapter
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ListView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.ThermostatDialView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.parity.A11yWalk
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
@@ -72,6 +75,49 @@ class VitroAccessTest {
         // A touch-swallowing container is no control at all.
         assertFalse(scrim.isFocusable)
         assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, scrim.importantForAccessibility)
+    }
+
+    private fun listOnScreen(): ListView = ListView(activity).apply {
+        // One without rows takes no focus at all, and off the screen a view tells nothing about itself.
+        adapter = ArrayAdapter(activity, android.R.layout.simple_list_item_1, listOf("a", "b"))
+        val root = LinearLayout(activity)
+        root.addView(this, LinearLayout.LayoutParams(300, 300))
+        activity.setContentView(root)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+    }
+
+    /** #4060: Android's ListView calls itself clickable, and was read as a button without a name. */
+    @Test
+    fun aListIsNoButtonAndNoStopOfItsOwn() {
+        val list = listOnScreen()
+        assertTrue("as Android has it", list.isClickable)
+        VitroAccess.applyDefaults(list.parent as View)
+        val node = list.node()
+        assertEquals("android.widget.ListView", node.className)
+        assertFalse(node.isClickable)
+        assertFalse(node.isFocusable)
+        assertTrue(node.actionList.none { it.id == AccessibilityNodeInfo.ACTION_CLICK || it.id == AccessibilityNodeInfo.ACTION_FOCUS })
+        assertEquals("how many rows it has", 2, node.collectionInfo.rowCount)
+        assertTrue("keys still scroll it", list.isFocusable)
+        assertFalse("nor are the boxes round its rows", list.isClickable)
+        // The target picker's rows are pressed through their list.
+        val picks = listOnScreen().apply { setOnItemClickListener { _, _, _, _ -> } }
+        VitroAccess.applyDefaults(picks.parent as View)
+        assertTrue(picks.isClickable)
+        assertFalse(picks.node().isClickable)
+    }
+
+    /** What the walk over the corpus asks of a list ([A11yWalk]) is what TalkBack gets of it. */
+    @Test
+    fun theWalkFindsAListThatIsAStopAndRowsNobodyReaches() {
+        val list = listOnScreen()
+        val root = list.parent as View
+        fun found() = A11yWalk.problems(root).filter { "ListView" in it }
+        assertEquals("Android's own list, untouched", listOf(true), found().map { "is a stop of its own" in it })
+        VitroAccess.applyDefaults(root)
+        assertEquals(emptyList<String>(), found())
+        list.getChildAt(1).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        assertEquals(listOf(true), found().map { "has a row TalkBack can't reach" in it })
     }
 
     @Test

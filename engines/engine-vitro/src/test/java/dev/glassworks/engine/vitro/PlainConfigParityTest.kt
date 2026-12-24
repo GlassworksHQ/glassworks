@@ -72,6 +72,7 @@ class PlainConfigParityTest {
     }
 
     @After fun forget() {
+        HaCodeDialog.lastView = null // the next class in this process may expect none
         HaLocale.deviceTimeZone = zone
         HaDisplay.reset()
     }

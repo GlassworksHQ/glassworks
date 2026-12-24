@@ -34,6 +34,7 @@
   "notifications.missingType": "ingen typ",
   "notifications.next": "Nästa",
   "notifications.nextIn": "Nästa om {time}",
+  "notifications.viewOffline": "Väntar på Home Assistant",
   "notifications.noPicture": "Ingen bild: {it}",
   "notifications.none": "Inga nu",
   "notifications.notLocal": "inte på panelens Home Assistant",

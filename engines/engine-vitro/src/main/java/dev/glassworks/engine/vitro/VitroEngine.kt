@@ -60,6 +60,7 @@ import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.theme.hostThemeMessage
 import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.ui.CardScope
 import dev.glassworks.engine.vitro.ui.HeaderAction
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -775,8 +776,8 @@ class VitroEngine(
             callWs = requests::call,
             navigate = { path -> navigateInPlace(path) },
             navigateReplace = { path -> navigateInPlace(path, replace = true) },
-            openMoreInfo = { entityId -> vitroView.openMoreInfo(entityId) },
-            replaceMoreInfo = { entityId -> vitroView.replaceMoreInfo(entityId) },
+            openMoreInfo = { entityId -> openMoreInfoInFront(moreInfo(haBase, entityId)) },
+            replaceMoreInfo = { entityId -> openMoreInfoInFront(moreInfo(haBase, entityId), vitroView::replaceMoreInfo) },
             fetchHistory = { ids, hours, done -> client?.fetchHistory(ids, hours, done) },
             fetchHistoryUntil = { ids, hours, endMs, done -> client?.fetchHistoryUntil(ids, hours, endMs, done) },
             fetchStateHistory = { id, hours, endMs, value, done -> client?.fetchStateHistory(id, hours, endMs, value, done) },
@@ -845,7 +846,8 @@ class VitroEngine(
         }
         override fun setCovered(covered: Boolean) = vitroView.cover.set(covered)
         override fun openBlock(block: ViewBlock, done: (View?, ViewProblem?) -> Unit) =
-            IdleBlock(vitroView, block, mayOpen = { path -> client?.takeIf { it.accessKnown() }?.mayOpen(path) }, done).also { it.open() }
+            IdleBlock(vitroView, block, mayOpen = { path -> client?.takeIf { it.accessKnown() }?.mayOpen(path) },
+                inFrontend = { if (it == CardScope.Opens.ASSIST) assist.showing else fallbackInFront() }, done).also { it.open() }
 
         init {
             // HA's own theme variables, read off the main thread before the first view resolves its theme.
@@ -1305,10 +1307,13 @@ class VitroEngine(
         }
 
         /** In the page in front as it opens, which a change queued before it may have made the other one. A hidden page opens no dialog. */
-        private fun openMoreInfoInFront(m: JSONObject) {
+        private fun openMoreInfoInFront(m: JSONObject, native: (String) -> Unit = vitroView::openMoreInfo) {
             if (fallbackInFront()) fallbackPage?.post(m)
-            else m.optString("entityId").takeIf { it.isNotEmpty() }?.let(vitroView::openMoreInfo)
+            else m.optString("entityId").takeIf { it.isNotEmpty() }?.let(native)
         }
+
+        /** [base]: Home Assistant's page opens it only for its own address (content.js). */
+        private fun moreInfo(base: String, entityId: String) = JSONObject().put("type", "moreInfo").put("entityId", entityId).put("base", base)
 
         /**
          * Opens [path] (a card's `navigate` or `url` action) on this page. [replace]: HA's `navigate(path, {replace:

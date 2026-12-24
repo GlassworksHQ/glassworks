@@ -46,7 +46,9 @@ internal fun CardSurface.snapMushroomIcon(icon: View, badge: View?, dp: Float, t
         val right = it.right * dp
         (left - left.toInt()) - (right - right.toInt())
     } ?: 0f
-    val center = (box + paddingLeft - paddingRight + correction) / 2f
+    // Between borders whose widths differ, the middle is half the difference off.
+    val (left, right) = borderEndsPastTopPx
+    val center = (box + paddingLeft - paddingRight + correction + left - right) / 2f
     val radius = 18f * dp
     fun place(child: View, x: Float, y: Float) {
         if (child.visibility != View.VISIBLE) return

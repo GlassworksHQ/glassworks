@@ -10,6 +10,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityManager
+import android.widget.AdapterView
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -189,7 +190,14 @@ internal object A11yWalk {
         fun visit(v: View, path: String) {
             if (v.visibility != View.VISIBLE) return
             val here = "$path/${v.javaClass.simpleName}"
-            if (VitroAccess.isControl(v)) {
+            if (v is AdapterView<*>) {
+                // Asked as TalkBack asks: a list may take the keyboard's focus and a tap for its rows, and still be neither to it.
+                val node = v.createAccessibilityNodeInfo()
+                if (node.isClickable || node.isFocusable) out += "$here is a stop of its own (${node.className})"
+                if (v.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS) out += "$here hides its rows"
+                val rows = (0 until v.childCount).map(v::getChildAt).filter { it.visibility == View.VISIBLE && it.height > 0 }
+                rows.filterNot(::reached).forEach { out += "$here has a row TalkBack can't reach (${it.javaClass.simpleName})" }
+            } else if (VitroAccess.isControl(v)) {
                 if (!named(v)) out += "$here has no name"
                 if (!VitroAccess.explicitlyFocusable(v)) out += "$here (${name(v)}) isn't focusable"
                 val role = v.createAccessibilityNodeInfo().className?.toString()
@@ -199,6 +207,13 @@ internal object A11yWalk {
         }
         visit(root, "")
         return out
+    }
+
+    /** Whether TalkBack finds something to read in [v]: a name or text, its own or of anything in it that isn't hidden. */
+    private fun reached(v: View): Boolean {
+        if (v.visibility != View.VISIBLE || v.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS) return false
+        if (v.importantForAccessibility != View.IMPORTANT_FOR_ACCESSIBILITY_NO && named(v)) return true
+        return v is ViewGroup && (0 until v.childCount).any { reached(v.getChildAt(it)) }
     }
 
     /** The roles a control may have: HA's (A11yRole) and the widgets that bring their own. */

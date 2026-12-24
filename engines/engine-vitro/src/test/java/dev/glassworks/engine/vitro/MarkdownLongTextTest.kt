@@ -45,7 +45,10 @@ class MarkdownLongTextTest {
         val text = "*a **b ".repeat(1400) + "c** d* ".repeat(1400)
         assertEquals(words(text), words(read("deep", text)))
         val links = "[a ".repeat(3000) + "](/x)".repeat(3000)
-        assertTrue(read("links", links).startsWith("a a a"))
+        // CommonMark / marked forbids nested links, so only the innermost `[a ](/x)` links and the outer `[a ` stay text.
+        val readLinks = read("links", links)
+        assertTrue(readLinks.startsWith("[a [a [a "))
+        assertEquals(3000, readLinks.count { it == 'a' })
         // An image's words are its alt text: the picture is there, and so is the word after it.
         assertEquals("after", read("images", "![".repeat(1400) + "a" + "](a)".repeat(1400) + "after").trim())
     }
@@ -73,6 +76,42 @@ class MarkdownLongTextTest {
         val random = Random(7)
         val bits = listOf("*", "**", "***", "_", "__", "`", "``", "[", "](", ")", "]", "~~", "~", "<", ">", "\\", "word", "a", " ", " ", " ", ".", "!", "ü", "🌡")
         repeat(3) { n -> read("mix $n", buildString { while (length < SIZE) append(bits[random.nextInt(bits.size)]) }) }
+    }
+
+    @Test fun longHostileReferenceLinksEmailsAndTasksAreReadQuickly() {
+        val cases = listOf(
+            "unclosed refs" to "[a ".repeat(6_000) + "[b]\n\n[b]: /u",
+            "open ref brackets" to "[a][b".repeat(4_000) + "\n\n[a]: /u",
+            "many defs" to (1..1_500).joinToString("\n") { "[k$it]: /p/$it" } + "\n\n[k1] [k1500]",
+            "long label def" to "[" + "a".repeat(2_000) + "]: /u\n\nend",
+            "bare email dots" to "a.".repeat(6_000) + "@b.c",
+            "many at signs" to "a@b.".repeat(5_000) + "c",
+            "unclosed angle email" to "<a@b".repeat(5_000) + " end",
+            "many task items" to "- [ ] item\n".repeat(1_500),
+            "unclosed def title quotes" to "[a]: /u\n\"x\n".repeat(8_000),
+            "unclosed def title parens" to "[a]: /u\n(x\n".repeat(8_000),
+            "unclosed def title once then defs" to "[a]: /u\n\"x\n" + "[b]: /u\n".repeat(8_000),
+        )
+        for ((name, md) in cases) {
+            val t0 = System.nanoTime()
+            assertTrue("$name returned text", read(name, md).isNotEmpty())
+            val ms = (System.nanoTime() - t0) / 1_000_000
+            assertTrue("$name finished linearly (${ms} ms)", ms < 2_000)
+        }
+        // Unclosed `[` before a real reference link must still resolve `[b]`.
+        val unclosedHtml = dev.glassworks.engine.vitro.cards.MarkedLite.toHtml("[a ".repeat(6_000) + "[b]\n\n[b]: /u")
+        assertTrue("unclosed refs still resolves trailing [b]", unclosedHtml.contains("<a href=\"/u\">b</a>"))
+
+        // Reference expansion bomb: one 20 KB URL referenced 1,000 times must stay capped like cmark-gfm.
+        val bomb = "[a]: https://example.com/" + "x".repeat(20_000) + "\n\n" + "[a]".repeat(1_000)
+        val bombHtml = dev.glassworks.engine.vitro.cards.MarkedLite.toHtml(bomb)
+        assertTrue("expansion bomb stays bounded (${bombHtml.length} chars)", bombHtml.length < 300_000)
+
+        // Many alert markers actually exercised through TodoMarkdown.blocks (not just MdHtml).
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val todoCtx = testContext(activity, dev.glassworks.engine.vitro.data.EntityStore())
+        val alertBlocks = dev.glassworks.engine.vitro.cards.TodoMarkdown(todoCtx).blocks("> [!NOTE]\n".repeat(1_500) + "> end").first
+        assertTrue("many alert markers processed by TodoMarkdown", alertBlocks.isNotEmpty())
     }
 
     private companion object {
