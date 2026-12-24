@@ -336,6 +336,7 @@ A gate job, such as `app` over the `app-tests` shards and `app-apk`, fails whene
 | Robolectric's jars | `java.lang.AssertionError at MavenArtifactFetcher.java:130` |
 | apt | `Failed to fetch … 503  Service Unavailable`, `Unable to fetch some archives` |
 | apt, a mirror that hangs | `::error::apt-install: the download timed out after 120 s` |
+| Docker, a refused pull | `toomanyrequests: …`, then `::error::couldn't pull Immich's images after 4 tries` |
 | A dropped connection | `TypeError: fetch failed` with `other side closed`, `ECONNRESET`, `ETIMEDOUT`, `EAI_AGAIN` |
 
 It doesn't rerun:
