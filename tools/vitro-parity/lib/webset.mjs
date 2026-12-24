@@ -2,8 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-// The stored pictures of Home Assistant's page (lib/webcache.mjs) as a workflow artifact: finding the set a run may
-// read, and getting it.
+// The stored pictures of Home Assistant's page (lib/webcache.mjs) as a workflow artifact: which sets count, and
+// getting one. lib/keptset.mjs decides which a run reads.
 //
 // An artifact and not a cache entry: GitHub evicts what no run read lately once the caches pass 10 GB, and a nightly's
 // set was gone within an hour. A set counts only from a full run of pr.yml on this repository's main whose storing job
@@ -12,7 +12,6 @@
 // draws every screen afresh and says so; it never fails for it.
 //
 // CLI, for CI (pr.yml):
-//   webset.mjs find               # job outputs: the key, and the artifact and its hash, empty without a set
 //   webset.mjs fetch <folder>     # puts artifact $SET, checked against $DIGEST, into <folder>
 //
 // Touches: GitHub's API through gh (reads); writes only $RUNNER_TEMP, <folder>, and the job summary.
@@ -20,9 +19,8 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, closeSync, mkdtempSync, openSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { webCacheGlobalHash } from './webcache.mjs';
 
 /** Not `vitro-parity-*`: vitro-parity-issues downloads those. */
 export const NAME = 'web-pictures-';
@@ -45,32 +43,33 @@ export function pickSet(key, artifacts, runOf, storedBy) {
   const candidates = artifacts
     .filter((a) => a.name === NAME + key && !a.expired && HASH.test(a.digest ?? '') && a.workflow_run?.head_branch === 'main')
     .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
-  for (const a of candidates) if (storesSets(runOf(a.workflow_run.id)) && storedBy(a.workflow_run.id) === 'success') return { id: a.id, digest: a.digest, run: a.workflow_run.id, at: a.created_at };
+  for (const a of candidates) if (storesSets(runOf(a.workflow_run.id)) && storedBy(a.workflow_run.id) === 'success') return { id: a.id, digest: a.digest, run: a.workflow_run.id, at: a.created_at, drawn: runOf(a.workflow_run.id).created_at };
   return null;
 }
 
-const say = (text) => {
+export const say = (text) => {
   console.error(text);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text + '\n\n');
 };
-const FRESH = "every screen of Home Assistant's page is drawn afresh";
-const line = (e) => String(e?.message ?? e).split('\n')[0];
+export const FRESH = "every screen of Home Assistant's page is drawn afresh";
+export const line = (e) => String(e?.message ?? e).split('\n')[0];
 
-function find() {
-  const key = webCacheGlobalHash(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..'));
-  const repo = process.env.REPO;
-  const ask = (path) => JSON.parse(execFileSync('gh', ['api', `repos/${repo}/actions/${path}`], { maxBuffer: 16 << 20, timeout: 60_000 }));
-  let set = null;
-  try {
-    // A full run has more jobs than one page lists.
-    const storedBy = (id) => execFileSync('gh', ['api', '--paginate', `repos/${repo}/actions/runs/${id}/jobs?per_page=100`,
-      '-q', `.jobs[] | select(.name == "${STORING_JOB}") | .conclusion`], { encoding: 'utf8', timeout: 60_000 }).trim();
-    set = pickSet(key, ask(`artifacts?name=${NAME}${key}&per_page=20`).artifacts, (id) => ask(`runs/${id}`), storedBy);
-    say(set ? `Home Assistant's pictures come from run ${set.run}, stored at ${set.at} (key \`${key}\`).` : `No stored pictures for key \`${key}\`: ${FRESH}.`);
-  } catch (e) {
-    say(`The stored pictures couldn't be looked up (${line(e)}): ${FRESH}.`);
-  }
-  console.log(`key=${key}\nset=${set?.id ?? ''}\ndigest=${set?.digest ?? ''}\nrun=${set?.run ?? ''}`);
+/** GitHub's answers about [repo]'s Actions, each asked once: `artifacts` by name, and the newest `set` for a key. */
+export function github(repo) {
+  const known = new Map();
+  const once = (what, get) => { if (!known.has(what)) known.set(what, get()); return known.get(what); };
+  const ask = (path) => once(path, () => JSON.parse(execFileSync('gh', ['api', `repos/${repo}/actions/${path}`], { maxBuffer: 16 << 20, timeout: 60_000 })));
+  // A full run has more jobs than one page lists.
+  const storedBy = (id) => once(`stored ${id}`, () => execFileSync('gh', ['api', '--paginate', `repos/${repo}/actions/runs/${id}/jobs?per_page=100`,
+    '-q', `.jobs[] | select(.name == "${STORING_JOB}") | .conclusion`], { encoding: 'utf8', timeout: 60_000 }).trim());
+  const artifacts = (name) => ask(`artifacts?name=${name}&per_page=20`).artifacts;
+  return { artifacts, set: (key) => pickSet(key, artifacts(NAME + key), (id) => ask(`runs/${id}`), storedBy) };
+}
+
+/** Artifact [id] of [repo] as a zip file at [zip]. */
+export function downloadTo(repo, id, zip) {
+  const out = openSync(zip, 'w');
+  try { execFileSync('gh', ['api', `repos/${repo}/actions/artifacts/${id}/zip`], { stdio: ['ignore', out, 'inherit'], timeout: 300_000 }); } finally { closeSync(out); }
 }
 
 /** Gets the artifact into [folder], whole and checked, or not at all. */
@@ -94,15 +93,11 @@ export function fetchSet(folder, { set, digest, download, temp = process.env.RUN
 }
 
 const [command, folder] = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url) ? process.argv.slice(2) : [];
-if (command === 'find') find();
-else if (command === 'fetch' && folder) {
+if (command === 'fetch' && folder) {
   const why = fetchSet(folder, {
     set: process.env.SET,
     digest: process.env.DIGEST,
-    download: (id, zip) => {
-      const out = openSync(zip, 'w');
-      try { execFileSync('gh', ['api', `repos/${process.env.REPO}/actions/artifacts/${id}/zip`], { stdio: ['ignore', out, 'inherit'], timeout: 300_000 }); } finally { closeSync(out); }
-    },
+    download: (id, zip) => downloadTo(process.env.REPO, id, zip),
   });
   if (!why) {
     const screens = readdirSync(folder).filter((f) => f.endsWith('.json')).length;
@@ -112,6 +107,6 @@ else if (command === 'fetch' && folder) {
     console.log(`::warning title=Stored pictures::They couldn't be used, so ${FRESH}.`);
   }
 } else if (command !== undefined) {
-  console.error('usage: webset.mjs find | fetch <folder>');
+  console.error('usage: webset.mjs fetch <folder>');
   process.exitCode = 2;
 }

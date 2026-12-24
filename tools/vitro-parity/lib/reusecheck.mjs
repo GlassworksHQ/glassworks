@@ -91,8 +91,12 @@ const FRESH = '~fresh';
 
 /** One run's spot check: which screens it draws all the same, and what they showed. */
 export class ReuseCheck {
-  /** [seed]: the run and its shard. The same on a rerun; any run on its own machine gets one of its own. */
-  constructor(out, { from = '', seed = randomUUID(), log = console.log } = {}) {
+  /**
+   * [seed]: the run and its shard. The same on a rerun; any run on its own machine gets one of its own. [key]: the
+   * stored pictures' key. [prove]: the run asks whether a set of an older key still fits (lib/keptset.mjs), so every
+   * screen with a stored picture is drawn afresh and checked.
+   */
+  constructor(out, { from = '', key = '', prove = false, seed = randomUUID(), log = console.log } = {}) {
     this.dir = join(out, CHECK_DIR);
     this.seed = seed;
     this.log = log;
@@ -100,7 +104,8 @@ export class ReuseCheck {
     this.releases = new Set();
     this.held = new Map();
     this.pairs = {};
-    this.report = { from, reused: 0, checked: {}, unjudged: {}, bad: {} };
+    this.share = prove ? 1 : CHECK_SHARE;
+    this.report = { from, key, prove, reused: 0, checked: {}, unjudged: {}, bad: {} };
     rmSync(this.dir, { recursive: true, force: true });
   }
 
@@ -108,7 +113,7 @@ export class ReuseCheck {
   plan(release, reusable) {
     if (this.releases.has(release) || !reusable.length) return;
     this.releases.add(release);
-    const picked = pickChecks(reusable, `${this.seed}\n${release}`);
+    const picked = pickChecks(reusable, `${this.seed}\n${release}`, this.share);
     this.log(`  the reused pictures' check: ${[...picked].join(', ')} of HA ${release}'s ${reusable.length} reusable screen(s) are drawn again`);
     for (const id of picked) this.planned.add(id);
   }
@@ -218,9 +223,11 @@ export function verdict(driver, results) {
 /** The verdict in the job summary's words. */
 export function describe(driver, v) {
   const list = (items) => items.slice(0, 20).map((x) => `- ${x.replace(/[\r\n]+/g, ' ')}`).join('\n') + (items.length > 20 ? `\n- … and ${items.length - 20} more` : '');
-  const from = driver.from ? ` from run ${driver.from}` : '';
+  const from = (driver.from ? ` from run ${driver.from}` : '') + (driver.key ? `, drawn with key \`${driver.key}\`` : '');
   const out = [`**Reused pictures of Home Assistant's page:** ${driver.reused} screen(s)${from}. ${v.checked} more drawn again to check them, ${v.judged} of them judged.`];
-  if (v.bad.length) {
+  if (v.bad.length && driver.prove) {
+    out.push('', "**The stored pictures no longer fit this pull request's key.** Nothing to do: runs with the new key draw every screen afresh until the next full run on main.", '', list(v.bad));
+  } else if (v.bad.length) {
     out.push('', '**The reused pictures are out of date.** This is about the stored pictures of Home Assistant\'s page, not a Vitro difference: '
       + `Home Assistant's page now draws these another way. Until they're drawn afresh, this shard's own differences may come from the old pictures too.`,
     '', `1. Add the \`${FRESH_LABEL}\` label and use "Re-run all jobs": every screen is then drawn afresh. Remove the label afterward.`,
@@ -248,9 +255,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const text = describe(driver, v);
     console.log(text);
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text + '\n');
-    if (v.bad.length) {
+    if (v.bad.length && !driver.prove) {
       console.log(`::error title=Reused pictures are out of date::Not a Vitro difference: Home Assistant's page no longer draws what the stored pictures show, on ${v.bad.length} checked card(s). Add the ${FRESH_LABEL} label, use "Re-run all jobs" to draw every screen afresh, and remove the label afterward.`);
     }
-    process.exitCode = v.ok ? 0 : 1;
+    process.exitCode = v.ok || driver.prove ? 0 : 1;
   }
 }
