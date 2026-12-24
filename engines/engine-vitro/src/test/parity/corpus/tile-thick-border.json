@@ -1,0 +1,29 @@
+{
+ "title": "A tile with a thick border in a slot of its own height: the content starts under the border (#4125)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "light.desk",
+  "card_mod": {
+   "style": "ha-card { border: 4px solid orange; }"
+  }
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 128
+    }
+   }
+  }
+ }
+}

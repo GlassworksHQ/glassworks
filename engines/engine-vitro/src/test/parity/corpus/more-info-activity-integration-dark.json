@@ -1,0 +1,78 @@
+{
+ "title": "More Info: an Activity entry an integration caused has its picture (#4118)",
+ "frames": [],
+ "dark": true,
+ "device_viewports": [
+  "narrow"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "binary_sensor.hall_motion"
+ },
+ "more_info": "binary_sensor.hall_motion",
+ "masks": [
+  {
+   "x": -108,
+   "y": 6,
+   "w": 108,
+   "h": 56,
+   "why": "HA's admin-only Settings and menu buttons (the fake's user is an admin): the entity settings and HA's menu, which Vitro's sheet doesn't offer"
+  }
+ ],
+ "fixture": {
+  "states": {
+   "binary_sensor.hall_motion": {
+    "state": "on",
+    "last_changed": "-80m",
+    "attributes": {
+     "friendly_name": "Hall motion",
+     "device_class": "motion"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "binary_sensor.hall_motion",
+    "en": "Hall motion",
+    "ai": "hall"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "Hall",
+    "floor_id": null
+   },
+   {
+    "area_id": "lounge",
+    "name": "Lounge",
+    "floor_id": null
+   },
+   {
+    "area_id": "bedroom",
+    "name": "Bedroom",
+    "floor_id": null
+   }
+  ],
+  "history": {},
+  "logbook": [
+   {
+    "when": "-80m",
+    "entity_id": "binary_sensor.hall_motion",
+    "state": "on",
+    "context_id": "ctx-2",
+    "context_event_type": "call_service",
+    "context_domain": "daylight",
+    "context_service": "activate_scene"
+   }
+  ],
+  "config_entries": [
+   {
+    "entry_id": "entry-daylight",
+    "domain": "daylight",
+    "title": "Daylight"
+   }
+  ]
+ }
+}
