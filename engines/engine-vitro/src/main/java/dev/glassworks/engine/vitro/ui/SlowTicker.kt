@@ -20,12 +20,16 @@ internal object SlowTicker {
 
     private const val TICK = 1
     private val waiting = LinkedHashSet<View>()
+    private val callbacks = LinkedHashMap<Any, () -> Unit>()
 
     /** The tick on its way is its message in the queue: one at a time, however late it comes. */
     private val clock = Handler(Looper.getMainLooper()) {
         val all = waiting.toList()
         waiting.clear()
+        val runs = callbacks.values.toList()
+        callbacks.clear()
         all.forEach { it.invalidate() }
+        runs.forEach { it() }
         true
     }
 
@@ -35,5 +39,14 @@ internal object SlowTicker {
         if (!clock.hasMessages(TICK)) clock.sendEmptyMessageDelayed(TICK, FRAME_MS)
     }
 
-    fun drop(view: View) { waiting -= view }
+    /** Runs [run] on the next shared slow tick, once (keyed by [owner]). */
+    fun next(owner: Any, run: () -> Unit) {
+        callbacks[owner] = run
+        if (!clock.hasMessages(TICK)) clock.sendEmptyMessageDelayed(TICK, FRAME_MS)
+    }
+
+    fun drop(owner: Any) {
+        if (owner is View) waiting -= owner
+        callbacks.remove(owner)
+    }
 }

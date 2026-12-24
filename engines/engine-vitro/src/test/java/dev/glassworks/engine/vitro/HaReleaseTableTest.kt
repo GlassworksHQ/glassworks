@@ -96,7 +96,7 @@ class HaReleaseTableTest {
             "DEFAULT_NAME_FROM_REGISTRY" to "2026.11",
         ).let { older -> HaChange.values().associate { it.name to (older[it.name] ?: "2026.12") } }
         assertEquals(expected, table)
-        assertEquals(26, table.size)
+        assertEquals(27, table.size)
     }
 
     @Test

@@ -19,12 +19,13 @@ internal object DeviceTextRuns {
             if (t.optInt("slot", -1) != slot) continue
             val box = t.optJSONObject("box")?.let(toPx)
             val weigh = t.optJSONObject("weighBox")?.let(toPx)
+            val crop = uncovered(picker, weigh ?: box) ?: weigh
             out += ParityGates.Run(
                 visible = t.optString("visible"), text = t.optString("text"), lines = t.optInt("lines", 1),
                 box = box, size = t.optDouble("size", 0.0), weight = t.optInt("weight", 400),
-                color = textColor(t.optString("color")), weighBox = uncovered(picker, weigh ?: box) ?: weigh,
+                color = textColor(t.optString("color")), weighBox = crop,
                 inner = t.optString("inner").takeIf { t.has("inner") }, outer = t.optString("outer").takeIf { t.has("outer") },
-                faded = t.optBoolean("faded"),
+                faded = t.optBoolean("faded"), shared = SharedEdge.of(dump, i, crop ?: box),
             )
         }
         return out

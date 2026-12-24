@@ -5,6 +5,8 @@
 package dev.glassworks.engine.vitro
 
 import dev.glassworks.engine.vitro.cards.ButtonCardTemplates
+import dev.glassworks.engine.vitro.cards.CardStates
+import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.HaCardSize
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -80,6 +82,21 @@ class HaLayoutAnswersTest {
         assertEquals(listOf(0, 0, 0, 1), HaMasonry.place(negative, 1280).first.toList())
     }
 
+    /** The harness's Home Assistant doesn't have swipe-card and weather-card, and few of its cases have auto-entities. */
+    @Test fun cardsThatHoldOthersAnswerFromThem() {
+        val store = EntityStore()
+        for (i in 1..3) store.putLocal(EntityState("light.l$i", "on", emptyMap()))
+        fun size(json: String) = HaCardSize.of(LovelaceParser.parseCard(JSONObject(json)), { true }, CardStates(store))
+        fun auto(card: String, include: String = """[{"domain":"light"}]""") = size("""{"type":"custom:auto-entities","card":$card,"filter":{"include":$include}}""")
+        assertEquals("a card that says 1 counts as its rows", 3.0, auto("""{"type":"custom:mushroom-chips-card"}"""), 0.0)
+        assertEquals("its card's own size", size("""{"type":"entities","title":"Lights","entities":["light.l1","light.l2","light.l3"]}"""), auto("""{"type":"entities","title":"Lights"}"""), 0.0)
+        val none = """[{"domain":"fan"},{"domain":"vacuum"}]"""
+        assertEquals("its rules where the card says 0", 2.0, auto("""{"type":"vertical-stack","cards":[]}""", none), 0.0)
+        assertEquals(5.0, size("""{"type":"custom:auto-entities","card":{"type":"vertical-stack","cards":[]},"entities":[]}"""), 0.0)
+        assertEquals(12.0, size("""{"type":"custom:swipe-card","cards":[{"type":"calendar","entities":["calendar.a"]},{"type":"markdown","content":"A"}]}"""), 0.0)
+        assertEquals(3.0, size("""{"type":"custom:weather-card","entity":"weather.a"}"""), 0.0)
+    }
+
     @Test fun everyCardAnswersAsHaDoes() {
         val cards = answers.getJSONArray("cards")
         assertTrue("layout.json has no cards: run tools/vitro-parity/layout-probe.mjs --all", cards.length() > 100)
@@ -98,7 +115,7 @@ class HaLayoutAnswersTest {
             val key = "$case $type" + if (n > 1) "#$n" else ""
             val what = ArrayList<String>()
             (a.opt("size") as? Number)?.toDouble()?.let { haSize ->
-                val mine = HaCardSize.of(card) { c -> c.entity?.let { store[it] } }
+                val mine = HaCardSize.of(card, { true }, CardStates(store))
                 if (Math.abs(mine - haSize) > 1e-9) what += "getCardSize $mine, HA $haSize"
             }
             a.optJSONObject("grid")?.let { g ->
@@ -151,6 +168,7 @@ class HaLayoutAnswersTest {
             "custom:mushroom-climate-card", "custom:mushroom-vacuum-card", "custom:mushroom-humidifier-card",
             "custom:mushroom-number-card", "custom:mushroom-select-card", "custom:mushroom-alarm-control-panel-card",
             "custom:mushroom-update-card", "custom:mini-media-player",
+            "custom:auto-entities", "custom:swipe-card", "custom:weather-card",
         )
     }
 }

@@ -34,8 +34,10 @@ full() {
 base=HEAD^1
 set --
 if [ "$EVENT" = pull_request ]; then
-  labels=$(gh api "repos/$REPO/issues/$PR/labels" -q '.[].name' 2>/dev/null | paste -sd, - || true)
-  case ",${labels:-$LABELS}," in
+  # The labels as they are now. The event's own list may still have one that was just taken off, so it counts only when
+  # GitHub doesn't answer: no labels is an answer.
+  labels=$(gh api "repos/$REPO/issues/$PR/labels" -q '.[].name' 2>/dev/null | paste -sd, -) || labels=$LABELS
+  case ",$labels," in
     *,device-full,*) set -- --full-label ;;
     *) set -- --pr-no-full ;;
   esac

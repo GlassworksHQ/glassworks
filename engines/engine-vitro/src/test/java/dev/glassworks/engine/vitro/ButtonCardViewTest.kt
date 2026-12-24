@@ -518,6 +518,8 @@ class ButtonCardViewTest {
         assertEquals(300, swipe.getChildAt(1).left)
     }
 
+    /** On a screen over 460 px, where weather-card has its large text. */
+    @Config(qualifiers = "w600dp-mdpi")
     @Test
     fun weatherCardLaysOutCurrentAndDetails() {
         put("weather.studio_forecast", "partlycloudy", "temperature" to 8.6, "humidity" to 72, "pressure" to 1014,
