@@ -1732,6 +1732,11 @@ function signBackIn() {
   }
   location.assign('/auth/login');
 }
+// Pasting an invitation into a tab that already shows Gather only changes the
+// fragment. Start over with the new link.
+window.addEventListener('hashchange', () => {
+  if (/^#[a-f0-9]{64}$/.test(location.hash)) location.reload();
+});
 window.addEventListener('online', () => {
   if (!stopped && room && socket?.readyState > 1) listen();
 });
