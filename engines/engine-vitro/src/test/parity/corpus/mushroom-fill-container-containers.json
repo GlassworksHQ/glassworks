@@ -108,6 +108,7 @@
      {
       "type": "custom:mushroom-entity-card",
       "entity": "light.desk",
+      "layout": "vertical",
       "fill_container": false
      },
      {
