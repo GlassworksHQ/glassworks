@@ -19,13 +19,17 @@ import dev.glassworks.engine.vitro.cards.MushroomLightCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -58,7 +62,6 @@ class MushroomSideBorderTest {
         val config = LovelaceParser.parseCard(JSONObject("""{"type": "custom:mushroom-$type-card", "entity": "light.a", "primary": "Kitchen", "secondary": "On", "icon": "mdi:lamp"$extra}""")
             .put("card_mod", JSONObject().put("style", css)))
         val v: CardSurface = if (type == "light") MushroomLightCardView(ctx, config) else TileCardView(ctx, config)
-        v.layoutDirection = activity.resources.configuration.layoutDirection
         v.applyCardMod(config)
         shadowOf(Looper.getMainLooper()).idle()
         repeat(2) {
@@ -122,13 +125,22 @@ class MushroomSideBorderTest {
         assertEquals(listOf(4, 0, 0, 0), sides("ha-card { border: 1px solid var(--nope); border-left: 4px solid red; }"))
     }
 
-    /** `border-left` stays on the left. */
-    @Test @Config(qualifiers = "iw-ldrtl-mdpi") fun rightToLeftKeepsTheSide() {
+    @After fun english() = HaLocale.set(FrontendLocale(), notify = false)
+
+    /** Hebrew as a panel has it: Android lays out left to right, and the cards mirror themselves. The template card didn't (#4106). */
+    @Test fun rightToLeftMirrorsTheCardAndKeepsTheSide() {
+        HaLocale.set(FrontendLocale(language = "he"), notify = false)
         for (type in listOf("template", "entity", "light")) {
             val at = name(card(type, ""))
+            assertTrue("$type: the icon is right of the text, which ends at ${at.right}", at.right < 260)
             val left = name(card(type, "ha-card { border-left: 4px solid red; }"))
-            assertEquals("$type: the end of the text", at.left + 3, left.left)
-            assertEquals("$type: its start", at.right, left.right)
+            assertEquals("$type: `border-left` moves the text's end", at.left + 3, left.left)
+            assertEquals("$type: not its start", at.right, left.right)
         }
+    }
+
+    /** Device parity run, `mushroom-side-borders`: the entity card was a px taller than Home Assistant's 83 at 1.5x, as a plain one still is (#4107). */
+    @Test @Config(qualifiers = "hdpi") fun aStripedCardInAStackIsAsHighAsHomeAssistants() {
+        for (type in listOf("template", "entity")) assertEquals(type, 83, card(type, "ha-card { border-right: 3px solid red; }").height)
     }
 }

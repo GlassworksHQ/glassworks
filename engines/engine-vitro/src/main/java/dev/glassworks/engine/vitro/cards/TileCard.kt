@@ -367,7 +367,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 }
             }
         }
-        mushroomColumn?.let { placeColumnInSides(it, borderPx(ctx.theme.cardBorderWidthDp, ctx.dp)) }
+        mushroomColumn?.let { placeColumnInSides(it, containerMarginPx) }
         inlineFeatures?.let { slot ->
             if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
                 // ha-tile-container `.container.inline ::slotted([slot=features-inline])`:

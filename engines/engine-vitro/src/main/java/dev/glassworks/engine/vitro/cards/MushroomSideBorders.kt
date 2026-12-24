@@ -24,15 +24,10 @@ internal fun CardSurface.placeInBorder(container: View, over: Float) {
     setMargins(container, near + borderPastTopPx(LEFT), near, far + borderPastTopPx(RIGHT), far + borderPastTopPx(BORDER_BOTTOM))
 }
 
-/**
- * The same for a column that lies on a plain card's whole surface, [plain] px of border and all: it only moves for sides
- * that differ.
- */
-internal fun CardSurface.placeColumnInSides(column: View, plain: Int) {
-    val sides = drawnBorderSides
-    val apart = sides.any { it != sides[0] }
-    fun by(side: Int) = if (apart) sides[side] - plain else 0
-    setMargins(column, by(LEFT), by(TOP), by(RIGHT), by(BORDER_BOTTOM))
+/** The same for the entity card's column, which lies on the whole surface of a card whose sides are alike. */
+internal fun CardSurface.placeColumnInSides(column: View, over: Float) {
+    val apart = borderPastTopPx(LEFT) != 0 || borderPastTopPx(RIGHT) != 0 || borderPastTopPx(BORDER_BOTTOM) != 0
+    if (apart) placeInBorder(column, over) else setMargins(column, 0, 0, 0, 0)
 }
 
 /** The left and right borders' width over the top's, px: what a line between them is narrower by. */
@@ -44,6 +39,5 @@ private fun setMargins(v: View, left: Int, top: Int, right: Int, bottom: Int) {
 }
 
 private const val LEFT = 0
-private const val TOP = 1
 private const val RIGHT = 2
 internal const val BORDER_BOTTOM = 3
