@@ -77,8 +77,11 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
             val lp = text.layoutParams as LayoutParams
             val endDefault = ctx.px(8f)
             val avail = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - ctx.px(24f) - lp.marginStart - endDefault
-            val needed = if (avail > 0 && avail < ctx.px(24f)) maxGlyphAdvancePx() else 0
+            val neededPx = if (avail > 0 && avail < ctx.px(24f)) maxGlyphAdvancePx() else 0f
+            val needed = ceil(neededPx).toInt()
             val end = if (needed > avail) (endDefault - (needed - avail)).coerceAtLeast(0) else endDefault
+            // Pass the exact fractional min-content width (capped at the actual box) so sub-pixel pairs don't absorb ceil rounding.
+            text.exactBoxPx = if (neededPx > avail) minOf(neededPx, (avail + (endDefault - end)).toFloat()) else Float.NaN
             if (lp.marginEnd != end) {
                 lp.marginEnd = end
                 lp.resolveLayoutDirection(layoutDirection)
@@ -87,9 +90,9 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
-    private fun maxGlyphAdvancePx(): Int {
+    private fun maxGlyphAdvancePx(): Float {
         val s = text.wholeText
-        if (s.isEmpty()) return 0
+        if (s.isEmpty()) return 0f
         val p = text.paint
         var best = 0f
         var i = 0
@@ -102,7 +105,7 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
             }
             i = next
         }
-        return ceil(best).toInt()
+        return best
     }
 
     fun bind(message: String) {
