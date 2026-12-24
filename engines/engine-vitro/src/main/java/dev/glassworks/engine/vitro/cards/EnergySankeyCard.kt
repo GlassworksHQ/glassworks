@@ -88,7 +88,7 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
         }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         addView(column, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         chart.visibility = View.GONE
-        chart.onTapAt(this, ::tapped)
+        chart.onTapAt(this, onTap = ::tapped)
         if (now) observeAny(concerns = { it in live }) { follow() }
         // A room or floor renamed, or a device moved to another.
         observe(EntityStore.DISPLAY_KEY) { draw() }
