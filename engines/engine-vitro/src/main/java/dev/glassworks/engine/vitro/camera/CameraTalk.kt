@@ -13,17 +13,32 @@ internal class CameraTalkPage(private val host: PageHost, private val post: (() 
     private var active = true
     private var resumed = true
     private var screenOn = true
+    private var covered = false
     private var current: CameraTalk? = null
     private var afterResume: (() -> Unit)? = null
+
+    /** Nobody sees the page: another one is shown, the screen is dark or its saver runs. A camera's sound waits then. */
+    val quiet: Boolean get() = !active || !screenOn || covered
+
+    /** [quiet] may have changed: the open camera dialog's. */
+    var onQuiet: (() -> Unit)? = null
 
     fun setActive(active: Boolean) {
         this.active = active
         if (!active) hide()
+        post { onQuiet?.invoke() }
+    }
+
+    /** The panel's screensaver covers the page. */
+    fun setCovered(covered: Boolean) {
+        this.covered = covered
+        post { onQuiet?.invoke() }
     }
 
     fun setScreenOn(on: Boolean) {
         screenOn = on
         if (!on) hide()
+        post { onQuiet?.invoke() }
     }
 
     fun hide() {
