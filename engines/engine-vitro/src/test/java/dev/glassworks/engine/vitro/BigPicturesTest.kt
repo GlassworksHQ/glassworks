@@ -134,6 +134,28 @@ class BigPicturesTest {
         assertEquals("cleared: nothing comes any more", listOf("second"), seen)
     }
 
+    /** A card that left the page isn't counted, or kept, for its photo; back on it, it is. */
+    @Test fun aCardThatLeavesThePageLetsGo() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+        val memory = android.app.ActivityManager.MemoryInfo().apply { totalMem = 7_800 * mb }
+        org.robolectric.Shadows.shadowOf(a.get().getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager).setMemoryInfo(memory)
+        val ctx = testContext(a.get(), EntityStore())
+        val host = LinearLayout(a.get())
+        val view = View(a.get())
+        host.addView(view, LinearLayout.LayoutParams(1440, 720))
+        a.get().setContentView(host)
+        var width = 0
+        SizedPicture(ctx, view) { PictureBox(view.width, view.height, fills = true, most = 1440) }.load(large) { b -> width = b!!.width }
+        until { width > 0 }
+        assertEquals(1440, width)
+        val one = 1440L * 810 * 2
+        val pictures = ctx.session.bigPictures(a.get())
+        assertEquals(one, pictures.used)
+        host.removeView(view)
+        assertEquals("gone", 0L, pictures.used)
+        host.addView(view, LinearLayout.LayoutParams(1440, 720))
+        assertEquals("and back, still sharp", one to 1440, pictures.used to width)
+    }
+
     @Test fun nearIsWithinAScreen() = page { scroll, rows ->
         assertEquals(listOf(0, 0, 720, 1440, 2160, 2880), rows.map { it.away() })
         assertEquals(listOf(true, true, true, false, false, false), rows.map { it.near() })

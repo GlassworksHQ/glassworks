@@ -117,7 +117,7 @@ internal class BigPictures(private val limit: Long) {
  * within a screen of what's seen. One farther down shows a copy as small as before until the page comes near it, and one whose box grows keeps
  * what it shows until the sharper one is there. [box] says what it's drawn in now, null while that isn't known.
  */
-internal class SizedPicture(private val ctx: VitroCardContext, val view: View, private val box: () -> PictureBox?) : View.OnLayoutChangeListener {
+internal class SizedPicture(private val ctx: VitroCardContext, val view: View, private val box: () -> PictureBox?) : View.OnLayoutChangeListener, View.OnAttachStateChangeListener {
     private val pictures get() = ctx.session.bigPictures(ctx.context)
     private var url: String? = null
     private var show: ((Bitmap?) -> Unit)? = null
@@ -128,6 +128,9 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
     private var shown = 0
     private var natural: Pair<Int, Int>? = null
 
+    /** The large one it holds, if it does. */
+    private var held: Bitmap? = null
+
     /** Loads [url] and hands it to [done], as [VitroCardContext.loadImage] does with this view, and again, sharper, when that's due. */
     fun load(url: String, done: (Bitmap?) -> Unit) {
         val ask = ++asked
@@ -135,9 +138,11 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         show = done
         shown = 0
         natural = null
+        held = null
         pictures.drop(this)
-        view.removeOnLayoutChangeListener(this)
+        unlisten()
         view.addOnLayoutChangeListener(this)
+        view.addOnAttachStateChangeListener(this)
         val go = { if (ask == asked) begin(ask) }
         // A card being built has no size yet: the layout in the same frame gives it one. One that has none after it (squeezed away)
         // loads as before.
@@ -151,8 +156,14 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         url = null
         show = null
         first = null
-        view.removeOnLayoutChangeListener(this)
+        held = null
+        unlisten()
         pictures.drop(this)
+    }
+
+    private fun unlisten() {
+        view.removeOnLayoutChangeListener(this)
+        view.removeOnAttachStateChangeListener(this)
     }
 
     private fun begin(ask: Int) {
@@ -169,6 +180,7 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         val big = long > VitroCardContext.MAX_IMAGE_DIM
         if (big && !pictures.hold(this, bitmap) { small(bitmap) }) return small(bitmap)
         put(bitmap)
+        held = bitmap.takeIf { big }
         if (!big && wants()) pictures.await(this).also { if (near()) sharpen() }
     }
 
@@ -183,6 +195,7 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         val scale = own.toFloat() / ImageBody.sampleOf(own, VitroCardContext.MAX_IMAGE_DIM) / max(bitmap.width, bitmap.height)
         val copy = Bitmap.createScaledBitmap(bitmap, max(1, (bitmap.width * scale).toInt()), max(1, (bitmap.height * scale).toInt()), true)
         natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(copy, w, h) }
+        held = null
         put(copy)
         // One on screen had no room: it isn't read again at every scroll.
         if (!near()) pictures.await(this)
@@ -215,6 +228,15 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
 
     /** On screen, or within one screen of it. */
     fun near(): Boolean = away() <= view.rootView.height
+
+    /** A card that left the page (its view rebuilt) counts for nothing there, and isn't kept for its picture. */
+    override fun onViewDetachedFromWindow(v: View) = pictures.drop(this)
+
+    /** Back on the page: it counts again. */
+    override fun onViewAttachedToWindow(v: View) {
+        val bitmap = held
+        if (bitmap != null) { if (!pictures.hold(this, bitmap) { small(bitmap) }) small(bitmap) } else if (wants()) pictures.await(this)
+    }
 
     override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
         first?.let { first = null; it(); return }
