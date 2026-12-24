@@ -2450,7 +2450,7 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
   }
   const children = producedCards(card, false);
   if (!(CONTAINERS.has(type) && children.length > 0)) {
-    if (CORE.has(type)) view.tier1++;
+    if (CORE.has(type) || isUnknownBuiltIn(type)) view.tier1++;
     else view.tier2++;
   }
   const param = type === "custom:auto-entities" ? generatedParam(card) : undefined;

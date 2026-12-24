@@ -17,7 +17,6 @@ import dev.glassworks.engine.vitro.cards.WeatherForecastHelpers
 import dev.glassworks.engine.vitro.cards.WeatherRow
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
-import dev.glassworks.engine.vitro.data.ForecastDay
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -49,10 +48,12 @@ class WeatherRowTest {
     private val opened = ArrayList<String>()
     private val asked = ArrayList<String>()
     private var stopped = 0
-    private var push: ((List<ForecastDay>) -> Unit)? = null
+    private var push: ((JSONArray) -> Unit)? = null
+    private var refuse: ((JSONObject?) -> Unit)? = null
 
     /** Noon, UTC, 12 September 2026. */
     private val noon = 1789214400000L
+    private var now = noon
 
     @After fun leftToRight() = HaLocale.set(FrontendLocale(), notify = false)
 
@@ -62,8 +63,13 @@ class WeatherRowTest {
         accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
         navigate = {}, openMoreInfo = { opened += it },
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-        subscribeForecast = { id, type, on -> asked += "$id $type"; push = on; { stopped++ } },
-        now = { noon },
+        subscribeWs = { msg, onEvent, onError ->
+            asked += "${msg.getString("entity_id")} ${msg.getString("forecast_type")}"
+            push = { onEvent(JSONObject().put("type", msg.getString("forecast_type")).put("forecast", it)) }
+            refuse = onError;
+            { stopped++ }
+        },
+        now = { now },
     )
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
@@ -80,7 +86,7 @@ class WeatherRowTest {
 
     private fun EntitiesCardView.row() = all(this).filterIsInstance<WeatherRow>().single()
     private fun TextView.shown() = if (visibility == View.VISIBLE) text.toString() else null
-    private fun days(vararg list: String) = ForecastDay.parseAttribute(JSONArray("[${list.joinToString(",")}]")).orEmpty()
+    private fun days(vararg list: String) = JSONArray("[${list.joinToString(",")}]")
     private fun day(d: Int, high: Any?, low: Any?, rain: Any? = null) =
         """{"datetime": "2026-09-${d}T12:00:00+00:00", "condition": "sunny", "temperature": $high, "templow": $low, "precipitation": $rain}"""
 
@@ -138,6 +144,41 @@ class WeatherRowTest {
         root.addView(card)
         idle()
         assertEquals(2, asked.size)
+    }
+
+    /** HA just started and the integration isn't there yet. HA's own row never asks again; this one does, at most every 30 s. */
+    @Test fun aRefusedForecastIsAskedForAgainAtAChangeOfTheEntity() {
+        fun state(t: Int) { put("cloudy", "temperature" to t, "supported_features" to 1); idle() }
+        fun later(ms: Long) { now += ms; shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms)) }
+        state(1)
+        val card = show("\"weather.home\"")
+        refuse!!(JSONObject().put("code", "invalid_entity_id"))
+        idle()
+        later(60_000)
+        assertEquals("nothing changed: not asked again", 1, asked.size)
+        state(2)
+        assertEquals("a change after 30 s asks at once", 2, asked.size)
+        refuse!!(null)
+        idle()
+        later(10_000)
+        state(3)
+        state(4)
+        assertEquals("one before 30 s waits", 2, asked.size)
+        later(21_000)
+        assertEquals("and asks once when they're over", 3, asked.size)
+        push!!(days(day(12, 21, 10), day(13, 30, 1), day(14, 30, 1)))
+        idle()
+        assertTrue(card.row().extra.shown()!!.startsWith("21"))
+        later(60_000)
+        state(5)
+        assertEquals("answered: held, not asked for", 3, asked.size)
+        // A row taken off the page doesn't ask.
+        refuse!!(null)
+        idle()
+        state(6)
+        root.removeView(card)
+        later(60_000)
+        assertEquals(3, asked.size)
     }
 
     @Test fun itsNameSecondaryLineAndTapAreTheRowsOwnAndItsIconAndColorAreNot() {

@@ -2490,6 +2490,11 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             warnings.append(f"  WARN  {loc}: the pop-up opens in Home Assistant's frontend: {why}")
         return
 
+    # A type HA has no card for is its error card (VitroSupport.isUnknownBuiltIn): nothing else in its config is read.
+    if ctype and not ctype.startswith("custom:") and ctype not in NATIVE_CORE_TYPES and ctype not in HA_ONLY_CARD_TYPES:
+        counts["tier1"] += 1
+        return
+
     follower = energy_follower(card)
     if follower:
         counts["tier3"] += 1
@@ -2536,9 +2541,6 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             triggers.append(f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': a `{ctype}` card wrapping the built-in `{built_in}` card")
             return
         reasons = ["a custom card with no native renderer"]
-    elif ctype and ctype not in HA_ONLY_CARD_TYPES:
-        counts["tier1"] += 1
-        return
     else:
         # A built-in card Vitro has no renderer for (`map`, the gas and water flows): the island can't draw it, so its view
         # opens in HA's frontend (WebFallback).

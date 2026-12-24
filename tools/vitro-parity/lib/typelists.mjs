@@ -12,13 +12,16 @@ function declaration(source, name) {
   return -1;
 }
 
-/** The strings of the `new Set([...])` named [name], or the keys of the object of that name. */
+/** The strings of the `new Set([...])` named [name], or the keys of the object of that name. One read as empty is a source this can't read. */
 function names(source, name) {
   const at = declaration(source, name);
   if (at < 0) throw new Error(`typelists.mjs: no ${name} in the source`);
   const body = source.slice(source.indexOf('=', at));
-  if (/^=\s*new Set/.test(body)) return [...body.slice(0, body.indexOf(']')).matchAll(/"([^"]+)"/g)].map((m) => m[1]);
-  return [...body.slice(0, body.indexOf('\n};')).matchAll(/^ {2}"?([\w-]+)"?:/gm)].map((m) => m[1]);
+  const found = /^=\s*new Set/.test(body)
+    ? [...body.slice(0, body.indexOf(']')).matchAll(/["']([^"']+)["']/g)]
+    : [...body.slice(0, body.indexOf('\n};')).matchAll(/^\s+["']?([\w-]+)["']?:/gm)];
+  if (!found.length) throw new Error(`typelists.mjs: ${name} reads as empty: Home Assistant writes it another way now`);
+  return found.map((m) => m[1]);
 }
 
 export const cardTypes = (source) => [...new Set([...names(source, 'ALWAYS_LOADED_TYPES'), ...names(source, 'LAZY_LOAD_TYPES')])].sort();
@@ -27,8 +30,11 @@ export const rowDomains = (source) => names(source, 'DOMAIN_TO_ELEMENT_TYPE').fi
 
 /** HA's row type for each of those domains. */
 export function rowTypes(source) {
-  const body = source.slice(source.search(/const DOMAIN_TO_ELEMENT_TYPE\b/));
-  return Object.fromEntries([...body.slice(0, body.indexOf('\n};')).matchAll(/^ {2}"?(\w+)"?: "([\w-]+)"/gm)].map((m) => [m[1], m[2]]).filter(([d]) => d !== '_domain_not_found'));
+  const body = source.slice(declaration(source, 'DOMAIN_TO_ELEMENT_TYPE'));
+  const types = Object.fromEntries([...body.slice(0, body.indexOf('\n};')).matchAll(/^\s+["']?(\w+)["']?:\s*["']([\w-]+)["']/gm)].map((m) => [m[1], m[2]]).filter(([d]) => d !== '_domain_not_found'));
+  const unread = rowDomains(source).filter((d) => !types[d]);
+  if (unread.length) throw new Error(`typelists.mjs: no row type read for ${unread.join(', ')}`);
+  return types;
 }
 
 /** What HA has that Vitro's [manifest] (site/public/vitro-compat.json) doesn't know of, one line each. */

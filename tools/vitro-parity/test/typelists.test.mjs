@@ -35,6 +35,13 @@ test('the lists are read from the source', () => {
   assert.throws(() => rowDomains('nothing'), /DOMAIN_TO_ELEMENT_TYPE/);
 });
 
+test('another way of writing the lists is read or refused, never taken for nothing new', () => {
+  assert.deepEqual(rowTypes(ROWS().replaceAll('\n  ', '\n    ').replaceAll('"', "'")), { light: 'toggle', weather: 'weather' });
+  assert.deepEqual(cardTypes(CARDS().replaceAll('"', "'")), ['entities', 'history-graph', 'map', 'tile']);
+  assert.throws(() => rowDomains('const DOMAIN_TO_ELEMENT_TYPE = {\n  ...ROWS,\n};'), /reads as empty/);
+  assert.throws(() => rowTypes('const DOMAIN_TO_ELEMENT_TYPE = {\n  light: "toggle",\n  fan: FAN_ROW,\n};'), /no row type read for fan/);
+});
+
 test('what a new frontend adds is named, and nothing else', () => {
   assert.deepEqual(unknownToVitro(CARDS(), ROWS(), MANIFEST), []);
   const found = unknownToVitro(CARDS('\n  "heat-pump": () => import("../cards/hui-heat-pump-card"),'), ROWS('\n  heat_pump: "heat-pump",'), MANIFEST);

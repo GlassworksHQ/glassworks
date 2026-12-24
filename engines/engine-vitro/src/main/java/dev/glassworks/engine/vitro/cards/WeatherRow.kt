@@ -27,6 +27,8 @@ import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.engine.vitro.ui.showRelativeOr
 import dev.glassworks.ui.Inter
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -36,7 +38,8 @@ import kotlin.math.roundToInt
  * `hui-weather-entity-row` (frontend 20261125.5): the condition's 40 px picture, the name (over its secondary line), and
  * at the end the temperature over today's high and low, or the first forecast's precipitation, or the humidity. It has
  * no state badge: the row's `icon`, `image` and `color` change nothing. The forecast is subscribed to while the row is
- * attached, as `connectedCallback` does.
+ * attached, as `connectedCallback` does. HA's row never asks again once its subscription is refused (HA just started and
+ * the integration isn't there yet); this one does at a change of its entity, at most every [RETRY_MS].
  */
 @SuppressLint("ViewConstructor")
 internal class WeatherRow(private val ctx: VitroCardContext, private val row: EntityRowConfig) : ViewGroup(ctx.context), FractionalHeight {
@@ -57,6 +60,10 @@ internal class WeatherRow(private val ctx: VitroCardContext, private val row: En
     private var forecast: List<ForecastDay>? = null
     private var forecastType: ForecastType? = null
     private var unsubscribe: (() -> Unit)? = null
+
+    /** When Home Assistant refused the subscription ([VitroCardContext.now]), or null while it hasn't. */
+    private var refusedAt: Long? = null
+    private val retry = Runnable { subscribe() }
 
     /** Which subscription a forecast belongs to: one of an earlier attachment is dropped. */
     private var turn = 0
@@ -121,12 +128,24 @@ internal class WeatherRow(private val ctx: VitroCardContext, private val row: En
     private fun subscribe() {
         val type = WeatherForecastHelpers.defaultForecastType(state)
         if (!isAttachedToWindow || unsubscribe != null || type == null) return
-        val mine = ++turn
-        unsubscribe = ctx.subscribeForecast(row.entity, type.wire) { days ->
-            ctx.main.post {
-                if (mine == turn) { forecast = days; forecastType = type; bindExtra() }
-            }
+        ctx.main.removeCallbacks(retry)
+        val wait = refusedAt?.let { RETRY_MS - (ctx.now() - it) } ?: 0L
+        if (wait in 1..RETRY_MS) {
+            ctx.main.postDelayed(retry, wait)
+            return
         }
+        val mine = ++turn
+        val message = JSONObject().put("type", "weather/subscribe_forecast").put("entity_id", row.entity).put("forecast_type", type.wire)
+        unsubscribe = ctx.subscribeWs(message, { event ->
+            val days = ForecastDay.parseList(event.optJSONArray("forecast") ?: JSONArray())
+            ctx.main.post {
+                if (mine == turn) { refusedAt = null; forecast = days; forecastType = type; bindExtra() }
+            }
+        }, {
+            ctx.main.post {
+                if (mine == turn) { unsubscribe = null; refusedAt = ctx.now() }
+            }
+        })
     }
 
     override fun onAttachedToWindow() {
@@ -136,8 +155,10 @@ internal class WeatherRow(private val ctx: VitroCardContext, private val row: En
 
     override fun onDetachedFromWindow() {
         turn++
+        ctx.main.removeCallbacks(retry)
         unsubscribe?.invoke()
         unsubscribe = null
+        refusedAt = null
         super.onDetachedFromWindow()
     }
 
@@ -236,5 +257,10 @@ internal class WeatherRow(private val ctx: VitroCardContext, private val row: En
         canvas.clipRect(paddingLeft.toFloat(), -1e5f, (width - paddingRight).toFloat(), 1e5f)
         super.dispatchDraw(canvas)
         canvas.restore()
+    }
+
+    private companion object {
+        /** How long a refused subscription isn't asked for again. */
+        const val RETRY_MS = 30_000L
     }
 }

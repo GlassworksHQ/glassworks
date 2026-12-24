@@ -477,6 +477,15 @@ class AuditVitroDashboardTest(unittest.TestCase):
         )
         self.assertLess(time.monotonic() - t0, 0.5)
 
+    def test_an_unknown_types_other_options_are_not_read(self):
+        """Home Assistant's error card reads only the type, so a card nested in it that would need HA's page doesn't count."""
+        nested = {"type": "custom:acme", "collection_key": "energy_x"}
+        for ctype, tiers in (("divider", (1, 0)), ("vertical-stack", (0, 1))):
+            with self.subTest(type=ctype):
+                counts, triggers = {"tier1": 0, "tier2": 0, "tier3": 0}, []
+                auditor.walk_card({"type": ctype, "card": nested, "cards": [nested]}, "card", counts, triggers, [])
+                self.assertEqual((counts["tier1"], counts["tier3"]), tiers, triggers)
+
     def test_entity_filter_nested_quantifier_regex_goes_to_ha_frontend(self):
         for label, card in (
             ("card-level", {"type": "entity-filter", "entities": ["sensor.a"], "state_filter": [{"operator": "regex", "value": "(a+)+$"}]}),
