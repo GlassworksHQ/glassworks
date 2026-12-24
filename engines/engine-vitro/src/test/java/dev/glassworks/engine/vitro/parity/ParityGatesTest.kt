@@ -605,6 +605,14 @@ class ParityGatesTest {
         assertTrue(hebrew.problems.toString(), hebrew.vitro != null && hebrew.problems.isEmpty())
         val other = ParityGates.matchTexts(listOf(run("מקרר")), listOf(run("מקר")))
         assertTrue("a missing Hebrew letter is a difference: $other", other.any { it.problems.isNotEmpty() })
+        // A zero-width space only marks where a line may end (Vitro's after a hyphen, #4091): it isn't drawn either.
+        val hyphen = ParityGates.matchTexts(listOf(run("Semi-automatic")), listOf(run("Semi-\u200Bautomatic"))).single()
+        assertTrue(hyphen.problems.isEmpty() && ParityGates.samePairedText(hyphen))
+        // Only that character is left out: a letter missing beside it or one too many is found, and so is another invisible one.
+        for (vitro in listOf("Semi-\u200Butomatic", "Semi-\u200Baautomatic", "Semi\u200Bautomatic", "Semi-\u2060automatic")) {
+            val pairs = ParityGates.matchTexts(listOf(run("Semi-automatic")), listOf(run(vitro)))
+            assertTrue("$vitro: $pairs", pairs.any { it.problems.isNotEmpty() })
+        }
     }
 
     @Test

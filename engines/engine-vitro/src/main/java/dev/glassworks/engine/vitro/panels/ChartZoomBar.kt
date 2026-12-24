@@ -23,7 +23,6 @@ import dev.glassworks.engine.vitro.cards.ChartZoom
 import dev.glassworks.engine.vitro.cards.ChartZoom.Part
 import dev.glassworks.engine.vitro.cards.DialogShadow
 import dev.glassworks.engine.vitro.data.HaFormat
-import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
@@ -263,7 +262,7 @@ internal class ChartZoomSlider(
     }
 
     /** `formatNumber(value / 100, locale, {style: "percent", maximumFractionDigits: 1})`. */
-    private fun percent(v: Double) = HaLocale.current.let { HaFormat.formatNumber(v, it, HaFormat.NumberOptions(0, 1)) + HaFormat.blankBeforePercent(it) + "%" }
+    private fun percent(v: Double) = HaFormat.formatPercent(v, 1)
 
     private fun change(next: ChartZoom) {
         if (next == zoom) return

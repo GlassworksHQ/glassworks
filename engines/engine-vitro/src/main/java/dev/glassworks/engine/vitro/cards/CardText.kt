@@ -45,12 +45,15 @@ internal fun <T : TextView> T.smallStyle(ctx: VitroCardContext, cssPx: Float, co
  * text-overflow: ellipsis`, so its one line ends where GeckoView cuts it.
  */
 internal fun extLabel(ctx: VitroCardContext, sp: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
-    (if (cut) GeckoCutText(ctx.context) else InkText(ctx.context)).apply {
-        textSize = sp
-        setTextColor(color)
-        cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
-        includeFontPadding = false
-    }
+    (if (cut) GeckoCutText(ctx.context) else InkText(ctx.context)).apply { labelStyle(ctx, sp, color, weight) }
+
+/** [extLabel]'s look, for a view of another class. */
+internal fun TextView.labelStyle(ctx: VitroCardContext, sp: Float, color: Int, weight: Int) {
+    textSize = sp
+    setTextColor(color)
+    cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
+    includeFontPadding = false
+}
 
 private fun spToPx(context: Context, sp: Float): Float =
     TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, context.resources.displayMetrics)

@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.cards.IslandSpill
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.cards.retitle
 import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -206,6 +207,17 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             p = p.parent
         }
     }
+
+    /**
+     * The card's theme with what its card_mod's variables give its surface now ([CardShape]): [ctx]'s own, but while a template
+     * sets others. What a card places against its border or its corners as it lays out reads them here.
+     * Set, as the next, by [applyTheme] in init: declared before it.
+     */
+    internal var cardTheme: ResolvedTheme = ctx.theme
+        private set
+
+    /** The surface [applyTheme] made: a card that has another draws its own. */
+    private var themeSurface: android.graphics.drawable.Drawable? = null
 
     init {
         applyTheme(ctx.theme)
@@ -633,6 +645,16 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     internal val drawnBorderBottomPx: Int get() = (drawnBorders ?: NO_BORDER)[3]
     internal val cssPaddingBottomPx: Int get() = cssPadding?.get(3) ?: 0
 
+    /**
+     * [drawnBorderPx] and its bottom side as the card is laid out: half a px less where GeckoView paints more than it lays out.
+     * Set in init, above, as [drawnBorderPx]: the initializer is the type's own default, which Kotlin leaves out, so it
+     * doesn't reset them. Any other value here would.
+     */
+    protected var laidBorderPx = 0f
+        private set
+    internal var laidBorderBottomPx = 0f
+        private set
+
     /** The border across the card, px: its left and right sides' together ([drawnBorderSides]). */
     protected val drawnBorderAcrossPx: Int get() = (drawnBorders ?: NO_BORDER).let { it[0] + it[2] }
 
@@ -652,7 +674,13 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     private fun setBorderInsets(widths: IntArray) {
         drawnBorders = widths.copyOf(4)
         drawnBorderPx = widths[1]
-        val px = if (contentInsideBorder) widths.copyOf(4) else IntArray(4)
+        // GeckoView lays the border of an invalid width out at its exact 3 CSS px, 4.5 at 1.5x, and only paints it on whole
+        // px: the near sides take the px it's rounded up to, and the far ones what's left of the two.
+        val exact = if (cardTheme.cardBorderInitial && widths.all { it > 0 && it == cardTheme.drawnBorderPx(ctx.dp) }) cardTheme.drawnBorderDp * ctx.dp else null
+        laidBorderPx = exact ?: widths[1].toFloat()
+        laidBorderBottomPx = exact ?: widths[3].toFloat()
+        val far = exact?.let { (2 * it).toInt() - widths[0] }
+        val px = if (!contentInsideBorder) IntArray(4) else if (far != null) intArrayOf(widths[0], widths[1], far, far) else widths.copyOf(4)
         if (px.contentEquals(borderInsets ?: NO_BORDER)) return
         borderInsets = px
         val p = cssPadding ?: intArrayOf(0, 0, 0, 0)
@@ -660,9 +688,12 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     }
 
     fun applyTheme(theme: ResolvedTheme) {
-        val strokePx = borderPx(theme.cardBorderWidthDp, ctx.dp)
+        cardTheme = theme
+        val strokePx = theme.drawnBorderPx(ctx.dp)
         val hasSurface = Color.alpha(theme.cardBackgroundColor) > 0 || strokePx > 0
-        if (hasSurface) {
+        if (theme.cardBackgroundLayers != null) {
+            applyAppearance(buildCardModSurface(CardModStyle(), theme, ctx.dp, cardModSurfaceOnly = false, stripRadius))
+        } else if (hasSurface) {
             background = HaCardDrawable().apply {
                 cornerRadius = if (stripRadius) 0f else theme.cardBorderRadiusDp * ctx.dp
                 setColor(theme.cardBackgroundColor)
@@ -675,6 +706,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             outlineClip = false
             setBorderInset(0)
         }
+        themeSurface = background
         theme.cardMod.opacity?.let { alpha = it }
         baselineElevationDp = if (shadowless) 0f else theme.cardElevationDp
         if (seamless) applySeamlessSurface(activeCardMod)
@@ -684,9 +716,9 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     /** The card's shadow on the surface it has now ([castShadow]): its card_mod's, else the theme's, or none once a stack took it off. */
     private fun updateShadow(theme: ResolvedTheme, mod: CardModStyle) = castShadow(
-        if (shadowless) 0f else mod.elevationDp ?: baselineElevationDp,
+        if (shadowless) 0f else mod.elevationDp ?: if (theme === ctx.theme) baselineElevationDp else theme.cardElevationDp,
         // An island's page draws its own ([cardModSurfaceOnly]).
-        if (cardModSurfaceOnly) null else mod.boxShadow ?: ctx.styleVars()["ha-card-box-shadow"],
+        if (cardModSurfaceOnly) null else mod.boxShadow ?: theme.cardShadowCss ?: ctx.styleVars()["ha-card-box-shadow"],
         if (stripRadius) 0f else mod.borderRadiusDp ?: theme.cardBorderRadiusDp,
         mod.textColor ?: theme.primaryTextColor, ctx.dp,
     )
@@ -707,6 +739,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * [keepBackground], and strips rounding unless [keepRadius] ([applySeamlessSurface]).
      */
     fun makeSeamless(keepBackground: Boolean = false, keepRadius: Boolean = false, keepBoxShadow: Boolean = false, keepMargin: Boolean = false) {
+        sharedSinceStyled = true
         seamless = !keepBackground
         stripRadius = !keepRadius
         if (!keepBoxShadow) {
@@ -719,7 +752,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             stripDrawableRadius(background)
             outlineClip = false
         }
-        updateShadow(ctx.theme, activeCardMod)
+        updateShadow(cardTheme, activeCardMod)
         onMadeSeamless(keepBackground, keepRadius, keepBoxShadow, keepMargin)
     }
 
@@ -739,11 +772,12 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * own fill and corners (VerticalStackInCardView). An island's page styles its `ha-card` the same ([onMadeBorderless]).
      */
     fun makeBorderless() {
+        sharedSinceStyled = true
         borderless = true
         shadowless = true
         baselineElevationDp = 0f
         dropBorder()
-        updateShadow(ctx.theme, activeCardMod)
+        updateShadow(cardTheme, activeCardMod)
         onMadeBorderless()
     }
 
@@ -753,7 +787,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     private fun dropBorder() {
         val kept = importantBorderSides(activeCardCss)
         if (kept.all { it }) return
-        val sides = if (kept.any { it }) sideBorders(activeCardMod, ctx.theme, ctx.dp) else null
+        val sides = if (kept.any { it }) sideBorders(activeCardMod, cardTheme, ctx.dp) else null
         val widths = IntArray(4) { i -> if (kept[i]) sides?.first?.get(i) ?: 0 else 0 }
         keepBorderSides(background, widths, sides?.second)
         setBorderInsets(widths)
@@ -767,7 +801,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     /** Applies stack-in-card's transparent surface ([buildSeamlessSurface]), keeping radius when [stripRadius] is false. */
     private fun applySeamlessSurface(mod: CardModStyle) {
-        applyAppearance(buildSeamlessSurface(mod, ctx.theme, ctx.dp, surfaceDropped, keepRadius = !stripRadius))
+        applyAppearance(buildSeamlessSurface(mod, cardTheme, ctx.dp, surfaceDropped, keepRadius = !stripRadius))
     }
 
     /** The card's own `card_mod` as last applied (re-rendered live for templated styles). Empty when none. */
@@ -808,13 +842,27 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     /** Parses one rendered `card_mod` CSS string and restyles the surface from it. */
     fun applyStyleCss(css: String) {
-        val theme = ctx.theme
-        val mod = ThemeResolver.parseCardMod(css, ctx.styleVars(), theme)
+        // A template's answer that changes nothing: what it styled stays as it is, undrawn. Not once something else changed the
+        // surface since: a stack that took it, or a picture behind it that was put on or off.
+        val untouched = activeCardCss != null && !sharedSinceStyled && background === styledBackground
+        if (untouched && css == activeCardCss) return
+        val mod = ThemeResolver.parseCardMod(css, ctx.styleVars(), ctx.theme)
         val previous = activeCardMod
+        val same = untouched && !borderless && mod.sameAs(previous)
         activeCardMod = mod
         activeCardCss = css
+        if (retitle(ctx, mod.customProperties, previous.customProperties)) onTitleFont()
+        if (same) return onCardModApplied(mod)
+        // Its own variables as they are now. What it was built with is already in the card's theme, and changes nothing.
+        val shape = if (mod.customProperties.isEmpty()) emptyMap() else mod.customProperties.filterKeys { it in CardShape.NAMES }
+        val theme = ctx.theme.withCardShape(shape)
+        // Not on a card that draws no surface, or one of its own: there HA's property, or the card's, wins.
+        val shaped = theme !== ctx.theme && !surfaceDropped && (if (restyled) baseBackground else background) === themeSurface ||
+            cardModSurfaceOnly && theme.cardShape.isNotEmpty()
+        if (theme !== cardTheme) requestLayout()
+        cardTheme = theme
         val restyle = mod.backgroundGradient != null || mod.backgroundLayers != null || mod.backgroundColor != null ||
-            mod.borderColor != null || mod.borderWidthDp != null || mod.borderRadiusDp != null || mod.borderSides != null
+            mod.borderColor != null || mod.borderWidthDp != null || mod.borderRadiusDp != null || mod.borderSides != null || shaped
         if (restyle && !seamless && !restyled) {
             baseBackground = background
             baseClip = outlineClip
@@ -862,8 +910,21 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         if (borderless) dropBorder()
         // A templated style re-renders here: when it stops setting `box-shadow`, the theme's shadow comes back.
         updateShadow(theme, mod)
+        sharedSinceStyled = false
+        styledBackground = background
         onCardModApplied(mod)
+        // A card with no surface of its own drops it here.
+        if (background == null) styledBackground = null
     }
+
+    /** The surface as [applyStyleCss] left it. */
+    private var styledBackground: android.graphics.drawable.Drawable? = null
+
+    /** A stack took part of the surface ([makeSeamless], [makeBorderless]) since then. */
+    private var sharedSinceStyled = false
+
+    /** Hook for a card that places things by its title's font, which a template changed. */
+    protected open fun onTitleFont() {}
 
     /** Hook for cards that inherit typography or layout cues (such as `font-size`) from `card_mod`. */
     protected open fun onCardModApplied(mod: CardModStyle) {}

@@ -21,6 +21,18 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 |---|---|---|---|---|
 | A picture in an entities row that can't be loaded | An empty space (seen on its page) | The entity's icon | A row stays easy to recognize | #3930, `EntityRowViewTest` |
 
+## Text
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| Where a line of Thai breaks in a narrow entities row | GeckoView finds Thai words with a language model, which can split one: "พฤศจิกายน" (November) loses its last letter to the next line at 150 px (seen on its page) | The word stays whole, as Android's dictionary has it | Matching it would mean shipping GeckoView's model, to break inside a word. Most text breaks the same in both | #4092, no test |
+
+## Tile features
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| `temperature-forecast` and `precipitation-forecast` in right-to-left languages | The day and hour labels run right to left (CSS flex/grid), while the SVG bars and hourly line stay left to right, so every bar or point sits above the wrong day or hour (seen on its page in Hebrew and confirmed in `dev`) | Mirrors the bars and the hourly temperature line right to left to match their labels (today / earliest hour on the right) | A chart whose bars sit over the wrong day or hour misleads the user | #4078, `TileForecastFeaturesTest` |
+
 ## Custom cards
 
 | What | Home Assistant | Vitro | Why | Issue and test |

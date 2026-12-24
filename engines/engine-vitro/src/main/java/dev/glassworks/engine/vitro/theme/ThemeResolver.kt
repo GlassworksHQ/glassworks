@@ -199,7 +199,27 @@ data class ResolvedTheme(
      * resolve them, as HA's page does.
      */
     val themeDeclared: Map<String, String> = emptyMap(),
+    /**
+     * The variables a card_mod sets on the card this is for, or on one around it, that shape its surface (`--ha-card-background`
+     * and its kin, [dev.glassworks.engine.vitro.ui.CardShape]); empty in the page's theme. The next four are what only they give.
+     */
+    val cardShape: Map<String, String> = emptyMap(),
+    /** The gradients over [cardBackgroundColor]. */
+    val cardBackgroundLayers: CssBackground? = null,
+    /** The border as drawn, where [cardBorderWidthDp] is what the variable gives a `calc()` (nothing, for `thick`). */
+    val cardBorderDrawnDp: Float? = null,
+    /** That border is what an invalid width comes to, `border-width`'s own first value, which GeckoView doesn't floor to device px. */
+    val cardBorderInitial: Boolean = false,
+    /** The `box-shadow` itself. */
+    val cardShadowCss: String? = null,
 ) {
+    /** This theme with each shape its cards asked for ([cardShape]), the last 32: a template can go through any number of them. */
+    internal val shapes: LinkedHashMap<Map<String, String>, ResolvedTheme> by lazy {
+        object : LinkedHashMap<Map<String, String>, ResolvedTheme>(8, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Map<String, String>, ResolvedTheme>?) = size > 32
+        }
+    }
+
     private fun themeVar(key: String): String? =
         vars[key]?.takeIf { themeVarNames == null || key in themeVarNames }
 
@@ -894,7 +914,7 @@ object ThemeResolver {
         return out.toString()
     }
 
-    /** Parses CSS colors (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`, `hsl()`, `hsla()`, `hwb()`, named) to Android ARGB. */
+    /** Parses CSS colors (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`, `hsl()`, `hsla()`, `hwb()`, `color-mix()`, named) to Android ARGB. */
     fun parseColor(raw: String?): Int? {
         val s = raw?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
         NAMED_COLORS[s]?.let { return it }

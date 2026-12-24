@@ -98,7 +98,7 @@ class HaDashboardClientLockTest {
             if (connects.incrementAndGet() > 1) atReconnect += displayPending(c)
             server.connect(url)
         })
-        c.subscribeViewEntities(emptySet())
+        c.subscribeViewEntities(null)
         c.start(null)
         repeat(ROUNDS) { round ->
             val n = round + 1
@@ -175,7 +175,7 @@ class HaDashboardClientLockTest {
                 }
             }
         })
-        c.subscribeViewEntities(emptySet())
+        c.subscribeViewEntities(null)
         c.start(null)
         awaitCondition("connected, area events followed, the startup display reads settled") {
             server.eventSubscriptionId("area_registry_updated") != null && HaDisplay.areas.values.any { it.floorId != null } &&
@@ -220,7 +220,7 @@ class HaDashboardClientLockTest {
     fun aDisplayBatchWhoseConnectionEndedSendsAndCountsNothingOnTheNextOne() {
         val server = FakeHaServer().also { servers += it }
         val c = client(server, Connections(), ManualClock())
-        c.subscribeViewEntities(emptySet())
+        c.subscribeViewEntities(null)
         c.start(null)
         awaitCondition("connected, the startup display reads settled") {
             server.commands("config/area_registry/list").isNotEmpty() && displayPending(c) == 0
@@ -263,7 +263,7 @@ class HaDashboardClientLockTest {
     fun aStaleDisplayBatchLeavesTheNextConnectionFreeToAskForItsDomains() {
         val server = FakeHaServer().also { servers += it }
         val c = client(server, Connections(), ManualClock())
-        c.subscribeViewEntities(emptySet())
+        c.subscribeViewEntities(null)
         c.start(null)
         awaitCondition("connected, the startup display reads settled") {
             server.commands("config/area_registry/list").isNotEmpty() && displayPending(c) == 0

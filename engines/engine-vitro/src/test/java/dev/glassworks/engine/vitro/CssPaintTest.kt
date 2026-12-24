@@ -32,9 +32,21 @@ class CssPaintTest {
             "#abc" to "ffaabbcc", " RED " to "ffff0000", "transparent" to "00000000", "rgba(1, 2, 3, 0.5)" to "80010203", "rgb(1 2 3 / 50%)" to "80010203",
             "var(--ink)" to "ff112233", "var(--through)" to "ff112233", "var(--none, var(--ink, red))" to "ff112233", "var( --none , #fff )" to "ffffffff",
             "var(--none)" to "unset", "var(--none, var(--none))" to "unset", "var(--blank, white)" to "unreadable", "var(--off, white)" to "ffffffff",
-            "var(--gradient)" to "unreadable", "var(--gradient, red)" to "unreadable", "var(--none, var(--mix))" to "unreadable", "var(--image)" to "unreadable", "var(--loop)" to "unreadable",
+            "var(--gradient)" to "unreadable", "var(--gradient, red)" to "unreadable", "var(--none, var(--mix))" to "ff800080", "var(--image)" to "unreadable", "var(--loop)" to "unreadable",
             "rgba(var(--triple), .4)" to "66010203", "rgba(var(--none), .4)" to "unset", "rgba(var(--ink), .4)" to "unreadable", "rgba(var(--four), .4)" to "unreadable", "rgba(var(--spaced), .4)" to "unreadable",
         )) assertEquals(text, want, of(text))
+    }
+
+    @Test fun aMixTakesTheThemesColors() {
+        for ((text, want) in listOf(
+            "color-mix(in srgb, var(--ink) 50%, #000)" to "ff09111a", "color-mix(in srgb, var(--named) 20%, transparent)" to "33ff0000",
+            "Color-Mix(in OKLCH longer hue, 25% red, var(--none, blue))" to "%08x".format(CssColors.parse("color-mix(in oklch longer hue, red 25%, blue)")),
+            "color-mix(in srgb, var(--mix), white 0%)" to "ff800080", "color-mix(in srgb, color-mix(in srgb, var(--named), blue), white 0%)" to "ff800080",
+            "color-mix(in srgb, var(--none), blue)" to "unset", "color-mix(in srgb, var(--gradient), blue)" to "unreadable",
+        )) assertEquals(text, want, of(text))
+        for (bad in listOf("color-mix(in srgb, var(--ink)50, red)", "color-mix(in srgb, red50%, blue)", "color-mix(in srgb, 20%red, blue)", "color-mix(in srgb, red 20% 30%, blue)", "color-mix(in srgb, var(--a) 0%, red 0%)")) assertNull(bad, CssPaint.parse(bad))
+        assertNotNull(CssPaint.parse("color-mix(in srgb, red, ".repeat(5) + "blue" + ")".repeat(5)))
+        assertNull("one deeper", CssPaint.parse("color-mix(in srgb, red, ".repeat(6) + "blue" + ")".repeat(6)))
     }
 
     @Test fun onlyWordsOfCssAreColors() {

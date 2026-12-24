@@ -1,0 +1,61 @@
+{
+ "title": "ha-card's variables from a template that is on, off or a value (#3992)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.desk",
+    "card_mod": {
+     "style": "ha-card { {% if is_state('light.desk', 'on') %} --ha-card-background: #223344; --ha-card-border-width: 4px; {% endif %} }"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk",
+    "card_mod": {
+     "style": "ha-card { {% if is_state('light.desk', 'off') %} --ha-card-background: #223344; --ha-card-border-width: 4px; {% endif %} }"
+    }
+   },
+   {
+    "type": "entities",
+    "title": "Den",
+    "entities": [
+     "light.desk",
+     "light.shelf"
+    ],
+    "card_mod": {
+     "style": "ha-card { --ha-card-border-radius: {{ 28 if is_state('light.shelf', 'off') else 4 }}px; }"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   },
+   "light.shelf": {
+    "state": "off",
+    "last_changed": "-50m",
+    "attributes": {
+     "friendly_name": "Shelf",
+     "supported_color_modes": [
+      "onoff"
+     ]
+    }
+   }
+  }
+ }
+}

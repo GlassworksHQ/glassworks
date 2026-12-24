@@ -13,10 +13,15 @@ import android.view.View
 import android.view.WindowManager
 import dev.glassworks.engine.vitro.cards.HaCodeDialog
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
+import dev.glassworks.engine.vitro.cards.HaLogbook
+import dev.glassworks.engine.vitro.cards.LogbookDetailDialog
+import dev.glassworks.engine.vitro.cards.LogbookEntry
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.device.VitroDump
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.ActionConfirmation
+import dev.glassworks.engine.vitro.testContext
+import dev.glassworks.engine.vitro.testSession
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -152,6 +157,37 @@ class DeviceActionDialogReportTest {
         val visible = (0 until texts.length()).map { texts.getJSONObject(it).getString("visible") }
         assertTrue("expected Unlock title/button in dump: $visible", visible.any { it == "Unlock" })
         assertTrue("expected Cancel button in dump: $visible", visible.any { it == "Cancel" })
+    }
+
+    /** The run waits (`dialogPending`) until the detail has all it reads, so no picture has the spinner or a missing state. */
+    @Test
+    fun vitroDumpEmitsTheLogbookDetailOnceItHasReadEverything() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val asked = HashMap<String, (Boolean, Any?, JSONObject?) -> Unit>()
+        val (vv, _) = testCardContext(activity)
+        val ctx = testContext(activity, session = testSession(callWs = { msg, done -> asked[msg.getString("type")] = done }))
+        val detail = LogbookDetailDialog(ctx, LogbookEntry("light.a", "Lamp", null, "on", 1_794_499_680.0), HaLogbook.Users.NONE)
+        detail.show()
+        shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
+        layoutDialog(detail.view!!, w = 480, h = 800)
+        fun dump() = VitroDump.dump(vv, density = 1f, dialog = true, dialogKind = "logbook-detail")
+        assertEquals(1, dump().getInt("dialogPending"))
+        asked.values.toList().forEach { it(true, JSONArray(), null) }
+        shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
+        layoutDialog(detail.view!!, w = 480, h = 800)
+        val dump = dump()
+        assertEquals(0, dump.getInt("dialogPending"))
+        val slot = dump.getJSONArray("slots").getJSONObject(0)
+        assertEquals("LogbookDetailDialog", slot.getString("type"))
+        assertEquals("bottom-sheet", slot.getString("mode"))
+        val names = dump.getJSONArray("regions").let { r -> (0 until r.length()).map { r.getJSONObject(it).getString("name") }.toSet() }
+        assertEquals(setOf("handle", "header"), names)
+        val said = dump.getJSONArray("texts").let { t -> (0 until t.length()).map { t.getJSONObject(it).getString("visible") } }
+        assertTrue(said.toString(), said.containsAll(listOf("Activity details", "Lamp", "What happened")))
+        assertSame(detail.window!!.decorView, VitroDump.captureWindowView(vv, "logbook-detail"))
+        detail.close()
+        assertSame("closed: the page's window", vv, VitroDump.captureWindowView(vv, "logbook-detail"))
+        assertEquals(0, dump().getJSONArray("slots").length())
     }
 
     /**
