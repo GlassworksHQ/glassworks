@@ -574,6 +574,31 @@
           }
         },
         "lock-commands": {"keys": {"type": "any"}},
+        "area-controls": {
+          "keys": {
+            "type": "any",
+            "controls": {"list": {"anyOf": ["text", {"keys": {"entity_id": "text"}}]}, "array": true, "why": "HA maps the controls array and cannot map a single string or object"}
+          }
+        },
+        "media-player-source": {
+          "keys": {
+            "type": "any",
+            "sources": {"list": "text", "array": true, "why": "HA's filterModes throws on sources that aren't a list"}
+          }
+        },
+        "media-player-sound-mode": {
+          "keys": {
+            "type": "any",
+            "sound_modes": {"list": "text", "array": true, "why": "HA's filterModes throws on sound_modes that aren't a list"}
+          }
+        },
+        "media-player-volume-buttons": {
+          "keys": {
+            "type": "any",
+            "step": {"range": [0, null], "exclusive": ["min"]},
+            "show_mute_button": {"values": [true, false]}
+          }
+        },
         "media-player-volume-slider": {"keys": {"type": "any", "show_mute_button": {"values": [true, false]}}},
         "media-player-playback": {
           "keys": {

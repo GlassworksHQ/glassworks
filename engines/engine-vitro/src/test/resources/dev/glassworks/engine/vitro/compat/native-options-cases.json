@@ -1255,7 +1255,7 @@
         { "type": "tile", "entity": "cover.blind", "features": [{ "type": "cover-position" }] },
         { "type": "tile", "entity": "light.desk", "features": [{ "type": "light-color", "controls": "hue_saturation" }] },
         { "type": "tile", "entity": "light.desk", "features": [{ "type": "light-color-temp" }] },
-        { "type": "tile", "entity": "media_player.den", "features": [{ "type": "media-player-volume-slider", "show_mute_button": false }, { "type": "media-player-playback", "controls": ["power", "media_play_pause", "shuffle", "repeat"], "hide_disabled_controls": true }] },
+        { "type": "tile", "entity": "media_player.den", "features": [{ "type": "media-player-source", "sources": ["HDMI 1", "Spotify"] }, { "type": "media-player-sound-mode", "sound_modes": ["Music", "Movie"] }, { "type": "media-player-volume-buttons", "step": 10, "show_mute_button": false }, { "type": "media-player-volume-slider", "show_mute_button": false }, { "type": "media-player-playback", "controls": ["power", "media_play_pause", "shuffle", "repeat"], "hide_disabled_controls": true }, { "type": "area-controls" }] },
         { "type": "tile", "entity": "vacuum.robo", "features": [{ "type": "vacuum-commands", "commands": ["start_pause", "locate", "return_home"] }] }] } },
     { "what": "the climate modes as a dropdown", "route": "native",
       "card": { "type": "tile", "entity": "climate.hall", "features": [{ "type": "climate-hvac-modes", "style": "dropdown" }] } },
