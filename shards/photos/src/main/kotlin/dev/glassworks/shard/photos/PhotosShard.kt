@@ -36,6 +36,8 @@ class PhotosShard internal constructor(
     private val main = Handler(Looper.getMainLooper())
     private var showing: PhotoView? = null
     private lateinit var room: RoomLight
+    /** Whether the settings last had the light sensor's row. */
+    private var lightSensor = false
     @Volatile private var stopped = false
     private var connection: ExecutorService? = null
     /** What the last connection said; null while one runs. */
@@ -56,8 +58,11 @@ class PhotosShard internal constructor(
         settings()
         if (source() == PhotoKeys.IMMICH) connect()
         context.screensaver.register(object : Screensaver {
-            override fun create(context: Context, media: HomeAssistantMedia): View =
-                PhotoView(context, shard, media, immich, room).also { showing = it }
+            override fun create(context: Context, media: HomeAssistantMedia): View {
+                // The light sensor wasn't there yet when the settings were drawn: its row comes now.
+                if (!lightSensor && room.available) settings()
+                return PhotoView(context, shard, media, immich, room).also { showing = it }
+            }
 
             override fun onHidden() = hide()
         })
@@ -144,9 +149,9 @@ class PhotosShard internal constructor(
     }
 
     private fun settings() {
-        shard.settings.show(photoSettings(shard.words, source(), status,
-            // On already: it stays on the page when the panel hasn't listed its sensors yet, so it can be turned off.
-            lightSensor = room.available || shard.prefs.getBoolean(PhotoKeys.NIGHT_AUTO, false)))
+        // On already: it stays on the page when the panel hasn't listed its sensors yet, so it can be turned off.
+        lightSensor = room.available || shard.prefs.getBoolean(PhotoKeys.NIGHT_AUTO, false)
+        shard.settings.show(photoSettings(shard.words, source(), status, lightSensor))
         val (line, state) = photoStatus(shard.words, source(), status)
         shard.status.show(line, state)
     }

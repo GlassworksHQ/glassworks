@@ -157,6 +157,19 @@ class RoomLightTest {
         assertTrue(context.settings.sections.last().any { it is Setting.Switch && it.key == PhotoKeys.NIGHT_AUTO })
     }
 
+    @Test fun `a light sensor the panel lists late gets its setting with the next screensaver, and works`() {
+        shard.start(context)
+        main.idle()
+        assertFalse(offered())
+        sensors.addSensor(sensor)
+        open()
+        assertTrue(offered())
+        set(PhotoKeys.NIGHT_AUTO, true)
+        lux(0f)
+        assertTrue(night)
+    }
+
+    private fun offered() = context.settings.sections.last().any { it is Setting.Switch && it.key == PhotoKeys.NIGHT_AUTO }
     private fun listeners() = sensors.listeners.size
 
     @Test fun `without a light sensor there's no setting for it`() {
