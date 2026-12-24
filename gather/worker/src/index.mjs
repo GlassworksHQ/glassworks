@@ -270,6 +270,8 @@ export class Room extends DurableObject {
         connection,
         until,
         via,
+        // The exact link that opened this tab. A later link of the same kind must not admit it.
+        link: via ? key : undefined,
         name: role === 'maintainer' ? req.headers.get('X-Login') : undefined,
         admitted: role === 'owner' ? room.joined && !via : role !== 'observer',
       });
@@ -910,8 +912,8 @@ export class Room extends DurableObject {
   // link takes it, so a lost browser can never keep approving steps.
   async rejoin(ws, room, b) {
     const state = ws.deserializeAttachment();
-    const slot = Object.keys(room.keys).find((k) => k === state.via);
-    if (!room.joined || !slot) return ws.close(4000, 'Invitation already used');
+    const current = room.keys[state.via] === state.link && (state.via !== 'phone' || room.phoneUntil > Date.now());
+    if (!room.joined || !state.link || !current) return ws.close(4000, 'Invitation already used');
     delete room.keys[state.via];
     if (state.via === 'invite') {
       const holder = room.device?.connection;
@@ -929,7 +931,7 @@ export class Room extends DurableObject {
       room.ownerName = clean(b.name, 40) || room.ownerName;
       record(room, 'rejoined');
     } else record(room, 'phoneJoined');
-    ws.serializeAttachment({ ...state, via: undefined, admitted: true, phone: state.via === 'phone' });
+    ws.serializeAttachment({ ...state, via: undefined, link: undefined, admitted: true, phone: state.via === 'phone' });
     await this.commit(room);
     this.presence(room);
   }

@@ -5,7 +5,9 @@
   "license": "MIT",
   "scripts": {
     "dev": "node ../checks/build.mjs && node ../device-build.mjs && node catalog.mjs && wrangler dev --ip 127.0.0.1 --port 8792 --var LOCAL_DEMO:1",
-    "test": "node catalog.mjs && node ../device-build.mjs && node --test test/*.test.mjs ../test/device-ui.test.mjs ../test/workspace-ui.test.mjs ../test/wake.test.mjs",
+    "test": "node catalog.mjs && node ../device-build.mjs && node --test test/*.test.mjs ../test/device-ui.test.mjs ../test/workspace-ui.test.mjs ../test/wake.test.mjs ../test/report.test.mjs",
+    "test:bench": "cd ../.. && node_modules/.bin/tsc --noEmit --strict --target es2022 --module esnext --moduleResolution bundler --lib es2023,dom,dom.iterable --types w3c-web-usb --skipLibCheck --allowImportingTsExtensions tools/remote-bench/client.ts && node tools/remote-bench/build.mjs && node --test tools/remote-bench/*.test.mjs",
+    "test:live": "node ../test/live.mjs",
     "check": "node ../checks/build.mjs && node ../device-build.mjs && node catalog.mjs && wrangler deploy --dry-run",
     "check:pilot": "node ../checks/build.mjs && node ../device-build.mjs && node catalog.mjs && wrangler deploy --dry-run --env pilot",
     "test:checks": "node ../checks/build.mjs && node --test ../test/check-ui.test.mjs && cd ../.. && node_modules/.bin/vitest run gather/checks/checks.test.mjs",

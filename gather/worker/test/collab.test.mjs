@@ -251,6 +251,32 @@ test('a replacement invitation moves the owner seat and revokes the old browser'
   m.send({ op: 'end' });
 });
 
+test('a tab opened with a cancelled or expired owner link cannot join through a newer one', limit, async () => {
+  const { m, o } = await room();
+  m.send({ op: 'reinvite' });
+  const old = await open((await m.until((d) => d.reinvite)).reinvite);
+  await old.until((d) => d.via);
+  m.send({ op: 'reinvite', cancel: true });
+  await m.until((d) => d.joined && !d.reinvite);
+  m.send({ op: 'reinvite' });
+  const { reinvite } = await m.until((d) => d.reinvite);
+  old.send({ op: 'join' });
+  assert.equal(await old.ended(), 4000);
+  assert.ok(!old.seen.some((d) => d.resume));
+  const next = await open(reinvite);
+  next.send({ op: 'join' });
+  await next.until((d) => d.resume);
+  next.send({ op: 'phone' });
+  const slow = await open((await next.until((d) => d.phone)).phone);
+  await slow.until((d) => d.via);
+  await delay(450);
+  slow.send({ op: 'join' });
+  assert.equal(await slow.ended(), 4000);
+  assert.ok(!slow.seen.some((d) => d.resume));
+  assert.equal(await o.ended(), 4000);
+  m.send({ op: 'end' });
+});
+
 test('a paired thread returns after a drop with its own key, never after a disconnect', limit, async () => {
   const { m, o, key } = await room();
   const secret = () => key.slice(0, 24) + randomUUID().replaceAll('-', '') + '12345678';

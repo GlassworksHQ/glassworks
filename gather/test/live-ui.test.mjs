@@ -184,7 +184,7 @@ test(
     o.el('attach').click();
     await wait(() => o.el('deviceMount').shadowRoot?.querySelector('.device'));
     o.select('all');
-    const path = fileURLToPath(new URL('../REMOTE-BENCH.md', import.meta.url));
+    const path = fileURLToPath(new URL('../README.md', import.meta.url));
     const sha256 = createHash('sha256').update(readFileSync(path)).digest('hex');
     assert.equal(await call('stage', { path, sha256: '0'.repeat(64) }), 'denied');
     const staged = await call('stage', { path, sha256 });
