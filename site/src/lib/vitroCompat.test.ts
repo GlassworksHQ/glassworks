@@ -65,6 +65,7 @@ describe("the published compatibility manifest", () => {
     expect(published.noSideBorderTypes).toEqual(kotlinSet("NO_SIDE_BORDER_TYPES"));
     expect(published.stackProperties).toEqual(kotlinSet("STACK_PROPERTIES"));
     expect(published.cardVariables).toEqual(kotlinSet("CARD_VARIABLES"));
+    expect(published.cardVariableReaders).toEqual(kotlinSetMap("CARD_VARIABLE_READERS"));
     expect(published.cascadeProperties).toEqual(kotlinSet("CASCADE_PROPERTIES"));
     expect(published.markdownDisplay).toEqual(kotlinSet("MARKDOWN_DISPLAY"));
     expect(published.pseudoClasses).toEqual(kotlinSet("PSEUDO_CLASSES"));
@@ -847,6 +848,28 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       ),
     ).toEqual([]);
     expect(native(style("ha-card { font-family: Lobster, cursive }"))).toEqual([]);
+  });
+
+  // CompatCheckerTest.aVariableIsNotedOnACardThatDoesntReadIt, the same cases.
+  it("notes a variable on a card that doesn't read it", () => {
+    const cases: [Record<string, unknown>, string, boolean][] = [
+      [{"type": "heading", "heading": "Hall"}, "--ha-heading-card-title-font-size: 20px", false],
+      [{"type": "heading", "heading": "Hall", "heading_style": "subtitle"}, "--ha-heading-card-title-font-size: 20px", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-tile-info-primary-color: red", false],
+      [{"type": "button", "entity": "light.a"}, "--ha-tile-info-primary-color: red", true],
+      [{"type": "entities", "entities": ["light.a"]}, "--ha-switch-thumb-border-color: red; --ha-slider-thumb-color: red; --ha-card-header-font-family: serif", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-switch-thumb-border-color: red", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-header-font-family: serif", true],
+      [{"type": "tile", "entity": "light.a"}, "color: red; /* --ha-slider-thumb-color: red; */", false],
+      [{"type": "markdown", "title": "A", "content": "x"}, "--ha-card-header-font-family: serif", false],
+      [{"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.a"}]}, "--ha-tile-info-primary-color: red", false],
+      [{"type": "custom:stack-in-card", "cards": [{"type": "tile", "entity": "light.a"}]}, "--ha-tile-info-primary-color: red", false],
+      [{"type": "entity-filter", "entities": ["light.a"], "state_filter": ["on"]}, "--ha-switch-thumb-border-color: red", false],
+    ];
+    for (const [card, css, noted] of cases) {
+      const notes = native({ ...card, card_mod: { style: `ha-card { ${css} }` } }).filter((n) => n.includes("`--ha-"));
+      expect(notes.length > 0, `${JSON.stringify(card)} with ${css}`).toBe(noted);
+    }
   });
 
   // CompatCheckerTest.markdownTableSheetsWithStructuralSelectorsAreNative: Markdown draws a cut line, so no note.

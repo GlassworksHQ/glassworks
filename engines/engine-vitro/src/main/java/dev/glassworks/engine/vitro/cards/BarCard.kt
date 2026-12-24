@@ -203,7 +203,7 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
     /** ha-card's `h1.card-header`: 24 px on 28.8 px lines, 20 / 16 / 24 px around it. A blank title has no line. */
     private fun header(title: String): View {
         if (title.isEmpty()) return View(ctx.context).apply { minimumHeight = ((20f + 24f) * ctx.dp).roundToInt() }
-        return cssBlockText(ctx, 24f, textColor).apply {
+        return cssBlockText(ctx.headerText(), 24f, textColor).apply {
             text = title
             setCssLetterSpacing(-0.012f)
             setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
