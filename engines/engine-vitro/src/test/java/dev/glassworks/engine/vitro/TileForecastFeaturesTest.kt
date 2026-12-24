@@ -268,4 +268,114 @@ class TileForecastFeaturesTest {
         val firstWide = labelsRow.getChildAt(0)
         assertTrue("label narrower than slot centers inside track", firstWide.left > 10)
     }
+
+    @Test
+    fun errorRecoversOnAttachAfterCooldownAndAfterUnavailable() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        var nowMs = 1794499680000L
+        val store = EntityStore().apply {
+            putLocal(EntityState("weather.home", "cloudy", mapOf("supported_features" to 1, "temperature" to 18.0)))
+        }
+        val subs = mutableListOf<WsSub>()
+        val session = testSession(
+            store = store,
+            now = { nowMs },
+            subscribeWs = { msg, onEv, onErr ->
+                val sub = WsSub(msg, onEv, onErr)
+                subs += sub
+                ({ sub.unsubscribed = true })
+            },
+        )
+        val t = tile(
+            activity,
+            store,
+            session,
+            """{"type":"tile","entity":"weather.home","features":[{"type":"temperature-forecast"}]}""",
+        )
+        mount(activity, t)
+        val tempView = all(t).filterIsInstance<TileTemperatureForecastFeatureView>().single()
+        assertEquals(1, subs.size)
+
+        // Subscription fails -> error is visible and exposed to TalkBack.
+        subs[0].onError?.invoke(JSONObject().put("code", "home_assistant_error").put("message", "Restarting"))
+        ShadowLooper.idleMainLooper()
+        assertEquals("Restarting", tempView.errorForTests)
+        val infoView = all(tempView).filterIsInstance<android.widget.TextView>().first { it.visibility == View.VISIBLE }
+        assertTrue("error message must be reachable by TalkBack", infoView.isImportantForAccessibility)
+        assertTrue("error text contains backend message", infoView.text.contains("Restarting"))
+
+        // Entity update within 30 s does not hammer retries.
+        nowMs += 10_000L
+        store.putLocal(EntityState("weather.home", "sunny", mapOf("supported_features" to 1, "temperature" to 19.0)))
+        ShadowLooper.idleMainLooper()
+        assertEquals(1, subs.size)
+
+        // Entity update at >= 30 s retries cleanly.
+        nowMs += 20_000L
+        store.putLocal(EntityState("weather.home", "sunny", mapOf("supported_features" to 1, "temperature" to 20.0)))
+        ShadowLooper.idleMainLooper()
+        assertEquals(2, subs.size)
+
+        // Second error -> detach & re-attach retries immediately even within 30 s.
+        subs[1].onError?.invoke(JSONObject().put("code", "timeout").put("message", "Timeout"))
+        ShadowLooper.idleMainLooper()
+        assertEquals("Timeout", tempView.errorForTests)
+        nowMs += 1_000L
+        val root = t.parent as ViewGroup
+        root.removeView(t)
+        root.addView(t)
+        ShadowLooper.idleMainLooper()
+        assertEquals(3, subs.size)
+
+        // Empty forecast -> "no forecast" message is also exposed to TalkBack.
+        subs[2].onEvent(JSONObject().put("forecast", JSONArray()))
+        ShadowLooper.idleMainLooper()
+        val emptyInfo = all(tempView).filterIsInstance<android.widget.TextView>().first { it.visibility == View.VISIBLE }
+        assertTrue("no-forecast message must be reachable by TalkBack", emptyInfo.isImportantForAccessibility)
+
+        // Entity goes unavailable (dropping supported_features, as HA does) and returns -> resubscribes and plots.
+        store.putLocal(EntityState("weather.home", "unavailable", emptyMap()))
+        ShadowLooper.idleMainLooper()
+        assertTrue("previous subscription unsubscribed when unavailable", subs[2].unsubscribed)
+        assertEquals(View.INVISIBLE, tempView.visibility)
+
+        store.putLocal(EntityState("weather.home", "cloudy", mapOf("supported_features" to 1, "temperature" to 21.0)))
+        ShadowLooper.idleMainLooper()
+        assertEquals(View.VISIBLE, tempView.visibility)
+        assertEquals(4, subs.size)
+        subs[3].onEvent(
+            JSONObject().put(
+                "forecast",
+                JSONArray().put(JSONObject().put("datetime", "2026-11-12T12:00:00Z").put("temperature", 22.0).put("templow", 12.0)),
+            ),
+        )
+        ShadowLooper.idleMainLooper()
+        assertNull(tempView.errorForTests)
+        assertEquals(1, tempView.plottedCountForTests)
+
+        // Entity goes unavailable while keeping supported_features and fails, then recovers within 30 s -> retries immediately.
+        subs[3].onError?.invoke(JSONObject().put("code", "not_ready").put("message", "Offline"))
+        store.putLocal(EntityState("weather.home", "unavailable", mapOf("supported_features" to 1)))
+        ShadowLooper.idleMainLooper()
+        nowMs += 2_000L
+        store.putLocal(EntityState("weather.home", "sunny", mapOf("supported_features" to 1, "temperature" to 23.0)))
+        ShadowLooper.idleMainLooper()
+        assertEquals("returning from unavailable retries without waiting 30 s", 5, subs.size)
+    }
+
+    @Test
+    fun fractionalUnderOneFallsBackToDefaultAndHugeHoursToShowStepsDirectly() {
+        assertEquals(7, TileForecastCommon.parsePositiveInt(JSONObject().put("days_to_show", 0.5), "days_to_show", 7))
+        assertEquals(24, TileForecastCommon.parsePositiveInt(JSONObject().put("hours_to_show", 0.99), "hours_to_show", 24))
+        assertEquals(24, TileForecastCommon.parsePositiveInt(JSONObject().put("hours_to_show", "0.5"), "hours_to_show", 24))
+        assertEquals(3, TileForecastCommon.parsePositiveInt(JSONObject().put("days_to_show", 3.9), "days_to_show", 7))
+
+        val nowMs = 1794499680000L
+        val slots = TileForecastCommon.hourSlotLabels(1_000_000_000, nowMs)
+        assertEquals(4, slots.size)
+        assertEquals(0, slots[0].first)
+        assertEquals(250_000_000, slots[1].first)
+        val hours = TileForecastCommon.hourLabels(1_000_000_000, nowMs)
+        assertTrue("huge hours_to_show produces <= 5 hour labels", hours.size in 4..5)
+    }
 }

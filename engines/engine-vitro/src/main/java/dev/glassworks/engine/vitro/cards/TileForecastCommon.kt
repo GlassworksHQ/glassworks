@@ -24,11 +24,13 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /**
  * Shared forecast feature helpers ported from HA frontend `card-features/common/forecast.ts`,
@@ -42,6 +44,7 @@ internal object TileForecastCommon {
     const val DEFAULT_DAYS_TO_SHOW = 7
     const val DEFAULT_HOURS_TO_SHOW = 24
     const val MS_PER_HOUR = 3_600_000L
+    const val ERROR_RETRY_MS = 30_000L
     const val LABEL_HEIGHT_CSS = 10f
     const val LABEL_GAP_CSS = 2f
 
@@ -69,7 +72,12 @@ internal object TileForecastCommon {
             is String -> HaGraph.jsNumber(v)
             else -> Double.NaN
         }
-        return if (n.isFinite() && n > 0.0) n.toInt() else default
+        val floored = floor(n)
+        return if (floored.isFinite() && floored >= 1.0) {
+            floored.coerceAtMost(Int.MAX_VALUE.toDouble()).toInt()
+        } else {
+            default
+        }
     }
 
     fun parseNumber(v: Any?): Double? = when (v) {
@@ -162,11 +170,12 @@ internal object TileForecastCommon {
     }
 
     fun hourLabels(hoursToShow: Int, nowMs: Long): List<String> {
-        val maxTime = floor((nowMs + hoursToShow * MS_PER_HOUR).toDouble() / MS_PER_HOUR).toLong() * MS_PER_HOUR
-        val step = max(1, (hoursToShow / 4.0).roundToInt())
+        val limit = hoursToShow.toLong().coerceAtLeast(1L)
+        val maxTime = floor((nowMs + limit * MS_PER_HOUR).toDouble() / MS_PER_HOUR).toLong() * MS_PER_HOUR
+        val step = max(1L, (limit / 4.0).roundToLong())
         val out = ArrayList<String>()
-        var h = 0
-        while (h <= hoursToShow) {
+        var h = 0L
+        while (h <= limit) {
             val t = nowMs + h * MS_PER_HOUR
             if (t > maxTime) break
             out += HaFormat.formatHour(t)
@@ -176,11 +185,14 @@ internal object TileForecastCommon {
     }
 
     fun hourSlotLabels(hoursToShow: Int, nowMs: Long): List<Pair<Int, String>> {
+        val limit = hoursToShow.toLong().coerceAtLeast(1L)
         val startTime = ceil(nowMs.toDouble() / MS_PER_HOUR).toLong() * MS_PER_HOUR
-        val step = max(1, (hoursToShow / 4.0).roundToInt())
+        val step = max(1L, (limit / 4.0).roundToLong())
         val out = ArrayList<Pair<Int, String>>()
-        for (i in 0 until hoursToShow) {
-            if (i % step == 0) out += i to HaFormat.formatHour(startTime + i * MS_PER_HOUR)
+        var i = 0L
+        while (i < limit) {
+            out += i.toInt() to HaFormat.formatHour(startTime + i * MS_PER_HOUR)
+            i += step
         }
         return out
     }
@@ -341,17 +353,21 @@ internal abstract class ForecastFeatureView(
     protected var subscribedType: String? = null
         private set
     private var error: String? = null
+    private var lastErrorAtMs: Long = Long.MIN_VALUE
+    private var wasUnavailable: Boolean = false
     private var unsubscribe: (() -> Unit)? = null
     private var subToken = 0
 
     protected val barsHost = FrameLayout(ctx.context).apply {
-        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     }
-    protected val labelsRow = ForecastLabelsRow(ctx)
+    protected val labelsRow = ForecastLabelsRow(ctx).apply {
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+    }
     private val infoView = textView(ctx, 12f, ctx.theme.secondaryTextColor, Inter.REGULAR).apply {
         gravity = Gravity.START or Gravity.CENTER_VERTICAL
         visibility = GONE
-        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
     }
 
     init {
@@ -371,20 +387,31 @@ internal abstract class ForecastFeatureView(
         addView(labelsRow, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
 
+    private fun canRetryAfterError(): Boolean =
+        error == null || lastErrorAtMs == Long.MIN_VALUE || abs(ctx.now() - lastErrorAtMs) >= TileForecastCommon.ERROR_RETRY_MS
+
     fun bind(s: EntityState?) {
+        val prevUnavailable = wasUnavailable
+        wasUnavailable = s?.state == "unavailable"
         stateObj = s
         val supported = TileForecastCommon.supportsForecast(s)
         visibility = if (supported) VISIBLE else INVISIBLE
         if (!supported) {
             unsubscribeForecast()
+            error = null
+            lastErrorAtMs = Long.MIN_VALUE
             updateContent()
             return
         }
+        if (prevUnavailable && !wasUnavailable && error != null) {
+            error = null
+            lastErrorAtMs = Long.MIN_VALUE
+        }
         val resolved = TileForecastCommon.resolveForecastResolution(s, configuredType)
-        if (resolved != subscribedType && (unsubscribe != null || (error == null && isAttachedToWindow))) {
+        if (resolved != subscribedType && (unsubscribe != null || (canRetryAfterError() && isAttachedToWindow))) {
             unsubscribeForecast()
             if (isAttachedToWindow) subscribeForecast()
-        } else if (unsubscribe == null && error == null && isAttachedToWindow) {
+        } else if (unsubscribe == null && isAttachedToWindow && canRetryAfterError()) {
             subscribeForecast()
         }
         updateContent()
@@ -394,12 +421,14 @@ internal abstract class ForecastFeatureView(
         unsubscribeForecast()
         forecast = null
         error = null
+        lastErrorAtMs = Long.MIN_VALUE
+        wasUnavailable = false
         updateContent()
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (TileForecastCommon.supportsForecast(stateObj) && unsubscribe == null && error == null) {
+        if (TileForecastCommon.supportsForecast(stateObj) && unsubscribe == null) {
             subscribeForecast()
         }
         updateContent()
@@ -424,6 +453,7 @@ internal abstract class ForecastFeatureView(
         val token = ++subToken
         forecast = null
         error = null
+        lastErrorAtMs = Long.MIN_VALUE
         subscribedType = resolved
         val msg = JSONObject()
             .put("type", "weather/subscribe_forecast")
@@ -436,6 +466,7 @@ internal abstract class ForecastFeatureView(
                     if (token != subToken) return@post
                     forecast = ForecastDay.parseList(ev.optJSONArray("forecast"))
                     error = null
+                    lastErrorAtMs = Long.MIN_VALUE
                     updateContent()
                 }
             },
@@ -445,6 +476,7 @@ internal abstract class ForecastFeatureView(
                     unsubscribe = null
                     subscribedType = null
                     error = err?.text("message") ?: err?.text("code").orEmpty()
+                    lastErrorAtMs = ctx.now()
                     updateContent()
                 }
             },
