@@ -421,10 +421,15 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.safeCssFilter.why` | live camera video uses one color matrix without per-step clamping, so Vitro claims only non-clipping filters on camera_view: live |
 | `defs.elementTransform.why` | Vitro draws none and non-shearing 2D translate/rotate/scale transforms (px/% lengths, deg/rad/turn/grad angles) only |
 | `defs.cssColorLiteral.why` | Vitro parses a CSS color in hex, named color, transparent, comma or space rgb()/hsl(), or hwb() |
-| `defs.elementStyle.why` | Vitro reads only the element's left, top, width, height, opacity and 2D transform |
+| `defs.elementLayer.why` | Vitro draws a z-index of 0 or more: a negative one is behind the card in Home Assistant |
+| `defs.elementFilter.why` | Vitro draws an element's opacity() filter only |
+| `defs.elementFontSize.why` | Vitro reads an element's font size in px or % only |
+| `defs.elementFontFamily.why` | Vitro draws Roboto, the generic families, and desktop fonts no Android has, which GeckoView draws in the page's own font (checked in the system images of Android 6, 10 and 14, and on an Android 10 emulator) |
+| `defs.elementTextShadow.why` | Vitro draws one text-shadow: two offsets, a blur and a color |
+| `defs.elementStyle.why` | Vitro reads only the element's left, top, width, height, opacity, layer and 2D transform |
 | `defs.stateIconStyle.why` | Vitro reads only a state icon's left, top, width, height, opacity, --mdc-icon-size, transform and (ignored) color |
 | `defs.iconElementStyle.why` | Vitro reads only an icon's left, top, width, height, opacity, --mdc-icon-size, color and 2D transform |
-| `defs.stateLabelStyle.why` | Vitro reads only a state label's left, top, width, height, opacity, font-size, color and 2D transform |
+| `defs.stateLabelStyle.why` | Vitro reads only a state label's left, top, width, height, opacity, layer, 2D transform, color, background-color, font-size, font-weight, font-family, direction and one text-shadow |
 | `defs.serviceButton.why` | HA's service button needs an action or a service |
 | `defs.serviceButtonAction.why` | HA's service button shows an error for an action without a domain and an action name |
 | `defs.pictureElement.cases.conditional.keys.conditions.why` | HA's conditional element throws on conditions that aren't a list |
