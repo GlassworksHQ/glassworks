@@ -1,0 +1,109 @@
+{
+ "title": "A theme's corners on the color sliders, their cursors, a cover, and a button with text (#3878)",
+ "frames": [
+  "s1"
+ ],
+ "theme_vars": {
+  "ha-card-features-border-radius": "2px"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.strip",
+    "features": [
+     {
+      "type": "light-color-temp"
+     },
+     {
+      "type": "light-color-favorites"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "cover.blind",
+    "features": [
+     {
+      "type": "cover-open-close"
+     },
+     {
+      "type": "cover-tilt-position"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "cover.blind",
+    "features": [
+     {
+      "type": "cover-position"
+     }
+    ],
+    "card_mod": {
+     "style": "ha-card { --ha-card-features-border-radius: 30%; }"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "button.bell",
+    "features": [
+     {
+      "type": "button"
+     }
+    ],
+    "card_mod": {
+     "style": "ha-card { --ha-card-features-border-radius: banana; }"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.strip": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Strip",
+     "brightness": 200,
+     "supported_color_modes": [
+      "color_temp",
+      "hs"
+     ],
+     "color_mode": "color_temp",
+     "color_temp_kelvin": 4000,
+     "min_color_temp_kelvin": 2000,
+     "max_color_temp_kelvin": 6500,
+     "hs_color": [
+      27,
+      45
+     ],
+     "rgb_color": [
+      255,
+      205,
+      166
+     ]
+    }
+   },
+   "cover.blind": {
+    "state": "open",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Blind",
+     "current_position": 60,
+     "current_tilt_position": 40,
+     "supported_features": 255,
+     "device_class": "blind"
+    }
+   },
+   "button.bell": {
+    "state": "unknown",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Bell"
+    }
+   }
+  }
+ }
+}
