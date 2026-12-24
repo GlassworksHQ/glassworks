@@ -23,7 +23,7 @@ Two cases need extra care.
 
 ## Tile features
 
-**Tile domains** — `alarm_control_panel`, `alert`, `automation`, `binary_sensor`, `button`, `calendar`, `climate`, `counter`, `cover`, `date`, `datetime`, `device_tracker`, `event`, `fan`, `group`, `humidifier`, `image`, `input_boolean`, `input_button`, `input_datetime`, `input_number`, `input_select`, `input_text`, `lawn_mower`, `light`, `lock`, `media_player`, `notify`, `number`, `person`, `plant`, `remote`, `scene`, `schedule`, `script`, `select`, `sensor`, `siren`, `sun`, `switch`, `text`, `timer`, `todo`, `update`, `vacuum`, `valve`, `water_heater`, `weather`, `zone`
+**Tile domains** — `alarm_control_panel`, `alert`, `automation`, `binary_sensor`, `button`, `calendar`, `camera`, `climate`, `counter`, `cover`, `date`, `datetime`, `device_tracker`, `event`, `fan`, `group`, `humidifier`, `image`, `input_boolean`, `input_button`, `input_datetime`, `input_number`, `input_select`, `input_text`, `lawn_mower`, `light`, `lock`, `media_player`, `notify`, `number`, `person`, `plant`, `remote`, `scene`, `schedule`, `script`, `select`, `sensor`, `siren`, `sun`, `switch`, `text`, `timer`, `todo`, `update`, `vacuum`, `valve`, `water_heater`, `weather`, `zone`
 
 **`features_position`** — `bottom`, `inline`
 
@@ -398,6 +398,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.buttonsHeaderEntry.anyOf[0].why` | HA's processConfigEntities throws on an invalid entity id |
 | `defs.buttonsHeaderEntry.anyOf[1].keys.entity.why` | HA's processConfigEntities throws on an invalid entity id |
 | `defs.badgeColor.why` | a row's or glance entity's icon takes HA palette names and their color variables, hex and comma rgb()/hsl(), state, none and the empty default |
+| `defs.glanceEntityMod.why` | only a style for `ha-card`, which an entry of a glance doesn't have, so it does nothing |
 | `defs.buttonColor.why` | HA's computeCssColor: a theme color name, CSS named color, hex, rgb()/hsl()/hwb(), HA color var(), none, or empty |
 | `defs.buttonIconHeight.why` | Vitro reads icon_height in px, em, rem, % and 0 |
 | `defs.buttonCard.why` | show_state takes true or false |
@@ -546,6 +547,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.media-control.keys.entity.why` | HA shows an error for another domain |
 | `cards.clock.cases.digital.keys.time_zone.why` | HA passes the zone to Intl as it is (no local/server) |
 | `cards.clock.cases.analog.keys.time_zone.why` | HA passes the zone to Intl as it is (no local/server) |
+| `cards.calendar.keys.entities.list.why` | a calendar, by its id or as `entity` |
 | `cards.logbook.keys.target.why` | a target Vitro doesn't resolve to entities as Home Assistant does |
 | `cards.area.keys.features.list.cases.area-controls.keys.controls.why` | HA maps the controls array and cannot map a single string or object |
 | `cards.empty-state.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
