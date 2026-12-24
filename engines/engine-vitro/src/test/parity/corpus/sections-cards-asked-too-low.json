@@ -85,7 +85,10 @@
      {
       "type": "entities",
       "entities": [
-       "light.desk"
+       {
+        "type": "section",
+        "label": "Den"
+       }
       ],
       "grid_options": {
        "columns": 1

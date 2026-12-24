@@ -2,7 +2,7 @@
  "case": "sections-cards-asked-too-low",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "ab4187ce4efff4a7e4806eb43e7c04f256dc992ca6937171143223fceaf35906",
+ "pngSha256": "da32f66f96a6ae43d6d851253ed574000868c8a7d343f4bcc246d4406686d6ad",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -78,19 +78,19 @@
    "x": 910,
    "y": 280,
    "w": 119,
-   "h": 74,
+   "h": 64.39,
    "type": "hui-entities-card"
   },
   {
    "x": 1037,
    "y": 280,
    "w": 119,
-   "h": 74,
+   "h": 64.39,
    "type": "hui-heading-card"
   },
   {
    "x": 656,
-   "y": 362,
+   "y": 352.39,
    "w": 500,
    "h": 56,
    "type": "hui-tile-card"
@@ -555,24 +555,23 @@
   },
   {
    "slot": 7,
-   "clipped": true,
-   "text": "Desk",
-   "x": 73,
-   "y": 28.8,
-   "w": 30.92,
+   "clipped": false,
+   "text": "Den",
+   "x": 25,
+   "y": 20,
+   "w": 24.45,
    "h": 16,
    "size": 14,
-   "weight": 400,
+   "weight": 500,
    "color": "rgb(225, 225, 225)",
-   "transform": "none",
-   "cut": 0
+   "transform": "none"
   },
   {
    "slot": 8,
    "clipped": false,
    "text": "Den",
    "x": 4,
-   "y": 51.41,
+   "y": 41.8,
    "w": 28.11,
    "h": 19,
    "size": 16,
@@ -832,28 +831,6 @@
   },
   {
    "request": {
-    "type": "recorder/get_statistics_metadata",
-    "statistic_ids": [
-     "sensor.living_room_temperature"
-    ]
-   },
-   "events": [],
-   "result": [
-    {
-     "statistic_id": "sensor.living_room_temperature",
-     "display_unit_of_measurement": "°C",
-     "has_mean": true,
-     "mean_type": 1,
-     "has_sum": false,
-     "name": null,
-     "source": "recorder",
-     "statistics_unit_of_measurement": "°C",
-     "unit_class": "temperature"
-    }
-   ]
-  },
-  {
-   "request": {
     "type": "config/auth/list"
    },
    "events": [],
@@ -979,6 +956,28 @@
     }
    ],
    "result": null
+  },
+  {
+   "request": {
+    "type": "recorder/get_statistics_metadata",
+    "statistic_ids": [
+     "sensor.living_room_temperature"
+    ]
+   },
+   "events": [],
+   "result": [
+    {
+     "statistic_id": "sensor.living_room_temperature",
+     "display_unit_of_measurement": "°C",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "°C",
+     "unit_class": "temperature"
+    }
+   ]
   },
   {
    "request": {
