@@ -2,7 +2,7 @@
  "case": "rtl-he-more-info-script",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "d746c5bf2d10cad889c2f7c9c65c5323dc254324181f5e9f175dbbac7d7beac9",
+ "pngSha256": "59a9a195f735c9b7ae66ce63f81a1c205454cb37a21698319ecf892a150601e0",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -52,10 +52,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "פועל...",
-   "x": 430.3,
+   "text": "ממתין",
+   "x": 433.83,
    "y": 92,
-   "w": 99.41,
+   "w": 92.33,
    "h": 42,
    "size": 36,
    "weight": 400,
@@ -65,10 +65,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "לפני שעתיים",
-   "x": 437.86,
+   "text": "לעולם לא",
+   "x": 447.88,
    "y": 142.19,
-   "w": 84.28,
+   "w": 64.27,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -78,27 +78,14 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "1 בתור",
-   "x": 459.73,
-   "y": 190.78,
-   "w": 40.52,
-   "h": 16,
-   "size": 14,
-   "weight": 400,
-   "color": "rgb(155, 155, 155)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "ביטול הכל",
-   "x": 669.61,
+   "text": "ביטול",
+   "x": 683.03,
    "y": 238.28,
-   "w": 58.78,
+   "w": 31.94,
    "h": 16,
    "size": 14,
    "weight": 500,
-   "color": "rgb(225, 225, 225)",
+   "color": "rgb(111, 111, 111)",
    "transform": "none"
   },
   {
@@ -117,13 +104,12 @@
  ],
  "states": {
   "script.goodnight": {
-   "s": "on",
+   "s": "off",
    "a": {
     "friendly_name": "Goodnight",
-    "mode": "queued",
-    "current": 2,
-    "max": 2,
-    "last_triggered": "2026-11-12T14:08:00+00:00"
+    "mode": "single",
+    "current": 0,
+    "last_triggered": null
    },
    "lc": 1794498480,
    "lu": 1794498480

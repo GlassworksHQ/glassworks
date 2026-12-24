@@ -8,7 +8,10 @@ import android.content.Context
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.ui.mirrorChildren
+import org.json.JSONObject
 
 /**
  * hui-picture-entity-card's footer with both the name and the state (`.footer.both`, hui-picture-entity-card.ts:142-146
@@ -114,4 +117,23 @@ internal class GlanceBar(context: Context) : ViewGroup(context) {
         }
         mirrorChildren(this)
     }
+}
+
+/**
+ * hui-picture-glance-card's `.state` text (hui-picture-glance-card.ts:294-301): when `attribute` is set,
+ * `prefix + attributes[attribute] + suffix` (missing/null attributes render empty); else `formatEntityState`.
+ */
+internal fun glanceEntityStateText(entry: EntityRowConfig, s: EntityState): String {
+    val attr = entry.attribute
+    if (attr != null) {
+        val raw = s.attributes[attr]
+        val value = when {
+            raw == null || raw === JSONObject.NULL -> ""
+            raw is Double && raw.isFinite() && raw == kotlin.math.floor(raw) && kotlin.math.abs(raw) < 1e15 -> raw.toLong().toString()
+            raw is Float && raw.isFinite() && raw == kotlin.math.floor(raw) && kotlin.math.abs(raw) < 1e7 -> raw.toLong().toString()
+            else -> raw.toString()
+        }
+        return "${entry.prefix.orEmpty()}$value${entry.suffix.orEmpty()}"
+    }
+    return s.plainState()
 }

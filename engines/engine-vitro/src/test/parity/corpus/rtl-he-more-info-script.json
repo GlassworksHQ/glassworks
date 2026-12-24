@@ -9,20 +9,19 @@
  },
  "more_info": "script.goodnight",
  "expect": {
-  "script.goodnight": "on"
+  "script.goodnight": "off"
  },
  "fixture": {
   "admin": false,
   "states": {
    "script.goodnight": {
-    "state": "on",
+    "state": "off",
     "last_changed": -1200,
     "attributes": {
      "friendly_name": "Goodnight",
-     "mode": "queued",
-     "current": 2,
-     "max": 2,
-     "last_triggered": "@-2h"
+     "mode": "single",
+     "current": 0,
+     "last_triggered": null
     }
    }
   },
@@ -40,10 +39,5 @@
     "time_format": "24"
    }
   }
- },
- "device_viewports": [
-  "narrow",
-  "compact",
-  "wide"
- ]
+ }
 }

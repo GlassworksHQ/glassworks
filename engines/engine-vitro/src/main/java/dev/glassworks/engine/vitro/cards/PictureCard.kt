@@ -741,25 +741,6 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             val tok = (st.attributes["access_token"] as? String)?.takeIf { it.isNotEmpty() } ?: return null
             return "/api/image_proxy/$entityId?token=$tok&state=${st.state}"
         }
-
-        /**
-         * hui-picture-glance-card's `.state` text (hui-picture-glance-card.ts:294-301): when `attribute` is set,
-         * `prefix + attributes[attribute] + suffix` (missing/null attributes render empty); else `formatEntityState`.
-         */
-        internal fun glanceEntityStateText(entry: EntityRowConfig, s: EntityState): String {
-            val attr = entry.attribute
-            if (attr != null) {
-                val raw = s.attributes[attr]
-                val value = when {
-                    raw == null || raw === JSONObject.NULL -> ""
-                    raw is Double && raw.isFinite() && raw == kotlin.math.floor(raw) && abs(raw) < 1e15 -> raw.toLong().toString()
-                    raw is Float && raw.isFinite() && raw == kotlin.math.floor(raw) && abs(raw) < 1e7 -> raw.toLong().toString()
-                    else -> raw.toString()
-                }
-                return "${entry.prefix.orEmpty()}$value${entry.suffix.orEmpty()}"
-            }
-            return s.plainState()
-        }
     }
 }
 
