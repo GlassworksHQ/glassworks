@@ -290,7 +290,8 @@ class LovelaceModelTest {
     fun tierThreeIsAnyOtherCardAndGoesToAWebIsland() {
         assertEquals(CardTier.WEB_ISLAND, CardRouter.tier(card("""{"type": "custom:acme-floorplan-card"}""")))
         assertEquals(CardTier.WEB_ISLAND, CardRouter.tier(card("""{"type": "custom:mushroom-unknown-card"}""")))
-        assertEquals(CardTier.WEB_ISLAND, CardRouter.tier(card("""{"type": "some-core-card-we-lack"}""")))
+        assertEquals("one HA has and Vitro doesn't", CardTier.WEB_ISLAND, CardRouter.tier(card("""{"type": "map"}""")))
+        assertEquals("one HA doesn't have is its error card", CardTier.NATIVE_CORE, CardRouter.tier(card("""{"type": "some-core-card-we-lack"}""")))
     }
 
     @Test

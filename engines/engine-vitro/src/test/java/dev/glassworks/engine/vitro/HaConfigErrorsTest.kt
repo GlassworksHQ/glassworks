@@ -4,6 +4,9 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.vitro.compat.NewerCards
+import dev.glassworks.engine.vitro.compat.WebFallback
+import dev.glassworks.engine.vitro.compat.VitroSupport
 import android.app.Activity
 import android.app.Application
 import android.view.View
@@ -41,6 +44,33 @@ class HaConfigErrorsTest {
     private fun card(json: String) = LovelaceParser.parseCard(JSONObject(json))
 
     private fun error(json: String): String? = HaConfigErrors.of(card(json))
+
+    /** `tryCreateLovelaceElement` throws for a type HA has no card for; one Vitro just doesn't draw goes to HA's page. */
+    @Test
+    fun aTypeHaDoesNotKnowIsItsErrorCard() {
+        for (type in listOf("divider", "constructor", "Tile")) {
+            assertEquals("Unknown type encountered: $type", error("""{"type": "$type"}"""))
+            assertNull(type, WebFallback.cardReason(card("""{"type": "vertical-stack", "cards": [{"type": "$type"}]}""")))
+        }
+        for (type in VitroSupport.HA_ONLY_CARD_TYPES) {
+            assertNull(type, error("""{"type": "$type"}"""))
+            assertEquals("the built-in `$type` card", WebFallback.cardReason(card("""{"type": "$type"}""")))
+        }
+        assertNull(error("""{"type": "custom:anything"}"""))
+    }
+
+    /** A made-up 2027.1 may have a card our lists don't know: HA's page shows it, or HA's own error. */
+    @Test
+    fun aNewerHomeAssistantMayHaveATypeWeDoNotKnow() {
+        fun view(card: String) = LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "A", "cards": [$card]}]}""")).views.single()
+        fun decided(card: String, version: String?) = NewerCards.decision(view(card), version?.let { JSONObject().put("version", it) })?.reason
+        val stacked = """{"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.a"}, {"type": "heat-pump"}]}"""
+        for (known in listOf("2026.10.4", "2026.12.0", "2026.12.3", "2026.12.0b1", "", null)) assertNull("$known", decided(stacked, known))
+        for (newer in listOf("2027.1.0", "2027.1.0b0", "2028.3.1")) {
+            assertEquals("the built-in `heat-pump` card", decided(stacked, newer))
+            assertNull("a card we know", decided("""{"type": "tile", "entity": "light.a"}""", newer))
+        }
+    }
 
     @Test
     fun graphCardsRefuseNoEntitiesAsTheirSetConfigDoes() {

@@ -71,7 +71,7 @@ Two cases need extra care.
 
 ## Entities rows and picture elements
 
-**Plain row domains** — `ai_task`, `air_quality`, `alarm_control_panel`, `alert`, `assist_satellite`, `automation`, `binary_sensor`, `button`, `calendar`, `camera`, `climate`, `conversation`, `counter`, `cover`, `date`, `datetime`, `device_tracker`, `event`, `fan`, `geo_location`, `group`, `humidifier`, `image`, `infrared`, `input_boolean`, `input_button`, `input_datetime`, `input_number`, `input_select`, `input_text`, `lawn_mower`, `light`, `lock`, `media_player`, `notify`, `number`, `persistent_notification`, `person`, `plant`, `proximity`, `radio_frequency`, `remote`, `scene`, `schedule`, `script`, `select`, `sensor`, `siren`, `stt`, `sun`, `switch`, `tag`, `text`, `time`, `timer`, `todo`, `tts`, `update`, `vacuum`, `valve`, `wake_word`, `water_heater`, `zone`
+**Plain row domains** — any domain but `weather`
 
 **Explicit row types** — `attribute`, `button`, `buttons`, `call-service`, `conditional`, `custom:slider-entity-row`, `divider`, `perform-action`, `section`, `simple-entity`, `text`, `toggle-entity`, `weblink`
 
@@ -425,6 +425,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.imageUrl.dataImage.otherwise.why` | only URLs resolved by ImageBody.resolve (paths, http(s), protocol-relative //host, leading whitespace) are drawn here; media-source:// images require a card or view with HA's media resolver, and unsupported data: URIs stay on HA's frontend. An SVG by URL is native: AndroidSVG draws it, and one that uses what AndroidSVG doesn't draw as a browser does sends its view to HA's frontend once it has loaded (#1804, #3353) |
 | `defs.imageUrl.why` | Vitro draws a data: image that is a png, jpeg, gif or webp up to 2 MB, or an SVG made only of what its SVG renderer draws exactly |
 | `defs.mediaImageUrl.why` | Vitro draws URLs, supported data: images, and media-source:// images (string or { media_content_id } object) |
+| `defs.aspectRatioText.why` | a ratio HA's parseAspectRatio and Vitro read alike: 16:9, 16x9, 1.78, 50% |
 | `defs.aspectRatio.why` | a ratio HA's parseAspectRatio and Vitro read alike: 16:9, 16x9, 1.78, 50% |
 | `defs.elementPosition.why` | Vitro places an element by a left/top in % or px only, up to six digits before the point |
 | `defs.cssPx.why` | Vitro reads a length in px only, up to six digits before the point |

@@ -485,11 +485,11 @@ object CardRouter {
 
     /**
      * The card's tier. A card of a native type still goes to an island when something in its config is outside
-     * [VitroSupport] ([CardConfig.compat]).
+     * [VitroSupport] ([CardConfig.compat]). A type HA has no card for is Vitro's error card, never an island.
      */
     fun tier(card: CardConfig, scripts: IslandScripts = IslandScripts.ANY): CardTier = when {
         card.inIsland(scripts) -> CardTier.WEB_ISLAND
-        card.type in NATIVE_CORE_TYPES -> CardTier.NATIVE_CORE
+        card.type in NATIVE_CORE_TYPES || VitroSupport.isUnknownBuiltIn(card.type) -> CardTier.NATIVE_CORE
         card.type in NATIVE_HACS_TYPES -> CardTier.NATIVE_HACS
         else -> CardTier.WEB_ISLAND
     }

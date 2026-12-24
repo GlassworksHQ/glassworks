@@ -105,7 +105,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
     private fun chipStyle(c: JSONObject): ChipStyle {
         val mod = c.optJSONObject("card_mod") ?: return style
         val outer = (if (ctx.cardVars.isEmpty()) ctx.theme.vars else ctx.theme.vars + ctx.cardVars) + cardOwnVars
-        val own = ThemeResolver.parseCardMod(mod, outer).customProperties
+        val own = ThemeResolver.parseCardMod(mod, outer, ctx.theme).customProperties
             .filterKeys { it.startsWith("chip-") && it != "chip-spacing" }
         return if (own.isEmpty()) style else ChipStyle.resolve(ctx, cardOwnVars + own)
     }
@@ -135,7 +135,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             subscriptions.clear()
         }
         // card_mod's padding on the chips card's `ha-card` (Mushroom's own is none).
-        ThemeResolver.cardStyleForLayout(config.raw, ctx.theme.vars).paddingInsets?.let { p ->
+        ThemeResolver.cardStyleForLayout(config.raw, ctx.theme.vars, ctx.theme).paddingInsets?.let { p ->
             setPadding(ctx.px(p.left), ctx.px(p.top), ctx.px(p.right), ctx.px(p.bottom))
         }
         val chips = config.raw.optJSONArray("chips")
@@ -152,8 +152,8 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
         // The same scopes as `theme + card vars` and `+ its own`, reusing a map when there's nothing to add, so a
         // parse already made (by the card's surface, or the first pass) is reused.
         val outer = if (ctx.cardVars.isEmpty()) ctx.theme.vars else ctx.theme.vars + ctx.cardVars
-        val first = ThemeResolver.cardStyleForLayout(config.raw, outer).customProperties
-        return if (first.isEmpty()) first else ThemeResolver.cardStyleForLayout(config.raw, outer + first).customProperties
+        val first = ThemeResolver.cardStyleForLayout(config.raw, outer, ctx.theme).customProperties
+        return if (first.isEmpty()) first else ThemeResolver.cardStyleForLayout(config.raw, outer + first, ctx.theme).customProperties
     }
 
     /**

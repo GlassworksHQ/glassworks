@@ -626,6 +626,9 @@ NATIVE_SINCE = {
     "mini-media-player-bare", "mini-media-player-cover", "mini-media-player-full-cover-progress-source",
     "mini-media-player-speaker-group",
     "bubble-separator-large-sub-buttons", "mini-graph-card-thresholds-extrema-style",
+    "horizontal-stack-cardmod-mushroom-nav", "mushroom-template-cardmod-alert-inner",
+    "mushroom-template-cardmod-nav-vertical", "mushroom-template-cardmod-stat", "mushroom-title-cardmod-subtitle",
+    "mushroom-title-cardmod",
     "button-card-picture-background", "button-card-picture-background-no-name",
     "horizontal-stack-button-card-picture-background",
 }

@@ -131,7 +131,7 @@ class WebIslandCardView(
     private val inheritedVars: Map<String, String> = run {
         // Only the local sheet is applied again inside the island. The page never receives card-mod-card.
         val own = ThemeResolver.cardStyle(config.raw, emptyMap())
-            ?.let { ThemeResolver.parseCardMod(it, ctx.theme.vars).customProperties.keys }.orEmpty()
+            ?.let { ThemeResolver.parseCardMod(it, ctx.theme.vars, ctx.theme).customProperties.keys }.orEmpty()
         if (own.isEmpty()) ctx.cardVars.toMap() else ctx.cardVars.filterKeys { it !in own }
     }
 

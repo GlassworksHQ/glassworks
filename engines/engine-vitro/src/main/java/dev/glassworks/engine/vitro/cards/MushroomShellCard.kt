@@ -580,9 +580,9 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             slideAfter = { mushroomSlideAfter(ctx, config.raw) }
         }
 
-    /** A new horizontal control row in [controls]. */
+    /** A new horizontal control row in [controls]. An icon wider than its squeezed button shows whole, cut at the row's ends alone (`.actions`). */
     protected fun controlRow(): LinearLayout = GapRow(ctx.context).apply {
-        orientation = LinearLayout.HORIZONTAL
+        orientation = LinearLayout.HORIZONTAL; clipChildren = false
         gravity = Gravity.CENTER_VERTICAL or (if (horizontal) Gravity.END else Gravity.START)
         controls.addView(this, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
             if (controls.childCount > 0) topMargin = ctx.px(if (horizontal) 10f else 12f)
@@ -595,7 +595,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
     /** A Mushroom control button: a 42 dp rounded square with one icon. [description] names it for TalkBack and tests. */
     protected fun mushroomButton(icon: String, description: String, onClick: () -> Unit): FrameLayout =
         FrameLayout(ctx.context).apply {
-            isClickable = true
+            isClickable = true; clipChildren = false
             contentDescription = description
             background = GradientDrawable().apply {
                 cornerRadius = ctx.px(12f).toFloat()

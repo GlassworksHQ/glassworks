@@ -28,8 +28,10 @@ object HaCssGrid {
      * Each item's (row, column), for items given as (columns, rows) spans: the placement cursor starts at the first
      * cell; an item goes to the first column from the cursor where its area overlaps no placed item, else the cursor
      * moves to the next row's first column. The cursor then moves past the item, so no later item goes before it.
+     * [dense] (`grid-auto-flow: row dense`): the cursor starts at the first cell again for each item, which fills the
+     * holes the ones before it left.
      */
-    fun place(columns: Int, spans: List<Pair<Int, Int>>): List<Pair<Int, Int>> {
+    fun place(columns: Int, spans: List<Pair<Int, Int>>, dense: Boolean = false): List<Pair<Int, Int>> {
         val taken = ArrayList<BooleanArray>()
         fun free(r: Int, c: Int, cs: Int, rs: Int): Boolean {
             for (rr in r until r + rs) {
@@ -43,6 +45,10 @@ object HaCssGrid {
         return spans.map { (rawCs, rawRs) ->
             val cs = rawCs.coerceIn(1, columns)
             val rs = rawRs.coerceAtLeast(1)
+            if (dense) {
+                cr = 0
+                cc = 0
+            }
             while (true) {
                 while (cc + cs <= columns && !free(cr, cc, cs, rs)) cc++
                 if (cc + cs <= columns) break

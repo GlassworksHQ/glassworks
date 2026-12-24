@@ -286,6 +286,8 @@ export async function pageProbe(opts, topLevelViewCards) {
       : all.some((e) => (LAYOUTS.includes(e.localName) || (e.parentElement && e.parentElement.localName === 'hui-view' && /-(view|layout)$/.test(e.localName)))
         && !!e.shadowRoot && e.hasUpdated !== false);
   const panelPending = panelMode ? (opts.panelInfo ? opts.panelInfo.pending : 1) : 0;
+  // The run never takes such a page, however long it waited (DeviceParityRun).
+  const panelZoomPending = panelMode && opts.panelAction === 'zoom' && opts.panelInfo?.zoomPending !== false;
   const chromePending = chromeMode ? (opts.chromeInfo ? opts.chromeInfo.pending : 1) : 0;
   // Whether the page has settled: HA's icons load from lazy chunks after their card renders (an `ha-icon` with an
   // `icon` and no path drawn yet), and a Lit element can still have an update queued. A page waiting on a chunk can
@@ -1817,7 +1819,7 @@ export async function pageProbe(opts, topLevelViewCards) {
   }).filter((i) => i && i.slot >= 0) : [];
   return {
     ...(lockPulse ? { lockPulse } : {}),
-    loaded, codeFocusPending, slots, icons, switches, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, buttonsPending, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, cameraPending: !!cameraWait, cameraWait, cameraBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, overflowTap: opts?.chromeInfo?.overflowTap, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, codeFocusPending, slots, icons, switches, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, buttonsPending, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, cameraPending: !!cameraWait, cameraWait, cameraBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, panelZoomPending, chromePending, overflowTap: opts?.chromeInfo?.overflowTap, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
     // What the parity extension noted at each More Info dialog connect (content.js recordDialogMounts, #2884), a copy.
     dialogMounts: Array.isArray(window.__gwDialogMounts) ? window.__gwDialogMounts.map((m) => ({ ...m })) : [],
@@ -2563,6 +2565,7 @@ export function panelState(opts) {
   }
   let pickerOpen = false;
   let pickerEl = null;
+  let zoomPending = false;
   const action = opts.panelAction;
   const filterTag = {
     filter_integrations: 'ha-filter-integrations',
@@ -2601,6 +2604,19 @@ export function panelState(opts) {
         pending++;
       }
     }
+  }
+  if (action === 'zoom') {
+    // The part of the charts their zoom bar shows (#3783), once they're there; then their animation to it. Charts made
+    // since don't have it, so what counts is the window each one says it shows.
+    const bases = inside.filter((e) => e.localName === 'ha-chart-base');
+    const applied = bases.length > 0 && bases.every((b) => b._zoomRange?.[0] === 40 && b._zoomRange?.[1] === 60);
+    const since = window.__gwZoomed ? performance.now() - window.__gwZoomed : Infinity;
+    if (!pending && bases.length && !applied && since > 3000) {
+      el._zoomSliderChanged({ detail: { start: 40, end: 60 } });
+      window.__gwZoomed = performance.now();
+    }
+    zoomPending = !applied || since < 1500;
+    if (zoomPending) pending++;
   }
   if (opts.panelAction === 'add_target') {
     const findAll = (root, name, out = []) => {
@@ -2693,7 +2709,7 @@ export function panelState(opts) {
       }
     }
   }
-  return { el, pending, pickerOpen, pickerEl };
+  return { el, pending, pickerOpen, pickerEl, zoomPending };
 }
 
 /**

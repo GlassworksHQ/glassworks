@@ -108,7 +108,7 @@ def support(rules):
         table.append(f"| `{feature}` | {styles} | {options} |")
     yield "\n".join(table)
     yield "## Entities rows and picture elements"
-    yield f"**Plain row domains** — {names(defs['rowEntity']['entity'])}"
+    yield f"**Plain row domains** — {'any domain but ' + names(defs['rowEntity']['except'])}"
     yield f"**Explicit row types** — {names(supported(rows['cases']).keys() - {rows['default']})}"
     yield f"**Entities headers and footers** — {names(supported(defs['entitiesHeaderFooter']['cases']))}"
     yield f"**Picture elements** — {names(supported(defs['pictureElement']['cases']))}"

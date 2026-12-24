@@ -811,7 +811,7 @@ class CardModAndOverlayTest {
         // is rebuilt and the card goes to its island.
         val vv = vitroView(
             EntityStore(),
-            """{"views": [{"cards": [{"type": "custom:mushroom-template-card", "card_mod": {"style": {"mushroom-shape-icon$": ".shape { color: red }"}}}]}]}""",
+            """{"views": [{"cards": [{"type": "custom:mushroom-template-card", "card_mod": {"style": {"ha-tile-icon$": ".shape { color: red }"}}}]}]}""",
         )
         assertEquals(0, vv.lastMetrics.webIslandCards)
         val cardMod = listOf(
@@ -1319,7 +1319,7 @@ class CardModAndOverlayTest {
     @Test
     fun aConditionalOrEntityFilterCardsOwnCardModDoesNothing() {
         val mod = """"card_mod": {"style": "ha-card { margin: 20px; --primary-text-color: red; }"}"""
-        fun style(json: String) = dev.glassworks.engine.vitro.ui.cardModAround(card(json), emptyMap(), inModCard = false)
+        fun style(json: String) = dev.glassworks.engine.vitro.ui.cardModAround(card(json), testTheme(), emptyMap(), inModCard = false)
         for (type in listOf("conditional", "entity-filter")) {
             val s = style("""{"type": "$type", "conditions": [], "entities": [], "card": {"type": "tile", "entity": "light.a"}, $mod}""")
             assertNull(type, s.marginInsets)
