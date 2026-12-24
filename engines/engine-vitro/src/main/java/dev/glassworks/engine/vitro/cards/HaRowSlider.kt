@@ -52,8 +52,18 @@ internal class HaRowSlider(
     private var dragging = false
     private var disabled = false
 
+    /** The number over the thumb while it's dragged, or has a keyboard's focus. */
+    internal val tip = ThumbLabel(ctx, this)
+
     init {
         SliderAccess.install(this)
+    }
+
+    private fun showTip() = tip.show(value, thumbX())
+
+    /** A new number, or a new place for it, while the label is up. */
+    private fun renewTip() {
+        if (tip.showing != null) showTip()
     }
 
     fun bind(s: EntityState?, label: String) {
@@ -71,6 +81,7 @@ internal class HaRowSlider(
         if (!dragging && !access.editing) {
             value = bound
             invalidate()
+            renewTip()
         }
     }
 
@@ -84,11 +95,13 @@ internal class HaRowSlider(
         bound = next
         if (news && !dragging && !access.editing) value = next
         invalidate()
+        renewTip()
     }
     private var words: ((Double) -> String)? = null
 
     /** The edit in hand is over, and sends nothing. */
     fun stop() {
+        tip.hide()
         stopKeys()
         if (finger < 0) return
         finger = -1
@@ -161,12 +174,18 @@ internal class HaRowSlider(
         canvas.drawRoundRect(rect, radius, radius, trackPaint)
         // Web Awesome's indicator runs from the inline start: from the right in a right-to-left page.
         val rtl = pageRtl(this)
-        val along = if (noValue && value == bound && !dragging) inset else (right - left) * fraction
-        val x = if (rtl) right - along else left + along
+        val x = thumbX()
         if (rtl) rect.set(x, cy - track / 2f, right, cy + track / 2f) else rect.set(left, cy - track / 2f, x, cy + track / 2f)
         if (colors == null) canvas.drawRoundRect(rect, radius, radius, fillPaint)
         fillPaint.color = thumb
         canvas.drawCircle(x, cy, 8f * ctx.dp, fillPaint)
+    }
+
+    /** The thumb's middle, px from the view's left. */
+    private fun thumbX(): Float {
+        val inset = 8f * ctx.dp
+        val along = if (noValue && value == bound && !dragging) inset else (width - 2 * inset) * fraction
+        return if (pageRtl(this)) width - inset - along else inset + along
     }
 
     private fun dragTo(x: Float) {
@@ -175,6 +194,7 @@ internal class HaRowSlider(
         val f = ((along - inset) / max(1f, width - 2 * inset)).coerceIn(0f, 1f)
         value = nearest(lo + f * (hi - lo))
         invalidate()
+        if (dragging) showTip()
     }
 
     /** The finger that moves it, or may, by its pointer id; -1 with none. */
@@ -189,6 +209,7 @@ internal class HaRowSlider(
 
     private fun letGo(x: Float) {
         dragTo(x)
+        tip.hide()
         dragging = false
         finger = -1
         parent?.requestDisallowInterceptTouchEvent(false)
@@ -226,9 +247,9 @@ internal class HaRowSlider(
     private val access = AdjustableAccess(
         min = { 0 }, max = { steps }, step = { 1 },
         value = { index(value) },
-        preview = { i -> value = at(i); invalidate(); VitroAccess.valueChanged(this) },
+        preview = { i -> value = at(i); invalidate(); renewTip(); VitroAccess.valueChanged(this) },
         commit = { i -> if (at(i) != bound || noValue) onCommit(at(i)) },
-        restore = { value = bound; invalidate() },
+        restore = { value = bound; invalidate(); renewTip() },
         valueText = { i -> words?.invoke(at(i)) ?: HaFormat.formatNumber(at(i)) },
         // Drawn from the right in a right-to-left page, so its arrow keys swap too, as Web Awesome's do there.
         mirrored = { pageRtl(this) },
@@ -251,6 +272,30 @@ internal class HaRowSlider(
     override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: android.graphics.Rect?) {
         super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
         if (!gainFocus) access.cancel()
+        // A finger's touch takes no focus here; a keyboard's shows the number, as `:focus` does in HA.
+        if (gainFocus && !isInTouchMode && !disabled) showTip() else if (!gainFocus) tip.hide()
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        renewTip()
+    }
+
+    /** A dialog, or another app, came over the page. */
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (!hasWindowFocus) tip.hide()
+    }
+
+    /** The screen went off, or the page is no longer shown. */
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility != VISIBLE) tip.remove()
+    }
+
+    override fun onDetachedFromWindow() {
+        tip.remove()
+        super.onDetachedFromWindow()
     }
 
     private companion object {
