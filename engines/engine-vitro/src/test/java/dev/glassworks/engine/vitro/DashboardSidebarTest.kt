@@ -196,7 +196,8 @@ class DashboardSidebarTest {
 
     /** The page's storage is handed out as it is ([dev.glassworks.web.HaPageStorage.items]): the choice goes into a copy. */
     @Test fun foldingTheSidebarLeavesThePagesStorageAsItWas() = withSidebar(960) { owner, _ ->
-        val held = owner.session!!.pageStorage()!!
+        val held = JSONObject().put("dockedSidebar", "\"docked\"")
+        owner.useTestSession(testSession(store = owner.store, haBase = "https://homeassistant.local", pageStorage = { held }))
         val before = held.toString()
         owner.sidebar.toggle()
         assertEquals(before, held.toString())
