@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.primaryMetrics
 import android.graphics.Paint
 import android.view.Gravity
@@ -80,12 +81,16 @@ internal object GeckoSnap {
  * is). A text with a box of its own drawn
  * under it (a pill's fill) stays where it is, its text moved inside it: on its top padding, from its top
  * ([Gravity.TOP]). The pill is then where Gecko snaps its box, and its label where Gecko snaps the label's baseline.
+ *
+ * A [GeckoCutText] line that [GeckoCutText.lineBoxShiftPx] moves (a fallback face's taller line, #3072) is drawn that
+ * many px off its own baseline, so it's placed by the baseline it's drawn at, not by its layout's (#4102).
  */
 internal fun TextView.baselineAt(baseline: Int) {
     // A label that wraps (a tight row's "Cancel 2") isn't one centered line.
     if (layout?.lineCount != 1) return
     if (background == null) {
-        val by = baseline - (top + this.baseline)
+        val drawn = this.baseline + ((this as? GeckoCutText)?.lineBoxShiftPx ?: 0)
+        val by = baseline - (top + drawn)
         if (by != 0) offsetTopAndBottom(by)
         return
     }

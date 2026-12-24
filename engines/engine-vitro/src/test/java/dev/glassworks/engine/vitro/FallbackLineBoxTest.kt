@@ -10,6 +10,7 @@ import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.MoreInfoSheetHeader
+import dev.glassworks.engine.vitro.cards.baselineAt
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -167,5 +168,17 @@ class FallbackLineBoxTest {
     @Test fun aLatinTitleStaysWhereAndroidPutsIt() {
         // Its own font fits the line: no fallback grew it, and nothing moves.
         assertEquals(0, title("en", "Air conditioner").lineBoxShiftPx)
+    }
+
+    /**
+     * A baseline-placed text (the weather card's Hebrew state, #4102) draws its fallback-grown line [lineBoxShiftPx] off
+     * its own baseline, so placing it by its layout's baseline moved it up twice. Its drawn baseline lands where asked.
+     */
+    @Test fun aBaselinePlacedLineKeepsItsFallbackShift() {
+        ctx("he")
+        val t = line(null)
+        assertTrue("the Hebrew line is shifted onto Roboto's box", t.lineBoxShiftPx != 0)
+        t.baselineAt(28)
+        assertEquals("the drawn baseline is where it was placed", 28, t.top + drawnBaseline(t))
     }
 }
