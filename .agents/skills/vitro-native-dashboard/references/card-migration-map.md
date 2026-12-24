@@ -446,14 +446,15 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.bubbleEntity.why` | a kind of entity Vitro hasn't checked on a Bubble Card |
 | `defs.bubbleAttribute.why` | Bubble formats a forecast or a nested attribute its own way |
 | `defs.bubblePopUpLength.why` | Vitro reads px, vh and vw here |
-| `defs.bubblePlainSubButton.keys.entity.why` | Bubble makes a select entity's sub-button a menu |
+| `defs.bubblePlainSubButton.keys.entity.why` | a kind of entity Vitro hasn't checked on a Bubble Card |
 | `defs.bubblePlainSubButton.keys.width.why` | Vitro reads a sub-button's width as a number |
 | `defs.bubbleSubAttribute.why` | Bubble formats a forecast or a nested attribute its own way |
 | `defs.bubbleSubContent.why` | Bubble writes a template, a nested attribute, a forecast or a device's, area's or floor's name its own way |
 | `defs.bubbleSubCondition.why` | a visibility condition Vitro doesn't check on a Bubble Card sub-button |
 | `defs.bubbleSubCondition.cases.screen.keys.media_query.why` | Vitro reads a minimum and a maximum width in px here |
-| `defs.bubbleSubButton.why` | Vitro draws Bubble's plain sub-buttons, not its menus and sliders |
-| `defs.bubbleSubMenu.gap` | a sub-button on a select entity, which opens a menu |
+| `defs.bubbleSubButton.why` | Vitro draws Bubble's plain sub-buttons and its menus, not its sliders |
+| `defs.bubbleSubMenu.gap` | a sub-button's menu of a list Vitro doesn't draw: an alarm's modes, which can need a code, or a list this kind of entity doesn't have |
+| `defs.bubbleMenuStack.gap` | a sub-button's menu with its icon over or under its text, where Bubble squeezes the arrow |
 | `defs.bubbleShortStack.gap` | a sub-button with its icon over or under its text in the layout `large-2-rows`, where it's too short for both |
 | `defs.bubblePaint.why` | a color Vitro doesn't read in a Bubble Card's styles |
 | `defs.bubblePx.why` | Vitro reads these lengths in px, under 100 |

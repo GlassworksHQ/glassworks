@@ -1,6 +1,18 @@
 {
   "version": 1,
   "about": "What each card Vitro draws natively supports: every option and value it draws exactly as Home Assistant does. A card whose config has anything else falls back (an island for a custom card, HA's frontend for a built-in one). Read by compat/NativeOptions.kt in the engine, site/src/lib/vitroCompat.ts and the audit script; the format is in NativeOptions.kt.",
+  "bubbleMenus": {
+    "select": [""],
+    "input_select": [""],
+    "climate": ["hvac_modes", "fan_modes", "swing_modes", "swing_horizontal_modes", "preset_modes"],
+    "humidifier": ["available_modes"],
+    "water_heater": ["operation_list"],
+    "fan": ["preset_modes", "direction"],
+    "vacuum": ["fan_speed_list"],
+    "remote": ["activity_list"],
+    "light": ["effect_list"],
+    "media_player": ["source_list", "sound_mode_list"]
+  },
   "defs": {
     "navigationPath": {"pattern": "^(?:#[^\\\\\\x00-\\x1f\\x7f]*|/(?!/)[^\\\\\\x00-\\x1f\\x7f]*|(?![A-Za-z][A-Za-z0-9+.-]*:|[/ ]|[^?]*//|.*[?&](?:edit|conversation|more-info-entity-id)=)[^#\\\\\\x00-\\x1f\\x7f]+)$", "why": "Vitro navigates within HA. A URL with an authority or scheme needs the frontend, and so does a relative path with // in it (it can resolve to one), a fragment after a relative path or a query its page acts on (Assist, More Info, the editor)"},
     "configString": {"pattern": "^", "why": "HA reads it only when it's truthy, so a number or a boolean isn't read as Vitro would read it"},
@@ -1303,19 +1315,20 @@
       "why": "Vitro reads px, vh and vw here"
     },
     "bubblePlainSubButton": {
-      "note": "handleDefaultSubButton (components/sub-button/types/default). With a select or input_select entity Bubble makes it a menu; one that takes its card's select entity is checked by BubbleSubButtons.menuReason",
+      "note": "handleDefaultSubButton (components/sub-button/types/default). With a select or input_select entity, or a select_attribute, Bubble makes it a menu (components/dropdown), which BubbleSubButtons.menuReason checks",
       "keys": {
         "sub_button_type": "any",
         "entity": {
           "entity": [
             "alarm_control_panel", "automation", "binary_sensor", "button", "calendar", "camera", "climate", "counter", "cover",
             "date", "datetime", "device_tracker", "event", "fan", "group", "humidifier", "image", "input_boolean", "input_button",
-            "input_datetime", "input_number", "input_text", "lawn_mower", "light", "lock", "media_player", "number", "person",
-            "remote", "scene", "schedule", "script", "sensor", "siren", "sun", "switch", "text", "time", "timer", "todo", "update",
-            "vacuum", "valve", "water_heater", "weather", "zone"
+            "input_datetime", "input_number", "input_select", "input_text", "lawn_mower", "light", "lock", "media_player", "number",
+            "person", "remote", "scene", "schedule", "script", "select", "sensor", "siren", "sun", "switch", "text", "time", "timer",
+            "todo", "update", "vacuum", "valve", "water_heater", "weather", "zone"
           ],
-          "why": "Bubble makes a select entity's sub-button a menu"
+          "why": "a kind of entity Vitro hasn't checked on a Bubble Card"
         },
+        "select_attribute": "text",
         "name": "@bubbleName",
         "icon": "@bubbleIcon",
         "force_icon": "@bool",
@@ -1375,8 +1388,8 @@
     "bubbleSubButton": {
       "by": "sub_button_type",
       "default": "default",
-      "why": "Vitro draws Bubble's plain sub-buttons, not its menus and sliders",
-      "cases": {"default": "@bubblePlainSubButton"}
+      "why": "Vitro draws Bubble's plain sub-buttons and its menus, not its sliders",
+      "cases": {"default": "@bubblePlainSubButton", "select": "@bubblePlainSubButton"}
     },
     "bubbleSubItem": {
       "anyOf": [
@@ -1392,7 +1405,8 @@
         }
       ]
     },
-    "bubbleSubMenu": {"gap": "a sub-button on a select entity, which opens a menu"},
+    "bubbleSubMenu": {"gap": "a sub-button's menu of a list Vitro doesn't draw: an alarm's modes, which can need a code, or a list this kind of entity doesn't have"},
+    "bubbleMenuStack": {"gap": "a sub-button's menu with its icon over or under its text, where Bubble squeezes the arrow"},
     "bubbleShortStack": {"gap": "a sub-button with its icon over or under its text in the layout `large-2-rows`, where it's too short for both"},
     "bubbleSubLayout": {"values": ["inline", "rows"]},
     "bubbleSubButtons": {
