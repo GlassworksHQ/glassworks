@@ -7,6 +7,8 @@
   "photos.clock": "Show clock",
   "photos.night": "Screensaver night mode",
   "photos.nightHint": "Dims photos and gives the clock warm, dim digits. Home Assistant can switch it too.",
+  "photos.nightAuto": "Turn on in a dark room",
+  "photos.nightAutoHint": "Night mode also turns on by itself when the panel’s light sensor says the room is dark.",
   "photos.missing": "Can’t load photos from Home Assistant",
   "photos.immich": "Immich",
   "photos.none": "No photos, just a clock",
