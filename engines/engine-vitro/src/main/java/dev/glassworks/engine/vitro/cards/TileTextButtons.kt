@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.ui.ActionGestures
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.RowSpill
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.guardedRunnable
@@ -35,11 +36,12 @@ internal class TextButton(val text: String, val name: String, val disabled: Bool
 /**
  * HA's `ha-control-button-group` of `ha-control-button`s with a text each, as the card features style them
  * (`card-feature-styles.ts`): 12 px apart and as wide as each other, but none narrower than its longest word, so a group
- * with too many runs on past its end. A text that doesn't fit its button wraps.
+ * with too many runs on past its end, over what's next to its card ([RowSpill]). A text that doesn't fit its button wraps.
  */
 @SuppressLint("ViewConstructor")
 internal class TextButtonGroup(private val ctx: VitroCardContext) : ViewGroup(ctx.context) {
     private var buttons: List<TextButton> = emptyList()
+    private val spill = RowSpill(this)
 
     init {
         clipChildren = false
@@ -92,10 +94,22 @@ internal class TextButtonGroup(private val ctx: VitroCardContext) : ViewGroup(ct
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else ctx.px(HEIGHT)
-        spans(w).forEachIndexed { i, (l, r) ->
+        val spans = spans(w)
+        spans.forEachIndexed { i, (l, r) ->
             getChildAt(i).measure(MeasureSpec.makeMeasureSpec(r - l, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
         }
         setMeasuredDimension(w, h)
+        spill.set(spans.any { (l, r) -> l < 0 || r > w })
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        spill.attached()
+    }
+
+    override fun onDetachedFromWindow() {
+        spill.detached()
+        super.onDetachedFromWindow()
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
