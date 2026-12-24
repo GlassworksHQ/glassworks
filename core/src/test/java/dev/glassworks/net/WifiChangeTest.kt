@@ -61,15 +61,24 @@ class WifiChangeTest {
         }
         override fun join(name: String, password: String, done: (Joined) -> Unit) { joins += name; passwords += password; saved += name; joinDone = done }
         val savedUsed = ArrayList<Network>()
-        override fun useSaved(to: Network, done: (Joined) -> Unit) { savedUsed += to; joinDone = done }
+        /** Once a way back failed: whether the target comes up when it is selected. */
+        var targetUp = false
+        private var wayBackFailed = false
+        override fun useSaved(to: Network, done: (Joined) -> Unit) {
+            savedUsed += to
+            if (!wayBackFailed) { joinDone = done; return }
+            if (targetUp) on = Network(to.name, 7)
+            done(if (targetUp) Joined.Ok else Joined.Failed(Why.NO_CONNECTION))
+        }
         override fun cancel() { cancels++ }
         /** How long the way back takes; 0 answers at once. */
         var backMs = 0L
         override fun goBack(p: WifiChange.Pending, done: (Boolean) -> Unit) {
             val to = p.previous
             backs += Triple(to, p.target, p.before.kept.isEmpty())
+            if (!backOk) wayBackFailed = true
             if (backMs > 0) { timers += (now + backMs) to { if (backOk) on = to; done(backOk) }; return }
-            if (backOk) on = to
+            if (backOk) on = to else if (targetUp && on?.name == p.target) on = null // switched off
             done(backOk)
         }
         override fun reaches(done: (Boolean) -> Unit) { reachAsks++; done(reach) }
@@ -394,7 +403,7 @@ class WifiChangeTest {
         assertEquals("not settled: the change stays saved", WifiChange.Step.RETURNING, store.saved?.step)
         advance(20 * 60_000)
         val tries = radio.backs.size
-        assertTrue("tried again, less and less often: $tries", tries in 4..8)
+        assertTrue("tried again, less and less often: $tries", tries in 3..5)
         assertEquals("the hotspot's wait isn't started over each time", 2, radio.hotspotArms)
         radio.backOk = true
         advance(10 * 60_000)
@@ -405,6 +414,55 @@ class WifiChangeTest {
         advance(60 * 60_000)
         assertEquals("then nothing is watched", asks, radio.reachAsks)
         assertTrue(timers.isEmpty())
+    }
+
+    /** The old network is gone for good (a new router), and Home Assistant comes up on the new one minutes later. */
+    @Test fun whileStuckTheNewNetworkGetsATurnToo() {
+        startAndJoin()
+        radio.targetUp = true
+        radio.on = Network("Garden Shed", 7)
+        radio.joinDone!!(Joined.Ok)
+        radio.backOk = false
+        advance(86_000)
+        assertTrue((c.state as State.Idle).last is Last.Stuck)
+        assertTrue("still saved: the old one isn't back", "Garden Shed" in radio.saved)
+        advance(5 * 60_000)
+        assertNull("not left on a network without Home Assistant, or the hotspot would never open", radio.on)
+        radio.reach = true
+        advance(10 * 60_000)
+        assertEquals(State.Idle(Last.Joined("Garden Shed")), c.state)
+        assertEquals("Garden Shed", radio.on?.name)
+        assertEquals("kept, and saved for the next restart", "Garden Shed" to true, radio.settles.last())
+        assertNull(store.saved)
+    }
+
+    /** A turn on the new network makes the panel online for a moment, and the hotspot stops counting. */
+    @Test fun aTurnOnTheNewNetworkLeavesTimeForTheHotspot() {
+        startAndJoin()
+        radio.targetUp = true
+        radio.on = Network("Garden Shed", 7)
+        radio.joinDone!!(Joined.Ok)
+        radio.backOk = false
+        advance(86_000)
+        val stuck = now
+        val turns = ArrayList<Long>()
+        var arms = radio.hotspotArms
+        while (now < stuck + 30 * 60_000) {
+            advance(10_000)
+            if (radio.hotspotArms > arms) { turns += now; arms = radio.hotspotArms }
+        }
+        assertEquals("armed after each turn", radio.savedUsed.size, turns.size)
+        for ((a, b) in turns.zipWithNext()) assertTrue("3 minutes offline fit between two turns", b - a > 3 * 60_000)
+    }
+
+    @Test fun aNewNetworkWithAWrongPasswordGetsNoTurn() {
+        startAndJoin()
+        radio.on = null
+        radio.backOk = false
+        radio.joinDone!!(Joined.Failed(Why.PASSWORD))
+        advance(20 * 60_000)
+        assertTrue(radio.savedUsed.isEmpty())
+        assertTrue("the old one still does", radio.backs.size > 2)
     }
 
     @Test fun theOldNetworkComingBackByItselfSettlesTheChange() {

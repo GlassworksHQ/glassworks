@@ -148,8 +148,8 @@ class WifiChange(
         fun cancel()
 
         /**
-         * From [p]'s target back to its previous network, forgetting what the change saved and keeping Android off an
-         * entry that was saved before. True once on the previous network again.
+         * From [p]'s target back to its previous network. The target is only switched off, so Android can't return to it;
+         * it stays saved until [settle]. True once on the previous network again.
          */
         fun goBack(p: Pending, done: (Boolean) -> Unit)
 
@@ -469,8 +469,9 @@ class WifiChange(
 
     /**
      * Every minute until the change is settled: a network that counts ends it ([look]), as when the old one comes back by
-     * itself. On another one, or offline, the way back is tried again, from [backAt]. Not while Wi-Fi is off or the setup
-     * hotspot has the radio.
+     * itself. On another one, or offline, both networks get a turn from [backAt]: the target, in case the old one is gone
+     * for good and Home Assistant is only up there now, then the old one again. Not while Wi-Fi is off or the setup
+     * hotspot has the radio, and the turns are far enough apart for the hotspot to open in between.
      */
     private fun watch(mine: Int, backAt: Long) {
         later(mine, WATCH_MS) {
@@ -482,12 +483,31 @@ class WifiChange(
             armNext = now
             look(mine) {
                 if (clock() < backAt) return@look watch(mine, backAt)
-                radio.goBack(p) { ok ->
-                    if (mine != run) return@goBack
-                    if (ok) return@goBack ended(mine, Last.Back(p.target, p.previous.name, p.why ?: Why.INTERRUPTED))
-                    gap = (gap * 2).coerceAtMost(WATCH_MAX_MS)
-                    watch(mine, clock() + gap)
+                tryTarget(mine, p) {
+                    radio.goBack(p) { ok ->
+                        if (mine != run) return@goBack
+                        if (ok) return@goBack ended(mine, Last.Back(p.target, p.previous.name, p.why ?: Why.INTERRUPTED))
+                        // The target came up for its turn, and the hotspot stopped counting.
+                        if (armNext && radio.on() && radio.current() == null) { radio.armHotspot(); armNext = false }
+                        gap = (gap * 2).coerceIn(WATCH_GAP_MS, WATCH_MAX_MS)
+                        watch(mine, clock() + gap)
+                    }
                 }
+            }
+        }
+    }
+
+    /** One look at [p]'s target for Home Assistant, which ends the change there; else [no], and the caller leaves it again. */
+    private fun tryTarget(mine: Int, p: Pending, no: () -> Unit) {
+        // Its password was wrong, or it isn't saved any more: it can't come up.
+        if (p.why == Why.PASSWORD || radio.before(p.target)?.kept?.isEmpty() == true) return no()
+        radio.useSaved(Network(p.target, -1)) { r ->
+            if (mine != run) return@useSaved
+            if (r != Joined.Ok) return@useSaved no()
+            armNext = true
+            radio.reaches { ok ->
+                if (mine != run) return@reaches
+                if (ok && radio.current()?.name == p.target) ended(mine, Last.Joined(p.target)) else no()
             }
         }
     }
@@ -618,6 +638,9 @@ class WifiChange(
         /** How often a panel that isn't settled is looked at, and the longest between two tries of the way back. */
         const val WATCH_MS = 60_000L
         const val WATCH_MAX_MS = 10 * 60_000L
+
+        /** The shortest time between two such tries after the first: longer than the 3 minutes the hotspot waits offline. */
+        const val WATCH_GAP_MS = 4 * 60_000L
 
         /** After a boot, [prefer] looks this often and this long, and gives Home Assistant this long to answer first. */
         const val PREFER_EVERY_MS = 10_000L

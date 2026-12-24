@@ -9,8 +9,9 @@ publish the matching section below as the release notes.
 
 ### Added
 - **A way back after a join.** `WifiProvisioner.goBack(to, before, cb)` takes the device from a network a `connect`
-  joined back to the saved network it was on, forgetting what the join saved, and reports once it is back.
-  `before(name)` reads what is saved beforehand (null when it can't tell), `settle(before, stays)` finishes either way,
+  joined back to the saved network it was on, switching the new one off, and reports once it is back. `before(name)`
+  reads what is saved beforehand (null when it can't tell), `settle(before, stays)` finishes either way (it forgets
+  what the join saved when the device doesn't stay there),
   and `useSaved(to, cb)` joins a saved network with its saved password. `onNetwork()` reads the saved network the device
   is on (its name, `netId` and security), `isWifiOn` says whether Wi-Fi is up, and `switchBlock()` says why this app can't move the device between networks and back
   (`SUGGESTIONS_ONLY`, `NO_LOCATION`), or null when it can. Neither name is logged.

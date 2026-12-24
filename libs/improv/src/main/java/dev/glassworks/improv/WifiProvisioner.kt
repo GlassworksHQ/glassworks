@@ -248,9 +248,9 @@ public class WifiProvisioner(
     }.all { it }
 
     /**
-     * Takes the device from [before]'s network, which a [connect] joined, back to the saved network [to]. What the join
-     * saved is forgotten; an entry that was saved before is switched off until [settle], so Android can't go back to it
-     * meanwhile. [cb] gets [Outcome.Connected] once the device is on [to] with an address, or [Outcome.Failed] after
+     * Takes the device from [before]'s network, which a [connect] joined, back to the saved network [to]. [before]'s
+     * network is only switched off, so Android can't go back to it meanwhile: it stays saved until [settle], since [to]
+     * may be gone, and then [useSaved] can still go there. [cb] gets [Outcome.Connected] once the device is on [to] with an address, or [Outcome.Failed] after
      * [CONNECT_TIMEOUT_MS]; until then it is asked again, also when Wi-Fi comes up only later or Android went to another
      * network. A [connect] in progress is cancelled first. Needs what [connect]'s own way back needs ([switchBlock]
      * null). Neither name is logged. Main thread; [cb] once, on it. Call [settle] once the device is where it stays.
@@ -326,9 +326,8 @@ public class WifiProvisioner(
                     Log.i(TAG, "select: on network ${on.netId}")
                     return finish(Outcome.Connected(to.name, WifiSecurityRules.ipv4(wm.connectionInfo?.ipAddress ?: 0), if (tries == 0) "already-connected" else "selected"))
                 }
-                if (leave != null) {
-                    forgetNew(leave, saved)
-                    if (tries == 0 || on?.name == leave.name) for (id in split(leave, saved).second) runCatching { wm.disableNetwork(id) }
+                if (leave != null && (tries == 0 || on?.name == leave.name)) {
+                    for (c in saved) if (named(c, leave.name)) runCatching { wm.disableNetwork(c.networkId) }
                 }
                 // Asked again only when it can help: Android is on another network, or there is another entry to try.
                 // Asking over and over would cut a join that is under way.
