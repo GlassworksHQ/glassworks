@@ -305,9 +305,18 @@ internal class PlantReadingsRow(context: android.content.Context, private val li
 
     /** Readings too wide for the card run past it: neither `.content` nor the card clips them (#4123). */
     private val spill = CardSpill(this)
+    private var overflows = false
 
     init {
         clipToPadding = false
+    }
+
+    private fun updateSpill() = if (overflows) spill.spill() else spill.unspill()
+
+    // A cached view comes back at the same size, with nothing in it measured again.
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        updateSpill()
     }
 
     override fun onDetachedFromWindow() {
@@ -339,7 +348,8 @@ internal class PlantReadingsRow(context: android.content.Context, private val li
             // The reading's own lines rounded once, not each: 48.25 + 33.6 + 33.6 is 115 px, where its views add up to 116.
             height = max(height, Math.round(readingPx(i)))
         }
-        if (paddingLeft + widths.sum() > width) spill.spill() else spill.unspill()
+        overflows = paddingLeft + widths.sum() > width
+        updateSpill()
         setMeasuredDimension(width, resolveSize(height + paddingTop + paddingBottom, heightMeasureSpec))
     }
 

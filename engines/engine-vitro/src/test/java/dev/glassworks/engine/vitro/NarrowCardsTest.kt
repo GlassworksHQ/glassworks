@@ -9,8 +9,10 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ChartLine
 import dev.glassworks.engine.vitro.cards.ChartScene
@@ -33,6 +35,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -125,6 +128,27 @@ class NarrowCardsTest {
             val card = PlantStatusCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "plant-status", "entity": "plant.fern"}"""))).laidOut(64f)
             val title = all(card).filterIsInstance<TextView>().single { "Fern" in it.text }
             assertEquals(listOf("Wintergarden", "Fern"), title.text.toString().split('\n'))
+        }
+    }
+
+    /** A view that's kept comes back at the same size, with nothing in it measured again: it must still run past the card. */
+    @Test fun aPlantCardThatComesBackStillRunsPastItsEdge() {
+        val ctx = chartTestContext(now)
+        val readings = mapOf("moisture" to 12, "temperature" to 21.5, "brightness" to 1830)
+        // One spills at a time: a readings row past the card under a short name, and a long name over no readings.
+        for ((name, shown) in listOf("Fern" to readings, "Wintergarden Fern" to emptyMap())) {
+            ctx.store.putLocal(EntityState("plant.fern", "ok", mapOf<String, Any>("friendly_name" to name) + shown))
+            val card = PlantStatusCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "plant-status", "entity": "plant.fern"}""")))
+            val page = FrameLayout(activity).apply { addView(card, FrameLayout.LayoutParams(96, ViewGroup.LayoutParams.WRAP_CONTENT)) }
+            activity.setContentView(page)
+            shadowOf(Looper.getMainLooper()).idle()
+            val column = card.getChildAt(0) as ViewGroup
+            assertFalse("$name: runs past", column.clipChildren)
+            page.removeView(card)
+            assertTrue("$name: lets go", column.clipChildren)
+            page.addView(card)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse("$name: runs past again", column.clipChildren)
         }
     }
 
