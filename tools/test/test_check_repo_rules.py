@@ -94,7 +94,7 @@ class CheckRepoRulesTest(unittest.TestCase):
             hits = MOD.check_kiln_api_no_binary_proxy(root, ['kiln/apps/kiln/src/app/api/apk/route.ts'])
             self.assertEqual(len(hits), 1)
 
-    def test_catches_vitro_files_without_a_license_header(self):
+    def test_catches_core_files_without_a_license_header(self):
         ok = MOD.MPL_HEADER + '\npackage dev.glassworks.engine.vitro\n'
         texts = {
             'engines/engine-vitro/src/main/java/Ours.kt': (ok, 0),
@@ -104,6 +104,8 @@ class CheckRepoRulesTest(unittest.TestCase):
             'engines/engine-vitro/src/test/js/a.test.mjs': ('// A test.\n', 1),
             'engines/engine-vitro/src/main/java/Todo.kt': ('/* TODO: add an MIT license header. */\npackage x\n', 1),
             'engines/engine-vitro/src/main/java/TodoMpl.kt': ('/* TODO: add a Mozilla Public License header. */\npackage x\n', 1),
+            'core/src/main/java/Core.kt': ('package x\n', 1),
+            'panes/timers/src/main/java/Pane.kt': (ok, 0),
             'libs/ha/src/main/java/Lib.kt': ('package x\n', 0),
         }
         with tempfile.TemporaryDirectory() as td:
@@ -111,8 +113,8 @@ class CheckRepoRulesTest(unittest.TestCase):
             for f, (text, hits) in texts.items():
                 (root / f).parent.mkdir(parents=True, exist_ok=True)
                 (root / f).write_text(text)
-                self.assertEqual(len(MOD.check_vitro_license_headers(root, [f])), hits, f)
-            self.assertEqual(MOD.check_vitro_license_headers(root, ['engines/engine-vitro/src/main/java/Deleted.kt']), [])
+                self.assertEqual(len(MOD.check_core_license_headers(root, [f])), hits, f)
+            self.assertEqual(MOD.check_core_license_headers(root, ['engines/engine-vitro/src/main/java/Deleted.kt']), [])
 
 
 if __name__ == '__main__':

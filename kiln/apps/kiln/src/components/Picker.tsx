@@ -2,7 +2,7 @@
 import { LanguagePicker } from './LanguagePicker';
 import { useInstaller } from '../i18n/frameNames';
 import { useKilnT } from '../i18n/kiln';
-import { useBench } from '../report/Bench';
+import { useBench } from '../report/progress';
 import { ApkDownload } from './ApkDownload';
 import {
   DeviceModel,
