@@ -17,11 +17,18 @@ import kotlin.math.floor
  * ([CardSurface.borderPastTopPx]).
  */
 
-/** Places [container] in this card's border: [over] is the top border's width less the variable, px. */
+/**
+ * Places [container] in this card's border: [over] is the top border's width less the variable, px. A template card's row with
+ * features stands in a column with them, both in Mushroom's one `.container`: there the column moves in by the sides.
+ */
 internal fun CardSurface.placeInBorder(container: View, over: Float) {
     val near = floor(over + 0.5f).toInt()
     val far = -floor(-over + 0.5f).toInt()
-    setMargins(container, near + borderPastTopPx(LEFT), near, far + borderPastTopPx(RIGHT), far + borderPastTopPx(BORDER_BOTTOM))
+    val column = (container.parent as? View)?.takeIf { it !== this }
+    val (left, right, bottom) = Triple(borderPastTopPx(LEFT), borderPastTopPx(RIGHT), borderPastTopPx(BORDER_BOTTOM))
+    if (column == null) return setMargins(container, near + left, near, far + right, far + bottom)
+    setMargins(container, near, near, far, far)
+    setMargins(column, left, 0, right, bottom)
 }
 
 /**
