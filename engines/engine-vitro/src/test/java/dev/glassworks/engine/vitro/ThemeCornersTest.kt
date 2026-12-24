@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -135,4 +136,35 @@ class ThemeCornersTest {
         assertTrue("nor does one that sets something else", plain.sameAs(drawn(tile(buttons, vars = mapOf("x" to "4px")))))
         assertTrue("one that only a browser reads", plain.sameAs(drawn(tile(buttons, vars = mapOf("ha-tile-icon-border-radius" to "calc(50% - 2px)")))))
     }
+
+    /** A theme that turns dark at sunset, with other corners then: the view on screen, and one kept from before. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aThemesOtherCornersAtSunsetReachKeptViewsToo() {
+        store.putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk", "brightness" to 128, "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness")))
+        val page = VitroView(activity, store, 0xFF000000.toInt()).apply { holdFirstBuildForStatesMs = 0; useTestSession() }
+        activity.setContentView(page)
+        fun mode(radius: String) = JSONObject().put("ha-tile-icon-border-radius", radius).put("ha-card-features-border-radius", radius)
+        val theme = JSONObject().put("modes", JSONObject().put("light", mode("0")).put("dark", mode("50%")))
+        page.setThemes(ThemeCatalog.parse(JSONObject().put("themes", JSONObject().put("T", theme)).put("default_theme", "T")))
+        page.setUserTheme("T", false)
+        page.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"path":"a","type":"panel","cards":[$buttons]},{"path":"b","type":"panel","cards":[$buttons]}]}""")), "a")
+        fun shown(view: String): Pair<Boolean, Boolean> {
+            page.navigateToView(view)
+            repeat(3) {
+                ShadowLooper.idleMainLooper()
+                page.measure(View.MeasureSpec.makeMeasureSpec(330, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+                page.layout(0, 0, 330, 600)
+            }
+            return cornersFilled(drawn(tiles(page).single { it.isShown }))
+        }
+        assertEquals(true to true, shown("b"))
+        assertEquals(true to true, shown("a"))
+        page.setUserTheme("T", true)
+        assertEquals("on screen", false to false, shown("a"))
+        assertEquals("kept", false to false, shown("b"))
+    }
+
+    private fun tiles(v: View): List<TileCardView> =
+        listOfNotNull(v as? TileCardView) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { tiles(g.getChildAt(it)) } }.orEmpty())
 }
