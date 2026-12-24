@@ -33,6 +33,14 @@ test('a two-way camera case tells the device run its camera can talk, with or wi
   assert.deepEqual(screenExtras({ more_info: cam, fixture: { camera_capabilities: { [cam]: { two_way_audio: false } } } }), { more_info: cam });
 });
 
+test('a zoomed camera needs its Talk step, and is only for the device (#2424)', () => {
+  const c = { more_info: 'camera.a', more_info_camera_talk: 'off', more_info_camera_zoom: true, frames: [] };
+  assert.equal(screenExtras(c).more_info_camera_zoom, true);
+  for (const bad of [{ more_info_camera_zoom: 1 }, { more_info_camera_talk: undefined }, { frames: ['s1'] }, { frames: undefined }]) {
+    assert.throws(() => screenExtras({ ...c, ...bad }), /more_info_camera_zoom is true or nothing/, JSON.stringify(bad));
+  }
+});
+
 test('a passive probe accepts the fake dashboard without URL.parse and rejects malformed URLs', (t) => {
   const original = globalThis.URL;
   t.after(() => { globalThis.URL = original; });

@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
 package dev.glassworks
 
 import android.app.Activity
@@ -518,6 +522,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             dev.glassworks.engine.PageCapture.place(pageHold, area)
         }
         override fun capturePage(done: (android.graphics.Bitmap?) -> Unit) = dev.glassworks.engine.PageCapture.capture(page, done)
+        override fun openBlock(block: dev.glassworks.engine.ViewBlock, done: (View?, dev.glassworks.engine.ViewProblem?) -> Unit) =
+            page?.openBlock(block, done)
         override fun hideMenu() { if (::settingsOverlay.isInitialized && settingsOverlay.isShowing) settingsOverlay.hide() }
         override fun userActivity() = glassworks.screen.userActivity()
         override fun openMoreInfo(entityId: String) {

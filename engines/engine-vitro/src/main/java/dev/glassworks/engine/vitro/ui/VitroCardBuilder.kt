@@ -197,7 +197,7 @@ private fun CardScope.withCardTheme(override: ResolvedTheme): CardScope {
 
 private fun VitroView.effectiveTheme(card: CardConfig, ctx: VitroCardContext) =
     if (card.theme != null && card.theme != ctx.theme.name) {
-        ThemeResolver.resolve(themeCatalog, darkMode, card.theme).let { if (ctx.scope.idle?.clearCards == true) it.withoutCardSurface() else it }
+        ThemeResolver.resolve(themeCatalog, darkMode, card.theme).let { t -> ctx.scope.beside?.clear?.let(t::withoutCardSurface) ?: t }
     } else ctx.theme
 
 internal fun VitroCardContext.styleVars(vars: Map<String, String> = theme.vars) =
