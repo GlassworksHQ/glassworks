@@ -144,8 +144,13 @@ class PictureElementsTextTest {
 
     @Test
     fun theOpacityFilterIsTimesTheOpacity() {
-        fun of(css: String) = elementAlpha(JSONObject("{$css}"))
-        assertEquals(1f, of(""), 0f)
+        fun set(css: String) = elementAlpha(JSONObject("{$css}"))
+        fun of(css: String) = set(css) ?: error("$css sets no opacity")
+        assertNull("the view keeps the alpha it has", set(""))
+        assertNull(elementAlpha(null))
+        assertEquals("and one CSS doesn't know is none", null, set(""""opacity": "half""""))
+        assertEquals(0.5f, of(""""opacity": 0.5"""), 0f)
+        assertEquals(1f, of(""""opacity": 3"""), 0f)
         assertEquals(0.7f, of(""""filter": "opacity(70%)""""), 1e-4f)
         assertEquals(0.35f, of(""""filter": "opacity(.7)", "opacity": 0.5"""), 1e-4f)
         assertEquals(1f, of(""""filter": "opacity(200%)""""), 0f)

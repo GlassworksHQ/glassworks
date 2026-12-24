@@ -230,7 +230,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         if (el.title == null && eid != null && el.type != "state-label") {
             observe(eid) { s -> setDescription(s?.let { "${it.displayName}: ${it.formattedState()}" } ?: eid) }
         }
-        view.alpha = elementAlpha(style)
+        elementAlpha(style)?.let { view.alpha = it }
         style?.text("background-color")?.let { dev.glassworks.engine.vitro.theme.CssColors.parse(it) }?.let(view::setBackgroundColor)
         // No title and no entity (an `icon` or static `image` element): HA's computeTooltip from its tap and hold actions.
         if (el.title == null && eid == null && el.type != "state-label") setDescription(PictureTooltip.of(el.raw))

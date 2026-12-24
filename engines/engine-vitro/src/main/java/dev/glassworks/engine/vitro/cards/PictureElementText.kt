@@ -147,13 +147,13 @@ internal class ElementLabel(ctx: VitroCardContext, style: ElementTextStyle) : Te
     }
 }
 
-/** An element's `opacity`, times its `filter: opacity(…)` (#3335, #3993). */
-internal fun elementAlpha(style: JSONObject?): Float {
+/** An element's `opacity`, times its `filter: opacity(…)` (#3335, #3993). Null when it sets neither: its view keeps the alpha it has. */
+internal fun elementAlpha(style: JSONObject?): Float? {
     // `toFloatOrNull` takes the spaces around it, as CSS does (" 0.25 ").
-    val own = style?.text("opacity")?.toFloatOrNull() ?: 1f
-    val m = FILTER_OPACITY.matchEntire(style?.text("filter").orEmpty()) ?: return own.coerceIn(0f, 1f)
+    val own = style?.text("opacity")?.toFloatOrNull()?.coerceIn(0f, 1f)
+    val m = FILTER_OPACITY.matchEntire(style?.text("filter").orEmpty()) ?: return own
     val by = (m.groupValues[1].toFloatOrNull() ?: 1f) / if (m.groupValues[2].isEmpty()) 1f else 100f
-    return own.coerceIn(0f, 1f) * by.coerceIn(0f, 1f)
+    return (own ?: 1f) * by.coerceIn(0f, 1f)
 }
 
 private val FILTER_OPACITY = Regex("""^[\u0020\t\n\r\f]*opacity\([\u0020\t\n\r\f]*([0-9]{1,6}(?:\.[0-9]+)?|\.[0-9]+)(%?)[\u0020\t\n\r\f]*\)[\u0020\t\n\r\f]*$""")
