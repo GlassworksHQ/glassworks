@@ -134,6 +134,9 @@ internal class HaRowSlider(
 
     private val fraction: Float get() = if (hi > lo) ((value - lo) / (hi - lo)).toFloat().coerceIn(0f, 1f) else 0f
 
+    /** `#thumb`'s color: `--ha-slider-thumb-color`, else the primary color. */
+    private val thumb = ctx.cssVarColor("ha-slider-thumb-color") ?: ctx.theme.primaryColor
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val inset = 8f * ctx.dp
@@ -157,6 +160,7 @@ internal class HaRowSlider(
         val x = if (rtl) right - (right - left) * fraction else left + (right - left) * fraction
         if (rtl) rect.set(x, cy - track / 2f, right, cy + track / 2f) else rect.set(left, cy - track / 2f, x, cy + track / 2f)
         if (colors == null) canvas.drawRoundRect(rect, radius, radius, fillPaint)
+        fillPaint.color = thumb
         canvas.drawCircle(x, cy, 8f * ctx.dp, fillPaint)
     }
 

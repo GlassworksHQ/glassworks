@@ -49,6 +49,7 @@ import { devicePlan, loadCases as loadCorpusCases, refOf as corpusRefOf } from '
 import { prepareEmulator, ShardHeap, switchViewportSize } from './lib/emulator.mjs';
 import { topLevelViewCards } from './lib/slots.mjs';
 import { interBytes } from './lib/inter.mjs';
+import { HangWatch, publicLog } from './lib/hangwatch.mjs';
 import { AdbWatch, adbRecord, adbRunner, drawToken, reconnect, sameDraw, settleDrops } from './lib/adbdrop.mjs';
 import { cameraRecord } from './lib/camerarecord.mjs';
 import { controlServer } from './lib/control.mjs';
@@ -176,7 +177,7 @@ async function restartEmulator() {
   }
   const child = spawn('sh', ['-c', process.env.EMULATOR_CMD], { stdio: 'ignore', detached: true });
   child.unref();
-  await withTimeout(adb('wait-for-device'), 300000);
+  await adb('wait-for-device');
   await waitForSystem();
   console.warn('  the emulator is back');
 }
@@ -203,6 +204,9 @@ function slotsBefore(id) {
   }
   return Math.max(...counts);
 }
+
+/** The test app's own requests to the control server: signs that the run goes on ([HangWatch]). */
+const APP_STEPS = new Set(['/plan', '/begin', '/clock', '/transition', '/probe/request', '/png', '/result']);
 
 async function main() {
   // The fake serves a pinned frontend only, as the capture's does: GW_PERF_FRONTEND's stub would be served under the
@@ -246,7 +250,7 @@ async function main() {
   // (lib/fakerelease.mjs), and the fake starts again once per release, as the host compare's references were captured.
   const pinPy = join(ROOT, 'tools', 'vitro-parity', 'frontend_pin.py');
   const pinnedRelease = (release) => execFileSync(process.env.PYTHON || 'python3', [pinPy, ...(release ? ['--version'] : ['--default'])], {
-    encoding: 'utf8', env: release ? { ...process.env, GW_VITRO_PARITY_HA: release } : process.env,
+    encoding: 'utf8', timeout: 60_000, env: release ? { ...process.env, GW_VITRO_PARITY_HA: release } : process.env,
   }).trim();
   const DEFAULT_RELEASE = pinnedRelease(null);
   const releaseOf = (b) => byId.get(b.cases[0]).ha || DEFAULT_RELEASE;
@@ -267,10 +271,31 @@ async function main() {
     // Its frontend fetched and checked now (frontend_pin.py, no flag): a switch to it is then only the fake's start.
     if (release !== DEFAULT_RELEASE) {
       try {
-        execFileSync(process.env.PYTHON || 'python3', [pinPy], { encoding: 'utf8', env: { ...process.env, GW_VITRO_PARITY_HA: release } });
+        execFileSync(process.env.PYTHON || 'python3', [pinPy], { encoding: 'utf8', timeout: 600_000, env: { ...process.env, GW_VITRO_PARITY_HA: release } });
       } catch (e) { fail(`HA ${release}'s frontend couldn't be fetched: ${e.message}`); }
     }
   }
+  /** The app start under way (`am instrument`'s adb), for the watchdog to end. */
+  let instrument = null;
+  // Set by the watchdog: the emulator is started again before the next app start.
+  let hung = false;
+  const hang = new HangWatch({
+    onHang: ({ last, quiet, hangs }) => { onHang(last, quiet, hangs).catch((e) => { console.error(`device parity: ${e.message}`); process.exit(1); }); },
+  });
+  const onHang = async (last, quiet, hangs) => {
+    console.warn(`::warning title=Vitro device parity::nothing happened for ${Math.round(quiet / 60000)} minutes. The last thing seen: ${last}`);
+    const said = async (what, ask) => console.warn(`  ${what}: ${(await withTimeout(ask(), 15000).catch((e) => `(${e.message})`)).trim()}`);
+    await said("adb's state", () => adb('get-state'));
+    await said('boot completed, as Android says', () => shell('getprop sys.boot_completed'));
+    await said("logcat's last lines", () => shell('logcat -d -v time -t 400').then((o) => `\n${publicLog(o)}`));
+    if (hangs > 1 || !instrument || !process.env.EMULATOR_CMD) {
+      console.error(`::error title=Vitro device parity::the run hung${hangs > 1 ? ' again after the emulator was started again' : ''} (last seen: ${last}): stopped, so the job doesn't wait for its time limit. This says nothing about the cards.`);
+      process.exit(1);
+    }
+    hung = true;
+    try { instrument.kill('SIGKILL'); } catch { /* gone already */ }
+  };
+  hang.start();
   // The emulator, checked before anything touches it.
   const qemu = await shell('getprop ro.kernel.qemu; getprop ro.boot.qemu');
   if (!/1/.test(qemu)) fail(`${SERIAL || 'the attached device'} isn't an emulator: refusing`);
@@ -292,8 +317,21 @@ async function main() {
     }, heap);
     currentSizePx = sizePx;
   };
-  await prepare();
-  if (!args['no-install']) await adb('install', '-r', '-t', '-g', args.apk);
+  const setUp = async () => {
+    await prepare();
+    if (!args['no-install']) await adb('install', '-r', '-t', '-g', args.apk);
+  };
+  await hang.during("the emulator's setup", async () => {
+    try {
+      await setUp();
+    } catch (e) {
+      if (!process.env.EMULATOR_CMD) throw e;
+      console.warn(`::warning title=Vitro device parity::the emulator's setup failed (${e.message}): starting the emulator again, once`);
+      await restartEmulator();
+      heap.rebooted();
+      await setUp();
+    }
+  });
 
   // The fake HA with every screen of this shard as one view of the harness dashboard.
   let fake = await startFakeServer(ROOT, { release: mine.length ? releaseOf(mine[0]) : DEFAULT_RELEASE });
@@ -484,6 +522,8 @@ async function main() {
   const server = controlServer(async (req, res) => {
     try {
       const u = new URL(req.url, 'http://x');
+      // What the test app does, never what a page left open keeps polling. /next counts once it hands out a screen.
+      if (APP_STEPS.has(u.pathname)) hang.saw(`${current?.id ?? 'no screen'}, ${stage ?? 'no'} side: ${u.pathname}`);
       if (req.method === 'GET' && u.pathname === '/plan') {
         const { status, body } = heap.plan(u, { origin: fake.origin, dashboard: 'vitro-harness' });
         return send(res, status, body);
@@ -602,6 +642,7 @@ async function main() {
         fakeApp = ready.app;
         currentStart = Date.now();
         drawStart = currentStart;
+        hang.saw(`${current.id} handed out (${current.cases.slice(0, 3).join(', ')}${current.cases.length > 3 ? ', …' : ''})`);
         const c0 = byId.get(current.cases[0]);
         expectations(current);
         // A whole view has no planned count, and waited 15 s on each side for whatever it draws. Its first draw goes on
@@ -1034,6 +1075,8 @@ async function main() {
     const launchStart = Date.now();
     await shell(`am force-stop ${PKG}`).catch(() => {});
     const child = spawn(ADB, adbArgs(['shell', 'am', 'instrument', '-w', '-r', '-e', 'control', `http://127.0.0.1:${controlPort}`, '-e', 'class', TEST, RUNNER]), { stdio: ['ignore', 'pipe', 'pipe'] });
+    instrument = child;
+    hang.saw(`app start ${launches}`);
     let log = '';
     // adb's own stderr apart too: its lines are what can say the connection dropped, and a chunk of the test's stdout
     // with no newline before one would hide its prefix in [log].
@@ -1063,6 +1106,18 @@ async function main() {
     }, 5000);
     const code = await new Promise((ok) => child.on('exit', ok));
     clearInterval(watchdog);
+    instrument = null;
+    hang.saw(`app start ${launches}, ended`);
+    if (hung) {
+      hung = false;
+      await hang.during('starting the emulator again after a hang', async () => {
+        await restartEmulator();
+        heap.rebooted();
+        await prepare();
+        await reverse();
+        await setClock(nowEpoch);
+      });
+    }
     // The adb drops while the screen drew, read before anything below restarts adbd (prepare's `adb root` is a drop
     // of its own): what adb wrote to `am instrument`'s stderr counts too (its connection is adb's).
     adbWatch.note(adbErr);
@@ -1166,6 +1221,7 @@ async function main() {
       queue.length = 0;
     }
   } finally {
+    hang.stop();
     clearInterval(pin);
     adbWatch.stop();
     for (const cleanup of [() => adb('reverse', '--remove', `tcp:${controlPort}`), () => adb('reverse', '--remove', `tcp:${fakePort}`),

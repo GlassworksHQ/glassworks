@@ -377,9 +377,12 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // `.title` and its icon read `--primary-text-color`, a subtitle `--secondary-text-color`: a card_mod's on this
         // ha-card, else an enclosing card's, else the theme's (#3100: mod-card-panel-shape's headings are #6f7b90).
         val textVar = if (isSubtitle) "secondary-text-color" else "primary-text-color"
-        val textColor = (cardModVar(config.raw, vars, textVar) ?: ctx.cardVars[textVar])
+        val textColor = (if (isSubtitle) null else ctx.cssVarColor("ha-heading-card-title-color")) ?: (cardModVar(config.raw, vars, textVar) ?: ctx.cardVars[textVar])
             ?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) }
             ?: if (isSubtitle) ctx.theme.secondaryTextColor else ctx.theme.primaryTextColor
+
+        // `--ha-heading-card-title-font-size` takes the line with it: 1.6 times the size. A subtitle has its own.
+        val sizeCss = if (isSubtitle) 14f else ctx.cssVarFontSize("ha-heading-card-title-font-size") ?: 16f
 
         // HA's `hui-heading-card`: [icon] heading ........ [entity badges]
         val row = HeadingRow(ctx)
@@ -392,7 +395,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             }
             // The heading's icon and a tap_action's chevron (`ha-icon-next`) are 18 px flex items of the row (`--mdc-icon-size`).
             val icons = !config.icon.isNullOrBlank() || ActionConfig.parse(config.raw.actionOf("tap_action"), "none").action != "none"
-            return maxOf(if (isSubtitle) 16.8f else 25.6f, if (icons) 18f else 0f, badgeHeight)
+            return maxOf(ctx.scaledSp(if (isSubtitle) 16.8f else 1.6f * sizeCss), if (icons) 18f else 0f, badgeHeight)
         }
         var rowHeight = 0f
         minCss = cardMinHeight
@@ -411,10 +414,10 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
                 LayoutParams(ctx.px(18f), ctx.px(18f)).apply { marginEnd = ctx.px(8f) })
         }
         // `.content .heading`: `white-space: nowrap; overflow: hidden; text-overflow: ellipsis` (hui-heading-card.ts:238-249).
-        val hView = cutTextView(ctx, if (isSubtitle) 14f else 16f, textColor, if (isSubtitle) Inter.MEDIUM else Inter.REGULAR).apply {
+        val hView = cutTextView(ctx, sizeCss, textColor, if (isSubtitle) Inter.MEDIUM else Inter.REGULAR).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            setCssLetterSpacing(0.1f / (if (isSubtitle) 14f else 16f))
+            setCssLetterSpacing(ctx.spacingEm(0.1f, sizeCss))
         }
         // `.content`'s line-height (`--ha-line-height-normal`, 1.6, or the subtitle's condensed 1.2), with the title's
         // baseline where GeckoView puts it in that line box. The line is centered in the row (a subtitle's 16.8 px line
@@ -504,7 +507,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // HA's badge sets no `direction`: its state takes the page's, "C° 21.4" on a Hebrew page (#3027).
         val state = textView(ctx, 14f, ctx.theme.secondaryTextColor).apply {
             maxLines = 1
-            setCssLetterSpacing(0.1f / 14f)
+            setCssLetterSpacing(ctx.spacingEm(0.1f, 14f))
             transformationMethod = dev.glassworks.engine.vitro.ui.PageParagraph
         }
         // A flex row: from the right in a right-to-left page (#3027).
