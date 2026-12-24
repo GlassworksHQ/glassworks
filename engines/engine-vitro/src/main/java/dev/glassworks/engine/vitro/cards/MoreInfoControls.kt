@@ -112,11 +112,15 @@ internal class StateCardRow(context: Context, private val badge: View, private v
     }
 }
 
-/** Copy the panel's immersive mode. True when the dialog must account for the keyboard itself. */
+/**
+ * What every dialog's window needs: the panel's immersive mode, and its input counted as the page's
+ * ([asksForInput]), so the screen stays on while somebody uses it. True when the dialog must account for the keyboard itself.
+ */
 @Suppress("DEPRECATION")
 internal fun Window.keepPanelFullscreen(context: Context): Boolean {
     var host = context
     while (host is android.content.ContextWrapper && host !is android.app.Activity) host = host.baseContext
+    asksForInput(context)
     val owner = (host as? android.app.Activity)?.window ?: return false
     if (dev.glassworks.platform.Platform.hasWindowInsetsController) {
         return dev.glassworks.platform.Platform.matchSystemBarsWithInsets(this, owner)

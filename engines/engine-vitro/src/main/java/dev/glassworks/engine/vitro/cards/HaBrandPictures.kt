@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-package dev.glassworks.engine.vitro.panels
+package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Bitmap
 import android.net.Uri
@@ -12,11 +12,12 @@ import org.json.JSONObject
 import java.lang.ref.WeakReference
 
 /**
- * HA's brands-url.ts (frontend 20261125.1). One request shared by the open picker's device rows.
- * The token stays with the picker. The session's image loader coalesces requests and caches the
+ * The integrations' pictures: HA's brands-url.ts (frontend 20261125.1), for `ha-domain-icon` with `brand-fallback` and the
+ * target picker's device rows. One request for whoever holds it: an open picker, a logbook, an entry's detail.
+ * The token stays with them. The session's image loader coalesces requests and caches the
  * decoded icons by full URL, including the home, integration, theme and token.
  */
-internal class TargetPickerBrands(private val ctx: VitroCardContext, private val changed: () -> Unit) {
+internal class HaBrandPictures(private val ctx: VitroCardContext, private val changed: () -> Unit) {
     // ListView binds new rows during a resize. Paint a known image in that very frame, without
     // retaining it after the shared image cache releases it.
     private val icons = mutableMapOf<String, WeakReference<Bitmap>>()
@@ -79,7 +80,9 @@ internal class TargetPickerBrands(private val ctx: VitroCardContext, private val
         }
     }
 
+    /** [domain]'s picture, filled in once it's read; null until Home Assistant's token is here ([changed] then) and for no domain. */
     fun icon(domain: String): ImageView? {
+        if (!INTEGRATION_DOMAIN.matches(domain)) return null
         val current = token ?: return null
         val image = ImageView(ctx.context)
         icons[domain]?.get()?.takeUnless { it.isRecycled }?.let {
@@ -99,6 +102,8 @@ internal class TargetPickerBrands(private val ctx: VitroCardContext, private val
     }
 
     companion object {
+        /** What an integration's domain can be, so nothing else gets into an address. */
+        val INTEGRATION_DOMAIN = Regex("[a-z0-9_]+")
         private const val REFRESH_MS = 30 * 60 * 1000L
         private val RETRIES_MS = longArrayOf(500, 1000, 2000, 5000, 10000, 15000)
     }

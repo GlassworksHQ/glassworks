@@ -75,7 +75,7 @@ internal class CalendarMorePopover(
     fun show(cardHost: View, cellRect: Rect, alignTop: Int) {
         if (open != null || !cardHost.isAttachedToWindow) return
         val rtl = pageRtl(cardHost)
-        val window = PopupWindow(ctx.context)
+        val window = PopupWindow(ctx.context).apply { asksForInput(ctx.context) }
         val container = object : FrameLayout(ctx.context) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
                 if (event.action == KeyEvent.ACTION_UP && (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_ESCAPE)) {
