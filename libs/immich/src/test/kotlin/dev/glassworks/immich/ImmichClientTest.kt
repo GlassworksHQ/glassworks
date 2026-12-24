@@ -160,7 +160,8 @@ class ImmichClientTest {
         val order = ArrayList<String>()
         val body = object : ByteArrayInputStream(ByteArray(10)) { override fun close() { order += "body" } }
         val answer = ImmichHttp.Response(200, emptyMap(), body) { order += "connection" }
-        answer.close()
+        answer.disconnect()
+        assertEquals("the body is its reader's", listOf("connection"), order)
         answer.close()
         assertEquals(listOf("connection", "body"), order)
     }

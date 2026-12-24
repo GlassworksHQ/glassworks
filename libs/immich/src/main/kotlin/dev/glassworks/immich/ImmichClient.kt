@@ -95,7 +95,10 @@ public class ImmichVideo internal constructor(
     public val length: Long,
     private val response: ImmichHttp.Response,
 ) : Closeable {
-    /** Ends the download, however much of it was read. */
+    /** Cuts the connection, from any thread, which ends a read that waits for the server. [close] is still due after it. */
+    public fun disconnect(): Unit = response.disconnect()
+
+    /** Ends the download, however much of it was read. Not while another thread reads [body]. */
     override fun close(): Unit = response.close()
 }
 

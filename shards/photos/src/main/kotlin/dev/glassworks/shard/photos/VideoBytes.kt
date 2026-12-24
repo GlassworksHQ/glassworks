@@ -55,8 +55,9 @@ internal class VideoBytes(private val from: (Long) -> ImmichVideo) : MediaDataSo
     /** Cuts the connection, which ends a read that's waiting for the server. Off the main thread. */
     override fun close() {
         closed = true
-        // Without the lock, which that read holds. One that's only connecting sees [closed] once it has.
-        stream?.let { runCatching { it.close() } }
+        // Without the lock, which that read holds. One that's only connecting sees [closed] once it has. The body is
+        // closed below, when nobody reads it: Android's isn't made for two threads.
+        stream?.let { runCatching { it.disconnect() } }
         synchronized(this) {
             blocks.clear()
             shut()

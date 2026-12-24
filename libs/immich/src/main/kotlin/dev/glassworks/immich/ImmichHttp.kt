@@ -42,16 +42,26 @@ public fun interface ImmichHttp {
         public val body: InputStream,
         private val done: () -> Unit = {},
     ) : Closeable {
-        private val closed = AtomicBoolean()
+        private val cut = AtomicBoolean()
+
+        /**
+         * Releases the connection and leaves [body] alone, so another thread may call it while one reads: on Android the
+         * read then fails at once, elsewhere it may wait for its timeout. [close] is still due, after that read.
+         */
+        public fun disconnect() {
+            if (!cut.getAndSet(true)) done()
+        }
 
         /**
          * Releases the connection, then closes [body]: the other way round, Android first reads on in a body that isn't
-         * at its end. From another thread it also ends a read that's waiting for the server. Again does nothing.
+         * at its end. Not while another thread reads [body].
          */
         override fun close() {
-            if (closed.getAndSet(true)) return
-            done()
-            try { body.close() } catch (_: IOException) {}
+            try {
+                disconnect()
+            } finally {
+                try { body.close() } catch (_: IOException) {}
+            }
         }
     }
 

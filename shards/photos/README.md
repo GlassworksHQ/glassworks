@@ -24,7 +24,7 @@ Photos works with Immich 2.0.0 and later.
 
 1. **Make an API key in Immich:** **Account Settings → API Keys → New API Key**. Give it only these permissions:
    - `album.read`, for the list of albums;
-   - `asset.read`, for the images in an album;
+   - `asset.read`, for the photos and videos in an album;
    - `asset.view`, for each image's preview, and for videos.
 2. **Enter the address** of your Immich server, as you open it in a browser:
    - `https://photos.example.com` works anywhere, with or without a trailing `/` or `/api`, and with a port or a path

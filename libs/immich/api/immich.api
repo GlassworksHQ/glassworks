@@ -82,6 +82,7 @@ public final class dev/glassworks/immich/ImmichHttp$Response : java/io/Closeable
 	public fun <init> (ILjava/util/Map;Ljava/io/InputStream;Lkotlin/jvm/functions/Function0;)V
 	public synthetic fun <init> (ILjava/util/Map;Ljava/io/InputStream;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun close ()V
+	public final fun disconnect ()V
 	public final fun getBody ()Ljava/io/InputStream;
 	public final fun getHeaders ()Ljava/util/Map;
 	public final fun getStatus ()I
@@ -119,6 +120,7 @@ public final class dev/glassworks/immich/ImmichVersion : java/lang/Comparable {
 
 public final class dev/glassworks/immich/ImmichVideo : java/io/Closeable {
 	public fun close ()V
+	public final fun disconnect ()V
 	public final fun getBody ()Ljava/io/InputStream;
 	public final fun getLength ()J
 }
