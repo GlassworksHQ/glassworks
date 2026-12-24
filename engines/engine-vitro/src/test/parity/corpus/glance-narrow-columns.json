@@ -1,0 +1,73 @@
+{
+ "title": "Two glance cards of five columns side by side, icons only and without names: at 150 px four entities fit on a line (#3712)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "horizontal-stack",
+  "cards": [
+   {
+    "type": "glance",
+    "columns": 5,
+    "show_name": false,
+    "show_state": false,
+    "entities": [
+     "light.n0",
+     "light.n1",
+     "light.n2",
+     "light.n0",
+     "light.n1"
+    ]
+   },
+   {
+    "type": "glance",
+    "columns": 5,
+    "show_name": false,
+    "entities": [
+     "light.n1",
+     "light.n1",
+     "light.n1",
+     "light.n1",
+     "light.n1"
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.n0": {
+    "state": "off",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": null
+    }
+   },
+   "light.n1": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Shelf",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   },
+   "light.n2": {
+    "state": "off",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Porch",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": null
+    }
+   }
+  }
+ }
+}

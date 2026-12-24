@@ -1,0 +1,63 @@
+{
+ "title": "Three picture-glance cards side by side: the icon runs over the bar's padding at 150 px (#3765)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "horizontal-stack",
+  "cards": [
+   {
+    "type": "picture-glance",
+    "title": "Porch",
+    "image": "/local/vitro-harness-fixtures/images/album.png",
+    "entities": [
+     "light.porch"
+    ],
+    "grid_options": {
+     "rows": 2,
+     "columns": 6
+    }
+   },
+   {
+    "type": "picture-glance",
+    "title": "Porch",
+    "image": "/local/vitro-harness-fixtures/images/album.png",
+    "entities": [
+     "light.porch"
+    ],
+    "grid_options": {
+     "rows": 2,
+     "columns": 6
+    }
+   },
+   {
+    "type": "picture-glance",
+    "title": "Porch",
+    "image": "/local/vitro-harness-fixtures/images/album.png",
+    "entities": [
+     "light.porch"
+    ],
+    "grid_options": {
+     "rows": 2,
+     "columns": 6
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.porch": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff",
+     "friendly_name": "Porch",
+     "supported_features": 0
+    }
+   }
+  }
+ }
+}
