@@ -16,6 +16,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ButtonGroup
+import dev.glassworks.engine.vitro.cards.WeatherIconView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -260,6 +261,31 @@ class PanelFillTest {
             val narrow = at(100, 420)
             assertTrue("taller than the view: $narrow", narrow.first == 100 && narrow.second > 420)
             assertEquals(960 to 420, at(960, 420))
+        }
+    }
+
+    /** A weather card from 235 px up is drawn larger. Being asked for its own height first doesn't build it small and large again each time. */
+    @Test
+    fun aWeatherCardKeepsItsSizeThroughAChange() {
+        val days = List(3) { mapOf("datetime" to "2026-12-2${it + 4}T12:00:00+00:00", "temperature" to 10 + it, "templow" to it, "condition" to "sunny") }
+        fun weather(temperature: Double) =
+            store.putLocal(EntityState("weather.home", "sunny", mapOf("friendly_name" to "Home", "temperature" to temperature, "temperature_unit" to "°C", "forecast" to days)))
+        weather(4.5)
+        panel("""{"type":"weather-forecast","entity":"weather.home","show_forecast":true}""") { scroll ->
+            val card = cards(scroll).single()
+            assertEquals(480, card.height)
+            fun icons() = ParityViews.all(card).filterIsInstance<WeatherIconView>().toList()
+            val before = icons()
+            assertTrue("the large icon, 64 px, and the forecast's: ${before.map { it.width }}", before.size == 4 && before.maxOf { it.width } == 64)
+            card.requestLayout()
+            scroll.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(480, MeasureSpec.EXACTLY))
+            assertTrue("the forecast isn't built again", icons().zip(before).all { (a, b) -> a === b })
+            // Lower than 235 px it's small, and tall again after.
+            for ((height, icon) in listOf(200 to 48, 480 to 64)) {
+                scroll.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+                scroll.layout(0, 0, 960, height)
+                assertEquals("$height px", icon, icons().maxOf { it.width })
+            }
         }
     }
 
