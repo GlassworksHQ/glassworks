@@ -28,9 +28,11 @@ import dev.glassworks.engine.vitro.cards.EnergyGaugeCardView
 import dev.glassworks.engine.vitro.cards.EnergyGraphCardView
 import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.cards.EnergyTip
+import dev.glassworks.engine.vitro.cards.HaAlert
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
@@ -226,6 +228,23 @@ class EnergyChartsTest {
         idle()
         assertFalse(failed in texts(power))
         assertEquals(1f, chart(power).alphaIn(power))
+    }
+
+    /** One row of a section is 56 px, and four of its columns can be 150 px: the notice is whole there. */
+    @Test
+    fun aLowGaugeSaysItWhole() {
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray().put(JSONObject().put("ei", "sensor.fossil").put("pl", "co2signal"))))
+        put("sensor.fossil", "Fossil", "40", "%")
+        // Home Assistant here knows no `energy/fossil_energy_consumption`.
+        val gauge = EnergyGaugeCardView(ctx, LovelaceParser.parseCard(JSONObject("{type:'energy-carbon-consumed-gauge'}")), EnergyGaugeCardView.Kind.CARBON)
+        activity.setContentView(LinearLayout(activity).apply { addView(gauge, LinearLayout.LayoutParams(ctx.px(150f), ctx.px(56f))) })
+        idle()
+        val notice = all(gauge).filterIsInstance<HaAlert>().single()
+        assertTrue("inside the card", notice.top >= 0 && notice.bottom <= gauge.height)
+        val words = all(notice).filterIsInstance<TextView>().single()
+        assertTrue("its words are whole", words.layout.height <= words.height && words.top >= notice.paddingTop && words.bottom <= notice.height - notice.paddingBottom)
+        assertEquals(HaText.ui("ui.components.data-table.load_error"), words.text.toString().replace('\n', ' '))
+        HaDisplay.reset()
     }
 
     /** What's left of a view's own alpha under every one it's in, up to [card]. */

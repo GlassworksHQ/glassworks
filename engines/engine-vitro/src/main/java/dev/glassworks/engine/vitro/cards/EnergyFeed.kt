@@ -123,12 +123,13 @@ abstract class EnergyCardView internal constructor(ctx: VitroCardContext, config
         alone = missing.isNotEmpty() && below == null
         if (missing.isEmpty()) return
         val alert = HaAlert(ctx, "warning").apply { bind(HaText.ui("ui.components.data-table.load_error")) }
-        val side = ctx.px(16f)
         if (below != null) {
+            val side = ctx.px(16f)
             below.addView(alert, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(side, 0, side, side) })
         } else {
             others(shown = false)
-            addView(alert, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER).apply { setMargins(side, side, side, side) })
+            // Nothing over and under it: a gauge can be one row of a section, 56 px, and the words two lines there.
+            addView(alert, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER).apply { setMargins(ctx.px(8f), 0, ctx.px(8f), 0) })
         }
         notice = alert
     }
