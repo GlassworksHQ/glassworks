@@ -27,7 +27,7 @@ internal class GpuPrefs(
     private val ask: () -> String? = ::askOpenGl,
 ) {
     fun forThisDevice(context: Context): Map<String, Any> {
-        val name = try { renderer(context) } catch (e: Exception) { Log.w(logTag, "Couldn't ask for the graphics chip", e); null }
+        val name = renderer(context)
         return forRenderer(name).also { if (it.isNotEmpty()) Log.i(logTag, "Graphics chip $name: Gecko's driver workarounds are off (#3963)") }
     }
 
@@ -42,7 +42,8 @@ internal class GpuPrefs(
             return null
         }
         kept.edit().putString(ASKING, build).commit() // written before a driver can crash
-        val name = try { ask()?.takeIf { it.isNotBlank() } } catch (e: Exception) { Log.w(logTag, "No answer from OpenGL", e); null }
+        // EGL14 throws only this. Anything else ends the app once, and the note above keeps the question from coming back.
+        val name = try { ask()?.takeIf { it.isNotBlank() } } catch (e: IllegalArgumentException) { Log.w(logTag, "No answer from OpenGL", e); null }
         val e = kept.edit().remove(ASKING)
         // No answer is asked for again at the next start.
         if (name != null) e.putString(BUILD, build).putString(NAME, name)

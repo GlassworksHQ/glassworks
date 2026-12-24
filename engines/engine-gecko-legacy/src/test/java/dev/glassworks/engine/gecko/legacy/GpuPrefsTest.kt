@@ -46,7 +46,7 @@ class GpuPrefsTest {
 
     @Test
     fun `without an answer Gecko starts as ever, and the next start asks again`() {
-        for (answer in listOf<() -> String?>({ null }, { "" }, { error("no OpenGL") })) assertEquals(none, start(answer = answer))
+        for (answer in listOf<() -> String?>({ null }, { "" }, { throw IllegalArgumentException("no OpenGL") })) assertEquals(none, start(answer = answer))
         assertEquals(off, start { "PowerVR SGX 540" })
         assertEquals(4, asked)
     }
