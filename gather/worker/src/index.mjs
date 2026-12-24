@@ -817,7 +817,12 @@ export class Room extends DurableObject {
     if (room.device?.proposal?.requestedBy === 'agent' && room.device.proposal.status === 'pending')
       delete room.device.proposal;
     delete room.agent;
-    for (const ws of this.ctx.getWebSockets('agent')) if (ws.readyState === 1) ws.close(4000, 'Disconnected');
+    // Say it is final, so the thread's bridge drops its key instead of reconnecting.
+    for (const ws of this.ctx.getWebSockets('agent'))
+      if (ws.readyState === 1) {
+        ws.send(JSON.stringify({ ended: true, reason: 'Someone in the room disconnected Gather AI.' }));
+        ws.close(4000, 'Disconnected');
+      }
   }
   reject(ws, reason = 'That is no longer available. Check the session and try again.') {
     if (this.ack(ws, false, reason)) return;

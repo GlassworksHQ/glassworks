@@ -276,7 +276,7 @@ test('a paired thread returns after a drop with its own key, never after a disco
   assert.ok((await a.until((d) => d.stage === 'connected')).events.some((e) => e.text === 'Are you there?'));
   await m.until((d) => d.agent && !d.agent.offline);
   o.send({ op: 'detach' });
-  await a.ended();
+  await a.until((d) => d.ended);
   assert.equal((await upgrade(mine, '/agent')).status, 404);
   m.send({ op: 'end' });
 });
