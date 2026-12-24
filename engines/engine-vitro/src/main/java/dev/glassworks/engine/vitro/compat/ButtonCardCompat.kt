@@ -54,6 +54,10 @@ internal object ButtonCardCompat {
         checkCustomFields(raw, "custom_fields", reasons)
         checkStyles(raw.opt("styles"), "styles", reasons, notes)
         val states = raw.opt("state")
+        val cardStyles = listOf(raw) + ((states as? JSONArray)?.let { a -> (0 until a.length()).mapNotNull(a::optJSONObject) }).orEmpty()
+        if (ButtonCardCss.placesGradient(cardStyles.flatMap { ButtonCardCss.declarations(it.optJSONObject("styles")?.opt("card")).orEmpty() })) {
+            reasons += sets("styles.card", ButtonCardCss.notDrawn("background-size"))
+        }
         if (states != null && states != JSONObject.NULL) {
             if (states !is JSONArray) {
                 reasons += "button-card `state:` isn't a list"
@@ -260,9 +264,11 @@ internal object ButtonCardCompat {
                     (VitroSupport.KNOWN_GAP_PROPERTIES["card variable"] ?: "")
                 null
             } ?: continue
-            reasons += "button-card `$where` sets $problem"
+            reasons += sets(where, problem)
         }
     }
+
+    private fun sets(where: String, problem: String) = "button-card `$where` sets $problem"
 
     private fun actionDoesSomething(v: Any?): Boolean {
         val a = v as? JSONObject ?: return v is String && v.isNotEmpty()
