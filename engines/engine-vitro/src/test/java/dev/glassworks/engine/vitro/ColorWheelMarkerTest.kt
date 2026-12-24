@@ -40,7 +40,6 @@ class ColorWheelMarkerTest {
     private fun drawn() = Bitmap.createBitmap(400, 400, Bitmap.Config.ARGB_8888).also { wheel.draw(Canvas(it)) }
     private fun touch(action: Int, x: Float, y: Float) = MotionEvent.obtain(0, 0, action, x, y, 0).let { wheel.dispatchTouchEvent(it); it.recycle() }
 
-    /** How far down from [y] the marker's fill goes at [x]: to its white ring, which is brighter than the wheel's edge. */
     private fun shade(b: Bitmap, x: Int, y: Int) = Color.red(b.getPixel(x, y))
 
     @Test fun theShadowIsTwoBlursOfTheRingedCircle() {
@@ -71,8 +70,6 @@ class ColorWheelMarkerTest {
         idle(150)
         val b = drawn()
         assertTrue("its shadow is back at the ring", shade(b, 200, 219) in 195..230)
-        assertEquals("nothing is left above", 255, shade(b, 200, 200 - 25 + 45 + 20), 4)
+        assertTrue("the ring isn't up there any more", shade(b, 200, 135) < 230)
     }
-
-    private fun assertEquals(what: String, a: Int, b: Int, by: Int) = assertTrue("$what: $b", kotlin.math.abs(a - b) <= by)
 }
