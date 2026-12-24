@@ -271,6 +271,21 @@ class ShardPanelTest {
         }
     }
 
+    @Test fun `a view asked for while the page is on its way to another is opened, though it still shows`() {
+        val (a, _) = shard()
+        val (b, _) = shard("b")
+        fun at(path: String) = "http://192.0.2.10:8123$path"
+        assertTrue(a.showView("/dashboard-hall/porch"))
+        assertTrue("the page says it's still here", b.showView("/lovelace/0"))
+        assertEquals(listOf(at("/dashboard-hall/porch"), at("/lovelace/0")), page.shown)
+        assertTrue(a.showView("/lovelace/0"))
+        assertEquals("it's where the page goes last", 2, page.shown.size)
+        assertTrue(a.showView("/dashboard-hall/porch"))
+        now += ShardPanel.SETTLE_MS + 1
+        assertTrue(a.showView("/lovelace/0"))
+        assertEquals("the page never went, and is here", 3, page.shown.size)
+    }
+
     @Test fun `only dashboard views are shown, on the panel's own Home Assistant`() {
         val (a, _) = shard()
         assertTrue(a.showView("/dashboard-hall/porch"))

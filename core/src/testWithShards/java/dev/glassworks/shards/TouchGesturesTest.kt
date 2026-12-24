@@ -237,6 +237,12 @@ class TouchGesturesTest {
         repeat(2) { tap(TOP_RIGHT) }
         tap(TOP_RIGHT, watch = false)
         pass(2_000)
+        assertEquals("the taps before it count", listOf("CornerTaps(TOP_RIGHT, 2)"), made)
+        made.clear()
+        tap(TOP_RIGHT)
+        tap(BOTTOM_LEFT, watch = false)
+        tap(BOTTOM_LEFT)
+        pass(2_000)
         send(MotionEvent.ACTION_DOWN, TOP_RIGHT, watch = false)
         pass(2_000)
         send(MotionEvent.ACTION_UP, TOP_RIGHT)

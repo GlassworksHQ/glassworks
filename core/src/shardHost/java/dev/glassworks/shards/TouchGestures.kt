@@ -64,7 +64,7 @@ internal class TouchGestures(
             MotionEvent.ACTION_MOVE -> move(ev)
             MotionEvent.ACTION_POINTER_UP -> firstUp(ev)
             MotionEvent.ACTION_UP -> up(ev)
-            MotionEvent.ACTION_CANCEL -> reset()
+            MotionEvent.ACTION_CANCEL -> notOurs()
         }
     }
 
@@ -74,9 +74,16 @@ internal class TouchGestures(
         endRuns()
     }
 
-    private fun down(ev: MotionEvent, area: Area, watch: Boolean) {
+    /** The touch under way isn't a gesture's (a card's, or the system took it). The taps before it were a run of their own. */
+    fun notOurs() {
         drop()
-        if (!watch) return endRuns()
+        finishTaps()
+        endRuns()
+    }
+
+    private fun down(ev: MotionEvent, area: Area, watch: Boolean) {
+        if (!watch) return notOurs()
+        drop()
         this.area = area
         downAt = ev.eventTime
         allDownAt = ev.eventTime

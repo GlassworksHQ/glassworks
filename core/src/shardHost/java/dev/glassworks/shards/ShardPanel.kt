@@ -100,6 +100,9 @@ class ShardPanel(
     private val lastRefusal = HashMap<String, Refusal>()
     /** When each shard last heard of a gesture, until a control answers it ([ANSWER_MS]). */
     private val gestureHeard = HashMap<String, Long>()
+    /** The last view a shard's [Controls.showView] opened, and when: the page gets there a little later ([SETTLE_MS]). */
+    private var lastShown: String? = null
+    private var lastShownAt = 0L
     /** Made only while a shard listens for gestures. */
     private var gestures: TouchGestures? = null
 
@@ -145,7 +148,7 @@ class ShardPanel(
         val g = gestures ?: return
         val first = ev.actionMasked == MotionEvent.ACTION_DOWN
         // Another finger that lands on a card: the touch isn't only the dashboard's any more.
-        if (ev.actionMasked == MotionEvent.ACTION_POINTER_DOWN && onCard(ev)) return g.reset()
+        if (ev.actionMasked == MotionEvent.ACTION_POINTER_DOWN && onCard(ev)) return g.notOurs()
         g.touch(ev, if (first) area() else NO_AREA, watch = first && dashboard && screen.on && !inFront() && !onCard(ev))
     }
 
@@ -213,8 +216,9 @@ class ShardPanel(
             if (!ViewPaths.allowed(path, dashboards()) || !ownHomeAssistant(now)) return@control false
             val origin = now?.let { dev.glassworks.auth.FrontendUrls.originOf(it) } ?: return@control false
             val url = origin.trimEnd('/') + path
-            // Already there: going again would only add a step for Back.
-            now == url || p.show(url)
+            // Already there: going again would only add a step for Back. Unless the page is on its way elsewhere.
+            if (now == url && !goingElsewhere(url)) return@control true
+            p.show(url).also { if (it) { lastShown = url; lastShownAt = clock() } }
         }
 
         override fun startVoiceTurn(): Boolean = control(Control.VOICE_TURN) {
@@ -263,6 +267,9 @@ class ShardPanel(
             return done
         }
     }
+
+    /** Whether a shard just opened a view other than [url], which the page may not have reached yet. Main thread. */
+    private fun goingElsewhere(url: String) = lastShown.let { it != null && it != url } && clock() - lastShownAt <= SETTLE_MS
 
     /** Sets what [id] listens for; returns the kinds it added, whose current value it should hear. */
     private fun setListening(id: String, kinds: Set<PanelEventKind>, deliver: (ShardEvent) -> Unit): Set<PanelEventKind> {
@@ -390,6 +397,9 @@ class ShardPanel(
 
         /** How soon after a gesture a shard's control answers it, and so doesn't count toward its limit. */
         const val ANSWER_MS = 2_000L
+
+        /** How long the page may take to say it's at the view a shard opened. */
+        const val SETTLE_MS = 2_000L
 
         /** For the touches after the first: the recognizer keeps the first one's. */
         private val NO_AREA = TouchGestures.Area(0, 0, 1f)
