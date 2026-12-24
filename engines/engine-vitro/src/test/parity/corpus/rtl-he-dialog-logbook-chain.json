@@ -26,7 +26,7 @@
   "states": {
    "light.ceiling": {
     "state": "on",
-    "last_changed": "-80m",
+    "last_changed": -4800,
     "attributes": {
      "friendly_name": "תקרה",
      "supported_color_modes": [

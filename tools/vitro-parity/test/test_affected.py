@@ -217,6 +217,7 @@ class KotlinTest(unittest.TestCase):
         self.assertIn(A.DIALOG, types)
         self.assertEqual(self.climb((CARDS + "HaConfirmDialog.kt", "HaConfirmDialog"), m=m), ({A.DIALOG}, None))
         self.assertEqual(self.climb((CARDS + "HaCodeDialog.kt", "HaCodeDialog"), m=m), ({A.DIALOG}, None))
+        self.assertEqual(self.climb((CARDS + "LogbookDetailView.kt", "LogbookDetailView"), m=m), ({A.DIALOG}, None))
         self.assertFalse(A.tap_only(A.VITRO_SRC + "dev/glassworks/engine/vitro/clarity/VitroClarity.kt"))
         dialog_cases = {"dialog-confirm-dark": {"dialog": "confirm"}, "tile-a": {"card": {"type": "tile"}}}
         self.assertEqual(A.cases_for_types(dialog_cases, {A.DIALOG}), {"dialog-confirm-dark": ["its dialog"]})
@@ -254,12 +255,12 @@ class KotlinTest(unittest.TestCase):
                                                "TileCardModeFeatures.kt:buildAlarmModesFeature",
                                                "TileCardModeFeatures.kt:buildLockCommandsFeature", "VitroEngine.kt:VitroEngine"},
         ("HaConfirmDialog.kt", "HaConfirmDialog"): {"EntityRowControls.kt:EntityRowControls",
-                                                     # Its ServiceNames alone, for a tapped entry's "Action used".
-                                                     "LogbookDetailDialog.kt:LogbookDetailDialog",
                                                      "MushroomAlarmControlPanelCard.kt:MushroomAlarmControlPanelCardView",
                                                      "TodoItemEditDialog.kt:TodoItemEditDialog",
                                                      "TodoListCard.kt:TodoListCardView",
                                                      "VitroCardContext.kt:VitroCardContext", "VitroEngine.kt:VitroEngine"},
+        # A row's tap opens its entry's detail (#3989).
+        ("LogbookDetailDialog.kt", "LogbookDetails"): {"LogbookRows.kt:LogbookRows"},
     }
 
     def test_who_names_a_tap_only_declaration_is_pinned(self):
