@@ -1,0 +1,98 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.manage
+
+import android.app.Activity
+import android.app.Application
+import android.os.Looper
+import android.view.MotionEvent
+import android.view.View
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Duration
+
+/** A browser's gesture on the panel ([RemoteTouch]): as a finger would make it, and never against one. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class RemoteTouchTest {
+    private val seen = ArrayList<String>()
+    private val target = object : View(Robolectric.buildActivity(Activity::class.java).setup().get()) {
+        override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+            seen += "${MotionEvent.actionToString(e.actionMasked).removePrefix("ACTION_")} ${e.x.toInt()},${e.y.toInt()} ${e.eventTime - e.downTime}"
+            return true
+        }
+    }.apply { layout(0, 0, 1001, 501) }
+    private var refused: String? = null
+    private val touch = RemoteTouch(target, { refused })
+    private val answers = ArrayList<String?>()
+
+    private fun play(g: String) = touch.play(ManageRemote.Gesture.read(g)!!) { answers += it }
+    private fun wait(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+
+    @Test fun aTapIsDownAndUpAMomentLater() {
+        play("0.5,0.5,0")
+        assertTrue("not over yet", answers.isEmpty())
+        wait(100)
+        assertEquals(listOf("DOWN 500,250 0", "UP 500,250 60"), seen)
+        assertEquals(listOf<String?>(null), answers)
+    }
+
+    @Test fun aSwipeKeepsItsPace() {
+        play("0,1,0;0.5,0.5,100;1,0,250")
+        wait(120)
+        assertEquals(listOf("DOWN 0,500 0", "MOVE 500,250 100"), seen)
+        wait(200)
+        assertEquals("UP 1000,0 250", seen.last())
+    }
+
+    @Test fun aFingerOnTheScreenEndsItAndHoldsTheNextOff() {
+        play("0.5,0.5,0;0.5,0.5,2000")
+        wait(500)
+        touch.fingerDown()
+        assertEquals("CANCEL 500,250 500", seen.last())
+        assertEquals(1, answers.size)
+        assertTrue(answers.single()!!.contains("Someone is using the panel"))
+        wait(3_000)
+        assertEquals("nothing of it is left", 2, seen.size)
+        touch.fingerDown()
+        play("0.1,0.1,0")
+        assertEquals("not while the finger is about", 2, seen.size)
+        wait(3_100)
+        play("0.1,0.1,0")
+        wait(100)
+        assertNull(answers.last())
+    }
+
+    /** A swipe that opens the panel's settings menu stops there: the menu gets no touch. */
+    @Test fun whatThePanelKeepsForItselfGetsNoneOfIt() {
+        refused = "It shows its settings."
+        play("0.5,0.5,0")
+        assertTrue(seen.isEmpty())
+        assertEquals(listOf<String?>("It shows its settings."), answers)
+        refused = null
+        play("0.5,0.5,0;0.6,0.5,100;0.7,0.5,200")
+        wait(110)
+        refused = "It shows its settings."
+        wait(500)
+        assertEquals(listOf("DOWN 500,250 0", "MOVE 600,250 100", "CANCEL 600,250 200"), seen)
+        assertEquals("It shows its settings.", answers.last())
+        assertEquals(2, answers.size)
+    }
+
+    @Test fun oneGestureAtATime() {
+        play("0.5,0.5,0;0.5,0.5,1000")
+        play("0.1,0.1,0")
+        assertEquals(1, answers.size)
+        wait(1_100)
+        assertEquals(listOf("DOWN 500,250 0", "MOVE 500,250 1000", "UP 500,250 1000"), seen)
+    }
+}

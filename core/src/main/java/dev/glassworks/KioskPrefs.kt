@@ -150,6 +150,11 @@ class KioskPrefs(
         lanSetupUntil = 0L
     }
 
+    /** A Home Assistant administrator may control this panel from its Manage page ([dev.glassworks.manage.ManageRemote]). Off until someone at the panel says so. */
+    var remoteControl: Boolean
+        get() = sp.getBoolean("remote_control", false)
+        set(v) = sp.edit().putBoolean("remote_control", v).apply()
+
     /** Pairing over the LAN is open because someone re-armed it, not only because Home Assistant hasn't added the panel. */
     val lanSetupArmed: Boolean
         get() = haSeen && System.currentTimeMillis() < lanSetupUntil

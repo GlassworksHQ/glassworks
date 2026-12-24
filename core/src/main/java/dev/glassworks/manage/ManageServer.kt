@@ -89,7 +89,12 @@ class ManageServer(
 
     private val handoffs = PerAddress(HANDOFFS_PER_WINDOW, HANDOFF_WINDOW_MS)
 
-    private val api = ManageApi(host, tokens, haBase, ::apply, PENDING, event, ::ask, ::answered, ManageFleet(host, event))
+    private val fleet = ManageFleet(host, event)
+
+    /** Remote control of this panel's screen, from its own page only. */
+    private val remote = ManageRemote(host, fleet, event, monoMs, later = { ms, f -> sweeper?.schedule({ runCatching(f) }, ms, TimeUnit.MILLISECONDS) })
+
+    private val api = ManageApi(host, tokens, haBase, ::apply, PENDING, event, ::ask, ::answered, fleet)
 
     private val backup = ManageBackup(host, pages, event, ::apply, PENDING, ::ask, ::answered, monoMs)
 
@@ -125,6 +130,7 @@ class ManageServer(
     private fun endSession(session: String, now: Boolean = false) {
         asked.entries.removeIf { it.value.session == session }
         backup.forget(session)
+        remote.end(session)
         if (now) {
             val k = kept[session] ?: unrevoked[session]
             val ended = endKept(session)
@@ -263,7 +269,10 @@ class ManageServer(
      * Ends the kept sign-ins of sessions that have ended (run out, signed out elsewhere, HA's address changed). Runs
      * every [sweepMs] on its own thread, so no request waits on Home Assistant's revoke (CodeRabbit on #534).
      */
-    fun sweep() = dropEnded()
+    fun sweep() {
+        remote.sweep()
+        dropEnded()
+    }
 
     private fun dropEnded() {
         // Copies made by iterating: toList()'s one-item shortcut can call next() on a key another thread just took.
@@ -369,7 +378,7 @@ class ManageServer(
 
     private fun signedOut(req: HttpRequest): HttpResponse {
         // All panels' calls get an answer the page can read: a redirect is an error to it, which it would take for an outage.
-        if (req.method == "POST" && (req.path == HA_ACCESS || req.path == HA_FORGET || req.path == HA_KEEP)) return json(401, JSONObject().put("problem", MANAGE_ENDED))
+        if (req.method == "POST" && (req.path == HA_ACCESS || req.path == HA_FORGET || req.path == HA_KEEP || req.path in ManageRemote.ACTIONS)) return json(401, JSONObject().put("problem", MANAGE_ENDED))
         if (req.method == "POST") return HttpResponse.seeOther("/")
         // Arrived from another site (HA's "Visit"): the SameSite=Strict cookie stayed behind. Load the page again
         // from here, which is same-site, so the cookie comes. Browsers send Sec-Fetch-Site only to https and
@@ -541,6 +550,20 @@ class ManageServer(
         return HttpResponse.html(200, pages.panels(status, viewer, ha, session, if (v6) IPV6_HA else null, haSignIn), PageShell.securityHeaders() + mapOf("Content-Security-Policy" to csp))
     }
 
+    /** This panel's screen, and touching it ([ManageRemote]): a script of its own, which talks to this panel only. */
+    private fun remotePage(status: PanelStatus, viewer: ManagePages.Viewer): HttpResponse {
+        val body = pages.remote(status, viewer, shown = host.screen != null, allowed = host.remoteControl.allowed)
+        return HttpResponse.html(200, body, PageShell.securityHeaders() + mapOf("Content-Security-Policy" to REMOTE_CSP))
+    }
+
+    /** Its calls: a Home Assistant administrator's only, a picture of the screen included, never the panel's code alone. */
+    private fun remoteAction(req: HttpRequest, s: Session): HttpResponse {
+        if (s.with != SignedInWith.HOME_ASSISTANT) return json(403, JSONObject().put("problem", manageText("manage.remote.admin")))
+        val a = remote.handle(req, s.id, who(s))
+        val json = a.json ?: return HttpResponse(a.status, mapOf("Content-Type" to a.type, "Cache-Control" to "no-store", "X-Content-Type-Options" to "nosniff") + a.headers, a.bytes!!)
+        return json(a.status, json)
+    }
+
     /** [ManagePages.PANELS_SCRIPT] and what it imports: GET, no session (they hold nothing but code). */
     private fun script(name: String): HttpResponse {
         val bytes = name.takeIf { it in SCRIPT_FILES }?.let(scripts) ?: return HttpResponse.text(404, manageText("manage.error.notFound"))
@@ -672,6 +695,7 @@ class ManageServer(
             path == ManageBackup.PATH -> backup.page(req, s.id, viewer)
             path == ManageBackup.DOWNLOAD -> backup.download(who(s))
             path == ManagePages.PANELS -> panels(status, viewer, s.id)
+            path == ManageRemote.PATH -> remotePage(status, viewer)
             path == "/confirm/reboot" -> html(200, rebootDialog(status, viewer, null))
             else -> {
                 val edit = req.query["edit"]?.let { ManagePages.Dialog.Edit(it) }
@@ -946,6 +970,7 @@ class ManageServer(
                 is PanelCode.Check.Locked -> html(429, rebootDialog(host.status(), viewer, lockedText()))
             }
             "/settings" -> changeSetting(req, s, viewer)
+            in ManageRemote.ACTIONS -> remoteAction(req, s)
             ManageBackup.RESTORE -> backup.restore(req, s.id, who(s))
             ManageBackup.CANCEL -> backup.cancel(s.id)
             HA_ACCESS -> haAccess(s)
@@ -1140,10 +1165,17 @@ class ManageServer(
 
         /** All panels' scripts, served from the panel's assets (`manage/`). */
         const val SCRIPTS = "/manage/js/"
-        val SCRIPT_FILES = setOf("panels.js", "panels-core.js", "panels-fleet.js", "panels-bits.js", "panels-cards.js", "panels-settings.js", "panels-boot.js", "security.js")
+        val SCRIPT_FILES = setOf("panels.js", "panels-core.js", "panels-fleet.js", "panels-bits.js", "panels-cards.js", "panels-settings.js", "panels-boot.js", "remote.js", "remote-core.js", "security.js")
 
         /** CSP for Manage → Security when ADB controls are present (permits same-origin [ManagePages.SECURITY_SCRIPT] only). */
-        const val SECURITY_CSP = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+        val SECURITY_CSP = scriptCsp("data:", "'none'")
+
+        /** A page with a script of the panel's own: [img] is where its pictures come from, [connect] who it may talk to. */
+        private fun scriptCsp(img: String, connect: String) =
+            "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src $img; connect-src $connect; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+
+        /** The page with this panel's screen: its script talks to this panel, and draws the pictures it gets. */
+        val REMOTE_CSP = scriptCsp("blob:", "'self'")
 
         /** All panels' fresh access token from this session's kept Home Assistant sign-in, and its end (#466). */
         const val HA_ACCESS = "/manage/ha/access"

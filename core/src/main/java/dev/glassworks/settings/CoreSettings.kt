@@ -162,6 +162,7 @@ class CoreSettings(
         SettingsPlace.SECURITY to SettingsSection(SECURITY, settingsText("settings.security.title"), listOfNotNull(
             setupOverNetwork(),
             if (prefs.lanSetupArmed) closeSetup() else null,
+            remoteControl(),
             live.factoryReset?.let(::factoryReset),
         )),
         // Keep the pane API's ordering slot. settingsOrder omits the page and its link when Vitro is off.
@@ -400,6 +401,23 @@ class CoreSettings(
         done(null)
     }
 
+    /**
+     * Whether a Home Assistant administrator may control the panel from its Manage page ([dev.glassworks.manage.ManageRemote]).
+     * Allowing it takes someone at the panel; turning it off doesn't.
+     */
+    private fun remoteControl() = if (prefs.remoteControl) SettingsItem.Action(
+        title = REMOTE,
+        detail = { settingsText("settings.security.remoteOn") },
+        label = settingsText("settings.security.remoteStop"),
+    ) { done -> prefs.remoteControl = false; done(null) } else SettingsItem.Action(
+        title = REMOTE,
+        detail = { settingsText("settings.security.remoteOff") },
+        label = settingsText("settings.security.allow"),
+        confirm = SettingsItem.Confirm(settingsText("settings.security.remoteAsk"), settingsText("settings.security.remoteDetail"), settingsText("settings.security.allow")),
+        needsCode = true,
+        needsHomeAssistant = true,
+    ) { done -> prefs.remoteControl = true; done(null) }
+
     private fun factoryReset(reset: (done: (String?) -> Unit) -> Unit) = SettingsItem.Action(
         title = FactoryReset.TITLE,
         detail = { FactoryReset.DETAIL },
@@ -602,6 +620,7 @@ class CoreSettings(
         val BRIGHTNESS_TITLE: String get() = settingsText("settings.screen.brightness")
         val ROTATION_TITLE: String get() = settingsText("settings.screen.rotation")
         val SETUP_OVER_NETWORK: String get() = settingsText("settings.security.allowSetup")
+        val REMOTE: String get() = settingsText("settings.security.remote")
         val CLOSE_SETUP: String get() = settingsText("settings.security.closeSetup")
         /** The Security page's id: a System page on both surfaces ([dev.glassworks.manage.SettingsNav.SYSTEM]). */
         const val SECURITY = "security"

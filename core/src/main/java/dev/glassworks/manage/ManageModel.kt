@@ -99,6 +99,9 @@ interface ManageHost {
     /** The panel's screen, to picture and to say which panel it is; null when the app has none to show. */
     val screen: PanelScreen? get() = null
 
+    /** Whether the panel lets a browser control it. */
+    val remoteControl: RemoteControl get() = RemoteControl.NEVER
+
     /** What the update service knows; null when it isn't running. */
     fun update(): PanelUpdate? = null
 }

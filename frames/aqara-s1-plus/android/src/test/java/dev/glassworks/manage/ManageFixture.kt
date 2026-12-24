@@ -136,9 +136,26 @@ class ManageFixture(
     val asked = Collections.synchronizedList(ArrayList<Int>())
     val identified = Collections.synchronizedList(ArrayList<String>())
     var identifyAnswer: String? = null
+
+    /** Security's Remote control; who the panel says controls it, and its Stop; the touches and keys it got. */
+    var remoteAllowed = false
+    var banner: String? = null
+    var bannerAnswer: String? = null
+    var stopAtPanel: () -> Unit = {}
+    val touches = Collections.synchronizedList(ArrayList<ManageRemote.Gesture>())
+    val pressed = Collections.synchronizedList(ArrayList<PanelScreen.Key>())
+    var touchAnswer: String? = null
     var screen: PanelScreen? = object : PanelScreen {
         override fun picture(maxSide: Int, done: (PanelScreen.Shot) -> Unit) { asked += maxSide; shot?.let(done) }
         override fun identify(name: String): String? { identified += name; return identifyAnswer }
+        override fun controlled(who: String?, stop: () -> Unit): String? {
+            if (who != null) bannerAnswer?.let { return it }
+            banner = who
+            stopAtPanel = stop
+            return null
+        }
+        override fun touch(gesture: ManageRemote.Gesture, done: (String?) -> Unit) { touches += gesture; done(touchAnswer) }
+        override fun press(key: PanelScreen.Key, done: (String?) -> Unit) { pressed += key; done(touchAnswer) }
     }
 
     var status = PanelStatus(
@@ -188,6 +205,7 @@ class ManageFixture(
         override val actions = this@ManageFixture.actions
         override val screen get() = this@ManageFixture.screen
         override fun update() = this@ManageFixture.update
+        override val remoteControl = object : RemoteControl { override val allowed get() = remoteAllowed }
         override fun diagnostics() = "Home Assistant: http://192.0.2.10:8123\naccess_token=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl\nnoise key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
     }
 

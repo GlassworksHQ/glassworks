@@ -134,6 +134,7 @@ internal fun panelWords(): JSONObject {
         put("didBackup", manageText("manage.panels.didBackup"))
         put("noBackup", manageText("manage.panels.noBackup"))
         put("lookAll", manageText("manage.panels.lookAll"))
+        put("control", manageText("manage.panels.control"))
         put("several", manageText("manage.panels.several"))
         put("severalHint", manageText("manage.panels.severalHint"))
         put("findSetting", manageText("manage.panels.findSetting"))
@@ -156,6 +157,27 @@ internal fun panelWords(): JSONObject {
         put("same", forms { n -> manageText("manage.panels.same", "n" to n) })
         put("summary", forms { n -> manageText("manage.panels.summary", "n" to n) })
     }
+}
+
+/** The words the page with the panel's screen draws with, in its script. */
+internal fun remoteWords(): JSONObject = JSONObject().apply {
+    put("start", manageText("manage.remote.start"))
+    put("starting", manageText("manage.remote.starting"))
+    put("stop", manageText("manage.remote.stop"))
+    put("look", manageText("manage.remote.look"))
+    put("looking", manageText("manage.remote.looking"))
+    put("back", manageText("manage.remote.back"))
+    put("home", manageText("manage.remote.home"))
+    put("wake", manageText("manage.remote.wake"))
+    put("seen", manageText("manage.remote.seen"))
+    put("asleep", manageText("manage.remote.asleep"))
+    put("live", manageText("manage.remote.live"))
+    put("hint", manageText("manage.remote.hint"))
+    put("ended", manageText("manage.remote.ended"))
+    put("gone", manageText("manage.remote.gone"))
+    put("lost", manageText("manage.remote.lost"))
+    put("signedOut", manageText("manage.remote.signedOut"))
+    put("screen", manageText("manage.remote.screen"))
 }
 
 internal fun String.inPanelLanguage() =
