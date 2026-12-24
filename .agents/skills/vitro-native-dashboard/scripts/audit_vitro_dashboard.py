@@ -24,6 +24,7 @@ from pathlib import Path
 
 # HA's card types Vitro has no renderer for. Any other type without `custom:` is unknown to HA too, which draws its error
 # card, and so does Vitro (VitroSupport.isUnknownBuiltIn).
+CARD_ROWS = {"custom:mushroom-template-card"}  # custom cards Vitro draws as an entities row
 HA_ONLY_CARD_TYPES = {"distribution", "error", "map", "recovery-mode", "timer-list"}
 
 NATIVE_CORE_TYPES = {
@@ -1918,6 +1919,13 @@ def produced_cards(card: dict, ctype: str, per_entity: bool) -> list[tuple[str, 
         out = [(f"{ctype}[{i}]", i, c) for i, c in kids]
     elif ctype in ("conditional", "custom:mod-card") and isinstance(card.get("card"), dict):
         out = [(f"{ctype}[0]", 0, card["card"])]
+    elif ctype == "entities":
+        # A row that is a card, a conditional row's included (EntityRowConfig.CARD_ROWS).
+        for i, row in enumerate(as_list(card.get("entities"))):
+            while isinstance(row, dict) and row.get("type") == "conditional":
+                row = row.get("row")
+            if isinstance(row, dict) and row.get("type") in CARD_ROWS:
+                out.append((f"entities[{i}]", i, row))
     if ctype == "entity-filter":
         inner = dict(card["card"]) if isinstance(card.get("card"), dict) else {}
         inner.setdefault("type", "entities")
