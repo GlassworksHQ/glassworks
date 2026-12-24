@@ -204,6 +204,7 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
     private fun header(title: String): View {
         if (title.isEmpty()) return View(ctx.context).apply { minimumHeight = ((20f + 24f) * ctx.dp).roundToInt() }
         return cssBlockText(ctx.headerText(), 24f, textColor).apply {
+            tag = CARD_TITLE
             text = title
             setCssLetterSpacing(-0.012f)
             setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))

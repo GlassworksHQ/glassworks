@@ -11,6 +11,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -34,10 +35,12 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
 
 /** The `--ha-card-*` variables a card_mod sets on a card or round it (ha-card.ts, [CardShape]). */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w480dp-h800dp-mdpi")
 class CardShapeTest {
     private lateinit var activity: Activity
@@ -116,6 +119,54 @@ class CardShapeTest {
         assertEquals(listOf(1, 1f), listOf(card.drawnBorderPx(), card.cardTheme.cardBorderWidthDp))
         card.applyStyleCss("ha-card { --ha-card-background: #223344; }")
         assertEquals(listOf(0xFF223344.toInt(), 12f), listOf(card.fill, card.corner))
+    }
+
+    /** A template that is on through a switch to light and back: the page's shape is the new mode's, the card's own stays. */
+    @Test fun aTemplatedOneStaysThroughDarkAndLight() {
+        val answers = ArrayList<(String) -> Unit>()
+        val vv = VitroView(activity, store, Color.BLACK).apply {
+            holdFirstBuildForStatesMs = 0
+            useTestSession(accessToken = { FakeHaServer.TOKEN }, subscribeTemplate = { _, answer -> answers += answer; {} })
+        }
+        activity.setContentView(FrameLayout(activity).apply { addView(vv, FrameLayout.LayoutParams(480, 600)) })
+        for (dark in listOf(true, false, true)) {
+            vv.darkMode = dark
+            vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"cards": [${tile("ha-card { {{ x }} }")}]}]}""")), null)
+            idle()
+            val card = all(vv).filterIsInstance<CardSurface>().single { it.isShown }
+            val plain = ThemeResolver.resolve(ThemeCatalog(), dark = dark)
+            assertEquals("before it answers", plain.cardBackgroundColor, card.fill)
+            answers.last()("ha-card { --ha-card-border-radius: 28px; }")
+            idle()
+            assertEquals("dark $dark", listOf(plain.cardBackgroundColor, 28f), listOf(card.fill, card.corner))
+            answers.last()("ha-card { }")
+            idle()
+            assertEquals(12f, card.corner)
+        }
+    }
+
+    /** `--ha-card-header-font-family` from a template, on every card that has `ha-card`'s title. */
+    @Test fun aTitleFollowsTheFontATemplateSets() {
+        store.putLocal(EntityState("todo.a", "1", emptyMap()))
+        store.putLocal(EntityState("alarm_control_panel.a", "disarmed", emptyMap()))
+        val cards = show(
+            """{"type": "markdown", "title": "Notes", "content": "Text"}""", """{"type": "entities", "title": "Notes", "entities": ["sensor.a"]}""",
+            """{"type": "glance", "title": "Notes", "entities": ["sensor.a"]}""", """{"type": "history-graph", "title": "Notes", "entities": ["sensor.a"]}""",
+            """{"type": "todo-list", "title": "Notes", "entity": "todo.a"}""", """{"type": "alarm-panel", "name": "Notes", "entity": "alarm_control_panel.a"}""",
+        )
+        assertEquals(6, cards.size)
+        for (card in cards) {
+            val title = all(card).filterIsInstance<TextView>().single { it.text.toString() == "Notes" }
+            val own = title.typeface
+            card.applyStyleCss("ha-card { --ha-card-header-font-family: monospace; }")
+            val mono = title.typeface
+            assertNotSame("${card.cardType}: the font the template gives", own, mono)
+            card.applyStyleCss("ha-card { color: red; }")
+            assertSame("${card.cardType}: the card's own again", own, title.typeface)
+            card.applyStyleCss("ha-card { --ha-card-header-font-family: monospace; }")
+            assertSame(mono, title.typeface)
+            assertEquals("Notes", title.text.toString())
+        }
     }
 
     private fun CardSurface.drawnBorderPx() = drawnBorderSides[0]

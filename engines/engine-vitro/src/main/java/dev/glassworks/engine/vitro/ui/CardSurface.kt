@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.cards.IslandSpill
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.cards.retitle
 import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -830,6 +831,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         val same = activeCardCss != null && !borderless && mod.sameAs(previous)
         activeCardMod = mod
         activeCardCss = css
+        if (retitle(ctx, mod.customProperties, previous.customProperties)) onTitleFont()
         if (same) return onCardModApplied(mod)
         // Its own variables as they are now. What it was built with is already in the card's theme, and changes nothing.
         val shape = if (mod.customProperties.isEmpty()) emptyMap() else mod.customProperties.filterKeys { it in CardShape.NAMES }
@@ -890,6 +892,9 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         updateShadow(theme, mod)
         onCardModApplied(mod)
     }
+
+    /** Hook for a card that places things by its title's font, which a template changed. */
+    protected open fun onTitleFont() {}
 
     /** Hook for cards that inherit typography or layout cues (such as `font-size`) from `card_mod`. */
     protected open fun onCardModApplied(mod: CardModStyle) {}
