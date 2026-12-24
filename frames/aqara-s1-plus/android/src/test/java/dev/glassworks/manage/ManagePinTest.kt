@@ -264,7 +264,7 @@ class ManagePinTest {
         assertTrue(f.Browser().get(ManageApi.SETTINGS, api).status >= 400)
         assertTrue("nothing was asked of it", f.userChecks.none { "192.0.2.66" in it })
         assertTrue("the PIN is still the owner's", lock.isSet && lock.check("2580") == PinLock.Check.Ok)
-        val code = f.Browser().also { it.code(); it.pin("2580") }
+        val code = f.Browser().also { it.code(); assertTrue(it.get("/manage/code?next=%2Fabout").text().contains("can&#39;t change it until") || it.get("/manage/code?next=%2Fabout").text().contains("can't change it until")); it.pin("2580") }
         assertTrue("the code and the PIN still sign in", code.signedIn())
         f.haBase = home
         assertTrue(admin().signedIn())

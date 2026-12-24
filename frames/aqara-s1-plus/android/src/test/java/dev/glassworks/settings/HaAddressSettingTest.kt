@@ -52,7 +52,7 @@ class HaAddressSettingTest {
     @Test
     fun withAPinTheAddressStaysOnTheNetworkAndTheOneSavedHereCounts() {
         prefs.urlSetting = "http://homeassistant.local:8123"
-        val pin = PinLock(app.getSharedPreferences("kiosk", android.content.Context.MODE_PRIVATE), home = { prefs.settingBase })
+        val pin = PinLock(app.getSharedPreferences("kiosk", android.content.Context.MODE_PRIVATE), home = { prefs.haBase })
         assertNull(pin.set("2580"))
         val item = addressItem(pin) { "example.com" !in it }
         fun saved(input: String): String? {
@@ -67,6 +67,15 @@ class HaAddressSettingTest {
         assertTrue("changed past the PIN", pin.trustsHome())
         prefs.urlSetting = "http://192.0.2.66:8123"
         assertFalse("changed any other way", pin.trustsHome())
+        assertNull(saved("192.0.2.20"))
+        // Back to finding it automatically: only to one that was found, on the network.
+        assertTrue("none found yet", saved("")!!.startsWith("With a settings PIN"))
+        prefs.setHaUrl("https://ha.example.com", "mdns")
+        assertTrue("one that's away", saved("auto")!!.startsWith("With a settings PIN"))
+        assertEquals("http://192.0.2.20:8123", prefs.urlSetting)
+        prefs.setHaUrl("http://192.0.2.10:8123", "mdns")
+        assertNull(saved(""))
+        assertTrue(prefs.urlSetting.equals(KioskPrefs.AUTO, ignoreCase = true) && pin.trustsHome())
         assertNull(pin.clear())
         assertNull(saved("https://ha.example.com"))
     }

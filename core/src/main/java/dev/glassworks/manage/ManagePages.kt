@@ -84,8 +84,8 @@ ${if (problem != null) """<p class="err">${esc(problem)}</p>""" else ""}
     }
 
     /** The code sign-in's second step, while a PIN is set ([ManagePin]): over nothing, as its first. */
-    fun pinDialog(name: String, hidden: Map<String, String>, problem: String?): String =
-        PageShell.document(name, MANAGE_CSS + DIALOG_CSS, ManagePin.dialog(hidden, problem)).inPanelLanguage()
+    fun pinDialog(name: String, hidden: Map<String, String>, problem: String?, homeMoved: Boolean = false): String =
+        PageShell.document(name, MANAGE_CSS + DIALOG_CSS, ManagePin.dialog(hidden, problem, homeMoved)).inPanelLanguage()
 
     /** A page that only loads [to] from here, so a link from another site (HA's "Visit") arrives with the SameSite=Strict cookie. */
     fun bounce(name: String, to: String): String =

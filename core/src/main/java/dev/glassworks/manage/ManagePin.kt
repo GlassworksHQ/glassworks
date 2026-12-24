@@ -72,11 +72,11 @@ internal class ManagePin(private val lock: PinLock?, private val monoMs: () -> L
         }
 
         /** The sign-in's PIN step. [hidden]: where to go after, and whether to remember the browser. */
-        fun dialog(hidden: Map<String, String>, problem: String?): String = HTML.fill(
+        fun dialog(hidden: Map<String, String>, problem: String?, homeMoved: Boolean = false): String = HTML.fill(
             "dialog", "title" to manageText("manage.pin.enter"), "text" to manageText("manage.pin.text"), "label" to manageText("manage.pin.label"),
             "hidden_html" to hidden.entries.joinToString("") { (k, v) -> HTML.fill("hidden", "name" to k, "value" to v) },
             "problem_html" to problem?.let { HTML.fill("problem", "text" to it) }.orEmpty(),
-            "forgot" to manageText("manage.pin.forgot"), "cancel" to manageText("manage.cancel"), "action" to manageText("manage.code.signIn"),
+            "forgot" to if (homeMoved) manageText("manage.pin.forgotMoved") else manageText("manage.pin.forgot"), "cancel" to manageText("manage.cancel"), "action" to manageText("manage.code.signIn"),
         )
 
         /** The Security page's dialog: the current PIN when it needs it, then the new one twice. */

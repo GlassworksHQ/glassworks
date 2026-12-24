@@ -110,9 +110,11 @@ class CoreSettings(
             ) { raw, done ->
                 val v = raw.trim()
                 if (v.isEmpty() || v.equals(KioskPrefs.AUTO, ignoreCase = true)) {
-                    prefs.urlSetting = KioskPrefs.AUTO
-                    pin?.trustHome()
-                    done(null)
+                    pinned(prefs.haUrl, done) {
+                        prefs.urlSetting = KioskPrefs.AUTO
+                        pin?.trustHome()
+                        done(null)
+                    }
                 } else {
                     val normalized = HaUrls.normalizeDashboardUrl(v)
                     if (normalized == null) done(HA_ADDRESS_ERROR)

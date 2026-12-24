@@ -160,8 +160,8 @@ class KioskPrefs(
      * than the Wi-Fi until then ([lanSetupLimited]).
      */
     fun armLanSetupFully() {
-        armLanSetup()
-        sp.edit().putLong("lan_setup_settings_until", lanSetupUntil).apply()
+        val until = System.currentTimeMillis() + dev.glassworks.setup.LanSetup.ARM_MS
+        sp.edit().putLong("lan_setup_until", until).putLong("lan_setup_settings_until", until).apply()
     }
 
     /**
