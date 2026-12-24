@@ -9,21 +9,26 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.drawable.LayerDrawable
 import android.os.Looper
 import android.util.Base64
 import android.view.View
 import android.view.ViewGroup
+import com.sun.net.httpserver.HttpServer
 import dev.glassworks.engine.vitro.cards.CustomButtonCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardPictureDrawable
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,6 +38,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
+import java.net.InetSocketAddress
 
 /** A picture behind a button-card (#4014), as CSS draws `background-image`. The card is 200 x 100 px at mdpi. */
 @RunWith(RobolectricTestRunner::class)
@@ -76,6 +82,7 @@ class ButtonCardPictureTest {
         if (state != null) json.put("state", state)
         val v = CustomButtonCardView(ctx, LovelaceParser.parseCard(json))
         activity.setContentView(v, ViewGroup.LayoutParams(200, ViewGroup.LayoutParams.WRAP_CONTENT))
+        layout(v) // A picture is asked for at the size it's drawn at, once that's known.
         if (loaded) settle()
         layout(v)
         return v
@@ -91,9 +98,11 @@ class ButtonCardPictureTest {
         main.idle()
     }
 
-    private fun layout(v: View) {
-        v.measure(View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-        v.layout(0, 0, 200, v.measuredHeight)
+    private fun layout(v: View, width: Int = 200) {
+        // The window lays it out by this while the test waits for a picture.
+        if (v.layoutParams.width != width) v.layoutParams = v.layoutParams.apply { this.width = width }
+        v.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        v.layout(0, 0, width, v.measuredHeight)
         assertEquals(100, v.height)
     }
 
@@ -204,6 +213,50 @@ class ButtonCardPictureTest {
         for (y in 0 until 200) for (x in 0 until 200) stripes.setPixel(x, y, if ((x + 2) / 4 % 2 == 0) Color.BLACK else Color.WHITE)
         val b = shot(card("background" to url(stripes), "background-size" to "25px 25px"))
         for (x in 5..15) assertEquals("the pixel at $x", 128f, Color.red(b.getPixel(x, 10)).toFloat(), 40f)
+    }
+
+    /** The bitmap a card holds. */
+    private fun held(v: CustomButtonCardView): Bitmap? = (v.getChildAt(0).background.let { (it as? LayerDrawable)?.getDrawable(0) ?: it } as? CardPictureDrawable)?.bitmap
+
+    private var asked = 0
+    private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+        createContext("/") { ex ->
+            asked++
+            val out = ByteArrayOutputStream()
+            Bitmap.createBitmap(640, 640, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED); setHasAlpha(false) }.compress(Bitmap.CompressFormat.PNG, 100, out)
+            ex.sendResponseHeaders(200, out.size().toLong())
+            ex.responseBody.use { it.write(out.toByteArray()) }
+        }
+        start()
+    }
+
+    @After fun stopServer() = server.stop(0)
+
+    private fun photo(name: String) = "url(http://127.0.0.1:${server.address.port}/$name.png)"
+
+    /** #4081: a card holds its picture at no more than twice the size it draws, and cards with the same one share it. */
+    @Test fun aCardHoldsNoMoreThanItDraws() {
+        val fill = "background-size" to "100% 100%"
+        val v = card("background" to photo("a"), fill)
+        assertEquals(320 to 320, held(v)?.let { it.width to it.height })
+        assertEquals("red", shot(v).at(100 to 50).single())
+        val other = card("background" to photo("a"), fill)
+        assertSame("the same address and size", held(v), held(other))
+        assertEquals("a tile", 40, held(card("background" to photo("b"), "background-size" to "20px"))?.width)
+        assertEquals("each picture is fetched once", 2, asked)
+    }
+
+    @Test fun aCardThatGrowsLoadsItLarger() {
+        val v = card("background" to photo("c"), "background-size" to "cover")
+        assertEquals(320, held(v)?.width)
+        layout(v, 600)
+        assertEquals("the smaller one shows meanwhile", 320, held(v)?.width)
+        assertEquals("red", shot(v).at(300 to 50).single())
+        settle()
+        assertEquals(640, held(v)?.width)
+        layout(v, 100)
+        settle()
+        assertEquals("and lets the large one go when it shrinks", 160, held(v)?.width)
     }
 
     /** stack-in-card takes the card's surface: `background: transparent` on its `ha-card`. */

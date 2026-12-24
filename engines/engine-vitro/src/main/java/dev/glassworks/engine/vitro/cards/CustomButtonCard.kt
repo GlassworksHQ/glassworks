@@ -897,6 +897,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         }
 
         override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+            picture.load()
             val child = getChildAt(0) ?: return
             child.layout(paddingLeft, paddingTop, paddingLeft + child.measuredWidth, paddingTop + child.measuredHeight)
         }
