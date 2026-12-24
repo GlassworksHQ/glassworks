@@ -253,7 +253,7 @@ class PocketActivity : Activity() {
             val left = MainActivity.LAUNCH_FALLBACK_MS - (SystemClock.uptimeMillis() - loadedAt)
             if (frontendLoading && left > 0) { handler.postDelayed(this, left); return }
             page?.post(JSONObject().put("type", "revealLaunch"))
-            reveal("no word from the page", shown = !FrontendUrls.isAuthorizePage(currentUrl, prefs.haBase))
+            reveal("timeout", shown = !FrontendUrls.isAuthorizePage(currentUrl, prefs.haBase))
         }
     }
     private var currentUrl: String? = null

@@ -474,7 +474,7 @@ class VitroSentinel(
          * crash or an ANR no longer does in this process: those count until someone first leaves.
          */
         fun leftScreen() {
-            runCatching { current?.settle("it left the screen") }
+            runCatching { current?.settle("hidden") }
         }
 
         /** The app is about to restart itself ([beforeRestart]). */
