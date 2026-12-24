@@ -66,6 +66,7 @@ class HiddenCardsAskNothingTest {
     /** The questions with one answer, which only come when a test gives them, and who hears of the connection. */
     private val questions = ArrayList<Pair<String, (Boolean, Any?, JSONObject?) -> Unit>>()
     private val connection = ArrayList<(Boolean) -> Unit>()
+    private var epoch = 1L
 
     private fun answer(type: String, result: Any?, error: JSONObject? = null) {
         questions.last { it.first == type }.second(error == null, result, error)
@@ -101,6 +102,7 @@ class HiddenCardsAskNothingTest {
                     questions += msg.getString("type") to done
                 },
                 watchConnection = { heard -> connection += heard; { connection -= heard } },
+                haConnected = { true }, haConnectionEpoch = { epoch },
                 fetchHistory = { _, _, _ -> asked += "history" },
                 fetchStateHistory = { _, _, _, _, _ -> asked += "history" },
                 subscribeTemplate = { _, onRendered -> hold("template", onRendered) },
@@ -285,6 +287,11 @@ class HiddenCardsAskNothingTest {
         answer("recorder/statistic_during_period", JSONObject().put("mean", 22.0))
         assertTrue(reads(vv, "22"))
         assertEquals("nothing was missed", emptyList<String>(), askedIn(1_000) { connection.toList().forEach { it(true) } })
+        // The next connection is there before the last one's answers are: it asks at once.
+        gate(false); idle(6_000); gate(true); idle()
+        epoch++
+        assertEquals(listOf("recorder/statistic_during_period"), askedIn(1_000) { answer("recorder/statistic_during_period", null, gone) })
+        assertTrue(reads(vv, "22"))
         // An answer that says no is an error, as before.
         gate(false); idle(6_000); gate(true); idle()
         answer("recorder/statistic_during_period", null, JSONObject().put("code", "unknown_error").put("message", "No such statistic"))

@@ -10,13 +10,13 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
-import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.energy.EnergyRequests
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.model.truthyText
+import dev.glassworks.engine.vitro.panels.AskWhenBack
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -123,7 +123,7 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
         if (energy == null || external) renewing { ctx.whileShown.eachTime { if (metadata == null) fetchMetadata() } }
         // Read again each time it's back on the page too (a layout that moved the card), as HA does on reconnect.
         if (energy == null) renewing { ctx.whileShown.eachTime(::fetch) }
-        renewing(::followConnection)
+        renewing { { back.cancel() } }
     }
 
     private fun lineBox(tv: TextView, cssPx: Float) {
@@ -162,15 +162,13 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
         val msg = JSONObject().put("type", "recorder/statistic_during_period").put("statistic_id", statisticId)
         periodFields(msg)
         val generation = ++fetchGeneration
+        val epoch = ctx.haConnectionEpoch()
         ctx.callWs(msg) { ok, result, err ->
             ctx.main.post {
                 if (generation != fetchGeneration) return@post
                 if (!ok) {
-                    // No connection: the value it has stays, and it's read again once there is one ([followConnection]).
-                    if (err == null || err.optString("code") == HaDashboardClient.DISCONNECTED) {
-                        missed = true
-                        return@post
-                    }
+                    // No connection: the value it has stays, and it's read again once there is one.
+                    if (err == null || AskWhenBack.isLost(err)) return@post back.begin(epoch, ::readAgain)
                     showError(err.optString("message", "").ifEmpty { "Unknown error" })
                     return@post
                 }
@@ -186,25 +184,24 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
         }
     }
 
-    /** A read the connection didn't let through: made again when it's back. Hidden by its conditions, it reads as it shows. */
-    private var missed = false
+    /** A read the connection didn't let through waits here for the next one. */
+    private val back = AskWhenBack(ctx)
 
-    private fun followConnection(): () -> Unit = ctx.watchConnection { up ->
-        if (up) ctx.main.post {
-            if (!missed || !ctx.whileShown.now) return@post
-            missed = false
-            fetch()
-            if (metadata == null) fetchMetadata()
-        }
+    /** Hidden by its conditions, it reads as it shows. */
+    private fun readAgain() {
+        if (!ctx.whileShown.now) return
+        fetch()
+        if (metadata == null) fetchMetadata()
     }
 
     private fun fetchMetadata() {
         if (statisticId.isEmpty()) return
         val msg = JSONObject().put("type", "recorder/get_statistics_metadata").put("statistic_ids", JSONArray().put(statisticId))
+        val epoch = ctx.haConnectionEpoch()
         ctx.callWs(msg) { ok, result, err ->
             ctx.main.post {
                 if (!ok) {
-                    if (err == null || err.optString("code") == HaDashboardClient.DISCONNECTED) missed = true
+                    if (err == null || AskWhenBack.isLost(err)) back.begin(epoch, ::readAgain)
                     return@post
                 }
                 metadata = (result as? JSONArray)?.optJSONObject(0)
