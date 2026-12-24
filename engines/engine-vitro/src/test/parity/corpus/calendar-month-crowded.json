@@ -1,0 +1,190 @@
+{
+ "title": "Calendar: a narrow month whose days have more events than fit, with events over several days cut at the full ones and moved up on the others",
+ "card": {
+  "type": "calendar",
+  "entities": [
+   "calendar.family"
+  ],
+  "grid_options": {
+   "rows": 9
+  }
+ },
+ "fixture": {
+  "states": {
+   "calendar.family": {
+    "state": "on",
+    "last_changed": "-190m",
+    "attributes": {
+     "message": "Autumn break",
+     "all_day": true,
+     "start_time": "2026-11-12 00:00:00",
+     "end_time": "2026-11-13 00:00:00",
+     "location": "",
+     "description": "",
+     "friendly_name": "Family"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "calendar.family",
+    "pl": "local_calendar",
+    "en": "Family"
+   }
+  ],
+  "calendar": {
+   "calendar.family": [
+    {
+     "summary": "Autumn break",
+     "start": "@D+3",
+     "end": "@D+7"
+    },
+    {
+     "summary": "Grandma visits",
+     "start": "@D+3",
+     "end": "@D+5"
+    },
+    {
+     "summary": "Recycling pickup",
+     "start": "@D+3",
+     "end": "@D+4"
+    },
+    {
+     "summary": "Road works",
+     "start": "@D+6",
+     "end": "@D+10"
+    },
+    {
+     "summary": "Painters",
+     "start": "@D-4",
+     "end": "@D-1"
+    },
+    {
+     "summary": "Boiler service",
+     "start": "@D-3",
+     "end": "@D-2"
+    },
+    {
+     "summary": "Call 1",
+     "start": "@D+12 09:00",
+     "end": "@D+12 09:30"
+    },
+    {
+     "summary": "Call 2",
+     "start": "@D+12 10:00",
+     "end": "@D+12 10:30"
+    },
+    {
+     "summary": "Call 3",
+     "start": "@D+12 11:00",
+     "end": "@D+12 11:30"
+    },
+    {
+     "summary": "Call 4",
+     "start": "@D+12 12:00",
+     "end": "@D+12 12:30"
+    },
+    {
+     "summary": "Call 5",
+     "start": "@D+12 13:00",
+     "end": "@D+12 13:30"
+    },
+    {
+     "summary": "Call 6",
+     "start": "@D+12 14:00",
+     "end": "@D+12 14:30"
+    },
+    {
+     "summary": "Call 7",
+     "start": "@D+12 15:00",
+     "end": "@D+12 15:30"
+    },
+    {
+     "summary": "Lesson 0",
+     "start": "@D+14 08:00",
+     "end": "@D+14 08:20"
+    },
+    {
+     "summary": "Lesson 1",
+     "start": "@D+14 08:30",
+     "end": "@D+14 08:50"
+    },
+    {
+     "summary": "Lesson 2",
+     "start": "@D+14 09:00",
+     "end": "@D+14 09:20"
+    },
+    {
+     "summary": "Lesson 3",
+     "start": "@D+14 09:30",
+     "end": "@D+14 09:50"
+    },
+    {
+     "summary": "Lesson 4",
+     "start": "@D+14 10:00",
+     "end": "@D+14 10:20"
+    },
+    {
+     "summary": "Lesson 5",
+     "start": "@D+14 10:30",
+     "end": "@D+14 10:50"
+    },
+    {
+     "summary": "Lesson 6",
+     "start": "@D+14 11:00",
+     "end": "@D+14 11:20"
+    },
+    {
+     "summary": "Lesson 7",
+     "start": "@D+14 11:30",
+     "end": "@D+14 11:50"
+    },
+    {
+     "summary": "Lesson 8",
+     "start": "@D+14 12:00",
+     "end": "@D+14 12:20"
+    },
+    {
+     "summary": "Lesson 9",
+     "start": "@D+14 12:30",
+     "end": "@D+14 12:50"
+    },
+    {
+     "summary": "Lesson 10",
+     "start": "@D+14 13:00",
+     "end": "@D+14 13:20"
+    },
+    {
+     "summary": "Lesson 11",
+     "start": "@D+14 13:30",
+     "end": "@D+14 13:50"
+    },
+    {
+     "summary": "Lesson 12",
+     "start": "@D+14 14:00",
+     "end": "@D+14 14:20"
+    },
+    {
+     "summary": "Lesson 13",
+     "start": "@D+14 14:30",
+     "end": "@D+14 14:50"
+    },
+    {
+     "summary": "Lesson 14",
+     "start": "@D+14 15:00",
+     "end": "@D+14 15:20"
+    },
+    {
+     "summary": "Lesson 15",
+     "start": "@D+14 15:30",
+     "end": "@D+14 15:50"
+    },
+    {
+     "summary": "Garden waste",
+     "start": "@D+13",
+     "end": "@D+15"
+    }
+   ]
+  }
+ }
+}

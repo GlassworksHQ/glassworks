@@ -81,6 +81,8 @@ class HaStringCompare(
      * strength; the approximation's tie-break at the same strength.
      */
     private val caseInsensitive: Boolean = false,
+    /** False: `String.localeCompare`, which reads digits one by one ("Room 10" before "Room 2"). */
+    private val numeric: Boolean = true,
 ) : Comparator<String> {
     /**
      * ICU's own numeric collation (API 24 and later, behind [dev.glassworks.platform.Platform.hasIcuCollator]):
@@ -88,7 +90,7 @@ class HaStringCompare(
      * uses. Null before API 24, where [approximate] stands in.
      */
     private val icu: Comparator<Any>? = runCatching {
-        if (dev.glassworks.platform.Platform.hasIcuCollator) icuCollator(locale, caseInsensitive) else null
+        if (dev.glassworks.platform.Platform.hasIcuCollator) icuCollator(locale, caseInsensitive, numeric) else null
         // A plain JVM (a host test) has no Android platform to ask: the approximation, as on Android 6.
     }.getOrNull()
     private val primary = Collator.getInstance(locale).apply { strength = Collator.PRIMARY }
@@ -102,19 +104,19 @@ class HaStringCompare(
 
     /** Android 6 (no android.icu): digit runs by value, the rest by the locale's collator, then a tertiary tie-break. */
     private fun approximate(a: String, b: String): Int {
-        val ca = chunks(a)
-        val cb = chunks(b)
+        val ca = if (numeric) chunks(a) else listOf(a)
+        val cb = if (numeric) chunks(b) else listOf(b)
         for (i in 0 until minOf(ca.size, cb.size)) {
             val x = ca[i]
             val y = cb[i]
-            val order = if (x[0].isAsciiDigit() && y[0].isAsciiDigit()) numeric(x, y) else primary.compare(x, y)
+            val order = if (numeric && x[0].isAsciiDigit() && y[0].isAsciiDigit()) byValue(x, y) else primary.compare(x, y)
             if (order != 0) return order
         }
         if (ca.size != cb.size) return ca.size.compareTo(cb.size)
         // A tie: accent and case break it, run by run, but a digit run equal by value stays equal ("Lamp 02" and
         // "Lamp 2"), as ICU's numeric collation has it.
         for (i in ca.indices) {
-            if (ca[i][0].isAsciiDigit()) continue
+            if (numeric && ca[i][0].isAsciiDigit()) continue
             val order = full.compare(ca[i], cb[i])
             if (order != 0) return order
         }
@@ -138,7 +140,7 @@ class HaStringCompare(
     }
 
     /** Two digit runs by value: leading zeros aside, the longer is larger, then digit by digit. */
-    private fun numeric(x: String, y: String): Int {
+    private fun byValue(x: String, y: String): Int {
         val a = x.trimStart('0')
         val b = y.trimStart('0')
         if (a.length != b.length) return a.length.compareTo(b.length)
@@ -151,10 +153,10 @@ class HaStringCompare(
             private set
 
         /** API 24: called only behind [dev.glassworks.platform.Platform.hasIcuCollator] (tools/legacy/api23-baseline.txt). */
-        private fun icuCollator(locale: Locale, caseInsensitive: Boolean): Comparator<Any> =
+        private fun icuCollator(locale: Locale, caseInsensitive: Boolean, numeric: Boolean): Comparator<Any> =
             (android.icu.text.Collator.getInstance(android.icu.util.ULocale.forLocale(locale)) as android.icu.text.RuleBasedCollator)
                 .apply {
-                    numericCollation = true
+                    numericCollation = numeric
                     if (caseInsensitive) strength = android.icu.text.Collator.SECONDARY
                 }
     }
