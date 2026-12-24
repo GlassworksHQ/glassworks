@@ -54,7 +54,7 @@ function made(t) {
   return { dir, zip, folder: join(dir, 'web-cache'), digest: `sha256:${createHash('sha256').update(readFileSync(zip)).digest('hex')}` };
 }
 
-test('a set is taken whole when its hash is right, and otherwise not at all', { skip: process.platform === 'win32' && 'needs unzip and sha256sum' }, (t) => {
+test('a set is taken whole when its hash is right, and otherwise not at all', { skip: process.platform === 'win32' && 'needs unzip' }, (t) => {
   const { dir, zip, folder, digest } = made(t);
   const temp = join(dir, 'temp');
   mkdirSync(temp);

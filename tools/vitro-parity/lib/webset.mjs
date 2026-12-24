@@ -15,7 +15,8 @@
 //
 // Touches: GitHub's API through gh (reads); writes only $RUNNER_TEMP, <folder>, and the job summary.
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, closeSync, mkdtempSync, openSync, renameSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { appendFileSync, closeSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -69,7 +70,7 @@ export function fetchSet(folder, { set, digest, download, temp = process.env.RUN
     const zip = join(dir, 'set.zip');
     if (!/^\d+$/.test(set ?? '') || !HASH.test(digest ?? '')) throw new Error('no set was named');
     download(set, zip);
-    const got = `sha256:${execFileSync('sha256sum', [zip], { encoding: 'utf8' }).slice(0, 64)}`;
+    const got = `sha256:${createHash('sha256').update(readFileSync(zip)).digest('hex')}`;
     if (got !== digest) throw new Error(`its hash is ${got}, not ${digest}`);
     execFileSync('unzip', ['-q', zip, '-d', join(dir, 'set')]);
     rmSync(folder, { recursive: true, force: true });
