@@ -226,7 +226,7 @@ class DashboardSubscriptionTest {
                 .put(JSONObject().put("type", "tile").put("entity", entity))
                 .put(JSONObject().put("type", "conditional").put("conditions", conditions).put("card", JSONObject("""{"type": "markdown", "content": "x"}"""))))
         }
-        val big = VitroEngine.MAX_DASHBOARD_ENTITIES
+        val big = MAX_DASHBOARD_ENTITIES
         server.dashboardConfig = JSONObject().put("views", JSONArray()
             .put(view("living", "a", big * 3 / 4, "light.lounge_lamp"))
             .put(view("kitchen", "b", big / 2, "sensor.kitchen_temp")))
