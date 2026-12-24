@@ -48,7 +48,10 @@ internal class LogbookTraces private constructor(private val paths: Map<String, 
 /**
  * What HA's logbook detail dialog reads about [entry] while it's open (`dialog-logbook-detail.ts`, frontend 20261125.5):
  * what led to it ([chain]), the state before it ([previousState]) and the runs' traces. [changed] runs when any of it is
- * there. Main thread.
+ * there. Main thread. HA shows the chain and the state together, once it has both; here each comes when it's there.
+ *
+ * Nobody waits forever: what hasn't come [WAIT_MS] after [start] is [slow], and the state before counts as not known. A
+ * chain that comes later still shows; a state doesn't, as the line would change under a reader's eyes.
  *
  * Reading ends with [stop]: nothing is asked after it, and an answer still on its way is dropped. So is one from a
  * connection that ended; what's missing is asked again on the next. (HA shows its error then, and stays without.)
@@ -75,6 +78,14 @@ internal class LogbookDetailLoad(
     var previousState: String? = null
         private set
 
+    /** Whether [previousState] is settled, known or not: the entry's state isn't shown before, so it never changes. */
+    var stateSettled = entry.entityId == null || entry.state == null || !HaLogbook.loaded(ctx.haConfig(), "history")
+        private set
+
+    /** Nothing has said yet what led to the entry, and it has taken too long. */
+    var slow = false
+        private set
+
     var traces = LogbookTraces.NONE
         private set
 
@@ -85,10 +96,17 @@ internal class LogbookDetailLoad(
     private var generation = 0
     private var connection: (() -> Unit)? = null
     private var states: (() -> Unit)? = null
+    private val tooLong = Runnable {
+        slow = chain == null
+        val unsettled = !stateSettled
+        stateSettled = true
+        if (slow || unsettled) changed()
+    }
 
     fun start() {
         if (running) return
         running = true
+        ctx.main.postDelayed(tooLong, WAIT_MS)
         connection = ctx.watchConnection { up ->
             ctx.main.post {
                 if (!running) return@post
@@ -101,6 +119,7 @@ internal class LogbookDetailLoad(
 
     fun stop() {
         running = false
+        ctx.main.removeCallbacks(tooLong)
         drop()
         connection?.invoke()
         connection = null
@@ -115,33 +134,21 @@ internal class LogbookDetailLoad(
     private fun read() {
         val gen = generation
         if (chain == null) readChain(gen)
+        if (!stateSettled) readPreviousState(gen)
         if (!tracesRead) readTraces(gen)
     }
 
-    /** `_loadDetails`: the chain and the state before are shown together, so the dialog changes its height once. */
+    /** `_fetchChain`. */
     private fun readChain(gen: Int) {
-        var read: LogbookChain? = null
         var refused = false
-        var before: String? = null
-        var beforeRead = false
-        fun show() {
-            if (read == null || !beforeRead) return
-            chain = read
-            failed = refused
-            previousState = before
-            changed()
-        }
         fun resolve(fetch: (LogbookQuery, (List<LogbookEntry>) -> Unit) -> Unit) =
             LogbookChainResolver(users, { ctx.store[it] }, { ids, then -> whenNamed(gen, ids, then) }, fetch).resolve(entry) {
-                read = it
-                show()
+                chain = it
+                failed = refused
+                slow = false
+                changed()
             }
         val withoutFetching = { _: LogbookQuery, then: (List<LogbookEntry>) -> Unit -> then(emptyList()) }
-        readPreviousState(gen) {
-            before = it
-            beforeRead = true
-            show()
-        }
         if (!HaLogbook.loaded(ctx.haConfig())) return resolve(withoutFetching)
         resolve { query, then ->
             ask(gen, query.request()) { result ->
@@ -162,14 +169,16 @@ internal class LogbookDetailLoad(
     }
 
     /** `_fetchPreviousState`: the feed can be filtered or partly loaded, so the state before comes from the history. */
-    private fun readPreviousState(gen: Int, then: (String?) -> Unit) {
-        if (entry.entityId == null || entry.state == null || !HaLogbook.loaded(ctx.haConfig(), "history")) return then(null)
+    private fun readPreviousState(gen: Int) {
         val end = (entry.whenSec * 1000).toLong()
         val message = JSONObject().put("type", "history/history_during_period")
             .put("start_time", LogbookCardView.isoMillis(end - 1)).put("end_time", LogbookCardView.isoMillis(end))
             .put("minimal_response", true).put("no_attributes", true).put("entity_ids", JSONArray().put(entry.entityId))
         ask(gen, message) { result ->
-            then((result as? JSONObject)?.optJSONArray(entry.entityId)?.optJSONObject(0)?.opt("s") as? String)
+            if (stateSettled) return@ask
+            previousState = (result as? JSONObject)?.optJSONArray(entry.entityId.orEmpty())?.optJSONObject(0)?.opt("s") as? String
+            stateSettled = true
+            changed()
         }
     }
 
@@ -187,5 +196,10 @@ internal class LogbookDetailLoad(
             if (!ok && error.isUnanswered()) return@post
             answered(result.takeIf { ok })
         }
+    }
+
+    companion object {
+        /** How long a reader looks at a spinner. */
+        const val WAIT_MS = 10_000L
     }
 }
