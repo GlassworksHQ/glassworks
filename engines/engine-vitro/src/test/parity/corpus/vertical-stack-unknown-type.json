@@ -1,0 +1,40 @@
+{
+ "title": "Vertical stack with a type Home Assistant has no card for: its error card, between two tiles",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "input_boolean.alpha"
+   },
+   {
+    "type": "divider"
+   },
+   {
+    "type": "tile",
+    "entity": "input_boolean.bravo"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "input_boolean.alpha": {
+    "state": "off",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Alpha"
+    }
+   },
+   "input_boolean.bravo": {
+    "state": "on",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Bravo"
+    }
+   }
+  }
+ }
+}

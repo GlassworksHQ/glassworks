@@ -1,0 +1,297 @@
+{
+ "case": "rtl-he-entities-slider-long-state",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "f10435bbc7bb7fd7c0d27512a21bb7934aee7299195a733cadb170ace0e31bd5",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 266
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 249.95,
+   "type": "hui-entities-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Boiler",
+   "x": 391.34,
+   "y": 28.8,
+   "w": 35.66,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "—",
+   "x": 17,
+   "y": 28.8,
+   "w": 10.94,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Flow",
+   "x": 397.36,
+   "y": 90.39,
+   "w": 29.64,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "81,250 cubic meters each hour past the main valve",
+   "x": 17,
+   "y": 68,
+   "w": 126.27,
+   "h": 60.78,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none",
+   "breaks": [
+    20,
+    39
+   ],
+   "lh": 22.4
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Power",
+   "x": 387.59,
+   "y": 154.36,
+   "w": 39.41,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": true,
+   "text": "11,250 Watt der Donaudampfschifffahrtsgesellschaft",
+   "x": -51.12,
+   "y": 143.17,
+   "w": 229.17,
+   "h": 38.39,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none",
+   "breaks": [
+    16
+   ],
+   "lh": 22.4
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Level",
+   "x": 394.63,
+   "y": 204.75,
+   "w": 32.38,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "35%",
+   "x": 17,
+   "y": 204.75,
+   "w": 25.98,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "input_number.flow": {
+   "s": "81250",
+   "a": {
+    "friendly_name": "Flow",
+    "min": 0,
+    "max": 100000,
+    "step": 10,
+    "mode": "slider",
+    "unit_of_measurement": "cubic meters each hour past the main valve"
+   },
+   "lc": 1794497580,
+   "lu": 1794497580
+  },
+  "input_number.level": {
+   "s": "35",
+   "a": {
+    "friendly_name": "Level",
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "mode": "slider",
+    "unit_of_measurement": "%"
+   },
+   "lc": 1794497580,
+   "lu": 1794497580
+  },
+  "number.gone": {
+   "s": "unavailable",
+   "a": {
+    "friendly_name": "Boiler",
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "mode": "slider"
+   },
+   "lc": 1794497580,
+   "lu": 1794497580
+  },
+  "number.power": {
+   "s": "11250",
+   "a": {
+    "friendly_name": "Power",
+    "min": 0,
+    "max": 20000,
+    "step": 100,
+    "mode": "slider",
+    "unit_of_measurement": "Watt der Donaudampfschifffahrtsgesellschaft"
+   },
+   "lc": 1794497580,
+   "lu": 1794497580
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "input_number.flow",
+    "pl": "demo",
+    "en": "Flow"
+   },
+   {
+    "ei": "input_number.level",
+    "pl": "demo",
+    "en": "Level"
+   },
+   {
+    "ei": "number.gone",
+    "pl": "demo",
+    "en": "Boiler"
+   },
+   {
+    "ei": "number.power",
+    "pl": "demo",
+    "en": "Power"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "input_number",
+    "number"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "number": {
+     "_": {
+      "default": "mdi:ray-vertex"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.input_number.entity_component._.state_attributes.editable.name": "מנוהל באמצעות ממשק משתמש",
+    "component.input_number.entity_component._.state_attributes.editable.state.false": "לא",
+    "component.input_number.entity_component._.state_attributes.editable.state.true": "כן",
+    "component.input_number.entity_component._.state_attributes.initial.name": "ערך התחלתי",
+    "component.input_number.entity_component._.state_attributes.max.name": "מקסימום",
+    "component.input_number.entity_component._.state_attributes.min.name": "מינימום",
+    "component.input_number.entity_component._.state_attributes.mode.name": "מצב",
+    "component.input_number.entity_component._.state_attributes.mode.state.auto": "אוטומטי",
+    "component.input_number.entity_component._.state_attributes.mode.state.box": "שדה קלט",
+    "component.input_number.entity_component._.state_attributes.mode.state.slider": "מחוון",
+    "component.input_number.entity_component._.state_attributes.step.name": "שלב",
+    "component.number.entity_component._.state_attributes.max.name": "מקסימום",
+    "component.number.entity_component._.state_attributes.min.name": "מינימום",
+    "component.number.entity_component._.state_attributes.mode.name": "מצב",
+    "component.number.entity_component._.state_attributes.mode.state.auto": "אוטומטי",
+    "component.number.entity_component._.state_attributes.mode.state.box": "שדה קלט",
+    "component.number.entity_component._.state_attributes.mode.state.slider": "מחוון",
+    "component.number.entity_component._.state_attributes.step.name": "שלב"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

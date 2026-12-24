@@ -51,7 +51,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     // The h1 is slotted into ha-card, whose `::slotted(.card-header)` sets `letter-spacing: -0.012em` (ha-card.ts). The
     // chip's label sits in a `<button>`, which resets it. Without it "House" measured 2.4 device px wider than in
     // GeckoView, and the chip beside it sat that much further along (w150/m-alarm-panel-alarm-control-panel-unavailable).
-    private val titleView = extLabel(ctx, 24f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { setCssLetterSpacing(-0.012f) }
+    private val titleView = extLabel(ctx.headerText(), 24f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { setCssLetterSpacing(-0.012f) }
     private val chipIcon = MdiIconView(ctx.context)
     // ha-assist-chip's `.label`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` (ha-chip-base.ts:403-407).
     private val chipLabel = extLabel(ctx, 12.25f, 0xFFFFFFFF.toInt(), Inter.REGULAR, cut = true).apply {

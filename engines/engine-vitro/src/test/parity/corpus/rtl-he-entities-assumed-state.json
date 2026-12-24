@@ -29,7 +29,7 @@
     "state": "on",
     "last_changed": "-35m",
     "attributes": {
-     "friendly_name": "RF socket",
+     "friendly_name": "RF dimmer",
      "assumed_state": true
     }
    },
@@ -81,7 +81,7 @@
    {
     "ei": "switch.rf_socket",
     "pl": "demo",
-    "en": "RF socket"
+    "en": "RF dimmer"
    },
    {
     "ei": "light.ir_strip",

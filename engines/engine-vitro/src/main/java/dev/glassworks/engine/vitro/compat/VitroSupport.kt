@@ -39,6 +39,16 @@ object VitroSupport {
     // Card types
     // ---------------------------------------------------------------------------------------------------------
 
+    /**
+     * HA's card types Vitro has no renderer for (`create-card-element.ts`, 2026.10 to 2026.12). Any other type without
+     * `custom:` is unknown to HA too, which draws its error card ([isUnknownBuiltIn]).
+     */
+    val HA_ONLY_CARD_TYPES: Set<String> = setOf("distribution", "error", "map", "recovery-mode", "timer-list")
+
+    /** Whether HA has no card of [type]: "Unknown type encountered: divider" (`create-element-base.ts`). */
+    fun isUnknownBuiltIn(type: String): Boolean =
+        type.isNotEmpty() && !type.startsWith("custom:") && type !in CORE_CARD_TYPES && type !in HA_ONLY_CARD_TYPES
+
     /** Built-in Home Assistant cards with a native renderer (Tier 1). */
     val CORE_CARD_TYPES: Set<String> = setOf(
         "tile", "entities", "glance", "button", "heading", "clock", "sensor", "history-graph", "gauge", "thermostat",
@@ -344,6 +354,36 @@ object VitroSupport {
      */
     val CARD_VARIABLES: Set<String> = setOf(
         "vertical-stack-card-gap", "horizontal-stack-card-gap", "stack-card-gap", "grid-card-gap",
+        // Card titles, switches and sliders in rows, heading titles and a tile's two lines (#3878).
+        "ha-card-header-font-family", "ha-switch-background-color", "ha-switch-border-color",
+        "ha-switch-thumb-background-color", "ha-switch-thumb-border-color",
+        "ha-switch-checked-background-color", "ha-switch-checked-border-color",
+        "ha-switch-checked-thumb-background-color", "ha-switch-checked-thumb-border-color",
+        "ha-slider-thumb-color", "ha-heading-card-title-font-size", "ha-heading-card-title-color",
+        "ha-tile-info-primary-font-size", "ha-tile-info-primary-font-weight", "ha-tile-info-primary-line-height",
+        "ha-tile-info-primary-letter-spacing", "ha-tile-info-primary-color",
+        "ha-tile-info-secondary-font-size", "ha-tile-info-secondary-font-weight", "ha-tile-info-secondary-line-height",
+        "ha-tile-info-secondary-letter-spacing", "ha-tile-info-secondary-color",
+    )
+
+    /**
+     * The card types that read a variable of [CARD_VARIABLES], by how its name starts: on any other one it does nothing,
+     * in Home Assistant either, unless the card holds cards, which it reaches. The rest are read by any card.
+     */
+    val CARD_VARIABLE_READERS = mapOf(
+        "ha-card-header-font-family" to setOf(
+            "alarm-panel", "entities", "glance", "history-graph", "iframe", "logbook", "markdown", "shopping-list", "statistics-graph", "todo-list",
+            "energy-usage-graph", "energy-solar-graph", "energy-gas-graph", "energy-water-graph", "energy-devices-detail-graph",
+            "energy-devices-graph", "power-sources-graph", "energy-distribution", "energy-sources-table",
+            "energy-sankey", "power-sankey", "water-sankey", "gas-sankey", "water-flow-sankey", "gas-flow-sankey",
+            "custom:bar-card", "custom:clock-weather-card",
+        ),
+        "ha-switch-" to setOf("entities"),
+        "ha-slider-thumb-color" to setOf("entities"),
+        "ha-heading-card-title-" to setOf("heading"),
+        "ha-tile-info-" to setOf(
+            "tile", "area", "toggle-group", "shortcut", "alert", "home-summary", "updates", "repairs", "discovered-devices",
+        ),
     )
 
     // ---------------------------------------------------------------------------------------------------------

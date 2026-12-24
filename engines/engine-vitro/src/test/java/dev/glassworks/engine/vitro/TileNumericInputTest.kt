@@ -42,6 +42,7 @@ class TileNumericInputTest {
     private val calls = mutableListOf<String>()
     private val ctx by lazy {
         testContext(activity, store, session = testSession(store,
+            callService = { domain, service, data, _ -> calls += "$domain.$service $data" },
             callServiceThen = { domain, service, data, _, done -> calls += "$domain.$service $data"; done(true) }))
     }
     private val language = HaLocale.current
@@ -52,7 +53,9 @@ class TileNumericInputTest {
 
     private fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) List(v.childCount) { all(v.getChildAt(it)) }.flatten() else emptyList()
 
-    private fun tile(state: String, unit: String, style: String, vararg attributes: Pair<String, Any?>): View {
+    private fun tile(state: String, unit: String, style: String, vararg attributes: Pair<String, Any?>) = tileOf(state, unit, style, attributes.toMap())
+
+    private fun tileOf(state: String, unit: String, style: String, attributes: Map<String, Any?>): View {
         store.putLocal(EntityState("number.level", state, mapOf("min" to 10, "max" to 30, "step" to 0.5, "unit_of_measurement" to unit) + attributes))
         val view = TileCardView(ctx, LovelaceParser.parseCard(JSONObject(
             """{"type": "tile", "entity": "number.level", "features": [{"type": "numeric-input", "style": "$style"}]}""")))
@@ -143,5 +146,78 @@ class TileNumericInputTest {
         val ha = listOf("decrement", "increment").map { HaText.ui("ui.components.number-buttons.$it") }
         assertTrue(ha.toString(), ha.all { it.isNotEmpty() })
         assertEquals(ha, names)
+    }
+
+    /** `ha-control-number-buttons`: `_boundedValue`, `_value` and the two buttons' `disabled`. */
+    @Test
+    fun theButtonsStepThroughMultiplesOfTheStepAndStopAtTheLimits() {
+        fun buttons(state: String, attributes: Map<String, Any?> = emptyMap()): Pair<List<StepIconBox>, () -> String> {
+            val view = tileOf(state, "W", "buttons", attributes)
+            return shown<StepIconBox>(view) to { shown<TextView>(view).last().text.toString().filter { it > ' ' && it != '\u00A0' } }
+        }
+        fun sent() = calls.map { JSONObject(it.substringAfter(' ')).get("value").toString() }.also { calls.clear() }
+        val odd = mapOf("min" to 1, "max" to 99, "step" to 10)
+        buttons("6", odd).let { (b, text) ->
+            b[1].performClick(); idle()
+            assertEquals("round(1.6) tens", listOf("20"), sent())
+            assertEquals("20W", text())
+            repeat(3) { b[0].performClick() }
+            idle()
+            assertEquals("down to the minimum, not to 0", listOf("10", "1"), sent())
+            assertEquals(listOf(false, true), b.map { it.isEnabled })
+        }
+        buttons("96", odd).let { (b, _) ->
+            b[1].performClick(); idle()
+            assertEquals("the maximum, not 110", listOf("99"), sent())
+            assertEquals(listOf(true, false), b.map { it.isEnabled })
+        }
+        // No value counts as 0, and only its unit shows.
+        buttons("unknown", mapOf("min" to -5, "max" to 5, "step" to 0.1)).let { (b, text) ->
+            assertEquals("W", text())
+            assertEquals(listOf(true, true), b.map { it.isEnabled })
+            b[1].performClick(); b[1].performClick(); b[1].performClick(); idle()
+            assertEquals(listOf("0.1", "0.2", "0.3"), sent())
+            assertEquals("0.3W", text())
+        }
+        buttons("unavailable").let { (b, _) ->
+            assertEquals(listOf(false, false), b.map { it.isEnabled })
+            b.forEach { it.performClick() }; idle()
+            assertEquals(emptyList<String>(), sent())
+        }
+    }
+
+    /** `ha-tile-container` keeps every click on its features from the tile: a button at its limit, and the number itself. */
+    @Test
+    fun aTouchOnTheButtonsNeverReachesTheTile() {
+        fun run(what: String, entity: EntityState, feature: String) {
+            store.putLocal(entity)
+            val view = TileCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "${entity.entityId}",
+                "tap_action": {"action": "perform-action", "perform_action": "script.tile"}, "features": [$feature]}""")))
+            activity.setContentView(view, FrameLayout.LayoutParams(400, ViewGroup.LayoutParams.WRAP_CONTENT))
+            showWindow(activity.window.decorView)
+            idle()
+            calls.clear()
+            fun touch(x: Float, y: Float) {
+                for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) MotionEvent.obtain(0, 0, action, x, y, 0).let { view.dispatchTouchEvent(it); it.recycle() }
+                idle(1_500)
+            }
+            val (minus, plus) = shown<StepIconBox>(view)
+            assertEquals("$what is at its highest", listOf(true, false), listOf(minus.isEnabled, plus.isEnabled))
+            fun middle(v: View): Pair<Float, Float> = android.graphics.Rect(0, 0, v.width, v.height).also { view.offsetDescendantRectToMyCoords(v, it) }.let { it.exactCenterX() to it.exactCenterY() }
+            middle(plus).let { (x, y) -> touch(x, y) }
+            assertEquals("$what: the button that's off", emptyList<String>(), calls)
+            middle(plus.parent as View).let { (x, y) -> touch(x, y) }
+            assertEquals("$what: the number", emptyList<String>(), calls)
+            middle(minus).let { (x, y) -> touch(x, y) }
+            assertEquals("$what: the other one works", 1, calls.size)
+            assertFalse(what, calls.single().startsWith("script"))
+            calls.clear()
+            touch(200f, 10f)
+            assertEquals("$what: the tile itself", listOf("script.tile"), calls.map { it.substringBefore(' ') })
+        }
+        run("number", EntityState("number.level", "30", mapOf("min" to 10, "max" to 30, "step" to 1)), """{"type": "numeric-input", "style": "buttons"}""")
+        run("temperature", EntityState("climate.hall", "heat", mapOf("supported_features" to 1, "temperature" to 30, "min_temp" to 7, "max_temp" to 30, "hvac_modes" to listOf("heat"))),
+            """{"type": "target-temperature", "style": "buttons"}""")
+        run("humidity", EntityState("humidifier.den", "on", mapOf("humidity" to 80, "min_humidity" to 30, "max_humidity" to 80)), """{"type": "target-humidity", "style": "buttons"}""")
     }
 }

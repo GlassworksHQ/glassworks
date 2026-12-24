@@ -1,0 +1,105 @@
+{
+ "title": "Entities rows of fans that can't be turned on or off: a slider and the state past 6 speeds (on, off), the state alone for fewer or none, beside a fan with a switch (#3753)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entities",
+  "title": "Fans",
+  "entities": [
+   "fan.vent",
+   "fan.attic",
+   "fan.duct",
+   "fan.bath",
+   "fan.ceiling",
+   {
+    "entity": "fan.vent",
+    "secondary_info": "last-changed"
+   },
+   {
+    "entity": "fan.bath",
+    "secondary_info": "last-changed"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "fan.vent": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "friendly_name": "Vent",
+     "supported_features": 1,
+     "percentage": 40,
+     "percentage_step": 10
+    }
+   },
+   "fan.attic": {
+    "state": "off",
+    "last_changed": "-35m",
+    "attributes": {
+     "friendly_name": "Attic fan with a long name",
+     "supported_features": 1,
+     "percentage": 0,
+     "percentage_step": 1
+    }
+   },
+   "fan.duct": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "friendly_name": "Duct",
+     "supported_features": 1,
+     "percentage": 66,
+     "percentage_step": 33.333333333333336
+    }
+   },
+   "fan.bath": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "friendly_name": "Bath",
+     "supported_features": 0
+    }
+   },
+   "fan.ceiling": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "friendly_name": "Ceiling",
+     "supported_features": 49,
+     "percentage": 40,
+     "percentage_step": 10
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "fan.vent",
+    "pl": "demo",
+    "en": "Vent"
+   },
+   {
+    "ei": "fan.attic",
+    "pl": "demo",
+    "en": "Attic fan with a long name"
+   },
+   {
+    "ei": "fan.duct",
+    "pl": "demo",
+    "en": "Duct"
+   },
+   {
+    "ei": "fan.bath",
+    "pl": "demo",
+    "en": "Bath"
+   },
+   {
+    "ei": "fan.ceiling",
+    "pl": "demo",
+    "en": "Ceiling"
+   }
+  ],
+  "devices": []
+ }
+}

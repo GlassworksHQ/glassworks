@@ -165,6 +165,31 @@ class MushroomCoverTiltTest {
         }
     }
 
+    /**
+     * shared/button-group.ts: in a 150 px card the open, stop and close buttons shrink to slivers and their icons show all the
+     * same, over the room between them. `.actions` scrolls, so what passes its start is cut (device run, w150).
+     */
+    @Test
+    fun aSqueezedButtonsIconShowsWhole() {
+        val st = EntityStore().apply { putLocal(cover("open", 143, "current_position" to 40, "current_tilt_position" to 30)) }
+        val card = MushroomCoverCardView(context(st), LovelaceParser.parseCard(JSONObject(all3).put("layout", "horizontal")))
+        idle()
+        card.measure(View.MeasureSpec.makeMeasureSpec(150, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        card.layout(0, 0, 150, card.measuredHeight)
+        val picture = Bitmap.createBitmap(150, card.measuredHeight, Bitmap.Config.ARGB_8888).also { card.draw(Canvas(it)) }
+        fun leftOf(v: View) = generateSequence(v) { it.parent as? View }.takeWhile { it !== card }.sumOf { it.left }
+        fun button(name: String) = card.all().single { it.contentDescription == name && it.visibility == View.VISIBLE }
+        val stop = button("Stop")
+        assertTrue("squeezed: ${stop.width} px", stop.width in 1..6)
+        val y = generateSequence<View>(stop) { it.parent as? View }.takeWhile { it !== card }.sumOf { it.top } + stop.height / 2
+        fun bright(x: Int) = Color.luminance(picture.getPixel(x, y)) > 0.5f
+        // `mdi:stop` is half its 18 px wide; the arrows' tips come close to it.
+        val middle = leftOf(stop) + stop.width / 2
+        assertTrue("the square is as wide as ever", (middle - 3..middle + 3).all(::bright))
+        val start = leftOf(button("Open").parent as View)
+        assertTrue("nothing before the buttons' row", (start - 6 until start).none(::bright))
+    }
+
     private fun nextIcon(card: View) = (card.all().single {
         it.visibility == View.VISIBLE && it.contentDescription?.toString()?.endsWith("_control") == true
     } as ViewGroup).getChildAt(0).let { (it as MdiIconView).icon }

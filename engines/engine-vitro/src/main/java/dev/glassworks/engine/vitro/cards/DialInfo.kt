@@ -95,6 +95,28 @@ internal class DialInfo(
     private val offPaint = textPaint(36f, Inter.REGULAR).apply { textAlign = Paint.Align.CENTER }
     private var sizedFor: DialSize? = null
 
+    /**
+     * A paint's texts as wide as GeckoView lays them out: `measureText` rounds up to a whole px, which put the big number
+     * up to a px left of HA's (#2235). Each is measured once per size.
+     */
+    private inner class Widths(private val paint: Paint) {
+        private val known = HashMap<String, FloatArray>()
+        fun of(text: String): Float {
+            known[text]?.let { (size, width) -> if (size == paint.textSize) return width }
+            val au = GeckoTextCut.appUnitsPerDevPx(dp)
+            val width = GeckoTextCut.advances(text, paint, au).sum() / au.toFloat()
+            known[text] = floatArrayOf(paint.textSize, width)
+            return width
+        }
+
+        /** How far right a line is drawn: Android puts half the letter spacing before a letter, GeckoView all of it after. */
+        val start: Float get() = -paint.letterSpacing * paint.textSize / 2f
+    }
+    private val labelWidths = Widths(labelPaint)
+    private val bigWidths = Widths(bigPaint)
+    private val unitWidths = Widths(unitPaint)
+    private val decWidths = Widths(decPaint)
+
     /** CSS px (`sp`, so the font scale applies as HA's `--ha-font-size-scale` does) to device px. */
     private fun cssText(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, v, ctx.context.resources.displayMetrics)
 
@@ -274,7 +296,7 @@ internal class DialInfo(
         if (showLines) {
             labelPaint.color = labelColor
             if (label.isNotEmpty()) {
-                val lw = labelPaint.measureText(label)
+                val lw = labelWidths.of(label)
                 labelPaint.textAlign = Paint.Align.LEFT
                 inLabelBox(canvas, lw, y, infoLine) { left -> canvas.drawText(label, left, geckoLineBaseline(y, infoLine, labelPaint), labelPaint) }
                 labelPaint.textAlign = Paint.Align.CENTER
@@ -516,10 +538,10 @@ internal class DialInfo(
 
     /** One ha-big-number's width: the whole part, then the wider of the unit and the decimals, side by side. */
     private fun numberWidth(whole: String, dec: String): Float {
-        val decW = if (dec.isEmpty()) 0f else decPaint.measureText(dec)
+        val decW = if (dec.isEmpty()) 0f else decWidths.of(dec)
         // unit-position="bottom" (the humidifier): the decimals and the unit side by side, 2 px apart.
-        return if (dial.humidifier) bigPaint.measureText(whole) + decW + 2f * dp + unitPaint.measureText(unit)
-        else bigPaint.measureText(whole) + maxOf(unitPaint.measureText(unit), decW)
+        return if (dial.humidifier) bigWidths.of(whole) + decW + 2f * dp + unitWidths.of(unit)
+        else bigWidths.of(whole) + maxOf(unitWidths.of(unit), decW)
     }
 
     /**
@@ -540,23 +562,23 @@ internal class DialInfo(
         val boxH = numberHeight()
         val bigLine = 1.12f * bigPaint.textSize
         val wholeTop = top + boxH - bigLine
-        canvas.drawText(whole, x, geckoSnappedBaseline(wholeTop, bigLine, bigPaint), bigPaint)
-        val sideX = x + bigPaint.measureText(whole)
+        canvas.drawText(whole, x + bigWidths.start, geckoSnappedBaseline(wholeTop, bigLine, bigPaint), bigPaint)
+        val sideX = x + bigWidths.of(whole)
         val decLine = 1.33f * decPaint.textSize
         val decTop = top + boxH - 4f * dp - decLine
-        if (dec.isNotEmpty()) canvas.drawText(dec, sideX, geckoSnappedBaseline(decTop, decLine, decPaint), decPaint)
+        if (dec.isNotEmpty()) canvas.drawText(dec, sideX + decWidths.start, geckoSnappedBaseline(decTop, decLine, decPaint), decPaint)
         val unitLine = 1.2f * unitPaint.textSize
         if (dial.humidifier) {
             // `.addon.bottom`: a baseline-aligned row; the empty decimals' box has its baseline at its bottom, and
             // the unit has 4 px under it, so the shared baseline sits the unit's descent and 4 px above the row's end.
             val unitAbove = lineBaseline(0f, unitLine, unitPaint)
             val baseline = top + boxH - 4f * dp - (unitLine - unitAbove + 4f * dp)
-            val unitX = sideX + (if (dec.isEmpty()) 0f else decPaint.measureText(dec)) + 2f * dp
-            canvas.drawText(unit, unitX, baseline, unitPaint)
+            val unitX = sideX + (if (dec.isEmpty()) 0f else decWidths.of(dec)) + 2f * dp
+            canvas.drawText(unit, unitX + unitWidths.start, baseline, unitPaint)
         } else {
             // The unit's line ends where the decimals' starts; GeckoView puts its baseline as it does theirs. Blink's
             // split and an unsnapped float drew it a device px high in More Info's dial (#2235).
-            canvas.drawText(unit, sideX, geckoSnappedBaseline(decTop - unitLine, unitLine, unitPaint), unitPaint)
+            canvas.drawText(unit, sideX + unitWidths.start, geckoSnappedBaseline(decTop - unitLine, unitLine, unitPaint), unitPaint)
         }
         hit.set(x - 4f * dp, top, x + numberWidth(whole, dec) + 4f * dp, top + boxH)
     }
