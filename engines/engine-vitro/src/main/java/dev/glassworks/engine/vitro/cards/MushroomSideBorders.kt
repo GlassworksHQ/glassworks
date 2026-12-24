@@ -13,7 +13,7 @@ import kotlin.math.floor
  * A card_mod border whose sides differ on Mushroom's cards (#4013: `border-left: 4px solid …`). mushroom-card's host and the
  * template card's `.container` have `margin: calc(-1 * var(--ha-card-border-width, 1px))` on every side, whatever the
  * sides' own widths: the content moves in by what a side is wider than that variable. The cards work that out from the top
- * border, half px included ([CardSurface.drawnBorderPx]); another side adds its whole px over the top's
+ * border, half px included ([CardSurface.laidBorderPx]); another side adds its whole px over the top's
  * ([CardSurface.borderPastTopPx]).
  */
 

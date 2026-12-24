@@ -97,6 +97,17 @@ class MushroomSideBorderTest {
     }
 
     /** A feature beside the info takes half of what's inside the border, not half of the card. */
+    /** `--ha-card-border-width` set by the card's own card_mod (#3992) is what the content runs back by. */
+    @Test fun theCardsOwnBorderWidthCounts() {
+        for (type in listOf("template", "entity", "light")) {
+            val at = name(card(type, ""))
+            val own = name(card(type, "ha-card { --ha-card-border-width: 3px; border-left: 5px solid red; }"))
+            assertEquals("$type: a left side 2 px wider than the variable moves the text 2 px", at.left + 2, own.left)
+            assertEquals("$type: the other sides are as wide as it", at.right, own.right)
+            assertEquals("$type: and so is the top", at.top, own.top)
+        }
+    }
+
     @Test fun anInlineFeatureTakesHalfOfWhatsInside() {
         val feature = """, "features_position": "inline", "features": [{"type": "light-brightness"}]"""
         fun slot(css: String): Rect = (card("template", css, extra = feature) as TileCardView).let { c ->
