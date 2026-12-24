@@ -40,5 +40,6 @@
   "gestures.noViews": "Primeiro, adicione as visualizações a percorrer.",
   "gestures.noView": "Primeiro, escolha a visualização a mostrar.",
   "gestures.cantShow": "Não foi possível mostrar {path}. Confira o caminho.",
-  "gestures.noAssist": "O Assist não iniciou. Confira se a voz está ativada e sem mudo."
+  "gestures.noAssist": "O Assist não iniciou. Confira se a voz está ativada e sem mudo.",
+  "gestures.notAwake": "Não foi possível manter a tela ligada. Tente de novo."
 }

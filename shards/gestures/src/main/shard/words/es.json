@@ -40,5 +40,6 @@
   "gestures.noViews": "Añade primero las vistas que quieres recorrer.",
   "gestures.noView": "Elige primero la vista que se muestra.",
   "gestures.cantShow": "No se puede mostrar {path}. Revisa la ruta.",
-  "gestures.noAssist": "Assist no se inició. Comprueba que la voz esté activa y sin silenciar."
+  "gestures.noAssist": "Assist no se inició. Comprueba que la voz esté activa y sin silenciar.",
+  "gestures.notAwake": "No se pudo mantener la pantalla encendida. Inténtalo de nuevo."
 }

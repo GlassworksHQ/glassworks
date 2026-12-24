@@ -65,6 +65,7 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
                 microphoneHeld = { microphone?.holding?.holder != null },
                 urgentFromAnother = { id -> overlays.urgentShowing(id) },
                 urgentShowing = { overlays.urgentShowing() },
+                cardAt = { x, y -> overlays.cardAt(x, y) },
             ).also { panel = it }
         }
     }

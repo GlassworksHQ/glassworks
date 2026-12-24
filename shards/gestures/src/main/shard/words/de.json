@@ -40,5 +40,6 @@
   "gestures.noViews": "Füge zuerst Ansichten zum Durchblättern hinzu.",
   "gestures.noView": "Wähle zuerst die Ansicht.",
   "gestures.cantShow": "{path} lässt sich nicht zeigen. Prüfe den Pfad.",
-  "gestures.noAssist": "Assist startet nicht. Ist Sprache an und das Mikrofon nicht stumm?"
+  "gestures.noAssist": "Assist startet nicht. Ist Sprache an und das Mikrofon nicht stumm?",
+  "gestures.notAwake": "Der Bildschirm lässt sich nicht anlassen. Versuche es noch einmal."
 }

@@ -294,8 +294,8 @@ app stops.
 
   The panel only watches. The dashboard gets every touch too, so a card under the fingers still reacts, and a two-finger
   swipe may scroll the page or move a map. You hear nothing about the touch that wakes the screen or ends the
-  screensaver, nor while setup, the settings menu, a pane's card or an urgent shard card is in front. The first control
-  you use within two seconds of a gesture doesn't count toward its limit a minute, so people can flip through views as
+  screensaver, or one on a shard's card, nor while setup, the settings menu, a pane's card or an urgent shard card is in
+  front. The first control you use within two seconds of a gesture doesn't count toward its limit a minute, so people can flip through views as
   fast as they like. Not every touchscreen follows two or three fingers: Android's
   `PackageManager.FEATURE_TOUCHSCREEN_MULTITOUCH_DISTINCT` and `…_JAZZHAND` say so.
 - **Events** (`ShardEvent`) tell you when the language changes, a setting changes, something else holds the speaker,

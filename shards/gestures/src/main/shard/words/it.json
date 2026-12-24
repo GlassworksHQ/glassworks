@@ -40,5 +40,6 @@
   "gestures.noViews": "Aggiungi prima le viste da sfogliare.",
   "gestures.noView": "Scegli prima la vista da mostrare.",
   "gestures.cantShow": "Impossibile mostrare {path}. Controlla il percorso.",
-  "gestures.noAssist": "Assist non si è avviato. Controlla che la voce sia attiva e non muta."
+  "gestures.noAssist": "Assist non si è avviato. Controlla che la voce sia attiva e non muta.",
+  "gestures.notAwake": "Impossibile tenere lo schermo acceso. Riprova."
 }

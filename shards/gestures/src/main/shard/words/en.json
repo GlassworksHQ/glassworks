@@ -40,5 +40,6 @@
   "gestures.noViews": "Add the views to flip through first.",
   "gestures.noView": "Choose the view to show first.",
   "gestures.cantShow": "Couldn’t show {path}. Check the path.",
-  "gestures.noAssist": "Couldn’t start Assist. Check that voice is on and not muted."
+  "gestures.noAssist": "Couldn’t start Assist. Check that voice is on and not muted.",
+  "gestures.notAwake": "Couldn’t keep the screen on. Try again."
 }

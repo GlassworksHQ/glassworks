@@ -155,6 +155,13 @@ class GesturesShardTest {
             context.gestureMade(shard, TouchGesture.CornerHold(ScreenCorner.BOTTOM_LEFT))
             assertEquals(1, context.panel.voiceTurns)
             assertTrue(context.panel.keepsScreenOn)
+            assertNull(context.status.current)
+            context.panel.allowed = false
+            for (gesture in listOf(TouchGesture.FingerHold(2), TouchGesture.CornerHold(ScreenCorner.BOTTOM_LEFT))) {
+                context.status.clear()
+                context.gestureMade(shard, gesture)
+                assertEquals("it says so when the panel can't", ShardStatus.State.PROBLEM, context.status.current?.state)
+            }
         }
     }
 

@@ -74,7 +74,7 @@ class GesturesShard : Shard {
             Does.PREVIOUS -> show(Views.next(choices.views(), view, -1), NO_VIEWS)
             Does.VIEW -> show(choices.view(id).takeIf { it.isNotEmpty() }, "gestures.noView")
             Does.ASSIST -> if (shard.panel.startVoiceTurn()) null else shard.words("gestures.noAssist")
-            Does.AWAKE -> { shard.panel.wakeScreen(); null }
+            Does.AWAKE -> if (shard.panel.wakeScreen()) null else shard.words("gestures.notAwake")
         }
         // The owner sees on the Shards page why nothing happened, until a gesture works.
         if (problem == null) shard.status.clear() else shard.status.show(problem, ShardStatus.State.PROBLEM)

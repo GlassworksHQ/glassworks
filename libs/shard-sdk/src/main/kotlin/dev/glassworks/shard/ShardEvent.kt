@@ -170,8 +170,8 @@ public abstract class ShardEvent internal constructor() {
 
     /**
      * Someone made a deliberate gesture on the touchscreen ([PanelEventKind.GESTURES]). The dashboard got the touches
-     * too; this only tells you. Not sent for the touch that wakes the screen or ends the screensaver, nor while setup,
-     * the settings menu, a pane's card or an urgent shard card is in front.
+     * too; this only tells you. Not sent for the touch that wakes the screen or ends the screensaver, for one on
+     * a shard's card, nor while setup, the settings menu, a pane's card or an urgent shard card is in front.
      *
      * The first [PanelControls] control you use right after it, within two seconds, answers the person, so it doesn't
      * count toward that control's limit a minute.

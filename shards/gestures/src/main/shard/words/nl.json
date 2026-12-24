@@ -40,5 +40,6 @@
   "gestures.noViews": "Voeg eerst de weergaven toe om door te bladeren.",
   "gestures.noView": "Kies eerst de weergave om te tonen.",
   "gestures.cantShow": "Kan {path} niet tonen. Controleer het pad.",
-  "gestures.noAssist": "Assist start niet. Staat spraak aan en de microfoon niet op stil?"
+  "gestures.noAssist": "Assist start niet. Staat spraak aan en de microfoon niet op stil?",
+  "gestures.notAwake": "Kan het scherm niet aan houden. Probeer het opnieuw."
 }

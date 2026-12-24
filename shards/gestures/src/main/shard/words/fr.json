@@ -40,5 +40,6 @@
   "gestures.noViews": "Ajoute d’abord les vues à faire défiler.",
   "gestures.noView": "Choisis d’abord la vue à afficher.",
   "gestures.cantShow": "Impossible d’afficher {path}. Vérifie le chemin.",
-  "gestures.noAssist": "Assist n’a pas démarré. Vérifie que la voix est active et non coupée."
+  "gestures.noAssist": "Assist n’a pas démarré. Vérifie que la voix est active et non coupée.",
+  "gestures.notAwake": "Impossible de garder l’écran allumé. Réessaie."
 }

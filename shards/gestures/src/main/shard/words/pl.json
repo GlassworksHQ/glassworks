@@ -40,5 +40,6 @@
   "gestures.noViews": "Najpierw dodaj widoki do przełączania.",
   "gestures.noView": "Najpierw wybierz widok do pokazania.",
   "gestures.cantShow": "Nie można pokazać {path}. Sprawdź ścieżkę.",
-  "gestures.noAssist": "Nie udało się uruchomić Assist. Sprawdź, czy głos jest włączony."
+  "gestures.noAssist": "Nie udało się uruchomić Assist. Sprawdź, czy głos jest włączony.",
+  "gestures.notAwake": "Nie udało się utrzymać włączonego ekranu. Spróbuj ponownie."
 }

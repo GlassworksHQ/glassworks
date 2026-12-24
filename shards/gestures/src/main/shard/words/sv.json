@@ -40,5 +40,6 @@
   "gestures.noViews": "Lägg först till vyerna att bläddra mellan.",
   "gestures.noView": "Välj först vyn att visa.",
   "gestures.cantShow": "Det gick inte att visa {path}. Kontrollera sökvägen.",
-  "gestures.noAssist": "Assist startade inte. Kontrollera att rösten är på och inte tystad."
+  "gestures.noAssist": "Assist startade inte. Kontrollera att rösten är på och inte tystad.",
+  "gestures.notAwake": "Det gick inte att hålla skärmen på. Försök igen."
 }

@@ -63,6 +63,7 @@ class ShardPanelTest {
     private var micHeld = false
     private var urgentOther = false
     private var urgentAny = false
+    private var cardAt: (Float, Float) -> Boolean = { _, _ -> false }
     private var areas = 0
     private var now = 0L
     private val panel = ShardPanel(
@@ -72,6 +73,7 @@ class ShardPanelTest {
         microphoneHeld = { micHeld },
         urgentFromAnother = { urgentOther },
         urgentShowing = { urgentAny },
+        cardAt = { x, y -> cardAt(x, y) },
         clock = { now },
     ).apply {
         page = this@ShardPanelTest.page
@@ -376,6 +378,33 @@ class ShardPanelTest {
         assertEquals("not even one that comes up during it", emptyList<ShardEvent>(), heard)
         hold()
         assertEquals(1, heard.size)
+    }
+
+    @Test fun `a touch on a shard's card is the card's, with any of its fingers`() {
+        val (a, heard) = shard()
+        a.listen(setOf(PanelEventKind.GESTURES))
+        fun twoHeld() {
+            val at = SystemClock.uptimeMillis()
+            val ids = Array(2) { n -> MotionEvent.PointerProperties().apply { id = n } }
+            val places = Array(2) { n -> MotionEvent.PointerCoords().apply { x = 400f + 200 * n; y = 400f; pressure = 1f; size = 1f } }
+            fun send(action: Int, fingers: Int) = MotionEvent.obtain(at, SystemClock.uptimeMillis(), action, fingers, ids, places, 0, 0, 1f, 1f, 0, 0, 0, 0).let {
+                panel.touched(it, { TouchGestures.Area(1280, 800, 1f) }, dashboard = true)
+                it.recycle()
+            }
+            send(MotionEvent.ACTION_DOWN, 1)
+            send(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 2)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_100))
+            send(MotionEvent.ACTION_CANCEL, 2)
+        }
+        cardAt = { x, _ -> x > 1200 }
+        hold()
+        cardAt = { x, _ -> x in 500f..700f }
+        twoHeld()
+        assertEquals("the second finger is on it", emptyList<ShardEvent>(), heard)
+        hold()
+        cardAt = { _, _ -> false }
+        twoHeld()
+        assertEquals(listOf("GestureMade(CornerHold(TOP_RIGHT))", "GestureMade(FingerHold(2))"), heard.map { "$it" })
     }
 
     @Test fun `a control that answers a gesture has no limit, one for each gesture`() {
