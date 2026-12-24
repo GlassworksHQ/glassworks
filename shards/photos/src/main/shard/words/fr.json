@@ -5,6 +5,8 @@
   "photos.hint": "Indique un dossier de « My media » dans Home Assistant. Laisse ce champ vide pour voir les photos du dossier principal.",
   "photos.interval": "Changer de photo toutes les",
   "photos.clock": "Afficher l’horloge",
+  "photos.night": "Mode nuit de l’écran de veille",
+  "photos.nightHint": "Assombrit les photos et affiche l’horloge en chiffres chauds et tamisés. Home Assistant peut aussi l’activer.",
   "photos.missing": "Impossible de charger les photos de Home Assistant",
   "photos.immich": "Immich",
   "photos.none": "Sans photos, juste une horloge",
