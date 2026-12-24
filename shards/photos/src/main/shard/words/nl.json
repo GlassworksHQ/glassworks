@@ -4,9 +4,17 @@
   "photos.folder": "Map",
   "photos.hint": "Geef een map in ‘My media’ van Home Assistant op. Laat dit veld leeg voor foto’s in de hoofdmap.",
   "photos.interval": "Foto wisselen om de",
+  "photos.videos": "Video’s afspelen",
+  "photos.videosHint": "Video’s in het album spelen zonder geluid, elk tot 30 seconden.",
   "photos.clock": "Klok tonen",
+  "photos.night": "Nachtmodus van de screensaver",
+  "photos.nightHint": "Dimt foto’s en toont de klok in warme, gedimde cijfers. Home Assistant kan dit ook schakelen.",
+  "photos.nightAuto": "Inschakelen in een donkere kamer",
+  "photos.nightAutoHint": "De nachtmodus gaat ook vanzelf aan als het volgens de lichtsensor van het paneel donker is in de kamer.",
   "photos.missing": "Kan de foto’s uit Home Assistant niet laden",
   "photos.immich": "Immich",
+  "photos.none": "Geen foto’s, alleen een klok",
+  "photos.noneHint": "Een grote klok op een zwart scherm. Er wordt niets geladen.",
   "photos.immichUrl": "Immich-adres",
   "photos.immichUrlHint": "Bijvoorbeeld https://photos.example.com",
   "photos.immichKey": "API-sleutel",
@@ -26,5 +34,6 @@
   "photos.errPermission": "De API-sleutel mist een recht. Geef hem {permissions}.",
   "photos.errOther": "Immich stuurde een antwoord waar Photos niets mee kan.",
   "photos.missingImmich": "Kan de foto’s uit Immich niet laden",
-  "photos.statusHa": "Foto’s uit Home Assistant (My media)"
+  "photos.statusHa": "Foto’s uit Home Assistant (My media)",
+  "photos.statusNone": "Een klok, geen foto’s"
 }

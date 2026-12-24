@@ -147,12 +147,15 @@ class TileRowSpillTest {
         for (rtl in listOf(false, true)) check("timer.tea", """{"type":"timer-presets"}""", "timer.start 300", 24, rtl)
     }
 
-    /** A dashboard as wide as four small tiles, with [first] in the first of them and [others] after it, drawn. */
+    /**
+     * A dashboard as wide as four small tiles, with [first] in the first of them and [others] after it, drawn. They're in a vertical
+     * stack, where a row is as tall as its tiles: straight in a panel view it fills the view (#3904, taps in it: PanelFillTest).
+     */
     private fun dashboard(first: String, others: String, layout: (String, String) -> String): Pair<VitroView, Bitmap> {
         val vitro = VitroView(activity, store, 0xFF000000.toInt()).apply { holdFirstBuildForStatesMs = 0 }
         vitro.useTestSession(session)
         activity.setContentView(vitro)
-        vitro.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"type":"panel","cards":[${layout(first, others)}]}]}""")), null)
+        vitro.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"type":"panel","cards":[{"type":"vertical-stack","cards":[${layout(first, others)}]}]}]}""")), null)
         repeat(3) {
             ShadowLooper.idleMainLooper()
             vitro.measure(View.MeasureSpec.makeMeasureSpec(330, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY))

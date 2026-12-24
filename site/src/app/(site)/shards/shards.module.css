@@ -70,6 +70,8 @@
 .shards p { color: var(--muted); font-size: 16px; margin-bottom: 18px; }
 .shards small { margin-top: auto; color: var(--ink-sky); font-size: 13px; }
 
+.shards code { display: block; margin-top: 10px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+
 .steps { margin: 0; padding: 0; list-style: none; counter-reset: step; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; }
 .steps li { counter-increment: step; border-top: 1px solid var(--edge); padding-top: 18px; }
 .steps li::before { content: counter(step); color: var(--ink-sky); font-size: 14px; }

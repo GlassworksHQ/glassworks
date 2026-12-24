@@ -26,7 +26,7 @@ What the trust model means in practice:
 - **The SDK hands a shard less than it could reach.** It gets no Home Assistant token, no frame agent (root), no `ApiServer`, and no other pane's settings. That keeps honest shards simple and stable. It isn't a security boundary, and the docs never call it one.
 - **Updates must come from the same key.** A shard is pinned to the key that signed its first install. A different key means a different shard: remove the old one first.
 - **Official shards** are signed with the Glassworks release key, so they're marked as ours.
-- **No index we vouch for in 1.2.** Installs come from a file or a link. A community list on glassworks.dev can come later, with a mark that doesn't imply we reviewed anything.
+- **No index we vouch for.** Installs come from the official catalog, a file or a link. The [community list](../../shards/marketplace.md) on glassworks.dev says who published each shard and that nobody reviewed it.
 
 ## What a shard can and can't do
 
@@ -36,6 +36,8 @@ What the trust model means in practice:
 | Add ESPHome entities, events and actions, namespaced `shard_<id>_` | Use the frame agent or root |
 | Show an overlay, and add a settings section on the panel and on Manage | Change another pane's settings or entities |
 | Claim the speaker or the microphone through Core, the way voice does | Open the microphone while voice holds it, without claiming it |
+| Fill the screen above the dashboard, one shard at a time | Control anything in Home Assistant but the media players it follows |
+| Follow Home Assistant's media players over ESPHome, and play, pause, skip and seek them when a person asks | Read any other entity's state, but for its own on other panels |
 | Use the network (it declares that it does) | Start at boot when it's turned off |
 | Ship its own words in each language | Draw over voice, timers or the setup screens |
 
@@ -105,6 +107,8 @@ interface ShardContext {
     val microphone: Claim              // new: voice's wake word lets go while a shard holds it
     val theme: ShardTheme              // panel type, colors, dimensions and ready-made views
     val overlays: OverlayHost          // below voice, timers and setup
+    val fullScreen: FullScreenHost     // apiVersion 2: over the dashboard and the screensaver, below everything else
+    val mediaPlayers: MediaPlayers     // apiVersion 2: what Home Assistant's media players play, and play, pause, skip, seek
     val volume: PanelVolume            // the panel's master volume: level, set, stepUp, stepDown (for everyone)
     val settings: SettingsHost         // a SettingsSection on the panel and on Manage
 }
@@ -200,9 +204,13 @@ Glassworks publishes some shards itself, starting with the [first shards](#the-f
 
 ## The first shards
 
-1. **SIP intercom**, on [baresip](https://github.com/baresip/baresip) (BSD-3-Clause). It answers and places calls with a door station or another panel, and shows a call overlay. Audio only so far ([`shards/intercom`](../../../shards/intercom)); the caller's video comes later. It claims the microphone and the speaker from voice while a call is on. HA starts and ends calls with ESPHome actions. This is the shard that proves the native path: baresip, re and a TLS library are built for both ABIs. We pick codecs with licenses we can ship (no GPL builds of FFmpeg).
+1. **SIP intercom**, on [baresip](https://github.com/baresip/baresip) (BSD-3-Clause). It answers and places calls with a door station or another panel, and shows a call overlay. Video goes both ways with Android's own H.264 codecs ([`shards/intercom`](../../../shards/intercom)), and this panel's camera only when its owner turned it on for calls. It claims the microphone and the speaker from voice while a call is on, and shares the camera while its video goes out. HA starts and ends calls with ESPHome actions. This is the shard that proves the native path: baresip, re and a TLS library are built for both ABIs. We pick codecs with licenses we can ship (no GPL builds of FFmpeg).
 2. **Photo screensaver** ([`shards/photos`](../../../shards/photos)), showing a clock over a folder in Home Assistant’s My media or an Immich album. A shard registers a view factory. Core chooses one, places its view below overlays, and calls the shard when it goes away. The screen policy still owns sleep. Core alone handles the panel’s sign-in for read-only photo access.
-3. **Hello shard**, the template for authors: one entity, one setting, one overlay, words in two languages.
+3. **Now Playing** ([`shards/nowplaying`](../../../shards/nowplaying)), what a Home Assistant media player plays, full screen, while
+   music plays. It brought `apiVersion` 2: a full screen, and media players over the panel's ESPHome connection
+   ([how](../../research/ha-esphome-media-players.md)). A dashboard card can show the same song, but can't take over the
+   screen when music starts and give it back after, which is why it's a shard.
+4. **Hello shard**, the template for authors: one entity, one setting, one overlay, words in two languages.
 
 ## How it gets built
 
@@ -216,8 +224,20 @@ Glassworks publishes some shards itself, starting with the [first shards](#the-f
 | 6 | Photo screensaver shard | 4, 5 | #2217, #2218; Immich in #2302 |
 | 7 | baresip spike for both ABIs, then the SIP intercom shard; S1 Plus and Shelly runs | 5 | #2191, #2216, #2245 (audio) |
 
+For authors (#941): [Shard Studio](../../shards/studio.md), the [checks](../../shards/checks.md), the command line ([`packages/shard-cli`](../../../packages/shard-cli/README.md)) and the marketplace.
+
 Since then: official shards signed by Glassworks (#2236, #2257), `Setting.Password` (#2279), the Google Play build
 without a shard loader (#2314), and the official shards built into it (#2483). Before 1.2: the libraries' first release on Maven Central (#2366).
+
+## The marketplace
+
+Community shards are entries in [`marketplace/shards`](../../../marketplace/README.md), one JSON file each, and nothing else: their code and releases stay in their authors' repositories.
+
+- **The entry repeats the package, and the package wins.** CI downloads each new or changed one, opens it as a panel does, runs [`shard-check`](../../../libs/shard-check/README.md) and compares every field. It runs none of the shard's code, and the job has no secrets.
+- **A shard belongs to its key.** An update has to be signed by the key and come from the repository the entry already names. Panels pin the key too, so the list is never the only thing that stands between a panel and someone else's update.
+- **The link stays, the version moves.** `glassworks.dev/shards/<id>.gwp` redirects to the release the entry names. A panel that installed from it finds updates with the check it has had since 1.2. That check is of the signature, the pinned key and the version, not the entry's SHA-256. If an author replaces a release's file after it was listed, panels get the new one, and the Monday run is what notices.
+- **No new thing to trust.** The link is HTTPS, the package is signed and its key is pinned at install. What someone who broke into the site could do is offer a different new shard, with another key, on the install screen that shows the key. That's what pasting a link always risks.
+- **Browsing on the panel comes later** (#941). Panels read only the catalog they ship. `glassworks.dev/shards/index.json` is there for it.
 
 ## Decided
 

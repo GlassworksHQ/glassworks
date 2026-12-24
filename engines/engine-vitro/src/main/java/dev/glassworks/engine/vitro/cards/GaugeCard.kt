@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.data.HaRelease
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -208,7 +209,7 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     /** HA's `_computeSeverity`: the segment (or old severity threshold) the value is in, else `--info-color`. */
     internal fun severityOf(v: Double): Int {
         if (segments != null) return segments.lastOrNull { v >= it.from }?.color ?: info
-        if (severity.isEmpty()) return raw.truthyText("color")?.let(::cssColor) ?: info
+        if (raw.opt("severity") !is JSONObject) return raw.truthyText("color")?.let(::cssColor) ?: info
         return severityColor(severity, v) ?: info
     }
 
@@ -220,7 +221,7 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
                 val sev = raw.optJSONObject("severity")!!
                 sev.keys().asSequence().mapNotNull { k ->
                     val level = sev.optDouble(k).takeIf { !it.isNaN() } ?: return@mapNotNull null
-                    GaugeLevel(level, severityColorOf(k) ?: return@mapNotNull null, null)
+                    GaugeLevel(level, severityColorOf(k) ?: Color.TRANSPARENT, null) // a level with no `stroke`: the one before it goes on
                 }.toList()
             }
             // HA 2026.12 starts the one level at `min`; before, at 0. Its new `color` isn't claimed (native-options.json
@@ -268,10 +269,11 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
 
         /**
          * Reads `severity: { green, yellow, red }` into `(threshold, color)` pairs, highest threshold first. HA sorts them
-         * as the card writes them and takes the last one reached, so of two equal thresholds the later one counts.
+         * as the card writes them and takes the last one reached, so of two equal thresholds the later one counts. A name
+         * HA has no color for (`amber`) leaves none of them: `_computeSeverity` then gives the normal color.
          */
         fun parseSeverity(raw: JSONObject?, color: (String) -> Int? = ::defaultSeverityColor): List<Pair<Double, Int>> {
-            if (raw == null) return emptyList()
+            if (raw == null || raw.keys().asSequence().any { color(it) == null }) return emptyList()
             return raw.keys().asSequence().toList().asReversed()
                 .mapNotNull { key ->
                     if (raw.isNull(key)) return@mapNotNull null

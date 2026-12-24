@@ -353,6 +353,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             unsubs.clear()
         }
         orientation = VERTICAL
+        gravity = Gravity.BOTTOM
         // hui-heading-card's `ha-card { min-height: 24px; justify-content: flex-end }`: with no heading, icon or
         // badges it still takes its row; a literal card_mod `height:` on `ha-card` grows the card and keeps the row
         // at the bottom (inheriting any custom properties set on an enclosing mod-card). Non-literal expressions like
@@ -713,6 +714,7 @@ internal object HeadingCardSpec : CardSpec(
     build = { HeadingCardView(ctx, card) },
     masonry = MasonrySize.Static { 1 },
     gridDefaults = { HaGridSize(null, null) },
+    fullHeight = true,
 )
 
 /**

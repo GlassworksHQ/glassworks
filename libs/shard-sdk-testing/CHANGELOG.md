@@ -8,6 +8,7 @@ a minor version may change the API. Releases are cut from `libs/shard-sdk-testin
 ## [Unreleased]
 
 ### Added
+- **The full screen and media players.** `FakeFullScreenHost` makes the shard's view, refuses while `available` is false, and presses Back with `back()`. `FakeMediaPlayers` gives players a state with `set`, holds their artwork, and each `FakeMediaPlayer` records what the shard `sent`. `runShard` fails a shard that kept either.
 - **Test fakes for shards (developer preview).** `FakeShardContext`, with an in-memory fake for every host the panel gives a shard: preferences, secrets, words, the speaker and microphone claims, volume, overlays, the screensaver, Home Assistant media, settings, the peer directory and the theme. Each records what the shard did. `runShard` starts and stops a shard and fails if it kept a claim or an overlay, and helpers send the panel's events, press settings buttons and button entities. A check fails the build while an SDK interface the panel implements lacks a fake, or a fake lacks one of its members (#2405). Not published yet.
 - **Richer settings.** `settingChanged` takes a `List<String>` and saves it as the panel saves a list setting, and `FakeSettingsHost.lines` records each button's `progress` and `finished` (#2491).
 - **`FakeShardStatus`**, the status line (#2492): `history` keeps each line as the panel would show it (one line, cut to 80 characters), and `current` is the one showing.

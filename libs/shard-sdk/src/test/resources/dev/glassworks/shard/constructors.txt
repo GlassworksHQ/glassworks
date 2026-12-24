@@ -30,3 +30,5 @@ dev/glassworks/shard/Setting$EntityPicker (Ljava/lang/String;Ljava/lang/String;L
 dev/glassworks/shard/Setting$ShownWhen (Ljava/lang/String;Ljava/util/List;Ljava/util/List;)V
 dev/glassworks/shard/Setting$TextList (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;I)V
 dev/glassworks/shard/Setting$TimeOfDay (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
+dev/glassworks/shard/MediaPlayerState (Ldev/glassworks/shard/MediaPlayback;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/Long;JLjava/util/Set;Z)V
+dev/glassworks/shard/MediaPlayerState (Ldev/glassworks/shard/MediaPlayback;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/Long;JLjava/util/Set;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V

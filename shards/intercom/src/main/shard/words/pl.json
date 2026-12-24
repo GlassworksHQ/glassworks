@@ -23,7 +23,7 @@
   "intercom.account.title": "Konto SIP",
   "intercom.display_name.title": "Nazwa w rozmowach",
   "intercom.display_name.detail": "To, co widzi druga strona, gdy panel dzwoni. Zostaw puste, by pokazać konto.",
-  "intercom.beta": "W tej wersji beta możesz oglądać obraz ze zgodnych wideodomofonów. Panel wysyła tylko dźwięk.",
+  "intercom.beta": "W tej wersji beta wideo działa z innymi panelami i zgodnymi wideodomofonami.",
   "intercom.problem.busy": "Panel już prowadzi rozmowę.",
   "intercom.problem.microphone_busy": "Mikrofon jest zajęty: używa go rozmowa głosowa.",
   "intercom.problem.speaker_busy": "Głośnik jest zajęty.",
@@ -71,5 +71,13 @@
   "intercom.panel.unreachable": "Nie można połączyć się z {name}. Sprawdź, czy jest włączony i czy sieć pozwala panelom łączyć się przez UDP {port} i porty audio.",
   "intercom.panel.failed": "Nie udało się zadzwonić do {name}: {why}",
   "intercom.problem.several_panels": "Więcej niż jeden panel ma tę nazwę. Zmień nazwę jednego w Home Assistant.",
-  "intercom.problem.no_address": "Ten panel nie ma jeszcze adresu."
+  "intercom.problem.no_address": "Ten panel nie ma jeszcze adresu.",
+  "intercom.camera.title": "Kamera podczas rozmów",
+  "intercom.camera.detail": "Pokazuje obraz z kamery tego panelu, gdy dzwonisz lub odbierasz tutaj. Możesz ją zatrzymać w trakcie rozmowy.",
+  "intercom.camera.unavailable": "Kamera jest niedostępna. Sprawdź, czy Glassworks może jej używać i czy prywatność kamery jest wyłączona.",
+  "intercom.camera.will_show": "Druga strona zobaczy cię, gdy zacznie się rozmowa.",
+  "intercom.camera.start": "Włącz wideo",
+  "intercom.camera.stop": "Wyłącz wideo",
+  "intercom.problem.no_camera": "Kamera jest niedostępna w tej rozmowie.",
+  "intercom.problem.cant_camera": "Nie udało się zmienić wideo (błąd {code})."
 }

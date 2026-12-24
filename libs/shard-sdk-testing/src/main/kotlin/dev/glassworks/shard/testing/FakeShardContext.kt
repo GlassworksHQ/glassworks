@@ -68,6 +68,12 @@ public class FakeShardContext(
     /** Overlays the shard showed. */
     override val overlays: FakeOverlayHost = FakeOverlayHost()
 
+    /** What the shard showed full screen. */
+    override val fullScreen: FakeFullScreenHost = FakeFullScreenHost(appContext)
+
+    /** Home Assistant's media players, as a test sets them. */
+    override val mediaPlayers: FakeMediaPlayers = FakeMediaPlayers()
+
     /** The panel's master volume. */
     override val volume: FakePanelVolume = FakePanelVolume()
 

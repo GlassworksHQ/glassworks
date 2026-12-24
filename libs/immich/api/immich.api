@@ -6,6 +6,12 @@ public final class dev/glassworks/immich/ImmichAlbum {
 	public final fun getName ()Ljava/lang/String;
 }
 
+public final class dev/glassworks/immich/ImmichAsset {
+	public fun <init> (Ljava/lang/String;Z)V
+	public final fun getId ()Ljava/lang/String;
+	public final fun getVideo ()Z
+}
+
 public final class dev/glassworks/immich/ImmichClient {
 	public static final field Companion Ldev/glassworks/immich/ImmichClient$Companion;
 	public static final field MAX_ALBUMS I
@@ -14,6 +20,8 @@ public final class dev/glassworks/immich/ImmichClient {
 	public static final field PAGE_SIZE I
 	public fun <init> (Ldev/glassworks/immich/ImmichServer;Ljava/lang/String;Ldev/glassworks/immich/ImmichHttp;)V
 	public synthetic fun <init> (Ldev/glassworks/immich/ImmichServer;Ljava/lang/String;Ldev/glassworks/immich/ImmichHttp;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun albumAssets (Ljava/lang/String;I)Ljava/util/List;
+	public static synthetic fun albumAssets$default (Ldev/glassworks/immich/ImmichClient;Ljava/lang/String;IILjava/lang/Object;)Ljava/util/List;
 	public final fun albumImages (Ljava/lang/String;I)Ljava/util/List;
 	public static synthetic fun albumImages$default (Ldev/glassworks/immich/ImmichClient;Ljava/lang/String;IILjava/lang/Object;)Ljava/util/List;
 	public final fun albums ()Ljava/util/List;
@@ -22,6 +30,8 @@ public final class dev/glassworks/immich/ImmichClient {
 	public final fun preview (Ljava/lang/String;Ljava/io/OutputStream;J)J
 	public static synthetic fun preview$default (Ldev/glassworks/immich/ImmichClient;Ljava/lang/String;Ljava/io/OutputStream;JILjava/lang/Object;)J
 	public final fun version ()Ldev/glassworks/immich/ImmichVersion;
+	public final fun video (Ljava/lang/String;J)Ldev/glassworks/immich/ImmichVideo;
+	public static synthetic fun video$default (Ldev/glassworks/immich/ImmichClient;Ljava/lang/String;JILjava/lang/Object;)Ldev/glassworks/immich/ImmichVideo;
 }
 
 public final class dev/glassworks/immich/ImmichClient$Companion {
@@ -72,6 +82,7 @@ public final class dev/glassworks/immich/ImmichHttp$Response : java/io/Closeable
 	public fun <init> (ILjava/util/Map;Ljava/io/InputStream;Lkotlin/jvm/functions/Function0;)V
 	public synthetic fun <init> (ILjava/util/Map;Ljava/io/InputStream;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun close ()V
+	public final fun disconnect ()V
 	public final fun getBody ()Ljava/io/InputStream;
 	public final fun getHeaders ()Ljava/util/Map;
 	public final fun getStatus ()I
@@ -105,5 +116,12 @@ public final class dev/glassworks/immich/ImmichVersion : java/lang/Comparable {
 	public final fun getPatch ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/immich/ImmichVideo : java/io/Closeable {
+	public fun close ()V
+	public final fun disconnect ()V
+	public final fun getBody ()Ljava/io/InputStream;
+	public final fun getLength ()J
 }
 

@@ -4,6 +4,7 @@
   "shards.add.cantRun": "Non può funzionare su questo pannello",
   "shards.add.configure": "Configura {name}",
   "shards.add.description.intercom": "Trasforma il pannello in un citofono: i pannelli si chiamano tra loro senza server da configurare, e anche un videocitofono SIP può farlo squillare.",
+  "shards.add.description.nowplaying": "Mostra a schermo intero cosa sta suonando un lettore multimediale, con copertina, controlli e testo.",
   "shards.add.description.photos": "Un orologio a schermo intero sulle foto di I miei media di Home Assistant o di un album Immich, come salvaschermo del pannello.",
   "shards.add.failed": "Impossibile installarlo. Riprova.",
   "shards.add.fetch": "Impossibile scaricarlo. Controlla la connessione a Internet del pannello e riprova.",
