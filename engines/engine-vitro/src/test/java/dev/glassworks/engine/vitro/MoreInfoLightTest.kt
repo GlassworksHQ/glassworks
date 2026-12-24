@@ -378,12 +378,12 @@ class MoreInfoLightTest {
         return (info.rangeInfo != null) to info.stateDescription?.toString()
     }
 
-    /** Whether the slider draws its white bar: some row's middle isn't the gradient its edge shows. */
+    /** Whether the slider draws its cursor band: a row whose center is `--secondary-text-color` inside the full-width white band. */
     private fun ColorTempSliderView.barRow(): Int? {
         val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         draw(Canvas(image))
-        // Under the bar's top edge and above its bottom one, past the warm half where white stands out.
-        return (0 until height).firstOrNull { image.getPixel(width / 2, it) == Color.WHITE && image.getPixel(width / 6, it) != Color.WHITE }
+        val handle = ctx().theme.secondaryTextColor
+        return (0 until height).firstOrNull { image.getPixel(width / 2, it) == handle && image.getPixel(width / 8, it) == Color.WHITE }
     }
 
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -402,7 +402,8 @@ class MoreInfoLightTest {
         put("on", "color_temp", 2500)
         assertEquals(true to "2,500\u00A0K", temp.said())
         val row = temp.barRow()!!
-        assertTrue("$row", kotlin.math.abs(row - temp.height / 9f) < 8 * temp.resources.displayMetrics.density)
+        val expectedCenter = (temp.height - temp.width / 4f) / 9f + temp.width / 8f
+        assertTrue("row=$row expected=$expectedCenter", kotlin.math.abs(row - expectedCenter) < 4 * temp.resources.displayMetrics.density)
         put("off", null, null)
         assertEquals(false to "Unknown", temp.said())
         assertEquals(null, temp.barRow())
@@ -652,5 +653,113 @@ class MoreInfoLightTest {
         slider.onKeyUp(android.view.KeyEvent.KEYCODE_MOVE_HOME, android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_MOVE_HOME))
         ShadowLooper.idleMainLooper()
         assertEquals(listOf("""light.turn_on {"entity_id":"$ID","brightness_pct":1}"""), services)
+    }
+
+    /** #3705: ha-control-slider mode="cursor" draws a full-width white band (height = thickness / 4) with a centered 50% gray line inside both ends. */
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun colorTempSliderDrawsFullWidthCursorBandWithCenteredHandleInsideBothEnds() {
+        val temp = temperature()
+        val w = temp.width
+        val h = temp.height
+        val dp = temp.resources.displayMetrics.density
+        val cursorH = w / 4f
+        val handleColor = ctx().theme.secondaryTextColor
+
+        fun renderAt(kelvin: Int?): Bitmap {
+            store.putLocal(
+                store[ID]!!.let {
+                    it.copy(
+                        state = if (kelvin == null) "off" else "on",
+                        attributes = it.attributes + ("color_mode" to if (kelvin == null) null else "color_temp") + ("color_temp_kelvin" to kelvin),
+                    )
+                },
+            )
+            ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
+            return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { temp.draw(Canvas(it)) }
+        }
+
+        // Midpoint (4250 K): full-width white band (height = w/4) with centered 50%-wide gray line (4 dp tall).
+        val mid = renderAt(4250)
+        val midTop = (0.5f * (h - cursorH))
+        val midCenter = (midTop + cursorH / 2f).toInt()
+        assertEquals("band spans full width near left edge", Color.WHITE, mid.getPixel(w / 8, midCenter))
+        assertEquals("band spans full width near right edge", Color.WHITE, mid.getPixel(w - w / 8, midCenter))
+        assertEquals("centered handle uses --secondary-text-color", handleColor, mid.getPixel(w / 2, midCenter))
+        // White rows at x = w / 8 span the full cursor height (~w/4).
+        val whiteRows = (0 until h).filter { mid.getPixel(w / 8, it) == Color.WHITE }
+        assertTrue("band height ~w/4 (${cursorH.toInt()} px), got ${whiteRows.size}", kotlin.math.abs(whiteRows.size - cursorH) <= 3f)
+        // Handle spans 50% width: inside (x = 0.35*w) is gray, outside (x = 0.2*w) is white.
+        assertEquals("handle covers 50% width inside", handleColor, mid.getPixel((w * 0.35f).toInt(), midCenter))
+        assertEquals("handle leaves white outside 50% width", Color.WHITE, mid.getPixel((w * 0.2f).toInt(), midCenter))
+
+        // Top end (minK = 2000 K): band starts at y = 0, center at cursorH / 2, pill corner still clipped.
+        val topImg = renderAt(2000)
+        val topCenter = (cursorH / 2f).toInt()
+        assertEquals("minK handle sits at cursorH/2", handleColor, topImg.getPixel(w / 2, topCenter))
+        assertEquals("minK band fills white at y = 2 inside top", Color.WHITE, topImg.getPixel(w / 2, 2))
+        assertEquals("pill corner remains clipped at top-left", 0, Color.alpha(topImg.getPixel(0, 0)))
+
+        // Bottom end (maxK = 6500 K): band ends at y = h, center at h - cursorH / 2, pill corner clipped.
+        val botImg = renderAt(6500)
+        val botCenter = (h - cursorH / 2f).toInt()
+        assertEquals("maxK handle sits at h - cursorH/2", handleColor, botImg.getPixel(w / 2, botCenter))
+        assertEquals("maxK band fills white at y = h - 3 inside bottom", Color.WHITE, botImg.getPixel(w / 2, h - 3))
+        assertEquals("pill corner remains clipped at bottom-left", 0, Color.alpha(botImg.getPixel(0, h - 1)))
+
+        // Off / null temperature: no white band and no gray handle.
+        val offImg = renderAt(null)
+        assertTrue("off slider draws no full-width white band", (0 until h).none { offImg.getPixel(w / 8, it) == Color.WHITE })
+        assertTrue("sanity dp > 0", dp > 0f)
+    }
+
+    /** #3766: more-info-light.ts `.wheel.color-temp` uses amber rgb(255,160,0) top, white middle, light blue rgb(166,209,255) bottom. */
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun colorTempModeButtonDrawsHomeAssistantsAmberWhiteBlueGradient() {
+        val c = ctx()
+        val size = c.px(48f)
+        val button = LightModeButton(activity, dev.glassworks.engine.vitro.cards.LightMode.TEMP, c.theme)
+        button.measure(View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY))
+        button.layout(0, 0, size, size)
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        button.draw(Canvas(bmp))
+
+        val cx = size / 2
+        val cy = size / 2
+        val inner = 14f * c.dp
+        val topY = (cy - inner + 2f).toInt()
+        val botY = (cy + inner - 2f).toInt()
+        val topPx = bmp.getPixel(cx, topY)
+        val midPx = bmp.getPixel(cx, cy)
+        val botPx = bmp.getPixel(cx, botY)
+
+        fun assertClose(label: String, actual: Int, r: Int, g: Int, b: Int) {
+            assertTrue(
+                "$label: expected ~rgb($r,$g,$b), got rgb(${Color.red(actual)},${Color.green(actual)},${Color.blue(actual)}) (#${Integer.toHexString(actual)})",
+                kotlin.math.abs(Color.red(actual) - r) <= 4 &&
+                    kotlin.math.abs(Color.green(actual) - g) <= 4 &&
+                    kotlin.math.abs(Color.blue(actual) - b) <= 4,
+            )
+        }
+
+        // Exact linear interpolation of linear-gradient(0, rgb(166,209,255) 0%, white 50%, rgb(255,160,0) 100%).
+        val topT = ((topY + 0.5f) - (cy - inner)) / inner
+        val botT = ((cy + inner) - (botY + 0.5f)) / inner
+        assertClose("middle pixel", midPx, 255, 255, 255)
+        assertClose(
+            "top pixel",
+            topPx,
+            255,
+            Math.round(160f + topT * (255f - 160f)),
+            Math.round(0f + topT * 255f),
+        )
+        assertClose(
+            "bottom pixel",
+            botPx,
+            Math.round(166f + botT * (255f - 166f)),
+            Math.round(209f + botT * (255f - 209f)),
+            255,
+        )
     }
 }

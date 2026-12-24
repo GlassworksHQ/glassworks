@@ -16,24 +16,29 @@ import android.view.MotionEvent
 import android.view.View
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.platform.Platform
 
 /**
- * HA's color temperature slider: a 36 dp rounded pill running from warm amber at the top (the light's minimum
- * Kelvin) to cool sky blue at the bottom (its maximum), with a white 44×5 dp bar at the current temperature. Without
- * one ([setKelvin] with null: the light is off, or shows a color) there's no bar, as `ha-control-slider` draws no cursor.
+ * HA's color temperature slider (`light-color-temp-picker` / `ha-control-slider` with `mode="cursor"`, vertical,
+ * inverted): a 36 dp rounded pill running from warm amber at the top (the light's minimum Kelvin) to cool sky blue at
+ * the bottom (its maximum), marked by a full-width white band a quarter of the slider's thickness tall (`--cursor-size`)
+ * with a centered 50% × 4 dp line in `--secondary-text-color`, staying inside both ends. Without a temperature
+ * ([setKelvin] with null: the light is off, or shows a color) there's no band, as `ha-control-slider` draws no cursor.
  */
-internal class ColorTempSliderView(context: Context, private val minK: Int, private val maxK: Int) : View(context) {
+internal class ColorTempSliderView(
+    context: Context,
+    private val minK: Int,
+    private val maxK: Int,
+    handleColor: Int = DEFAULT_HANDLE_COLOR,
+) : View(context) {
     private val dp = resources.displayMetrics.density
     private val rect = RectF()
     private val clip = Path()
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val bar = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-    private val barOutline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 1f * dp
-        color = 0x33000000
-    }
-    private val barRect = RectF()
+    private val band = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val handle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = handleColor }
+    private val bandRect = RectF()
+    private val handleRect = RectF()
     private var kelvin: Int? = null
     private val lowest = minOf(minK, maxK)
     private val highest = maxOf(minK, maxK)
@@ -197,19 +202,28 @@ internal class ColorTempSliderView(context: Context, private val minK: Int, priv
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
-        // Nothing to draw at no size; one shorter than the bar's 14 dp insets (a squeezed layout) keeps the bar inside.
         if (w <= 0f || h <= 0f) return
         canvas.save()
         canvas.clipPath(clip)
         canvas.drawRect(rect, fill)
+        if (kelvin != null) {
+            // ha-control-slider.ts (.slider-track-cursor, vertical + inverted): full-width white band of height
+            // thickness / 4 staying inside [0, h], with a centered 50% x 4 dp handle in --secondary-text-color.
+            val cursorH = minOf(w / 4f, h)
+            val top = shown * (h - cursorH)
+            val radius = minOf(HANDLE_SIZE_DP * dp, 36f * dp)
+            bandRect.set(0f, top, w, top + cursorH)
+            if (Platform.hasHardwareShapeShadows || !canvas.isHardwareAccelerated) {
+                band.setShadowLayer(((2.5f * dp - 0.5f) / 0.57735f).coerceAtLeast(0.1f), 0f, 2f * dp, 0x33000000)
+            }
+            canvas.drawRoundRect(bandRect, radius, radius, band)
+            val lineW = w * 0.5f
+            val lineH = minOf(HANDLE_SIZE_DP * dp, cursorH)
+            val cy = top + cursorH / 2f
+            handleRect.set((w - lineW) / 2f, cy - lineH / 2f, (w + lineW) / 2f, cy + lineH / 2f)
+            canvas.drawRoundRect(handleRect, lineH / 2f, lineH / 2f, handle)
+        }
         canvas.restore()
-        if (kelvin == null) return
-        val y = (shown * h).coerceIn(minOf(14f * dp, h / 2f), h - minOf(14f * dp, h / 2f))
-        val hw = 22f * dp
-        val hh = 2.5f * dp
-        barRect.set(w / 2f - hw, y - hh, w / 2f + hw, y + hh)
-        canvas.drawRoundRect(barRect, hh, hh, bar)
-        canvas.drawRoundRect(barRect, hh, hh, barOutline)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -265,6 +279,8 @@ internal class ColorTempSliderView(context: Context, private val minK: Int, priv
 
     companion object {
         private const val MOTION_MS = 180L
+        private const val HANDLE_SIZE_DP = 4f
+        private const val DEFAULT_HANDLE_COLOR = 0xFF727272.toInt()
         const val DEFAULT_MIN_K = 2000
         const val DEFAULT_MAX_K = 6500
 
