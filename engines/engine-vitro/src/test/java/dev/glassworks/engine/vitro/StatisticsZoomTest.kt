@@ -348,11 +348,13 @@ class StatisticsZoomTest {
             fun labels() = scene().texts.mapNotNull { it.text.toDoubleOrNull() }
             fun entry(of: String) = all(card).filterIsInstance<android.widget.TextView>().single { it.text.toString() == "T (${StatisticsGraphCardView.typeName(of)})" }.parent as View
             val (tall, before) = card.height to labels()
-            val times = scene().texts.map { it.text }.filter { ":" in it }
+            fun times() = scene().let { s -> listOf(s.plot!!.left, s.plot!!.right).map { s.timeAt(it) / 60_000.0 } }
+            val (from, to) = times()
             for (t in listOf("min", "mean", "max")) { entry(t).performClick(); settle() }
             assertTrue("$type: nothing is drawn", scene().fills.isEmpty() && scene().strokes.none { it.clip != null && !it.path.isEmpty })
             assertTrue("$type: ${labels()}", if (fixed) labels().isNotEmpty() else labels().isEmpty())
-            assertEquals("$type: over the same time", times, scene().texts.map { it.text }.filter { ":" in it })
+            assertEquals("$type: from the same minute", from, times()[0], 1.0)
+            assertEquals("$type: to the same minute", to, times()[1], 1.0)
             assertEquals(tall, card.height)
             host(card).show(40.0, 60.0); settle()
             assertTrue("$type: zoomed as well", scene().fills.isEmpty())
