@@ -196,7 +196,7 @@ class LayoutCardView(
         val layoutType = config.raw.optString("layout_type", "custom:masonry-layout").removePrefix("custom:")
         val layout = mergedLayout(layoutCardLayout(config.raw), widthDp)
         val gap = parseGap(layout) ?: ctx.theme.cardGapDp
-        val mod = ThemeResolver.cardStyleForLayout(config.raw, ctx.styleVars())
+        val mod = ThemeResolver.cardStyleForLayout(config.raw, ctx.styleVars(), ctx.theme)
         if (hasFixedHeight(config) || mod.positionFixed || mod.fixedHeight != null || mod.minHeight != null || mod.maxHeight != null ||
             UNMODELLED_LAYOUT_KEYS.any { layout.text(it) != null } ||
             cards.any(::hasUnmodelledViewLayout)
