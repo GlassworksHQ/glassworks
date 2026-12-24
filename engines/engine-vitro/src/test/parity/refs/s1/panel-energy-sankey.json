@@ -2,7 +2,7 @@
  "case": "panel-energy-sankey",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "d40acc9501ec45b7baa3c8baba9675ef27537669588248d2ac85586ece6a15be",
+ "pngSha256": "1dbe3ed7aff991ce1a8985501a63990d5471935fffe5f3c6a66b9c16fe0e5da4",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -375,7 +375,7 @@
      },
      {
       "stat_consumption": "sensor.lights",
-      "name": "Lights and everything else upstairs"
+      "name": "Lights upstairs"
      }
     ],
     "device_consumption_water": [],
