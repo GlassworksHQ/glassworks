@@ -10,7 +10,9 @@ import android.app.Dialog
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.BrandBadge
 import dev.glassworks.engine.vitro.cards.HaAlert
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
 import dev.glassworks.engine.vitro.cards.HaLogbook
@@ -293,6 +295,29 @@ class LogbookDetailDialogTest {
         val row = v.control("Wake up")
         pass(10_000)
         assertSame(row, v.control("Wake up"))
+    }
+
+    /** #4118: a puzzle piece stood there. Home Assistant's token for its pictures is asked for only then. */
+    @Test
+    fun anIntegrationHasItsPictureOnceTheTokenIsHere() {
+        fun asked() = calls.filter { it.message.getString("type") == "brands/access_token" }
+        open()
+        chain()
+        assertTrue(asked().isEmpty())
+        val d = open(effect.copy(contextEventType = "call_service", contextName = null, contextEntityId = null, contextId = null,
+            contextDomain = "hue", contextService = "pair"))
+        val v = d.view!!
+        fun pictures() = all(v).filterIsInstance<ImageView>().filter { it.javaClass == ImageView::class.java }
+        assertEquals(1, asked().size)
+        assertEquals("its place, still empty", 0, pictures().size)
+        assertEquals(0, all(v).filterIsInstance<BrandBadge>().single().childCount)
+        asked().single().done(true, JSONObject().put("token", "made-up"), null)
+        pass(1)
+        assertEquals(1, pictures().size)
+        assertEquals("once", 1, asked().size)
+        d.close()
+        pass(31 * 60_000)
+        assertEquals("nothing is read for a closed one", 1, asked().size)
     }
 
     @Test
