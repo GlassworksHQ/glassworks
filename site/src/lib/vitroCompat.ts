@@ -844,6 +844,7 @@ function verdict(card: Obj): Verdict {
   // can't draw sends its view to HA's frontend for it (WebFallback); any other card goes to its island.
   const options = cardOptionReasons(NATIVE_OPTIONS, type, card, HA_READS);
   const frontendOnly = staysNative(card, type);
+  const refused = type === "custom:mini-graph-card" && miniGraphRefuses(card);
   if (frontendOnly) {
     const modCardReasons = new Set<string>();
     if (type === "custom:mod-card") checkCardMod(card, type, modCardReasons, new Set());
@@ -857,9 +858,9 @@ function verdict(card: Obj): Verdict {
     ];
     if (frontend.length > 0) return { native: false, frontend: true, reasons: frontend, notes: [] };
   } else {
-    for (const r of options) reasons.add(r);
+    if (!refused) for (const r of options) reasons.add(r);
   }
-  checkOptions(card, type, reasons);
+  if (!refused) checkOptions(card, type, reasons);
   if (type === "entities") for (const note of confirmationNotes(NATIVE_OPTIONS, card)) notes.add(note);
   checkCardMod(card, type, reasons, notes);
   // The island runs a custom card's own code but has no HA frontend, so a built-in card there would be a plain
@@ -1152,9 +1153,8 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
         }
         return null;
       };
-      const optBool = (o: Obj, k: string) => o[k] === true || (typeof o[k] === "string" && o[k].toLowerCase() === "true");
       const entities = Array.isArray(card.entities) ? card.entities : null;
-      if (!entities || entities.length === 0) reasons.add("mini-graph-card without `entities` (the card shows an error)");
+      if (!entities || entities.length === 0) reasons.add("mini-graph-card with an empty `entities` list (the card shows nothing)");
       const hours = mgNum(card.hours_to_show) ?? 24;
       if (Number.isNaN(hours) || (Number.isFinite(hours) && !Number.isInteger(hours)) || hours < 1) {
         reasons.add("mini-graph-card `hours_to_show` that isn't a whole number of hours");
@@ -1167,12 +1167,6 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
           return typeof id !== "string" || ["sensor", "input_number", "number", "counter"].includes(id.split(".")[0]);
         };
         if (map.length === 0 && !entities.every(numeric)) reasons.add("mini-graph-card graphs only numbers without a `state_map`");
-        let secondaries = 0;
-        for (let i = 1; i < entities.length; i++) {
-          const e = entities[i];
-          if (isObj(e) && optBool(e, "show_state")) secondaries++;
-        }
-        if (secondaries > 1) reasons.add("mini-graph-card with `show_state` on more than one secondary entity");
       }
       if (Array.isArray(card.color_thresholds) && card.color_thresholds.length > 0) {
         const th = card.color_thresholds;
@@ -1200,16 +1194,42 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
           }
         }
       }
-      const drawable = (raw: string) => {
-        const v = kotlinTrim(raw).replace(/ /g, "");
-        return v === "var(--accent-color)" || v === "var(--primary-color)" || isPlainCssColor(raw);
+      // MiniGraphCompat.drawableColor: a plain color, `currentColor`, a variable (with a fallback that is one too), or
+      // `rgb()` and `hsl()` of variables.
+      const drawable = (raw: string): boolean => {
+        const v = kotlinTrim(raw);
+        if (v.toLowerCase() === "currentcolor" || isPlainCssColor(v)) return true;
+        if (!v.includes("var(") || v.length > 200) return false;
+        if (MINI_GRAPH_OF_VARIABLES.test(v)) return true;
+        const m = MINI_GRAPH_VARIABLE.exec(v);
+        return m !== null && (kotlinTrim(m[1] ?? "") === "" || drawable(m[1]));
       };
-      if (colors.some((c) => !drawable(c))) {
-        reasons.add("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
+      if (colors.some((c) => !drawable(c))) reasons.add("mini-graph-card color that isn't a CSS color or a theme's variable");
+      const own = [card.card_mod, card.style].map((v) => (v == null ? "" : coerce(v))).join(" ");
+      if (colors.some((c) => [...c.matchAll(/var\([ \t\r\n]*(--[A-Za-z0-9_-]+)/g)].some((m) => own.includes(m[1])))) {
+        reasons.add("mini-graph-card color from a variable its own card_mod sets");
       }
       break;
     }
   }
+}
+
+/** MiniGraphCompat's patterns of the same names. */
+const MINI_GRAPH_VARIABLE = /^var\([ \t\r\n]*--[A-Za-z0-9_-]+[ \t\r\n]*(?:,(.+))?\)$/;
+const MINI_GRAPH_OF_VARIABLES = /^(?:rgb|hsl)a?\((?:[ \t\r\n0-9.,%/]|var\([ \t\r\n]*--[A-Za-z0-9_-]+[ \t\r\n]*\))+\)$/i;
+
+/**
+ * Whether mini-graph-card's own `buildConfig` throws for [card] (MiniGraphCompat.refused): Home Assistant draws its error
+ * card then, and so does Vitro, whatever else is in the config.
+ */
+function miniGraphRefuses(card: Obj): boolean {
+  if (!Array.isArray(card.entities)) return true;
+  if (card.line_color_above || card.line_color_below) return true;
+  if (Array.isArray(card.state_map) && card.state_map.some((m) => m == null)) return false;
+  const stops = card.color_thresholds;
+  if (!Array.isArray(stops) || stops.length === 0) return false;
+  const ends = [stops[0], stops[stops.length - 1]];
+  return !ends.some((s) => s == null) && ends.some((s) => !isObj(s) || s.value == null);
 }
 
 /** CSS Color Module 4 named colors plus `transparent`, matching ButtonCardCss.CSS_NAMED_COLORS (not HA palette `amber`). */

@@ -2300,7 +2300,7 @@
         "days_to_show": {"range": [0, null]},
         "period": {"values": ["5minute", "hour", "day", "week", "month", "auto"]},
         "stat_types": {"list": {"values": ["change", "state", "sum", "min", "max", "mean"]}},
-        "chart_type": {"values": ["line"]},
+        "chart_type": {"values": ["line", "bar"]},
         "unit": "text",
         "min_y_axis": {"range": [null, null]},
         "max_y_axis": {"range": [null, null]},
@@ -3185,6 +3185,7 @@
                   "show_legend": {"values": [true, false]},
                   "smoothing": {"values": [true, false]},
                   "fixed_value": {"values": [true, false]},
+                  "show": { "anyOf": ["any"], "note": "mini-graph-card reads no `show` of an entity" },
                   "aggregate_func": "@miniGraphAggregate"
                 },
                 "required": ["entity"]

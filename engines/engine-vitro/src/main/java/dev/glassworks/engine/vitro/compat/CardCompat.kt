@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.cards.CssSelector
 import dev.glassworks.engine.vitro.cards.MdNode
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
+import dev.glassworks.engine.vitro.model.HaConfigErrors
 import dev.glassworks.engine.vitro.theme.CardModClasses
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
@@ -228,6 +229,8 @@ object CardCompat {
 
     private fun checkOptions(card: CardConfig, reasons: MutableSet<String>, notes: MutableSet<String>) {
         val raw = card.raw
+        // Home Assistant draws its error card for a config mini-graph-card refuses, whatever else is in it, and so does Vitro.
+        if (card.type == "custom:mini-graph-card" && HaConfigErrors.of(card) != null) return
         // The strict rule ([NativeOptions]): an option or value the native card doesn't draw as HA does. A card the
         // island can't draw (a built-in card, or a custom one holding built-in cards) goes to HA's frontend for it
         // instead ([WebFallback]), so its reasons aren't the island's.

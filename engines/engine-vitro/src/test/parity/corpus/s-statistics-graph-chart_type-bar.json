@@ -10,7 +10,6 @@
    "arm": "bar"
   }
  ],
- "route": "frontend",
  "card": {
   "type": "statistics-graph",
   "entities": [
