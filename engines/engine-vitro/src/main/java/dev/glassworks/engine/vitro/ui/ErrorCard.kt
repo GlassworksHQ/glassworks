@@ -84,22 +84,34 @@ internal class ErrorCardRow(private val ctx: VitroCardContext) : LinearLayout(ct
 
     private var refreshDisplay: (() -> Unit)? = null
     private var unsubscribeDisplay: (() -> Unit)? = null
+    private var boundTextVersion: Long = HaText.version
+
+    /** Optional outer host (such as `entityNotFoundWarning`'s FrameLayout) that owns TalkBack's `contentDescription`. */
+    internal var descriptionHost: android.view.View? = null
 
     internal fun watchDisplayStrings(onRefresh: () -> Unit) {
         refreshDisplay = onRefresh
+        boundTextVersion = HaText.version
         if (isAttachedToWindow) subscribeDisplay()
+    }
+
+    private fun refreshIfChanged() {
+        val current = HaText.version
+        if (current == boundTextVersion) return
+        boundTextVersion = current
+        refreshDisplay?.invoke()
     }
 
     private fun subscribeDisplay() {
         if (unsubscribeDisplay != null || refreshDisplay == null) return
         unsubscribeDisplay = ctx.store.subscribe(EntityStore.DISPLAY_KEY) {
-            ctx.main.post { if (isAttachedToWindow) refreshDisplay?.invoke() }
+            ctx.main.post { if (isAttachedToWindow) refreshIfChanged() }
         }
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        refreshDisplay?.invoke()
+        refreshIfChanged()
         subscribeDisplay()
     }
 
@@ -168,7 +180,7 @@ internal fun errorCardContent(
     fun applyLocalizedTitle() {
         val resolved = title ?: ErrorCardView.localizedTitle(severity)
         // TalkBack reads what HA shows: the title to an administrator, the card's generic name to anyone else.
-        contentDescription = if (showTitle) resolved else ErrorCardView.localizedTitle(severity)
+        (descriptionHost ?: this).contentDescription = if (showTitle) resolved else ErrorCardView.localizedTitle(severity)
         titleView?.text = resolved
     }
     applyLocalizedTitle()

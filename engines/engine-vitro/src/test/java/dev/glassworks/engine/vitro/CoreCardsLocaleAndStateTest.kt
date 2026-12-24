@@ -107,6 +107,13 @@ class CoreCardsLocaleAndStateTest {
         assertEquals("Configuration error", all(earlyAdmin).firstNotNullOfOrNull { it.contentDescription }?.toString())
         val earlyWarn = errorCardContent(ctx(store, admin = false), HaErrorSeverity.WARNING)
         assertEquals("Configuration warning", earlyWarn.contentDescription?.toString())
+        val wrappedWarn = mount(dev.glassworks.engine.vitro.ui.entityNotFoundWarning(ctx(store, admin = false)))
+        assertEquals("Configuration warning", wrappedWarn.contentDescription?.toString())
+        assertEquals(
+            "entityNotFoundWarning exposes TalkBack description once, not on both wrapper and inner header",
+            1,
+            all(wrappedWarn).count { it.contentDescription != null },
+        )
 
         // Once HA's German translations arrive, already-mounted cards and new cards use them.
         HaText.install(
@@ -120,6 +127,8 @@ class CoreCardsLocaleAndStateTest {
         ShadowLooper.idleMainLooper()
         assertEquals(listOf("Konfigurationsfehler"), texts(earlyAdmin))
         assertEquals("Konfigurationsfehler", all(earlyAdmin).firstNotNullOfOrNull { it.contentDescription }?.toString())
+        assertEquals("Konfigurationswarnung", wrappedWarn.contentDescription?.toString())
+        assertEquals(1, all(wrappedWarn).count { it.contentDescription != null })
 
         val nonAdminErr = mount(ErrorCardView(ctx(store, admin = false), LovelaceParser.parseCard(JSONObject("""{"type":"error"}"""))))
         assertEquals(emptyList<String>(), texts(nonAdminErr))

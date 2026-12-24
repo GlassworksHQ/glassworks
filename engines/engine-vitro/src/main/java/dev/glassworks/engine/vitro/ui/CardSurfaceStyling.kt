@@ -225,6 +225,7 @@ internal fun entityNotFoundWarning(ctx: VitroCardContext, said: String = HaText.
         // TalkBack reads the warning once, as the card: the title to an administrator, the generic name to anyone else.
         contentDescription = header.contentDescription
         header.contentDescription = null
+        header.descriptionHost = this
         addView(header, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP))
     }
 }
