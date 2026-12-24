@@ -176,7 +176,7 @@ Each panel has these on its own card. The bar above the cards does them for ever
 
 | Action | What it does |
 |---|---|
-| **See the screen** | Shows what's on the panel's screen now. Click the picture to see it large and take a new one. A dark screen isn't woken: you see what it shows once it wakes. |
+| **See the screen** | Shows what's on the panel's screen now. Click the picture to see it large and take a new one. A dark screen isn't woken. Where the panel can still draw its dashboard, you see what it shows once it wakes; otherwise it says there's nothing to show until someone wakes it. |
 | **Show which one** | Wakes the panel and puts its name across its screen for 12 seconds, so you can tell which one on the wall it is. A tap closes it, and a screen that was turned off goes dark again. |
 | **Reload dashboard**, **Restart app**, **Check for updates** | The same as on the panel's own Overview. A restart takes a second click. |
 | **Install update** | Shows when the panel has found one. On a tablet where Android asks before each install, someone still has to tap it on the panel. |
