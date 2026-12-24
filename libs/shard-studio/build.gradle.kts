@@ -28,7 +28,29 @@ abstract class InterFont : DefaultTask() {
 val inter = tasks.register<InterFont>("interFont") {
     files.from(rootProject.file("core/src/main/res/font/inter.ttf"), rootProject.file("LICENSES/OFL-1.1.txt"))
 }
-androidComponents.onVariants { it.sources.resources?.addGeneratedSourceDirectory(inter, InterFont::outputDir) }
+
+// Each frame's name and screen, from its own data (frames/<id>/design/frame.json), so Studio calls a panel what it's called.
+abstract class PanelNames : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val frames: ConfigurableFileCollection
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun write() {
+        val rows = frames.files.map { groovy.json.JsonSlurper().parse(it) as Map<*, *> }.mapNotNull { frame ->
+            (frame["display"] as? Map<*, *>)?.let { listOf(frame["id"], frame["name"], it["width"], it["height"]).joinToString("\t") }
+        }
+        val to = outputDir.file("dev/glassworks/shard/studio/panels.tsv").get().asFile
+        to.parentFile.mkdirs()
+        to.writeText(rows.sorted().joinToString("\n", postfix = "\n"))
+    }
+}
+val panels = tasks.register<PanelNames>("panelNames") {
+    frames.from(rootProject.fileTree("frames") { include("*/design/frame.json") })
+}
+androidComponents.onVariants {
+    it.sources.resources?.addGeneratedSourceDirectory(inter, InterFont::outputDir)
+    it.sources.resources?.addGeneratedSourceDirectory(panels, PanelNames::outputDir)
+}
 
 dependencies {
     api(project(":shard-sdk-testing"))
