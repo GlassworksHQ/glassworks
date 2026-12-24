@@ -79,9 +79,11 @@ template reach, and how many dashboards would gain?
    | With a JavaScript button-card there | 9 |
    | **With nothing left there if QuickJS ran them** | **2** |
 
-   Of those views' 26 JavaScript cards, 23 would be native. The other three also have a style Vitro doesn't draw. In Bubble
-   Card's `styles`, the sample has 25 different `${…}` pieces. Seven reach into the page (`card.querySelector(…)`, `icon.setAttribute(…)`), so they'd
-   stay in the web view.
+   Of those views' 26 JavaScript cards, 23 would be native. The other three also have a style Vitro doesn't draw.
+
+   In Bubble Card's `styles`, the sample has 25 different `${…}` pieces, and 18 of them would run. Seven reach into the page
+   (`card.querySelector(…)`, `icon.setAttribute(…)`). No view would leave the web view for them: all 10 of those cards also
+   have something else Vitro doesn't draw.
 
 ## Result
 
@@ -94,8 +96,10 @@ template reach, and how many dashboards would gain?
 | Coverage | All 71 button-card templates. 18 of Bubble Card's 25 pieces don't touch the page |
 | Gain | 2 of 196 views leave the web view |
 
-**Recommendation: don't build it now.** Core cards come first, and this would free very few views. Look again when JavaScript is the last
-obstacle for more of them.
+**Recommendation: don't build it now.** Two views don't pay for C code in the process that holds the token.
+
+**What would change that:** more views where JavaScript is the last obstacle. The other seven of the nine views still have
+other cards or options in the web view. Count again once Vitro's gaps in the core cards are closed.
 
 If it's built, use quickjs-ng with a thin layer: it's smaller, brings no coroutines, and leaves us in charge of what's in the
 engine. Then:
