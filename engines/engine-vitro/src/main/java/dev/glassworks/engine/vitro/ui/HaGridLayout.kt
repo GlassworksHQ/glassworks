@@ -80,6 +80,9 @@ internal class HaGridLayout(
             }
         }
 
+    /** `dense_section_placement`: a later section fills a hole before it ([HaCssGrid.place]). Set before the first layout. */
+    var dense = false
+
     /**
      * Called after a child's visibility changed from a card's conditions ([childVisibilityChanged]): the sections view
      * drops a section whose cards are all hidden, and counts its columns again. [snap]: the child changed with no fade.
@@ -349,7 +352,7 @@ internal class HaGridLayout(
         val n = childCount
         val shown = (0 until n).filter { getChildAt(it).visibility != GONE }
         val spans = shown.map { span(getChildAt(it)) to rowSpan(getChildAt(it)) }
-        val cells = HaCssGrid.place(columns, spans)
+        val cells = HaCssGrid.place(columns, spans, dense)
         rowOf = IntArray(n) { -1 }
         colOf = IntArray(n)
         spanOf = IntArray(n) { 1 }

@@ -11,6 +11,8 @@ import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.cards.MushroomChipsCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -45,7 +47,7 @@ class ScreenConditionsTest {
         ShadowLooper.idleMainLooper()
     }
 
-    private fun attach(mixed: Boolean = false): Pair<View, View> {
+    private fun attach(mixed: Boolean = false, query: String = "(min-width: 1024px)"): Pair<View, View> {
         light("on")
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
@@ -53,7 +55,7 @@ class ScreenConditionsTest {
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         )
-        val screen = """{"condition":"screen","media_query":"(min-width: 1024px)"}"""
+        val screen = """{"condition":"screen","media_query":"$query"}"""
         val conditions = if (mixed) """[{"condition":"and","conditions":[$screen,
             {"condition":"state","entity":"light.kitchen","state":"on"}]}]""" else "[$screen]"
         val config = LovelaceParser.parseCard(JSONObject("""{"type":"conditional","conditions":$conditions,
@@ -118,5 +120,57 @@ class ScreenConditionsTest {
         views.expect(View.GONE)
         resize(true)
         views.expect(View.VISIBLE)
+    }
+
+    /** The next check is timed in the zone the condition is read in: 08:00:05 in the profile's isn't the panel's (#3750). */
+    @Test fun aTimeWithSecondsIsCheckedOnTimeInTheProfilesZone() {
+        val panel = java.util.TimeZone.getDefault()
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"))
+            HaLocale.reset()
+            HaLocale.deviceZoneChanged(null)
+            HaLocale.applyConfig(JSONObject().put("time_zone", "America/Los_Angeles"))
+            HaLocale.set(FrontendLocale(timeZone = "server"), notify = false)
+            fun at(iso: String) = VitroClock.freeze(java.time.Instant.parse(iso).toEpochMilli())
+            at("2027-01-05T16:00:00Z")
+            light("on")
+            val ctx = VitroCardContext(
+                context = activity, haBase = FakeHaServer.BASE, store = store,
+                theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+                accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+                fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            )
+            val config = LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "light.kitchen",
+                "visibility": [{"condition": "time", "after": "08:00:05", "before": "08:00:10"}]}"""))
+            val card = dashboard.wrapVisibility(config, dashboard.buildCard(config, ctx, false), ctx)
+            column.addView(card)
+            dashboard.addView(column)
+            activity.setContentView(dashboard)
+            ShadowLooper.idleMainLooper()
+            assertEquals(View.GONE, card.visibility)
+            at("2027-01-05T16:00:06Z")
+            ShadowLooper.idleMainLooper(6, java.util.concurrent.TimeUnit.SECONDS)
+            assertEquals(View.VISIBLE, card.visibility)
+        } finally {
+            VitroClock.reset()
+            java.util.TimeZone.setDefault(panel)
+            HaLocale.reset()
+            HaLocale.deviceZoneChanged(null)
+        }
+    }
+
+    /** `matchMedia` hears every kind of change: the height and the orientation too (#3751). */
+    @Test fun theOrientationAndTheHeightAreCheckedAgainToo() {
+        for (query in listOf("(orientation: landscape)", "(max-height: 900px)", "(max-width: 100px), (min-width: 1024px) and (max-width: 1300px)")) {
+            RuntimeEnvironment.setQualifiers("w1280dp-h800dp-land-mdpi")
+            column.removeAllViews()
+            dashboard.removeAllViews()
+            val views = attach(query = query)
+            views.expect(View.VISIBLE)
+            resize(false)
+            views.expect(View.GONE)
+            resize(true)
+            views.expect(View.VISIBLE)
+        }
     }
 }

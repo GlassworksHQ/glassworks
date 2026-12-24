@@ -71,7 +71,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private val tileColor: Int = raw.truthyText("color")?.let { c ->
         HaStateColor.cssColor(ctx, c)
     } ?: ctx.theme.stateIconColor
-    private val ratio = PictureCardView.parseAspectRatio(raw.opt("aspect_ratio")?.toString())
+    private val ratio = PictureCardView.parseAspectRatio(raw.opt("aspect_ratio") as? String)
 
     private val header = FrameLayout(ctx.context)
     private val headerIcon = MdiIconView(ctx.context)
