@@ -269,6 +269,8 @@ class ViewInCardTest {
         val boost = text("Boost")!!
         val at = android.graphics.Rect(0, 0, boost.width, boost.height).also { overlay.offsetDescendantRectToMyCoords(boost, it) }
         assertTrue("its button is on the screen: $at of ${overlay.height}", at.bottom <= overlay.height)
+        val card = holder()!!.parent.parent.parent as View // its text and the view scroll in it
+        assertEquals("clear of the screen's edge, as at the top", 480 - NotificationOverlay.MARGIN_DP.toInt(), android.graphics.Rect(0, 0, card.width, card.height).also { overlay.offsetDescendantRectToMyCoords(card, it) }.bottom)
         assertTrue(views(overlay).filterIsInstance<android.widget.ScrollView>().any { it.canScrollVertically(1) })
     }
 }

@@ -195,7 +195,7 @@ class NotificationOverlay(
         // Under the cards: a card that arrives over a half view sits on top of it, as over the dashboard.
         addView(dialog, LayoutParams(-1, -1))
         addView(footer, LayoutParams(0, 0))
-        addView(column, LayoutParams(px(CARD_DP), -2, Gravity.TOP or Gravity.END).apply { topMargin = px(MARGIN_DP); marginEnd = px(MARGIN_DP) })
+        addView(column, LayoutParams(px(CARD_DP), -2, Gravity.TOP or Gravity.END).apply { topMargin = px(MARGIN_DP); bottomMargin = px(MARGIN_DP); marginEnd = px(MARGIN_DP) })
         // Reserve the list pill's height before limiting the front card.
         column.addView(stack, LinearLayout.LayoutParams(-1, -2, 1f))
         column.addView(pill, LinearLayout.LayoutParams(-2, -2))
@@ -840,6 +840,9 @@ class NotificationOverlay(
         }
         if (scrolls) {
             addView(ScrollView(context).apply {
+                // A view is often taller than the card: its edge fades where there is more.
+                isVerticalFadingEdgeEnabled = view != null
+                setFadingEdgeLength(px(24f))
                 addView(body, FrameLayout.LayoutParams(-1, -2))
             }, LinearLayout.LayoutParams(-1, -2, 1f))
         }
