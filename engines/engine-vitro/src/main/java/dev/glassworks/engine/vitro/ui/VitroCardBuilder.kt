@@ -63,7 +63,8 @@ import dev.glassworks.engine.vitro.VitroFailures
  * [LayerPool.BIG_CARD_SHARE] of the dashboard's area), which holds most of what a frame draws, decided once the card has a
  * size and again when it changes. Never for a card that casts a shadow ([cardLayerWanted]), which the layer's
  * bounds would clip, nor for one that plays a live camera ([playsLiveVideo]): each video frame would draw its whole
- * layer again, nor for one that never stands still ([VitroView.keepsMoving]). Sections, masonry and sidebar views alike.
+ * layer again, nor for one that never stands still ([VitroView.keepsMoving]). Sections, masonry and sidebar views alike;
+ * a panel view's cards by [layerPanelCards].
  *
  * Never for a card that holds an island ([IslandCard]: a custom card's page, an iframe) either: the island is a
  * browser's SurfaceView, whose picture shows through the hole its window leaves for it, and a layer draws that
@@ -75,16 +76,16 @@ import dev.glassworks.engine.vitro.VitroFailures
  * with and makes them again each frame. On the S1, heavy's masonry columns made 39 entities cards big (36 MB of
  * layers): the path-mask cache went and issuing a scrolling frame's draw commands took 18 ms instead of 6.7.
  */
-internal fun VitroView.cacheCardAsLayer(cardView: View, card: CardConfig, ctx: VitroCardContext) {
+internal fun VitroView.cacheCardAsLayer(cardView: View, card: CardConfig, ctx: VitroCardContext, rank: Int = 0, scrolls: () -> Boolean = { true }) {
     if (!cardLayerWanted(ctx.theme.cardElevationDp, cardView.elevation) || playsLiveVideo(card) ||
         VitroView.keepsMoving(card, context) || spillsPastCard(cardView)) return
     val budget = layerPool.buildingLayers ?: CardLayerBudget(layerPool.budgetBytes())
     val want = { v: View, w: Int, h: Int ->
         when {
-            islandsIn(v).isNotEmpty() -> LAYER_TYPE_NONE
+            !scrolls() || islandsIn(v).isNotEmpty() -> LAYER_TYPE_NONE
             // Content that spills past the card, found as it laid out ([CardSurface.spillContent]).
             spillsPastCard(v) -> LAYER_TYPE_NONE
-            (layerPool.cardLayers == CardLayers.ALL || isBigCard(w, h, width, height)) && budget.claim(v, w, h) -> LAYER_TYPE_HARDWARE
+            (layerPool.cardLayers == CardLayers.ALL || isBigCard(w, h, width, height)) && budget.claim(v, w, h, rank) -> LAYER_TYPE_HARDWARE
             else -> LAYER_TYPE_NONE
         }.also { if (it == LAYER_TYPE_NONE) budget.release(v) }
     }
@@ -110,14 +111,16 @@ internal fun VitroView.cacheCardAsLayer(cardView: View, card: CardConfig, ctx: V
 internal fun VitroView.cardSpillChanged(surface: View) {
     var v: View? = surface
     while (v != null && v !== this) {
-        val check = layerPool.layerChecks[v]?.get()
-        if (check != null) {
-            val want = check.want(v, v.width, v.height)
-            if (v.layerType != want) v.setLayerType(want, null)
-            return
-        }
+        if (layerAgain(v)) return
         v = v.parent as? View
     }
+}
+
+/** [card] takes its layer again by its rule; false when it has none ([cacheCardAsLayer]). */
+internal fun VitroView.layerAgain(card: View): Boolean {
+    val want = (layerPool.layerChecks[card]?.get() ?: return false).want(card, card.width, card.height)
+    if (card.layerType != want) card.setLayerType(want, null)
+    return true
 }
 
 /** HA stretches these panel hosts around an empty state. A mod-card keeps its own content height. */

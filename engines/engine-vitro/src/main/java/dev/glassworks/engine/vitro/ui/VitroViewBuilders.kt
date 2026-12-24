@@ -80,6 +80,7 @@ internal fun VitroView.buildPanelView(view: ViewConfig, ctx: VitroCardContext): 
             isFillViewport = card.hasPanelEmptyState()
             isVerticalScrollBarEnabled = false
             addView(wrapped, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            layerPanelCards(card, built, wrapped, this, ctx)
         }
     }
     // A panel subview keeps HA's toolbar, its back arrow, header hidden or not (#1001); the card fills the rest.

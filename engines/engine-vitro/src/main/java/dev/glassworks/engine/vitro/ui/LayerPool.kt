@@ -95,25 +95,37 @@ internal class LayerPool(context: Context) {
      * One built view's card layers and the bytes they take ([layerBytes]), against [limit] ([cacheCardAsLayer]). A card claims its
      * layer's bytes when it's laid out at a size that wants one, and gets it only if every layer of the view still fits.
      * A card that leaves the view ([roots]: its tree and its pinned cards) or loses its layer ([liftLayersAbove]) gives
-     * its share back. Main thread.
+     * its share back. In a panel view a chart takes the room of other cards ([PanelLayers]). Main thread.
      */
     class CardLayerBudget(val limit: Long) {
-        private val held = LinkedHashMap<View, Long>()
+        private class Share(val bytes: Long, val rank: Int)
+
+        private val held = LinkedHashMap<View, Share>()
 
         /** The view's tree and its pinned cards' frame, once built: a card under neither has left the view. */
         val roots = ArrayList<View>(2)
 
         /** The bytes the view's layers take now. */
-        val used: Long get() = held.values.sum()
+        val used: Long get() = held.values.sumOf { it.bytes }
 
-        /** [card] wants a layer of [w] x [h] px ([layerBytes]): true when it fits beside the others (its own earlier share replaced). */
-        fun claim(card: View, w: Int, h: Int): Boolean {
+        /**
+         * [card] wants a layer of [w] x [h] px ([layerBytes]): true when it fits beside the others (its own earlier share
+         * replaced). Cards of a lower [rank] give theirs up for it, the lowest and last ones first, if that makes room.
+         */
+        fun claim(card: View, w: Int, h: Int, rank: Int = 0): Boolean {
             VitroThreads.assertMain("CardLayerBudget.claim")
             held.remove(card)
             held.keys.retainAll { it.layerType == View.LAYER_TYPE_HARDWARE && (roots.isEmpty() || inView(it)) }
             val bytes = layerBytes(w, h)
-            if (used + bytes > limit) return false
-            held[card] = bytes
+            var room = limit - used
+            val plainer = held.entries.filter { it.value.rank < rank }.reversed().sortedBy { it.value.rank }
+            val leaving = plainer.takeWhile { (room < bytes).also { more -> if (more) room += it.value.bytes } }.map { it.key }
+            if (room < bytes) return false
+            for (v in leaving) {
+                held.remove(v)
+                v.setLayerType(View.LAYER_TYPE_NONE, null)
+            }
+            held[card] = Share(bytes, rank)
             return true
         }
 

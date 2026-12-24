@@ -1,0 +1,126 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.view.View
+import android.view.View.LAYER_TYPE_HARDWARE
+import android.view.View.LAYER_TYPE_NONE
+import android.view.View.MeasureSpec
+import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.parity.ParityViews
+import dev.glassworks.engine.vitro.ui.ExactStackColumn
+import dev.glassworks.engine.vitro.ui.LayerPool
+import dev.glassworks.engine.vitro.ui.PanelLayers
+import dev.glassworks.engine.vitro.ui.PanelScrollView
+import dev.glassworks.engine.vitro.ui.TitledColumn
+import dev.glassworks.engine.vitro.ui.VitroView
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Which cards of a panel view are drawn through a hardware layer (#4063), on a 2 GB panel of the S1's size. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w1440dp-h720dp-mdpi")
+class PanelLayersTest {
+    private val tile = """{"type": "tile", "entity": "light.lounge"}"""
+
+    /** A card of about [lines] x 40 px. */
+    private fun text(lines: Int) = """{"type": "markdown", "content": "${List(lines) { "Line $it" }.joinToString("\\n\\n")}"}"""
+    private fun stack(vararg cards: String, title: String = "") = """{"type": "vertical-stack", "title": "$title", "cards": [${cards.joinToString()}]}"""
+
+    private fun panel(card: String, check: (VitroView) -> Unit) {
+        val store = EntityStore()
+        store.putLocal(EntityState("light.lounge", "on", mapOf()))
+        store.putLocal(EntityState("camera.porch", "streaming", mapOf("supported_features" to 2)))
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val view = VitroView(activity.get(), store, 0xFF000000.toInt()).apply {
+                holdFirstBuildForStatesMs = 0
+                useTestSession(accessToken = { FakeHaServer.TOKEN })
+                layerPool.cardLayers = LayerPool.CardLayers.BIG
+                setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"type": "panel", "cards": [$card]}]}""")), null)
+            }
+            activity.get().setContentView(view)
+            view.measure(MeasureSpec.makeMeasureSpec(1440, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(720, MeasureSpec.EXACTLY))
+            view.layout(0, 0, 1440, 720)
+            check(view)
+        }
+    }
+
+    private fun column(view: VitroView) = ParityViews.all(view).filterIsInstance<ExactStackColumn>().first { it !is TitledColumn }
+    private fun layers(view: VitroView) = column(view).let { c -> (0 until c.childCount).map { c.getChildAt(it).layerType == LAYER_TYPE_HARDWARE } }
+    private fun parents(v: View, top: View) = generateSequence(v.parent as? View) { it.parent as? View }.takeWhile { it !== top }
+
+    @Test fun eachOfTheStacksCardsGetsItsOwnLayerButTiles() {
+        for (title in listOf("", "Upstairs")) panel(stack(text(10), tile, text(14), title = title)) { view ->
+            assertEquals(listOf(true, false, true), layers(view))
+            assertTrue("nothing around them has one", (parents(column(view), view) + column(view)).all { it.layerType == LAYER_TYPE_NONE })
+        }
+    }
+
+    private fun only(view: VitroView) = ParityViews.all(view).filterIsInstance<PanelScrollView>().single().getChildAt(0)
+
+    @Test fun aPanelsOnlyCardGetsALayerWhenItScrolls() {
+        panel(text(30)) { view -> assertEquals("${only(view).height} px", LAYER_TYPE_HARDWARE, only(view).layerType) }
+        panel(text(10)) { view -> assertEquals("${only(view).height} px", LAYER_TYPE_NONE, only(view).layerType) }
+    }
+
+    @Test fun aStackThatFitsOnTheScreenHasNoneUntilItScrolls() = panel(stack(text(6), text(6))) { view ->
+        assertTrue("${column(view).height} px", column(view).height < 720)
+        assertEquals(listOf(false, false), layers(view))
+        for ((height, layered) in listOf(300 to true, 720 to false)) {
+            view.measure(MeasureSpec.makeMeasureSpec(1440, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+            view.layout(0, 0, 1440, height)
+            assertEquals("$height px", listOf(layered, layered), layers(view))
+        }
+    }
+
+    @Test fun aCardOverTheLimitIsDrawnAsBeforeAndTheOthersKeepTheirs() = panel(stack(text(6), text(120), text(6))) { view ->
+        val tall = column(view).getChildAt(1)
+        assertTrue("${tall.height} px", LayerPool.layerBytes(tall.width, tall.height) > LayerPool.BIG_LAYER_BUDGET_BYTES)
+        assertEquals(listOf(true, false, true), layers(view))
+    }
+
+    @Test fun aLiveCameraAndWhatSpillsOutGetNone() = panel(
+        stack(text(20), """{"type": "picture-entity", "entity": "camera.porch", "camera_view": "live"}""", """{"type": "markdown", "content": "Hi", "card_mod": {"style": "ha-card { box-shadow: 0 0 20px red; height: 200px; }"}}"""),
+    ) { view -> assertEquals(listOf(true, false, false), layers(view)) }
+
+    @Test fun chartsComeFirstAndPlainCardsTakeNone() {
+        fun rank(json: String) = PanelLayers.rank(LovelaceParser.parseCard(JSONObject(json)))
+        assertEquals(1, rank("""{"type": "statistics-graph"}"""))
+        assertEquals(1, rank("""{"type": "custom:mini-graph-card"}"""))
+        assertEquals(1, rank("""{"type": "horizontal-stack", "cards": [$tile, {"type": "history-graph"}]}"""))
+        assertEquals(0, rank("""{"type": "entities"}"""))
+        assertEquals(0, rank(stack(tile)))
+        assertEquals(null, rank(tile))
+    }
+
+    @Test fun aHigherRankTakesOnlyWhatItNeedsFromTheLowest() = Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+        val root = FrameLayout(activity.get())
+        val cards = List(4) { View(activity.get()).also(root::addView) }
+        val one = LayerPool.layerBytes(16, 16)
+        val budget = LayerPool.CardLayerBudget(limit = 3 * one).apply { roots += root }
+        fun claim(i: Int, w: Int, rank: Int) = budget.claim(cards[i], w, 16, rank).also { if (it) cards[i].setLayerType(LAYER_TYPE_HARDWARE, null) }
+        assertTrue(claim(0, 16, 0))
+        assertTrue(claim(1, 16, 0))
+        assertTrue(claim(2, 16, 1))
+        assertFalse("the same rank takes nothing", claim(3, 16, 0))
+        assertTrue(claim(3, 16, 2))
+        assertEquals("the last of the plain ones went", listOf(true, false, true, true), cards.map { it.layerType == LAYER_TYPE_HARDWARE })
+        assertFalse("too big whoever leaves", claim(3, 64, 2))
+        assertEquals("so nobody left for it", listOf(true, true), listOf(cards[0], cards[2]).map { it.layerType == LAYER_TYPE_HARDWARE })
+        assertEquals(2 * one, budget.used)
+    }
+}
