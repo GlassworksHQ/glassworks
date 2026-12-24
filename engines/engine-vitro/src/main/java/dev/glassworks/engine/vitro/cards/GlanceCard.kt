@@ -64,11 +64,16 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
     private val grid: GlanceGrid
     private val titleText = config.title
     private val header: TextView?
-    private val titleBaselineAu: Int
+    private var titleBaselineAu = 0
     private var wrappedOffsetAu = 0
 
     override val exactHeightPx: Float
         get() = paddingTop + grid.rowsEnd + GRID_BOTTOM_CSS * ctx.dp + paddingBottom
+
+    override fun onTitleFont() {
+        val title = header ?: return
+        titleBaselineAu = GeckoSnap.baselineInLine(title.paint, GeckoSnap.au(title.textSize * TITLE_LINE_HEIGHT, ctx.dp), ctx.dp)
+    }
 
     /**
      * hui-glance-card (frontend 20261028.5): ha-card's `.card-header` (20 / 16 / 24 px padding, a 24 px title on
@@ -81,6 +86,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         // A word of the title wider than the card stays whole and runs past the title's box ([CssBlockText]).
         header = titleText?.let {
             cssBlockText(ctx.headerText(), TITLE_SIZE_CSS, ctx.theme.primaryTextColor).apply {
+                tag = CARD_TITLE
                 text = it
                 setCssLetterSpacing(-0.012f)
                 setPadding(ctx.px(16f), ctx.px(TITLE_TOP_CSS), ctx.px(16f), ctx.px(24f))
@@ -88,11 +94,8 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
             }
         }
         if (header != null) {
-            val line = GeckoSnap.au(header.textSize * TITLE_LINE_HEIGHT, ctx.dp)
-            titleBaselineAu = GeckoSnap.baselineInLine(header.paint, line, ctx.dp)
+            onTitleFont()
             root.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        } else {
-            titleBaselineAu = 0
         }
         val showName = config.raw.defaultOn("show_name")
         val showState = config.raw.defaultOn("show_state")
