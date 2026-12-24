@@ -47,3 +47,10 @@
       night: [{condition: sun, after: sunset, before: sunrise}]
       night_idle: 30
       night_brightness: 10
+- id: night_clock
+  alias: night mode for a bedside clock
+  use_blueprint:
+    path: GlassworksHQ/panel-night-mode.yaml
+    input:
+      max_brightness: [number.bedroom_panel_max_auto_brightness]
+      screensaver_night: [switch.bedroom_panel_screensaver_night_mode]

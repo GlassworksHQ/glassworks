@@ -99,6 +99,11 @@ internal class PhotoClock(context: Context, private val language: () -> String) 
         if (on) tick.run()
     }
 
+    fun color(color: Int) {
+        time.setTextColor(color)
+        date.setTextColor(color)
+    }
+
     /** Nothing of it runs on. */
     fun stop() = main.removeCallbacks(tick)
 

@@ -811,7 +811,7 @@
     let json;
     try { json = storageCopy(); } catch (e) { return; /* storage unavailable */ }
     if (json === sentStorage) return;
-    try { port.postMessage({ type: "pageStorage", json }); sentStorage = json; } catch (e) { /* port gone */ }
+    try { port.postMessage({ type: "pageStorage", json, at: Date.now() }); sentStorage = json; } catch (e) { /* port gone */ }
   }
 
   function watchStorage() {

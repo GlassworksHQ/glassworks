@@ -7,7 +7,7 @@ or an **Immich** album, with an optional clock, or just a large clock on a black
 
 1. Open **Shards** in the panel's settings or in Manage, and choose **Install and enable** for Photos. Glassworks restarts to run it. In the Google Play version Photos is already in the app: just turn it on. (To install a copy you built yourself, see [Writing a shard](../../docs/shards-authoring.md#install).)
 2. Under **Shards → Photos**, choose the source: **Home Assistant (My media)**, the default, **Immich**, or **No photos, just a clock**. Set it up as below.
-3. Choose the time between pictures (10 seconds to 10 minutes) and whether to show the clock. Without photos there's nothing else to set.
+3. Choose the time between pictures (10 seconds to 10 minutes) and whether to show the clock. Without photos there's neither to set.
 4. Under **Screen**, select **Photos** as the screensaver. The default is **None**. The screensaver starts after one minute unless you change the delay. If the screen turns off when idle, it turns off on time even with the screensaver up, so make that time longer than the delay (Settings says when it isn't). Someone walking up ends the screensaver only while **Screen follows presence** is on. The screensaver never keeps the screen awake.
 
 To show weather, a calendar or other cards over the photos, choose a [dashboard view for the screensaver](../../docs/vitro.md#show-a-dashboard-view-over-the-screensaver). Glassworks draws it, so Photos never sees what's on it.
@@ -49,6 +49,20 @@ has it. How bright the screen is stays with the panel's **Screen** settings.
 
 If you also show a dashboard view over the screensaver, a tall one can cover part of the clock.
 
+### Night mode
+
+**Screensaver night mode** dims the photos and gives the clock warm, dim digits, so the panel doesn't light up a bedroom.
+It's off to start with and works with every source. It changes only the colors of Photos' own screen: a dashboard view
+over the screensaver looks the same, and brightness stays with the panel's **Screen** settings.
+
+The panel has no schedule for it, because Home Assistant knows better when it's night. It's a switch there, called
+**Screensaver night mode** on the panel's device page, so any automation can turn it on: at a set time, at sunset, when
+the bedroom light goes off, or when a light sensor says it's dark.
+
+The easiest way is the [Panel night mode blueprint](../../docs/blueprints.md#panel-night-mode), which can also limit the
+screen's brightness at night. For a clock that stays on all night, leave out the panel's **Idle timeout** there and set
+its **Screen mode** to `always`: once the screen turns off, there's no screensaver to see.
+
 ## How it works
 
 The host calls the factory only while the panel is idle. Touch, presence, voice, a timer, a notification or another shard overlay dismisses it. The shard stops its clock and worker when hidden. It reads image dimensions before decoding, limits decoded pixels to the screen area or two megapixels, whichever is smaller, and rotates and crops while drawing. Only the current photo and its replacement need decoded pixels.
@@ -60,5 +74,6 @@ The Immich source uses [`libs/immich`](../../libs/immich/README.md), packed into
 ## Changes
 
 - **1.2.0:** **No photos, just a clock**, a large clock on a black screen. The clock moves a little each minute.
+  **Screensaver night mode** dims the photos and warms the clock, and is a switch in Home Assistant.
 - **1.1.0:** Immich albums. **This panel** is gone. It read photos pushed with `adb` into the app's own folder, which
   Android deletes when the app is uninstalled. A panel that had it chosen shows Home Assistant's My media instead.

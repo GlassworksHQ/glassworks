@@ -41,6 +41,7 @@ class EnergyDistributionCardView(ctx: VitroCardContext, private val config: Card
     private val loading: TextView = energyMessage(ctx, HaText.ui("ui.panel.lovelace.cards.energy.loading"))
     private val flow = EnergyFlowView(ctx) { paused || ctx.scope.lookOnly }
     private val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+    override val noticeSpot get() = column
     private var data: EnergyData? = null
     private var shown: EnergyDistribution? = null
 

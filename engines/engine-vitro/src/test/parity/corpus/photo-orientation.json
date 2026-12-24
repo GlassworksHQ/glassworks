@@ -19,11 +19,15 @@
    {
     "type": "picture-entity",
     "entity": "light.garden",
+    "show_name": false,
+    "show_state": false,
     "image": "/local/vitro-harness-fixtures/images/photo-turned.jpg"
    },
    {
     "type": "picture-entity",
     "entity": "light.garden",
+    "show_name": false,
+    "show_state": false,
     "image": "/local/vitro-harness-fixtures/images/photo-upside-down.jpg"
    },
    {

@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.gecko
 
+import android.content.Context
+
 /**
  * The current engine: no [PageGuard], so pages load anything, as before #198. The legacy engine
  * (engines/engine-gecko-legacy) compiles this module's GeckoEngine.kt with its own GeckoVariant.kt instead.
@@ -16,6 +18,9 @@ internal object GeckoVariant {
     const val LOCKED_DOWN = false
 
     fun guard(logTag: String): PageGuard? = null
+
+    /** Prefs for this panel's own hardware: none here. */
+    fun devicePrefs(context: Context, logTag: String): Map<String, Any> = emptyMap()
 
     /** The runtime is up. Nothing more here: GeckoView's own MemoryController is enough where RAM isn't this short (#684). */
     fun runtimeStarted(logTag: String) {}
