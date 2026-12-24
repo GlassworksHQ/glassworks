@@ -8,6 +8,7 @@ import android.text.SpannableString
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -31,8 +32,8 @@ internal fun VitroCardContext.cssVar(name: String, answered: String?): String? {
     return value.takeIf { it.isNotEmpty() && it.lowercase(Locale.ROOT) !in KEYWORDS }
 }
 
-/** [cssVar] as a color, or null when it isn't one. */
-internal fun VitroCardContext.cssVarColor(name: String): Int? = cssVar(name)?.let(ThemeResolver::parseColor)
+/** [cssVar] as a color, or null when it isn't one. `red` is the browser's here, not the one of Home Assistant's color options. */
+internal fun VitroCardContext.cssVarColor(name: String): Int? = cssVar(name)?.let(CssColors::parse)
 
 /**
  * [cssVar] as a font size in CSS px, or null when it isn't a length: `em` and `%` are of [parent], the size of the text
