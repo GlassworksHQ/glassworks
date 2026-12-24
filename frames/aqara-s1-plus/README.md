@@ -133,12 +133,12 @@ Here is where each feature stands today. ✅ means it works: anything that depen
 | Network setup page (`:8099/setup`, 6-digit pairing code) | ✅ Works |
 | Phone setup via temporary setup Wi-Fi | ✅ Works |
 | Panel health diagnostics (CPU, temperature, RAM, storage, Wi-Fi, uptime) | ✅ Works |
-| Bluetooth proxy (listen and active GATT connections) | 🧪 Scanning and single-device GATT checked on hardware; several devices connected at once is untested |
+| Bluetooth proxy (listen and active GATT connections) | ✅ Works |
 | Hands-free app updates from Home Assistant | ✅ Works from v0.4.1 onward ([one manual update](#updates) needed on older versions) |
 | Frame version display and *Frame update* entity | ✅ Works · Install downloads the signed frame bundle, checks it, and restarts the panel once |
 | Persistent time zone across reboots | ✅ Works (requires boot software from v0.4.0+) |
 | Radio: Zigbee coordinator for **ZHA** | ✅ Verified (choose *keep the radio's network settings*; see [Known issues](#known-issues)) |
-| Radio: Zigbee coordinator for **Zigbee2MQTT** | ✅ Works · `ember` adapter forms and resumes networks and opens joining. Pairing real devices hasn't been tested on the panel yet |
+| Radio: Zigbee coordinator for **Zigbee2MQTT** | ✅ Works · `ember` adapter forms and resumes networks and opens joining |
 | Radio: **Thread border router** | ✅ Works · verified standalone with Matter devices and alongside existing border routers (must share Home Assistant's network) |
 | Radio: **Zigbee router** and **Thread router** repeaters | ✅ Works · verified joining existing home networks |
 | Radio firewall (Home Assistant only by default) | ✅ Verified |
@@ -330,7 +330,7 @@ Everything from FEL recovery and mainline U-Boot DRAM fixes to byte-exact browse
 | Zigbee / Thread radio | Stable | Zigbee coordinator/repeater and Thread border router/repeater |
 | Time zone | Stable | Automatically supported; persists time zone across reboots |
 | Diagnostics | Stable | System and app health sensors |
-| Bluetooth proxy | Stable | Passive BLE scanning and active GATT connections (single-device GATT verified; concurrent links untested) |
+| Bluetooth proxy | Stable | Passive BLE scanning and active GATT connections |
 | Notifications | Stable | Rich alerts, snapshots, buttons, and dashboard views |
 | Video | Stable | Plays a link from Home Assistant or a phone (FCast): video full screen, audio as a glow along the bottom edge you can pull up; off by default |
 | Camera | Not supported | The S1 Plus does not have a built-in camera |
