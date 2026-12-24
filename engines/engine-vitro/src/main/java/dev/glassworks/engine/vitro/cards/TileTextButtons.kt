@@ -36,8 +36,8 @@ internal class TextButton(val text: String, val name: String, val disabled: Bool
 /**
  * HA's `ha-control-button-group` of `ha-control-button`s with a text each, as the card features style them
  * (`card-feature-styles.ts`): 12 px apart and as wide as each other, but none narrower than its longest word (or than
- * the row, if that's less), so a group
- * with too many runs on past its end, over what's next to its card ([RowSpill]). A text that doesn't fit its button wraps.
+ * the row, if that's less), so a group with too many runs on past its end, over what's next to its card ([RowSpill]).
+ * A text that doesn't fit its button wraps.
  */
 @SuppressLint("ViewConstructor")
 internal class TextButtonGroup(private val ctx: VitroCardContext) : ViewGroup(ctx.context) {
