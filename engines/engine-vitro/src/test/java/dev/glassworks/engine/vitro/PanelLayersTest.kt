@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.ui.PanelLayers
 import dev.glassworks.engine.vitro.ui.PanelScrollView
 import dev.glassworks.engine.vitro.ui.TitledColumn
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.renderView
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,6 +31,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 
 /** Which cards of a panel view are drawn through a hardware layer (#4063), on a 2 GB panel of the S1's size. */
 @RunWith(RobolectricTestRunner::class)
@@ -41,7 +43,7 @@ class PanelLayersTest {
     private fun text(lines: Int) = """{"type": "markdown", "content": "${List(lines) { "Line $it" }.joinToString("\\n\\n")}"}"""
     private fun stack(vararg cards: String, title: String = "") = """{"type": "vertical-stack", "title": "$title", "cards": [${cards.joinToString()}]}"""
 
-    private fun panel(card: String, check: (VitroView) -> Unit) {
+    private fun panel(card: String, more: String? = null, check: (VitroView) -> Unit) {
         val store = EntityStore()
         store.putLocal(EntityState("light.lounge", "on", mapOf()))
         store.putLocal(EntityState("camera.porch", "streaming", mapOf("supported_features" to 2)))
@@ -50,13 +52,18 @@ class PanelLayersTest {
                 holdFirstBuildForStatesMs = 0
                 useTestSession(accessToken = { FakeHaServer.TOKEN })
                 layerPool.cardLayers = LayerPool.CardLayers.BIG
-                setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"type": "panel", "cards": [$card]}]}""")), null)
+                setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"type": "panel", "cards": [$card]}${more?.let { ", $it" }.orEmpty()}]}""")), null)
             }
             activity.get().setContentView(view)
-            view.measure(MeasureSpec.makeMeasureSpec(1440, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(720, MeasureSpec.EXACTLY))
-            view.layout(0, 0, 1440, 720)
+            lay(view)
             check(view)
         }
+    }
+
+    private fun lay(view: VitroView, height: Int = 720) {
+        ShadowLooper.idleMainLooper()
+        view.measure(MeasureSpec.makeMeasureSpec(1440, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+        view.layout(0, 0, 1440, height)
     }
 
     private fun column(view: VitroView) = ParityViews.all(view).filterIsInstance<ExactStackColumn>().first { it !is TitledColumn }
@@ -81,8 +88,7 @@ class PanelLayersTest {
         assertTrue("${column(view).height} px", column(view).height < 720)
         assertEquals(listOf(false, false), layers(view))
         for ((height, layered) in listOf(300 to true, 720 to false)) {
-            view.measure(MeasureSpec.makeMeasureSpec(1440, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
-            view.layout(0, 0, 1440, height)
+            lay(view, height)
             assertEquals("$height px", listOf(layered, layered), layers(view))
         }
     }
@@ -96,6 +102,30 @@ class PanelLayersTest {
     @Test fun aLiveCameraAndWhatSpillsOutGetNone() = panel(
         stack(text(20), """{"type": "picture-entity", "entity": "camera.porch", "camera_view": "live"}""", """{"type": "markdown", "content": "Hi", "card_mod": {"style": "ha-card { box-shadow: 0 0 20px red; height: 200px; }"}}"""),
     ) { view -> assertEquals(listOf(true, false, false), layers(view)) }
+
+    /** Another view shown, the screensaver over the page and the screen off: no layer then, and the same ones after. */
+    @Test fun aHiddenViewHasNoLayers() {
+        val other = """{"title": "Other", "path": "other", "type": "masonry", "cards": [${text(10)}, ${text(10)}]}"""
+        panel(stack(text(10), text(120), text(14)), more = other) { view ->
+            fun all(root: View) = ParityViews.all(root).count { it.layerType == LAYER_TYPE_HARDWARE }
+            val had = layers(view)
+            assertEquals(listOf(true, false, true), had)
+            fun hidden(how: String, hide: () -> Unit, show: () -> Unit) {
+                hide()
+                assertEquals(how, 0, all(view.viewCache[0]!!))
+                view.requestLayout()
+                lay(view)
+                assertEquals("$how, laid out meanwhile", 0, all(view.viewCache[0]!!))
+                show()
+                lay(view)
+                assertEquals("after $how", had, layers(view))
+            }
+            hidden("the screensaver", { view.cover.set(true) }, { view.cover.set(false) })
+            hidden("the screen off", { view.activityShown = false }, { view.activityShown = true })
+            hidden("another view", { view.renderView(1, forceRebuild = false); lay(view); assertTrue("the other view has its own", all(view.viewCache[1]!!) > 0) }, { view.renderView(0, forceRebuild = false) })
+            assertEquals("and that one gave them up", 0, all(view.viewCache[1]!!))
+        }
+    }
 
     @Test fun chartsComeFirstAndPlainCardsTakeNone() {
         fun rank(json: String) = PanelLayers.rank(LovelaceParser.parseCard(JSONObject(json)))

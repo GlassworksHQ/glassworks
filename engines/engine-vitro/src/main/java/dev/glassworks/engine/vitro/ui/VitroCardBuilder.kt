@@ -111,16 +111,9 @@ internal fun VitroView.cacheCardAsLayer(cardView: View, card: CardConfig, ctx: V
 internal fun VitroView.cardSpillChanged(surface: View) {
     var v: View? = surface
     while (v != null && v !== this) {
-        if (layerAgain(v)) return
+        if (layerPool.again(v)) return
         v = v.parent as? View
     }
-}
-
-/** [card] takes its layer again by its rule; false when it has none ([cacheCardAsLayer]). */
-internal fun VitroView.layerAgain(card: View): Boolean {
-    val want = (layerPool.layerChecks[card]?.get() ?: return false).want(card, card.width, card.height)
-    if (card.layerType != want) card.setLayerType(want, null)
-    return true
 }
 
 /** HA stretches these panel hosts around an empty state. A mod-card keeps its own content height. */

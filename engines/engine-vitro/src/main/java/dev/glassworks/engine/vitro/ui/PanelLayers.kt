@@ -29,7 +29,7 @@ internal fun VitroView.layerPanelCards(card: CardConfig, built: View, wrapped: V
         val now = scrolls()
         if (now != before) {
             before = now
-            cards.forEach { layerAgain(it.first) }
+            cards.forEach { layerPool.again(it.first) }
         }
     }
 }

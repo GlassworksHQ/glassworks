@@ -49,6 +49,25 @@ internal class LayerPool(context: Context) {
     /** A card's layer budget and its layer rule ([layerChecks]). */
     class LayerCheck(val budget: CardLayerBudget, val want: (View, Int, Int) -> Int)
 
+    /** [card] takes its layer again by its rule; false when it has none ([cacheCardAsLayer]). */
+    fun again(card: View): Boolean {
+        val want = (layerChecks[card]?.get() ?: return false).want(card, card.width, card.height)
+        if (card.layerType != want) card.setLayerType(want, null)
+        return true
+    }
+
+    /**
+     * The view under [root] (its tree, or its pinned cards) is seen again, or isn't any more: another view is shown, the
+     * screensaver covers it or the screen is off ([updateCardsHidden]). A hidden view holds no layer, so the limit counts
+     * for what's on the screen, however many views are kept. Those that had one get it back first. Main thread.
+     */
+    fun follow(root: View, hidden: Boolean) {
+        VitroThreads.assertMain("LayerPool.follow")
+        val cards = layerChecks.entries.mapNotNull { (card, check) -> check.get()?.takeIf { root in it.budget.roots }?.let { card to it.budget } }
+        val budget = cards.firstOrNull()?.second ?: return
+        if (hidden) budget.park() else (budget.unpark() + cards.map { it.first }).distinct().forEach(::again)
+    }
+
     /** The layer budget [card] counts against, if [cacheCardAsLayer] looks after it (tests). */
     fun budgetOf(card: View): CardLayerBudget? = layerChecks[card]?.get()?.budget
 
@@ -105,6 +124,19 @@ internal class LayerPool(context: Context) {
         /** The view's tree and its pinned cards' frame, once built: a card under neither has left the view. */
         val roots = ArrayList<View>(2)
 
+        /** The cards that had a layer when the view was hidden, in their order; null while it's seen ([LayerPool.follow]). */
+        private var parked: List<View>? = null
+
+        /** Takes every layer off, and gives none until [unpark]. */
+        fun park() {
+            if (parked != null) return
+            parked = held.keys.toList().onEach { it.setLayerType(View.LAYER_TYPE_NONE, null) }
+            held.clear()
+        }
+
+        /** Layers may be claimed again; answers the cards that had one. */
+        fun unpark(): List<View> = parked.orEmpty().also { parked = null }
+
         /** The bytes the view's layers take now. */
         val used: Long get() = held.values.sumOf { it.bytes }
 
@@ -114,6 +146,7 @@ internal class LayerPool(context: Context) {
          */
         fun claim(card: View, w: Int, h: Int, rank: Int = 0): Boolean {
             VitroThreads.assertMain("CardLayerBudget.claim")
+            if (parked != null) return false
             held.remove(card)
             held.keys.retainAll { it.layerType == View.LAYER_TYPE_HARDWARE && (roots.isEmpty() || inView(it)) }
             val bytes = layerBytes(w, h)

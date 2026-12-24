@@ -232,7 +232,8 @@ internal fun VitroView.updateIslandsShown() {
 
 /**
  * The cards of a cached view that isn't shown stop rendering live changes, as HA renders only the view on screen,
- * and catch up as it shows again, before it draws ([CardSurface.setViewHidden]). Its pinned cards follow it. No view
+ * and catch up as it shows again, before it draws ([CardSurface.setViewHidden]). Their layers go meanwhile
+ * ([LayerPool.follow]). Its pinned cards follow it. No view
  * is shown while HA's frontend has the page ([dashboardShown]), the activity is behind (the screen off all night,
  * [activityShown]) or the screensaver covers it ([DashboardCover]): every tree's cards wait then. Only a tree whose state changed is walked.
  */
@@ -243,6 +244,7 @@ internal fun VitroView.updateCardsHidden() {
         if ((viewCache.cardsHidden[root] ?: false) == hidden) return
         viewCache.cardsHidden[root] = hidden
         forEachCard(root) { it.setViewHidden(hidden) }
+        layerPool.follow(root, hidden)
     }
     viewCache.values.forEach(::follow)
     viewCache.overlayFrames.values.forEach(::follow)
