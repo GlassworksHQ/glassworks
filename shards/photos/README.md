@@ -55,11 +55,15 @@ If you also show a dashboard view over the screensaver, a tall one can cover par
 It's off to start with and works with every source. It changes only the colors of Photos' own screen: a dashboard view
 over the screensaver looks the same, and brightness stays with the panel's **Screen** settings.
 
-The panel has no schedule for it, because Home Assistant knows better when it's night. It's a switch there, called
-**Screensaver night mode** on the panel's device page, so any automation can turn it on: at a set time, at sunset, when
-the bedroom light goes off, or when a light sensor says it's dark.
+There are two ways to turn it on by itself, and you can use both:
 
-The easiest way is the [Panel night mode blueprint](../../docs/blueprints.md#panel-night-mode), which can also limit the
+- **By the light in the room.** With **Turn on in a dark room**, night mode comes on once the room has been dark for ten
+  seconds, and goes off two seconds after a lamp or the sun is back. The setting shows only on panels with a light sensor.
+- **From Home Assistant.** Night mode is a switch there, called **Screensaver night mode** on the panel's device page, so
+  any automation can turn it on: at a set time, at sunset, or when everyone is in bed. While the switch is on, night mode
+  stays on, however light the room is. The panel has no schedule of its own.
+
+For Home Assistant, the easiest way is the [Panel night mode blueprint](../../docs/blueprints.md#panel-night-mode), which can also limit the
 screen's brightness at night. For a clock that stays on all night, leave out the panel's **Idle timeout** there: once the
 screen turns off, there's no screensaver to see.
 
@@ -74,6 +78,7 @@ The Immich source uses [`libs/immich`](../../libs/immich/README.md), packed into
 ## Changes
 
 - **1.2.0:** **No photos, just a clock**, a large clock on a black screen. The clock moves a little each minute.
-  **Screensaver night mode** dims the photos and warms the clock, and is a switch in Home Assistant.
+  **Screensaver night mode** dims the photos and warms the clock. It's a switch in Home Assistant, and can
+  turn on by itself in a dark room.
 - **1.1.0:** Immich albums. **This panel** is gone. It read photos pushed with `adb` into the app's own folder, which
   Android deletes when the app is uninstalled. A panel that had it chosen shows Home Assistant's My media instead.

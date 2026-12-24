@@ -7,6 +7,8 @@
   "photos.clock": "Pokaż zegar",
   "photos.night": "Tryb nocny wygaszacza ekranu",
   "photos.nightHint": "Przyciemnia zdjęcia i pokazuje zegar ciepłymi, przygaszonymi cyframi. Może go też przełączać Home Assistant.",
+  "photos.nightAuto": "Włączaj w ciemnym pokoju",
+  "photos.nightAutoHint": "Tryb nocny włącza się też sam, gdy według czujnika światła panelu w pokoju jest ciemno.",
   "photos.missing": "Nie udało się wczytać zdjęć z Home Assistant",
   "photos.immich": "Immich",
   "photos.none": "Bez zdjęć, tylko zegar",

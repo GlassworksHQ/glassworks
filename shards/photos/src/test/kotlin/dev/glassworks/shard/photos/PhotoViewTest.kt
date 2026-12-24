@@ -101,7 +101,7 @@ class PhotoViewTest {
 
     @Test fun `the large clock stays on the screen at every place, whatever the panel's shape and the hours`() {
         for ((w, h) in listOf(1440 to 720, 480 to 480, 800 to 1280)) for (hours in listOf("12", "24")) {
-            val view = PhotoView(app, context, media, ImmichSource())
+            val view = PhotoView(app, context, media, ImmichSource(), RoomLight(app) {})
             Settings.System.putString(app.contentResolver, Settings.System.TIME_12_24, hours)
             context.prefs.edit().putString(PhotoKeys.SOURCE, PhotoKeys.NONE).commit()
             lay(view, w, h)
@@ -205,7 +205,7 @@ class PhotoViewTest {
         for ((w, h) in listOf(1440 to 720, 480 to 480, 800 to 1280)) for (hours in listOf("12", "24")) {
             Settings.System.putString(app.contentResolver, Settings.System.TIME_12_24, hours)
             context.prefs.edit().putString(PhotoKeys.SOURCE, PhotoKeys.NONE).commit()
-            val view = PhotoView(app, context, media, ImmichSource())
+            val view = PhotoView(app, context, media, ImmichSource(), RoomLight(app) {})
             lay(view, w, h)
             clock(view).draw(java.util.Calendar.getInstance().apply { clear(); set(2026, java.util.Calendar.DECEMBER, 23, 21, 47) }.time)
             lay(view, w, h)
