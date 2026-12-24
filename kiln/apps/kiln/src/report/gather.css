@@ -18,6 +18,9 @@
 .gather-live { display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: var(--green); vertical-align: 1px; }
 html:has(.gather-sharing) { scroll-padding-top: 64px; }
 body:has(.gather-sharing) .rail { top: 60px; }
+/* an open sheet locks the page by making body a scroller of its own, and a sticky strip then goes with the page */
+body[data-scroll-locked]:has(.gather-sharing) { overflow: clip !important; margin-right: 0 !important; }
+body:has(.gather-sharing) .sheet { max-height: calc(100dvh - 112px); }
 @media (max-width: 760px) {
   .gather-sharing { justify-content: space-between; }
   .gather-sharing > [role=status] { flex: 1; }
