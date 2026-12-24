@@ -28,7 +28,7 @@ class TouchGesturesTest {
     private fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
     /** One event with [points], the fingers down now, about finger [index]. */
-    private fun send(action: Int, vararg points: Pair<Float, Float>, index: Int = 0, watch: Boolean = true) {
+    private fun send(action: Int, points: List<Pair<Float, Float>>, index: Int = 0, watch: Boolean = true) {
         val now = SystemClock.uptimeMillis()
         if (action == MotionEvent.ACTION_DOWN) downAt = now
         val ids = Array(points.size) { n -> MotionEvent.PointerProperties().apply { id = n } }
@@ -38,6 +38,8 @@ class TouchGesturesTest {
         gestures.touch(ev, area, watch)
         ev.recycle()
     }
+
+    private fun send(action: Int, at: Pair<Float, Float>, watch: Boolean = true) = send(action, listOf(at), watch = watch)
 
     private fun tap(at: Pair<Float, Float>, ms: Long = 60, pause: Long = 150, watch: Boolean = true) {
         send(MotionEvent.ACTION_DOWN, at, watch = watch)
@@ -50,13 +52,13 @@ class TouchGesturesTest {
     private fun twoFingers(a: Pair<Float, Float>, b: Pair<Float, Float>, wayA: Pair<Float, Float>, wayB: Pair<Float, Float> = wayA, ms: Long = 250, apart: Long = 30) {
         send(MotionEvent.ACTION_DOWN, a)
         pass(apart)
-        send(MotionEvent.ACTION_POINTER_DOWN, a, b, index = 1)
+        send(MotionEvent.ACTION_POINTER_DOWN, listOf(a, b), index = 1)
         fun at(p: Pair<Float, Float>, way: Pair<Float, Float>, n: Int) = p.first + way.first * n / 5 to p.second + way.second * n / 5
         for (n in 1..5) {
             pass(ms / 5)
-            send(MotionEvent.ACTION_MOVE, at(a, wayA, n), at(b, wayB, n))
+            send(MotionEvent.ACTION_MOVE, listOf(at(a, wayA, n), at(b, wayB, n)))
         }
-        send(MotionEvent.ACTION_POINTER_UP, at(a, wayA, 5), at(b, wayB, 5), index = 1)
+        send(MotionEvent.ACTION_POINTER_UP, listOf(at(a, wayA, 5), at(b, wayB, 5)), index = 1)
         send(MotionEvent.ACTION_UP, at(a, wayA, 5))
         pass(2_000)
     }
@@ -133,11 +135,11 @@ class TouchGesturesTest {
 
     @Test fun `two and three fingers held are different gestures, and four are none`() {
         fun hold(fingers: Int) {
-            val at = Array(fingers) { n -> 400f + 100 * n to 400f }
+            val at = List(fingers) { n -> 400f + 100 * n to 400f }
             send(MotionEvent.ACTION_DOWN, at[0])
             for (n in 1 until fingers) {
                 pass(40)
-                send(MotionEvent.ACTION_POINTER_DOWN, *at.copyOf(n + 1).requireNoNulls(), index = n)
+                send(MotionEvent.ACTION_POINTER_DOWN, at.take(n + 1), index = n)
             }
             pass(1_100)
             send(MotionEvent.ACTION_CANCEL, at[0])
@@ -172,7 +174,7 @@ class TouchGesturesTest {
     @Test fun `a scroll joined by a second finger isn't a gesture`() {
         send(MotionEvent.ACTION_DOWN, CENTER)
         send(MotionEvent.ACTION_MOVE, CENTER.first to CENTER.second - 40)
-        send(MotionEvent.ACTION_POINTER_DOWN, CENTER.first to CENTER.second - 40, 800f to 400f, index = 1)
+        send(MotionEvent.ACTION_POINTER_DOWN, listOf(CENTER.first to CENTER.second - 40, 800f to 400f), index = 1)
         pass(1_500)
         send(MotionEvent.ACTION_CANCEL, CENTER)
         assertEquals(emptyList<String>(), made)
