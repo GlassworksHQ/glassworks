@@ -1548,6 +1548,8 @@
       "card": {"type": "custom:mushroom-title-card", "title": "Hi", "card_mod": {"style": "ha-card { background: transparent !important; border: none !important; box-shadow: none !important; padding: 16px 4px 12px !important; } .header { padding: 0 !important; gap: 4px !important; } .title { font-family: 'Fraunces', Georgia, serif !important; font-weight: 400 !important; font-size: clamp(34px, 6vw, 52px) !important; line-height: 1.05 !important; letter-spacing: -0.02em !important; color: var(--accent-color) !important; margin: 0 !important; } .subtitle { font-size: 14px !important; line-height: normal !important; }"}} },
     { "what": "a rule that loses to Mushroom's own (#4012)", "route": "native",
       "card": {"type": "custom:mushroom-title-card", "title": "Hi", "card_mod": {"style": "ha-card { background: red; padding: calc(1px + 2px); } .title { margin: 9px; font-size: calc(1px + 2px); }"}} },
+    { "what": "Home Assistant's own variables on a title (#3984)", "route": "native",
+      "card": {"type": "custom:mushroom-title-card", "title": "Hi", "card_mod": {"style": ".title { font-size: var(--ha-font-size-xl) !important; color: var(--ha-color-text-secondary) !important; }"}} },
     { "what": "a fill on the title card (#4012)", "route": "island", "reason": "card_mod `.` `background: red` isn't supported here",
       "card": {"type": "custom:mushroom-title-card", "title": "Hi", "card_mod": {"style": "ha-card { background: red !important; }"}} },
     { "what": "calc() in a title's size (#4012)", "route": "island", "reason": "card_mod `.` `font-size: calc(10px + 2vw)` isn't supported here",

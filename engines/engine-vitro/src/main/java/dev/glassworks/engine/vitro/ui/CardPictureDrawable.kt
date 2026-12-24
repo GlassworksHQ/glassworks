@@ -42,7 +42,7 @@ internal class CardPictureDrawable(
         private var last = full
 
         /** The smallest half of a half of [full] that is still [w] by [h] px: filtering alone skips pixels past 2 to 1. */
-        fun atLeast(w: Float, h: Float): Bitmap {
+        fun noSmallerThan(w: Float, h: Float): Bitmap {
             if (last.width < w && last !== full || last.height < h && last !== full) last = full
             while (last.width >= 2 * w && last.height >= 2 * h && min(last.width, last.height) >= 2) {
                 last = Bitmap.createScaledBitmap(last, last.width / 2, last.height / 2, true)
@@ -77,7 +77,7 @@ internal class CardPictureDrawable(
         )
         if (shown.isEmpty) return
         // Where one picture covers it all, its edges don't take color from the far side, as they do between two.
-        bitmap = source.atLeast(drawW, drawH)
+        bitmap = source.noSmallerThan(drawW, drawH)
         fun mode(repeats: Boolean) = if (repeats) Shader.TileMode.REPEAT else Shader.TileMode.CLAMP
         val shader = BitmapShader(bitmap, mode(shown.left < left || shown.right > left + drawW), mode(shown.top < top || shown.bottom > top + drawH))
         picturePaint.shader = shader
