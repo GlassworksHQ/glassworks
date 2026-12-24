@@ -26,14 +26,30 @@ internal object LockRequests {
     @Synchronized
     fun isLast(request: LockRequest, store: EntityStore): Boolean = last[store]?.get(request.entityId) === request
 
-    /** A card calls a service of [domain]: one of the lock's, on the entities [data] or [target] names, is a request of its own. */
+    /**
+     * A card calls a service of [domain]: one of the lock's is a request of its own, for the locks [data] and [target] name.
+     * One that names anything else (an area, a device, a floor, a label, a group, "all"), or nothing, may mean any lock: every
+     * request that waits is taken back. Somebody then has to press again, which is better than a door that opens.
+     */
+    @Synchronized
     fun called(store: EntityStore, domain: String, data: JSONObject?, target: JSONObject?) {
         if (domain != "lock") return
-        for (from in arrayOf(data, target)) when (val ids = from?.opt("entity_id")) {
-            is String -> ids.split(',').forEach { next(store, it.trim()) }
-            is JSONArray -> for (i in 0 until ids.length()) (ids.opt(i) as? String)?.let { next(store, it.trim()) }
+        val named = ArrayList<String>()
+        var more = false
+        for (from in arrayOf(data, target)) {
+            if (SELECTORS.any { from?.isNull(it) == false }) more = true
+            when (val ids = from?.opt("entity_id")) {
+                null, JSONObject.NULL -> Unit
+                is String -> named += ids.split(',').map(String::trim)
+                is JSONArray -> for (i in 0 until ids.length()) named += ids.opt(i).toString()
+                else -> more = true
+            }
         }
+        if (more || named.isEmpty() || named.any { !it.startsWith("lock.") }) last.remove(store) else named.forEach { next(store, it) }
     }
+
+    /** What a call's target may name besides entities. */
+    private val SELECTORS = arrayOf("area_id", "device_id", "floor_id", "label_id")
 }
 
 /** One press of a lock's button. It holds its store no longer than the page does. */

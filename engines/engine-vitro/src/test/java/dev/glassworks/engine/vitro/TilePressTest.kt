@@ -182,6 +182,12 @@ class TilePressTest {
             card("""{"type":"tile","entity":"light.desk","tap_action":{"action":"perform-action","perform_action":"lock.lock","target":{"entity_id":["lock.b","lock.a"]}}}"""),
             card("""{"type":"tile","entity":"light.desk","tap_action":{"action":"perform-action","perform_action":"lock.lock","data":{"entity_id":"lock.a, lock.b"}}}"""),
             card("""{"type":"tile","entity":"lock.a","tap_action":{"action":"toggle"}}"""),
+            // Anything but plain locks may mean this one too.
+            card("""{"type":"tile","entity":"light.desk","tap_action":{"action":"perform-action","perform_action":"lock.lock","target":{"area_id":"hall"}}}"""),
+            card("""{"type":"tile","entity":"light.desk","tap_action":{"action":"perform-action","perform_action":"lock.lock","target":{"entity_id":"lock.b","label_id":["doors"]}}}"""),
+            card("""{"type":"tile","entity":"light.desk","tap_action":{"action":"perform-action","perform_action":"lock.lock","data":{"entity_id":"all"}}}"""),
+            card("""{"type":"tile","entity":"light.desk","tap_action":{"action":"perform-action","perform_action":"lock.lock","target":{"entity_id":["lock.b","group.doors"]}}}"""),
+            card("""{"type":"tile","entity":"light.desk","tap_action":{"action":"perform-action","perform_action":"lock.lock"}}"""),
         )
         for ((i, other) in others.withIndex()) {
             lock()
