@@ -158,6 +158,8 @@ class BubbleCardView internal constructor(
     /** The entity picture shown now (loaded), the one being fetched, and the last one that failed and when. */
     private var pictureShown: String? = null
     private var pictureLoading: String? = null
+    /** The picture the card wants, one that failed too: it may still come, once Home Assistant is back. */
+    private var pictureWanted: String? = null
     private var pictureFailed: String? = null
     private var pictureFailedAt = 0L
 
@@ -504,6 +506,7 @@ class BubbleCardView internal constructor(
      * keeps the icon and is asked for again on a later update, at most every [PICTURE_RETRY_MS].
      */
     private fun showPicture(url: String?) {
+        pictureWanted = url
         if (url == null || url != pictureShown) {
             if (url != pictureShown) {
                 pictureShown = null
@@ -527,7 +530,7 @@ class BubbleCardView internal constructor(
         val target = picture ?: return
         // Loaded when the card shows (the picture itself stays hidden until it has loaded).
         ctx.loadImage(url, this) { bmp ->
-            if (pictureLoading != url) return@loadImage
+            if (pictureWanted != url) return@loadImage
             pictureLoading = null
             if (bmp == null) {
                 pictureFailed = url

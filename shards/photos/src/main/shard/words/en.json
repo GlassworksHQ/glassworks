@@ -7,6 +7,8 @@
   "photos.clock": "Show clock",
   "photos.missing": "Can’t load photos from Home Assistant",
   "photos.immich": "Immich",
+  "photos.none": "No photos, just a clock",
+  "photos.noneHint": "A large clock on a black screen. It loads nothing.",
   "photos.immichUrl": "Immich address",
   "photos.immichUrlHint": "For example https://photos.example.com",
   "photos.immichKey": "API key",
@@ -26,5 +28,6 @@
   "photos.errPermission": "The API key is missing a permission. Give it {permissions}.",
   "photos.errOther": "Immich sent an answer Photos can’t use.",
   "photos.missingImmich": "Can’t load photos from Immich",
-  "photos.statusHa": "Photos from Home Assistant (My media)"
+  "photos.statusHa": "Photos from Home Assistant (My media)",
+  "photos.statusNone": "A clock, no photos"
 }

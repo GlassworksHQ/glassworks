@@ -117,7 +117,7 @@ class A11yCorpusRetentionTest {
         lateinit var ctx: VitroCardContext
         try {
             A11yWalk.case(root, frame, shared, case, onBeforeClose = {
-                // An unattached picture asks whenShown on the next turn. It isn't in the count yet.
+                // An unattached picture asks (PictureAsk) on the next turn. It isn't in the count yet.
                 ctx.loadImage(album, View(ctx.context)) { delivered = it != null }
             }) { view ->
                 ctx = requireNotNull(view.cardContext(testTheme(), -1))
