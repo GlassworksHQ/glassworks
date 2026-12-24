@@ -27,7 +27,7 @@ const HELP = `Glassworks shards: add-ons for a Home Assistant wall panel.
   --local               Use the shard libraries from Maven local, built from a Glassworks checkout
   Anything after -- goes to Gradle.
 
-Docs: https://www.glassworks.dev/docs/shards-authoring`;
+Docs: https://www.glassworks.dev/docs/shards`;
 
 /** Something a person did or has to do, said without a stack trace. */
 class Stop extends Error {}
