@@ -1,0 +1,81 @@
+{
+ "title": "picture-elements: labels with a background, one see-through and one in a box of its own from right to left, and a state icon with old icon sizes",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "picture-elements",
+  "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAABZElEQVR42u3SMQ0AQAjAwOeFMDHiXx8WCPOdhKaR1Q+uvgQYCANhIAwEBsJAGAgDgYEwEAbCQGAgDISBMBAYCANhIAyEgcBAGAgDYSAwEAbCQBgIDISBMBAGAgNhIAyEgTAQGAgDYSAMBAbCQBgIA4GBMBAGwkBgIAyEgTAQGAgDYSAMhIHAQBgIA2EgMBAGwkAYCAyEgTAQBgIDYSAMhIEwEBgIA2EgDAQGwkAYCAOBgTAQBsJAYCAMhIEwEAYCA2EgDISBwEAYCANhIDAQBsJAGAgMhIEwEAYCA2EgDISBMBAYCANhIAwEBsJAGAgDgYEwEAbCQGAgDISBMBAGAgNhIAyEgcBAGAgDYSAwEAbCQBgIDISBMBAGwkBgIAyEgTAQGAgDYSAMBAbCQBgIA4GBMBAGwkBgIAyEgTAQBgIDYSAMhIHAQBgIA2EgMBAGwkAYCAyEgTAQBsJAYCAMhIEwEGwNUFYB7mY0t10AAAAASUVORK5CYII=",
+  "elements": [
+   {
+    "type": "state-label",
+    "entity": "sensor.hall",
+    "style": {
+     "left": "50%",
+     "top": "15%",
+     "color": "white",
+     "background-color": "rgb(54, 65, 78)"
+    }
+   },
+   {
+    "type": "state-label",
+    "entity": "sensor.hall",
+    "style": {
+     "left": "50%",
+     "top": "45%",
+     "color": "white",
+     "background-color": "#7b1fa2",
+     "width": "120px",
+     "height": "40px",
+     "direction": "rtl"
+    }
+   },
+   {
+    "type": "state-label",
+    "entity": "sensor.hall",
+    "style": {
+     "left": "30%",
+     "top": "78%",
+     "color": "white",
+     "background-color": "rgba(255, 255, 255, 0.3)"
+    }
+   },
+   {
+    "type": "state-icon",
+    "entity": "light.hall",
+    "style": {
+     "left": "80%",
+     "top": "78%",
+     "--iron-icon-width": "200%",
+     "--iron-icon-height": "200%"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.hall": {
+    "state": "21.4",
+    "last_changed": -600,
+    "attributes": {
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "state_class": "measurement",
+     "friendly_name": "Hall temperature"
+    }
+   },
+   "light.hall": {
+    "state": "on",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Hall light",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff",
+     "supported_features": 0
+    }
+   }
+  }
+ }
+}

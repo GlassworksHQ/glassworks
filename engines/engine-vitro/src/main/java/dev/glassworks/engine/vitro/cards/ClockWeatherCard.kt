@@ -33,8 +33,9 @@ import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.INK_FREE
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.showInkPast
 import dev.glassworks.engine.vitro.ui.errorCardContent
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.rtlByHand
@@ -219,7 +220,8 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     internal fun em(css: Float): Int = ctx.px(css * ctx.theme.fontScale)
 
     /** [lineBox], its line's exact height recorded. */
-    internal fun lined(tv: TextView, size: Float, lineHeight: Float) {
+    internal fun lined(tv: TextView, size: Float, lineHeight: Float, inkEm: Float? = null) {
+        tv.showInkPast(if (inkEm == null) INK_FREE else em(inkEm * size))
         lineBox(ctx, tv, size, lineHeight)
         exacts.set(tv, lineHeight * size * ctx.theme.fontScale * ctx.dp)
     }
@@ -231,20 +233,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         includeFontPadding = false
     }
 
-    /**
-     * A run the card never cuts (`.label`, `.temperature-low`, the list's temperatures: no `overflow` or
-     * `text-overflow` of their own): one line, its own width, never ellipsized. [segment]'s text is cut where
-     * GeckoView would cut it, which dropped the "C" of a strip's "12°C" on the device (its advances there are wider
-     * than Android's by a fraction of a pixel).
-     */
-    internal fun whole(size: Float, weight: Int = 400): TextView = TextView(ctx.context).apply {
-        setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size * ctx.theme.fontScale)
-        setTextColor(this@ClockWeatherCardView.text)
-        cssTypeface = dev.glassworks.engine.vitro.ui.VitroFonts.typeface(ctx.context, weight, size)
-        includeFontPadding = false
-        maxLines = 1
-        setHorizontallyScrolling(true)
-    }
+    internal fun whole(size: Float, weight: Int = 400): TextView = wholeText(ctx, size, text, weight)
 
     /** `_sourceForecastType`: the type itself when the entity supports it, else for daily a twice-daily or hourly one. */
     private fun sourceType(type: String): String? {
@@ -424,8 +413,8 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             conditionView.text = model.conditionText(weather, sun).orEmpty()
             timeView.text = model.time(now)
             dateView.text = model.date(now)
-            listOf(temperatureView, temperatureUnitView, conditionView, dateView).forEach { lined(it, rem, 1f) }
-            lined(timeView, clockSize, 1f)
+            listOf(temperatureView, temperatureUnitView, conditionView, dateView).forEach { lined(it, rem, 1f, HEADER_INK) }
+            lined(timeView, clockSize, 1f, HEADER_INK)
             header.requestLayout()
         }
         subscribe(model.stripType, !model.stripHide)
@@ -475,6 +464,8 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     private fun stripItem(item: ClockWeatherCardModel.StripItem, first: Boolean, last: Boolean): View = LinearLayout(ctx.context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
+        clipChildren = false
+        clipToPadding = false
         // `padding: 4px 7px` around a 40 px icon (54 CSS px = 81 px at 1.5x). Rounding the 14 px total instead of
         // truncating each 7 px side avoids an 80 px pitch that drifts 1 px per item in `w324/rtl-he-clock-weather`.
         val halfPad = ctx.px(7f)
@@ -509,9 +500,9 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             // `<span class="temperature-low">${low}${unit}</span>`: two text nodes, read as two runs ("9.1", "°C").
             val pair = LinearLayout(ctx.context).apply {
                 orientation = LinearLayout.HORIZONTAL
-                alpha = 0.6f
+                clipChildren = false
                 for (part in listOf(low, model.temperatureUnit)) {
-                    addView(whole(rem * 0.8f).apply { text = part; lined(this, rem * 0.8f, 1f) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+                    addView(whole(rem * 0.8f).apply { text = part; alpha = 0.6f; lined(this, rem * 0.8f, 1f) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
                 }
             }
             addView(pair, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ctx.px(2f) })
@@ -528,7 +519,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             }
             item.attribute?.let { v ->
                 row.addView(MdiIconView(ctx.context).apply { setIcon("mdi:water", color); exacts.set(this, size * ctx.theme.fontScale * ctx.dp) }, LinearLayout.LayoutParams(em(size), em(size)).apply { marginEnd = ctx.px(2f) })
-                row.addView(segment(size).apply { text = v; setTextColor(color); lined(this, size, 1f) })
+                row.addView(segment(size).apply { text = v; setTextColor(color); lined(this, size, 1f, 0f) })
             }
             addView(row, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ctx.px(2f) })
         }
@@ -563,13 +554,13 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
      * the box by 16/96 of its width left, top and right and 14/96 below. The clock's font is `min(1em, 24cqi)`.
      */
     private inner class HeaderGrid : ViewGroup(ctx.context) {
-        private val details = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+        private val details = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
         private val thermometer = iconLine("mdi:thermometer", 400)
         private val calendar = iconLine("mdi:calendar", 400)
-        private fun row(gravity: Int) = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; this.gravity = gravity or Gravity.CENTER_VERTICAL }
+        private fun row(gravity: Int) = LinearLayout(ctx.context).apply { clipChildren = false; orientation = LinearLayout.HORIZONTAL; this.gravity = gravity or Gravity.CENTER_VERTICAL }
         private val r2 = row(Gravity.CENTER_HORIZONTAL).apply { addView(timeView) }
         // The date's flex row: its calendar icon on the right in a right-to-left page (#3112).
-        private val r3 = MirrorLinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_HORIZONTAL or Gravity.CENTER_VERTICAL }
+        private val r3 = MirrorLinearLayout(ctx.context).apply { clipChildren = false; orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_HORIZONTAL or Gravity.CENTER_VERTICAL }
 
         init {
             clipChildren = false
@@ -606,7 +597,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
                 timeSize = size
                 clockSize = size
                 timeView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size * ctx.theme.fontScale)
-                lined(timeView, size, 1f)
+                lined(timeView, size, 1f, HEADER_INK)
             }
             // The rows' edges where Gecko rounds them: at their exact running sum (two ~22.6 px icon lines, 2 px gaps and
             // the clock's line, 42.48 px at w150), each edge once, not each box.
@@ -665,6 +656,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         private val unit = temperatureUnitView
 
         init {
+            clipChildren = false
             addView(icon)
             addView(value)
             addView(unit)

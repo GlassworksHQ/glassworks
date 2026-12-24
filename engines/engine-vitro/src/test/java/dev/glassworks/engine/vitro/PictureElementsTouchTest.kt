@@ -127,6 +127,36 @@ class PictureElementsTouchTest {
         assertEquals("the picture", emptyList<String>(), touch(card, 100f, 120f))
     }
 
+    /** `getHitInfo` never reads `pointer-events`: a label without them still gets a tap or hold that no element takes. */
+    @Test
+    fun pointerEventsNoneOnlyLetsTheTouchThrough() {
+        fun label(entity: String, x: Int, more: String = "") = """{"type": "state-label", "entity": "$entity", "prefix": "A longer text ", "style": {"left": "${x}px", "top": "60px"$more}}"""
+        val none = """, "pointer-events": "none""""
+        // Two labels over each other: the later one is on top, and the nearer text wins whichever has none.
+        for ((a, b) in listOf("" to "", none to "", "" to none, none to none)) {
+            val card = card(label("light.a", 100, a) + "," + label("light.b", 130, b))
+            assertEquals("$a / $b", listOf("light.a"), touch(card, 60f, 60f))
+            assertEquals("hold $a / $b", listOf("light.a"), touch(card, 60f, 60f, holdMs = 600))
+            assertEquals("$a / $b", listOf("light.b"), touch(card, 170f, 60f))
+        }
+        // Over a picture with an action, the touch is the picture's.
+        val picture = """{"type": "image", "entity": "light.b", "image": "/y.png", "style": {"left": "100px", "top": "60px", "width": "120px", "height": "60px"}}"""
+        assertEquals("the label's own", listOf("light.a"), touch(card(picture + "," + label("light.a", 100)), 100f, 60f))
+        assertEquals("through it", listOf("light.b"), touch(card(picture + "," + label("light.a", 100, none)), 100f, 60f))
+        assertEquals("through the picture", listOf("light.a"), touch(card(label("light.a", 100) + "," + picture.replace("60px\"}}", "60px\", \"pointer-events\": \"none\"}}")), 100f, 60f))
+    }
+
+    @Test
+    fun aTouchIsTheTopLayersAndALabelsPlaceInTheConfigDecidesATie() {
+        fun picture(entity: String, z: String) = """{"type": "image", "entity": "$entity", "image": "/y.png", "style": {"left": "100px", "top": "60px", "width": "80px", "height": "40px"$z}}"""
+        assertEquals("the later of two", listOf("light.b"), touch(card(picture("light.a", "") + "," + picture("light.b", "")), 100f, 60f))
+        assertEquals("equal layers", listOf("light.b"), touch(card(picture("light.a", ", \"z-index\": 1") + "," + picture("light.b", ", \"z-index\": \"1\"")), 100f, 60f))
+        assertEquals("the higher layer", listOf("light.a"), touch(card(picture("light.a", ", \"z-index\": 1") + "," + picture("light.b", "")), 100f, 60f))
+        fun icon(entity: String, z: Int) = """{"type": "state-icon", "entity": "$entity", "style": {"left": "100px", "top": "60px", "z-index": $z}}"""
+        assertEquals("two as near: the first in the config", listOf("light.a"), touch(card(icon("light.a", 2) + "," + icon("light.b", 1)), 100f, 60f))
+        assertEquals(listOf("light.a"), touch(card(icon("light.a", 1) + "," + icon("light.b", 2)), 100f, 60f))
+    }
+
     @Test
     fun aHoldBesideAnIconIsItsHold() {
         val card = card("""{"type": "state-icon", "entity": "light.a", "tap_action": {"action": "none"}, "style": {"left": "100px", "top": "60px"}}""")

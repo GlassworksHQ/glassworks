@@ -1,0 +1,77 @@
+{
+ "title": "mini-media-player 1.16.12: shortcuts on a player that is off, and hidden with hide_when_off",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "media_player.den_speaker": "off"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den_speaker",
+    "shortcuts": {
+     "buttons": [
+      {
+       "type": "script",
+       "id": "script.missing_wake",
+       "name": "Wake up"
+      }
+     ],
+     "list": [
+      {
+       "type": "playlist",
+       "id": "list-1",
+       "name": "Morning"
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den_speaker",
+    "shortcuts": {
+     "hide_when_off": true,
+     "buttons": [
+      {
+       "type": "playlist",
+       "id": "list-2",
+       "name": "Not shown"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "media_player.den_speaker": {
+    "state": "off",
+    "last_changed": "-4m",
+    "attributes": {
+     "device_class": "speaker",
+     "supported_features": 152511,
+     "friendly_name": "Den Speaker",
+     "group_members": []
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "media_player.den_speaker",
+    "pl": "demo",
+    "di": "dev-den",
+    "en": "Speaker",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-den",
+    "name": "Den"
+   }
+  ]
+ }
+}
