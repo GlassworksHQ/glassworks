@@ -100,7 +100,7 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
         val name = config.name(s) ?: s.displayName
         val area = HaDisplay.areaOf(entityId)?.let { HaDisplay.areaName(it) }
         val second = if (raw.optBoolean("hide_state", false)) null else buildString {
-            append(s.formattedState())
+            append(s.plainState())
             if (s.lastChanged > 0.0) append(" · ").append(shortRelative((s.lastChanged * 1000).toLong(), ctx.now()))
             if (area != null) append(" · ").append(area)
         }
