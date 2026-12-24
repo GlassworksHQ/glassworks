@@ -44,8 +44,7 @@ class TileRowSpillTest {
     private val session = testSession(
         store = store,
         haConfig = { JSONObject().put("version", "2026.12.0") },
-        callService = { d, s, _, _ -> calls += "$d.$s" },
-        callServiceThen = { d, s, data, _, _ -> calls += "$d.$s ${data?.opt("duration")}" },
+        callService = { d, s, data, _ -> calls += listOfNotNull("$d.$s", data?.opt("duration")).joinToString(" ") },
         callWs = { msg, done ->
             val timer = msg.optString("type") == "config/entity_registry/get"
             done(timer, if (timer) JSONObject("""{"options":{"timer":{"presets":[60,120,180,240,300]}}}""") else null, null)
