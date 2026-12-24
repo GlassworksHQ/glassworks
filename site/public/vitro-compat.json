@@ -2174,7 +2174,8 @@
               "color": "@badgeColor",
               "tap_action": "@haAction",
               "hold_action": "@haAction",
-              "double_tap_action": "@haAction"
+              "double_tap_action": "@haAction",
+              "card_mod": "@glanceEntityMod"
             }
           },
           {
@@ -2208,7 +2209,8 @@
               "color": "@badgeColor",
               "tap_action": "@haAction",
               "hold_action": "@haAction",
-              "double_tap_action": "@haAction"
+              "double_tap_action": "@haAction",
+              "card_mod": "@glanceEntityMod"
             },
             "required": [
               "entity"
@@ -2417,17 +2419,7 @@
                 ]
               },
               "hvac_modes": {
-                "list": {
-                  "values": [
-                    "auto",
-                    "heat_cool",
-                    "heat",
-                    "cool",
-                    "dry",
-                    "fan_only",
-                    "off"
-                  ]
-                },
+                "list": "text",
                 "array": true,
                 "why": "HA's filterModes throws on modes that aren't a list"
               }
@@ -2738,17 +2730,7 @@
                 ]
               },
               "hvac_modes": {
-                "list": {
-                  "values": [
-                    "auto",
-                    "heat_cool",
-                    "heat",
-                    "cool",
-                    "dry",
-                    "fan_only",
-                    "off"
-                  ]
-                },
+                "list": "text",
                 "array": true,
                 "why": "HA's filterModes throws on modes that aren't a list"
               }
@@ -4644,7 +4626,16 @@
           "entity": "@stateEntity",
           "name": "@name",
           "icon": "any",
-          "color": "@cssColor",
+          "color": {
+            "anyOf": [
+              "@cssColor",
+              {
+                "values": [
+                  ""
+                ]
+              }
+            ]
+          },
           "show_name": "@displayFlag",
           "show_state": "@displayFlag",
           "show_icon": "@displayFlag",
@@ -5539,6 +5530,16 @@
                 ]
               },
               "icon": "text",
+              "icon_color": {
+                "anyOf": [
+                  "@mushroomRgbColor",
+                  {
+                    "values": [
+                      ""
+                    ]
+                  }
+                ]
+              },
               "use_entity_picture": {
                 "values": [
                   false
@@ -7093,6 +7094,15 @@
             }
           ]
         }
+      },
+      "glanceEntityMod": {
+        "keys": {
+          "style": {
+            "pattern": "^(\\s*ha-card\\s*\\{[^{}@]*\\})*\\s*$"
+          }
+        },
+        "why": "only a style for `ha-card`, which an entry of a glance doesn't have, so it does nothing",
+        "note": "card-mod 4.2.1 (src/patch/hui-glance-card.ts) gives each entry a shadow root of its own with its name, its state-badge and its state: `ha-card` finds nothing there."
       }
     },
     "common": {
@@ -7225,6 +7235,10 @@
         },
         "custom:stack-in-card": {
           "horizontal": "src/stack-in-card.ts of stack-in-card 0.2.0 reads `mode`"
+        },
+        "custom:mushroom-chips-card": {
+          "chips[].badge": "no chip in src/cards/chips-card/chips/ of lovelace-mushroom v5.3.0 reads `badge` (template-chip.ts reads `content`, `icon`, `icon_color` and `picture`)",
+          "chips[].chip.badge": "no chip in src/cards/chips-card/chips/ of lovelace-mushroom v5.3.0 reads `badge` (template-chip.ts reads `content`, `icon`, `icon_color` and `picture`)"
         }
       }
     },
@@ -7239,6 +7253,7 @@
               "binary_sensor",
               "button",
               "calendar",
+              "camera",
               "climate",
               "counter",
               "cover",
@@ -7729,7 +7744,9 @@
                   null
                 ]
               }
-            }
+            },
+            "others": "any",
+            "note": "With a color HA doesn't have (`amber`), hui-gauge-card's _computeSeverity gives the normal color at any value; its needle's level has no stroke."
           },
           "segments": {
             "list": {
@@ -8086,9 +8103,27 @@
         "keys": {
           "entities": {
             "list": {
-              "entity": [
-                "calendar"
-              ]
+              "anyOf": [
+                {
+                  "entity": [
+                    "calendar"
+                  ]
+                },
+                {
+                  "keys": {
+                    "entity": {
+                      "entity": [
+                        "calendar"
+                      ]
+                    }
+                  },
+                  "others": "any",
+                  "required": [
+                    "entity"
+                  ]
+                }
+              ],
+              "why": "a calendar, by its id or as `entity`"
             }
           },
           "title": "text",
@@ -9639,6 +9674,7 @@
           },
           "fill_container": {
             "values": [
+              true,
               false
             ]
           },

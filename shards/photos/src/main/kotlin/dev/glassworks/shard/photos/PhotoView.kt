@@ -12,12 +12,15 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Shader
 import android.media.ExifInterface
+import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
+import dev.glassworks.immich.ImmichAsset
 import dev.glassworks.shard.HomeAssistantMedia
 import dev.glassworks.shard.ShardContext
 import java.io.File
@@ -27,12 +30,17 @@ import java.util.concurrent.Future
 /**
  * One displayed bitmap and one decode at most. Rotate and crop in the canvas without a third bitmap. Without photos
  * ([PhotoKeys.NONE]) it's a large clock on black, and loads nothing.
+ *
+ * A video of an Immich album shows its still first, as any photo, then plays over it ([VideoSlide]), one at a time. The
+ * next picture follows when it ends. One the panel can't play stays a still.
  */
 internal class PhotoView(
     context: Context,
     private val shard: ShardContext,
     private val media: HomeAssistantMedia,
     private val immich: ImmichSource,
+    private val room: RoomLight,
+    private val newPlayer: () -> MediaPlayer = ::MediaPlayer,
 ) : FrameLayout(context) {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
@@ -40,6 +48,13 @@ internal class PhotoView(
     @Volatile private var generation = 0
     private var index = 0
     private var photo: Bitmap? = null
+    private var video: VideoSlide? = null
+
+    /** A video being opened, on the worker. */
+    @Volatile private var opening: VideoBytes? = null
+
+    /** Videos this screensaver couldn't play: they stay stills. */
+    private val stills = HashSet<String>()
     private val transform = Matrix()
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val shade = Paint()
@@ -92,9 +107,14 @@ internal class PhotoView(
         clock.show(alone || shard.prefs.getBoolean(PhotoKeys.CLOCK, true), alone, screenWidth, screenHeight)
     }
 
-    /** Night mode went on or off. Only colors change: the photo stays, and nothing is loaded again. */
+    /**
+     * Night mode went on or off, or the room got dark or light. Only colors change: the photo stays, and nothing is
+     * loaded again. The light sensor runs only while it has a say.
+     */
     fun updateNight() {
-        night = shard.prefs.getBoolean(PhotoKeys.NIGHT, false)
+        val auto = shard.prefs.getBoolean(PhotoKeys.NIGHT_AUTO, false)
+        if (auto && !worker.isShutdown) room.start() else room.stop()
+        night = shard.prefs.getBoolean(PhotoKeys.NIGHT, false) || auto && room.dark
         val color = if (night) NIGHT_TEXT else Color.WHITE
         clock.color(color)
         message.setTextColor(color)
@@ -123,13 +143,16 @@ internal class PhotoView(
         val folder = shard.prefs.getString(PhotoKeys.FOLDER, "").orEmpty().trim()
         val url = shard.prefs.getString(PhotoKeys.IMMICH_URL, "").orEmpty()
         val album = shard.prefs.getString(PhotoKeys.IMMICH_ALBUM, "").orEmpty()
+        val videos = fromImmich && shard.prefs.getBoolean(PhotoKeys.VIDEOS, false)
         val position = index++
         pending = worker.submit {
+            var asset: ImmichAsset? = null
             val image = runCatching {
                 if (fromImmich) {
                     // The key is read here, on the worker, and goes no further than the client.
                     val closed = { request != generation || Thread.currentThread().isInterrupted }
-                    immich.photo(url, shard.secrets.get(PhotoKeys.IMMICH_KEY), album, shard.files, position, closed) { file ->
+                    immich.photo(url, shard.secrets.get(PhotoKeys.IMMICH_KEY), album, shard.files, position, videos, closed) { file, from ->
+                        asset = from
                         if (request == generation) decode(file, w, h) else null
                     }
                 } else {
@@ -143,6 +166,7 @@ internal class PhotoView(
                     image?.first?.recycle()
                     return@post
                 }
+                endVideo()
                 if (image != null) {
                     val (bitmap, orientation) = image
                     val rotation = when (orientation) {
@@ -168,10 +192,56 @@ internal class PhotoView(
                 } else if (photo == null) {
                     message.text = shard.words(if (fromImmich) "photos.missingImmich" else "photos.missing")
                 }
-                val seconds = shard.prefs.getFloat(PhotoKeys.INTERVAL, 60f).toLong().coerceIn(10, 600)
-                main.postDelayed(::load, seconds * 1000L)
+                val clip = asset?.takeIf { image != null && it.video && it.id !in stills }
+                if (clip != null) open(clip.id, url) else later()
             }
         }
+    }
+
+    /** The next picture, after the time set between two. */
+    private fun later() {
+        val seconds = shard.prefs.getFloat(PhotoKeys.INTERVAL, 60f).toLong().coerceIn(10, 600)
+        main.postDelayed(::load, seconds * 1000L)
+    }
+
+    /** Starts to read video [id], whose still is on the screen, then plays it. */
+    private fun open(id: String, url: String) {
+        val request = generation
+        pending = worker.submit {
+            val bytes = runCatching { immich.video(url, shard.secrets.get(PhotoKeys.IMMICH_KEY), id) { request != generation } }.getOrNull()
+            opening = bytes
+            // [cancel] ran before it could see this one: opening it fails.
+            if (request != generation) bytes?.cancel()
+            val opened = bytes != null && runCatching { bytes.open() }.isSuccess
+            if (!opened) bytes?.close()
+            main.post {
+                if (opening === bytes) opening = null
+                if (request != generation) return@post
+                if (opened) play(id, bytes!!) else later()
+            }
+        }
+    }
+
+    private fun play(id: String, bytes: VideoBytes) {
+        val slide = VideoSlide(context, bytes, newPlayer()) { played ->
+            if (played) return@VideoSlide load()
+            stills += id
+            endVideo()
+            later()
+        }
+        video = slide
+        // Under the clock and the message.
+        addView(slide, 0, LayoutParams(-1, -1))
+        invalidate()
+    }
+
+    private fun endVideo() {
+        video?.let {
+            video = null
+            it.release()
+            removeView(it)
+        }
+        invalidate()
     }
 
     private fun decode(file: File, w: Int, h: Int): Pair<Bitmap, Int>? {
@@ -191,6 +261,14 @@ internal class PhotoView(
         if (source == PhotoKeys.NONE) return canvas.drawColor(Color.BLACK)
         canvas.drawColor(0xff101823.toInt())
         photo?.let { canvas.drawBitmap(it, transform, paint) }
+        if (video == null) shades(canvas)
+    }
+
+    /** Over a video, night mode and the shade behind the clock come after its frame. */
+    override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean =
+        super.drawChild(canvas, child, drawingTime).also { if (child === video) shades(canvas) }
+
+    private fun shades(canvas: Canvas) {
         if (night) canvas.drawColor(NIGHT_SHADE)
         if (clock.shown) canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), shade)
     }
@@ -199,13 +277,19 @@ internal class PhotoView(
         generation++
         main.removeCallbacksAndMessages(null)
         pending?.cancel(true)
+        opening?.let { bytes ->
+            opening = null
+            bytes.cancel()
+            Thread({ bytes.close() }, "photos-video").start()
+        }
         photo = null
-        invalidate()
+        endVideo()
     }
 
     fun close() {
         cancel()
         clock.stop()
+        room.stop()
         worker.shutdownNow()
     }
 

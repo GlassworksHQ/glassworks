@@ -2,14 +2,15 @@
 
 <p align="center">
   <b>An Immich client in Kotlin, for a photo frame.</b><br>
-  Albums, an album's images, and their server-side previews, with an API key.
+  Albums, their photos' previews and their videos, with an API key.
 </p>
 
 > **Developer preview.** Written for the Photos shard (#940), coming in Glassworks 1.2. Nothing is on Maven Central yet.
 
 [Immich](https://immich.app) is a self-hosted photo library. This library asks an Immich server for what a screensaver
 needs and nothing more: which albums there are, which images an album holds, and each image's **preview**, the JPEG
-Immich resizes on the server, so a wall panel never downloads or decodes a 40-megapixel original. It's pure Kotlin/JVM
+Immich resizes on the server, so a wall panel never downloads or decodes a 40-megapixel original. It can also list an
+album's videos and stream the copy Immich plays in a browser. It's pure Kotlin/JVM
 with no dependencies, and runs on Android 8 and later.
 
 ## Use
@@ -24,6 +25,14 @@ val ids = immich.albumImages(albums[0].id)     // images only, videos left out
 File(cacheDir, "next.jpg").outputStream().use { immich.preview(ids[0], it) }   // at most 20 MiB
 ```
 
+For a slideshow with videos, `albumAssets()` lists both kinds in the album's order. Each `ImmichAsset` says whether it's a
+video, and `preview()` gives a still for those too. `video(id, from)` opens a video at any byte, so a player can read just
+what it plays:
+
+```kotlin
+immich.video(id).use { video -> video.body.read(buffer) }   // video.length is the whole size, or -1
+```
+
 Calls block, so make them off the main thread. A failure is an `ImmichException` with a `reason` you can put into
 words: `UNREACHABLE`, `NOT_IMMICH`, `TOO_OLD`, `BAD_KEY`, `MISSING_PERMISSION`, `NOT_FOUND`, `TOO_LARGE`, `REDIRECTED`
 or `BAD_RESPONSE`. Neither its message nor anything else here holds the key.
@@ -35,8 +44,8 @@ Make one in Immich: **Account Settings → API Keys → New API Key**. Give it o
 | Permission | For |
 |---|---|
 | `album.read` | the album list, and checking the key on `connect()` |
-| `asset.read` | an album's images (Immich lists them through its metadata search) |
-| `asset.view` | each image's preview |
+| `asset.read` | an album's images and videos (Immich lists them through its metadata search) |
+| `asset.view` | each image's preview, and videos |
 
 A key with more works too, but a photo frame needs nothing else. The server's version needs no key.
 
@@ -61,7 +70,9 @@ It uses only these calls, which read the same in the API specs of 2.0.0, 3.4.2 a
 | `version()` | `GET /api/server/version` |
 | `albums()` | `GET /api/albums` |
 | `albumImages()` | `POST /api/search/metadata` with `albumIds` and `type: IMAGE`, paged by `nextPage` |
+| `albumAssets()` | the same search without `type` |
 | `preview()` | `GET /api/assets/{id}/thumbnail?size=preview` |
+| `video()` | `GET /api/assets/{id}/video/playback`, with a `range` |
 
 `connect()` refuses a server older than `ImmichClient.MIN_VERSION`, 2.0.0, with `TOO_OLD`. Albums stopped listing
 their assets in 3.0, which is why images come from the search.
@@ -71,7 +82,8 @@ their assets in 3.0, which is why images come from the search.
 `ImmichClientTest` runs against answers shaped as those versions give them, in `src/test/resources`.
 `ImmichContractTest` runs against real servers in CI: pr.yml's `immich-contract` job starts Immich 2.0.0 and 3.4.2 from
 each release's own compose file (server, Postgres and Redis, machine learning off). Then `contract/setup.py` makes an
-admin, a key with exactly the three permissions above, two images and an album. The test skips without `IMMICH_URL`.
+admin, a key with exactly the three permissions above, two images, a one-second
+video and an album. The test skips without `IMMICH_URL`.
 
 ## Gradle
 
