@@ -38,14 +38,14 @@ class MushroomTitleCardModTest {
     private val theme = ThemeResolver.resolve(ThemeCatalog(), false)
     private var answer: ((String) -> Unit)? = null
 
-    private fun card(css: String, sidebar: Boolean = false): MushroomTitleCardView {
+    private fun card(css: String, sidebar: Boolean = false, title: String = "Title", subtitle: String = "Subtitle"): MushroomTitleCardView {
         val page = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = EntityStore(), theme = theme, resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, got -> answer = got; {} },
         )
         val ctx = VitroCardContext(page.session, page.scope.copy(sidebarOpen = { sidebar }))
-        val config = JSONObject().put("type", "custom:mushroom-title-card").put("title", "Title").put("subtitle", "Subtitle").put("card_mod", JSONObject().put("style", css))
+        val config = JSONObject().put("type", "custom:mushroom-title-card").put("title", title).put("subtitle", subtitle).put("card_mod", JSONObject().put("style", css))
         return MushroomTitleCardView(ctx, LovelaceParser.parseCard(config)).also(::layout)
     }
 
@@ -130,5 +130,18 @@ class MushroomTitleCardModTest {
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         layout(v)
         assertEquals(listOf(24f, 24f), listOf(v.title().textSize, v.title().top.toFloat()))
+    }
+
+    /** Device parity run, `x-census-mushroom-title-cardmod-subtitle`: the tail of a "g" was cut at its low line. */
+    @Test fun lettersTallerThanTheirLineShowWhole() {
+        fun inkBottom(line: String): Int {
+            val css = ".title { font-size: 40px !important; line-height: $line !important; } .header { padding: 20px 0 40px !important; }"
+            val v = card(css, title = "gggg", subtitle = "")
+            val b = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888)
+            v.draw(android.graphics.Canvas(b))
+            val bottom = (b.height - 1 downTo 0).first { y -> (0 until b.width).any { x -> Color.alpha(b.getPixel(x, y)) > 60 } }
+            return bottom - v.title().top - v.title().baseline
+        }
+        assertEquals(inkBottom("60px"), inkBottom("0.8"))
     }
 }

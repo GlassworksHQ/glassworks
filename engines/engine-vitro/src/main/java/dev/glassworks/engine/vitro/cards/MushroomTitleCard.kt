@@ -51,6 +51,8 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
         // Bound from the build: a view dropped without ever being attached (never detached) ends them then.
         endOnDrop(::endAll)
         orientation = VERTICAL
+        clipChildren = false
+        clipToPadding = false
         val vars = ctx.theme.vars
         val pad = paddingDp(vars["mush-title-padding"], dev.glassworks.engine.vitro.theme.CssLength.HA_ROOT_FONT_PX * ctx.theme.fontScale)
             ?: floatArrayOf(24f, 12f, 8f, 12f)
@@ -139,6 +141,7 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
             val fm = tv.paint.fontMetrics
             val lh = MushroomTitleStyle.linePx(line.look, ctx.dp, -fm.ascent, fm.descent, tv.textSize, tv.typeface)
             val half = (lh - (fm.descent - fm.ascent)) / 2f
+            tv.tightLines = half < 0f
             val strut = CssLineBoxSpan.Run(0, 0, -fm.ascent + half, fm.descent + half)
             val text = android.text.SpannableStringBuilder(value)
             if (actionable) {
