@@ -4,6 +4,8 @@
   "photos.folder": "Cartella",
   "photos.hint": "Indica una cartella di My media in Home Assistant. Lascia il campo vuoto per le foto della cartella principale.",
   "photos.interval": "Cambia foto ogni",
+  "photos.videos": "Riproduci i video",
+  "photos.videosHint": "I video dell’album vengono riprodotti senza audio, fino a 30 secondi ciascuno.",
   "photos.clock": "Mostra orologio",
   "photos.night": "Modalità notte del salvaschermo",
   "photos.nightHint": "Scurisce le foto e mostra l’orologio con cifre calde e tenui. Anche Home Assistant può attivarla.",

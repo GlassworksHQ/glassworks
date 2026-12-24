@@ -18,6 +18,7 @@ internal object PhotoKeys {
     const val IMMICH_ALBUM = "immich_album"
     const val INTERVAL = "interval"
     const val CLOCK = "clock"
+    const val VIDEOS = "videos"
     const val NIGHT = "night"
     const val NIGHT_AUTO = "night_auto"
 
@@ -32,7 +33,7 @@ internal object PhotoKeys {
 /**
  * The Photos section: the source, then its own rows, then the interval and the clock. For Immich: the address, the API
  * key (write-only, in the shard's secrets), what the connection says, and the album, a choice of the albums the server
- * listed. Before a connection there's no choice, only a line saying what's missing. No photos has no rows of its own: the
+ * listed. Before a connection there's no choice, only a line saying what's missing. Only Immich has videos. No photos has no rows of its own: the
  * clock is all it shows. Night mode is last for every source. It's a switch in Home Assistant too
  * ([PhotosShard.entities]): when it's night is for an automation to say, so the shard has no schedule. On a panel with a
  * [lightSensor], a dark room can turn it on too. Drawn again whenever the source, the connection or the language changes.
@@ -59,6 +60,7 @@ internal fun photoSettings(words: Words, source: String, immich: ImmichSource.St
         rows += Setting.Note(words("photos.hint"))
     }
     rows += Setting.Number(PhotoKeys.INTERVAL, words("photos.interval"), "", 10f, 600f, 10f, "s", 60f, SettingEntity.NONE)
+    if (source == PhotoKeys.IMMICH) rows += Setting.Switch(PhotoKeys.VIDEOS, words("photos.videos"), words("photos.videosHint"), false, SettingEntity.NONE)
     rows += Setting.Switch(PhotoKeys.CLOCK, words("photos.clock"), "", true, SettingEntity.NONE)
     rows += night(words, lightSensor)
     return rows
