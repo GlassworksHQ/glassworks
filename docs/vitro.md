@@ -109,7 +109,7 @@ With a screensaver such as [Photos](../shards/photos/README.md), Vitro can draw 
 | **Width** | Small, Medium or Large. The view is as tall as its cards, and shrinks if they don't fit |
 | **Transparent cards** | On by default. Shows the cards without their backgrounds, with one soft shade behind them so the text stays readable on a bright photo |
 
-The view is only for looking at. The first touch closes the screensaver and does nothing else, wherever it lands. The view always uses your theme's dark mode, so its text is light. It moves by a few pixels each minute, so bright text doesn't stay in one place all night. Anyone in the room can read it, calendar included.
+The view is only for looking at. The first touch closes the screensaver and does nothing else. Only running timers and [live activity badges](notifications.md#live-activities) keep their own touches: they stay on top of the view, and touching one leaves the screensaver up. The view always uses your theme's dark mode, so its text is light. It moves by a few pixels each minute, so bright text doesn't stay in one place all night. Anyone in the room can read it, calendar included.
 
 An edit you make in Home Assistant shows on the panel right away. If Home Assistant is away for more than 15 seconds, the view goes too, so the panel never shows a door as locked when it can't know. It comes back by itself.
 

@@ -80,6 +80,7 @@ import dev.glassworks.engine.vitro.ui.retryIslandGiveUps
 import dev.glassworks.engine.vitro.ui.svgNeedsFrontend
 import dev.glassworks.engine.vitro.ui.onSubview
 import dev.glassworks.engine.vitro.ui.subviewBack
+import dev.glassworks.engine.vitro.ui.touchScreen
 import dev.glassworks.web.HaPageData
 import dev.glassworks.web.HaPageStorage
 import org.json.JSONArray
@@ -220,16 +221,6 @@ class VitroEngine(
         activePage?.dispose()
         return VitroPage(activity, host, background).also { activePage = it }
     }
-
-    /**
-     * Whether HA's page in GeckoView on this device styles for a coarse pointer (the chart legend's 40 px rows): never
-     * on a frame without touch ([dev.glassworks.frame.Frame.input]), else as GeckoView reads Android's input devices
-     * ([dev.glassworks.engine.vitro.ui.BrowserPointer]). A touchscreen that also takes a stylus, as the emulator's
-     * does, is a fine pointer there, and HA draws for a mouse.
-     */
-    private fun Activity.touchScreen(): Boolean =
-        (applicationContext as? dev.glassworks.GlassworksApp)?.glassworks?.frame?.input != dev.glassworks.frame.Input.NONE &&
-            dev.glassworks.engine.vitro.ui.BrowserPointer.coarse()
 
     private inner class VitroPage(
         private val activity: Activity,
