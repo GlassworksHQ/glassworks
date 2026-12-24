@@ -140,6 +140,26 @@ class PictureElementsConditionalTest {
         assertEquals("back in a window that changed meanwhile", listOf(true, false), shown())
     }
 
+    /** The window's height and its orientation, as it turns and as it's split (#3751). */
+    @Test
+    fun aScreenConditionFollowsTheWindowsHeightAndOrientation() {
+        store.putLocal(EntityState("sensor.t", "21", mapOf("unit_of_measurement" to "°C")))
+        fun element(query: String, prefix: String) = """{"type": "conditional", "conditions": [{"condition": "screen", "media_query": "$query"}],
+             "elements": [{"type": "state-label", "entity": "sensor.t", "prefix": "$prefix ", "style": {"left": "50%", "top": "50%"}}]}"""
+        val card = card(element("(orientation: landscape)", "wide") + "," + element("(max-height: 700px), (min-height: 1200px)", "height"))
+        fun shown() = listOf("wide ", "height ").map { label(card, it).visibility == View.VISIBLE }
+        for ((window, expected) in listOf(
+            "w1280dp-h800dp-land-hdpi" to listOf(true, false), "w800dp-h1280dp-port-hdpi" to listOf(false, true),
+            // Split top and bottom: as wide as before, and half as tall.
+            "w800dp-h640dp-land-hdpi" to listOf(true, true), "w1280dp-h800dp-land-hdpi" to listOf(true, false),
+        )) {
+            RuntimeEnvironment.setQualifiers(window)
+            card.dispatchConfigurationChanged(activity.resources.configuration)
+            idleMainLooper()
+            assertEquals(window, expected, shown())
+        }
+    }
+
     @Test
     fun aHiddenChildTakesNoTap() {
         store.putLocal(EntityState("light.a", "off", mapOf("friendly_name" to "A")))

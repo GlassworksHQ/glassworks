@@ -41,6 +41,7 @@ const NO_SIDE_BORDER_TYPES = new Set<string>(manifest.noSideBorderTypes);
 const drawsSideBorders = (type: string) => (CORE.has(type) && !NO_SIDE_BORDER_TYPES.has(type)) || type === "custom:mod-card";
 const STACK_PROPERTIES = new Set<string>(manifest.stackProperties);
 const CARD_VARIABLES = new Set<string>(manifest.cardVariables);
+const CARD_VARIABLE_READERS: Record<string, string[]> = manifest.cardVariableReaders;
 const CASCADE_PROPERTIES = new Set<string>(manifest.cascadeProperties);
 const MARKDOWN_DISPLAY = new Set<string>(manifest.markdownDisplay);
 const PSEUDO_CLASSES = new Set<string>(manifest.pseudoClasses);
@@ -1638,8 +1639,21 @@ function checkCardMod(card: Obj, type: string, reasons: Set<string>, notes: Set<
       notes.add(`card_mod on \`${type}\`: known gap, ${plain(notApplied)}`);
     } else {
       checkSheet(card, type, key, css, sheet, reasons, reasons, notes);
+      if (sheet === "card") for (const name of unreadVariables(card, type, css)) notes.add(gap("card variable", `\`--${name}\` on \`${type}\``));
     }
   }
+}
+
+/** CardVariables.unread: the variables Vitro knows that a card's own sheet sets where neither it nor a card in it reads them. */
+function unreadVariables(card: Obj, type: string, css: string): string[] {
+  const passesOn = CONTAINERS.has(type) || type === "custom:auto-entities" || type === "entity-filter" || "card" in card || "cards" in card;
+  if (!css.includes("--ha-") || passesOn) return [];
+  const names = new Set([...stripCssComments(css).matchAll(/--(ha-[a-z0-9-]+)\s*:/g)].map((m) => m[1]));
+  return [...names].filter((name) => {
+    const readers = Object.entries(CARD_VARIABLE_READERS).find(([start]) => name.startsWith(start))?.[1];
+    const subtitle = card.heading_style === "subtitle" && name.startsWith("ha-heading-card-title-");
+    return CARD_VARIABLES.has(name) && readers !== undefined && (!readers.includes(type) || subtitle);
+  });
 }
 
 const TPL = "__vitro_tpl__";

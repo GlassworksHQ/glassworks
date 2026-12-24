@@ -14,6 +14,7 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.holds
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
 import dev.glassworks.engine.vitro.data.HaText
@@ -35,7 +36,6 @@ import dev.glassworks.engine.vitro.ui.HaWeatherSvg
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.windowWidthDp
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.endOnDrop
 import dev.glassworks.engine.vitro.ui.bindHoldAction
@@ -185,11 +185,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
         }
         if (conditions.isEmpty()) return
         fun refresh() {
-            val widthDp = ctx.windowWidthDp()
-            val uid = ctx.haUser().optString("id", "").ifEmpty { null }
-            val nowMs = ctx.now()
-            val show = conditions.all { VisibilityCondition.evaluateAt(it, nowMs, { id -> ctx.store[id] }, widthDp, uid, ctx.scope.viewColumns) }
-            if (show) conditionHiddenChips -= view else conditionHiddenChips += view
+            if (ctx.holds(conditions)) conditionHiddenChips -= view else conditionHiddenChips += view
             syncChipVisibility(view)
         }
         refresh()

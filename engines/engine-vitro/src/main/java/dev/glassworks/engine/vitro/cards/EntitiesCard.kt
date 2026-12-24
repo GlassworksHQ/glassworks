@@ -206,7 +206,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 header.addView(MdiIconView(ctx.context).apply { setIcon(headerIcon, ctx.theme.primaryTextColor) },
                     LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginStart = ctx.px(8f); marginEnd = ctx.px(18f) })
             }
-            header.addView(cutTextView(ctx, 24f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
+            header.addView(cutTextView(ctx.headerText(), 24f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
                 text = if (headerIcon != null && title != null) " $title" else title.orEmpty() // `${headerIcon} ${title}`
                 (this as? GeckoCutText)?.afterInline = headerIcon != null // the icon shares the title's line box
                 maxLines = 1
@@ -485,7 +485,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             val hasDomainControl = EntityRowControls.hasControl(rowCfg)
             val isCover = rowCfg.rowType == "entity" && rowCfg.entity.startsWith("cover.")
             val hasAttrAffix = EntityRowSupport.hasAttributeAffix(rowCfg)
-            if (EntityRowView.enabled && !isCover && !hasSecondary && !hasDomainControl && !mode.twoLines && !hasAttrAffix) {
+            // A fan's row can have a speed slider, and what it supports can change while the card is open.
+            val isFan = mode == EntityRowSupport.RowMode.FAN
+            if (EntityRowView.enabled && !isFan && !isCover && !hasSecondary && !hasDomainControl && !mode.twoLines && !hasAttrAffix) {
                 return flatEntityRow(rowCfg, mode)
             }
             val idx = rowViews.size
@@ -531,7 +533,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 EntityRowSupport.rowStateDisplay(mode, rowCfg, st, nowMs, ctx.haConfig()).takeIf { it.tickMs != null }?.text
             }
             control?.rowHeightDp?.let { row.minimumHeight = ctx.px(it) }
-            row.clipsEnd = control?.clipsRowEnd == true
+            val fan = if (isFan) FanRow(ctx, rowCfg.entity, { spokenName }, { row.contentWidth }) else null
+            row.clipsEnd = control?.clipsRowEnd == true || isFan
             if (control?.spills == true) row.clipChildren = false
             val badge = control?.badge != false
             if (!badge) iconView.visibility = GONE
@@ -560,6 +563,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 cover == null -> {
                     switchView?.let { row.addView(it, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)) }
                     valueView?.let { row.addView(it, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)); row.value = it; row.wrapEnd = it }
+                    fan?.let { row.addView(it.view, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)) }
                 }
             }
 
@@ -611,6 +615,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                             val disp = EntityRowSupport.rowStateDisplay(mode, rowCfg, s, ctx.now(), ctx.haConfig())
                             ctx.showRelativeOr(valueView, s, disp.text, stateTicker)
                         }
+                        if (fan?.bind(s) == true) valueView?.visibility = GONE
                     }
                 }
             }

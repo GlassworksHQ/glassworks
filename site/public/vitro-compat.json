@@ -248,8 +248,81 @@
     "vertical-stack-card-gap",
     "horizontal-stack-card-gap",
     "stack-card-gap",
-    "grid-card-gap"
+    "grid-card-gap",
+    "ha-card-header-font-family",
+    "ha-switch-background-color",
+    "ha-switch-border-color",
+    "ha-switch-thumb-background-color",
+    "ha-switch-thumb-border-color",
+    "ha-switch-checked-background-color",
+    "ha-switch-checked-border-color",
+    "ha-switch-checked-thumb-background-color",
+    "ha-switch-checked-thumb-border-color",
+    "ha-slider-thumb-color",
+    "ha-heading-card-title-font-size",
+    "ha-heading-card-title-color",
+    "ha-tile-info-primary-font-size",
+    "ha-tile-info-primary-font-weight",
+    "ha-tile-info-primary-line-height",
+    "ha-tile-info-primary-letter-spacing",
+    "ha-tile-info-primary-color",
+    "ha-tile-info-secondary-font-size",
+    "ha-tile-info-secondary-font-weight",
+    "ha-tile-info-secondary-line-height",
+    "ha-tile-info-secondary-letter-spacing",
+    "ha-tile-info-secondary-color"
   ],
+  "cardVariableReaders": {
+    "ha-card-header-font-family": [
+      "alarm-panel",
+      "entities",
+      "glance",
+      "history-graph",
+      "iframe",
+      "logbook",
+      "markdown",
+      "shopping-list",
+      "statistics-graph",
+      "todo-list",
+      "energy-usage-graph",
+      "energy-solar-graph",
+      "energy-gas-graph",
+      "energy-water-graph",
+      "energy-devices-detail-graph",
+      "energy-devices-graph",
+      "power-sources-graph",
+      "energy-distribution",
+      "energy-sources-table",
+      "energy-sankey",
+      "power-sankey",
+      "water-sankey",
+      "gas-sankey",
+      "water-flow-sankey",
+      "gas-flow-sankey",
+      "custom:bar-card",
+      "custom:clock-weather-card"
+    ],
+    "ha-switch-": [
+      "entities"
+    ],
+    "ha-slider-thumb-color": [
+      "entities"
+    ],
+    "ha-heading-card-title-": [
+      "heading"
+    ],
+    "ha-tile-info-": [
+      "tile",
+      "area",
+      "toggle-group",
+      "shortcut",
+      "alert",
+      "home-summary",
+      "updates",
+      "repairs",
+      "discovered-devices"
+    ]
+  },
   "cascadeProperties": [
     "font-size",
     "font-weight",
@@ -1238,6 +1311,10 @@
         "pattern": "^",
         "why": "the dialog's words are text, and an exemption names a user by its ID"
       },
+      "mediaQuery": {
+        "pattern": "^(\\s*(([sS][cC][rR][eE][eE][nN]|[aA][lL][lL])\\s+[aA][nN][dD]\\s+)?\\(\\s*(([mM][iI][nN]|[mM][aA][xX])-([wW][iI][dD][tT][hH]|[hH][eE][iI][gG][hH][tT])\\s*:\\s*[0-9]+(\\.[0-9]+)?[pP][xX]|[oO][rR][iI][eE][nN][tT][aA][tT][iI][oO][nN]\\s*:\\s*([pP][oO][rR][tT][rR][aA][iI][tT]|[lL][aA][nN][dD][sS][cC][aA][pP][eE]))\\s*\\)(\\s+[aA][nN][dD]\\s+\\(\\s*(([mM][iI][nN]|[mM][aA][xX])-([wW][iI][dD][tT][hH]|[hH][eE][iI][gG][hH][tT])\\s*:\\s*[0-9]+(\\.[0-9]+)?[pP][xX]|[oO][rR][iI][eE][nN][tT][aA][tT][iI][oO][nN]\\s*:\\s*([pP][oO][rR][tT][rR][aA][iI][tT]|[lL][aA][nN][dD][sS][cC][aA][pP][eE]))\\s*\\))*\\s*(,\\s*(([sS][cC][rR][eE][eE][nN]|[aA][lL][lL])\\s+[aA][nN][dD]\\s+)?\\(\\s*(([mM][iI][nN]|[mM][aA][xX])-([wW][iI][dD][tT][hH]|[hH][eE][iI][gG][hH][tT])\\s*:\\s*[0-9]+(\\.[0-9]+)?[pP][xX]|[oO][rR][iI][eE][nN][tT][aA][tT][iI][oO][nN]\\s*:\\s*([pP][oO][rR][tT][rR][aA][iI][tT]|[lL][aA][nN][dD][sS][cC][aA][pP][eE]))\\s*\\)(\\s+[aA][nN][dD]\\s+\\(\\s*(([mM][iI][nN]|[mM][aA][xX])-([wW][iI][dD][tT][hH]|[hH][eE][iI][gG][hH][tT])\\s*:\\s*[0-9]+(\\.[0-9]+)?[pP][xX]|[oO][rR][iI][eE][nN][tT][aA][tT][iI][oO][nN]\\s*:\\s*([pP][oO][rR][tT][rR][aA][iI][tT]|[lL][aA][nN][dD][sS][cC][aA][pP][eE]))\\s*\\))*\\s*)*)?$",
+        "why": "Vitro reads a width or a height in px and the orientation in a media query"
+      },
       "visibility": {
         "list": "@condition"
       },
@@ -1252,7 +1329,7 @@
             "keys": {
               "condition": "any",
               "entity": "any",
-              "entity_id": "any",
+              "entity_id": "text",
               "state": "any",
               "state_not": "any",
               "attribute": "any"
@@ -1262,7 +1339,7 @@
             "keys": {
               "condition": "any",
               "entity": "any",
-              "entity_id": "any",
+              "entity_id": "text",
               "above": "any",
               "below": "any",
               "attribute": "any"
@@ -1271,7 +1348,7 @@
           "screen": {
             "keys": {
               "condition": "any",
-              "media_query": "any"
+              "media_query": "@mediaQuery"
             }
           },
           "view_columns": {
@@ -4476,10 +4553,7 @@
           "screen": {
             "keys": {
               "condition": "any",
-              "media_query": {
-                "pattern": "^\\s*((screen|all)\\s+and\\s+)?\\(\\s*(min|max)-width\\s*:\\s*[0-9]+(\\.[0-9]+)?px\\s*\\)(\\s+and\\s+\\(\\s*(min|max)-width\\s*:\\s*[0-9]+(\\.[0-9]+)?px\\s*\\))*\\s*$",
-                "why": "Vitro reads a minimum and a maximum width in px here"
-              }
+              "media_query": "@mediaQuery"
             }
           },
           "view_columns": {
@@ -10472,7 +10546,7 @@
         }
       },
       "custom:bar-card": {
-        "note": "bar-card 3.2.0 (BarCardView, cards/BarCard.kt and cards/BarCardModel.kt, ported from its source at the 3.2.0 tag): the header, the bars in rows of `columns`, horizontal or vertical (`direction: up`), each with its icon, indicator, name, min/max and value inside, outside or off, the value as bar-card keeps it (the state's own digits, `decimal`'s toFixed, `limit_value`, `complementary`, a space before the unit), the last matching severity range's color, icon and `hide`, change animation (`animation.state: on`, throttled for low panel CPU), and a full bar for a state that isn't a number. Parity cases bar-card*. `target`, `width`, `stack` and `entity_row` go to the island. `align`, `title_position`, `padding`, `show_icon`, `rounding` and `entity_config` are bar-card 1.x keys 3.2.0 doesn't read",
+        "note": "bar-card 3.2.0 (BarCardView, cards/BarCard.kt and cards/BarCardModel.kt, ported from its source at the 3.2.0 tag): the header, the bars in rows of `columns`, horizontal or vertical (`direction: up`), each with its icon, indicator, name, min/max and value inside, outside or off, the value as bar-card keeps it (the state's own digits, `decimal`'s toFixed, `limit_value`, `complementary`, a space before the unit), the last matching severity range's color, icon and `hide`, change animation (`animation.state: on`, throttled for low panel CPU), and a full bar for a state that isn't a number. Parity cases bar-card*. `target`, `width`, `stack` and `entity_row` go to the island. `align`, `title_position`, `padding`, `show_icon`, `rounding` and `entity_config` are bar-card 1.x keys 3.2.0 doesn't read. A `toggle` works on a valve or a button, where bar-card's own old command table sends one that doesn't exist (on purpose, #3758)",
         "keys": {
           "entity": {
             "entity": [

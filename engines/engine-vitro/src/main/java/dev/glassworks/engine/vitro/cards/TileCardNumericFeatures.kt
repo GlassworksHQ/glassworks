@@ -4,29 +4,21 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.view.Gravity
 import android.view.View
 import android.view.View.GONE
 import android.view.View.VISIBLE
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.TileCardView.Companion.MUSHROOM_TEMPLATE
-import dev.glassworks.engine.vitro.cards.TileCardView.Companion.featureFill
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
-import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.setGuardedClickListener
-import dev.glassworks.ui.Inter
 import org.json.JSONObject
 
 // Numeric, temperature and fan-speed tile features ported from HA frontend 20261125.1:
@@ -266,14 +258,11 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
  */
 internal fun TileCardView.buildNumericInputFeature(cfg: JSONObject?, entityId: String): View {
     val domain = entityId.substringBefore('.')
+    fun labelOf(st: EntityState) = st.deviceClass?.let { HaDisplay.deviceClassName("number", it) }
+        ?: HaText.ui("ui.card.common.value").ifEmpty { "Value" }
     fun lowOf(st: EntityState?) = num(st, "min") ?: 0.0
     fun highOf(st: EntityState?) = num(st, "max") ?: 100.0
     fun stepOf(st: EntityState?) = num(st, "step")?.takeIf { it > 0 } ?: 1.0
-    fun clamp(v: Double, st: EntityState?): Double {
-        val lo = lowOf(st)
-        val hi = highOf(st)
-        return if (hi <= lo) lo else v.coerceIn(lo, hi)
-    }
     fun setValue(v: Double) {
         ctx.callOptimistic(
             ctx.proposed(entityId, EntityRowControls.jsNumberText(v)),
@@ -301,8 +290,7 @@ internal fun TileCardView.buildNumericInputFeature(cfg: JSONObject?, entityId: S
                 slider.trackColor = color
                 slider.inactiveColor = color
                 slider.isEnabled = s.state != "unavailable"
-                slider.contentDescription = s.deviceClass?.let { HaDisplay.deviceClassName("number", it) }
-                    ?: HaText.ui("ui.card.common.value").ifEmpty { "Value" }
+                slider.contentDescription = labelOf(s)
                 val v = s.state.toDoubleOrNull()
                 val lo = lowOf(s)
                 val hi = highOf(s)
@@ -317,83 +305,34 @@ internal fun TileCardView.buildNumericInputFeature(cfg: JSONObject?, entityId: S
         return slider
     }
 
-    // `style: buttons`
-    val value = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
-        gravity = Gravity.CENTER
-        fontFeatureSettings = "tnum"
-        maxLines = 1
-        // The page's paragraph: the unit on the left in a right-to-left page.
-        transformationMethod = PageParagraph
-    }
-    fun format(v: Double, st: EntityState?): String {
-        val dp = HaDisplay.displayPrecision(entityId)
-        val n = when {
-            dp != null -> HaDisplay.formatState(v.toBigDecimal().toPlainString(), dp, null)
-            stepOf(st) % 1.0 == 0.0 && v % 1.0 == 0.0 -> HaDisplay.formatValue(v, 0)
-            else -> HaDisplay.formatValue(v)
-        }
-        return st?.unit?.let { numberAndUnit(value, n, "${HaFormat.blankBeforeUnit(it)}$it") } ?: n
-    }
+    // `style: buttons`: `ha-control-number-buttons` with the entity's own limits, or none.
     var pending: Double? = null
-    fun step(sign: Int) {
+    var show: (EntityState, Double?) -> Unit = { _, _ -> }
+    val buttons = ControlNumberButtons(ctx) { sign ->
         val st = ctx.store[entityId]
-        if (st == null || st.state == "unavailable") return
-        val cur = pending ?: st.state.toDoubleOrNull() ?: return
-        val s = stepOf(st)
-        val lo = lowOf(st)
-        val next = clamp(lo + Math.round((cur + sign * s - lo) / s) * s, st)
-        pending = next
-        value.setTextIfChanged(format(next, st))
-        setValue(next)
+        if (st != null && st.state != "unavailable") {
+            // `_boundedValue`: a multiple of the step, not of the step from the minimum, and then inside the limits. No value counts as 0.
+            val step = stepOf(st)
+            var next = ClimateTargets.roundToStep(Math.round(((pending ?: st.state.toDoubleOrNull() ?: 0.0) + sign * step) / step) * step, step)
+            num(st, "min")?.let { next = maxOf(next, it) }
+            num(st, "max")?.let { next = minOf(next, it) }
+            pending = next
+            show(st, next)
+            setValue(next)
+        }
     }
-    val stepIcons = ArrayList<Pair<MdiIconView, String>>()
-    fun stepButton(iconName: String, sign: Int) = StepIconBox(ctx).apply {
-        isClickable = true
-        applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
-        contentDescription = HaText.ui(if (sign > 0) "ui.components.number-buttons.increment" else "ui.components.number-buttons.decrement")
-        addView(
-            MdiIconView(ctx.context).apply { setIcon(iconName, ctx.theme.primaryTextColor) }.also { stepIcons += it to iconName },
-            FrameLayout.LayoutParams(ctx.px(16f), ctx.px(16f)),
-        )
-        setGuardedClickListener { step(sign) }
+    show = { st, v ->
+        buttons.bind(labelOf(st), v, v?.let { HaDisplay.formatValue(it) }, st.unit.orEmpty(), num(st, "min"), num(st, "max"), st.state == "unavailable")
     }
-    // A flex row: minus on the right in a right-to-left page (#3104).
-    val stepper = MirrorLinearLayout(ctx.context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        background = featureFill(ctx)
-        addView(stepButton("mdi:minus", -1), LinearLayout.LayoutParams(ctx.px(35f), MATCH_PARENT))
-        addView(value, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        addView(stepButton("mdi:plus", 1), LinearLayout.LayoutParams(ctx.px(35f), MATCH_PARENT))
-    }
-    val disabledFg = disabledColor(ctx)
     featureBinders += { s ->
         val supported = s != null && (s.domain == "input_number" || s.domain == "number")
-        stepper.visibility = if (supported) VISIBLE else GONE
+        buttons.visibility = if (supported) VISIBLE else GONE
         if (s != null && supported) {
             pending = null
-            val v = s.state.toDoubleOrNull()
-            value.setTextIfChanged(
-                when {
-                    v != null -> format(v, s)
-                    s.state == "unavailable" -> s.unit.orEmpty()
-                    else -> "–"
-                },
-            )
-            val disabled = s.state == "unavailable"
-            val fg = if (disabled) disabledFg else ctx.theme.primaryTextColor
-            value.setTextColor(underNumberFill(ctx, fg))
-            for ((icon, name) in stepIcons) {
-                icon.setIcon(name, fg)
-                (icon.parent as? View)?.apply {
-                    alpha = if (disabled) 0.4f else 1f
-                    isEnabled = !disabled
-                    isClickable = !disabled
-                }
-            }
+            show(s, s.state.toDoubleOrNull())
         }
     }
-    return stepper
+    return buttons
 }
 
 /**

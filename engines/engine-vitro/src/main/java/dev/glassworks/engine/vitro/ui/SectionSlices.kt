@@ -79,7 +79,7 @@ internal fun VitroView.sectionSlices(
     val shownCards = sections.map { s -> BooleanArray(s.cards.size) { shownNow(s.cards[it], ctx) } }
     // As the build will find them: a section's conditions, then whether it shows a card ([sectionContentHidden]).
     val sectionShown = sections.mapIndexed { i, s ->
-        i !in gone && conditionsHoldNow(s.visibility, ctx) && !(s.title == null && s.cards.isNotEmpty() && shownCards[i].none { it })
+        i !in gone && ctx.holds(s.visibility) && !(s.title == null && s.cards.isNotEmpty() && shownCards[i].none { it })
     }
     val cols = columnsFor(sections.indices.sumOf { if (sectionShown[it]) sections[it].columnSpan.toLong() else 0L }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
     val pinned = sections.map { s ->
