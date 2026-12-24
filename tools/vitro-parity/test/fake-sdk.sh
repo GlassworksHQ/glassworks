@@ -12,6 +12,7 @@ case "$tool" in
     for pkg in "$@"; do
       mkdir -p "$ANDROID_HOME/${pkg//;//}"
       echo '<package/>' > "$ANDROID_HOME/${pkg//;//}/package.xml"
+      awk -v p="$pkg" '$1 == p {print "Pkg.Revision=" $2}' tools/vitro-parity/sdk-pins.txt > "$ANDROID_HOME/${pkg//;//}/source.properties"
     done
     ;;
   avdmanager)

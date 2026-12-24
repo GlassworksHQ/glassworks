@@ -83,7 +83,49 @@ data class Notification(
     val sticky: Boolean = false,
     /** How much of the screen [url] and the buttons' views take (#230). */
     val size: ViewSize = ViewSize.FULL,
+    /** Set for a live activity: it has no card, but a badge. */
+    val live: Live? = null,
 )
+
+/**
+ * The Companion app's live activity (`live_update: true`): an ongoing thing the panel keeps as a small badge over the
+ * dashboard and the screensaver, which expands on a tap. It is not a card and not a view: [Notification.url] opens only
+ * when the expanded activity is tapped.
+ */
+data class Live(
+    /** How far along it is, 0..1: the badge's ring and the expanded bar. Null: no bar. */
+    val progress: Float? = null,
+    val clock: LiveClock? = null,
+    /** Companion's `critical_text`: a short chip, shown when there is no [clock]. */
+    val text: String? = null,
+    /** The entity a hold on the badge, or a tap on the expanded activity, opens in More Info. */
+    val entityId: String? = null,
+) {
+    /** What ends it when the request has no `timeout`: a countdown 10 minutes after it ran out, anything else 8 hours after its last update. */
+    val defaultTimeoutMs: Long get() = if (clock != null && clock.countsDown) clock.zeroAtMs + COUNTDOWN_GRACE_MS else IDLE_MS
+
+    companion object {
+        const val COUNTDOWN_GRACE_MS = 10 * 60_000L
+        const val IDLE_MS = 8 * 3_600_000L
+        const val MAX_TEXT = 20
+    }
+}
+
+/**
+ * Companion's `chronometer`: a clock that reads 0:00 [zeroAtMs] after the update arrived, on the store's own time. A
+ * positive offset counts down and stops at 0:00; zero or negative counts up from it.
+ */
+data class LiveClock(val zeroAtMs: Long) {
+    val countsDown: Boolean get() = zeroAtMs > 0
+
+    /** What the clock reads [sinceMs] after the update arrived. */
+    fun readingMs(sinceMs: Long): Long = if (countsDown) (zeroAtMs - sinceMs).coerceAtLeast(0) else (sinceMs - zeroAtMs).coerceAtLeast(0)
+
+    companion object {
+        /** A year: a clock further off than that is a mistake. */
+        const val MAX_OFFSET_MS = 365L * 86_400_000
+    }
+}
 
 /** What one call of the `notify` action asks for. */
 sealed interface NotifyCommand {

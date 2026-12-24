@@ -122,6 +122,7 @@ Here is where each feature stands today. ✅ means it has been checked on real p
 | Voice assistant (on-device wake word, timers, announcements) | ✅ Works · far-field tuning ongoing |
 | Music Assistant synchronized player (Sendspin) | ✅ Works |
 | Notifications (cards, snapshots, buttons, sounds, full/half views) | ✅ Works · cards, buttons, Do not disturb, and full/half views checked on hardware; edge-case testing continues |
+| Live activities (badges over the dashboard and screensaver) | 🧪 New · covered by the app's tests, not checked on hardware yet ([how to send one](../../docs/notifications.md#live-activities)) |
 | Presence wake, idle screen-off, auto-brightness | ✅ Works |
 | Night mode via Home Assistant ([Panel night mode](../../docs/blueprints.md)) | 🧪 Validated in Home Assistant; not yet run on a panel |
 | Reversible Aqara cloud and bloat disabling | ✅ Works |
