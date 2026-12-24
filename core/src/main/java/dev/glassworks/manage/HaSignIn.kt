@@ -15,14 +15,28 @@ import java.util.Base64
 /** The person who signed in at Home Assistant, as `auth/current_user` answers. */
 data class HaUser(val name: String, val isAdmin: Boolean)
 
+/** Who a token belongs to, as Home Assistant answers: one it turns away isn't one it didn't answer about. */
+sealed interface WhoIs {
+    class Known(val user: HaUser) : WhoIs
+    /** Home Assistant doesn't take the token (removed, run out, or its account turned off). */
+    data object Refused : WhoIs
+    data object NoAnswer : WhoIs
+}
+
 /** What the Manage page needs from Home Assistant. The frame's app implements it over its HA client. */
 interface HaGateway {
     sealed class Tokens {
         class Ok(val accessToken: String, val refreshToken: String?, val expiresIn: Long = 1800) : Tokens() {
             override fun toString() = "Ok(<redacted>)"
         }
-        /** [invalidCode]: the code was used or is too old. [unreachable]: HA didn't answer. */
-        class Failed(val reason: String, val invalidCode: Boolean = false, val unreachable: Boolean = false, val refused: Boolean = false) : Tokens()
+        /**
+         * [invalidCode]: the code was used or is too old. [unreachable]: HA didn't answer. [refused]: HA no longer has the
+         * sign-in. [denied]: HA has it, but doesn't let its account in now (turned off): it may come back.
+         */
+        class Failed(
+            val reason: String, val invalidCode: Boolean = false, val unreachable: Boolean = false, val refused: Boolean = false,
+            val denied: Boolean = false,
+        ) : Tokens()
     }
 
     /** `POST <haBase>/auth/token`, `grant_type=authorization_code`, with the PKCE verifier. */
@@ -30,6 +44,9 @@ interface HaGateway {
 
     /** `auth/current_user` over HA's websocket, with [accessToken]. Null when HA didn't say. */
     fun currentUser(haBase: String, accessToken: String): HaUser?
+
+    /** [currentUser], with Home Assistant refusing the token told apart from no answer. */
+    fun whoIs(haBase: String, accessToken: String): WhoIs = currentUser(haBase, accessToken)?.let(WhoIs::Known) ?: WhoIs.NoAnswer
 
     /** `grant_type=refresh_token`: a new access token from [refreshToken]. Not every gateway can (tests' fakes). */
     fun refresh(haBase: String, clientId: String, refreshToken: String): Tokens = Tokens.Failed(manageText("manage.auth.noRefresh"))

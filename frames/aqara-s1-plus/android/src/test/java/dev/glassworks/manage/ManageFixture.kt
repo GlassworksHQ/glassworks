@@ -66,6 +66,8 @@ class ManageFixture(
             userGate?.await()
             return if (accessToken in refusedTokens) null else user
         }
+        override fun whoIs(haBase: String, accessToken: String): WhoIs =
+            if (accessToken in refusedTokens) WhoIs.Refused else super.whoIs(haBase, accessToken)
         override fun revoke(haBase: String, clientId: String, refreshToken: String): Boolean {
             revoked += refreshToken
             duringRevoke?.invoke()

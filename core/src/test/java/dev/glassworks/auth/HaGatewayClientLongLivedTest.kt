@@ -4,6 +4,8 @@
 
 package dev.glassworks.auth
 
+import dev.glassworks.manage.HaUser
+import dev.glassworks.manage.WhoIs
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -29,6 +31,7 @@ class HaGatewayClientLongLivedTest {
                 when (m.optString("type")) {
                     "auth" -> out += JSONObject().put("type", if (m.optString("access_token") == token && deleted == null) "auth_ok" else "auth_invalid").toString()
                     "auth/long_lived_access_token" -> out += result(m, makes != null, makes)
+                    "auth/current_user" -> out += result(m, true, JSONObject().put("name", "Alex").put("is_admin", true))
                     "auth/refresh_tokens" -> out += result(m, true, JSONArray()
                         .put(JSONObject().put("id", "other").put("is_current", false))
                         .put(JSONObject().put("id", "mine").put("is_current", true)))
@@ -56,6 +59,18 @@ class HaGatewayClientLongLivedTest {
         assertEquals("Glassworks Manage on x", ask.getString("client_name"))
         assertNull("HA refuses the handed token: none", client(FakeHa("OTHER")).createLongLived("http://homeassistant.local:8123", "HANDED", "n", 1))
         assertNull("HA won't make one: none", client(FakeHa("HANDED", makes = null)).createLongLived("http://homeassistant.local:8123", "HANDED", "n", 1))
+    }
+
+    @Test fun aTokenHaTurnsAwayIsNotOneItDidNotAnswerAbout() {
+        val base = "http://homeassistant.local:8123"
+        assertEquals(HaUser("Alex", isAdmin = true), (client(FakeHa("T")).whoIs(base, "T") as WhoIs.Known).user)
+        assertEquals(WhoIs.Refused, client(FakeHa("OTHER")).whoIs(base, "T"))
+        assertNull("no user either way", client(FakeHa("OTHER")).currentUser(base, "T"))
+        val down = HaGatewayClient(HaTokenClient(object : HttpPoster {
+            override fun postForm(url: String, body: String) = error("not used")
+            override fun get(url: String, maxBytes: Int) = error("not used")
+        })) { throw java.io.IOException("down") }
+        assertEquals(WhoIs.NoAnswer, down.whoIs(base, "T"))
     }
 
     @Test fun itEndsItselfSignedInWithItself() {
