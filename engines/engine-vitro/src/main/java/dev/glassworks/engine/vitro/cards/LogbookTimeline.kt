@@ -37,8 +37,6 @@ internal class LogbookTimeline(
     private val detail: () -> HaLogbook.NameDetail,
     /** Where the list's exact top lies past its whole px, px; null for a list at a whole one (the panel's). */
     private val origin: (() -> Float)? = null,
-    /** What a tap on an item does; null leaves it to its row. */
-    private val onItem: (() -> Unit)? = null,
     /** Told whether the newest row is in view as that changes: Home Assistant adds new rows only then. */
     private val onTop: (Boolean) -> Unit = {},
 ) : FrameLayout(ctx.context) {
@@ -217,10 +215,6 @@ internal class LogbookTimeline(
             if (first) box.addView(rows.dateView(date(e)), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             val row = rows.row(e, first, last, detail())
             box.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            onItem?.let { tap ->
-                row.isClickable = false
-                box.setGuardedClickListener { tap() }
-            }
             return box
         }
     }
