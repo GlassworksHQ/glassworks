@@ -1,0 +1,76 @@
+{
+ "title": "HA in Hebrew: vertical alert, toggle group and updates cards, each with a Hebrew title (#4232)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "horizontal-stack",
+  "cards": [
+   {
+    "type": "alert",
+    "entity": "binary_sensor.back_door",
+    "vertical": true
+   },
+   {
+    "type": "toggle-group",
+    "title": "מטבח",
+    "entities": [
+     "light.kitchen_ceiling"
+    ],
+    "vertical": true
+   },
+   {
+    "type": "updates",
+    "vertical": true
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.kitchen_ceiling": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "מטבח",
+     "brightness": 180,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ]
+    }
+   },
+   "binary_sensor.back_door": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "device_class": "door",
+     "friendly_name": "דלת אחורית"
+    }
+   },
+   "update.kitchen_esphome": {
+    "state": "on",
+    "last_changed": "-30m",
+    "attributes": {
+     "auto_update": false,
+     "installed_version": "1.0",
+     "in_progress": false,
+     "latest_version": "1.1",
+     "release_summary": null,
+     "release_url": null,
+     "skipped_version": null,
+     "title": "Kitchen node",
+     "update_percentage": null,
+     "friendly_name": "Kitchen node update",
+     "supported_features": 1
+    }
+   }
+  },
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  }
+ }
+}

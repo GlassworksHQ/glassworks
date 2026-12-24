@@ -332,6 +332,20 @@ class IslandHandOffReportsTest {
     }
 
     @Test
+    fun aWaitingErrorCardFillsItsSlot() {
+        // A custom card that isn't installed in a tall slot (#4237): red from top to bottom, not only behind the title.
+        val c = shownCard(grid = IslandGrid(376f, rowSize = 6.0, columns = 12))
+        c.handleIslandMessage(waitingError(), noReply)
+        idle()
+        c.measure(View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(376, View.MeasureSpec.EXACTLY))
+        c.layout(0, 0, 480, 376)
+        val error = c.getChildAt(c.childCount - 1) as ViewGroup
+        assertEquals(376, error.height)
+        assertNotNull("the wash", error.foreground)
+        assertEquals("the title's row at the top", listOf(0, 56), error.getChildAt(0).let { listOf(it.top, it.height) })
+    }
+
+    @Test
     fun aWaitingErrorCardsSizeIsntRecordedAsTheCards() {
         // HA's error card while the script may still come is 6 x 1 in a sections grid, but that's not the card's size:
         // recorded by config, the card's next build would start in that slot.
