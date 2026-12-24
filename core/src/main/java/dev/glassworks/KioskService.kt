@@ -72,6 +72,8 @@ open class KioskService : Service() {
     private var codeOverlay: CodeOverlay? = null
     /** "Which panel is this?", asked from the Manage page. */
     private var identify: dev.glassworks.manage.IdentifyOverlay? = null
+    /** "Alex is controlling this panel", while a browser does. */
+    private var remoteBanner: dev.glassworks.manage.RemoteBanner? = null
     private lateinit var foreground: KioskForeground
     private var hotspotNetworks: ConnectivityManager.NetworkCallback? = null
     private var wifiRecovery: WifiDriverRecovery? = null
@@ -107,6 +109,7 @@ open class KioskService : Service() {
             }
         }
         identify = dev.glassworks.manage.IdentifyOverlay(this, glassworks.screen).also { runtime.panelScreen.show = it::show }
+        runtime.panelScreen.banner = dev.glassworks.manage.RemoteBanner(this, touch = glassworks.frame.input == dev.glassworks.frame.Input.TOUCH, screen = glassworks.screen).also { remoteBanner = it }::show
         val d = HaDiscovery(this, UrlConnectionPoster(timeoutMs = 5_000)) { url, source ->
             // Applied by the activity (dashboard URL "auto", or a .local one reached by address: load it, or restart for
             // secure-context hosts).
@@ -250,6 +253,9 @@ open class KioskService : Service() {
         codeOverlay?.show(null)
         codeOverlay = null
         runtime.panelScreen.show = null
+        runtime.panelScreen.banner = null
+        remoteBanner?.show(null) {}
+        remoteBanner = null
         identify?.hide()
         identify = null
         frameWork?.stop()

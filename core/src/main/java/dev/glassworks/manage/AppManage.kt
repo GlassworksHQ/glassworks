@@ -291,6 +291,8 @@ open class AppManage(
 
         override val screen: PanelScreen? get() = runtime.panelScreen
 
+        override val remoteControl = object : RemoteControl { override val allowed: Boolean get() = prefs.remoteControl }
+
         override fun update(): PanelUpdate? = runtime.updates?.let { u ->
             val m = u.model
             PanelUpdate(m.latestOffer?.version?.toString()?.takeIf { m.updateAvailable }, m.currentPhase != UpdateModel.Phase.IDLE, tap = u.silentUpdates?.silent == false)

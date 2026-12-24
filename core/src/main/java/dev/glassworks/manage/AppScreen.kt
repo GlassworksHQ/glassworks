@@ -19,6 +19,30 @@ class AppScreen : PanelScreen {
     /** Shows a name across the screen; null, or why it can't. Any thread. */
     @Volatile var show: ((name: String) -> String?)? = null
 
+    /** Says who controls the panel, or stops saying it; null, or why it can't. Any thread. */
+    @Volatile var banner: ((who: String?, stop: () -> Unit) -> String?)? = null
+
+    /** What the activity does with a browser's touch. Main thread. */
+    interface Hands {
+        fun touch(gesture: ManageRemote.Gesture, done: (String?) -> Unit)
+        fun press(key: PanelScreen.Key, done: (String?) -> Unit)
+    }
+
+    @Volatile var hands: Hands? = null
+
+    override fun controlled(who: String?, stop: () -> Unit): String? {
+        val banner = banner ?: return manageText("manage.screen.none")
+        return banner(who, stop)
+    }
+
+    override fun touch(gesture: ManageRemote.Gesture, done: (String?) -> Unit) = withHands(done) { it.touch(gesture, done) }
+
+    override fun press(key: PanelScreen.Key, done: (String?) -> Unit) = withHands(done) { it.press(key, done) }
+
+    private fun withHands(done: (String?) -> Unit, act: (Hands) -> Unit) {
+        Handler(Looper.getMainLooper()).post { hands?.let(act) ?: done(manageText("manage.screen.none")) }
+    }
+
     override fun picture(maxSide: Int, done: (PanelScreen.Shot) -> Unit) {
         val asked = SystemClock.uptimeMillis()
         Handler(Looper.getMainLooper()).post {

@@ -99,7 +99,7 @@ ${if (problem != null) """<p class="err">${esc(problem)}</p>""" else ""}
         val panes = n.panes.joinToString("") { pane(it) } + if (n.off.isEmpty()) "" else
             """<details class="off"${if (n.off.any { "/" + it.id == current }) " open" else ""}><summary>${esc(manageText("manage.nav.off", "count" to n.off.size))}</summary>${n.off.joinToString("") { pane(it) }}</details>"""
         return """<div class="brand">${PageShell.mark(Look.DONE, "bm")}<div><b>${esc(s.name)}</b><small>${esc(if (s.name == "Glassworks Panel") s.frame else "Glassworks Panel · ${s.frame}")}</small></div></div>
-<nav>${item("/", manageText("manage.nav.overview"))}${item(PANELS, manageText("manage.nav.panels"))}""" +
+<nav>${item("/", manageText("manage.nav.overview"))}${item(PANELS, manageText("manage.nav.panels"))}${item(ManageRemote.PATH, manageText("manage.nav.remote"))}""" +
             (if (n.panel.isNotEmpty()) """<h3>${esc(manageText("manage.nav.panel"))}</h3>${n.panel.joinToString("") { item("/" + it.id, it.title) }}""" else "") +
             (if (n.panes.isNotEmpty() || n.off.isNotEmpty()) "<h3>${esc(manageText("manage.nav.panes"))}</h3>$panes" else "") +
             (if (n.shards.isNotEmpty()) """<h3>${esc(SettingsNav.shardsTitle)}</h3>${n.shards.joinToString("") { item("/" + it.id, it.title) }}""" else "") +
@@ -602,6 +602,22 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
         return frame(s, PANELS, manageText("manage.nav.panels"), v, main, css = PANELS_CSS)
     }
 
+    /**
+     * This panel's screen ([ManageRemote]): a picture on request, and control of it where Security allows that. [shown]:
+     * the app has a screen to show. Only for a browser signed in with Home Assistant; the rest get the reason.
+     */
+    fun remote(s: PanelStatus, v: Viewer, shown: Boolean, allowed: Boolean): String {
+        val lead = REMOTE.fill("head", "title" to manageText("manage.nav.remote"), "intro" to manageText("manage.remote.intro"))
+        val body = when {
+            !v.homeAssistant -> REMOTE.fill("why", "text" to manageText("manage.remote.admin"))
+            !shown -> REMOTE.fill("why", "text" to manageText("manage.screen.none"))
+            else -> REMOTE.fill("screen", "csrf" to v.csrf, "allowed" to if (allowed) "1" else "", "words" to remoteWords().toString(), "script" to manageText("manage.remote.script")) +
+                if (allowed) "" else REMOTE.fill("allow", "title" to manageText("manage.remote.off"), "text" to manageText("manage.remote.offText"),
+                    "href" to "/$SECURITY", "label" to manageText("manage.nav.security"))
+        }
+        return frame(s, ManageRemote.PATH, manageText("manage.nav.remote"), v, lead + body + REMOTE.fill("style"))
+    }
+
     fun notFound(s: PanelStatus, v: Viewer): String =
         frame(s, "", manageText("manage.missing.title"), v, """<h1 class="ph">${esc(manageText("manage.missing.title"))}</h1><p class="sub">${esc(manageText("manage.missing.text"))} <a href="/">${esc(manageText("manage.missing.home"))}</a>.</p>""")
 
@@ -636,6 +652,8 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
     }
 
     companion object {
+        private val REMOTE = Fragments("/dev/glassworks/manage/remote.html")
+
         /** Sections drawn on a page of their own under "System" in the nav, not under "Panel". */
         val OWN_PAGES get() = mapOf("log" to manageText("manage.nav.log"), BACKUP to manageText("manage.nav.backup"), "security" to manageText("manage.nav.security"), "about" to manageText("manage.nav.about"))
 

@@ -225,8 +225,8 @@ function ask(access, types) {
 const TONE = { asking: ['work', words.asking], up: ['ok', words.online], down: ['bad', words.offline], refused: ['bad', words.refused], busy: ['work', words.busy], unchecked: ['work', words.noAnswer], stranger: ['bad', words.notPanel], remote: ['off', words.notLocal] };
 
 /** A panel's own Manage page, in a new tab, signed in there with this tab's token (the panel checks it with Home Assistant). */
-async function open(p) {
-  if (p.self) return location.assign('/');
+async function open(p, next = '/') {
+  if (p.self) return location.assign(next);
   if (!usable(p)) return;
   // The new tab is opened now, during the click: after a slow token renewal the click no longer counts, and the
   // browser would block a new tab as a pop-up (CodeRabbit on #488). Blocked anyway: this tab goes there instead.
@@ -252,7 +252,7 @@ async function open(p) {
     // The panel's own answer, as it gave it: no second request to it (CodeRabbit on #534).
     return problem && (problem.panel || problem.transient) ? panelProblem(problem) : start();
   }
-  const fields = { token: access, next: '/', from: location.host };
+  const fields = { token: access, next, from: location.host };
   // The form goes into the new tab's own page and is sent from there: iOS Safari can lose the link from this tab to a
   // window it opened by name, and the tab stays on about:blank (2026-11-19 panel run, once). about:blank shares this
   // page's origin, so this tab can write it. If it can't, the named target as before.

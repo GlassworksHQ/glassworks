@@ -18,6 +18,20 @@ interface PanelScreen {
     /** Wakes the screen and shows [name] across it for a few seconds; null, or why it can't. */
     fun identify(name: String): String?
 
+    /**
+     * Says on the panel that [who] controls it from a browser ([ManageRemote]), until called with null; [stop] is for the
+     * person at the panel. Null, or why the panel can't say so.
+     */
+    fun controlled(who: String?, stop: () -> Unit): String? = manageText("manage.screen.none")
+
+    /** Plays [gesture] on the screen as a finger would; [done] once it's over, with null or why not. */
+    fun touch(gesture: ManageRemote.Gesture, done: (String?) -> Unit) = done(manageText("manage.screen.none"))
+
+    /** What a panel's edge gestures and buttons do. */
+    enum class Key { BACK, HOME, WAKE }
+
+    fun press(key: Key, done: (String?) -> Unit) = done(manageText("manage.screen.none"))
+
     sealed class Shot {
         /** [asleep]: the screen is dark now, and this is what it shows once it wakes. */
         class Picture(val jpeg: ByteArray, val width: Int, val height: Int, val asleep: Boolean) : Shot()

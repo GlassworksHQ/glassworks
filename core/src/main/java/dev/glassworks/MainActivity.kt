@@ -16,6 +16,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
+import dev.glassworks.manage.manageText
 import dev.glassworks.assist.AssistLauncher
 import dev.glassworks.engine.Page
 import dev.glassworks.i18n.Catalog
@@ -422,6 +423,7 @@ open class MainActivity : Activity() {
         glassworks.screen.onBlackout = ::showBlackout
         glassworks.commandSink = { applyIntent(it, fromNewIntent = true) }
         runtime.panelScreen.picture = pictureOfThis
+        runtime.panelScreen.hands = remoteHands
         startSession()
         intent?.let { i -> handler.post { applySetupPreview(i) } }
         handler.post(setupTick)
@@ -1384,9 +1386,38 @@ open class MainActivity : Activity() {
 
     /** The screen for the Manage page ([dev.glassworks.manage.PanelScreen]). */
     private val pictureOfThis: (Int, (dev.glassworks.manage.PanelScreen.Shot) -> Unit) -> Unit = { maxSide, done ->
-        val lit = (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive && !glassworks.screen.blackout
-        screenPicture.take(maxSide, asleep = !lit, front = resumed, done = done)
+        screenPicture.take(maxSide, asleep = !screenLit(), front = resumed, done = done)
     }
+
+    /** A browser's touches ([dev.glassworks.manage.ManageRemote]), on this activity's layers. */
+    private val remoteTouch by lazy { dev.glassworks.manage.RemoteTouch(root, refused = ::refusesRemote) }
+
+    private val remoteHands = object : dev.glassworks.manage.AppScreen.Hands {
+        override fun touch(gesture: dev.glassworks.manage.ManageRemote.Gesture, done: (String?) -> Unit) {
+            // On the screensaver a touch only wakes, as a finger's does ([idleTouch]).
+            if (extensionLayer?.screensaverShowing == true) { glassworks.screen.userActivity(); return done(null) }
+            if (refusesRemote() == null) glassworks.screen.userActivity()
+            remoteTouch.play(gesture, done)
+        }
+
+        override fun press(key: dev.glassworks.manage.PanelScreen.Key, done: (String?) -> Unit) {
+            if (key == dev.glassworks.manage.PanelScreen.Key.WAKE) { glassworks.screen.wake("remote_control"); return done(null) }
+            refusesRemote()?.let { return done(it) }
+            glassworks.screen.userActivity()
+            if (key == dev.glassworks.manage.PanelScreen.Key.BACK) onBackPressed() else goHome()
+            done(null)
+        }
+    }
+
+    /** Why a browser's touch does nothing now, or null: the panel's own screens are for the person in front of it. */
+    private fun refusesRemote(): String? = when {
+        showsPrivate() -> manageText("manage.remote.private")
+        !screenLit() -> manageText("manage.remote.dark")
+        !resumed || !hasWindowFocus() -> manageText("manage.remote.covered")
+        else -> null
+    }
+
+    private fun screenLit() = (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive && !glassworks.screen.blackout
 
     private var wakeKeyCode: Int? = null
 
@@ -1413,6 +1444,8 @@ open class MainActivity : Activity() {
     )
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        // A browser's gesture doesn't come through here: this is a finger, and it wins.
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN && runtime.panelScreen.hands === remoteHands) remoteTouch.fingerDown()
         val route = idleTouch.route(ev)
         if (route == IdleTouch.Route.WAKE) {
             if (ev.actionMasked == MotionEvent.ACTION_DOWN) glassworks.screen.userActivity()
@@ -2057,6 +2090,7 @@ open class MainActivity : Activity() {
         glassworks.commandSink = null
         // Only this activity's own: a recreated one may have given its already.
         if (runtime.panelScreen.picture == pictureOfThis) runtime.panelScreen.picture = null
+        if (runtime.panelScreen.hands === remoteHands) runtime.panelScreen.hands = null
         clarityFrames.release()
         handler.removeCallbacksAndMessages(null)
         // The page's session goes with this activity: a recreate (Kiln's set_locale, a font scale change) opens its own,

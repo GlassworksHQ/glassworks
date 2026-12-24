@@ -158,6 +158,7 @@ export function cards(ctx) {
       .map(([a, w, l]) => button(a, words[w], l, whose, 'fitem'));
     const save = list.filter((p) => can(p, 'backup'));
     if (save.length && whose !== 'all') kids.push(h('button', { class: 'fitem', type: 'button', 'data-f': whose + ':backup', onclick: () => backUp(save) }, words.backUp));
+    if (whose !== 'all' && list.some((p) => can(p, 'screen'))) kids.push(h('button', { class: 'fitem', type: 'button', 'data-f': whose + ':control', onclick: () => ctx.open(list[0], '/remote') }, words.control));
     if (!kids.length) return null;
     return h('details', { class: 'fmenu', open: opened === whose || undefined, ontoggle: (e) => { if (e.target.open) opened = whose; else if (opened === whose) opened = null; } }, h('summary', { class: 'pill sm', 'data-f': whose + ':more' }, words.more), h('div', {}, ...kids));
   }
