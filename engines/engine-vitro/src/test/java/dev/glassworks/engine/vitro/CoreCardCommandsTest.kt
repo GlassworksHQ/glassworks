@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.Application
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AlarmPanelCardView
 import dev.glassworks.engine.vitro.cards.BrightnessDialView
@@ -83,6 +84,15 @@ class CoreCardCommandsTest {
         assertEquals("alarm_control_panel.alarm_disarm", service)
         assertEquals(code, JSONObject(data).getString("code"))
         assertTrue("the code is gone once it's sent", all(card).filterIsInstance<TextView>().none { "•" in it.text })
+    }
+
+    @Test
+    fun aPastedCodesLineBreakIsntSent() {
+        val card = alarm(format = "text")
+        answer(null)
+        all(card).filterIsInstance<EditText>().single().text.append("abc\n")
+        disarm(card)
+        assertEquals("abc", JSONObject(calls.single().substringAfter(' ')).getString("code"))
     }
 
     @Test

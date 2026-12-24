@@ -280,6 +280,12 @@ internal fun landsOn(target: String, current: String?, shown: Pair<String?, Stri
     return dashboard.viewIndex(view, userId) == dashboard.viewIndex(curView, userId)
 }
 
+/** The view of [dashboard] that [target] (the address the panel is set to) opens, or null when it's on another one than [shown]. */
+internal fun viewOf(target: String?, shown: Pair<String?, String?>?, dashboard: DashboardConfig?, userId: String?): Int? {
+    val (dash, view) = LovelaceParser.parseRoute(target ?: return null)
+    return if ((OAuth.origin(target) to dash) == shown) dashboard?.viewIndex(view, userId) else null
+}
+
 /**
  * [url], or the Home panel's (`/home`, [HomeDashboardStrategy.sentHome]) when it's Overview on [overviewHome]: the origin
  * whose Home Assistant sent Overview there, having no config for it and no `lovelace` dashboard (#1855).

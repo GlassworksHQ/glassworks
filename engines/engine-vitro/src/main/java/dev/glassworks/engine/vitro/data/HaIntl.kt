@@ -12,8 +12,8 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * The browser's `Intl`, as HA's frontend uses it. HA's page gets number marks, plural rules, relative-time phrases and
  * date patterns from the browser it runs in, not from Home Assistant; Vitro has no browser, so they come from a
- * [Source], one swappable class. The default, [TableIntlSource], is a copy of the answers of the Chromium HA's
- * references are captured with (`tools/vitro-parity/locale-data.mjs`), so every language matches HA's page; the
+ * [Source], one swappable class. The default, [TableIntlSource], is a copy of the answers of the Firefox the
+ * panel's web view is made from (`tools/vitro-parity/locale-data.mjs`), so every language matches HA's page there; the
  * maintainer chose it over the panel's own ICU, whose older CLDR data differs in places (2026-11-25).
  *
  * [HaFormat] is HA's functions on top of [Data].
@@ -113,7 +113,7 @@ object HaIntl {
 
         /**
          * The date at [ms] in [zone], as `format(date)`. Browsers write a plain space there for each of the locale's narrow
-         * no-break ones (U+202F, before AM and PM), so a long time can wrap before its PM; `formatToParts` ([parts]) keeps them.
+         * no-break ones (U+202F, before AM and PM), so a long time can wrap before its PM. GeckoView's `formatToParts` ([parts]) has a plain one as well.
          */
         fun format(ms: Long, zone: TimeZone): String {
             val c = calendar(ms, zone)

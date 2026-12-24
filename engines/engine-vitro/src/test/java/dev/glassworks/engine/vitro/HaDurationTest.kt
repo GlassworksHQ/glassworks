@@ -40,8 +40,8 @@ class HaDurationTest {
         assertEquals("the smaller only when it isn't 0", "12d", HaDuration.format("12", "d", null, en))
         assertEquals("90m 30s", HaDuration.format("90.5", "min", null, en))
         assertEquals("grouped as a number", "1,500m", HaDuration.format("1500", "min", null, en))
-        assertEquals("2 Std., 30 Min.", HaDuration.format("2.5", "h", null, de))
-        assertEquals("1 T, 6 Std.", HaDuration.format("1.25", "d", null, de))
+        assertEquals("as GeckoView writes it, not Chromium (#3976)", "2h, 30 Min.", HaDuration.format("2.5", "h", null, de))
+        assertEquals("1 T, 6h", HaDuration.format("1.25", "d", null, de))
     }
 
     @Test

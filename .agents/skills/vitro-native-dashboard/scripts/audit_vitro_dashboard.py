@@ -583,7 +583,7 @@ class _Walk:
                 self.fail(path, "not a number in range", why)
         elif "entity" in spec:
             domain = value.split(".", 1)[0].strip() if isinstance(value, str) and "." in value else ""
-            if not domain or domain in spec.get("except", ()) or not any(d in ("*", domain) for d in spec["entity"]):
+            if not domain or not any(d in ("*", domain) for d in spec["entity"]):
                 self.fail(path, f"a `{domain}` entity" if domain and SAFE.match(domain) else "this entity", why)
             elif re.search(r"\{\{|\{%|\[\[\[", value):
                 self.fail(path, "this entity", why)
@@ -650,6 +650,11 @@ class _Walk:
                 picked = json.dumps(raw)
             else:
                 picked = str(raw)
+            # "own": a row type that names the one the entity's domain gets anyway is the default (NativeOptions.kt).
+            entity = value.get("entity")
+            domain = entity.split(".", 1)[0].strip() if isinstance(entity, str) and "." in entity else ""
+            if picked not in spec["cases"] and domain in spec.get("own", {}) and picked == f"{spec['own'][domain]}-entity":
+                picked = spec["default"]
             case = spec["cases"].get(picked)
             if case is None:
                 self.fail(_join(f"{path}.{field}" if path else field, _shown(picked)), why=why)
@@ -2619,6 +2624,11 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             warnings.append(f"  WARN  {loc}: the pop-up opens in Home Assistant's frontend: {why}")
         return
 
+    # A type HA has no card for is its error card (VitroSupport.isUnknownBuiltIn): nothing else in its config is read.
+    if ctype and not ctype.startswith("custom:") and ctype not in NATIVE_CORE_TYPES and ctype not in HA_ONLY_CARD_TYPES:
+        counts["tier1"] += 1
+        return
+
     follower = energy_follower(card)
     if follower:
         counts["tier3"] += 1
@@ -2665,9 +2675,6 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             triggers.append(f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': a `{ctype}` card wrapping the built-in `{built_in}` card")
             return
         reasons = ["a custom card with no native renderer"]
-    elif ctype and ctype not in HA_ONLY_CARD_TYPES:
-        counts["tier1"] += 1
-        return
     else:
         # A built-in card Vitro has no renderer for (`map`, the gas and water flows): the island can't draw it, so its view
         # opens in HA's frontend (WebFallback).

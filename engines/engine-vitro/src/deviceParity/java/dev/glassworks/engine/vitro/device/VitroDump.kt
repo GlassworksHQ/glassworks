@@ -498,7 +498,15 @@ object VitroDump {
         appendTextsAndDescribed(surface, 0, density, texts, described)
         all(surface).filter { it is ChartView && it.width > 0 && it.height > 0 && shown(it, surface) }.forEach { c ->
             val ca = screen(c)
-            charts.put(JSONObject().put("section", -1).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height))
+            charts.put(JSONObject().put("section", -1).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height).put("texts", chartTexts(c, ca)))
+        }
+    }
+
+    /** [chart]'s own texts at [at] on the screen, px, next to the web dump's of ECharts' display list (#3528). */
+    private fun chartTexts(chart: View, at: IntArray): JSONArray = JSONArray().also { out ->
+        (chart as? ChartView)?.labels()?.forEach { l ->
+            out.put(JSONObject().put("text", l.text).put("x", (at[0] + l.left).toDouble()).put("w", l.width.toDouble()).put("cy", (at[1] + l.cy).toDouble())
+                .put("size", l.size.toDouble()).put("bold", l.bold).put("color", String.format("#%08x", l.color)))
         }
     }
 
@@ -562,7 +570,7 @@ object VitroDump {
             val spinners = all(sheet).count { it.javaClass.simpleName == "HaSpinner" && DialogPending.loading(it) && it.width > 0 && it.height > 0 && it.alpha > 0f && shown(it, sheet) }
             all(sheet).filter { it is ChartView && it.width > 0 && it.height > 0 && shown(it, sheet) }.forEach { c ->
                 val ca = screen(c)
-                charts.put(JSONObject().put("section", -1).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height))
+                charts.put(JSONObject().put("section", -1).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height).put("texts", chartTexts(c, ca)))
             }
             // A More Info History tab stays pending while "Loading history…" is showing (before ChartView draws or
             // MoreInfoHistoryView settles on an empty-history message, #2226).
@@ -663,7 +671,7 @@ object VitroDump {
                 appendTextsAndDescribed(slotView, 0, density, texts, described, picker, pickerRect)
                 all(slotView).filter { it is ChartView && it.width > 0 && it.height > 0 && shown(it, slotView) }.forEach { c ->
                     val ca = screen(c)
-                    charts.put(JSONObject().put("section", -1).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height))
+                    charts.put(JSONObject().put("section", -1).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height).put("texts", chartTexts(c, ca)))
                 }
             }
         }
@@ -764,7 +772,7 @@ object VitroDump {
                 // Each chart's box, next to the web dump's ECharts canvases (#1306).
                 all(v).filterIsInstance<ChartView>().filter { it.width > 0 && it.height > 0 && shown(it, v) }.forEach { c ->
                     val ca = screen(c)
-                    val box = JSONObject().put("section", section).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height)
+                    val box = JSONObject().put("section", section).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height).put("texts", chartTexts(c, ca))
                     if (captureStatistics && v is StatisticsGraphCardView) box.put("axis", statisticsAxis(c))
                     charts.put(box)
                 }

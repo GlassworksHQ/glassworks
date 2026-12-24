@@ -180,7 +180,7 @@ internal object ParityHarnessCase {
                     listOf("not drawn: its islands need GW_VITRO_ISLAND_E2E=1 (node, npm ci --prefix tools/vitro-parity, cards.py fetch)"), null)
             }
             // Inside the try: unreadable reference metadata is this case's error, not the end of the run.
-            val ref = ParityReference.find(root, frame, case)
+            val ref = case.panelWords?.inputs(fixtureNowMs) ?: ParityReference.find(root, frame, case)
             val render = renderer(case, ref)
             rendered = render
             wanted.getOrPut(case.id) { LinkedHashSet() }.addAll(render.templatesAsked)
@@ -198,6 +198,12 @@ internal object ParityHarnessCase {
             if (ref != null && !ref.stable) notes += "HA's render was still moving when captured"
             // Collect mode is how templates are found without a reference: they're only checked after it.
             if (ParityFiles.collect) return ParityResult(label, frame, case, ParityStatus.COLLECTED, null, emptyList(), notes, null)
+            case.panelWords?.let { words ->
+                val drawn = render.slotViews.indices.flatMap { i -> render.texts(i).map { it.normalized } + render.describedTexts(i) }
+                val missing = words.missing(drawn).map { "Vitro doesn't draw “$it”, but: ${drawn.joinToString("  |  ").take(600)}" }
+                return ParityResult(label, frame, case, if (missing.isEmpty()) ParityStatus.MATCH else ParityStatus.ERROR, null, missing,
+                    notes + "its words alone are checked here, and the device run compares it: ${words.why} (#${words.issue})", null)
+            }
             if (ref == null) return ParityResult(label, frame, case, ParityStatus.NO_REFERENCE, null, listOf("no refs/${frame.id}/${case.id}.png: run tools/vitro-parity/run.sh"), notes, null)
             // A template Vitro asked for with no result in the reference is a gap in the inputs, like a missing image:
             // grading would compare a card that never got its text.
