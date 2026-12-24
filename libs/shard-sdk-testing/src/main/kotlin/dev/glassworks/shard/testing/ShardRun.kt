@@ -71,10 +71,13 @@ public fun FakeShardContext.settingChanged(shard: Shard, key: String, value: Any
     shard.onEvent(ShardEvent.SettingChanged(key))
 }
 
-/** Something else holds the panel's [claim] now, or let it go: tells [shard], as the panel does. */
+/**
+ * Something else holds the panel's [claim] now, or let it go: tells [shard], as the panel does. The microphone and the
+ * camera then refuse [Claim.take]. The speaker doesn't, on a panel either: a shard that plays anyway plays over a call.
+ */
 public fun FakeShardContext.claimHeld(shard: Shard, claim: Claim.Kind, held: Boolean) {
     when (claim) {
-        Claim.Kind.SPEAKER -> speaker.available = !held
+        Claim.Kind.SPEAKER -> {}
         Claim.Kind.MICROPHONE -> microphone.available = !held
         Claim.Kind.CAMERA -> camera.available = !held
     }
