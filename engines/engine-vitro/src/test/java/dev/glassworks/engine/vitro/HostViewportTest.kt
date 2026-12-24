@@ -13,12 +13,15 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.ButtonCardCss
 import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.compat.IslandCardSizes
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.HostViewport
 import dev.glassworks.engine.vitro.ui.MasonryColumnsLayout
+import dev.glassworks.engine.vitro.ui.ViewMedia
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.testing.RepoFiles
 import org.json.JSONObject
@@ -187,6 +190,44 @@ class HostViewportTest {
         assertSame("still shown: not built again", now, vv.viewCache[0])
         vv.keyboardOver(700, 650, left = 300)
         assertSame("nor for the keyboard", now, vv.viewCache[0])
+    }
+
+    /** A web card beside a card with an `@media` keeps its page and its size as the view is built again for the answer, as it does without one. */
+    @Test fun aWebCardOutlivesAnotherAnswer() {
+        val green = "@media (max-width: 600px) { ha-card { background: #00ff00; } }"
+        val web = """{"type": "custom:acme-card", "card_mod": {"style": "$green"}}"""
+        fun view(css: String) = """{"type": "sidebar", "cards": [{"type": "vertical-stack", "cards": [${tile(0, css)}, $web]},
+            {"type": "grid", "columns": 1, "cards": [${tile(1, css)}, {"type": "custom:other-card", "view_layout": {}}]}]}"""
+        for (css in listOf("ha-card { background: #00ff00; }", green)) {
+            val pages = ArrayList<RecordingPage>()
+            val islands = VitroIslandServer(haBase = { "http://192.0.2.10:8123" }, accessToken = { null })
+            try {
+                val vv = page(700, 700, view(css)) {
+                    it.useTestSession(accessToken = { FakeHaServer.TOKEN }, islandServer = islands, openIslandPage = { RecordingPage(activity).also { p -> pages += p } })
+                }
+                assertEquals("$css: a page for each web card", 2, pages.size)
+                val built = vv.viewCache[0]
+                val raw = JSONObject(web)
+                IslandCardSizes.record(raw, 7.0)
+                if (css == green) vv.resize(500, 700) else { vv.renderView(0, forceRebuild = true, pushHistory = false); settle() }
+                assertNotSame("$css: built again", built, vv.viewCache[0])
+                assertEquals("$css: the same pages, still open", listOf(false, false), pages.map { it.closed })
+                assertEquals("$css: with the size it said", 7.0, IslandCardSizes.size(raw)!!, 0.0)
+            } finally {
+                islands.stop()
+            }
+        }
+    }
+
+    /** What auto-entities makes a web card from stays as it is written: its own page answers its `@media`. */
+    @Test fun aWebCardMadeLaterKeepsItsConfig() {
+        fun options(type: String) = """{"type": "$type", "card_mod": {"style": "@media (max-width: 9000px) { ha-card { padding: 0; } }"}}"""
+        val view = LovelaceParser.parseView(0, JSONObject("""{"cards": [{"type": "custom:auto-entities", "card": {"type": "vertical-stack"}, "card_param": "cards",
+            "filter": {"include": [{"domain": "light", "options": ${options("tile")}}, {"domain": "fan", "options": ${options("custom:acme-card")}}]}}]}"""))
+        val include = ViewMedia(HostViewport(activity.resources)).of(view).cards.single().raw.getJSONObject("filter").getJSONArray("include")
+        fun style(i: Int) = include.getJSONObject(i).getJSONObject("options").getJSONObject("card_mod").getString("style")
+        assertEquals("the tile's is answered", " ha-card { padding: 0; } ", style(0))
+        assertEquals("the web card's isn't", JSONObject(options("custom:acme-card")).getJSONObject("card_mod").getString("style"), style(1))
     }
 
     /** #4016's bar, on a narrow page only: as tall as its cards, where HA's lies over the whole page. */

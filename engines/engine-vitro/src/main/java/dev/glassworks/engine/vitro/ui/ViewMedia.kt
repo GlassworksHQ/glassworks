@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.ui
 
 import dev.glassworks.engine.vitro.cards.layoutCardShows
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.SectionConfig
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
@@ -50,7 +51,7 @@ internal class ViewMedia(private val viewport: HostViewport) {
 
     /** [value], the one of [key]: `card_mod`'s `style` is one sheet, or sheets by where they go, at any depth. */
     private fun answered(value: Any?, key: String?): Any? = when {
-        !CssMedia.asks(value) -> value
+        !CssMedia.asks(value) || value is JSONObject && isWebCard(value) -> value
         value is JSONObject -> JSONObject().also { o ->
             for (k in value.keys()) o.put(k, answered(value.get(k), if (key == SHEET || key == "card_mod" && k == "style") SHEET else k))
         }
@@ -58,6 +59,10 @@ internal class ViewMedia(private val viewport: HostViewport) {
         value is String && key == SHEET -> CssMedia.resolve(value) { queries += it; holds(it) }
         else -> value
     }
+
+    /** A web card that a container makes from its config (auto-entities' `options`): its page answers its own, and is found again by the config it has. */
+    private fun isWebCard(config: JSONObject): Boolean =
+        config.optString("type").startsWith("custom:") && LovelaceParser.parseCard(config).inIsland()
 
     private companion object {
         const val SHEET = "card_mod.style"
