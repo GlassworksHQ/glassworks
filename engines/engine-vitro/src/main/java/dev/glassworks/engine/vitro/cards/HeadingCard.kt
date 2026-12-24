@@ -590,6 +590,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             minimumWidth = size
             layoutParams = LayoutParams(WRAP_CONTENT, size)
             if (text != null) setPadding(ctx.px(8f), 0, ctx.px(8f), 0)
+            clipChildren = false
             background = android.graphics.drawable.GradientDrawable().apply {
                 val radius = ctx.theme.vars["ha-heading-badge-border-radius"] ?: ctx.theme.vars["ha-border-radius-pill"]
                 cornerRadius = dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(radius, 9999f) * ctx.dp
@@ -608,7 +609,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
                 this.text = it
                 maxLines = 1
                 setPadding(ctx.px(4f), 0, ctx.px(4f), 0)
-                lineBox(ctx, this, 12f, 1f)
+                openLineBox(ctx, this, 12f, 1f)
             }, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
         val tap = ActionConfig.parse(cfg.actionOf("tap_action"), "none")

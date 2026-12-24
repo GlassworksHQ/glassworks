@@ -1,0 +1,76 @@
+{
+ "title": "feature:media-player-source: media_player.lounge comes back from unavailable (transition)",
+ "generated": "tools/vitro-parity/transitions.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "media_player.lounge": "playing"
+ },
+ "transition": {
+  "states": {
+   "media_player.lounge": {
+    "state": "playing",
+    "last_changed": "-10m",
+    "attributes": {
+     "volume_level": 0.45,
+     "is_volume_muted": false,
+     "source": "Demo HDMI",
+     "source_list": [
+      "Demo TV",
+      "Demo Radio",
+      "Demo HDMI",
+      "Demo USB",
+      "Demo Line in"
+     ],
+     "sound_mode": "Demo Cinema",
+     "sound_mode_list": [
+      "Demo Stereo",
+      "Demo Sports",
+      "Demo Game",
+      "Demo Cinema",
+      "Demo Music"
+     ],
+     "friendly_name": "Living Room AVR",
+     "supported_features": 88509
+    }
+   }
+  },
+  "source": []
+ },
+ "card": {
+  "type": "tile",
+  "entity": "media_player.lounge",
+  "features": [
+   {
+    "type": "media-player-source"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "media_player.lounge": {
+    "state": "unavailable",
+    "last_changed": "-1m",
+    "attributes": {
+     "source_list": [
+      "Demo TV",
+      "Demo Radio",
+      "Demo HDMI",
+      "Demo USB",
+      "Demo Line in"
+     ],
+     "sound_mode_list": [
+      "Demo Stereo",
+      "Demo Sports",
+      "Demo Game",
+      "Demo Cinema",
+      "Demo Music"
+     ],
+     "friendly_name": "Living Room AVR",
+     "supported_features": 88509
+    }
+   }
+  }
+ }
+}

@@ -30530,6 +30530,39 @@
     }
    }
   },
+  "feature:area-controls": {
+   "source": "frontend",
+   "type": "AreaControlsCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-area-controls-card-feature.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "controls": {
+     "kind": "array",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-area-controls-card-feature.ts:154",
+      "src/panels/lovelace/card-features/hui-area-controls-card-feature.ts:306"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-area-controls-card-feature.ts:154 default",
+        "src/panels/lovelace/card-features/hui-area-controls-card-feature.ts:306 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-area-controls-card-feature.ts:154 default",
+        "src/panels/lovelace/card-features/hui-area-controls-card-feature.ts:306 truthiness"
+       ]
+      }
+     ]
+    }
+   }
+  },
   "feature:climate-fan-modes": {
    "source": "frontend",
    "type": "TConfig",
@@ -31236,6 +31269,154 @@
        "from": [
         "src/panels/lovelace/card-features/hui-media-player-playback-card-feature.ts:154 truthiness",
         "src/panels/lovelace/editor/config-elements/hui-media-player-playback-card-feature-editor.ts:53 editor-option"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "feature:media-player-sound-mode": {
+   "source": "frontend",
+   "type": null,
+   "fieldsFrom": "configReads",
+   "files": [
+    "src/panels/lovelace/card-features/hui-media-player-sound-mode-card-feature.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "sound_modes": {
+     "kind": "any",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-media-player-sound-mode-card-feature.ts:81",
+      "src/panels/lovelace/card-features/hui-media-player-sound-mode-card-feature.ts:82"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-media-player-sound-mode-card-feature.ts:81 read",
+        "src/panels/lovelace/card-features/hui-media-player-sound-mode-card-feature.ts:82 length",
+        "src/panels/lovelace/card-features/hui-media-player-sound-mode-card-feature.ts:82 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-media-player-sound-mode-card-feature.ts:81 read",
+        "src/panels/lovelace/card-features/hui-media-player-sound-mode-card-feature.ts:82 read"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/panels/lovelace/card-features/hui-media-player-sound-mode-card-feature.ts:82 length"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "feature:media-player-source": {
+   "source": "frontend",
+   "type": null,
+   "fieldsFrom": "configReads",
+   "files": [
+    "src/panels/lovelace/card-features/hui-media-player-source-card-feature.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "sources": {
+     "kind": "any",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-media-player-source-card-feature.ts:53",
+      "src/panels/lovelace/card-features/hui-media-player-source-card-feature.ts:54"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-media-player-source-card-feature.ts:53 read",
+        "src/panels/lovelace/card-features/hui-media-player-source-card-feature.ts:54 length",
+        "src/panels/lovelace/card-features/hui-media-player-source-card-feature.ts:54 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-media-player-source-card-feature.ts:53 read",
+        "src/panels/lovelace/card-features/hui-media-player-source-card-feature.ts:54 read"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/panels/lovelace/card-features/hui-media-player-source-card-feature.ts:54 length"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "feature:media-player-volume-buttons": {
+   "source": "frontend",
+   "type": "MediaPlayerVolumeButtonsCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-media-player-volume-buttons-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-media-player-volume-buttons-card-feature.ts:128 UNAVAILABLE",
+    "src/panels/lovelace/card-features/hui-media-player-volume-buttons-card-feature.ts:141 disabled"
+   ],
+   "fields": {
+    "show_mute_button": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-media-player-volume-buttons-card-feature.ts:153"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-media-player-volume-buttons-card-feature.ts:153 read"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/editor/config-elements/hui-media-player-volume-buttons-card-feature-editor.ts:46 editor-option"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/card-features/hui-media-player-volume-buttons-card-feature.ts:153 read",
+        "src/panels/lovelace/editor/config-elements/hui-media-player-volume-buttons-card-feature-editor.ts:46 editor-option"
+       ]
+      }
+     ]
+    },
+    "step": {
+     "kind": "number",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-media-player-volume-buttons-card-feature.ts:145"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-media-player-volume-buttons-card-feature.ts:145 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-media-player-volume-buttons-card-feature.ts:145 default"
+       ]
+      },
+      {
+       "value": 5,
+       "from": [
+        "src/panels/lovelace/card-features/hui-media-player-volume-buttons-card-feature.ts:145 default"
        ]
       }
      ]

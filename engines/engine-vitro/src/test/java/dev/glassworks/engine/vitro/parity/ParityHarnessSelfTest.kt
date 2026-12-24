@@ -964,6 +964,13 @@ class ParityHarnessSelfTest {
         assertEquals("source_list", FixtureScan.privateAttribute(fixture(""""source_list":"Demo Radio"""")))
         assertEquals("media_playlist", FixtureScan.privateAttribute(fixture("""$sources,"media_playlist":"Morning mix"""")))
         assertEquals("source_list", FixtureScan.privateAttribute(fixture("""$sources,"other":{$sources}""")))
+        // Transitions carry media_player.lounge in both before and after states (fixture+transition, states+statesBefore).
+        val transCorpus = """{"fixture":{"states":{"media_player.lounge":{"attributes":{$sources,$modes}}}},"transition":{"states":{"media_player.lounge":{"attributes":{$sources,$modes}}}}}"""
+        val transRef = """{"source":"fakeha","states":{"media_player.lounge":{"a":{$sources,$modes}}},"statesBefore":{"media_player.lounge":{"a":{$sources,$modes}}}}"""
+        assertEquals(null, FixtureScan.privateAttribute(transCorpus))
+        assertEquals(null, FixtureScan.privateAttribute(transRef))
+        assertEquals("source_list", FixtureScan.privateAttribute(transCorpus.replaceFirst("Demo Radio", "Office speaker")))
+        assertEquals("sound_mode_list", FixtureScan.privateAttribute(transRef.replaceFirst("Demo Live", "Living room")))
     }
 
     /** CLAUDE.md hard rule 2: no tokens, addresses, MACs or serials in fixtures, references or reports. */
@@ -1227,17 +1234,27 @@ internal object FixtureScan {
         if (keys.isEmpty()) return null
         keys.firstOrNull { it !in demoChoices }?.let { return it }
         val doc = JSONObject(text)
-        val attrs = when {
-            !doc.has("source") -> doc.optJSONObject("fixture")?.optJSONObject("states")
-                ?.optJSONObject("media_player.lounge")?.optJSONObject("attributes")
-            doc.optString("source") == "fakeha" -> doc.optJSONObject("states")
-                ?.optJSONObject("media_player.lounge")?.optJSONObject("a")
-            else -> null
+        val attrsList = when {
+            !doc.has("source") -> listOfNotNull(
+                doc.optJSONObject("fixture")?.optJSONObject("states")?.optJSONObject("media_player.lounge")?.optJSONObject("attributes"),
+                doc.optJSONObject("transition")?.optJSONObject("states")?.optJSONObject("media_player.lounge")?.optJSONObject("attributes"),
+            )
+            doc.optString("source") == "fakeha" -> listOfNotNull(
+                doc.optJSONObject("states")?.optJSONObject("media_player.lounge")?.optJSONObject("a"),
+                doc.optJSONObject("statesBefore")?.optJSONObject("media_player.lounge")?.optJSONObject("a"),
+            )
+            else -> emptyList()
         }
-        val seen = mutableSetOf<String>()
-        return keys.firstOrNull { key ->
-            !seen.add(key) || attrs?.optJSONArray(key)?.toString() !in demoChoices.getValue(key)
+        val expectedCounts = HashMap<String, Int>()
+        for (attrs in attrsList) {
+            for (key in demoChoices.keys) {
+                if (!attrs.has(key)) continue
+                if (attrs.optJSONArray(key)?.toString() !in demoChoices.getValue(key)) return key
+                expectedCounts[key] = (expectedCounts[key] ?: 0) + 1
+            }
         }
+        val actualCounts = keys.groupingBy { it }.eachCount()
+        return actualCounts.entries.firstOrNull { (key, count) -> expectedCounts[key] != count }?.key
     }
 
     private val TOKEN_PARAM = Regex("""[?&](token|access_token|authSig)=([^&"'\s#]*)""")

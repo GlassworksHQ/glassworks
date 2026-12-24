@@ -38,7 +38,16 @@ import kotlin.math.min
  * ([Directed]), which [getText] doesn't answer. On a right-to-left page, [pageParagraph] labels keep the clusters
  * at the right edge. HA gives some values their own direction, such as the left-to-right state in an entities row.
  */
-open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
+open class GeckoCutText(context: Context) : TextView(context), PicksLigatures, ShowsInkPastLine {
+    override var inkPast = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
+    override fun hasOverlappingRendering(): Boolean = inkPast == 0 && super.hasOverlappingRendering()
+
     /** Opt in at construction for short lists such as More Info menus. Only overflowing labels pay for app-unit advances. */
     internal var exactEllipsis = false
     /** HA's paragraph direction for an exact menu cut, independent of its first strong character. */
@@ -456,10 +465,10 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         if (clipAtExactBox || textOriginPx != 0f) {
             // The line from its box's exact left, clipped at its exact edges (#2933): GeckoView's box, to a fraction of a px.
             val save = canvas.save()
-            canvas.clipRect(scrollX + drawClipLeftPx(), scrollY.toFloat(), scrollX + drawClipRightPx(), (scrollY + height).toFloat())
+            canvas.clipRect(scrollX + drawClipLeftPx(), (scrollY - inkPast).toFloat(), scrollX + drawClipRightPx(), (scrollY + height + inkPast).toFloat())
             canvas.translate(textOriginPx, 0f)
             val shift = lineBoxShiftPx
-            if (shift != 0) drawOnLineBox(canvas, shift, null) else super.onDraw(canvas)
+            if (shift != 0 || inkPast != 0) drawText(canvas, inkPast, shift) else super.onDraw(canvas)
             canvas.restoreToCount(save)
             return
         }
@@ -467,8 +476,9 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         val edge = if (clip && box != null) GeckoTextCut.clipEdge(box, resources.displayMetrics.density)
             .takeIf { it < width - compoundPaddingLeft - compoundPaddingRight } else null
         val shift = lineBoxShiftPx
-        if (shift != 0) {
-            drawOnLineBox(canvas, shift, edge?.let { scrollX + compoundPaddingLeft + it })
+        if (shift != 0 || inkPast != 0) {
+            // The one line where GeckoView has it ([lineBoxShiftPx]), its letters past the line box where CSS shows them.
+            drawText(canvas, inkPast, shift, edge?.let { scrollX + compoundPaddingLeft + it })
             return
         }
         if (edge == null) {
@@ -555,24 +565,6 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
     private var shiftPadLeft = 0
     private var shiftPadRight = 0
     private val shiftMetrics = android.graphics.Paint.FontMetrics()
-
-    /**
-     * Draws the one line [shift] px from where TextView would ([lineBoxShiftPx]), clipped where TextView clips it (the
-     * view's box, its content box across, or [clipRight] when that's narrower).
-     */
-    private fun drawOnLineBox(canvas: Canvas, shift: Int, clipRight: Float?) {
-        val l = layout ?: return
-        paint.color = currentTextColor
-        paint.drawableState = drawableState
-        val save = canvas.save()
-        canvas.clipRect(
-            (compoundPaddingLeft + scrollX).toFloat(), scrollY.toFloat(),
-            clipRight ?: (width - compoundPaddingRight + scrollX).toFloat(), (scrollY + height).toFloat(),
-        )
-        canvas.translate(compoundPaddingLeft.toFloat(), (extendedPaddingTop + shift).toFloat())
-        l.draw(canvas)
-        canvas.restoreToCount(save)
-    }
 
     /**
      * Lays out Gecko's cut, and keeps the width Android gives the whole text (its width up to what the parent

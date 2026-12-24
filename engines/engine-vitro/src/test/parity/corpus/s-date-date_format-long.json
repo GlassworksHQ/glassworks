@@ -10,7 +10,6 @@
    "arm": "long"
   }
  ],
- "route": "frontend",
  "card": {
   "type": "date",
   "date_format": "long"

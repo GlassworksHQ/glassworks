@@ -1,0 +1,88 @@
+{
+ "title": "picture-elements: labels over each other, by z-index and by their order",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "picture-elements",
+  "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAABZElEQVR42u3SMQ0AQAjAwOeFMDHiXx8WCPOdhKaR1Q+uvgQYCANhIAwEBsJAGAgDgYEwEAbCQGAgDISBMBAYCANhIAyEgcBAGAgDYSAwEAbCQBgIDISBMBAGAgNhIAyEgTAQGAgDYSAMBAbCQBgIA4GBMBAGwkBgIAyEgTAQGAgDYSAMhIHAQBgIA2EgMBAGwkAYCAyEgTAQBgIDYSAMhIEwEBgIA2EgDAQGwkAYCAOBgTAQBsJAYCAMhIEwEAYCA2EgDISBwEAYCANhIDAQBsJAGAgMhIEwEAYCA2EgDISBMBAYCANhIAwEBsJAGAgDgYEwEAbCQGAgDISBMBAGAgNhIAyEgcBAGAgDYSAwEAbCQBgIDISBMBAGwkBgIAyEgTAQGAgDYSAMBAbCQBgIA4GBMBAGwkBgIAyEgTAQBgIDYSAMhIHAQBgIA2EgMBAGwkAYCAyEgTAQBsJAYCAMhIEwEGwNUFYB7mY0t10AAAAASUVORK5CYII=",
+  "elements": [
+   {
+    "type": "state-label",
+    "entity": "input_text.over",
+    "style": {
+     "left": "50px",
+     "top": "30px",
+     "color": "white",
+     "z-index": 2,
+     "background-color": "#b71c1c"
+    }
+   },
+   {
+    "type": "state-label",
+    "entity": "input_text.under",
+    "style": {
+     "left": "70px",
+     "top": "58px",
+     "color": "white",
+     "z-index": 1,
+     "background-color": "#0d47a1"
+    }
+   },
+   {
+    "type": "state-label",
+    "entity": "input_text.first",
+    "style": {
+     "left": "50px",
+     "top": "100px",
+     "color": "white",
+     "z-index": "1",
+     "background-color": "#b71c1c"
+    }
+   },
+   {
+    "type": "state-label",
+    "entity": "input_text.second",
+    "style": {
+     "left": "70px",
+     "top": "128px",
+     "color": "white",
+     "z-index": 1,
+     "background-color": "#0d47a1"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "input_text.over": {
+    "state": "Over",
+    "last_changed": -3600,
+    "attributes": {
+     "friendly_name": "Over label"
+    }
+   },
+   "input_text.under": {
+    "state": "Under",
+    "last_changed": -3600,
+    "attributes": {
+     "friendly_name": "Under label"
+    }
+   },
+   "input_text.first": {
+    "state": "First",
+    "last_changed": -3600,
+    "attributes": {
+     "friendly_name": "First label"
+    }
+   },
+   "input_text.second": {
+    "state": "Second",
+    "last_changed": -3600,
+    "attributes": {
+     "friendly_name": "Second label"
+    }
+   }
+  }
+ }
+}

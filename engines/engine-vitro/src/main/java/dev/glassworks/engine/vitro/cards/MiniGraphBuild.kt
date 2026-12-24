@@ -63,6 +63,7 @@ internal class MiniGraphBuild(private val mg: MiniGraphConfig, private val color
             entity = i,
             // A smoothed line's points sit between two intervals and count as the later one (`i + 1`, graph.js:126).
             firstInterval = if (g.smoothing) 1 else 0,
+            outlined = colors.known(i),
         )
     }
 

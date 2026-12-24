@@ -11,6 +11,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.directionMark
 import org.json.JSONObject
 
 /** What hui-state-label-element writes (frontend 20261125.6), and what its warning says. */
@@ -48,11 +49,17 @@ internal object StateLabelText {
 }
 
 /** hui-state-label-element: its [label], or HA's hui-warning-element (an alert outline of [iconPx]) in its place. */
-internal class StateLabelView(ctx: VitroCardContext, val label: TextView, private val iconPx: Int) :
+internal class StateLabelView(ctx: VitroCardContext, style: ElementTextStyle, private val iconPx: Int) :
     FrameLayout(ctx.context) {
     private var icon: MdiIconView? = null
+    val label: TextView = ElementLabel(ctx, style)
+    private val rtl = style.rtl
 
-    init { addView(label, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)) }
+    init {
+        // A shadow falls past the label's box.
+        clipChildren = style.shadow == null
+        addView(label, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+    }
 
     /** The element's own description, which the warning's stands in for while it shows. */
     private var described: CharSequence? = null
@@ -70,7 +77,8 @@ internal class StateLabelView(ctx: VitroCardContext, val label: TextView, privat
 
     fun show(text: String) {
         setWarning(null)
-        label.text = text
+        // Android takes a paragraph's direction from its text, so the element's own `direction` is a mark before it.
+        label.text = rtl?.let { directionMark(label, it, text) }?.let { it + text } ?: text
         label.visibility = VISIBLE
         icon?.visibility = GONE
     }

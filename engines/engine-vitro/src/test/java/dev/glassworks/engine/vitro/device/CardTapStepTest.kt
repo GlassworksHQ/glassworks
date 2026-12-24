@@ -4,13 +4,17 @@
 
 package dev.glassworks.engine.vitro.device
 
+import android.app.Activity
 import android.app.Application
 import android.view.InputDevice
 import android.view.MotionEvent
+import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.cards.MiniGraphChart
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -35,6 +39,59 @@ class CardTapStepTest {
         val page = JSONObject("""{"viewX": 5, "viewY": 7, "dpr": 1.5}""")
         assertEquals(170f to 277f, tap.onScreen(page, slot).let { it.x to it.y })
         assertEquals(110f to 180f, tap.onScreen(JSONObject(), slot).let { it.x to it.y })
+    }
+
+    /** A page whose graph comes at [graphAt] ms and moves the tap's place down, and which answers the tap number [answers]. */
+    private inner class Page(private val graphAt: Long = 0, private val answers: Int = 1, private val dialog: Boolean = false, private val after: Long = 300) {
+        var now = 0L
+        val taps = ArrayList<Pair<Long, Float>>()
+        private fun state(): JSONObject {
+            val drawn = now >= graphAt
+            val took = taps.getOrNull(answers - 1)?.let { now >= it.first + after } == true
+            return JSONObject().put("at", JSONObject().put("x", 100).put("y", if (drawn) 222.3 else 123.9)).put("aimed", drawn).put("on", if (drawn) "rect.bar" else "ha-spinner.")
+                .put("touched", took && !dialog).put("dialog", took && dialog)
+        }
+        fun run() = CardTapStep.tapPage(::state, { taps += now to it.y }, { now }, { now += it }).let { it.taps to it.problem }
+    }
+
+    /** #3950: a card is shorter while its spinner stands where the graph will, and a tap goes by its bottom. */
+    @Test
+    fun thePageIsTappedOnceItsBarIsThere() {
+        val page = Page(graphAt = 6_000)
+        assertEquals(1 to null, page.run())
+        assertEquals("where the bar is, seen twice", listOf(6_100L to 222.3f), page.taps)
+        val never = Page(graphAt = Long.MAX_VALUE)
+        assertEquals(0 to "web: no bar or point came under the tap, but ha-spinner.", never.run())
+        assertEquals(0, never.taps.size)
+    }
+
+    @Test
+    fun aPageThatMissesATapGetsOneMoreAndIsNeverComparedUntouched() {
+        assertEquals("late, but the first tap's", 1 to null, Page(after = 3_800).run())
+        assertEquals("the first one was lost", 2 to null, Page(answers = 2).run())
+        assertEquals("both were", 2 to "web: the page didn't answer the tap", Page(answers = 3).run())
+        val dialog = Page(dialog = true)
+        assertEquals("a dialog is a tap that went elsewhere", 1 to "web: the tap opened a dialog", dialog.run())
+        assertEquals("and isn't tapped through", 1, dialog.taps.size)
+    }
+
+    /** Vitro's one tap waits for the graph, not for its place: a graph without its history takes no tap. */
+    @Test
+    fun vitroIsTappedOnceItsGraphIsDrawn() {
+        var now = 0L
+        fun wait(drawn: () -> Boolean) = CardTapStep.awaitGraph(drawn, { now }, { now += it }).let { it to now }
+        assertEquals(true to 0L, wait { true })
+        assertEquals(true to 3_000L, wait { now >= 3_000 })
+        now = 0
+        assertEquals("tapped all the same", false to CardTapStep.TARGET_MS, wait { false })
+
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().visible().get()
+        val card = FrameLayout(activity).also(activity::setContentView)
+        assertEquals("no graph at all", false, CardTapStep.graphDrawn(card))
+        val chart = MiniGraphChart(activity, 0).also(card::addView)
+        assertEquals("its place, without its history", false, CardTapStep.graphDrawn(card))
+        chart.setGraph(listOf(MiniGraphChart.Series(null, null, null, 0, null, null)), 100.0, 5.0, true, false)
+        assertEquals(true, CardTapStep.graphDrawn(card))
     }
 
     @Test

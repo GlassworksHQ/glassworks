@@ -13,6 +13,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.showInkPast
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 
@@ -169,7 +170,11 @@ internal class HaButton(
     fun setLabel(text: String) {
         label.text = text
         // Wrapped lines on `line-height: 1`, 14 px each.
-        if (wraps) lineBox(ctx, label, 14f, 1f, cumulative = true)
+        if (wraps) {
+            lineBox(ctx, label, 14f, 1f, cumulative = true)
+            // ha-button's `.label { overflow: hidden; padding: 4px 0 }`: the letters show that far past the lines.
+            label.showInkPast(ctx.px(4f))
+        }
         contentDescription = text
     }
 

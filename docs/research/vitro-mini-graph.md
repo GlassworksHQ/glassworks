@@ -8,9 +8,9 @@ evidence: verified
 **Status (2026-12-06): working for the line graph.** Vitro draws `custom:mini-graph-card` 0.13.0 natively for the
 options most dashboards use: the smoothed, filled line, the header and states, the legend, the bound labels, the
 extrema, `color_thresholds` and several entities on one or two axes. Since 2026-12-22 also bars and `group_by: date`/`hour`
-(#3365), and since 2026-12-23 `state_map`, extrema over more than a day, and what a touch shows (#3566). `logarithmic`,
-`value_factor`, attributes, the alignments, more than one secondary state and any `card_mod` or `style` sheet still go to the card's island,
-option by option.
+(#3365), and since 2026-12-23 `state_map`, extrema over more than a day, what a touch shows (#3566), several
+entities' states (#3946), a theme's colors (#3945) and the error card of a config the card refuses (#3944). `logarithmic`,
+`value_factor`, attributes, the alignments and most `card_mod` or `style` sheets still go to the card's island, option by option.
 
 Tools: mini-graph-card v0.13.0's source (`gh api repos/kalkih/mini-graph-card/contents/src?ref=v0.13.0`) and its pinned
 release bundle (`tools/vitro-parity/cards.json`), HA's frontend 20261125.1 on the parity harness's fake HA,
@@ -117,9 +117,9 @@ as text (so Vitro claims only text names), and a state that isn't a number shows
 | Area | Native | Falls back (island) |
 |---|---|---|
 | Graph | `show.graph: line`, `smoothing`, `fill` (true, false, `fade`), `points`, `line_width`, `line_color`, `height`, `hours_to_show` (whole hours), `points_per_hour`, `aggregate_func` (all nine), `group_by` (interval, date, hour), `show.graph: bar` with `bar_spacing` | `logarithmic`, `value_factor`, an entity's `attribute`, an entity whose states aren't numbers without a `state_map` |
-| Header and states | `name`, `icon`, `unit`, `decimals`, `font_size`, `font_size_header`, `show.name`/`icon`/`state`, `name_adaptive_color`, `icon_adaptive_color`, one secondary `show_state`, `show_indicator`, `state_adaptive_color` | `align_header`, `align_icon`, `align_state`, two or more secondary states, `show.state: last` |
+| Header and states | `name`, `icon`, `unit`, `decimals`, `font_size`, `font_size_header`, `show.name`/`icon`/`state`, `name_adaptive_color`, `icon_adaptive_color`, `show_state` of any number of entities, `show_indicator`, `state_adaptive_color` | `align_header`, `align_icon`, `align_state`, `show.state: last` |
 | Axes | `lower_bound`, `upper_bound` (fixed or `~` soft), the `_secondary` ones, `min_bound_range` both axes, `y_axis`, `show.labels`, `show.labels_secondary` | |
-| Extras | `show.extrema`, `show.average`, `state_map`, `show.legend`, `color_thresholds` (smooth or hard), entity `color`, `show_line`/`fill`/`points`/`legend`/`graph`, `fixed_value`, `hour24`, `animate` (drawn where it ends), `tap_action` (more-info, navigate, url, call-service, none) | `card_mod`, `style`, a color that isn't a CSS color or the theme's accent or primary |
+| Extras | `show.extrema`, `show.average`, `state_map`, `show.legend`, `color_thresholds` (smooth or hard), entity `color`, `show_line`/`fill`/`points`/`legend`/`graph`, `fixed_value`, `hour24`, `animate` (drawn where it ends), `tap_action` (more-info, navigate, url, call-service, none) | `card_mod`, `style`, a color that isn't a CSS color or a theme's variable, or whose variable the card's own `card_mod` sets |
 
 Vitro reads each entity's history once per entity over the same window the card does, and again every five minutes
 while the card shows and when a graphed entity's state changes (at most once a minute: the card reads on every change,
@@ -142,6 +142,31 @@ numbers in `MiniGraphCardMathTest` come from the card's own `graph.js`, fed the 
 answer, so no state's text is kept. `smoothing` is on for a binary sensor too: `buildConfig`'s own default comes before the exception
 for them (`buildConfig.js:128`, `main.js:119-123`). Without a `state_map` such an entity has nothing to graph and the card shows its spinner for good, so it
 stays a web card. Of the 141 cards in the 57 census dashboards still online, none uses `state_map`.
+
+**Several states** (2026-12-23, `verified` in the card at 150, 324, 498 and 672 px and right to left; `style.js:145-191`): with
+more than one other entity's state, those are `.state--small`: .6em, a column at the row's end with .6rem (8.4 px) between them, and
+their dots, .6em wide, 1.6em left of them on either page. A lone one stays as large as the first and has no dot. When the row is too
+narrow the first state and the column shrink in proportion, and the first's dot shrinks with its value: 7.86 px of 10 with two others
+in a 150 px card. Each opens its own entity. Between two of them the click lands on the column, so it's the card's and opens the
+first entity (or `tap_action.entity`). Vitro also takes the 5 px between a small state and its dot as that state's.
+
+**Colors** (2026-12-23, `verified` in the card): the SVG takes a color as an attribute, the states and the icon as a style.
+
+| `color` | Lines, fills, dots | Points' outline | A state with `state_adaptive_color` |
+|---|---|---|---|
+| `var(--x)` from a theme or from `card_mod`, `var(--x, red)`, `rgb(var(--rgb-x))` | that color | that color | that color |
+| `currentColor` | the card's text color | the same | the same |
+| `var(--x)` that nothing sets, or that holds no color | black | none | the card's text color |
+| a word that is no color | black | none | the card's text color |
+
+Vitro draws all but the last row, which stays a web card, and so does a variable the card's own `card_mod` sets. A variable that holds
+`color-mix()`, `oklch()` or another function Vitro doesn't read takes the theme's accent color, as the page draws a real color there and
+black could vanish on a dark card.
+
+**Configs the card refuses** (2026-12-23, `verified` in the card): `buildConfig` throws without a list of `entities`, for
+`line_color_above` and `line_color_below`, and for `color_thresholds` without a first and last `value`; Home Assistant then draws its
+"Configuration error" card. An empty `entities` list doesn't throw: the card draws nothing, 0 px tall, and stays a web card, as does an
+empty `state_map` entry, whose error is the browser's own.
 
 **No history**: the card shows its spinner in place of the graph, the legend, the labels and the extrema: 36 px, where a graph has a fifth
 of the card's width. Vitro keeps the graph's room while the answer is on its way, so the card doesn't grow when it comes, and shows the
@@ -211,4 +236,3 @@ node tools/vitro-parity/debug/mini-graph-probe.mjs <case.json> --out boxes.json 
 
 - The icon's line box is fitted, not derived: the x-height Blink uses for `vertical-align: middle` came out between
   0.264 and 0.283 em across header sizes. Header sizes other than 14 and 18 px are within 0.2 px of the fit.
-- Two or more secondary states use `.state--small` (0.6em, with a dot hung in the left margin): not drawn yet.

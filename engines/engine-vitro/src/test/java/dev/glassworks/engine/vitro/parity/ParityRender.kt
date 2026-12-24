@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.cards.HaStateControlToggle
 import dev.glassworks.engine.vitro.testSession
 import dev.glassworks.engine.vitro.useTestSession
 import com.sun.net.httpserver.HttpServer
+import dev.glassworks.engine.vitro.cards.AnalogClockCardView
 import dev.glassworks.engine.vitro.cards.ClockCardView
 import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -240,7 +241,8 @@ class VitroRender(
         var b = bottom
         // Where a scaled or rotated view draws it (#3172).
         if (ParityViews.transformed(root, vt.view)) {
-            val m = drawn(vt.view, (l * d).toFloat(), (t * d).toFloat(), (r * d).toFloat(), (b * d).toFloat())
+            val allowRotated = isUnclippedRotatedLeaf(vt, clipTo ?: root)
+            val m = drawn(vt.view, (l * d).toFloat(), (t * d).toFloat(), (r * d).toFloat(), (b * d).toFloat(), allowRotated)
             l = m.left / d; r = m.right / d; t = m.top / d; b = m.bottom / d
         }
         // What its ancestors let show, as the capture's `showing` cuts HA's run by each ancestor that hides its overflow
@@ -262,8 +264,9 @@ class VitroRender(
         val (_, vy) = ParityViews.contentOrigin(root, vt.view)
         val baseline = vy + vt.originY + layout.getLineBaseline(line)
         val (vx, _) = ParityViews.contentOrigin(root, vt.view)
+        val allowRotated = isUnclippedRotatedLeaf(vt, clipTo ?: root)
         val glyphs = drawn(vt.view, vx + vt.originX + layout.getLineLeft(line), baseline + vt.paint.ascent(),
-            vx + vt.originX + layout.getLineRight(line), baseline + vt.paint.descent())
+            vx + vt.originX + layout.getLineRight(line), baseline + vt.paint.descent(), allowRotated)
         var t = glyphs.top
         var b = glyphs.bottom
         if (clipTo != null) ancestorClip(vt, clipTo)?.let { c -> t = maxOf(t, c.top); b = minOf(b, c.bottom) }
@@ -275,10 +278,82 @@ class VitroRender(
      * [v] draws it: through the scale and rotation of [v] and the views above it, about their pivots (#3172). Unchanged
      * where none of them is scaled or rotated.
      */
-    private fun drawn(v: View, l: Float, t: Float, r: Float, b: Float): RectF {
+    private fun drawn(v: View, l: Float, t: Float, r: Float, b: Float, allowArbitraryRotation: Boolean = false): RectF {
         if (!ParityViews.transformed(root, v)) return RectF(l, t, r, b)
         val (ox, oy) = ParityViews.offsetIn(root, v)
-        return ParityViews.drawnRect(root, v, l - ox, t - oy, r - ox, b - oy)
+        return ParityViews.drawnRect(root, v, l - ox, t - oy, r - ox, b - oy, allowArbitraryRotation)
+    }
+
+    /**
+     * Whether [vt]'s view is an off-axis 2D-rotated leaf TextView whose text is completely unclipped: neither its own
+     * padded box nor any ancestor up to [clipTo] hides any pixel of it. Only such a leaf can be judged safely without
+     * approximating a rotated clip by its axis-aligned bounding box (#3186).
+     */
+    private fun isUnclippedRotatedLeaf(vt: VitroText, clipTo: View): Boolean {
+        val v = vt.view
+        if (v.rotation % 90f == 0f || v.rotationX != 0f || v.rotationY != 0f || v.clipBounds != null) return false
+        if (v !is TextView || v.scrollX != 0 || v.scrollY != 0) return false
+        val layout = vt.layout ?: v.layout ?: return false
+        val (ownTop, ownBottom) = ParityViews.ownRows(v) ?: return false
+        var minL = Float.POSITIVE_INFINITY
+        var maxR = Float.NEGATIVE_INFINITY
+        for (i in 0 until layout.lineCount) {
+            if (layout.getEllipsisCount(i) > 0) return false
+            minL = minOf(minL, layout.getLineLeft(i))
+            maxR = maxOf(maxR, layout.getLineRight(i))
+        }
+        if (!minL.isFinite() || !maxR.isFinite()) return false
+        val minT = vt.originY + layout.getLineTop(0)
+        val maxB = vt.originY + layout.getLineBottom(layout.lineCount - 1)
+        if (minT < ownTop - 0.5f || maxB > ownBottom + 0.5f) return false
+        if (layout.height > v.height - v.compoundPaddingTop - v.compoundPaddingBottom) return false
+        if (vt.originX + minL < -0.5f || vt.originX + maxR > v.width.toFloat() + 0.5f) return false
+        var anc = v.parent as? View
+        while (anc != null && anc !== root) {
+            if (anc.rotation % 90f != 0f || anc.rotationX != 0f || anc.rotationY != 0f) return false
+            anc = anc.parent as? View
+        }
+        val contentBox = ParityViews.drawnRect(
+            root,
+            v,
+            minOf(0f, vt.originX + minL),
+            minOf(0f, minT),
+            maxOf(v.width.toFloat(), vt.originX + maxR),
+            maxOf(v.height.toFloat(), maxB),
+            allowArbitraryRotation = true,
+        )
+        var parentClip: RectF? = null
+        fun cutParent(box: RectF) {
+            parentClip = parentClip?.apply {
+                set(maxOf(left, box.left), maxOf(top, box.top), minOf(right, box.right), minOf(bottom, box.bottom))
+            } ?: RectF(box)
+        }
+        var child: View = v
+        while (child !== root) {
+            val p = child.parent as? android.view.ViewGroup ?: break
+            if (p.clipChildren && child !== v) {
+                cutParent(ParityViews.drawnRect(root, child, 0f, 0f, child.width.toFloat(), child.height.toFloat()))
+            }
+            if (p.clipToPadding && (p.paddingLeft or p.paddingTop or p.paddingRight or p.paddingBottom) != 0) {
+                cutParent(
+                    ParityViews.drawnRect(
+                        root,
+                        p,
+                        p.paddingLeft.toFloat(),
+                        p.paddingTop.toFloat(),
+                        (p.width - p.paddingRight).toFloat(),
+                        (p.height - p.paddingBottom).toFloat(),
+                    ),
+                )
+            }
+            if (child === clipTo) break
+            p.clipBounds?.let { c ->
+                cutParent(ParityViews.drawnRect(root, p, c.left.toFloat(), c.top.toFloat(), c.right.toFloat(), c.bottom.toFloat()))
+            }
+            child = p
+        }
+        val clip = parentClip ?: return true
+        return contentBox.left >= clip.left && contentBox.top >= clip.top && contentBox.right <= clip.right && contentBox.bottom <= clip.bottom
     }
 
     /**
@@ -293,6 +368,7 @@ class VitroRender(
      * counted as shown (#3025).
      */
     private fun ancestorClip(vt: VitroText, clipTo: View): RectF? {
+        if (isUnclippedRotatedLeaf(vt, clipTo)) return null
         var clip: RectF? = null
         fun cut(l: Float, t: Float, r: Float, b: Float) {
             clip = clip?.apply { set(maxOf(left, l), maxOf(top, t), minOf(right, r), minOf(bottom, b)) } ?: RectF(l, t, r, b)
@@ -325,10 +401,24 @@ class VitroRender(
         // A line clamp can leave the original text in the view but a shorter string in its layout.
         val end = minOf(last + 1, layout.text.length, layout.getLineEnd(layout.lineCount - 1))
         if (end <= start) return first
-        val x = horizontalBounds(vt, start, end)?.first ?: first.first
+        val bounds = horizontalBounds(vt, start, end)
+        val x = bounds?.first ?: first.first
+        val firstLine = layout.getLineForOffset(start)
         val lastLine = layout.getLineForOffset(end - 1)
-        val center = if (layout.getLineForOffset(start) == lastLine) first.second
+        val center = if (firstLine == lastLine) first.second
             else (first.second + textMetrics(vt, layout.getLineStart(lastLine)).second) / 2
+        if (vt.view.rotation % 90f != 0f && isUnclippedRotatedLeaf(vt, root)) {
+            val d = density.toDouble()
+            val (vx, vy) = ParityViews.contentOrigin(root, vt.view)
+            val fm = vt.paint.fontMetrics
+            val ratio = first.third.toFloat() * density / vt.paint.textSize
+            val lPx = (bounds?.first ?: first.first) * d
+            val rPx = (bounds?.second ?: first.first) * d
+            val topPx = vy + vt.originY + layout.getLineBaseline(firstLine) + fm.ascent * ratio
+            val botPx = vy + vt.originY + layout.getLineBaseline(lastLine) + fm.descent * ratio
+            val m = drawn(vt.view, lPx.toFloat(), topPx, rPx.toFloat(), botPx, allowArbitraryRotation = true)
+            return Triple(m.left / d, (m.top + m.bottom) / (2.0 * d), first.third)
+        }
         return Triple(x, center, first.third)
     }
 
@@ -401,12 +491,21 @@ object ParityViews {
      * Only a box stays a box: a view rotated by other than a quarter turn, or in 3D, would make a clip its bounding box
      * and count text it hides as shown, so it fails the case instead ("rotated clip not modelled", #3186).
      */
-    fun drawnRect(root: View, v: View, l: Float, t: Float, r: Float, b: Float): RectF {
+    fun drawnRect(
+        root: View,
+        v: View,
+        l: Float,
+        t: Float,
+        r: Float,
+        b: Float,
+        allowArbitraryRotation: Boolean = false,
+    ): RectF {
         if (!transformed(root, v)) return offsetIn(root, v).let { (x, y) -> RectF(x + l, y + t, x + r, y + b) }
         val m = android.graphics.Matrix()
         var cur: View? = v
         while (cur != null && cur !== root) {
-            check(cur.rotation % 90f == 0f && cur.rotationX == 0f && cur.rotationY == 0f) {
+            val ok2d = cur.rotationX == 0f && cur.rotationY == 0f && (allowArbitraryRotation || cur.rotation % 90f == 0f)
+            check(ok2d) {
                 "rotated clip not modelled: ${cur.javaClass.simpleName} is rotated ${cur.rotation}° (${cur.rotationX}° and " +
                     "${cur.rotationY}° in 3D), so a clip there isn't a box on the screen (#3186)"
             }
@@ -1422,8 +1521,16 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         // real async work (images, web fonts, graphs, sliced builds) is polled below.
         repeat(8) { step(view, if (hasPendingWork(view)) 10L else 0L) }
         drainPending(view, settleTimeoutMs)
-        // The clock shows the instant HA's page was frozen at (refs/*.json "now").
-        ref?.let { r -> ParityViews.all(view).filterIsInstance<ClockCardView>().forEach { it.renderAt(Date(r.now)) } }
+        // The clock shows the instant HA's page was frozen at (refs/*.json "now"); an analog clock also holds its
+        // hands at 0 deg as capture.mjs's FREEZE_JS cancels HA's infinite `ha-clock-rotate` CSS animation.
+        ref?.let { r ->
+            val allViews = ParityViews.all(view)
+            allViews.filterIsInstance<ClockCardView>().forEach { it.renderAt(Date(r.now)) }
+            allViews.filterIsInstance<AnalogClockCardView>().forEach {
+                it.renderAt(Date(r.now))
+                it.holdStill()
+            }
+        }
         shadowOf(Looper.getMainLooper()).idle()
         layout(view, w, h)
     }

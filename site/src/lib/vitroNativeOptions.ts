@@ -19,6 +19,8 @@ export interface NativeOptionsSchema {
   cards: Record<string, Spec>;
   view: Spec;
   ignored: IgnoredOptions;
+  /** The lists a Bubble Card sub-button's menu can have, by the kind of entity (BubbleMenu.LISTS): "" for a select's own options. */
+  bubbleMenus: Record<string, string[]>;
   rowConfirmation: { asks: string[]; asksTypes: string[]; customThatDont: string[]; note: string };
   [key: string]: unknown;
 }
@@ -147,7 +149,8 @@ export class Walk {
       const domains = spec.entity as string[];
       const domain = typeof value === "string" && value.includes(".") ? value.slice(0, value.indexOf(".")).trim() : "";
       const ok = domain !== "" && domains.some((d) => d === "*" || d === domain);
-      if (!ok) this.fail(path, domain !== "" && SAFE.test(domain) ? `a \`${domain}\` entity` : "this entity", why);
+      if (ok && /\{\{|\{%|\[\[\[/.test(value as string)) this.fail(path, "this entity", why);
+      else if (!ok) this.fail(path, domain !== "" && SAFE.test(domain) ? `a \`${domain}\` entity` : "this entity", why);
     } else if (has(spec, "keys")) {
       if (!isObj(value)) return this.fail(path, "not an object", why);
       const keys = spec.keys as Obj;

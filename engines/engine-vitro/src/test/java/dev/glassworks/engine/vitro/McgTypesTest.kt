@@ -64,6 +64,14 @@ class McgTypesTest {
     private fun timer(state: String, vararg attrs: Pair<String, Any?>) =
         EntityState("timer.tea", state, mapOf("duration" to "0:10:00", "friendly_name" to "Tea") + attrs)
 
+    /** The original gives a template its config with the defaults in it (setConfig, l. 117). */
+    @Test
+    fun aTemplateReadsTheCardsDefaults() {
+        gauge(", max: '{{ config.min + 80 }}', show_state: false", sensor("40"))
+        val config = templates.keys.single { "config.min" in it }
+        assertTrue(config, "\\\"min\\\":0" in config && "\\\"show_header\\\":true" in config && "\\\"show_state\\\":false" in config)
+    }
+
     private fun said(c: ModernCircularGaugeCardView) = c.dial.contentDescription?.toString()
     private fun second() { now += 1_000; ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS) }
 
