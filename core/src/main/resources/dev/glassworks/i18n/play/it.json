@@ -1,4 +1,5 @@
 {
+  "play.shards.description.gestures": "Gesti sul touchscreen che avvisano Home Assistant, cambiano vista o avviano Assist.",
   "play.shards.description.intercom": "Trasforma il pannello in un citofono: i pannelli si chiamano tra loro senza server da configurare, e anche un videocitofono SIP può farlo squillare.",
   "play.shards.description.photos": "Un orologio a schermo intero sulle foto di I miei media di Home Assistant o di un album Immich, come salvaschermo del pannello.",
   "play.shards.from": "Da Glassworks · integrato in questa app",

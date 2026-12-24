@@ -3,6 +3,7 @@
   "shards.add.busy": "Un autre shard est en cours d’installation. Réessaie dans un instant.",
   "shards.add.cantRun": "Ne peut pas fonctionner sur ce panneau",
   "shards.add.configure": "Configurer {name}",
+  "shards.add.description.gestures": "Des gestes tactiles qui préviennent Home Assistant, changent de vue ou démarrent Assist.",
   "shards.add.description.intercom": "Transforme le panneau en interphone : les panneaux s’appellent entre eux sans serveur à configurer, et un portier SIP peut aussi le faire sonner.",
   "shards.add.description.photos": "Une horloge plein écran sur des photos de « Mes médias » de Home Assistant ou d’un album Immich, comme écran de veille du panneau.",
   "shards.add.failed": "Impossible de l’installer. Réessaie.",

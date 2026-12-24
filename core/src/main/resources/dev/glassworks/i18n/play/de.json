@@ -1,4 +1,5 @@
 {
+  "play.shards.description.gestures": "Touch-Gesten, die Home Assistant informieren, die Ansicht wechseln oder Assist starten.",
   "play.shards.description.intercom": "Macht das Panel zur Gegensprechanlage: Panels rufen sich gegenseitig an, ganz ohne Server, und auch eine SIP-Türstation kann klingeln.",
   "play.shards.description.photos": "Eine Vollbilduhr über Fotos aus „Meine Medien“ in Home Assistant oder einem Immich-Album, als Bildschirmschoner des Panels.",
   "play.shards.from": "Von Glassworks · in diese App eingebaut",

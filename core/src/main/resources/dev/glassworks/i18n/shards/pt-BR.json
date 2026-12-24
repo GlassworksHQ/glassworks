@@ -3,6 +3,7 @@
   "shards.add.busy": "Outro shard está sendo instalado. Tente de novo daqui a pouco.",
   "shards.add.cantRun": "Não roda neste painel",
   "shards.add.configure": "Configurar {name}",
+  "shards.add.description.gestures": "Gestos na tela que avisam o Home Assistant, mudam de visualização ou iniciam o Assist.",
   "shards.add.description.intercom": "Transforma o painel num interfone: os painéis ligam uns para os outros sem servidor para configurar, e um porteiro SIP também pode chamar.",
   "shards.add.description.photos": "Um relógio em tela cheia sobre fotos de Minha mídia do Home Assistant ou de um álbum do Immich, como protetor de tela do painel.",
   "shards.add.failed": "Não foi possível instalar. Tente de novo.",

@@ -3,6 +3,7 @@
   "shards.add.busy": "Instaluje się inny shard. Spróbuj ponownie za chwilę.",
   "shards.add.cantRun": "Nie zadziała na tym panelu",
   "shards.add.configure": "Skonfiguruj {name}",
+  "shards.add.description.gestures": "Gesty dotykowe, które powiadamiają Home Assistant, zmieniają widok lub uruchamiają Assist.",
   "shards.add.description.intercom": "Zmienia panel w domofon: panele dzwonią do siebie bez konfigurowania serwera, a stacja drzwiowa SIP też może do niego dzwonić.",
   "shards.add.description.photos": "Zegar na pełnym ekranie na tle zdjęć z Moich multimediów w Home Assistant lub z albumu Immich, jako wygaszacz ekranu panelu.",
   "shards.add.failed": "Nie udało się zainstalować. Spróbuj ponownie.",

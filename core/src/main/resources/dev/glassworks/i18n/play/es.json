@@ -1,4 +1,5 @@
 {
+  "play.shards.description.gestures": "Gestos táctiles que avisan a Home Assistant, cambian de vista o inician Assist.",
   "play.shards.description.intercom": "Convierte el panel en un intercomunicador: los paneles se llaman entre sí sin configurar ningún servidor, y un portero SIP también puede llamarlo.",
   "play.shards.description.photos": "Un reloj a pantalla completa sobre fotos de «Mis medios» de Home Assistant o de un álbum de Immich, como salvapantallas del panel.",
   "play.shards.from": "De Glassworks · integrado en esta app",

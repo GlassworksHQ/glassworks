@@ -3,6 +3,7 @@
   "shards.add.busy": "Another shard is installing. Try again in a moment.",
   "shards.add.cantRun": "Can't run on this panel",
   "shards.add.configure": "Configure {name}",
+  "shards.add.description.gestures": "Touch gestures that tell Home Assistant, change the view or start Assist.",
   "shards.add.description.intercom": "Call another panel or answer your SIP door station right from the wall.",
   "shards.add.description.photos": "Show a clock over photos from Home Assistant or Immich when the panel is idle.",
   "shards.add.failed": "Couldn't install it. Try again.",

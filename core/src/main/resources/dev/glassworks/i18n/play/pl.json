@@ -1,4 +1,5 @@
 {
+  "play.shards.description.gestures": "Gesty dotykowe, które powiadamiają Home Assistant, zmieniają widok lub uruchamiają Assist.",
   "play.shards.description.intercom": "Zmienia panel w domofon: panele dzwonią do siebie bez konfigurowania serwera, a stacja drzwiowa SIP też może do niego dzwonić.",
   "play.shards.description.photos": "Zegar na pełnym ekranie na tle zdjęć z Moich multimediów w Home Assistant lub z albumu Immich, jako wygaszacz ekranu panelu.",
   "play.shards.from": "Od Glassworks · wbudowany w tę aplikację",

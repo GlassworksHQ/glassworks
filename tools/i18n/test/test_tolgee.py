@@ -21,6 +21,7 @@ scratch_git.leave_the_real_one()
 SHARDS = {
     'shard-photos': 'shards/photos/src/main/shard/words',
     'shard-intercom': 'shards/intercom/src/main/shard/words',
+    'shard-gestures': 'shards/gestures/src/main/shard/words',
 }
 
 
