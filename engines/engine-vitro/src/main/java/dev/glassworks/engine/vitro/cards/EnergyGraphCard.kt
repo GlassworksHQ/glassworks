@@ -448,6 +448,8 @@ private class ChartHeader(ctx: VitroCardContext, private val title: TextView, pr
 
     init {
         setPadding(ctx.px(16f), top, ctx.px(16f), 0)
+        // A chip that's wider than its room runs into the padding.
+        clipToPadding = false
         addView(title)
         addView(chips)
     }

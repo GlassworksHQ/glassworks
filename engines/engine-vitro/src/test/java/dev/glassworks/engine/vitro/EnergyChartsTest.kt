@@ -777,6 +777,19 @@ class EnergyChartsTest {
         assertTrue("${tip()}", tip().orEmpty().lines().first().matches(Regex("\\d+:\\d\\d [AP]M")))
     }
 
+    /** In a 150 px card a total's chip runs into the header's padding, whole. */
+    @Test
+    fun aChipThatRunsIntoThePaddingIsWhole() {
+        growth = growth + ("sensor.in" to listOf(1234.5, 6789.25))
+        val c = show(card("energy-usage-graph", ",title:'Energy usage'"), 150f)
+        val chip = all(c).filterIsInstance<TextView>().first { "kWh" in it.text && (it.parent as? View)?.javaClass?.simpleName == "Chips" }
+        val at = android.graphics.Rect(0, 0, chip.width, chip.height).also { (c as ViewGroup).offsetDescendantRectToMyCoords(chip, it) }
+        assertTrue("it's past the content: $at of ${c.width}", at.right > c.width - ctx.px(16f))
+        val b = Bitmap.createBitmap(c.width, c.height, Bitmap.Config.ARGB_8888).also { c.draw(Canvas(it)) }
+        val y = at.centerY()
+        assertTrue("its end border is drawn", (at.right - 3..at.right).any { it < b.width && b.getPixel(it, y) != b.getPixel(at.right + 2, y) })
+    }
+
     // ------------------------------------------------------------------ zoomed (#3830)
 
     private fun host(v: View) = all(v).filterIsInstance<ZoomableChart>().single()
