@@ -80,7 +80,7 @@ class PhotosShard internal constructor(
      * panel's language: the docs and the Panel night mode blueprint call it by this one.
      */
     override fun entities(): List<ApiEntity> = listOf(
-        SwitchEntity(shard.objectId(PhotoKeys.NIGHT), "Screensaver night mode", "mdi:weather-night", EntityCategory.CONFIG,
+        SwitchEntity(shard.objectId(PhotoKeys.NIGHT), name = "Screensaver night mode", icon = "mdi:weather-night", category = EntityCategory.CONFIG,
             get = { shard.prefs.getBoolean(PhotoKeys.NIGHT, false) },
             set = { on ->
                 shard.prefs.edit().putBoolean(PhotoKeys.NIGHT, on).apply()
