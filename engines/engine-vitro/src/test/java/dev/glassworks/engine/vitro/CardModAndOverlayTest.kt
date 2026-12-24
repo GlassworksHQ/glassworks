@@ -811,7 +811,7 @@ class CardModAndOverlayTest {
         // is rebuilt and the card goes to its island.
         val vv = vitroView(
             EntityStore(),
-            """{"views": [{"cards": [{"type": "custom:mushroom-template-card", "card_mod": {"style": {"mushroom-shape-icon$": ".shape { color: red }"}}}]}]}""",
+            """{"views": [{"cards": [{"type": "custom:mushroom-template-card", "card_mod": {"style": {"ha-tile-icon$": ".shape { color: red }"}}}]}]}""",
         )
         assertEquals(0, vv.lastMetrics.webIslandCards)
         val cardMod = listOf(
