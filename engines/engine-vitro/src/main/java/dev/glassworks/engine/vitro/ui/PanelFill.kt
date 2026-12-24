@@ -9,7 +9,9 @@ import android.view.View
 import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityFilterConfig
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.CardModStyle
+import org.json.JSONObject
 
 /**
  * Whether this card is as tall as the panel view it's the card of (#3904). hui-panel-view, its hui-card and HA's own containers
@@ -22,6 +24,8 @@ internal fun CardConfig.fillsPanel(): Boolean = when {
     type == "horizontal-stack" || type == "grid" -> true
     type == "conditional" -> childCards.firstOrNull()?.fillsPanel() == true
     type == "entity-filter" -> EntityFilterConfig.innerCard(this).fillsPanel()
+    type == "custom:auto-entities" -> (raw.optJSONObject("card")?.optString("type").orEmpty().ifEmpty { "entities" })
+        .let { LovelaceParser.parseCard(JSONObject().put("type", it)) }.fillsPanel()
     // An empty state in it centers its text in the view.
     type == "vertical-stack" -> hasPanelEmptyState()
     isFlowCard -> true
@@ -52,6 +56,7 @@ internal class PanelScrollView(context: Context) : InsetScrollView(context) {
     private var fills = false
     private var exactly = false
     private var height: CardModStyle? = null
+    private var margins = 0
 
     /**
      * What the child was last measured with: its width's spec, the view's height for it, and its own spec. As long as nothing in
@@ -66,12 +71,14 @@ internal class PanelScrollView(context: Context) : InsetScrollView(context) {
 
     /**
      * [fills]: the card is as tall as the view, or taller for its content. [exactly]: never taller, whatever it is by itself (a flow
-     * card draws itself into any height). [height]: the card's card_mod, when its height counts ([panelHeightPx]).
+     * card draws itself into any height). [height]: the card's card_mod, when its height counts ([panelHeightPx]). [margins]: what a
+     * card_mod `margin` adds above and below the card, px: `height: 100%` doesn't count it, so such a card reaches past the view.
      */
-    fun fill(fills: Boolean, exactly: Boolean = false, height: CardModStyle? = null) {
+    fun fill(fills: Boolean, exactly: Boolean = false, height: CardModStyle? = null, margins: Int = 0) {
         this.fills = fills
         this.exactly = exactly
         this.height = height
+        this.margins = margins
         // The view's background is the card's to carry, and to scroll, only where it covers the view (ViewBackdropController).
         isFillViewport = fills && height == null
         lastRoom = -1
@@ -101,17 +108,18 @@ internal class PanelScrollView(context: Context) : InsetScrollView(context) {
      * view, as it was the last time. Then only the card itself measures twice, and its rows once.
      */
     private fun heightFor(child: View, width: Int, room: Int): Int {
-        val filled = MeasureSpec.makeMeasureSpec(room, MeasureSpec.EXACTLY)
-        val own = MeasureSpec.makeMeasureSpec(room, MeasureSpec.UNSPECIFIED)
+        val full = room + margins
+        val filled = MeasureSpec.makeMeasureSpec(full, MeasureSpec.EXACTLY)
+        val own = MeasureSpec.makeMeasureSpec(full, MeasureSpec.UNSPECIFIED)
         height?.panelHeightPx(room, resources.displayMetrics.density)?.let { px ->
-            return if (px == OWN_HEIGHT) own else MeasureSpec.makeMeasureSpec(px, MeasureSpec.EXACTLY)
+            return if (px == OWN_HEIGHT) own else MeasureSpec.makeMeasureSpec(px + margins, MeasureSpec.EXACTLY)
         }
         if (exactly) return filled
         val wasTaller = MeasureSpec.getMode(lastSpec) == MeasureSpec.UNSPECIFIED && lastRoom >= 0
-        val ask = if (wasTaller) own else MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST)
+        val ask = if (wasTaller) own else MeasureSpec.makeMeasureSpec(full, MeasureSpec.AT_MOST)
         child.measure(width, ask)
         asked = ask
-        return if (child.measuredHeight < room) filled else own
+        return if (child.measuredHeight < full) filled else own
     }
 
     companion object {

@@ -86,6 +86,7 @@ class PanelFillTest {
             """{"type":"media-control","entity":"media_player.a"}""", """{"type":"clock"}""", """{"type":"date"}""", """{"type":"energy-sankey"}""", """{"type":"power-sankey"}""",
             """{"type":"entity-filter","entities":["light.a"],"conditions":[{"condition":"state","state":"on"}]}""",
             """{"type":"conditional","conditions":[],"card":{"type":"entities","entities":["light.a"]}}""",
+            """{"type":"custom:auto-entities","card":{"type":"entities"},"entities":["light.a"]}""", """{"type":"custom:auto-entities","card":{"type":"glance"},"entities":["light.a"]}""",
             """{"type":"custom:mushroom-template-card","primary":"Hi"}""", """{"type":"custom:mushroom-light-card","entity":"light.a","fill_container":true}""",
         )) panel(card) { scroll -> assertEquals(card, 480, cards(scroll).last().height) }
     }
@@ -203,6 +204,14 @@ class PanelFillTest {
             measure()
             assertEquals(listOf(0, 0, 1, 0, 0), rows.map { it.measures })
         }
+    }
+
+    /** `height: 100%` is without the margin, on the page and here: the card keeps the view's height, and the page scrolls by the margin. */
+    @Test
+    fun aCardsMarginComesOnTop() = panel("""{"type":"entities","entities":["light.a"],"card_mod":{"style":"ha-card { margin: 24px; }"}}""") { scroll ->
+        assertEquals(960 - 48 to 480, cards(scroll).single().let { it.width to it.height })
+        assertEquals(24, scroll.at(cards(scroll).single()).top)
+        assertTrue(scroll.canScrollVertically(1))
     }
 
     /**

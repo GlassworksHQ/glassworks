@@ -80,7 +80,8 @@ internal fun VitroView.buildPanelView(view: ViewConfig, ctx: VitroCardContext): 
         PanelScrollView(context).apply {
             // The warning over a card scrolls with it: the card's own height isn't known apart there.
             val alone = view.cards.size == 1
-            fill(card.fillsPanel(), exactly = flow && alone, height = layoutStyle(card, ctx).takeIf { it.heightImportant && alone })
+            fill(card.fillsPanel(), exactly = flow && alone, height = layoutStyle(card, ctx).takeIf { it.heightImportant && alone },
+                margins = (built as? MarginCardFrame)?.let { it.paddingTop + it.paddingBottom } ?: 0)
             isVerticalScrollBarEnabled = false
             addView(wrapped, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
