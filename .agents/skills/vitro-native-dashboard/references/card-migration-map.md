@@ -368,6 +368,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.confirmation.anyOf[2].keys.exemptions.why` | the dialog's words are text, and an exemption names a user by its ID |
 | `defs.confirmation.anyOf[2].why` | the dialog's words are text, and an exemption names a user by its ID |
 | `defs.confirmationText.why` | the dialog's words are text, and an exemption names a user by its ID |
+| `defs.mediaQuery.why` | Vitro reads a width or a height in px and the orientation in a media query |
 | `defs.condition.cases.time.keys.after.why` | a time from an entity isn't read |
 | `defs.condition.cases.time.keys.before.why` | a time from an entity isn't read |
 | `defs.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
@@ -460,7 +461,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.bubbleSubAttribute.why` | Bubble formats a forecast or a nested attribute its own way |
 | `defs.bubbleSubContent.why` | Bubble writes a template, a nested attribute, a forecast or a device's, area's or floor's name its own way |
 | `defs.bubbleSubCondition.why` | a visibility condition Vitro doesn't check on a Bubble Card sub-button |
-| `defs.bubbleSubCondition.cases.screen.keys.media_query.why` | Vitro reads a minimum and a maximum width in px here |
 | `defs.bubbleSubButton.why` | Vitro draws Bubble's plain sub-buttons and its menus, not its sliders |
 | `defs.bubbleSubMenu.gap` | a sub-button's menu of a list Vitro doesn't draw: an alarm's modes, which can need a code, or a list this kind of entity doesn't have |
 | `defs.bubbleMenuStack.gap` | a sub-button's menu with its icon over or under its text, where Bubble squeezes the arrow |

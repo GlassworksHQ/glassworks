@@ -10,9 +10,11 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.EntityTogglePair
+import dev.glassworks.engine.vitro.cards.HaRowSlider
 import dev.glassworks.engine.vitro.cards.HaSwitchView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -320,5 +322,46 @@ class ToggleCommandsTest {
         assertTrue("waits for a state", sw.isOn)
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(600))
         assertTrue("no state came: back to closed", !sw.isOn)
+    }
+
+    /** `hui-fan-entity-row`: a switch only for a fan that turns on or off, else a slider past 6 speeds, else its state. */
+    @Test
+    fun aFanWithoutOnAndOffHasASliderOrItsStateInPlaceOfASwitch() {
+        fun shows(card: View) = all(card).filter { it.isShown }.mapNotNull { v ->
+            when (v) { is HaSwitchView -> "switch"; is HaRowSlider -> "slider"; else -> (v as? TextView)?.text?.toString()?.takeIf { it == "On" } }
+        } + listOfNotNull(all(card).filterIsInstance<EntityRowView>().singleOrNull()?.stateText?.toString()?.takeIf { it == "On" })
+        for (form in listOf(forms.first(), """{"entity": "ID", "secondary_info": "entity-id"}""")) {
+            fun row(features: Int, step: Any?) = put("fan.a", "on", "supported_features" to features, "percentage_step" to step, "percentage" to 40)
+                .let { card(form.replace("ID", "fan.a")) }
+            assertEquals("$form on and off", listOf("switch"), shows(row(1 or 16 or 32, 1)))
+            assertEquals("$form off alone", listOf("switch"), shows(row(16, 1)))
+            assertEquals("$form 4 speeds", listOf("On"), shows(row(1, 100.0 / 3)))
+            assertEquals("$form none", listOf("On"), shows(row(0, null)))
+            val card = row(1, 10)
+            // This row is 292 px wide, and HA hides the state beside a slider in one of 300 px or less.
+            assertEquals("$form 11 speeds", listOf("slider"), shows(card))
+            val slider = all(card).filterIsInstance<HaRowSlider>().single()
+            assertEquals(40.0, slider.value, 0.0)
+            calls.clear()
+            assertTrue(slider.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null))
+            idle()
+            assertEquals(listOf("fan.set_percentage fan.a"), calls)
+            assertEquals(50, (store["fan.a"]!!.attributes["percentage"] as Number).toInt())
+            put("fan.a", "unavailable", "supported_features" to 1)
+            assertTrue("$form unavailable", !slider.isEnabled)
+            // A fan the page has no state for as the card is built: the row follows what it turns out to be.
+            for ((features, expected) in listOf(1 to listOf("slider"), 49 to listOf("switch"), 0 to listOf("On"))) {
+                val late = "fan.late$features"
+                val lateCard = card(form.replace("ID", late))
+                put(late, "on", "supported_features" to features, "percentage_step" to 1, "percentage" to 40)
+                assertEquals("$form late, $features", expected, shows(lateCard))
+            }
+            // What it supports changes while the card is open.
+            val changing = row(49, 1)
+            for ((features, expected) in listOf(1 to listOf("slider"), 0 to listOf("On"), 1 to listOf("slider"), 49 to listOf("switch"))) {
+                put("fan.a", "on", "supported_features" to features, "percentage_step" to 1, "percentage" to 40)
+                assertEquals("$form then $features", expected, shows(changing))
+            }
+        }
     }
 }

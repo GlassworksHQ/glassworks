@@ -1,0 +1,89 @@
+{
+ "title": "Entities rows with a number slider and a state the row has no room for at any of the widths: the two shrink together, the text wraps where it can, and a word too wide is cut at the row's end; one without a value (#3768). A state with room shows whole in Vitro, on purpose: EntityRowControlsTest",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   "number.gone",
+   "input_number.flow",
+   "number.power",
+   "input_number.level"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "number.gone": {
+    "state": "unavailable",
+    "last_changed": "-35m",
+    "attributes": {
+     "friendly_name": "Boiler",
+     "min": 0,
+     "max": 100,
+     "step": 1,
+     "mode": "slider"
+    }
+   },
+   "input_number.flow": {
+    "state": "81250",
+    "last_changed": "-35m",
+    "attributes": {
+     "friendly_name": "Flow",
+     "min": 0,
+     "max": 100000,
+     "step": 10,
+     "mode": "slider",
+     "unit_of_measurement": "cubic meters each hour past the main valve"
+    }
+   },
+   "number.power": {
+    "state": "11250",
+    "last_changed": "-35m",
+    "attributes": {
+     "friendly_name": "Power",
+     "min": 0,
+     "max": 20000,
+     "step": 100,
+     "mode": "slider",
+     "unit_of_measurement": "Watt der Donaudampfschifffahrtsgesellschaft"
+    }
+   },
+   "input_number.level": {
+    "state": "35",
+    "last_changed": "-35m",
+    "attributes": {
+     "friendly_name": "Level",
+     "min": 0,
+     "max": 100,
+     "step": 1,
+     "mode": "slider",
+     "unit_of_measurement": "%"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "number.gone",
+    "pl": "demo",
+    "en": "Boiler"
+   },
+   {
+    "ei": "input_number.flow",
+    "pl": "demo",
+    "en": "Flow"
+   },
+   {
+    "ei": "number.power",
+    "pl": "demo",
+    "en": "Power"
+   },
+   {
+    "ei": "input_number.level",
+    "pl": "demo",
+    "en": "Level"
+   }
+  ],
+  "devices": []
+ }
+}

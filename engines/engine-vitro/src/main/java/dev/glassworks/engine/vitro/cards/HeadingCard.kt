@@ -21,6 +21,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.PausableTimer
+import dev.glassworks.engine.vitro.ui.holds
 import dev.glassworks.engine.vitro.ui.inlineLeft
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -31,6 +32,7 @@ import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONArray
 import org.json.JSONObject
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
@@ -370,10 +372,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // whether it's a button badge: what the row's height reads, from the badges that show.
         val badgeConditions = (0 until badgeConfigs.length()).map { visibilityOf(badgeConfigs.optJSONObject(it)) }
         val badgeIsButton = (0 until badgeConfigs.length()).map { badgeConfigs.optJSONObject(it)?.optString("type") == "button" }
-        fun badgeShown(i: Int) = badgeConditions[i].all { c ->
-            VisibilityCondition.evaluateAt(c, ctx.now(), { id -> ctx.store[id] }, ctx.context.resources.configuration.screenWidthDp.takeIf { it > 0 } ?: 1024,
-                ctx.haUser().optString("id", "").ifEmpty { null }, ctx.scope.viewColumns)
-        }
+        fun badgeShown(i: Int) = ctx.holds(badgeConditions[i])
         // `.title` and its icon read `--primary-text-color`, a subtitle `--secondary-text-color`: a card_mod's on this
         // ha-card, else an enclosing card's, else the theme's (#3100: mod-card-panel-shape's headings are #6f7b90).
         val textVar = if (isSubtitle) "secondary-text-color" else "primary-text-color"
@@ -499,7 +498,8 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         val showState = cfg.defaultOn("show_state")
         val colorSpec = cfg.text("color")
         val content = HaStateDisplay.contentOf(cfg.opt("state_content"))
-        val configuredName = cfg.text("name")
+        // `formatEntityName(stateObj, config.name)`: text, or the name picker's parts, read as it draws.
+        fun nameOf(s: EntityState) = HaEntityName.format(cfg.opt("name"), eid, s.friendlyName) ?: s.displayName
         val tap = ActionConfig.parse(cfg.actionOf("tap_action"), "none")
         val hold = ActionConfig.parse(cfg.actionOf("hold_action"), "none")
         val doubleTap = ActionConfig.doubleTap(cfg)
@@ -539,7 +539,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // draw again each second while on screen; null when it doesn't, or the state is hidden.
         val ticking: (EntityState, Long) -> String? = { s, now ->
             if (!showState) null
-            else HaStateDisplay.of(s, content, now, ctx.haConfig(), dashUnavailable = true, name = configuredName ?: s.displayName)
+            else HaStateDisplay.of(s, content, now, ctx.haConfig(), dashUnavailable = true, name = nameOf(s))
                 .takeIf { it.tickMs != null }?.text
         }
         fun render(s: EntityState?) {
@@ -558,7 +558,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             state.layoutParams = (state.layoutParams as LayoutParams).apply { marginStart = if (showIcon && showState) ctx.px(3f) else 0 }
             icon.setIcon(MdiIcons.resolveIconName(explicitIcon, s), s?.let(::iconColor) ?: ctx.theme.secondaryTextColor)
             if (s == null) { ctx.showRelativeOr(state, null, "…", ticking); return }
-            val name = configuredName ?: s.displayName
+            val name = nameOf(s)
             item.contentDescription = name
             ctx.showRelativeOr(state, s, HaStateDisplay.of(s, content, ctx.now(), ctx.haConfig(), dashUnavailable = true, name = name).text, ticking)
         }

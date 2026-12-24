@@ -13,6 +13,7 @@ import android.text.TextPaint
 import android.text.TextUtils
 import android.text.style.AlignmentSpan
 import android.widget.TextView
+import dev.glassworks.platform.Platform
 import kotlin.math.max
 import kotlin.math.min
 
@@ -203,6 +204,9 @@ internal object GeckoWrap {
      * between those characters as well.
      */
     fun breaksBetweenChars(text: CharSequence): Boolean = text.any { it.code in 0x0E00..0x0EFF || it.code in 0x2E80..0xFAFF || it.code in 0xFF00..0xFFEF }
+
+    /** Where [text]'s line-break opportunities end each run, by Unicode's rules, as Android lays text out ([Platform.lineBreaks]). */
+    fun lineBreaks(text: String): List<Int> = Platform.lineBreaks(text)
 
     /** The whole-text spans of [source] (a line box, a font), to carry over to a text built from its lines. */
     fun wholeSpans(source: CharSequence): List<Any> {
