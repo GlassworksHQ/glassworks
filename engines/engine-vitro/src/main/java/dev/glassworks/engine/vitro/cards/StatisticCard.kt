@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.energy.EnergyRequests
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.model.truthyText
+import dev.glassworks.engine.vitro.panels.AskWhenBack
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
@@ -25,6 +26,7 @@ import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.whileShown
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -82,7 +84,11 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
      * The value is read again every five minutes while attached. It waits while the card does ([paused]), and reads at
      * once on resume if five minutes went by meanwhile.
      */
-    private val refetch = PausableTimer(ctx.main) { fetch(); scheduleRefetch() }
+    private val refetch = PausableTimer(ctx.main) {
+        // Hidden by its conditions: it reads as it shows again.
+        if (ctx.whileShown.now) fetch()
+        scheduleRefetch()
+    }
 
     init {
         for (t in listOf(nameView, valueView, unitView)) (t as? GeckoCutText)?.pageParagraph = true
@@ -117,8 +123,10 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
         if (statisticId.isNotEmpty() && !external) observe(statisticId) { render() } else render()
         // What HA's card names a statistic without a state by: on the energy period too, where whether it asks depends on
         // which of its scripts came first. The statistic itself is read there once the collection has its period.
-        if (energy == null || external) fetchMetadata()
-        if (energy == null) fetch()
+        if (energy == null || external) renewing { ctx.whileShown.eachTime { if (metadata == null) fetchMetadata() } }
+        // Read again each time it's back on the page too (a layout that moved the card), as HA does on reconnect.
+        if (energy == null) renewing { ctx.whileShown.eachTime(::fetch) }
+        renewing { { back.cancel() } }
     }
 
     private fun lineBox(tv: TextView, cssPx: Float) {
@@ -157,11 +165,14 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
         val msg = JSONObject().put("type", "recorder/statistic_during_period").put("statistic_id", statisticId)
         periodFields(msg)
         val generation = ++fetchGeneration
+        val epoch = ctx.haConnectionEpoch()
         ctx.callWs(msg) { ok, result, err ->
             ctx.main.post {
                 if (generation != fetchGeneration) return@post
                 if (!ok) {
-                    showError(err?.optString("message", "").orEmpty().ifEmpty { "Unknown error" })
+                    // No connection: the value it has stays, and it's read again once there is one.
+                    if (err == null || AskWhenBack.isLost(err)) return@post back.begin(epoch, ::readAgain)
+                    showError(err.optString("message", "").ifEmpty { "Unknown error" })
                     return@post
                 }
                 val stats = result as? JSONObject
@@ -176,12 +187,26 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
         }
     }
 
+    /** A read the connection didn't let through waits here for the next one. */
+    private val back = AskWhenBack(ctx)
+
+    /** Hidden by its conditions, it reads as it shows. */
+    private fun readAgain() {
+        if (!ctx.whileShown.now) return
+        fetch()
+        if (metadata == null) fetchMetadata()
+    }
+
     private fun fetchMetadata() {
         if (statisticId.isEmpty()) return
         val msg = JSONObject().put("type", "recorder/get_statistics_metadata").put("statistic_ids", JSONArray().put(statisticId))
-        ctx.callWs(msg) { ok, result, _ ->
+        val epoch = ctx.haConnectionEpoch()
+        ctx.callWs(msg) { ok, result, err ->
             ctx.main.post {
-                if (!ok) return@post
+                if (!ok) {
+                    if (err == null || AskWhenBack.isLost(err)) back.begin(epoch, ::readAgain)
+                    return@post
+                }
                 metadata = (result as? JSONArray)?.optJSONObject(0)
                 render()
             }
@@ -236,15 +261,10 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
         refetch.setPaused(paused)
     }
 
-    /** Attached before: a later attach (a layout that moved the card) fetches again, as HA does on reconnect. */
-    private var attachedBefore = false
-
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         running = true
         refetch.setPaused(paused)
-        if (attachedBefore && energy == null) fetch()
-        attachedBefore = true
         scheduleRefetch()
         followEnergy()
     }

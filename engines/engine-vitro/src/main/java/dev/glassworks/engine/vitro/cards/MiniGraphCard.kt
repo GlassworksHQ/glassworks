@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.HaRootVars
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.Attention
+import dev.glassworks.engine.vitro.ui.CardGate
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
@@ -26,6 +27,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.guardedRunnable
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.whileShown
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import dev.glassworks.engine.vitro.model.text
@@ -124,6 +126,9 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
      */
     private var lastReadAt = 0L
 
+    /** It has been hidden for a while: an answer on its way says nothing any more, and it reads anew when it shows. */
+    private var left = false
+
     init {
         layout.header = if (mg.showName || mg.showIcon) MiniGraphLayout.Header(if (mg.showName) name else null, if (mg.showIcon) icon else null) else null
         layout.primary = if (mg.showState) MiniGraphLayout.StateRow(primary.indicator, primary.value, primary.uom, primary.under) else null
@@ -156,7 +161,16 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         setGuardedClickListener { tap(mg.tapAction.text("entity") ?: mg.entities.firstOrNull()?.entity) }
         primary.value.setGuardedClickListener { tap(mg.entities.firstOrNull()?.entity) }
         primary.uom.setGuardedClickListener { tap(mg.entities.firstOrNull()?.entity) }
-        loadHistory()
+        // As it's built, each time it's back on the page, and each time its conditions let it show again. Out of sight on
+        // the page it reads as it comes into it ([onVisibilityChanged], [onPausedChanged]): a kept view that comes back
+        // doesn't make all its graphs read at once.
+        renewing {
+            ctx.whileShown.eachTime {
+                if (isAttachedToWindow && (!isShown || paused)) return@eachTime
+                left = false
+                loadHistory()
+            }
+        }
     }
 
     /** handleClick.js: the card's `tap_action` for [entityId]; mini-graph-card runs no hold or double tap. */
@@ -366,6 +380,8 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
      */
     private fun loadHistory() {
         ctx.main.removeCallbacks(historyRefresh)
+        // Hidden by its conditions: it reads as it shows.
+        if (!ctx.whileShown.now) return
         val gen = historyGeneration
         lastReadAt = ctx.now()
         if (isAttachedToWindow && isShown && !paused) ctx.main.postDelayed(historyRefresh, HISTORY_REFRESH_MS)
@@ -479,7 +495,10 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
     }
 
     private var historyShown = false
-    private var attachedBefore = false
+    private val leave = Runnable {
+        left = true
+        dropReads()
+    }
 
     /**
      * Hidden (a cached view not shown) or culled: the refresh stops, and an answer already on its way still lands. On
@@ -499,18 +518,14 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         historyShown = isShown
-        val again = attachedBefore
-        attachedBefore = true
-        if (isShown && !paused) {
-            if (again) loadHistory() else {
-                ctx.main.removeCallbacks(historyRefresh)
-                ctx.main.postDelayed(historyRefresh, HISTORY_REFRESH_MS)
-            }
-        }
+        ctx.main.removeCallbacks(historyRefresh)
+        if (isShown && !paused) ctx.main.postDelayed(historyRefresh, HISTORY_REFRESH_MS)
     }
 
     override fun onDetachedFromWindow() {
         ctx.main.removeCallbacks(historyRefresh)
+        ctx.main.removeCallbacks(leave)
+        left = true
         clearTouch()
         dropReads()
         super.onDetachedFromWindow()
@@ -522,12 +537,15 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         val shown = isShown
         if (shown == historyShown) return
         historyShown = shown
+        ctx.main.removeCallbacks(leave)
         if (!shown) {
             ctx.main.removeCallbacks(historyRefresh)
             clearTouch()
-            dropReads()
+            left = false
+            ctx.main.postDelayed(leave, CardGate.KEEP_MS)
         } else if (!paused) {
-            loadHistory()
+            // Back at once: its history is as it was, and is read again when it's due.
+            if (left) loadHistory() else onPausedChanged(paused = false)
         }
     }
 

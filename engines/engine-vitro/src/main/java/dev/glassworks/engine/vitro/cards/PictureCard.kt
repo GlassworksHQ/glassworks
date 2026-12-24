@@ -101,7 +101,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private val stateImages: JSONObject? = config.raw.optJSONObject("state_image").takeIf { config.type != "picture" }
     /** The card's `image.*` entity: hui-image draws its own picture in place of the card's `image` (#3637). */
     private val ownImageEntity: String? = config.entity?.takeIf { config.type != "picture" && cameraImage == null && stateImages == null && it.startsWith("image.") }
-    private val stream = cameraImage != null && config.raw.optString("camera_view") == "live"
+    private val stream = !ctx.scope.lookOnly && cameraImage != null && config.raw.optString("camera_view") == "live"
     private val isLive = cameraImage != null
     private var latestPicture: String? = null
     private val filtered = CssFilteredImage(img)

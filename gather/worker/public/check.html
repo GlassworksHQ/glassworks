@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'" />
+  <title>Gather · Private check</title>
+  <link rel="stylesheet" href="/style.css" />
+  <header>
+    <h1><img src="/mark.svg" alt="" />Gather</h1>
+    <span>Private check · Experimental</span>
+  </header>
+  <main>
+    <section id="checkPage" hidden>
+      <small id="name"></small>
+      <h2 id="title"></h2>
+      <p id="description"></p>
+      <p id="requires"></p>
+      <p>
+        Gather runs these reads locally. Selecting the panel starts the check. No live session, automatic report or
+        device installation. ADB may ask you to authorize this computer.
+      </p>
+      <pre id="commands"></pre>
+      <button id="run">Choose device and run</button>
+      <details>
+        <summary>Run manually</summary>
+        <p>With <code id="tool"></code> installed, run the commands above in your terminal. <span id="guide"></span></p>
+        <textarea
+          id="values"
+          aria-label="Manual results"
+          rows="3"
+          maxlength="1500"
+          autocomplete="off"
+          spellcheck="false"
+        ></textarea>
+        <button class="secondary" id="compare">Review results</button>
+      </details>
+      <div id="results" hidden>
+        <h3>Review your GitHub reply</h3>
+        <textarea id="reply" aria-label="Editable report" rows="10" autocomplete="off" spellcheck="false"></textarea>
+        <div class="line">
+          <button id="copy">Copy Markdown</button><button id="download" class="secondary">Save locally</button
+          ><a id="issue" target="_blank" rel="noreferrer" hidden></a
+          ><button id="clear" class="quiet">Clear results</button>
+        </div>
+      </div>
+    </section>
+    <p id="status" role="status"></p>
+  </main>
+  <script type="module" src="/checks/client.js"></script>
+</html>

@@ -1,0 +1,225 @@
+import { DurableObject } from 'cloudflare:workers';
+
+const appOrigin = 'https://gather.glassworks.dev';
+const callback = appOrigin + '/auth/callback';
+const github = 'https://github.com/login/oauth/';
+const repo = 'GlassworksHQ/glassworks';
+// GitHub App user tokens last eight hours. Stay just inside that, so a long
+// bring-up is not interrupted by an hourly sign-in.
+const lifetime = 8 * 3600 - 300;
+const recheckMs = 60000;
+const graceMs = 10 * 60000;
+const handshake = '__Host-gather-login';
+const session = '__Host-gather';
+const allowed = new Set(['maintain', 'admin']);
+const random = () => base64url(crypto.getRandomValues(new Uint8Array(32)));
+function base64url(bytes) {
+  return btoa(String.fromCharCode(...bytes))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replaceAll('=', '');
+}
+function value(req, name) {
+  const raw = (req.headers.get('cookie') || '')
+    .split(/;\s*/)
+    .find((c) => c.startsWith(name + '='))
+    ?.slice(name.length + 1);
+  return /^[\w-]{43}$/.test(raw || '') ? raw : undefined;
+}
+function cookie(name, key = '', seconds = 0) {
+  return name + '=' + key + '; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=' + seconds;
+}
+function redirect(location, ...cookies) {
+  const headers = new Headers({ Location: location, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+  for (const c of cookies) headers.append('Set-Cookie', c);
+  return new Response(null, { status: 303, headers });
+}
+const authObject = (env, key) => env.LOGINS.get(env.LOGINS.idFromName(key));
+export const hosted = (url, env) =>
+  url.origin === appOrigin && env.LOCAL_DEMO !== '1' && !!env.GITHUB_CLIENT_ID && !!env.GITHUB_CLIENT_SECRET;
+export const local = (url, env) =>
+  env.LOCAL_DEMO === '1' && /^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/.test(url.origin);
+
+async function api(path, token) {
+  // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- the host is fixed to api.github.com and the login in the path is validated
+  const res = await fetch('https://api.github.com/' + path, {
+    headers: {
+      Authorization: 'Bearer ' + token,
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'Glassworks-Gather',
+    },
+    redirect: 'manual',
+    signal: AbortSignal.timeout(6000),
+  });
+  if (!res.ok) throw Object.assign(Error('Cannot verify GitHub access'), { status: res.status });
+  return res.json();
+}
+async function permission(token) {
+  const user = await api('user', token);
+  if (!Number.isSafeInteger(user.id) || !/^[a-z0-9-]{1,39}$/i.test(user.login)) return null;
+  const access = await api('repos/' + repo + '/collaborators/' + user.login + '/permission', token);
+  if (!allowed.has(access.role_name) || access.user?.id !== user.id) return null;
+  return { id: String(user.id), login: user.login };
+}
+
+// Only opaque random keys reach the browser. A login and an authorization attempt
+// use separate object names, so replaying a consumed callback cannot resume a session.
+export class Login extends DurableObject {
+  async begin(state, verifier) {
+    const expires = Date.now() + 600000;
+    await this.ctx.storage.setAlarm(expires);
+    await this.ctx.storage.put('attempt', { state, verifier, expires });
+  }
+  async consume(state) {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const attempt = await this.ctx.storage.get('attempt');
+      if (!attempt || attempt.expires <= Date.now() || state !== attempt.state) return null;
+      await this.ctx.storage.deleteAll();
+      return attempt.verifier;
+    });
+  }
+  async signIn(token, seconds) {
+    const user = await permission(token);
+    if (!user) return false;
+    const now = Date.now();
+    const expires = now + seconds * 1000;
+    await this.ctx.storage.setAlarm(expires);
+    await this.ctx.storage.put('session', { token, user, expires, checked: now });
+    return true;
+  }
+  async identify(includeToken = false) {
+    const current = await this.ctx.storage.get('session');
+    if (!current || current.expires <= Date.now()) return null;
+    let user = current.user;
+    const now = Date.now();
+    // Uploads and downloads arrive in many parts. Recheck the role once a minute
+    // rather than on each part, and ride out a short GitHub outage. A definite
+    // refusal still ends the session at once.
+    if (!(now - current.checked < recheckMs)) {
+      try {
+        user = await permission(current.token);
+      } catch (error) {
+        const refused =
+          [401, 403, 404].includes(error.status) && !(error.status === 403 && now - current.checked < graceMs);
+        if (refused) user = null;
+        else if (!(now - current.checked < graceMs)) throw error;
+      }
+      if (!user || user.id !== current.user.id) {
+        await this.clear();
+        return null;
+      }
+      // Somebody may have signed out during the check. Never write a session back.
+      const still = await this.ctx.storage.get('session');
+      if (still?.token !== current.token) return null;
+      if (user !== current.user) await this.ctx.storage.put('session', { ...still, checked: now });
+    }
+    return {
+      ...user,
+      ...(includeToken ? { token: current.token } : {}),
+      until: Math.min(current.expires, Date.now() + 300000),
+    };
+  }
+  async clear() {
+    await this.ctx.storage.deleteAll();
+  }
+  alarm() {
+    return this.clear();
+  }
+}
+
+export async function principal(req, env, includeToken = false) {
+  if (local(new URL(req.url), env)) return { id: 'demo', login: 'Local maintainer', until: Date.now() + 3600000 };
+  const key = value(req, session);
+  if (!key) return null;
+  try {
+    return await authObject(env, key).identify(includeToken);
+  } catch {
+    return null;
+  }
+}
+
+export async function auth(req, env) {
+  const url = new URL(req.url);
+  if (!hosted(url, env)) return new Response(null, { status: 404 });
+  if (url.pathname === '/auth/logout' && req.method === 'POST' && req.headers.get('Origin') === appOrigin) {
+    const key = value(req, session);
+    if (key) await authObject(env, key).clear();
+    return redirect('/', cookie(session));
+  }
+  if (req.method !== 'GET') return new Response(null, { status: 405 });
+  if (url.pathname === '/auth/login') {
+    const key = random(),
+      state = random(),
+      verifier = random();
+    const challenge = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+    await authObject(env, key).begin(state, verifier);
+    const args = new URLSearchParams({
+      client_id: env.GITHUB_CLIENT_ID,
+      redirect_uri: callback,
+      state,
+      code_challenge: base64url(new Uint8Array(challenge)),
+      code_challenge_method: 'S256',
+    });
+    return redirect(github + 'authorize?' + args, cookie(handshake, key, 600));
+  }
+  const denied = () => redirect('/?access=denied', cookie(handshake));
+  if (url.pathname !== '/auth/callback') return new Response(null, { status: 404 });
+  const key = value(req, handshake),
+    code = url.searchParams.get('code');
+  if (!key || !code) return denied();
+  try {
+    const verifier = await authObject(env, key).consume(url.searchParams.get('state'));
+    if (!verifier) return denied();
+    const response = await fetch(github + 'access_token', {
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      body: new URLSearchParams({
+        client_id: env.GITHUB_CLIENT_ID,
+        client_secret: env.GITHUB_CLIENT_SECRET,
+        code,
+        code_verifier: verifier,
+        redirect_uri: callback,
+      }),
+      redirect: 'manual',
+      signal: AbortSignal.timeout(6000),
+    });
+    const grant = response.ok ? await response.json() : {};
+    const token = grant.access_token;
+    const next = random();
+    const seconds = Math.min(lifetime, Number(grant.expires_in) > 600 ? Number(grant.expires_in) - 300 : lifetime);
+    if (typeof token !== 'string' || !token || !(await authObject(env, next).signIn(token, seconds))) return denied();
+    return redirect('/', cookie(handshake), cookie(session, next, seconds));
+  } catch {
+    return denied();
+  }
+}
+
+// Index the team's active sessions. No transcripts or owner credentials.
+export class Workspace extends DurableObject {
+  async list() {
+    const now = Date.now();
+    return [...(await this.ctx.storage.list()).values()]
+      .filter((row) => row.expires > now)
+      .sort((a, b) => b.expires - a.expires);
+  }
+  async add(row) {
+    await this.ctx.storage.put(row.key.slice(0, 24), row);
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(row.expires);
+  }
+  async summary(id, fields) {
+    const row = await this.ctx.storage.get(id);
+    if (row) await this.ctx.storage.put(id, { ...row, ...fields });
+  }
+  async remove(id) {
+    await this.ctx.storage.delete(id);
+  }
+  async alarm() {
+    const now = Date.now();
+    let next = Infinity;
+    for (const [id, row] of await this.ctx.storage.list()) {
+      if (row.expires <= now) await this.remove(id);
+      else next = Math.min(next, row.expires);
+    }
+    if (Number.isFinite(next)) await this.ctx.storage.setAlarm(next);
+  }
+}

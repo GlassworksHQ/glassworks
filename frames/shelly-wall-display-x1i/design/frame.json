@@ -118,7 +118,7 @@
       "support": "stable"
     },
     "relay": {
-      "support": "beta",
+      "support": "stable",
       "note": "Interchangeable 1- or 2-channel 5 A mains relay base and wired wall switch input."
     },
     "radio": {

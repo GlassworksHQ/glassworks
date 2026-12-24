@@ -518,6 +518,8 @@ open class MainActivity : Activity() {
             dev.glassworks.engine.PageCapture.place(pageHold, area)
         }
         override fun capturePage(done: (android.graphics.Bitmap?) -> Unit) = dev.glassworks.engine.PageCapture.capture(page, done)
+        override fun openBlock(block: dev.glassworks.engine.ViewBlock, done: (View?, dev.glassworks.engine.ViewProblem?) -> Unit) =
+            page?.openBlock(block, done)
         override fun hideMenu() { if (::settingsOverlay.isInitialized && settingsOverlay.isShowing) settingsOverlay.hide() }
         override fun userActivity() = glassworks.screen.userActivity()
         override fun openMoreInfo(entityId: String) {
@@ -546,6 +548,9 @@ open class MainActivity : Activity() {
         }
 
         override fun setCovered(covered: Boolean) { page?.setCovered(covered) }
+
+        override fun openBlock(block: dev.glassworks.engine.ViewBlock, done: (View?, dev.glassworks.engine.ViewProblem?) -> Unit) =
+            page?.openBlock(block, done)
     }
 
     /** Where the page was before a notification opened a view full screen. */
@@ -1314,7 +1319,7 @@ open class MainActivity : Activity() {
     }
 
     private val idlePrefs = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (resumed && (key == null || key == KioskPrefs.SCREENSAVER || key == KioskPrefs.SCREENSAVER_SEC)) extensionLayer?.bindIdle(prefs)
+        if (resumed && (key == null || key.startsWith(KioskPrefs.SCREENSAVER))) extensionLayer?.bindIdle(prefs)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
