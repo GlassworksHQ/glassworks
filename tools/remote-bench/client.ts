@@ -1437,7 +1437,7 @@ async function arm(p: Proposal) {
 
 const downloads = new Map<string, { name: string; sha: string; size: number }>();
 function showCopy(name: string, sha: string, id?: string) {
-  let list = $('localCopies') as HTMLElement | null;
+  let list = document.getElementById('localCopies');
   if (!list) {
     list = el('div', '', 'stack');
     list.id = 'localCopies';
@@ -1534,7 +1534,7 @@ function renderQueue() {
       cancel,
     );
     if (connectedMap()[p.transport] && !opening && !running && !arming)
-      queueMicrotask(() => execute(p, false, false, true));
+      queueMicrotask(() => void execute(p, false, false, true));
     return;
   }
   const action = p.kind === 'action';
@@ -1736,7 +1736,7 @@ function renderQueue() {
   const buttons = el('div', '', 'row');
   buttons.append(yes, ...(later ? [later] : []), no);
   card.append(note, buttons);
-  if (ready && !blocked && autoUntil > Date.now() && canAutoApprove(p)) queueMicrotask(() => execute(p, true));
+  if (ready && !blocked && autoUntil > Date.now() && canAutoApprove(p)) queueMicrotask(() => void execute(p, true));
 }
 
 let lastView = '';
@@ -1765,7 +1765,7 @@ function updateUi() {
     arming,
     board(),
     queue.length,
-    wanted && c[wanted],
+    c[wanted],
     busy,
     relayReady,
     !!autoUntil,
@@ -1941,7 +1941,7 @@ export function attachGather(link: GatherTransport) {
       feed.stop();
       pause();
       cancelArm();
-      $('localCopies')?.remove();
+      document.getElementById('localCopies')?.remove();
       downloads.clear();
       trouble = undefined;
       bridge = undefined;
