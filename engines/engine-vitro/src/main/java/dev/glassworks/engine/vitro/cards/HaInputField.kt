@@ -171,6 +171,11 @@ private val ONE_LINE = InputFilter { source, start, end, _, _, _ ->
     if (part.any { it == '\n' || it == '\r' }) part.filterNot { it == '\n' || it == '\r' } else null
 }
 
+/** An input of one line, as an `<input>`: no line break gets into it. Before its other filters, so a limit counts what's left. */
+internal fun EditText.takesOneLine() {
+    filters = arrayOf(ONE_LINE) + filters
+}
+
 /** The value of a read-only `<input>`: like an `EditText`'s, no text of its own to the device parity run (`VitroDump`). */
 internal class InputValueText(context: Context) : TextView(context)
 
@@ -293,7 +298,8 @@ internal class HaInputField(
             t.maxLines = 6
         }
         t.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f) // a password's input type sets a face of its own
-        t.filters = listOfNotNull(rules.max?.let { InputFilter.LengthFilter(it) }, ONE_LINE.takeIf { draft }).toTypedArray()
+        t.filters = listOfNotNull(rules.max?.let { InputFilter.LengthFilter(it) }).toTypedArray()
+        if (!multiline) t.takesOneLine()
     }
 
     /** How far right of its view, a fraction of a px, the text is drawn: where GeckoView has it. */

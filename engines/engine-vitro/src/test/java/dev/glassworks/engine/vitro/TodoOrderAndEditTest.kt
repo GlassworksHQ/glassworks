@@ -289,6 +289,38 @@ class TodoOrderAndEditTest {
         }
     }
 
+    /** The name is a one-line `<input>`: a pasted line break doesn't get in, and one the item had goes only with an edit (#3965). */
+    @Test
+    fun aNamesLineBreakIsntPastedInNorTakenOutUnasked() {
+        for (paste in listOf(true, false)) {
+            wsCalls.clear()
+            val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores"}""", items = listOf(TodoItem("u1", "Buy\nmilk", false)))
+            descendants(card).filterIsInstance<TodoItemRow>().first().performClick()
+            idle()
+            val v = card.editDialog!!.view!!
+            if (paste) v.summaryField.editor.setText("Oat\r\nmilk") else v.descriptionField!!.editor.setText("Two\nbottles")
+            idle()
+            v.saveButton.performClick()
+            idle()
+            val data = wsCalls.single { it.optString("service") == "update_item" }.getJSONObject("service_data")
+            if (paste) assertEquals("Oatmilk", data.getString("rename"))
+            else {
+                assertFalse("nobody renamed it", data.has("rename"))
+                assertEquals("a description has lines", "Two\nbottles", data.getString("description"))
+            }
+        }
+    }
+
+    @Test
+    fun aPastedLineBreakIsntAddedWithAnItem() {
+        val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores"}""")
+        val input = descendants(card).filterIsInstance<android.widget.EditText>().first()
+        input.setText("Oat\nmilk")
+        input.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE)
+        idle()
+        assertTrue("$wsCalls", wsCalls.any { it.optString("service") == "add_item" && it.getJSONObject("service_data").getString("item") == "Oatmilk" })
+    }
+
     @Test
     fun savingAnItemWithoutAStatusMakesItActiveOrDoneAsHaDoes() {
         // dialog-todo-item-editor's `_saveItem` always sends `status: this._checked ? completed : needs_action`.
