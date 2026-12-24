@@ -47,7 +47,7 @@
     }
    },
    "sensor.den_temperature": {
-    "state": "21.4",
+    "state": "20.14",
     "last_changed": -480,
     "attributes": {
      "state_class": "measurement",
