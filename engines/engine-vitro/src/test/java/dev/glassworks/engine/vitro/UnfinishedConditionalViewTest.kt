@@ -71,7 +71,8 @@ class UnfinishedConditionalViewTest {
     }
 
     @Test fun itsErrorCardIsOnThePage() {
-        check("masonry", beside = true) { """{"cards": [$it, $tile]}""" }
+        // Two cards one high each: HA fills a column up to five before it starts the next.
+        check("masonry", beside = false) { """{"cards": [$it, $tile]}""" }
         check("sections", beside = true) { """{"type": "sections", "sections": [{"type": "grid", "cards": [$it, $tile]}]}""" }
         check("a stack", beside = false) { """{"cards": [{"type": "vertical-stack", "cards": [$it, $tile]}]}""" }
         check("layout-card", beside = true) { """{"cards": [{"type": "custom:layout-card", "layout_type": "horizontal", "layout": {"width": 200, "max_cols": 2}, "cards": [$it, $tile]}]}""" }
