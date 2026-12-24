@@ -664,6 +664,28 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         canvas.restore()
     }
 
+    /** A text of the chart as it stands in this view, px: where its line begins, how wide it is, and its middle. */
+    internal class Label(val text: String, val left: Float, val width: Float, val cy: Float, val size: Float, val bold: Boolean, val color: Int)
+
+    /** The chart's texts, for the parity run (#3528): the scene's own, placed as [onDraw] does. Worked out here alone, when asked. */
+    internal fun labels(): List<Label> {
+        ensureScene()
+        val s = scene ?: return emptyList()
+        val w = ECharts.clientSize(boxWidthCss())
+        val rtl = pageRtl(this)
+        val left = if (rtl) ExactOrigin.snap(ExactOrigin.of(this), (boxWidthCss().toDouble() - w) * density).toFloat() else 0f
+        val kx = density * ECharts.canvasStretch(w, density, if (rtl) width - left else ECharts.shownSize(w, density))
+        val ky = density * ECharts.canvasStretch(ECharts.clientSize(hCss), density)
+        val measure = Paint(textPaint)
+        return (s.texts + over?.texts.orEmpty()).filter { it.border == 0f && it.text.isNotEmpty() }.map { t ->
+            measure.cssTypeface = VitroFonts.system(if (t.bold) 700 else 400)
+            measure.textSize = t.size
+            val wide = measure.measureText(t.drawn)
+            val start = when (t.align) { Paint.Align.CENTER -> t.x - wide / 2f; Paint.Align.RIGHT -> t.x - wide; else -> t.x }
+            Label(t.text, left + start * kx, wide * kx, t.cy * ky, t.size * kx, t.bold, t.color)
+        }
+    }
+
     override fun onDetachedFromWindow() {
         clearLabels()
         super.onDetachedFromWindow()
