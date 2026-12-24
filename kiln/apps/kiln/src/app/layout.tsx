@@ -7,6 +7,8 @@ import { MarkDefs } from '../components/Mark';
 import { earlyScript } from '../i18n/early';
 import { KilnI18n } from '../i18n/KilnI18n';
 import { Bench } from '../report/Bench';
+import { gatherEarlyScript } from '../report/gatherEarly';
+import { GatherInvite } from '../report/GatherInvite';
 import './globals.css';
 
 // The same faces and variable names as glassworks.dev, which the brand tokens (--f-sans, --f-mono) read.
@@ -36,12 +38,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     // the browser's language may replace `lang` before React runs (i18n/early.ts, I18n.tsx)
     <html lang="en" className={`${inter.variable} ${mono.variable}`} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: earlyScript() }} />
+        <script dangerouslySetInnerHTML={{ __html: gatherEarlyScript() + earlyScript() }} />
       </head>
       <body>
         <MarkDefs />
         <LeaveGuard />
         <KilnI18n>
+          <GatherInvite />
           {process.env.NEXT_PUBLIC_KILN_BENCH === '1' && <Bench />}
           {children}
         </KilnI18n>

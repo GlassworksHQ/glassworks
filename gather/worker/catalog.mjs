@@ -13,12 +13,15 @@ const frames = readdirSync(root, { withFileTypes: true })
       display,
       boot,
       render,
+      kind,
+      base,
+      kiln,
     } = JSON.parse(readFileSync(new URL(name + '/design/frame.json', root)));
     if (id !== name) throw Error('Mismatched frame directory');
     const src = new URL(name + '/design/render.webp', root);
     const image = render === 'render.webp' && existsSync(src);
     if (image) copyFileSync(src, new URL(id + '.webp', assets));
-    return { id, name: title, status, summary, display, boot: { androidApi: boot?.androidApi }, image };
+    return { id, name: title, status, summary, display, boot: { androidApi: boot?.androidApi }, image, kind, base, kiln };
   });
 writeFileSync(
   new URL('src/local-catalog.mjs', import.meta.url),
