@@ -183,12 +183,14 @@ internal object ButtonCardPicture {
             plain = card.background
             isOn = true
             val mod = card.activeCardMod
+            val theme = card.cardTheme
             val sides = card.drawnBorderSides
             val clear = mod.copy(backgroundColor = Color.TRANSPARENT, backgroundGradient = null, backgroundLayers = null)
             val border = if (sides.none { it > 0 }) null
-                else buildCardModSurface(clear, ctx.theme, ctx.dp, cardModSurfaceOnly = false, stripRadius = card.stripRadius).background
-            val radius = if (card.stripRadius) 0f else (mod.borderRadiusDp ?: ctx.theme.cardBorderRadiusDp) * ctx.dp
-            val under = CardPictureDrawable(bitmap, style, ctx.dp, mod.backgroundColor ?: ctx.theme.cardBackgroundColor, sides, radius)
+                else buildCardModSurface(clear, theme, ctx.dp, cardModSurfaceOnly = false, stripRadius = card.stripRadius).background
+            val radius = if (card.stripRadius) 0f else (mod.borderRadiusDp ?: theme.cardBorderRadiusDp) * ctx.dp
+            // Only the color of `--ha-card-background`: the picture takes the place of a gradient in it.
+            val under = CardPictureDrawable(bitmap, style, ctx.dp, mod.backgroundColor ?: theme.cardBackgroundColor, sides, radius)
             card.background = if (border == null) under else LayerDrawable(arrayOf(under, border))
         }
 

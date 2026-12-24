@@ -77,7 +77,7 @@ class ButtonCardPictureTest {
 
     private fun card(vararg d: Pair<String, String>, state: JSONArray? = null, loaded: Boolean = true, entity: String? = "light.a") = card(d.toList(), state, loaded, entity)
 
-    private fun card(d: List<Pair<String, String>>, state: JSONArray? = null, loaded: Boolean = true, entity: String? = "light.a"): CustomButtonCardView {
+    private fun card(d: List<Pair<String, String>>, state: JSONArray? = null, loaded: Boolean = true, entity: String? = "light.a", css: String = ""): CustomButtonCardView {
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
@@ -85,9 +85,12 @@ class ButtonCardPictureTest {
             watchConnection = { heard -> connection += heard; { connection -= heard } },
         )
         val json = JSONObject().put("type", "custom:button-card").putOpt("entity", entity).put("show_icon", false).put("show_name", false)
-            .put("styles", styles(listOf("height" to "100px", "border" to "none", "border-radius" to "0px") + d))
+            .put("styles", styles(listOf("height" to "100px") + (if (css.isEmpty()) listOf("border" to "none", "border-radius" to "0px") else emptyList()) + d))
         if (state != null) json.put("state", state)
-        val v = CustomButtonCardView(ctx, LovelaceParser.parseCard(json))
+        if (css.isNotEmpty()) json.put("card_mod", JSONObject().put("style", css))
+        val config = LovelaceParser.parseCard(json)
+        val v = CustomButtonCardView(ctx, config)
+        if (css.isNotEmpty()) (v.getChildAt(0) as CardSurface).applyCardMod(config)
         activity.setContentView(v, ViewGroup.LayoutParams(200, ViewGroup.LayoutParams.WRAP_CONTENT))
         layout(v) // A picture is asked for at the size it's drawn at, once that's known.
         if (loaded) settle()
@@ -329,6 +332,17 @@ class ButtonCardPictureTest {
         (square.getChildAt(0) as CardSurface).makeSeamless(keepBackground = true)
         assertEquals("kept, with square corners, and no color from the far side", listOf("red"), shot(square).at(0 to 0))
         assertTrue(all == shot(square).at(corners))
+    }
+
+    /** The card's own `--ha-card-…` variables (#3992) reach what is under a picture and round it. */
+    @Test fun aCardsOwnVariablesReachItsPicture() {
+        val small = listOf("background-image" to quarters, "background-size" to "20px", "background-repeat" to "no-repeat")
+        fun styled(css: String) = card(small, css = "ha-card { $css }")
+        val own = shot(styled("--ha-card-background: #0f0; --ha-card-border-width: 10px; --ha-card-border-color: #00f; --ha-card-border-radius: 0px"))
+        assertEquals("the border and its square corner, then the fill", listOf("blue", "blue", "green"), own.at(0 to 0, 5 to 50, 60 to 50))
+        assertEquals("the picture starts inside the border", "red", own.at(12 to 12).single())
+        val gradient = styled("--ha-card-background: linear-gradient(#0f0, #0f0)")
+        assertEquals("a picture takes the place of a gradient", "none", shot(gradient).at(60 to 50).single())
     }
 
     /**
