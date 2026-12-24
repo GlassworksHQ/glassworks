@@ -73,8 +73,8 @@ class VideoBytesTest {
 
     @Test fun `a file that jumps about without end is given up`() {
         bytes.open()
-        assertThrows(IOException::class.java) { repeat(50) { read(if (it % 2 == 0) 19 * block else (it % 9) * block, 10) } }
-        assertTrue("${asked.size} questions", asked.size <= VideoBytes.MAX_OPENS)
+        assertThrows(IOException::class.java) { repeat(50) { read(it * 7 % 20 * block, 10) } }
+        assertEquals(VideoBytes.MAX_OPENS, asked.size)
         bytes.close()
         assertEquals(0, open)
     }
