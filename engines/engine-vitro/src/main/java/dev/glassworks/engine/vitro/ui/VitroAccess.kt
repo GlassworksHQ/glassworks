@@ -145,6 +145,9 @@ internal object VitroAccess {
     fun applyDefaults(root: View) {
         if (root.visibility != View.VISIBLE) return
         if (root is AdapterView<*>) {
+            // Android's lists are clickable from the start, and say the same of the box round each row. Without a tap of the
+            // list's own only what's in the rows is something to press (#4060).
+            if (root.onItemClickListener == null) root.isClickable = false
             if (declared.add(root)) root.accessibilityDelegate = LIST
         } else if (isControl(root)) {
             if (!explicitlyFocusable(root)) root.isFocusable = true
@@ -201,7 +204,7 @@ internal object VitroAccess {
 
     private val BUTTON = RoleDelegate(A11yRole.BUTTON, null, null)
 
-    /** Android's lists call themselves clickable: only their rows are something to press, and to stop at (#4060). */
+    /** A list is where its rows are, no stop of its own. Android says how many there are, and which one each is. */
     private val LIST = object : View.AccessibilityDelegate() {
         override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
             super.onInitializeAccessibilityNodeInfo(host, info)
