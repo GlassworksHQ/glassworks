@@ -230,20 +230,29 @@ class EnergyChartsTest {
         assertEquals(1f, chart(power).alphaIn(power))
     }
 
-    /** One row of a section is 56 px, and four of its columns can be 150 px: the notice is whole there. */
+    /** One row of a section is 56 px, and four of its columns can be 150 px: the notice is whole there, in German too. */
     @Test
     fun aLowGaugeSaysItWhole() {
+        val key = "ui.components.data-table.load_error"
         HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray().put(JSONObject().put("ei", "sensor.fossil").put("pl", "co2signal"))))
         put("sensor.fossil", "Fossil", "40", "%")
-        // Home Assistant here knows no `energy/fossil_energy_consumption`.
-        val gauge = EnergyGaugeCardView(ctx, LovelaceParser.parseCard(JSONObject("{type:'energy-carbon-consumed-gauge'}")), EnergyGaugeCardView.Kind.CARBON)
-        activity.setContentView(LinearLayout(activity).apply { addView(gauge, LinearLayout.LayoutParams(ctx.px(150f), ctx.px(56f))) })
-        idle()
-        val notice = all(gauge).filterIsInstance<HaAlert>().single()
-        assertTrue("inside the card", notice.top >= 0 && notice.bottom <= gauge.height)
-        val words = all(notice).filterIsInstance<TextView>().single()
-        assertTrue("its words are whole", words.layout.height <= words.height && words.top >= notice.paddingTop && words.bottom <= notice.height - notice.paddingBottom)
-        assertEquals(HaText.ui("ui.components.data-table.load_error"), words.text.toString().replace('\n', ' '))
+        val before = HaText.installed()
+        for ((language, said) in listOf("en" to HaText.ui(key), "de" to "Daten konnten nicht geladen werden")) {
+            HaText.install(language, before + (key to said))
+            // Home Assistant here knows no `energy/fossil_energy_consumption`.
+            val gauge = EnergyGaugeCardView(ctx, LovelaceParser.parseCard(JSONObject("{type:'energy-carbon-consumed-gauge'}")), EnergyGaugeCardView.Kind.CARBON)
+            activity.setContentView(LinearLayout(activity).apply { addView(gauge, LinearLayout.LayoutParams(ctx.px(150f), ctx.px(56f))) })
+            idle()
+            val notice = all(gauge).filterIsInstance<HaAlert>().single()
+            assertTrue("$said: inside the card", notice.top >= 0 && notice.bottom <= gauge.height)
+            val words = all(notice).filterIsInstance<TextView>().single()
+            assertEquals(said, words.text.toString().replace('\n', ' '))
+            val lines = words.layout
+            val lowest = words.top + words.totalPaddingTop + lines.getLineBaseline(lines.lineCount - 1) + words.paint.fontMetrics.descent
+            val highest = words.top + words.totalPaddingTop + lines.getLineBaseline(0) + words.paint.fontMetrics.ascent
+            assertTrue("$said: its words are whole, $highest to $lowest of ${notice.height}", highest >= 0 && lowest <= notice.height && lowest - words.top <= words.height)
+        }
+        HaText.install("en", before)
         HaDisplay.reset()
     }
 
