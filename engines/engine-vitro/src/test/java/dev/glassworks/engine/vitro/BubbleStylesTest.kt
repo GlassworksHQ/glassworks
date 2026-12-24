@@ -391,7 +391,8 @@ class BubbleStylesTest {
             assertEquals("a menu", 0, colors("bubble-select-list-background-color" to image).menu().background)
             assertEquals("an icon's color is the text's then", context(theme()).theme.primaryTextColor, colors("bubble-icon-color" to image).iconColor(on, raw))
         }
-        assertEquals("a color Vitro can't read is still one: the next, as before", GREEN, colors("bubble-main-background-color" to "color-mix(in srgb, red 50%, blue)").mainBackground())
+        assertEquals("a mix is a color", 0xFF800080.toInt(), colors("bubble-main-background-color" to "color-mix(in srgb, red, blue)").mainBackground())
+        assertEquals("a color Vitro can't read is still one: the next, as before", GREEN, colors("bubble-main-background-color" to "oklch(0.7 0.1 150)").mainBackground())
     }
 
     /** A pop-up's close button has `background`, which does draw a gradient. */

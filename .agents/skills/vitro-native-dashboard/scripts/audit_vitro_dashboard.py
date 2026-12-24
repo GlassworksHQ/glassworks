@@ -413,11 +413,17 @@ def css_sheet(text: str):
         at = close + 1
 
 
+_MIX = "color-mix("
+# The spaces Vitro mixes in, and whether each has a hue.
+_MIX_SPACES = {"srgb": False, "srgb-linear": False, "oklab": False, "oklch": True, "hsl": True, "hwb": True}
+
+
 class _Paint:
     """A color of a card's own CSS, read once front to back (theme/CssPaint.kt)."""
 
     def __init__(self, text: str):
         self.text, self.at = text, 0
+        self.themed = False  # whether a var() was read
 
     def run(self, chars: str) -> str:
         start = self.at
@@ -443,6 +449,8 @@ class _Paint:
         start = self.at
         if self.eat("#"):
             return len(self.run(string.hexdigits)) in (3, 4, 6, 8)
+        if self.text[self.at:self.at + len(_MIX)].lower() == _MIX:
+            return self.mix(depth)
         word = self.run(string.ascii_letters).lower()
         if not self.eat("("):
             return word == "transparent" or word in NATIVE_OPTIONS["defs"]["cssNamedOpaque"]["values"]
@@ -450,6 +458,7 @@ class _Paint:
             return self.variable(depth)
         self.run(CSS_SPACE)
         if word in ("rgb", "rgba") and self.eat("var("):
+            self.themed = True
             self.run(CSS_SPACE)
             if not self.name():
                 return False
@@ -468,7 +477,52 @@ class _Paint:
             self.at += 1
         return self.eat(")") and re.search(NATIVE_OPTIONS["defs"]["cssColorFunction"]["pattern"], self.text[start:self.at]) is not None
 
+    def mix(self, depth: int) -> bool:
+        """`color-mix(in <space> [<way> hue], <paint> [<%>], <paint> [<%>])`, whose shares may stand before the paints too."""
+        if depth >= 5:
+            return False
+        self.at += len(_MIX)
+        start = self.at
+        while self.at < len(self.text) and self.text[self.at] not in ",()":
+            self.at += 1
+        how = [w for w in re.split(r"[ \t\n\r\f]+", self.text[start:self.at].lower()) if w]
+        if len(how) not in (2, 4) or how[0] != "in" or how[1] not in _MIX_SPACES:
+            return False
+        if len(how) == 4 and not (_MIX_SPACES[how[1]] and how[2] in ("shorter", "longer", "increasing", "decreasing") and how[3] == "hue"):
+            return False
+        none = 0
+        for _ in range(2):
+            if not self.eat(","):
+                return False
+            self.run(CSS_SPACE)
+            share = self.percent()
+            before = share is not None
+            if before and not self.run(CSS_SPACE):
+                return False
+            if not self.paint(depth + 1):
+                return False
+            gap = self.text[self.at - 1] == ")" or self.text[self.at:self.at + 1] in tuple(CSS_SPACE)
+            self.run(CSS_SPACE)
+            if not before:
+                share = self.percent()
+                if share is not None and not gap:
+                    return False
+            none += share == 0
+            self.run(CSS_SPACE)
+        return self.eat(")") and none < 2
+
+    def percent(self):
+        """A share from 0 to 100, or None and nothing read."""
+        start = self.at
+        self.eat("+")
+        share = self.run(string.digits + ".")
+        if re.fullmatch(r"[0-9]{1,6}(?:\.[0-9]{1,6})?|\.[0-9]{1,6}", share) and float(share) <= 100 and self.eat("%"):
+            return float(share)
+        self.at = start
+        return None
+
     def variable(self, depth: int) -> bool:
+        self.themed = True
         self.run(CSS_SPACE)
         if depth >= 5 or not self.name():
             return False
@@ -481,8 +535,11 @@ class _Paint:
 
 
 def css_paint(text: str, kind: str) -> bool:
-    """Whether a `paint` spec takes the text: a color, a `background` or a `border`."""
+    """Whether a `paint` spec takes the text: a color, a `background`, a `border`, or a `mix`: a color-mix() of plain colors."""
     bare = text.strip(CSS_SPACE).lower()
+    if kind == "mix":
+        r = _Paint(text)
+        return bare.startswith(_MIX) and r.paint(0) and r.done() and not r.themed
     if kind != "color" and bare == "none" or kind == "border" and bare == "0":
         return True
     r = _Paint(text)
@@ -1311,7 +1368,7 @@ def _is_plain_css_color(raw: str) -> bool:
     if s in _CSS_NAMED_COLORS or _CSS_HEX_COLOR.match(s):
         return True
     m = _CSS_RGB_COLOR.match(s) or _CSS_HSL_COLOR.match(s)
-    return m is not None and all(_CSS_CHANNEL.match(m.group(i)) for i in (1, 2, 3))
+    return m is not None and all(_CSS_CHANNEL.match(m.group(i)) for i in (1, 2, 3)) or "var(" not in s and css_paint(s, "color")
 
 
 def _mg_num(v):
@@ -2259,7 +2316,7 @@ def _is_gradient_color(tok: str) -> bool:
         return True
     if re.fullmatch(r"#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})", t):
         return True
-    if re.match(r"^(?:rgb|rgba|hsl|hsla|hwb|oklch|oklab|lab|lch|color|var)\(", t):
+    if re.match(r"^(?:rgb|rgba|hsl|hsla|hwb|oklch|oklab|lab|lch|color|color-mix|var)\(", t):
         return True
     return bool(re.fullmatch(r"[a-z]+", t)) and t not in _GRADIENT_KEYWORDS
 

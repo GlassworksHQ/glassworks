@@ -95,7 +95,7 @@ internal class BubbleStyles private constructor(private val won: Map<String, Map
 internal class BubbleLook private constructor(private val styles: BubbleStyles?, uses: BubbleUses?, page: (String) -> String?) {
     /**
      * Whether a color in these styles, of a part the card has ([BubbleUses]), names a variable that holds something Vitro
-     * doesn't read as one (a gradient, `color-mix()`): the card is a web card then, never half styled. A card without
+     * doesn't read as one (a gradient, `oklch()`): the card is a web card then, never half styled. A card without
      * `styles` never is: it takes the theme's colors as [BubbleColors] always has.
      */
     var unreadable = false
