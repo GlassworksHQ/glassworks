@@ -183,23 +183,29 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         // ha-tile-container's `.container { margin: calc(-1 * var(--ha-card-border-width, 1px)) }`: the row runs over the
         // card's side borders, as Vitro's tile and alert rows do (they lay out from the card's outer edge). Inset by the
         // border, the icon and name sat a device px right of HA's at 1.5 (s-area-display_type-compact).
-        val side = -drawnBorderPx
+        // Inside a border thicker than the variable's, it starts where the container does.
+        val over = containerOverPx
+        val near = kotlin.math.floor(over + 0.5f).toInt()
+        val far = -kotlin.math.floor(-over + 0.5f).toInt()
+        val side = -drawnBorderPx + near.coerceAtLeast(0)
         (tileRowView.layoutParams as LinearLayout.LayoutParams).takeIf { it.leftMargin != side || it.rightMargin != side }?.let {
             it.leftMargin = side; it.rightMargin = side
         }
-        if (displayType == "compact" && controls.hasFeatures) {
+        if (displayType == "compact") {
             // The compact tile's negative margins extend its controls to the outer card edges.
             // They pass the snapped border by a fraction of a px: snapped at each end, as the tile's container is.
-            val over = containerOverPx
             (col.layoutParams as LayoutParams).apply {
-                topMargin = side + kotlin.math.floor(over + 0.5f).toInt()
-                bottomMargin = side - kotlin.math.floor(-over + 0.5f).toInt()
+                val inset = contentInsets
+                topMargin = near - inset[1]
+                bottomMargin = far - inset[3]
             }
             clipToPadding = false
         }
         // The feature's track is a share of `.container`, which card_mod's `ha-card` padding insets.
         controls.measure(MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - 2 * side)
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
+        // Without controls the row is the card's own, not in a [FeatureColumn].
+        if (displayType == "compact") tileRowView.keepMinimumHeight()
     }
 
     override fun layOutFromOriginY() {

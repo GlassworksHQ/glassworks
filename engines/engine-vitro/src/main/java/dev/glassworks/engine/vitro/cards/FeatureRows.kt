@@ -38,6 +38,9 @@ internal class FeatureColumn(context: Context, private val row: View) : LinearLa
 
     /** The rows of two under an inline feature. */
     internal var pairs: List<InlineFeaturePair> = emptyList()
+
+    /** Off for a Mushroom card, which centers what it has no room for. */
+    var keepsInfoHeight = true
     private var taken = false
 
     init { orientation = VERTICAL }
@@ -48,7 +51,7 @@ internal class FeatureColumn(context: Context, private val row: View) : LinearLa
      */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        row.keepMinimumHeight()
+        if (keepsInfoHeight) row.keepMinimumHeight()
     }
 
     @SuppressLint("ClickableViewAccessibility")
