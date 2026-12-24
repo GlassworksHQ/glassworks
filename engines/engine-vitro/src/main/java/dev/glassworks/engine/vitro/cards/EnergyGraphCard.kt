@@ -520,22 +520,32 @@ internal class Chips(private val ctx: VitroCardContext) : ViewGroup(ctx.context)
         val w = MeasureSpec.getSize(widthMeasureSpec)
         // One wider than the row gives way to it, down to its longest word.
         for (v in all) v.measure(MeasureSpec.makeMeasureSpec(ceil(min(whole(v), max(w.toFloat(), least(v)))).toInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-        val rows = rows(w)
-        setMeasuredDimension(w, rows.sumOf { r -> r.maxOf { it.measuredHeight } } + gap * max(0, rows.size - 1))
+        setMeasuredDimension(w, tops(rows(w)).last().roundToInt())
+    }
+
+    /** A chip's height as a page has it, unrounded: its lines, 4 px over and under them, and its border. */
+    private fun tall(v: TextView) = v.lineCount * 1.2f * 14f * ctx.theme.fontScale * ctx.dp + 8f * ctx.dp + 2 * dev.glassworks.engine.vitro.ui.CardSurface.borderPx(1f, ctx.dp)
+
+    /** Where each of [rows] starts, and at the end where the last one ends: only the sums are rounded, as on a page. */
+    private fun tops(rows: List<List<TextView>>): List<Float> {
+        val out = arrayListOf(0f)
+        for ((i, r) in rows.withIndex()) out += out.last() + r.maxOf(::tall) + if (i < rows.size - 1) 8f * ctx.dp else 0f
+        return out
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val rtl = pageRtl(this)
-        var y = 0
-        for (row in rows(r - l)) {
+        val rows = rows(r - l)
+        val tops = tops(rows)
+        for ((i, row) in rows.withIndex()) {
+            val y = tops[i].roundToInt()
             // From the page's end back.
             var x = 0
             for (v in row.asReversed()) {
                 val left = if (rtl) x else r - l - x - v.measuredWidth
-                v.layout(left, y, left + v.measuredWidth, y + v.measuredHeight)
+                v.layout(left, y, left + v.measuredWidth, (tops[i] + tall(v)).roundToInt())
                 x += v.measuredWidth + gap
             }
-            y += row.maxOf { it.measuredHeight } + gap
         }
     }
 }

@@ -787,7 +787,27 @@ class EnergyChartsTest {
         assertTrue("it's past the content: $at of ${c.width}", at.right > c.width - ctx.px(16f))
         val b = Bitmap.createBitmap(c.width, c.height, Bitmap.Config.ARGB_8888).also { c.draw(Canvas(it)) }
         val y = at.centerY()
-        assertTrue("its end border is drawn", (at.right - 3..at.right).any { it < b.width && b.getPixel(it, y) != b.getPixel(at.right + 2, y) })
+        fun at(x: Int) = b.getPixel(x.coerceIn(0, b.width - 1), y)
+        // Its border's 1 px (2 at most) against the padding just past it.
+        assertTrue("its end border is drawn", (1..2).any { at(at.right - it) != at(at.right - 6) })
+    }
+
+    /** 64.4 + 12 + 39.2 px at a density of 1.5: the chart starts 116 px under the chips' top, not 64 + 12 + 39. */
+    @Test
+    fun theChipsHeightsAreAddedUpBeforeTheyreRounded() {
+        val c = show(card("energy-usage-graph", ",title:'Energy usage'"), 150f)
+        val chips = all(c).first { it.javaClass.simpleName == "Chips" } as ViewGroup
+        val of = (0 until chips.childCount).map { chips.getChildAt(it) as TextView }
+        assertTrue("one over the other: ${of.map { it.text }}", of.size > 1 && of[1].top > of[0].top)
+        val line = 1f
+        var end = 0f
+        for ((i, v) in of.withIndex()) {
+            assertEquals("chip $i", Math.round(end), v.top)
+            end += v.lineCount * 16.8f * ctx.dp + 8 * ctx.dp + 2 * line
+            assertEquals("chip $i", Math.round(end), v.bottom)
+            if (i < of.size - 1) end += 8 * ctx.dp
+        }
+        assertEquals(Math.round(end), chips.height)
     }
 
     // ------------------------------------------------------------------ zoomed (#3830)
