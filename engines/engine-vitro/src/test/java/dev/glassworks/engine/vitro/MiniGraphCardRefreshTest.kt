@@ -143,6 +143,8 @@ class MiniGraphCardRefreshTest {
             root.removeView(card)
             root.addView(card)
             assertEquals("$way: back on the page, in sight", 2, reads)
+            // Off the page, or it would go on reading beside the next one.
+            root.removeView(card)
         }
         check("culled") { card, away -> card.setCulled(away) }
         check("in a hidden view") { card, away -> card.setViewHidden(away) }
