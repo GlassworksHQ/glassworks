@@ -153,12 +153,15 @@ class TileRowSpillTest {
         vitro.useTestSession(session)
         activity.setContentView(vitro)
         vitro.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"type":"panel","cards":[${layout(first, others)}]}]}""")), null)
+        ShadowLooper.idleMainLooper()
+        // At the window's own height, which it takes again as taps go by: the row fills the panel view, its buttons in the middle of it.
+        val height = (vitro.parent as View).height
         repeat(3) {
             ShadowLooper.idleMainLooper()
-            vitro.measure(View.MeasureSpec.makeMeasureSpec(330, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY))
-            vitro.layout(0, 0, 330, 400)
+            vitro.measure(View.MeasureSpec.makeMeasureSpec(330, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            vitro.layout(0, 0, 330, height)
         }
-        return vitro to Bitmap.createBitmap(330, 400, Bitmap.Config.ARGB_8888).also { vitro.draw(Canvas(it)) }
+        return vitro to Bitmap.createBitmap(330, height, Bitmap.Config.ARGB_8888).also { vitro.draw(Canvas(it)) }
     }
 
     /**
