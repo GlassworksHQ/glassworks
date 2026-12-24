@@ -341,18 +341,18 @@ internal class IdleBlock(
     }
 }
 
-/** This theme with nothing drawn behind a card's content, and its text in [ink]. Icons keep their colors. */
+/** This theme with nothing to see behind a card's content ([ViewBlock.Ink.ground]), and its text in [ink]. Icons keep their colors. */
 internal fun ResolvedTheme.withoutCardSurface(ink: ViewBlock.Ink = ViewBlock.Ink.OVER_A_PHOTO): ResolvedTheme = copy(
     vars = vars + mapOf(
-        "ha-card-background" to "transparent",
+        "ha-card-background" to (ink.ground?.let(::css) ?: "transparent"),
         "ha-card-border-width" to "0",
         "ha-card-border-color" to "transparent",
         "ha-card-box-shadow" to "none",
         "ha-card-backdrop-filter" to "none",
         "primary-text-color" to css(ink.text),
         "secondary-text-color" to css(ink.quiet),
-    ),
-    cardBackgroundColor = Color.TRANSPARENT,
+    ) + ink.ground?.let { mapOf("card-background-color" to css(it)) }.orEmpty(),
+    cardBackgroundColor = ink.ground ?: Color.TRANSPARENT,
     cardBorderColor = Color.TRANSPARENT,
     cardBorderWidthDp = 0f,
     cardElevationDp = 0f,

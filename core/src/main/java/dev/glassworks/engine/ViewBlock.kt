@@ -22,8 +22,12 @@ data class ViewBlock(
     /** What the cards are drawn for: a photo, or whatever the block is placed on. */
     val ink: Ink = Ink.OVER_A_PHOTO,
 ) {
-    /** Colors that read on what is behind the block: [dark] picks the theme's light or dark side, and [clearCards] write in [text] and [quiet]. */
-    data class Ink(val dark: Boolean, val text: Int, val quiet: Int) {
+    /**
+     * Colors that read on what is behind the block: [dark] picks the theme's light or dark side, and [clearCards] write in
+     * [text] and [quiet]. [ground]: what is behind is this one solid color. The cards are filled with it, which looks as clear
+     * as nothing at all, and the menus and dialogs they open have a surface.
+     */
+    data class Ink(val dark: Boolean, val text: Int, val quiet: Int, val ground: Int? = null) {
         companion object {
             /** Light text, whatever the photo. */
             val OVER_A_PHOTO = Ink(dark = true, text = 0xFFFFFFFF.toInt(), quiet = 0xFFECECEC.toInt())
@@ -35,8 +39,10 @@ data class ViewBlock(
      * Info and pop-ups open on the page too, under the block: [onSheet] says when one of its cards opened one (true) and
      * when the page has none any more (false), so that the block can step aside. [onDialog]: a card opened a dialog of
      * Home Assistant's own page, or Assist, and nobody hears when that closes. Main thread.
+     *
+     * [aside]: it stepped aside for a sheet that an earlier block of the same view opened, so it hears when that is gone.
      */
-    class Use(val onSheet: (open: Boolean) -> Unit, val onDialog: () -> Unit)
+    class Use(val onSheet: (open: Boolean) -> Unit, val aside: Boolean = false, val onDialog: () -> Unit)
 }
 
 /** Why a [ViewBlock] can't be drawn. */

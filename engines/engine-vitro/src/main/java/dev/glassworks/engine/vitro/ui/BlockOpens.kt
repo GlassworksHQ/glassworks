@@ -25,12 +25,13 @@ internal class BlockOpens(
     private var until = 0L
 
     /** [ViewBlock.Use.onSheet] said true last. */
-    private var told = false
+    private var told = use.aside
     private val look = Runnable { look() }
 
     init {
         // Every sheet is a layer of the page. It leaves before the page knows it closed, so this looks a turn later.
         page.setOnHierarchyChangeListener(this)
+        if (told) soon(0) // it may be gone already
     }
 
     fun opens(what: Opens) {

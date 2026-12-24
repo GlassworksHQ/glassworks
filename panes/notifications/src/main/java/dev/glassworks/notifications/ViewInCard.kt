@@ -49,9 +49,9 @@ internal class ViewInCard(
     /** The cards have no surface of their own: they are drawn straight on the notification's glass, for its colors. */
     private var ink = ink()
 
-    private fun ink() = ViewBlock.Ink(dark = !o.look.light, text = o.look.colors.tx, quiet = o.look.colors.mu)
+    private fun ink() = ViewBlock.Ink(dark = !o.look.light, text = o.look.colors.tx, quiet = o.look.colors.mu, ground = o.look.glass)
 
-    /** [onSheet] said true last. */
+    /** [onSheet] said true last. It stays so while the view is asked for again: the new one hears when the sheet is gone. */
     private var aside = false
 
     /** It has something to show: the view, or why there is none. */
@@ -88,7 +88,6 @@ internal class ViewInCard(
         block?.close()
         block = null
         getChildAt(0)?.visibility = INVISIBLE
-        sheet(false) // nobody hears when it closes any more
     }
 
     private fun sheet(open: Boolean) {
@@ -105,7 +104,7 @@ internal class ViewInCard(
         val at = HaUrls.view(url)
         val width = (NotificationOverlay.CARD_DP - 2 * NotificationOverlay.CARD_SIDE_DP).toInt()
         val asked = at?.let {
-            val use = ViewBlock.Use(::sheet) { if (isOpen) onDialog() }
+            val use = ViewBlock.Use(::sheet, aside) { if (isOpen) onDialog() }
             o.openBlock?.invoke(ViewBlock(it.dashboard, it.view, width, clearCards = true, use = use, ink = ink), ::answered)
         }
         if (asked == null) later.post { if (isOpen) onCannot() } else block = asked

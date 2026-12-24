@@ -309,6 +309,7 @@ class ViewInCardTest {
         val first = asks.single().block
         assertTrue(first.clearCards)
         assertEquals(overlay.look.colors.tx, first.ink.text)
+        assertEquals("the glass is solid", 255, android.graphics.Color.alpha(first.ink.ground!!))
         overlay.theme = { dev.glassworks.theme.Themes.pick("glassworks/light") }
         overlay.applyTheme()
         later(10)
@@ -381,14 +382,25 @@ class ViewInCardTest {
         assertFalse(seen(view))
         use.onSheet(false)
         assertTrue(seen(view))
-        // The screen went off with it open: nobody says any more when it closes.
+        // The screen went off with it open, or Home Assistant did: the next view hears when it closes.
         use.onSheet(true)
         screenOn = false
         overlay.update(hub.state)
         screenOn = true
         overlay.update(hub.state)
         later(NotificationOverlay.VIEW_WAIT_MS)
+        assertEquals(2, asks.size)
+        asks[1].answer(null, ViewProblem.OFFLINE)
+        later(ViewInCard.RETRY_MS)
+        val next = asks[2].block.use!!
+        assertTrue(next.aside)
+        assertFalse("under the sheet", seen(text("Heating")))
+        next.onSheet(false)
         assertTrue(seen(text("Heating")))
+        // One that isn't up any more has nothing to wait for.
+        overlay.theme = { dev.glassworks.theme.Themes.pick("glassworks/light") }
+        overlay.applyTheme()
+        assertFalse(asks[3].block.use!!.aside)
     }
 
     @Test

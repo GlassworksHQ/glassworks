@@ -19,6 +19,8 @@ import dev.glassworks.engine.ViewBlock
 import dev.glassworks.engine.ViewProblem
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -40,6 +42,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
 import java.time.Duration
+
+private const val GLASS = 0xFF15161B.toInt()
 
 /** A dashboard view in a notification ([ViewBlock.use]): people use it as on the dashboard, over a scripted Home Assistant. */
 @RunWith(RobolectricTestRunner::class)
@@ -99,7 +103,8 @@ class BlockInUseTest {
 
     private lateinit var handle: AutoCloseable
 
-    private var ink = ViewBlock.Ink(dark = true, text = 0xFFF0F0F0.toInt(), quiet = 0xFFAAAAAA.toInt())
+    private var ink = ViewBlock.Ink(dark = true, text = 0xFFF0F0F0.toInt(), quiet = 0xFFAAAAAA.toInt(), ground = GLASS)
+    private var aside = false
 
     /** The last view the block drew. */
     private var drawn: View? = null
@@ -107,7 +112,7 @@ class BlockInUseTest {
     private fun open(path: String = "lamp"): View {
         var shown: View? = null
         var problem: ViewProblem? = null
-        handle = page.openBlock(ViewBlock("cards", path, 360, clearCards = true, use = ViewBlock.Use({ sheets += it }) { dialogs++ }, ink = ink)) { v, p -> shown = v; drawn = v; problem = p }!!
+        handle = page.openBlock(ViewBlock("cards", path, 360, clearCards = true, use = ViewBlock.Use({ sheets += it }, aside) { dialogs++ }, ink = ink)) { v, p -> shown = v; drawn = v; problem = p }!!
         awaitCondition("the view", tick = { later(50) }) { shown != null || problem != null }
         assertNull(problem)
         return shown!!.also {
@@ -162,6 +167,24 @@ class BlockInUseTest {
         assertEquals(0, dialogs)
     }
 
+    /** Home Assistant was away and the view is asked for again while its More Info is still open: the new one says when it's gone. */
+    @Test
+    fun aNewViewHearsTheOldOnesSheetClose() {
+        open("info")
+        tap(all(drawn!!).filterIsInstance<TileCardView>()[0])
+        handle.close()
+        aside = true
+        open("info")
+        assertEquals("still open", listOf(true), sheets)
+        main.closeMoreInfo()
+        later(2_000)
+        assertEquals(listOf(true, false), sheets)
+        handle.close()
+        open("info")
+        assertEquals("gone before it was there", listOf(true, false, false), sheets)
+        handle.close()
+    }
+
     /** The dashboard's own More Info is no reason to step aside, until a card here opens one in its place. */
     @Test
     fun aSheetOpenedFromTheDashboardIsntItsOwn() {
@@ -208,6 +231,9 @@ class BlockInUseTest {
         val before = open()
         main.setUserTheme("default", false)
         awaitCondition("drawn again", tick = { later(50) }) { drawn !== before }
+        val dark = drawn
+        main.setLocale(HaLocale.current, "Asia/Tokyo", HaText.version)
+        awaitCondition("and again", tick = { later(50) }) { drawn !== dark }
         handle.close()
     }
 
@@ -217,11 +243,13 @@ class BlockInUseTest {
         for (dark in listOf(true, false)) {
             main.setUserTheme("default", !dark)
             later(500)
-            ink = ViewBlock.Ink(dark, text = if (dark) 0xFFF0F0F0.toInt() else 0xFF101418.toInt(), quiet = 0xFF777777.toInt())
+            ink = ViewBlock.Ink(dark, text = if (dark) 0xFFF0F0F0.toInt() else 0xFF101418.toInt(), quiet = 0xFF777777.toInt(), ground = GLASS)
             val shown = open()
             assertEquals("dark: $dark", dark, all(shown).filterIsInstance<VitroView>().first().darkMode)
             val theme = ReflectionHelpers.getField<VitroCardContext>(all(shown).filterIsInstance<CardSurface>().first(), "ctx").theme
-            assertEquals(Color.TRANSPARENT, theme.cardBackgroundColor)
+            assertEquals("a menu has a surface, and a card none to see", GLASS, theme.cardBackgroundColor)
+            assertEquals("a dialog too", "#15161b", theme.vars["card-background-color"])
+            assertEquals(0f, theme.cardBorderWidthDp)
             assertEquals(listOf(ink.text, ink.quiet), listOf(theme.primaryTextColor, theme.secondaryTextColor))
             root.removeView(shown)
             handle.close()
