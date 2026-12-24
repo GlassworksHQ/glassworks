@@ -31,6 +31,9 @@ public abstract class CheckShard : DefaultTask() {
     /** The hardware it's useless without ([ShardExtension.requires]). */
     @get:Input public abstract val requires: ListProperty<String>
 
+    /** The rules whose findings its author has looked at ([ShardExtension.accept]). */
+    @get:Input public abstract val accept: ListProperty<String>
+
     /** Where the reports go. */
     @get:OutputDirectory
     public abstract val report: DirectoryProperty
@@ -38,7 +41,11 @@ public abstract class CheckShard : DefaultTask() {
     /** Checks it. */
     @TaskAction
     public fun check() {
-        val found = ShardCheck.check(shard.get().asFile, requires.get())
+        val found = try {
+            ShardCheck.check(shard.get().asFile, requires.get(), accept.get())
+        } catch (e: IllegalArgumentException) {
+            throw GradleException("shard { requires }: ${e.message}", e)
+        }
         val dir = report.get().asFile
         File(dir, "check.json").writeText(ReportText.json(found) + "\n")
         File(dir, "check.md").writeText(ReportText.markdown(found) + "\n")

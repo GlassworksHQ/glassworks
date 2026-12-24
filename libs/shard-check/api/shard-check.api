@@ -1,6 +1,5 @@
 public final class dev/glassworks/shard/check/Compatibility {
 	public static final field Companion Ldev/glassworks/shard/check/Compatibility$Companion;
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/glassworks/shard/check/Compatibility$Verdict;Ljava/lang/String;)V
 	public final fun getFrame ()Ljava/lang/String;
 	public final fun getName ()Ljava/lang/String;
 	public final fun getReason ()Ljava/lang/String;
@@ -22,8 +21,6 @@ public final class dev/glassworks/shard/check/Compatibility$Verdict : java/lang/
 }
 
 public final class dev/glassworks/shard/check/Finding {
-	public fun <init> (Ldev/glassworks/shard/check/Finding$Level;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
-	public synthetic fun <init> (Ldev/glassworks/shard/check/Finding$Level;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getFix ()Ljava/lang/String;
 	public final fun getLevel ()Ldev/glassworks/shard/check/Finding$Level;
 	public final fun getMessage ()Ljava/lang/String;
@@ -45,7 +42,6 @@ public final class dev/glassworks/shard/check/MainKt {
 }
 
 public final class dev/glassworks/shard/check/Report {
-	public fun <init> (Ldev/glassworks/shard/format/ShardPackage;Ljava/util/List;Ljava/util/List;)V
 	public final fun getCompatibility ()Ljava/util/List;
 	public final fun getFindings ()Ljava/util/List;
 	public final fun getPassed ()Z
@@ -61,7 +57,7 @@ public final class dev/glassworks/shard/check/ReportText {
 
 public final class dev/glassworks/shard/check/ShardCheck {
 	public static final field INSTANCE Ldev/glassworks/shard/check/ShardCheck;
-	public final fun check (Ljava/io/File;Ljava/util/List;)Ldev/glassworks/shard/check/Report;
-	public static synthetic fun check$default (Ldev/glassworks/shard/check/ShardCheck;Ljava/io/File;Ljava/util/List;ILjava/lang/Object;)Ldev/glassworks/shard/check/Report;
+	public final fun check (Ljava/io/File;Ljava/util/List;Ljava/util/List;)Ldev/glassworks/shard/check/Report;
+	public static synthetic fun check$default (Ldev/glassworks/shard/check/ShardCheck;Ljava/io/File;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Ldev/glassworks/shard/check/Report;
 }
 

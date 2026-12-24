@@ -11,7 +11,7 @@ An **error** stops the build and a submission. A **warning** is probably a mista
 | Rule | What it means | What to do |
 |---|---|---|
 | `main-class` | The manifest's `main` isn't in the package, or isn't a `Shard`. | Set `shard { main }` to your class. |
-| `main-constructor` | A panel can't make your class. | Give it a public constructor without arguments. |
+| `main-constructor` | A panel can't make your class. | Make it public and not abstract, with a public constructor without arguments. |
 | `undeclared-network`, `-microphone`, `-speaker`, `-camera`, `-audio` | The code uses something the manifest doesn't say. Owners read that list before they install. | Add it to `shard { uses }`. |
 | `unclaimed-microphone` | It records without taking the microphone, and fights the wake word for it. | `context.microphone.take()` before, `release()` after. |
 | `own-camera` | It opens the camera itself, and takes it from presence and streaming. | `context.camera` and its `analyze()`. |
@@ -33,6 +33,19 @@ An **error** stops the build and a submission. A **warning** is probably a mista
 | `native-page-size` | A 64-bit library won't load on Android 15 panels with 16 KB pages. | Link it with `-Wl,-z,max-page-size=16384`. |
 | `missing-class` | A library names a class that isn't there. Often an optional part of it. | Nothing, if your code doesn't need it. |
 | `newer-sdk` | The check is older than the shard's SDK. | Update the plugin. |
+| `unused-accept` | `accept` names a rule that found nothing. | Remove it from `accept`. |
+
+## When a check is wrong about your shard
+
+The checks look at all the code in the package, a library's unused parts too. A WebRTC library, for example, can open a camera and a microphone, even if your shard only plays video. When you've looked and a finding doesn't apply, accept its rule and say why:
+
+```kotlin
+shard {
+    accept = listOf("own-camera", "undeclared-camera") // the WebRTC library can, and this shard only watches
+}
+```
+
+The finding stays in the report as a review line and no longer stops your build. On a submission it still shows as an error, so say why in the pull request, and a maintainer decides.
 
 ## Review
 
@@ -40,7 +53,7 @@ An **error** stops the build and a submission. A **warning** is probably a mista
 
 ## Which panels it runs on
 
-The report ends with every panel Glassworks supports: ✓ it runs, ~ part of it needs hardware the panel lacks or doesn't say, ✗ it can't. It comes from each panel's own data, your `minSdk`, your native libraries and what you use.
+The report ends with every panel Glassworks supports: ✓ it runs, ~ it depends (part of it needs hardware the panel lacks, or the panel's Android version or hardware isn't known), ✗ it can't. It comes from each panel's own data, your `minSdk`, your native libraries and what you use.
 
 If your shard is useless without a microphone, a speaker or a camera, say so, and panels without one read ✗:
 

@@ -19,7 +19,11 @@ public fun main(args: Array<String>) {
     val report = try {
         ShardCheck.check(File(file), requires)
     } catch (e: IOException) {
-        if ("--json" in args) println(ReportText.refusedJson(e.message ?: "it can't be read")) else System.err.println("$file: ${e.message}")
+        val why = plain(e.message ?: "it can't be read")
+        if ("--json" in args) println(ReportText.refusedJson(why)) else System.err.println("$file: $why")
+        exitProcess(2)
+    } catch (e: IllegalArgumentException) {
+        System.err.println("--requires: ${e.message}")
         exitProcess(2)
     }
     println(

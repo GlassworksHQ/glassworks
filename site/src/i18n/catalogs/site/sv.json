@@ -588,6 +588,7 @@
   "shards.community.lede": "Gjorda och signerade av andra. Ett program letar efter fel i varje version, men ingen på Glassworks granskar koden. Lägg till en genom att klistra in dess länk på panelens Manage-sida, under Shards.",
   "shards.community.by": "Av {publisher}, version {version}",
   "shards.community.key": "Nyckel {key}",
+  "shards.community.unreviewed": "Inte granskad av Glassworks",
   "shards.add": "Så lägger du till en",
   "shards.add.1": "Öppna Shards",
   "shards.add.1.sub": "Du hittar det i Inställningar på panelen eller på hanteringssidan i webbläsaren.",

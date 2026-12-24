@@ -468,7 +468,12 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
   Copyright 2011 Google Inc. All Rights Reserved. SIL Open Font License 1.1 (`LICENSES/OFL-1.1.txt`).
   The capture uses both files unmodified.
 
-- JUnit 4.13.2 (EPL-1.0) and org.json 20250517 (Public Domain) are used only by the unit tests.
+- JUnit 4.13.2 (EPL-1.0) and org.json 20250517 (Public Domain) are used by the unit tests. `libs/shard-studio` (#941) depends
+  on JUnit too, which Robolectric's runner needs, and gets it from Maven Central in the shard author's own build. No app and
+  no shard contains either.
+- **The Kotlin compiler** (`org.jetbrains.kotlin:kotlin-compiler-embeddable`, Apache-2.0, Copyright JetBrains s.r.o. and
+  Kotlin Programming Language contributors): `shardStudio` (#941) runs the version the author's build uses, from Maven Central,
+  to reload a shard. Nothing we publish contains it.
 - Bouncy Castle `bcpkix-jdk18on` 1.80 (Bouncy Castle Licence, MIT-style) makes made-up certificates in
   `HttpsTrustTest`, a unit test only. `pane-api/src/test/resources/dev/glassworks/platform/githubusercontent-chain-2026-11-16.pem`
   is the public certificate chain `raw.githubusercontent.com` served on 2026-11-16, a test fixture.

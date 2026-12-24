@@ -28,7 +28,7 @@ SECTIONS = [
     ('Words, files and secrets', ['Words', 'ShardAssets', 'SecretStore']),
     ('Home Assistant and other panels', ['HomeAssistantMedia', 'HomeAssistantImage', 'PeerDirectory', 'Peer']),
 ]
-ENTITIES = ['ApiEntity', 'EntityCategory', 'ButtonEntity', 'SwitchEntity', 'NumberEntity', 'SelectEntity', 'TextEntity', 'SensorEntity', 'BinarySensorEntity',
+ENTITIES = ['DeviceIdentity', 'ApiEntity', 'EntityCategory', 'ButtonEntity', 'SwitchEntity', 'NumberEntity', 'SelectEntity', 'TextEntity', 'SensorEntity', 'BinarySensorEntity',
             'TextSensorEntity', 'EventEntity', 'ApiAction', 'ActionArg', 'ActionArgType', 'ActionResponse', 'ActionCall']
 
 
@@ -85,6 +85,9 @@ def parse(text):
                 signature += ' ' + re.sub(r'//.*$', '', lines[i]).strip()
             hidden = {'private', 'internal', 'override', 'protected'} & set(mods) or s.startswith(('private', 'internal'))
             direct = parent is None and indent == 0 or parent is not None and indent == stack[-1][0] + 4
+            # What's said beside a parameter goes with the others.
+            beside = re.findall(r'/\*\*\s*(.*?)\s*\*/\s*(?:(?:public|override)\s+)*(?:val|var)\s+(\w+)', signature)
+            doc += ''.join(f'\n@property {n} {kdoc([t])}' for t, n in beside)
             d = Declaration(kind, m['name'] or 'Companion', tidy(signature), doc)
             if not hidden and direct and (doc or kind in ('interface', 'class', 'object', 'enum')):
                 (parent.members if parent else top).append(d)
@@ -97,7 +100,7 @@ def parse(text):
 
 def tidy(signature):
     """A declaration as a reader needs it: without its body, `public` and `override`."""
-    s = re.sub(r'\s+', ' ', signature)
+    s = re.sub(r'\s+', ' ', re.sub(r'/\*.*?\*/', '', signature, flags=re.S))
     depth = 0
     cut = len(s)
     for n, c in enumerate(s):
@@ -111,6 +114,7 @@ def tidy(signature):
     s = s[:cut].strip()
     s = re.sub(r'\b(public|override|internal constructor\(\)|sealed)\s*', '', s)
     s = re.sub(r'\bprivate val (?=\w+:)', '', s)
+    s = re.sub(r'(enum class \w+)\((?:private |internal )?val \w+: \w+\)', r'\1', s)  # a number for the wire, no one else's
     s = re.sub(r'\(\s+', '(', re.sub(r',?\s+\)', ')', s))
     return re.sub(r'\s+', ' ', s).strip().removesuffix(':').strip()
 
@@ -160,7 +164,7 @@ def render(d, level):
     inner = [x for m in d.members if m.name == 'Companion' for x in m.members]
     for m in [m for m in d.members if m not in nested and m.name != 'Companion'] + inner:
         body, more = split_tags(m.doc)
-        extra = ''.join(f' `{n}`: {flat(t)}' if n else '' for n, t in more)
+        extra = ''.join(f' `{n}`: {flat(t)}' if n else f' {flat(t)}' for n, t in more)
         out.append(f'- `{m.name if m.kind == "entry" else m.signature}`: {flat(body)}{extra}')
     if out[-1]:
         out.append('')
@@ -175,7 +179,7 @@ def reference():
     for f in sorted(SDK.glob('*.kt')):
         types.update({d.name: d for d in parse(f.read_text(encoding='utf-8')) if d.kind in ('interface', 'class', 'object', 'enum')})
     entities = {}
-    for name in ('Entities.kt', 'Actions.kt'):
+    for name in ('ApiServer.kt', 'Entities.kt', 'Actions.kt'):
         entities.update({d.name: d for d in parse((ESPHOME / name).read_text(encoding='utf-8'))})
     listed = [n for _, names in SECTIONS for n in names]
     if missing := sorted(set(types) - set(listed)):

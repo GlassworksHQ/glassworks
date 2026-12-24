@@ -114,6 +114,7 @@ export function manifest({ name, dir, pkg }, all) {
     license: pkg.license,
     type: pkg.type,
     sideEffects: pkg.sideEffects,
+    engines: pkg.engines,
     exports,
     bin: Object.keys(bin).length ? bin : undefined,
     files: ['dist', 'src', 'CHANGELOG.md', ...new Set(bundled)],
@@ -149,6 +150,10 @@ export function pack(name, outRoot) {
     }
   }
 
+  for (const [key, file] of Object.entries(m.bin ?? {})) {
+    if (!existsSync(join(src, file))) fail(`${name}: bin ${key} → ${file}, which the build didn't write`);
+  }
+
   const stage = join(outRoot, name);
   rmSync(stage, { recursive: true, force: true });
   mkdirSync(stage, { recursive: true });
@@ -163,7 +168,7 @@ export function pack(name, outRoot) {
   // A fork keeps upstream's licence in its own LICENSE: ship ours, then upstream's under it.
   let license = readFileSync(join(ROOT, 'LICENSE'), 'utf8');
   if (existsSync(join(src, 'LICENSE'))) {
-    license += `\n---\n\nParts of this package come from upstream (see README.md), under this licence:\n\n${readFileSync(join(src, 'LICENSE'), 'utf8')}`;
+    license += `\n---\n\nParts of this package come from others (see README.md), under this licence:\n\n${readFileSync(join(src, 'LICENSE'), 'utf8')}`;
   }
   writeFileSync(join(stage, 'LICENSE'), license);
   if (!existsSync(join(src, 'README.md'))) fail(`${name}: no README.md`);

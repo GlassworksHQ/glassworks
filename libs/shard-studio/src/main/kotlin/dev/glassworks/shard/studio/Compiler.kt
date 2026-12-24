@@ -27,11 +27,14 @@ internal class Compiler(private val config: StudioConfig) {
         type to type.getMethod("exec", PrintStream::class.java, Array<String>::class.java)
     }
     private var round = 0
+    private val all = File(config.work, "classes")
+
+    /** Deletes every round's classes but [inUse]. */
+    fun forget(inUse: File) { for (old in all.listFiles().orEmpty()) if (old != inUse) old.deleteRecursively() }
 
     fun compile(): Result {
-        // A folder of its own for each round: the classes in use stay as they are.
-        val out = File(config.work, "classes/${round++}").apply { deleteRecursively(); mkdirs() }
-        File(config.work, "classes/${round - 3}").deleteRecursively()
+        // A folder of its own for each round: the classes in use stay as they are, until [forget].
+        val out = File(all, "${round++}").apply { deleteRecursively(); mkdirs() }
         val files = config.sources.flatMap { dir -> dir.walkTopDown().filter { it.isFile } }
         val java = files.filter { it.extension == "java" }
         val problems = ArrayList<Problem>()

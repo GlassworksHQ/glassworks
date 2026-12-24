@@ -31,6 +31,8 @@ It isn't a panel in these ways:
 - **There's no sound,** and nothing to record. Claims work.
 - **Native libraries don't run.** They're built for Android's processors, not your computer's.
 - **Video doesn't show.** A `SurfaceView` or a `TextureView` stays empty.
+- **It compiles your Kotlin and Java itself,** which is what makes a save quick. Compiler plugins (kotlinx.serialization), generated code (`BuildConfig`) and your own compiler options don't apply, so a shard that needs them builds in Gradle and doesn't compile here.
+- **One build only.** A module with product flavors has no `shardStudio` task.
 - **It's fast.** An Aqara S1 Plus isn't. Try a shard that animates or decodes pictures on a real panel.
 
 ## From a script
@@ -42,6 +44,6 @@ curl -s http://127.0.0.1:4747/screen.png -o screen.png
 curl -s -H 'X-Shard-Studio: 1' -d '{"id":"shard_hello_wave"}' http://127.0.0.1:4747/entity
 ```
 
-The [agent skill](../../skills/glassworks-shard/SKILL.md) lists the rest. Studio answers only the computer it runs on, and a web page elsewhere can't press its buttons.
+The [agent skill](../../skills/glassworks-shard/SKILL.md) lists the rest. Studio answers only the computer it runs on, and a web page elsewhere can't press its buttons or show it in a frame.
 
 To use another port, set `-Pglassworks.studio.port=5000`. If it's taken, Studio uses the next free one and says which.

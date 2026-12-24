@@ -6,6 +6,7 @@
   "keywords": ["glassworks", "shard", "home-assistant", "cli"],
   "license": "MIT",
   "type": "module",
+  "engines": { "node": ">=20.12" },
   "sideEffects": false,
   "bin": { "shard": "./src/cli.ts" },
   "exports": { ".": "./src/project.ts" },

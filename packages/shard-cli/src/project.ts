@@ -27,9 +27,10 @@ export interface Options {
 
 const LETTERS = /^[a-z][a-z0-9]{1,31}$/;
 /** Words Kotlin and Java keep, which a package name can't use. */
-const KEPT = new Set(('as break case class continue default do else enum false for fun if import in int interface is new null object package private public return static super '
-  + 'switch this throw true try typealias typeof val var void when while').split(' '));
-const isPackage = (s: string) => s.includes('.') && s.split('.').every((part) => /^[a-z][a-z0-9_]*$/.test(part) && !KEPT.has(part));
+const KEPT = new Set(('abstract as assert boolean break byte case catch char class const continue default do double else enum extends false final finally float for fun goto if '
+  + 'implements import in instanceof int interface is long native new null object package private protected public return short static strictfp super switch synchronized this throw '
+  + 'throws transient true try typealias typeof val var void volatile when while').split(' '));
+export const isPackage = (s: string) => s.includes('.') && s.split('.').every((part) => /^[a-z][a-z0-9_]*$/.test(part) && !KEPT.has(part));
 
 /** Why these options can't make a shard, in words for a person, or nothing. The panel's own limits (shard-format). */
 export function problem(o: Options): string | undefined {

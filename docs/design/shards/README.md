@@ -227,7 +227,7 @@ Community shards are entries in [`marketplace/shards`](../../../marketplace/READ
 
 - **The entry repeats the package, and the package wins.** CI downloads each new or changed one, opens it as a panel does, runs [`shard-check`](../../../libs/shard-check/README.md) and compares every field. It runs none of the shard's code, and the job has no secrets.
 - **A shard belongs to its key.** An update has to be signed by the key and come from the repository the entry already names. Panels pin the key too, so the list is never the only thing that stands between a panel and someone else's update.
-- **The link stays, the version moves.** `glassworks.dev/shards/<id>.gwp` redirects to the release the entry names. A panel that installed from it finds updates with the check it has had since 1.2, and sees only versions that passed.
+- **The link stays, the version moves.** `glassworks.dev/shards/<id>.gwp` redirects to the release the entry names. A panel that installed from it finds updates with the check it has had since 1.2. That check is of the signature, the pinned key and the version, not the entry's SHA-256. If an author replaces a release's file after it was listed, panels get the new one, and the Monday run is what notices.
 - **No new thing to trust.** The link is HTTPS, the package is signed and its key is pinned at install. What someone who broke into the site could do is offer a different new shard, with another key, on the install screen that shows the key. That's what pasting a link always risks.
 - **Browsing on the panel comes later** (#941). Panels read only the catalog they ship. `glassworks.dev/shards/index.json` is there for it.
 

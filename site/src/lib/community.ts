@@ -25,11 +25,15 @@ export type CommunityShard = {
 
 const SITE = "https://www.glassworks.dev";
 
+// One plain name for the tag: GitHub follows `../`, written out or as %2e%2e, into other repositories.
+const SOURCE = /^https:\/\/github\.com\/[A-Za-z0-9-]+\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
+const RELEASED = /^\/releases\/download\/[A-Za-z0-9][A-Za-z0-9._-]*\/[a-z0-9]+-[0-9.]+\.gwp$/;
+
 /** One entry, from its file's name and text. Throws, and so stops the build, when it isn't that shard's or leads elsewhere. */
 export function communityShard(file: string, text: string): CommunityShard {
   const e = JSON.parse(text) as CommunityShard;
   if (`${e.id}.json` !== file) throw new Error(`marketplace/shards/${file}: its id is ${e.id}`);
-  if (!e.source.startsWith("https://github.com/") || !e.gwp.url.startsWith(`${e.source}/releases/download/`)) throw new Error(`marketplace/shards/${file}: a link that isn't its own repository's`);
+  if (!SOURCE.test(e.source) || !e.gwp.url.startsWith(e.source) || !RELEASED.test(e.gwp.url.slice(e.source.length))) throw new Error(`marketplace/shards/${file}: a link that isn't its own repository's`);
   return e;
 }
 

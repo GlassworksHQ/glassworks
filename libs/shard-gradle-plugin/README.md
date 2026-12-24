@@ -80,7 +80,8 @@ its own. To run another, declare it in the `shardD8` configuration.
 [Shard Studio](../../docs/shards/studio.md) needs no Android device. `-Pglassworks.studio.port=5000` moves it from 4747.
 [`checkShard`](../../docs/shards/checks.md) runs with `check`, prints what it found, writes `build/reports/shard/check`,
 and fails on an error. Say what the shard is useless without, and it tells you which panels are out:
-`shard { requires = listOf("camera") }`.
+`shard { requires = listOf("camera") }`. A finding that doesn't apply, in a library's unused part say, you can
+[accept](../../docs/shards/checks.md#when-a-check-is-wrong-about-your-shard).
 
 ### From Kotlin
 
