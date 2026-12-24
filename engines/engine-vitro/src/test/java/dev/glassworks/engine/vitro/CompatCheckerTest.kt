@@ -515,13 +515,13 @@ class CompatCheckerTest {
         // A dashed side isn't drawn natively, as a dashed border isn't.
         assertIsland("""{"type": "entities", "entities": ["light.a"], "card_mod": {"style": ${style("ha-card { border-left: 4px dashed red }")}}}""", "only solid borders")
         assertIsland("""{"type": "entities", "entities": ["light.a"], "card_mod": {"style": ${style("ha-card { border-left-style: dotted }")}}}""", "only solid borders")
-        // A card laid out from its outer edge doesn't draw them: the tile stays native with a note, and a Mushroom
-        // card with a stripe keeps its island (the census's `-horizontal-stripe` cases).
+        // Mushroom's cards draw them too (#4013), but its title and chips cards have no card of their own.
+        for (type in listOf("entity", "template", "light")) {
+            assertNative("""{"type": "custom:mushroom-$type-card", "entity": "light.a", "card_mod": {"style": ${style(stripe)}}}""")
+        }
+        // The tile, laid out from its outer edge, doesn't.
         assertIsland("""{"type": "tile", "entity": "light.a", "card_mod": {"style": ${style(stripe)}}}""", "`border-left: 4px solid")
-        assertIsland(
-            """{"type": "custom:mushroom-entity-card", "entity": "light.a", "card_mod": {"style": ${style(stripe)}}}""",
-            "`border-left: 4px solid",
-        )
+        assertIsland("""{"type": "custom:mushroom-title-card", "title": "Hi", "card_mod": {"style": ${style("ha-card { border-left: 4px solid red !important; }")}}}""", "`border-left: 4px solid")
     }
 
     @Test

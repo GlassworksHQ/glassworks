@@ -1315,6 +1315,7 @@ object ThemeResolver {
             borderSides = parseBorderSides(
                 declList,
                 resolve = { resolveValue(it, scope, 0) },
+                exists = { "var(" !in it || invalidNames(mapOf("" to it), scope.keys).isEmpty() },
                 currentColor = prop("color")?.let(CssColors::parse) ?: parseColor(resolveValue("var(--primary-text-color)", scope, 0)),
             ),
         )
@@ -1360,9 +1361,9 @@ object ThemeResolver {
      * declaration beats a normal one, then the later one wins. A shorthand sets every part it doesn't name to its
      * initial value (`border-left: 4px red` has no style: none, so no border on that side; a missing width is
      * `medium`, a missing color `currentcolor`, the card's text color [currentColor]). Declarations CSS would drop as
-     * invalid are left out ([borderDeclValid]).
+     * invalid are left out ([borderDeclValid]); one that names a variable that doesn't exist ([exists]) isn't.
      */
-    private fun parseBorderSides(decls: List<Pair<String, String>>, resolve: (String) -> String, currentColor: Int?): CardModBorderSides? {
+    private fun parseBorderSides(decls: List<Pair<String, String>>, resolve: (String) -> String, exists: (String) -> Boolean, currentColor: Int?): CardModBorderSides? {
         fun valueOf(raw: String) = resolve(raw.replace(IMPORTANT, "").trim())
         fun tokens(v: String) = splitTopLevelSpaces(v.lowercase(Locale.ROOT))
         val engaged = decls.any { (name, raw) ->
@@ -1386,10 +1387,17 @@ object ThemeResolver {
             val k = IMPORTANT.containsMatchIn(raw) to index
             val value = valueOf(raw)
             val lower = value.lowercase(Locale.ROOT)
-            // A value still holding a var() (one the theme doesn't define) can't be read: it sets nothing here.
-            if (value.isEmpty() || "var(" in lower) continue
-            val t = tokens(value)
             val side = BORDER_SIDES.indexOfFirst { name == "border-$it" || name.startsWith("border-$it-") }
+            // A variable that doesn't exist: the declaration still wins, and its parts are `unset`, so a side has no style.
+            if (value.isEmpty() || !exists(raw)) {
+                if ("var(" !in raw) continue
+                val only = listOf("-width", "-style", "-color").indexOfFirst(name::endsWith)
+                for (s in if (side >= 0) listOf(side) else (0..3).toList()) for (part in if (only >= 0) listOf(only) else listOf(0, 1, 2)) {
+                    put(part, s, when (part) { 0 -> 3f; 1 -> "none"; else -> currentColor }, k)
+                }
+                continue
+            }
+            val t = tokens(value)
             when {
                 name == "border" || side >= 0 && name == "border-${BORDER_SIDES[side]}" -> {
                     if (!borderDeclValid("border", value)) continue
