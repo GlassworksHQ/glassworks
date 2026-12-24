@@ -591,9 +591,16 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         super.layoutCard(changed, left, top, right, bottom)
         captionsOnTheirLine(ctx.dp, caption, stateCaption)
         for (v in arrayOf(img, streamHost, placeholder)) {
-            if (v != null && v.parent === this && v.layoutParams.height == MATCH_PARENT) v.reachDown(bottom - top - measuredHeight)
+            if (v == null || v.parent !== this) continue
+            if (v.layoutParams.height == MATCH_PARENT) v.reachDown(bottom - top - measuredHeight) else pictureEnd?.let(v::endAt)
         }
     }
+
+    /** Where a picture that ends above its card's bottom does, px in the card, from its exact shape and place (#4104); null with no exact width. */
+    private val pictureEnd: Int?
+        get() = ExactOrigin.exactWidthOf(this)?.let {
+            ExactOrigin.snap(ExactOrigin.ofY(this), paddingTop + (it - paddingLeft - paddingRight).toDouble() / (slotAspect ?: imageAspect ?: aspect))
+        }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
