@@ -1,0 +1,25 @@
+{
+ "title": "Entity card with an address as its attribute, in the light theme: the light link color",
+ "frames": [
+  "s1"
+ ],
+ "dark": false,
+ "card": {
+  "type": "entity",
+  "entity": "sensor.feed",
+  "attribute": "link"
+ },
+ "fixture": {
+  "states": {
+   "sensor.feed": {
+    "state": "3",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Feed",
+     "link": "https://example.org/news",
+     "host": "httpd is up"
+    }
+   }
+  }
+ }
+}

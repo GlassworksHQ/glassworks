@@ -1,0 +1,37 @@
+{
+ "title": "Entities attribute rows: an address is underlined in the browser's link color, a text that only starts like one isn't",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "type": "attribute",
+    "entity": "sensor.feed",
+    "attribute": "link",
+    "name": "Link"
+   },
+   {
+    "type": "attribute",
+    "entity": "sensor.feed",
+    "attribute": "host",
+    "name": "Text"
+   },
+   "sensor.feed"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.feed": {
+    "state": "3",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Feed",
+     "link": "https://example.org/news",
+     "host": "httpd is up"
+    }
+   }
+  }
+ }
+}

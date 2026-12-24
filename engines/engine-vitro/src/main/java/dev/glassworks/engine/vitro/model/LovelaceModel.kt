@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.model
 import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.cards.MasonrySize
 import dev.glassworks.engine.vitro.compat.CardCompat
+import dev.glassworks.engine.vitro.compat.AttributeValues
 import dev.glassworks.engine.vitro.compat.CardRoute
 import dev.glassworks.engine.vitro.compat.CardVerdict
 import dev.glassworks.engine.vitro.compat.IslandScripts
@@ -156,6 +157,9 @@ data class ViewConfig(
             c.type == "custom:auto-entities" || CardRouter.producedCards(c, perEntity = false).any { walk(it.value) }
         CardRouter.viewRoots(this).any { walk(it.card) }
     }
+
+    /** The entities' attributes its cards show, whose values are checked at run time ([AttributeValues]). */
+    internal val shownAttributes: List<AttributeValues.Shown> by lazy { AttributeValues.shownIn(this) }
 
     /**
      * The icon colors of glance and entities cards by inherited theme, each with the type of a card that has it. Only the

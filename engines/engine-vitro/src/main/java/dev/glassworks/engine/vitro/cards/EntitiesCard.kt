@@ -14,6 +14,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.compat.AttributeValues
 import dev.glassworks.engine.vitro.compat.IgnoredKeys
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
@@ -490,7 +491,10 @@ class EntitiesCardView(
             val hasAttrAffix = EntityRowSupport.hasAttributeAffix(rowCfg)
             // A fan's row can have a speed slider, and what it supports can change while the card is open.
             val isFan = mode == EntityRowSupport.RowMode.FAN
-            if (EntityRowView.enabled && !isFan && !isCover && !hasSecondary && !hasDomainControl && !mode.twoLines && !hasAttrAffix) {
+            // An attribute that's an address as the row is made: a view of its own for its underline. One that becomes one later stays plain text.
+            val linkOf = rowCfg.attribute?.takeIf { mode == EntityRowSupport.RowMode.ATTRIBUTE && rowCfg.timeFormat == null }
+                ?.takeIf { AttributeValues.isLink(ctx.store[rowCfg.entity]?.attributes?.get(it)) }
+            if (EntityRowView.enabled && linkOf == null && !isFan && !isCover && !hasSecondary && !hasDomainControl && !mode.twoLines && !hasAttrAffix) {
                 return flatEntityRow(rowCfg, mode)
             }
             val idx = rowViews.size
@@ -516,7 +520,7 @@ class EntitiesCardView(
             val dynamicSwitch = control == null && mode.comesAndGoes
             val switchView = if (hasSwitch) HaSwitchView(ctx, this@EntitiesCardView) else null
             val alignStart = EntityRowSupport.alignsStateStart(mode, rowCfg.entity)
-            val valueView = if (control == null && !isCover && (!hasSwitch || dynamicSwitch)) EntityRowSupport.buildRowValueView(ctx, alignStart) else null
+            val valueView = if (control == null && !isCover && (!hasSwitch || dynamicSwitch)) EntityRowSupport.buildRowValueView(ctx, alignStart, link = linkOf != null) else null
             // The row, with the line a control has under it: what the card shows, hides and spaces.
             val shell = control?.below?.let { RowWithLine(row, it) } ?: row
             rowViews += shell
@@ -617,6 +621,7 @@ class EntitiesCardView(
                         } else if (valueView != null) {
                             val disp = EntityRowSupport.rowStateDisplay(mode, rowCfg, s, ctx.now(), ctx.haConfig())
                             ctx.showRelativeOr(valueView, s, disp.text, stateTicker)
+                            linkOf?.let { AttributeLink.style(valueView, s?.attributes?.get(it), ctx.theme) }
                         }
                         if (fan?.bind(s) == true) valueView?.visibility = GONE
                     }

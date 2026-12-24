@@ -1568,6 +1568,33 @@
         ],
         "why": "a timestamp format Home Assistant doesn't have"
       },
+      "rowCardMod": {
+        "keys": {
+          "style": {
+            "keys": {
+              "hui-generic-entity-row": {
+                "keys": {
+                  "$": {
+                    "sheet": {
+                      ".text-content:not(.info)": {
+                        "keys": {
+                          "display": {
+                            "values": [
+                              "none"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "why": "a row's card_mod Vitro doesn't draw",
+        "note": "card-mod styles a row on its own (patch/hui-entities-card.ts). Hiding the state box is EntityRowConfig.hidesEnd: hui-generic-entity-row has one for every domain outside DOMAINS_INPUT_ROW but event, and for a toggle or valve row only while it shows text."
+      },
       "plainRow": {
         "keys": {
           "type": "any",
@@ -1588,7 +1615,8 @@
               false
             ]
           },
-          "color": "@badgeColor"
+          "color": "@badgeColor",
+          "card_mod": "@rowCardMod"
         }
       },
       "rowConfig": {
@@ -7215,6 +7243,7 @@
               false
             ]
           },
+          "attribute": "text",
           "unit": "@configString",
           "footer": "@entitiesHeaderFooter",
           "tap_action": "@haAction",

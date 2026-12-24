@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.model
 
 import dev.glassworks.engine.vitro.compat.VitroSupport
+import dev.glassworks.engine.vitro.theme.CssSheet
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.data.HaTimestamp
@@ -73,6 +74,8 @@ data class EntityRowConfig(
     val prefix: String? = null,
     /** Text after [attribute]'s value. */
     val suffix: String? = null,
+    /** card-mod hides the row's state box ([hidesStateBox]). */
+    val hidesEnd: Boolean = false,
     /** A glance entity's `show_last_changed`: how long ago its state changed, for the state. */
     val lastChanged: Boolean = false,
 ) {
@@ -303,8 +306,21 @@ data class EntityRowConfig(
                 prefix = item.str("prefix"),
                 suffix = item.str("suffix"),
                 lastChanged = truthy(item.opt("show_last_changed")),
+                hidesEnd = hidesStateBox(item),
             )
         }
+
+        /**
+         * A row's `card_mod` with `.text-content:not(.info) { display: none }` on its `hui-generic-entity-row`: the box around
+         * the state ([dev.glassworks.engine.vitro.cards.EntityRowSupport.rowMode] knows which rows have one). The one rule a row's card_mod
+         * is claimed for (`native-options.json`, `rowCardMod`).
+         */
+        private fun hidesStateBox(item: JSONObject): Boolean {
+            val css = item.optJSONObject("card_mod")?.optJSONObject("style")?.optJSONObject("hui-generic-entity-row")?.opt("$") as? String ?: return false
+            return CssSheet.parse(css).sheet?.rules.orEmpty().any { r -> STATE_BOX in r.selectors && r.declarations.any { it.property == "display" && it.value == "none" } }
+        }
+
+        private const val STATE_BOX = ".text-content:not(.info)"
 
         /**
          * HA's `migrateStateColorConfig` + `applyDefaultColor` (`entity-color-config.ts:16-34`):
