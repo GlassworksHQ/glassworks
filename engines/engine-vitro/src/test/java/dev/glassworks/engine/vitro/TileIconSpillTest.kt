@@ -89,4 +89,25 @@ class TileIconSpillTest {
         assertTrue(t.clipToPadding)
         assertFalse(t.contentSpills)
     }
+
+    /** Device parity run, `x-census-mushroom-template-cardmod-stat`: 16 px of padding in a 56 px card push the second line over its end. */
+    @Test fun aPaddedTemplateCardsTextShowsPastTheCard() {
+        fun card(padding: Int): TileCardView {
+            val config = LovelaceParser.parseCard(JSONObject("""{"type": "custom:mushroom-template-card", "primary": "1234.5 W", "secondary": "Solar", "card_mod": {"style": "ha-card { padding: ${padding}px !important; }"}}"""))
+            val t = TileCardView(ctx, config)
+            t.applyCardMod(config)
+            shadowOf(Looper.getMainLooper()).idle()
+            repeat(2) {
+                t.measure(MeasureSpec.makeMeasureSpec(747, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(84, MeasureSpec.EXACTLY))
+                t.layout(0, 0, 747, 84)
+            }
+            return t
+        }
+        val padded = card(16)
+        assertTrue(padded.contentSpills)
+        assertFalse("nothing clips it at the card's bounds", padded.clipChildren)
+        assertFalse(padded.clipToPadding)
+        assertFalse("nor in the row", padded.mushroom!!.row.clipChildren)
+        assertFalse("one that fits keeps its clip", card(0).contentSpills)
+    }
 }

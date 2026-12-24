@@ -71,6 +71,7 @@ import dev.glassworks.engine.vitro.ui.leaveForFrontend
 import dev.glassworks.engine.vitro.ui.gaveUpReason
 import dev.glassworks.engine.vitro.ui.islandPagesGone
 import dev.glassworks.engine.vitro.ui.learnedViewReason
+import dev.glassworks.engine.vitro.ui.newerCardReason
 import dev.glassworks.engine.vitro.ui.matchedNeedFrontend
 import dev.glassworks.engine.vitro.ui.retryIslandGiveUps
 import dev.glassworks.engine.vitro.ui.svgNeedsFrontend
@@ -1467,7 +1468,7 @@ class VitroEngine(
             drawing = VitroDrawing.of(
                 front ?: nativeDrawn, index, dashboard, currentUserId(), IslandScripts.of(view.resourcesList), view.islandBudget,
                 runCatching { view.haOrigin() }.getOrNull(),
-            ) { v -> view.entityReason(v) ?: view.gaveUpReason(v) ?: view.learnedViewReason(v) }
+            ) { v -> view.newerCardReason(v) ?: view.entityReason(v) ?: view.gaveUpReason(v) ?: view.learnedViewReason(v) }
         }
 
         /** A dashboard Vitro leaves whole to HA's frontend, for [reason]. */

@@ -4,9 +4,13 @@
 
 package dev.glassworks.engine.vitro.model
 
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.engine.vitro.cards.CardSpecs
+import dev.glassworks.engine.vitro.compat.VitroSupport
 import org.json.JSONArray
 import org.json.JSONObject
+
+private val T = Catalog("vitro")
 
 /**
  * The configs a card's own `setConfig` refuses, with the message it throws: HA then draws `hui-error-card` in the card's
@@ -47,7 +51,8 @@ object HaConfigErrors {
     private val cache = java.util.WeakHashMap<JSONObject, Pair<String, String?>>()
 
     /** What [type]'s `setConfig` throws for [raw], or null: its spec's check (CardSpec.configError). */
-    fun of(type: String, raw: JSONObject): String? = CardSpecs[type]?.configError?.invoke(ConfigProbe(type, raw))
+    fun of(type: String, raw: JSONObject): String? =
+        if (VitroSupport.isUnknownBuiltIn(type)) T("vitro.error.unknown_type", "type" to type) else CardSpecs[type]?.configError?.invoke(ConfigProbe(type, raw))
 
     /** What a card spec's `configError` reads: [of]'s parameters, the checks every card's shares, and this object's helpers. */
     internal class ConfigProbe(val type: String, val raw: JSONObject) {

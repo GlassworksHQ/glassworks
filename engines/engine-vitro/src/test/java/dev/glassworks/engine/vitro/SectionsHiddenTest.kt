@@ -12,6 +12,8 @@ import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -55,14 +57,14 @@ class SectionsHiddenTest {
         span?.let { put("column_span", it) }
     }
 
-    private fun sectionsView(vararg sections: JSONObject, maxColumns: Int? = null): VitroView {
+    private fun sectionsView(vararg sections: JSONObject, maxColumns: Int? = null, dense: Boolean = false): VitroView {
         for (n in listOf("a", "b", "c", "x", "y")) store.putLocal(EntityState("light.$n", "on", mapOf("friendly_name" to n.uppercase())))
         val vv = VitroView(activity, store, 0xFF000000.toInt())
         vv.useTestSession(
             fetchHistory = { _, _, done -> done(emptyMap()) },
             haUser = { JSONObject().put("id", "u1").put("is_admin", true) },
         )
-        val view = JSONObject().put("type", "sections").put("title", "Home").apply { maxColumns?.let { put("max_columns", it) } }
+        val view = JSONObject().put("type", "sections").put("title", "Home").apply { maxColumns?.let { put("max_columns", it) }; if (dense) put("dense_section_placement", true) }
             .put("sections", JSONArray().also { a -> sections.forEach(a::put) })
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(view))), null)
         activity.setContentView(vv)
@@ -157,6 +159,52 @@ class SectionsHiddenTest {
         )
         assertEquals(View.GONE, grid(vv2).getChildAt(1).visibility)
         assertEquals(2, grid(vv2).columns)
+    }
+
+    /** `dense_section_placement` (hui-sections-view's `.content.dense`): a later section fills a hole, and only there. */
+    @Test fun aDenseViewFillsTheHoleAWideSectionLeaves() {
+        fun view(dense: Boolean, max: Int = 3) = sectionsView(
+            section(tile("light.a"), span = 2), section(tile("light.b"), span = 2), section(tile("light.c")), maxColumns = max, dense = dense,
+        )
+        fun places(vv: VitroView) = grid(vv).let { g -> (0 until 3).map { g.getChildAt(it) } }
+        val (a, b, c) = places(view(true))
+        assertTrue("beside the first", c.top == a.top && c.left > a.right)
+        assertTrue(b.top > a.top && b.left == a.left)
+        val (_, b2, c2) = places(view(false))
+        assertTrue("without it, beside the second", c2.top == b2.top && c2.left > b2.right)
+        // One column has no holes: the config's order.
+        val (x, y, z) = places(view(true, max = 1))
+        assertTrue(x.top < y.top && y.top < z.top)
+        assertEquals(listOf(x.left, x.left), listOf(y.left, z.left))
+    }
+
+    @Test fun aDenseViewsHoleMovesWithTheSectionsThatShow() {
+        put("input_boolean.gate", "off")
+        val vv = sectionsView(
+            section(conditional("input_boolean.gate", tile("light.a")), span = 2), section(tile("light.b"), span = 2), section(tile("light.x"), span = 2), section(tile("light.c")),
+            maxColumns = 3, dense = true,
+        )
+        val grid = grid(vv)
+        fun at(i: Int) = grid.getChildAt(i)
+        assertEquals("beside the first that shows", at(1).top, at(3).top)
+        put("input_boolean.gate", "on")
+        draw(vv, advanceMs = 400)
+        assertTrue(at(0).top < at(1).top)
+        assertEquals("the hole beside the one that came back", at(0).top, at(3).top)
+    }
+
+    @Test fun aDenseViewIsMirroredRightToLeft() {
+        val before = HaLocale.current
+        HaLocale.set(FrontendLocale(language = "he"), notify = false)
+        try {
+            val vv = sectionsView(section(tile("light.a"), span = 2), section(tile("light.b"), span = 2), section(tile("light.c")), maxColumns = 3, dense = true)
+            val (a, b, c) = grid(vv).let { g -> (0 until 3).map { g.getChildAt(it) } }
+            assertEquals(a.top, c.top)
+            assertTrue("the hole is on the left", c.right < a.left)
+            assertEquals(a.right, b.right)
+        } finally {
+            HaLocale.set(before, notify = false)
+        }
     }
 
     @Test fun aSectionWithoutCardsStays() {

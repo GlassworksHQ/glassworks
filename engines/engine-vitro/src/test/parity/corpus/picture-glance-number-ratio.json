@@ -1,0 +1,30 @@
+{
+ "title": "Picture glance: an aspect_ratio that's a number, which is no ratio, so the picture keeps its own shape",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "picture-glance",
+  "title": "Plan",
+  "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAABZElEQVR42u3SMQ0AQAjAwOeFMDHiXx8WCPOdhKaR1Q+uvgQYCANhIAwEBsJAGAgDgYEwEAbCQGAgDISBMBAYCANhIAyEgcBAGAgDYSAwEAbCQBgIDISBMBAGAgNhIAyEgTAQGAgDYSAMBAbCQBgIA4GBMBAGwkBgIAyEgTAQGAgDYSAMhIHAQBgIA2EgMBAGwkAYCAyEgTAQBgIDYSAMhIEwEBgIA2EgDAQGwkAYCAOBgTAQBsJAYCAMhIEwEAYCA2EgDISBwEAYCANhIDAQBsJAGAgMhIEwEAYCA2EgDISBMBAYCANhIAwEBsJAGAgDgYEwEAbCQGAgDISBMBAGAgNhIAyEgcBAGAgDYSAwEAbCQBgIDISBMBAGwkBgIAyEgTAQGAgDYSAMBAbCQBgIA4GBMBAGwkBgIAyEgTAQBgIDYSAMhIHAQBgIA2EgMBAGwkAYCAyEgTAQBsJAYCAMhIEwEGwNUFYB7mY0t10AAAAASUVORK5CYII=",
+  "aspect_ratio": 243,
+  "entities": [
+   "light.lamp"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.lamp": {
+    "state": "on",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Lamp",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   }
+  }
+ }
+}

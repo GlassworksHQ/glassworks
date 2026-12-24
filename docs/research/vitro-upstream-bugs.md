@@ -785,6 +785,31 @@ asks for sizes, but says "the final layout is unchanged", so it doesn't address 
   entities: [sensor.dishwasher_runtime]
   ```
 
+#### H69 The Activity panel shows an empty square, or a warning, where an integration's picture belongs
+
+- Source: `panels/logbook/logbook-entry-templates.ts#L92-L112, #L133-L138` (`brandImage`, `renderLogbookGlyph`) hands the
+  picture to `state-badge` as `overrideImage`; `components/entity/state-badge.ts#L167-L211` applies it only inside
+  `if (stateObj)`, and a row without an entity has none.
+- Status: reproduced on the page (Chromium, frontend 20261125.5, 2026-12-23) with rows that have no icon and no entity. A
+  loaded integration's row has an empty square; one that isn't loaded has `state-badge`'s warning triangle, as it gets neither
+  an icon nor a picture. 20261028.8 and 20260930.5 have the same lines, and so has `dev` on 2026-12-23.
+- Reported: none found ("logbook integration icon missing", "activity integration picture empty", "state-badge
+  overrideImage", "logbook warning icon integration").
+- Vitro: draws the domain's icon in both cases, on purpose (#3730). No parity case has such a row; one that gets it names this
+  difference in its own title and mask.
+- Draft: **Activity shows an empty square instead of the integration's icon.** Entries an integration writes without an icon or
+  an entity (for example `logbook.log` with only a `domain`) should show the integration's brand picture on the timeline. The
+  square stays empty, and for a domain that isn't loaded it shows a warning. `state-badge` ignores `overrideImage` when it has
+  no `stateObj`. Expected: the picture is applied without a state object too, and a domain that isn't loaded gets a neutral icon.
+  ```yaml
+  # Developer tools > Actions, then open Activity on a wide screen
+  action: logbook.log
+  data:
+    name: MQTT
+    message: reconnected
+    domain: mqtt
+  ```
+
 ### HA frontend: class (a), already reported or fixed
 
 | ID | What | Source and fix | Vitro |

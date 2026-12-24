@@ -1,22 +1,7 @@
 {
  "frontend": "20261125.5",
- "browser": "141.0.7390.37",
- "date-styleFirefox": "159.0",
- "formatsFirefox": "159.0",
- "currencyFirefox": "159.0",
- "rangesFirefox": "159.0",
- "dateStyleFirefox": "159.0",
- "node": {
-  "icu": "78.3",
-  "cldr": "48.0"
- },
- "shortNode": {
-  "icu": "78.3",
-  "cldr": "48.0"
- },
- "relativeFromNode": [
-  "he"
- ],
+ "firefox": "159.0",
+ "geckoview": "159.0.20261102144711",
  "languages": [
   "af",
   "ar",

@@ -258,7 +258,7 @@ async function main() {
   const out = resolve(args.out);
   // An earlier run's summaries and plans of another shard count are gone, and this shard's own: the report reads only
   // the screens the summaries list, and fails a plan left without its summary (#2945). Then this shard's plan.
-  startRunFiles(out, si, sn, mine.map((b) => b.id));
+  startRunFiles(out, si, sn, mine.map((b) => b.id), [...new Set(mine.flatMap((b) => b.cases))].sort());
   const cardCount = mine.reduce((count, b) => {
     const c = byId.get(b.cases[0]);
     return count + (c.view_config || c.panel || c.more_info || c.dialog || c.toast || c.popup ? 0 : b.view.sections.length);

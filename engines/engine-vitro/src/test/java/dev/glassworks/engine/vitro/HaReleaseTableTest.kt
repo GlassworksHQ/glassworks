@@ -93,10 +93,11 @@ class HaReleaseTableTest {
             "TILE_FIXED_INFO_HEIGHT" to "2026.8",
             "LIGHT_GROUP_MEMBER_COLOR" to "2026.11",
             "STATE_BADGE_PICTURE_CORNERS" to "2026.11",
+            "HISTORY_ZOOM_BAR" to "2026.11",
             "DEFAULT_NAME_FROM_REGISTRY" to "2026.11",
         ).let { older -> HaChange.values().associate { it.name to (older[it.name] ?: "2026.12") } }
         assertEquals(expected, table)
-        assertEquals(27, table.size)
+        assertEquals(30, table.size)
     }
 
     @Test

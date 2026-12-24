@@ -663,7 +663,7 @@ class TileCoreFeaturesSlice4Test {
         assertTrue(buttonsView.all().filterIsInstance<HaHorizontalSliderView>().none { it.isShown })
         val inc = buttonsView.shownWith(dev.glassworks.engine.vitro.data.HaText.ui("ui.components.number-buttons.increment"))
         assertNotNull(inc)
-        val btnValue = (inc!!.parent as ViewGroup).getChildAt(1) as TextView
+        val btnValue = (inc!!.parent as ViewGroup).all().filterIsInstance<TextView>().single()
         assertEquals(1, btnValue.maxLines)
 
         // Device-class translation is used for the numeric-input slider description when available.
@@ -684,7 +684,7 @@ class TileCoreFeaturesSlice4Test {
         val tempSlider = tempView.all().filterIsInstance<HaHorizontalSliderView>().single { it.isShown }
         assertEquals("Temperature", tempSlider.contentDescription?.toString())
 
-        // Inverted bounds (min > max) in buttons style return min instead of throwing on +/- tap.
+        // Inverted bounds (min > max): 8 is at or past both, so HA disables both buttons, and a tap sends nothing.
         calls.clear()
         val invertedNum = EntityState(
             "number.inverted",
@@ -695,9 +695,13 @@ class TileCoreFeaturesSlice4Test {
             """{"type": "tile", "entity": "number.inverted", "features": [{"type": "numeric-input", "style": "buttons"}]}""",
             invertedNum,
         )
-        invView.shownWith(dev.glassworks.engine.vitro.data.HaText.ui("ui.components.number-buttons.increment"))!!.performClick()
-        assertEquals("number.set_value", calls.single().let { "${it.domain}.${it.service}" })
-        assertEquals(10L, calls.single().data.getLong("value"))
+        for (name in listOf("increment", "decrement")) {
+            val button = invView.shownWith(dev.glassworks.engine.vitro.data.HaText.ui("ui.components.number-buttons.$name"))!!
+            assertFalse(name, button.isEnabled)
+            button.performClick()
+        }
+        ShadowLooper.idleMainLooper()
+        assertTrue(calls.isEmpty())
     }
 
     @Test

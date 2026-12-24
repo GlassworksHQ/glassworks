@@ -27,7 +27,7 @@ class VitroSkillMapTest(unittest.TestCase):
         defs["mushroomChip"]["anyOf"].append({
             "keys": {"type": {"values": ["example-wrapper"]}}, "why": "wrapper reason"
         })
-        defs["rowEntity"]["entity"].append("example_domain")
+        defs["rowEntity"]["except"].append("example_domain")
         rules["view"]["keys"]["type"]["values"].append("example-view")
         rules["cards"]["example-core"]["why"] = "example | reason"
         rendered = generator.render(generator.MAP.read_text(encoding="utf-8"), rules)

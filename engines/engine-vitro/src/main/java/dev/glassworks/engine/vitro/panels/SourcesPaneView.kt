@@ -152,6 +152,7 @@ internal class SourcesPaneView(
 
     override fun onDetachedFromWindow() {
         stopFilterLoad()
+        statistics.stop()
         follows.values.forEach { it() }
         follows.clear()
         super.onDetachedFromWindow()

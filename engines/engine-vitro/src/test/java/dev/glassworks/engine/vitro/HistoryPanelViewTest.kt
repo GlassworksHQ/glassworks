@@ -65,6 +65,8 @@ class HistoryPanelViewTest {
     private val temp = "sensor.office_temperature"
     private val range = "start_date=2025-12-10T13%3A00%3A00.000Z&end_date=2025-12-10T16%3A00%3A00.000Z"
     private val connection = ArrayList<(Boolean) -> Unit>()
+    private var connected = true
+    private var epoch = 0L
 
     /** The picker's reads HA answers ([pickerAnswers]); null: HA refuses them. */
     private var pickerAsked: ArrayList<JSONObject>? = null
@@ -138,6 +140,8 @@ class HistoryPanelViewTest {
             watchEntity = { watched += it },
             // HA's connection: the panel's watches on it, until their handles drop them.
             watchConnection = { onChange -> connection += onChange; { connection -= onChange } },
+            haConnected = { connected },
+            haConnectionEpoch = { epoch },
         )
         val ctx = testContext(activity, store, theme = panelTheme, session = session, viewIndex = -1)
         val view = HistoryPanelView(ctx, HistoryQuery.of(url, nowMs).copy(
@@ -362,16 +366,15 @@ class HistoryPanelViewTest {
         first.onEvent(doorStream("on" to nowMs - 3 * 3_600_000L), true)
         idle()
         assertTrue(charts(view).isEmpty())
-        // The second range's stream answers; its statistics haven't: still loading.
-        subs[1].onEvent(doorStream("off" to nowMs), true)
-        idle()
-        assertTrue(charts(view).isEmpty())
-        // The first range's statistics land now, with the door's: not this range's, so it still waits for its own.
+        // So are its statistics: this range still waits for its own answers.
         firstStats(true, JSONObject().put(door, org.json.JSONArray()), null)
         idle()
         assertTrue("the first range's statistics don't finish this one", charts(view).isEmpty())
         assertTrue(HaText.ui("ui.panel.history.no_results_title") !in texts(view))
-        // The second range's statistics: it draws.
+        // The second range's stream: it draws, and its statistics join it.
+        subs[1].onEvent(doorStream("off" to nowMs), true)
+        idle()
+        assertEquals(1, charts(view).size)
         answerStats()
         assertEquals(1, charts(view).size)
     }
@@ -1831,6 +1834,133 @@ class HistoryPanelViewTest {
         held!!(true, JSONArray(solarMetadata), null)
         idle()
         assertTrue("kWh" in chartTexts(view))
+    }
+
+    /** `_stateHistory || _statisticsHistory`: what's there shows, and the statistics join it. */
+    @Test
+    fun theLiveHistoryDoesntWaitForTheStatisticsOrTheirNames() {
+        var held: ((Boolean, Any?, JSONObject?) -> Unit)? = null
+        metadata = { held = it }
+        val view = panel("/history?entity_id=$door%2C${solar.replace(":", "%3A")}&$range")
+        // Nothing of the door, not even its state now: not "nothing found" while the statistics may still have something.
+        subs[0].onEvent(JSONObject().put("states", JSONObject()), true)
+        idle()
+        assertTrue(loading(view))
+        assertTrue(HaText.ui("ui.panel.history.no_results_title") !in texts(view))
+        putDoor()
+        subs[0].onEvent(doorStream("off" to nowMs - 3 * 3_600_000L, "on" to nowMs - 3_600_000L), true)
+        idle()
+        assertFalse("no answer of the others' is needed", loading(view))
+        assertTrue("Front Door" in chartTexts(view))
+        assertEquals(1, charts(view).size)
+        statsCalls.removeAt(0)(true, solarStats(), null)
+        idle()
+        assertEquals("a statistic waits for its name and unit, as in Home Assistant", 1, charts(view).size)
+        held!!(true, JSONArray(solarMetadata), null)
+        idle()
+        assertEquals(2, charts(view).size)
+        assertTrue("kWh" in chartTexts(view))
+    }
+
+    @Test
+    fun anExternalStatisticsNameTheConnectionLostIsAskedForAgain() {
+        metadata = { it(false, null, JSONObject().put("code", "disconnected")) }
+        val view = panel("/history?entity_id=${solar.replace(":", "%3A")}&$range", wide = true)
+        val notFound = HaText.ui("ui.components.target-picker.entity_not_found")
+        assertTrue("no answer isn't an answer: ${texts(pane(view))}", notFound !in texts(pane(view)))
+        assertTrue(solar in texts(pane(view)))
+        metadata = { it(true, JSONArray(solarMetadata), null) }
+        connection.toList().forEach { it(true) }
+        idle()
+        assertTrue(texts(pane(view)).toString(), texts(pane(view)).containsAll(listOf("Solar", "energy")))
+        assertTrue("nothing left to wait for", connection.isEmpty())
+        // The chart's name and unit come again too.
+        while (statsCalls.isNotEmpty()) statsCalls.removeAt(0)(true, solarStats(), null)
+        idle()
+        assertTrue("kWh" in chartTexts(view))
+        // Home Assistant's own refusal stands.
+        metadata = { it(false, null, JSONObject().put("code", "unknown_error")) }
+        val refused = panel("/history?entity_id=${solar.replace(":", "%3A")}&$range", wide = true)
+        assertTrue(notFound in texts(pane(refused)))
+        assertTrue(connection.isEmpty())
+    }
+
+    @Test
+    fun statisticsStayWhileTheConnectionComesAndGoes() {
+        val lost = JSONObject().put("code", "disconnected")
+        val named: ((Boolean, Any?, JSONObject?) -> Unit) -> Unit = { it(true, JSONArray(solarMetadata), null) }
+        val nameLost: ((Boolean, Any?, JSONObject?) -> Unit) -> Unit = { it(false, null, lost) }
+        fun back() {
+            assertEquals("it waits for the connection", 1, connection.size)
+            connection.toList().forEach { it(true) }
+            idle()
+        }
+        metadata = nameLost
+        val view = panel("/history?entity_id=${solar.replace(":", "%3A")}&$range")
+        statsCalls.removeAt(0)(true, solarStats(), null)
+        idle()
+        assertEquals("shown without its name meanwhile", 1, charts(view).size)
+        // The name comes, and this time the statistics are lost: the last ones stay, with the name.
+        metadata = named
+        back()
+        statsCalls.removeAt(0)(false, null, lost)
+        idle()
+        assertEquals(1, charts(view).size)
+        assertTrue(chartTexts(view).toString(), "kWh" in chartTexts(view))
+        // The other way around: the name stays.
+        metadata = nameLost
+        back()
+        statsCalls.removeAt(0)(true, solarStats(), null)
+        idle()
+        assertTrue(chartTexts(view).toString(), "kWh" in chartTexts(view))
+        // Home Assistant's own refusal stands.
+        metadata = named
+        back()
+        statsCalls.removeAt(0)(false, null, JSONObject().put("code", "unknown_error"))
+        idle()
+        assertTrue(charts(view).isEmpty())
+        assertTrue(connection.isEmpty())
+    }
+
+    /** The watch tells of changes only: a connection back before the wait begins would never be heard of. */
+    @Test
+    fun aConnectionBackBeforeTheWaitBeginsIsntMissed() {
+        var asked = 0
+        metadata = { asked++; it(false, null, JSONObject().put("code", "disconnected")); epoch = 1 }
+        panel("/history?entity_id=${solar.replace(":", "%3A")}&$range")
+        assertEquals("the chart's name: again at once, then no more on the same connection", 2, asked)
+        assertEquals(1, connection.size)
+        connection.clear()
+        epoch = 0
+        asked = 0
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val session = testSession(callWs = { _, done -> metadata!!(done) }, watchConnection = { onChange -> connection += onChange; { connection -= onChange } },
+            haConnected = { connected }, haConnectionEpoch = { epoch })
+        val pane = dev.glassworks.engine.vitro.panels.ExternalStatistics(testContext(activity, store, session = session, viewIndex = -1), listOf(solar)) { }
+        pane.load()
+        idle()
+        assertEquals("the pane's the same", 2, asked)
+        assertEquals(1, connection.size)
+        pane.stop()
+        // Back, and gone again since: nothing to ask yet.
+        epoch = 0
+        asked = 0
+        connected = false
+        pane.load()
+        idle()
+        assertEquals(1, asked)
+        pane.stop()
+        assertTrue(connection.isEmpty())
+    }
+
+    @Test
+    fun aPaneTakenOffTheScreenStopsWaitingForTheConnection() {
+        metadata = { it(false, null, JSONObject().put("code", "send_failed")) }
+        val view = panel("/history?entity_id=${solar.replace(":", "%3A")}&$range", wide = true)
+        assertTrue(connection.isNotEmpty())
+        (view.parent as ViewGroup).removeView(view)
+        idle()
+        assertTrue("$connection", connection.isEmpty())
     }
 
     @Test

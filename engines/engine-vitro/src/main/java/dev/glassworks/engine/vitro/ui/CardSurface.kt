@@ -808,7 +808,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     /** Parses one rendered `card_mod` CSS string and restyles the surface from it. */
     fun applyStyleCss(css: String) {
         val theme = ctx.theme
-        val mod = ThemeResolver.parseCardMod(css, ctx.styleVars())
+        val mod = ThemeResolver.parseCardMod(css, ctx.styleVars(), theme)
         val previous = activeCardMod
         activeCardMod = mod
         activeCardCss = css
