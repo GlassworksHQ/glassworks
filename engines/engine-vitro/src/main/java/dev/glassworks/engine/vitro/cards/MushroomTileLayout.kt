@@ -34,6 +34,7 @@ import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.whileShown
 import java.util.Locale
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import android.view.View.GONE
@@ -376,7 +377,7 @@ internal fun TileCardView.buildMushroomTemplate() {
             val area = if (raw.isNull("area")) null else raw.opt("area")?.toString()
             val user = ctx.haUser().optString("name", "")
             val sent = withTemplateCardVariables(tpl, entityId, area, user, templateCardConfigVariable(raw))
-            renewing { ctx.subscribeTemplate(sent) { rendered -> ctx.main.post { apply(rendered.trim()) } } }
+            renewing { ctx.whileShown.subscribeTemplate(sent) { rendered -> ctx.main.post { apply(rendered.trim()) } } }
         } else {
             apply(tpl)
         }

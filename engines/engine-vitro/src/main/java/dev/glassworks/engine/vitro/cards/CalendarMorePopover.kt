@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.content.Context
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
@@ -23,6 +24,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.CssLineHeight
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -403,4 +405,9 @@ internal class CalendarMorePopover(
             return left to top
         }
     }
+}
+
+/** A "+N" link: drawn by its baseline on the CSS line [CalendarCardView.moreLinkTop] places it on, which it tells the device run's dump. */
+internal class CalendarMoreLink(context: Context) : TextView(context), CssLineHeight {
+    override var cssLineHeightPx = 0f
 }

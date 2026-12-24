@@ -71,6 +71,9 @@ class IdleBlockTest {
         {"title": "Agenda", "path": "agenda", "cards": [{"type": "calendar", "entities": ["calendar.home"], "initial_view": "listWeek"}]},
         {"title": "Web", "path": "web", "cards": [{"type": "custom:acme-card"}, {"type": "entities", "entities": ["sensor.garden"]}]},
         {"title": "Gate", "path": "gate", "cards": [{"type": "picture-entity", "entity": "camera.gate", "camera_view": "live"}]},
+        {"title": "When", "path": "when", "cards": [
+            {"type": "markdown", "content": "{{ states('sensor.garden') }} outside", "visibility": [{"condition": "state", "entity": "input_boolean.guests", "state": "on"}]},
+            {"type": "conditional", "conditions": [{"entity": "input_boolean.guests", "state": "on"}], "card": {"type": "vertical-stack", "cards": [{"type": "markdown", "content": "{{ states('sensor.garden') }} in the garden"}]}}]},
         {"title": "Gone", "path": "gone", "cards": [{"type": "entities", "entities": ["sensor.removed", "sensor.garden"]}]}]}"""
 
     @Before
@@ -86,6 +89,7 @@ class IdleBlockTest {
         server.initialEntities.put("camera.gate", JSONObject("""{"s": "idle", "a": {"friendly_name": "Gate", "supported_features": 2}}"""))
         server.initialEntities.put("sensor.living", JSONObject("""{"s": "21.5", "a": {"friendly_name": "Living", "unit_of_measurement": "°C"}}"""))
         server.initialEntities.put("sensor.garden", JSONObject("""{"s": "8.5", "a": {"friendly_name": "Garden", "unit_of_measurement": "°C"}}"""))
+        server.initialEntities.put("input_boolean.guests", JSONObject("""{"s": "off", "a": {"friendly_name": "Guests"}}"""))
         server.initialEntities.put("calendar.home", JSONObject("""{"s": "off", "a": {"friendly_name": "Home"}}"""))
         val settings = EngineSettings(listOf("192.0.2.10"), 1f, false, "${FakeHaServer.BASE}/wall-test/living")
         engine = VitroEngine(
@@ -265,6 +269,34 @@ class IdleBlockTest {
         ready()
         val card = all(open("gate").view!!).single { it is dev.glassworks.engine.vitro.cards.PictureCardView }
         assertFalse(org.robolectric.util.ReflectionHelpers.getField<Boolean>(card, "stream"))
+    }
+
+    /** As on the page (#3834): a card its conditions hide has no subscription in Home Assistant, there all night. */
+    @Test
+    fun aCardItsConditionsHideAsksForNothingThereEither() {
+        ready()
+        fun asked() = server.commands("render_template").size
+        fun ended() = server.commands("unsubscribe_events").size
+        fun guests(on: Boolean) {
+            main.store.putLocal(dev.glassworks.engine.vitro.data.EntityState("input_boolean.guests", if (on) "on" else "off", mapOf("friendly_name" to "Guests")))
+            later(500)
+        }
+        val a = open("when")
+        (page.view.parent as ViewGroup).addView(a.view!!)
+        later(3_000)
+        assertEquals("hidden", 0, asked())
+        guests(on = true)
+        awaitCondition("both ask as they show", tick = { later(50) }) { asked() == 2 }
+        val before = ended()
+        guests(on = false)
+        later(dev.glassworks.engine.vitro.ui.CardGate.KEEP_MS + 500)
+        awaitCondition("both end once they're hidden", tick = { later(50) }) { ended() == before + 2 }
+        // Closed, its conditions are let go: nothing asks any more, whatever they'd say.
+        a.handle.close()
+        (a.view!!.parent as ViewGroup).removeView(a.view)
+        guests(on = true)
+        later(3_000)
+        assertEquals("closed", 2, asked())
     }
 
     @Test
