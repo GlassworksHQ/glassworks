@@ -114,7 +114,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         pageStorage: () -> JSONObject? = { null },
         showToast: (HaToast) -> Unit = {},
         navigateReplace: (path: String) -> Unit = navigate,
-        moreInfoInFrontend: (entityId: String, view: String?, reason: String) -> Boolean = { _, _, _ -> false },
+        replaceMoreInfo: (entityId: String) -> Unit = openMoreInfo,
     ) : this(
         VitroSession(
             haBase = haBase,
@@ -126,6 +126,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             callWs = callWs,
             navigate = navigate,
             openMoreInfo = openMoreInfo,
+            replaceMoreInfo = replaceMoreInfo,
             fetchHistory = fetchHistory,
             fetchHistoryUntil = fetchHistoryUntil,
             fetchStateHistory = fetchStateHistory,
@@ -159,7 +160,6 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             pageStorage = pageStorage,
             showToast = showToast,
             navigateReplace = navigateReplace,
-            moreInfoInFrontend = moreInfoInFrontend,
         ),
         CardScope(context = context, theme = theme, build = ViewBuildTag(resources)),
     )
@@ -206,6 +206,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     val callWs: (msg: JSONObject, done: (success: Boolean, result: Any?, error: JSONObject?) -> Unit) -> Unit get() = session.callWs
     val navigate: (path: String) -> Unit get() = if (scope.lookOnly) { _ -> } else session.navigate
     val openMoreInfo: (entityId: String) -> Unit get() = if (scope.lookOnly) { _ -> } else session.openMoreInfo
+    val replaceMoreInfo: (entityId: String) -> Unit get() = if (scope.lookOnly) { _ -> } else session.replaceMoreInfo
     val fetchHistory: (entityIds: List<String>, hours: Int, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit get() = session.fetchHistory
     val fetchHistoryUntil: (entityIds: List<String>, hours: Int, endMs: Long, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit get() = session.fetchHistoryUntil
     val fetchStateHistory: (entityId: String, hours: Int, endMs: Long?, value: (String) -> Double?, done: (List<HistoryPoint>) -> Unit) -> Unit get() = session.fetchStateHistory
@@ -243,8 +244,6 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     val pageStorage: () -> JSONObject? get() = session.pageStorage
     val showToast: (HaToast) -> Unit get() = session.showToast
     val navigateReplace: (path: String) -> Unit get() = if (scope.lookOnly) { _ -> } else session.navigateReplace
-    val moreInfoInFrontend: (entityId: String, view: String?, reason: String) -> Boolean
-        get() = if (scope.lookOnly) { _, _, _ -> false } else session.moreInfoInFrontend
     /** The main thread, for the card's own updates: one that throws is logged and dropped ([GuardedHandler]). */
     val main: Handler get() = session.main
 

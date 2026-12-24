@@ -1,0 +1,90 @@
+{
+ "title": "A tapped logbook entry a person's action caused: their badge and the action used (#3989)",
+ "frames": [],
+ "dark": false,
+ "dialog": "logbook-detail",
+ "device_viewports": [
+  "narrow"
+ ],
+ "card": {
+  "type": "logbook",
+  "target": {
+   "entity_id": [
+    "light.ceiling"
+   ]
+  },
+  "hours_to_show": 24
+ },
+ "fixture": {
+  "states": {
+   "light.ceiling": {
+    "state": "on",
+    "last_changed": -4800,
+    "attributes": {
+     "friendly_name": "Ceiling",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.ceiling",
+    "en": "Ceiling",
+    "ai": "lounge"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "Hall",
+    "floor_id": null
+   },
+   {
+    "area_id": "lounge",
+    "name": "Lounge",
+    "floor_id": null
+   },
+   {
+    "area_id": "bedroom",
+    "name": "Bedroom",
+    "floor_id": null
+   }
+  ],
+  "history": {
+   "light.ceiling": {
+    "steps": [
+     [
+      "-1d",
+      "off"
+     ],
+     [
+      "-80m",
+      "on"
+     ]
+    ]
+   }
+  },
+  "logbook": [
+   {
+    "when": "-80m",
+    "entity_id": "light.ceiling",
+    "state": "on",
+    "context_id": "ctx-2",
+    "context_user_id": "user-alex",
+    "context_event_type": "call_service",
+    "context_domain": "light",
+    "context_service": "turn_on"
+   }
+  ],
+  "users": [
+   {
+    "id": "user-alex",
+    "name": "Alex"
+   }
+  ]
+ }
+}

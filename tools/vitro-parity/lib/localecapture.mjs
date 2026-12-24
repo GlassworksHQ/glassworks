@@ -147,6 +147,7 @@ export function captureTable(tag) {
   const timeOpts = (h12) => ({
     time: { hour: 'numeric', minute: '2-digit' },
     timeSeconds: { hour: h12 ? 'numeric' : '2-digit', minute: '2-digit', second: '2-digit' },
+    timeMillis: { hour: h12 ? 'numeric' : '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3 },
     weekdayTime: { weekday: 'long', hour: h12 ? 'numeric' : '2-digit', minute: '2-digit' },
     hour: { hour: 'numeric' },
     // The calendar's event times (ha-full-calendar.ts, _eventTimeFormatter): "09:30" on a 24-hour clock.
@@ -181,7 +182,7 @@ export function captureTable(tag) {
     const write = (ms) => {
       const d = new Date(ms);
       const h = d.getUTCHours();
-      return fmt.t.replace(/\{(yy|y|MM|Mt|M|dd|d|E|hh|h|K|HH|H|mm|ss|a)\}/g, (_, field) => {
+      return fmt.t.replace(/\{(yy|y|MM|Mt|M|dd|d|E|hh|h|K|HH|H|mm|ss|SSS|a)\}/g, (_, field) => {
         switch (field) {
           case 'y': return digits(number(ms, 'year'), 1);
           case 'yy': return digits(number(ms, 'year') % 100, 2);
@@ -194,12 +195,13 @@ export function captureTable(tag) {
           case 'H': case 'HH': return digits(h, field.length);
           case 'mm': return digits(d.getUTCMinutes(), 2);
           case 'ss': return digits(d.getUTCSeconds(), 2);
+          case 'SSS': return digits(d.getUTCMilliseconds(), 3);
           default: return fmt.dayPeriods[h < 12 ? 0 : 1];
         }
       }).replace(/\{\{/g, '{');
     };
-    const days = Array.from({ length: 365 }, (_, n) => Date.UTC(2026, 0, 1 + n, 15, 7, 3));
-    const hours = opts.hour ? Array.from({ length: 24 }, (_, n) => Date.UTC(2026, 0, 5, n, 7, 3)) : [];
+    const days = Array.from({ length: 365 }, (_, n) => Date.UTC(2026, 0, 1 + n, 15, 7, 3, 45));
+    const hours = opts.hour ? Array.from({ length: 24 }, (_, n) => Date.UTC(2026, 0, 5, n, 7, 3, 120)) : [];
     for (const ms of [...days, ...hours]) {
       if (plain(write(ms)) !== plain(f.format(ms))) throw new Error(`${tag}: ${JSON.stringify(opts)} is "${f.format(ms)}", its template "${fmt.t}" makes "${write(ms)}"`);
     }
@@ -219,6 +221,7 @@ export function captureTable(tag) {
           ? (v.length === 2 ? '{hh}' : '{h}') : (v.length === 2 ? '{HH}' : '{H}')); break;
         case 'minute': tokens.push('{mm}'); break;
         case 'second': tokens.push('{ss}'); break;
+        case 'fractionalSecond': tokens.push('{SSS}'); break;
         case 'dayPeriod': tokens.push('{a}'); break;
         // The era (Thai "พ.ศ."): the same for every date Vitro shows, so its text is part of the template.
         case 'era': tokens.push(p.value.replace(/\{/g, '{{')); break;

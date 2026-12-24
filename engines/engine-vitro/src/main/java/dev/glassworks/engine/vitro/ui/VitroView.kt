@@ -669,7 +669,7 @@ class VitroView(
         if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
         reopen?.let {
             backToParents = parents
-            openMoreInfo(it)
+            openMoreInfo(it, null)
         }
     }
 
@@ -771,7 +771,20 @@ class VitroView(
         onAssist?.invoke(startListening, pipelineId)
     }
 
-    fun openMoreInfo(entityId: String) = openMoreInfo(entityId, null)
+    fun openMoreInfo(entityId: String) {
+        // One kept for a script whose fields are still looked up isn't this one's.
+        backToParents = null
+        openMoreInfo(entityId, null)
+    }
+
+    /**
+     * [openMoreInfo] from a logbook entry's detail, which hangs under HA's page and not in its More Info dialog: that takes
+     * [entityId] on (`showDialog`) with the steps back it had, and gets none to what it showed.
+     */
+    fun replaceMoreInfo(entityId: String) {
+        backToParents = moreInfo?.parents
+        openMoreInfo(entityId, null)
+    }
 
     /**
      * Opens More Info for an entity in Home Assistant's own frontend, over the view on screen (its URL's
@@ -856,9 +869,9 @@ class VitroView(
             sheet.parents = parents
             sheet.onParent = {
                 backToParents = parents.dropLast(1)
-                openMoreInfo(parents.last())
+                openMoreInfo(parents.last(), null)
             }
-            // What only HA's dialog has (an Activity entry's detail): its dialog, on the same view, over this one.
+            // What only HA's dialog has (an integration's picture in the Activity section): its dialog, on the same view, over this one.
             if (onMoreInfoInFrontend != null) sheet.inFrontend = { id, moreInfoView, reason ->
                 val shown = dashboard?.views?.getOrNull(currentViewIndex)
                 val inFrontend = onMoreInfoInFrontend
