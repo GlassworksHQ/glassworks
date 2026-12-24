@@ -189,6 +189,18 @@ class PanelFillTest {
     }
 
     /** The card is asked for its own height before the view's: that measures the card and the row that changed twice, and the other rows not at all. */
+    /** The row at the end of a card lower than its content is cut there, not squeezed into what's left (`panel-entities-height`). */
+    @Test
+    fun aLowCardCutsItsRowsAndKeepsTheirHeight() {
+        val five = List(5) { "\"light.a\"" }.joinToString()
+        panel("""{"type":"entities","entities":[$five],"card_mod":{"style":"ha-card { height: 130px !important; }"}}""") { scroll ->
+            assertEquals(130, cards(scroll).single().height)
+            val rows = ParityViews.all(scroll).filterIsInstance<dev.glassworks.engine.vitro.cards.EntityRowView>().toList()
+            assertEquals(List(5) { 40 }, rows.map { it.height })
+            assertEquals(List(5) { 16 + it * 48 }, rows.map { scroll.at(it).top })
+        }
+    }
+
     @Test
     fun aRowThatChangesHasNoOtherMeasuredAgain() {
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
