@@ -309,6 +309,15 @@ def bases():
             {"fan.bedroom_tower": "on"},
         )
     forecast_fx = view_fixture("tile-forecast-features")
+    # Include hourly slots inside the 6-hour window after home.json's 10:08 local now so hours_to_show=6 plots real data.
+    forecast_fx["forecast"]["weather.forecast_home"]["hourly"] = [
+        {"condition": "partlycloudy", "datetime": "@D+0 11:00", "temperature": 17.8, "precipitation": 0.4, "precipitation_probability": 20},
+        {"condition": "cloudy", "datetime": "@D+0 12:00", "temperature": 19.2, "precipitation": 1.6, "precipitation_probability": 55},
+        {"condition": "rainy", "datetime": "@D+0 13:00", "temperature": 18.5, "precipitation": 3.1, "precipitation_probability": 85},
+        {"condition": "rainy", "datetime": "@D+0 14:00", "temperature": 17.1, "precipitation": 2.0, "precipitation_probability": 70},
+        {"condition": "cloudy", "datetime": "@D+0 15:00", "temperature": 16.0, "precipitation": 0.5, "precipitation_probability": 30},
+        {"condition": "partlycloudy", "datetime": "@D+0 16:00", "temperature": 15.2, "precipitation": 0.0, "precipitation_probability": 10},
+    ] + forecast_fx["forecast"]["weather.forecast_home"]["hourly"]
     for feat_type in ("temperature-forecast", "precipitation-forecast"):
         b["feature:" + feat_type] = (
             {"type": "tile", "entity": "weather.forecast_home", "features": [{"type": feat_type}]},
@@ -478,6 +487,9 @@ FIELD_SAMPLES = {
     # entities listed before the filter's
     ("card:custom:auto-entities", "else"): {"type": "markdown", "content": "No open blinds"},
     ("card:custom:auto-entities", "entities"): ["cover.office_blind"],
+    # Forecast features default to 7 days, so sweep days_to_show with 3 to prove the option changes the chart (#4073).
+    ("feature:temperature-forecast", "days_to_show"): 3,
+    ("feature:precipitation-forecast", "days_to_show"): 3,
 }
 
 # A field no sample value draws anything for in the harness, with why: its value arms have no case.
@@ -599,6 +611,9 @@ FIELD_CONTEXT = {
     ("row:attribute", "time_format"): {"entity": E("media_player", "playing"), "attribute": "media_position_updated_at"},
     ("row:simple-entity", "time_format"): {"entity": "button.restart"},
     ("row:toggle-entity", "time_format"): {"secondary_info": "last_changed"},
+    # hours_to_show is read only when forecast_type is hourly (#4073).
+    ("feature:temperature-forecast", "hours_to_show"): {"forecast_type": "hourly"},
+    ("feature:precipitation-forecast", "hours_to_show"): {"forecast_type": "hourly"},
 }
 
 # Custom fixture states for fields that need a TIMESTAMP_STATE_DOMAINS entity not in matrix.DOMAINS.

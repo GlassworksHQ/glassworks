@@ -34,6 +34,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
+| `temperature-forecast` and `precipitation-forecast` in right-to-left languages | The day and hour labels run right to left (CSS flex/grid), while the SVG bars and hourly line stay left to right, so every bar or point sits above the wrong day or hour (seen on its page in Hebrew and confirmed in `dev`) | Mirrors the bars and the hourly temperature line right to left to match their labels (today / earliest hour on the right) | A chart whose bars sit over the wrong day or hour misleads the user | #4078, `TileForecastFeaturesTest` |
 | A tile while it says "Done" after opening a door | It grows by 10 px for two seconds (read in the source, not tried) | It keeps its size | The cards under it don't jump | #3641, `TileMachineFeaturesTest` |
 | A script's `button` feature that needs a field its `data` doesn't fill | More Info opens with `data` filled in (read in the source, not tried) | More Info opens without it | Vitro hands that dialog over to Home Assistant's page, which it can't give the data | #3641, `TileActionFeaturesTest` |
 | A lawn mower's start button for a screen reader | It has no name: the text it asks for doesn't exist (read in the source) | "Start mowing" | A button needs a name | #3641, `TileMachineFeaturesTest` |

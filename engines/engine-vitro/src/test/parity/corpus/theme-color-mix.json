@@ -1,0 +1,96 @@
+{
+  "title": "A theme that mixes its colors: srgb, OKLCH, see-through, one mix in another and one outside sRGB (#4069)",
+  "frames": [],
+  "dark": true,
+  "theme_vars": {
+    "primary-color": "#03a9f4",
+    "card-background-color": "color-mix(in oklch, var(--primary-color) 25%, #1c1c1c)",
+    "ha-card-border-width": "2px",
+    "ha-card-border-color": "color-mix(in srgb, var(--primary-color) 40%, transparent)",
+    "divider-color": "color-mix(in srgb, white 30%, transparent)",
+    "primary-text-color": "color-mix(in oklab, white, var(--primary-color) 20%)",
+    "secondary-text-color": "color-mix(in srgb, var(--primary-text-color), transparent 40%)",
+    "state-switch-active-color": "color-mix(in oklch increasing hue, #ff0040, #00ff40)",
+    "red-color": "color-mix(in hsl, #ff3030 70%, #ffd000)",
+    "bubble-main-background-color": "color-mix(in srgb, color-mix(in oklch, var(--primary-color), black) 50%, #400040)",
+    "bubble-accent-color": "color-mix(in hwb, #00c853 60%, #2962ff)"
+  },
+  "card": {
+    "type": "vertical-stack",
+    "cards": [
+      {
+        "type": "tile",
+        "entity": "switch.fan"
+      },
+      {
+        "type": "tile",
+        "entity": "light.hall_lamp",
+        "color": "red"
+      },
+      {
+        "type": "entities",
+        "title": "Hall",
+        "entities": [
+          "switch.fan",
+          "switch.pump",
+          {
+            "type": "divider"
+          },
+          "sensor.hall_temperature"
+        ]
+      },
+      {
+        "type": "custom:bubble-card",
+        "card_type": "button",
+        "entity": "switch.fan",
+        "show_state": true
+      },
+      {
+        "type": "custom:bubble-card",
+        "card_type": "button",
+        "entity": "switch.pump",
+        "show_state": true
+      }
+    ]
+  },
+  "fixture": {
+    "states": {
+      "switch.fan": {
+        "state": "on",
+        "last_changed": "-90m",
+        "attributes": {
+          "friendly_name": "Fan"
+        }
+      },
+      "switch.pump": {
+        "state": "off",
+        "last_changed": "-90m",
+        "attributes": {
+          "friendly_name": "Pump"
+        }
+      },
+      "light.hall_lamp": {
+        "state": "on",
+        "last_changed": "-90m",
+        "attributes": {
+          "friendly_name": "Hall lamp",
+          "supported_color_modes": [
+            "onoff"
+          ],
+          "color_mode": "onoff",
+          "supported_features": 0
+        }
+      },
+      "sensor.hall_temperature": {
+        "state": "21.4",
+        "last_changed": "-90m",
+        "attributes": {
+          "friendly_name": "Hall temperature",
+          "unit_of_measurement": "°C",
+          "device_class": "temperature",
+          "state_class": "measurement"
+        }
+      }
+    }
+  }
+}

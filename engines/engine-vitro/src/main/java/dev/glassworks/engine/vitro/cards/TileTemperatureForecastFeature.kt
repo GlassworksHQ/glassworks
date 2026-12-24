@@ -16,6 +16,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import dev.glassworks.engine.vitro.data.ForecastDay
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import org.json.JSONObject
 import kotlin.math.floor
 import kotlin.math.max
@@ -66,7 +67,18 @@ internal class TileTemperatureForecastFeatureView(
             val wPx = width.toFloat()
             val hPx = height.toFloat()
             if (wPx <= 0f || hPx <= 0f) return
-            if (isHourlyMode) drawHourly(canvas, wPx, hPx) else drawBars(canvas, wPx, hPx)
+            // Intentional fix over HA (#4078, docs/vitro-differences.md): HA reverses the day/hour labels in RTL via
+            // CSS flex/grid while leaving the SVG plot LTR; mirror the plot horizontally so each bar/point sits above
+            // its own label.
+            if (pageRtl(this)) {
+                canvas.save()
+                canvas.translate(wPx, 0f)
+                canvas.scale(-1f, 1f)
+                if (isHourlyMode) drawHourly(canvas, wPx, hPx) else drawBars(canvas, wPx, hPx)
+                canvas.restore()
+            } else {
+                if (isHourlyMode) drawHourly(canvas, wPx, hPx) else drawBars(canvas, wPx, hPx)
+            }
         }
 
         private fun drawBars(canvas: Canvas, wPx: Float, hPx: Float) {
@@ -239,9 +251,10 @@ internal class TileTemperatureForecastFeatureView(
         }
 
         val entriesPerDay = if (subscribedType == "twice_daily") 2 else 1
+        val limit = min(items.size.toLong(), daysToShow.toLong() * entriesPerDay).toInt()
         val filtered = items
             .filter { it.temperature != null && it.temperature.isFinite() && it.templow != null && it.templow.isFinite() }
-            .take(daysToShow * entriesPerDay)
+            .take(limit)
         dailyEntries = filtered
         if (filtered.isEmpty()) return false
         if (showLabels) labelsRow.setEqual(TileForecastCommon.dayLabels(filtered, entriesPerDay))

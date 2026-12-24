@@ -18,12 +18,15 @@ internal sealed class CssPaint {
     private class Var(val name: String, val fallback: CssPaint?) : CssPaint()
     private class RgbVar(val name: String, val alpha: Float) : CssPaint()
 
+    /** `color-mix()`: [paints] between the pieces of [text]. */
+    private class Mix(val text: List<String>, val paints: List<CssPaint>) : CssPaint()
+
     /** What a paint is in a theme. */
     sealed class Outcome {
         class Color(val argb: Int) : Outcome()
         /** Its variable isn't there and has no fallback: CSS then does without the declaration (`unset`). */
         object Unset : Outcome()
-        /** The theme gives its variable something this doesn't read: a gradient, an image, `color-mix()`. */
+        /** The theme gives its variable something this doesn't read: a gradient, an image, `oklch()`. */
         object Unreadable : Outcome()
     }
 
@@ -38,11 +41,24 @@ internal sealed class CssPaint {
             else -> (if (depth >= MAX_DEPTH) Outcome.Unreadable else parse(given)?.resolve(vars, depth + 1) ?: Outcome.Unreadable)
                 .let { if (it === Outcome.Unset) fallback?.resolve(vars, depth) ?: it else it }
         }
+        is Mix -> mixed(this, vars, depth)
         is RgbVar -> when (val given = vars(name).given()) {
             null -> Outcome.Unset
             // Three numbers with commas: anything else makes `rgba(…, .4)` invalid.
             else -> CssColors.parse("rgb(" + given + ")").takeIf { given.count { c -> c == ',' } == 2 }?.let { Outcome.Color((it and 0xFFFFFF) or (Math.round(alpha * 255) shl 24)) } ?: Outcome.Unreadable
         }
+    }
+
+    /** Whether it has no variable in it, or in a mix's colors. */
+    private val literal: Boolean get() = this is Literal || this is Mix && paints.all { it.literal }
+
+    private fun mixed(mix: Mix, vars: (String) -> String?, depth: Int): Outcome {
+        val whole = StringBuilder(mix.text[0])
+        for ((i, p) in mix.paints.withIndex()) {
+            val c = p.resolve(vars, depth) as? Outcome.Color ?: return p.resolve(vars, depth)
+            whole.append('#').append("%06x%02x".format(java.util.Locale.ROOT, c.argb and 0xFFFFFF, c.argb ushr 24)).append(mix.text[i + 1])
+        }
+        return CssColorMix.parse(whole.toString())?.let { Outcome.Color(it) } ?: Outcome.Unreadable
     }
 
     /** Null for a variable that isn't there, which leaves a fallback. An empty one is there, and is no color. */
@@ -77,6 +93,7 @@ internal sealed class CssPaint {
                 while (at < text.length && text[at].let { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) at++
                 return CssColors.parse(text.substring(from, at))?.let(::Literal)
             }
+            if (text.startsWith(CssColorMix.START, at, ignoreCase = true)) return mix(depth)
             val word = word()
             if (!eat('(')) return if (word.isEmpty()) null else CssColors.parse(word)?.let(::Literal)
             if (word == "var") return variable(depth)
@@ -86,6 +103,50 @@ internal sealed class CssPaint {
             if (!eat(')')) return null
             val whole = text.substring(from, at)
             return if (function(whole)) CssColors.parse(whole)?.let(::Literal) else null
+        }
+
+        /** `color-mix(in <space> [<way> hue], <paint> [<%>], <paint> [<%>])`, whose shares may stand before the paints too. */
+        private fun mix(depth: Int): CssPaint? {
+            if (depth >= MAX_DEPTH) return null
+            val from = at
+            at += CssColorMix.START.length
+            val how = at
+            while (at < text.length && text[at] != ',' && text[at] != '(' && text[at] != ')') at++
+            if (CssColorMix.how(text.substring(how, at).lowercase(java.util.Locale.ROOT)) == null) return null
+            val pieces = ArrayList<String>(3)
+            val paints = ArrayList<CssPaint>(2)
+            var piece = StringBuilder(text.substring(from, at).lowercase(java.util.Locale.ROOT))
+            var none = 0
+            repeat(2) {
+                if (!eat(',')) return null
+                space()
+                val before = percent()
+                if (before != null && !(at < text.length && text[at].isCssSpace())) return null
+                pieces += piece.append(',').append(before?.let { p -> "$p% " } ?: " ").toString()
+                paints += paint(depth + 1) ?: return null
+                val gap = text[at - 1] == ')' || at < text.length && text[at].isCssSpace()
+                space()
+                val after = if (before == null) percent() else null
+                if (after != null && !gap) return null
+                if ((before ?: after)?.toDouble() == 0.0) none++
+                piece = StringBuilder(after?.let { p -> " $p%" }.orEmpty())
+                space()
+            }
+            if (!eat(')') || none == 2) return null
+            pieces += piece.append(')').toString()
+            return Mix(pieces, paints)
+        }
+
+        /** A share from 0 to 100, without its `%`. */
+        private fun percent(): String? {
+            val from = at
+            eat('+')
+            val digits = at
+            while (at < text.length && (text[at] in '0'..'9' || text[at] == '.')) at++
+            val share = text.substring(digits, at).takeIf { NUMBER.matches(it) && it.toDouble() <= 100 }
+            if (share != null && eat('%')) return share
+            at = from
+            return null
         }
 
         /** After `var(`: a name, and a fallback that's a paint itself. */
@@ -128,6 +189,9 @@ internal sealed class CssPaint {
 
         /** [function] says whether `rgb(…)`, `hsl(…)` or `hwb(…)` is one the checkers take. */
         fun parse(text: CharSequence, function: (String) -> Boolean = { true }): CssPaint? = Reader(text, function).run { paint(0)?.takeIf { done } }
+
+        /** Whether [text] is a `color-mix()` of plain colors: a card's config has no theme behind it. */
+        fun isMix(text: CharSequence, function: (String) -> Boolean): Boolean = parse(text, function).let { it is Mix && it.literal }
 
         /** `none`, `0`, or a width under 10 px, `solid` and a paint. */
         fun border(text: CharSequence, function: (String) -> Boolean = { true }): Border? = Reader(text, function).run {
