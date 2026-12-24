@@ -55,7 +55,7 @@ function gradle(...tasks: string[]): void {
   const windows = process.platform === 'win32';
   if (!existsSync(join(root, 'build.gradle.kts')) || !existsSync(join(root, windows ? 'gradlew.bat' : 'gradlew'))) throw new Stop("There's no shard in this folder. Run this from a shard's own folder, or start one with: shard new");
   const args = [...tasks, ...(values.local ? ['-Pglassworks.mavenLocal'] : []), ...rest];
-  // cmd.exe runs a .bat file. By its name here, because a folder with a space or an & in it is more than cmd.exe takes.
+  // cmd.exe runs a .bat file. By its name here: with a path that has a space, and an argument that has one, cmd.exe reads the quotes wrong.
   const r = windows
     ? spawnSync('cmd.exe', ['/d', '/c', '.\\gradlew.bat', ...args], { stdio: 'inherit' })
     : spawnSync('sh', ['./gradlew', ...args], { stdio: 'inherit' });
