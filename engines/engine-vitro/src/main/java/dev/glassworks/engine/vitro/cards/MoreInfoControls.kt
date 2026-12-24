@@ -19,6 +19,7 @@ import android.view.View
 import android.view.Window
 import android.view.WindowManager
 import android.widget.LinearLayout
+import dev.glassworks.engine.DialogInput
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaFormat
@@ -112,11 +113,15 @@ internal class StateCardRow(context: Context, private val badge: View, private v
     }
 }
 
-/** Copy the panel's immersive mode. True when the dialog must account for the keyboard itself. */
+/**
+ * What every dialog's window needs: the panel's immersive mode, and the activity told of its input ([DialogInput]), so
+ * the screen stays on while somebody uses it. True when the dialog must account for the keyboard itself.
+ */
 @Suppress("DEPRECATION")
 internal fun Window.keepPanelFullscreen(context: Context): Boolean {
     var host = context
     while (host is android.content.ContextWrapper && host !is android.app.Activity) host = host.baseContext
+    (host as? DialogInput)?.let { tellInput(it) }
     val owner = (host as? android.app.Activity)?.window ?: return false
     if (dev.glassworks.platform.Platform.hasWindowInsetsController) {
         return dev.glassworks.platform.Platform.matchSystemBarsWithInsets(this, owner)
@@ -124,6 +129,21 @@ internal fun Window.keepPanelFullscreen(context: Context): Boolean {
     setFlags(owner.attributes.flags, WindowManager.LayoutParams.FLAG_FULLSCREEN)
     decorView.systemUiVisibility = owner.decorView.systemUiVisibility
     return attributes.flags and WindowManager.LayoutParams.FLAG_FULLSCREEN != 0
+}
+
+private fun Window.tellInput(activity: DialogInput) {
+    val dialog = callback ?: return
+    callback = object : Window.Callback by dialog {
+        override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+            if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) activity.onDialogInput()
+            return dialog.dispatchTouchEvent(event)
+        }
+
+        override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+            if (event.action == android.view.KeyEvent.ACTION_DOWN) activity.onDialogInput()
+            return dialog.dispatchKeyEvent(event)
+        }
+    }
 }
 
 /**

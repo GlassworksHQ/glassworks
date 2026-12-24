@@ -165,6 +165,23 @@ class LogbookCardFeedTest {
         assertTrue(texts(c).toString(), today !in texts(c) && texts(c).any { "Yesterday" in it })
     }
 
+    /** #4060: the pinned date came after every row, and at the top a second time. */
+    @Test fun thePinnedDateIsReadBeforeTheRowsAndNeverTwice() {
+        val c = shown(options = """, "hours_to_show": 72""")
+        send((400 downTo 1).map { row(it * 300) }, first = true)
+        val timeline = all(c).filterIsInstance<LogbookTimeline>().single()
+        val pinned = all(timeline).filterIsInstance<TextView>().first()
+        assertEquals(list(c).id, pinned.accessibilityTraversalBefore)
+        assertTrue(list(c).id != View.NO_ID)
+        assertEquals("the list's own line says it", View.IMPORTANT_FOR_ACCESSIBILITY_NO, pinned.importantForAccessibility)
+        list(c).setSelection(20)
+        idle()
+        assertEquals("scrolled away", View.IMPORTANT_FOR_ACCESSIBILITY_YES, pinned.importantForAccessibility)
+        list(c).setSelection(0)
+        idle()
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, pinned.importantForAccessibility)
+    }
+
     @Test fun aScrollPutsTheDateIntoWordsOnceADay() {
         val c = shown(options = """, "hours_to_show": 72""")
         send((400 downTo 1).map { row(it * 300) }, first = true)

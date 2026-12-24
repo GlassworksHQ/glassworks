@@ -228,6 +228,8 @@ internal abstract class RecorderPanelView(
         toolbar.addView(pill, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
     }
 
+    internal val highlight = PaneHighlight(main, theme.primaryColor, 2f * ctx.dp)
+
     /** The chip opens or closes the pane on a wide screen (`_toggleSources`); on a narrow one, HA's sheet. */
     private fun showSources(show: Boolean) {
         if (sourcesShown == show) return
@@ -582,8 +584,11 @@ internal abstract class RecorderPanelView(
         val change = recorderText(ctx, 14f, onPrimaryNormal(ctx), Inter.MEDIUM).apply {
             text = HaText.ui(if (query.isLogbook) "ui.panel.logbook.change_sources" else "ui.panel.history.change_sources")
             isClickable = true
-            // `_openSources`: the pane on a wide screen (already open: it stays), HA's sheet on a narrow one.
-            setOnClickListener { if (wide) showSources(true) else toFrontend() }
+            // `_openSources`: the pane on a wide screen (already open: `highlight()`), HA's sheet on a narrow one.
+            setOnClickListener {
+                val open = main.getChildAt(0) as? SourcesPaneView
+                if (!wide) toFrontend() else if (open != null) highlight.over(open) else showSources(true)
+            }
         }
         lineBox(ctx, change, 14f, 1.2f)
         // HA's `ha-button appearance="plain"`: its label centered in the button's 40 px.

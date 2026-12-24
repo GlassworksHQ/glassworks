@@ -78,7 +78,7 @@ import kotlin.system.exitProcess
 
 private val T = Catalog("panel")
 
-open class MainActivity : Activity() {
+open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** The app's runtime, for its parts: the panes' layers over the dashboard ([AppParts.overlays]). */
     private val runtime get() = glassworksRuntime
@@ -1422,6 +1422,9 @@ open class MainActivity : Activity() {
         }
         return super.dispatchTouchEvent(ev)
     }
+
+    /** A sleep with the backlight off leaves a dialog in sight, over its black: input there wakes, as on the page. */
+    override fun onDialogInput() = glassworks.screen.run { if (blackout) wake("dialog") else userActivity() }
 
     /**
      * The corner hint shows while it is armed (setup finished, never dismissed) and nothing covers the dashboard; it

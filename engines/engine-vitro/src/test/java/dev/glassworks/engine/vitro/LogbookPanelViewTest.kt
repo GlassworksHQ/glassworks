@@ -146,6 +146,25 @@ class LogbookPanelViewTest {
     private fun changeSources(panel: View) = all(panel).filterIsInstance<TextView>()
         .single { it.text.toString() == HaText.ui("ui.panel.logbook.change_sources") }
 
+    /** `_openSources` (#1960): the pane that is already there is outlined, for a second and a half. */
+    @Test
+    fun changeSourcesPointsAtThePaneThatIsOpen() {
+        val v = panel(wide = true)
+        subs.last().event(events(0), true)
+        settle(v)
+        if (v.sourcesPaneView == null) {
+            changeSources(v).performClick()
+            settle(v)
+            assertFalse("opening it is enough", v.highlight.shown)
+        }
+        val pane = v.sourcesPaneView!!
+        changeSources(v).performClick()
+        assertTrue(v.highlight.shown)
+        assertTrue("it stays open", v.sourcesPaneView === pane)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
+        assertFalse(v.highlight.shown)
+    }
+
     @Test
     fun changeSourcesUsesTheLightLabelColorAndRespectsTheThemeOverride() {
         fun labelColor(theme: ResolvedTheme): Int {

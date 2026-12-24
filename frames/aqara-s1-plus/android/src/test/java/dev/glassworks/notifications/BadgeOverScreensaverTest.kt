@@ -83,6 +83,16 @@ class BadgeOverScreensaverTest {
         assertFalse("anywhere else wakes the dashboard", saver.screensaverShowing)
     }
 
+    /** #4119: a dialog is a window of its own, so its touches don't pass through the activity. */
+    @Test
+    fun aTouchInADialogCountsAsOneOnThePage() = GeckoPinHarness(prefs = { it.urlSetting = "http://192.0.2.10:8123/lovelace/0" }).use { h ->
+        val counted = ArrayList<Long>()
+        ScreenPolicy::class.java.getDeclaredField("onIdle").apply { isAccessible = true }
+            .set(h.activity.glassworks.screen, { ms: Long -> counted += ms; Unit })
+        (h.activity as dev.glassworks.engine.DialogInput).onDialogInput()
+        assertTrue("the idle count starts over: $counted", counted.isNotEmpty() && counted.all { it == 0L })
+    }
+
     @Test
     fun aTouchOnARunningTimerKeepsTheScreensaverToo() = GeckoPinHarness(prefs = { it.urlSetting = "http://192.0.2.10:8123/lovelace/0" }).use { h ->
         val saver = Saver()

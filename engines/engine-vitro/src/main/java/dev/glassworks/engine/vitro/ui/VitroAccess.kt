@@ -15,6 +15,7 @@ import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.AdapterView
 import android.widget.CompoundButton
 import android.widget.EditText
 import android.widget.SeekBar
@@ -143,7 +144,9 @@ internal object VitroAccess {
     /** Every exposed control under [root] takes keyboard focus, and is a button unless it says what else it is. */
     fun applyDefaults(root: View) {
         if (root.visibility != View.VISIBLE) return
-        if (isControl(root)) {
+        if (root is AdapterView<*>) {
+            if (declared.add(root)) root.accessibilityDelegate = LIST
+        } else if (isControl(root)) {
             if (!explicitlyFocusable(root)) root.isFocusable = true
             if (root !in declared && !hasOwnRole(root)) {
                 declared += root
@@ -197,6 +200,17 @@ internal object VitroAccess {
     }
 
     private val BUTTON = RoleDelegate(A11yRole.BUTTON, null, null)
+
+    /** Android's lists call themselves clickable: only their rows are something to press, and to stop at (#4060). */
+    private val LIST = object : View.AccessibilityDelegate() {
+        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(host, info)
+            info.isClickable = false
+            info.isFocusable = false
+            info.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
+            info.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_FOCUS)
+        }
+    }
 
     private class RoleDelegate(
         val role: A11yRole,

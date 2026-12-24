@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ListView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.ThermostatDialView
@@ -72,6 +73,21 @@ class VitroAccessTest {
         // A touch-swallowing container is no control at all.
         assertFalse(scrim.isFocusable)
         assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, scrim.importantForAccessibility)
+    }
+
+    /** #4060: Android's ListView calls itself clickable, and was read as a button without a name. */
+    @Test
+    fun aListIsNoButtonAndNoStopOfItsOwn() {
+        val root = LinearLayout(activity)
+        val list = ListView(activity)
+        root.addView(list)
+        VitroAccess.applyDefaults(root)
+        val node = list.node()
+        assertEquals("android.widget.ListView", node.className)
+        assertFalse(node.isClickable)
+        assertFalse(node.isFocusable)
+        assertTrue(node.actionList.none { it.id == AccessibilityNodeInfo.ACTION_CLICK || it.id == AccessibilityNodeInfo.ACTION_FOCUS })
+        assertTrue("keys still scroll it", list.isFocusable)
     }
 
     @Test
