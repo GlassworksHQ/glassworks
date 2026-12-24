@@ -192,6 +192,8 @@ internal class MoreInfoUpdateView(
 
     private fun keyValue(key: TextView, value: TextView) = MirrorLinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
+        // `.row` is a flex box: each at the row's top, however much taller the other's line is.
+        isBaselineAligned = false
         addView(key, LayoutParams(0, WRAP_CONTENT, 1f))
         addView(value, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         value.gravity = Gravity.END

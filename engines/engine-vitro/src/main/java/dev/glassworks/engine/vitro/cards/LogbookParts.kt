@@ -27,6 +27,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.PageParagraph
+import dev.glassworks.engine.vitro.ui.rtlByHand
 
 /**
  * The users `ha-logbook` names a row's cause from (`_updateUsers`, ha-logbook.ts 530-560, frontend 20261125.1): every
@@ -289,14 +290,42 @@ internal class LogbookInlineLine(
  * line overflow its box; a TextView clips its text to its own, so the box takes the line in.
  */
 internal class LogbookValueText(context: Context) : TextView(context) {
-    init { transformationMethod = PageParagraph }
+    /** The box and text broken letter by letter in a right-to-left page: kept as they are until either changes. */
+    private var letters: Pair<Int, CharSequence>? = null
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val box = MeasureSpec.getSize(widthMeasureSpec) to text
+        if (box != letters) {
+            letters = null
+            pageLines(true)
+        }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        val l = layout ?: return
+        var w = widest()
+        if (w > measuredWidth && letters == null && rtlByHand(this)) {
+            // The page's direction is a mark in the text, which would take a line of its own here, as its spaces do.
+            letters = box
+            pageLines(false)
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            w = widest()
+        }
+        if (w <= measuredWidth) return
+        val over = w - measuredWidth
+        setMeasuredDimension(w, measuredHeight)
+        // Its letters stand at the box's right there, and so past the left of the narrower one they were laid out in.
+        if (letters != null) scrollTo(-over, 0)
+    }
+
+    private fun widest(): Int {
+        val l = layout ?: return 0
         val widest = (0 until l.lineCount).maxOfOrNull { kotlin.math.ceil(l.getLineWidth(it).toDouble()).toInt() } ?: 0
-        val w = widest + totalPaddingLeft + totalPaddingRight
-        if (w > measuredWidth) setMeasuredDimension(w, measuredHeight)
+        return widest + totalPaddingLeft + totalPaddingRight
+    }
+
+    private fun pageLines(page: Boolean) {
+        val method = if (page) PageParagraph else null
+        if (transformationMethod !== method) transformationMethod = method
+        val side = if (page) Gravity.START else Gravity.RIGHT
+        if (gravity and Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK != side) gravity = side or (gravity and Gravity.VERTICAL_GRAVITY_MASK)
     }
 }
 

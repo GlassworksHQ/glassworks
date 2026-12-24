@@ -2,7 +2,7 @@
  "case": "rtl-he-bubble-card",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "f027b2aa631c82b1e08bbf5459bc7a8c463c84b64b82b34614a7d35e3950af97",
+ "pngSha256": "21abb105df2c6473afd97556beabc8c3c61a404aca9d872c53a6911e26887c28",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -18,7 +18,7 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 258
+  "height": 322
  },
  "docSize": {
   "width": 960,
@@ -29,7 +29,7 @@
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 242,
+   "h": 306,
    "type": "hui-vertical-stack-card"
   }
  ],
@@ -98,82 +98,60 @@
    "slot": 0,
    "clipped": false,
    "text": "Philips Hue white and color ambiance downlight in the upstairs hallway",
-   "x": 280.61,
-   "y": 115,
-   "w": 159.39,
-   "h": 51,
+   "x": 25.63,
+   "y": 133,
+   "w": 414.38,
+   "h": 15,
    "size": 13,
    "weight": 600,
    "color": "rgb(225, 225, 225)",
-   "transform": "none",
-   "breaks": [
-    28,
-    54
-   ],
-   "lh": 18,
-   "shown": 2,
-   "cut": 53
+   "transform": "none"
   },
   {
    "slot": 0,
    "clipped": false,
    "text": "Waiting for the washing machine to finish its last rinse",
-   "x": 280.98,
+   "x": 152.47,
    "y": 152,
-   "w": 159.02,
-   "h": 32,
+   "w": 287.53,
+   "h": 14,
    "size": 12,
    "weight": 400,
    "color": "rgb(225, 225, 225)",
-   "transform": "none",
-   "breaks": [
-    24
-   ],
-   "lh": 18
+   "transform": "none"
   },
   {
    "slot": 0,
    "clipped": false,
    "text": "Philips Hue white and color ambiance downlight in the upstairs hallway",
-   "x": 26.61,
-   "y": 124,
-   "w": 159.39,
-   "h": 51,
+   "x": 25.63,
+   "y": 197,
+   "w": 414.38,
+   "h": 15,
    "size": 13,
    "weight": 600,
    "color": "rgb(225, 225, 225)",
-   "transform": "none",
-   "breaks": [
-    28,
-    54
-   ],
-   "lh": 18,
-   "shown": 2,
-   "cut": 53
+   "transform": "none"
   },
   {
    "slot": 0,
    "clipped": false,
    "text": "Waiting for the washing machine to finish its last rinse",
-   "x": 26.98,
-   "y": 161,
-   "w": 159.02,
-   "h": 32,
+   "x": 152.47,
+   "y": 216,
+   "w": 287.53,
+   "h": 14,
    "size": 12,
    "weight": 400,
    "color": "rgb(225, 225, 225)",
-   "transform": "none",
-   "breaks": [
-    24
-   ],
-   "lh": 18
+   "transform": "none"
   },
   {
    "slot": 0,
    "clipped": false,
    "text": "Fan",
-   "x": 103.2,
-   "y": 208.41,
+   "x": 230.2,
+   "y": 272.41,
    "w": 19.59,
    "h": 14,
    "size": 12,
