@@ -161,7 +161,7 @@ internal object A11yWalk {
             view?.let { v ->
                 v.closeMoreInfo()
                 runCatching {
-                    // A picture awaiting whenShown enters the count only on the next looper turn.
+                    // A picture waiting to show (PictureAsk) enters the count only on the next looper turn.
                     shadowOf(Looper.getMainLooper()).idle()
                     renderer.drainPending(v, drainTimeoutMs)
                 }.exceptionOrNull()
