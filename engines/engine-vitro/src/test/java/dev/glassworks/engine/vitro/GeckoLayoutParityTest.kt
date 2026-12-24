@@ -133,13 +133,13 @@ class GeckoLayoutParityTest {
         s.measureAt(324f, 120f)
         val icon = all(s).filterIsInstance<MdiIconView>().first().parent as View
         assertEquals(17f * dp, topIn(icon, s).toFloat(), 1f)
-        // With a label, the label's 32 px line is centered in the 48 px block, under the 2 px gap.
+        // The label's 32 px line is centered in the 48 px block with the empty second line's 2 px gap under it: 7 px down, not 8.
         val labelled = ShortcutCardView(c, card("""{"type": "shortcut", "vertical": true, "label": "Kitchen"}"""))
         labelled.measureAt(324f, 120f)
         val labelIcon = all(labelled).filterIsInstance<MdiIconView>().first().parent as View
         val label = all(labelled).filterIsInstance<TextView>().first { it.text.toString() == "Kitchen" }
         assertEquals(17f * dp, topIn(labelIcon, labelled).toFloat(), 1f)
-        assertEquals(36f * dp + 2f * dp + 8f * dp, (topIn(label, labelled) - topIn(labelIcon, labelled)).toFloat(), 1.5f)
+        assertEquals(36f * dp + 2f * dp + 7f * dp, (topIn(label, labelled) - topIn(labelIcon, labelled)).toFloat(), 0.6f)
         assertEquals(32f * dp, label.height.toFloat(), 1f)
     }
 
