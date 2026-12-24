@@ -272,6 +272,21 @@ class WifiProvisionerGoBackTest {
         assertEquals(1, got.size)
     }
 
+    /** Android still names the network the device is leaving: a join of that one must not be told it is there already. */
+    @Test fun aJoinThatCutsAWayBackShortReallyJoins() {
+        p.goBack(WifiProvisioner.OnNetwork("Brightside Home", home), known("Garden Shed", "PSK")) {}
+        assertEquals(home, shadowOf(wm).lastEnabledNetwork.first)
+        on("Garden Shed", shed)
+        val got = ArrayList<WifiProvisioner.Outcome>()
+        p.connect("Garden Shed", "correct horse") { got += it }
+        assertTrue("not yet: $got", got.isEmpty())
+        val id = shadowOf(wm).lastEnabledNetwork.first
+        assertTrue("selected again", id != home)
+        on("Garden Shed", id)
+        idle(2_000)
+        assertTrue(got.single() is WifiProvisioner.Outcome.Connected)
+    }
+
     /** Finding 4: nothing saves a change picked up after a restart but this. */
     @Config(sdk = [23])
     @Test fun settlingSavesOnAndroid6() {

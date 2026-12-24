@@ -446,6 +446,7 @@ public class WifiProvisioner(
         val password: String,
         val hidden: Boolean?,
         val cb: (Outcome) -> Unit,
+        val interrupts: Boolean,
         /** The switch is on and the client is down: if it never comes back, the reason says so, not "turned off". */
         val waitingForClient: Boolean = false,
     ) : Runnable {
@@ -474,7 +475,7 @@ public class WifiProvisioner(
                 return
             }
             preparing = null
-            connectNow(ssid, password, hidden, cb)
+            connectNow(ssid, password, hidden, interrupts, cb)
         }
     }
 
@@ -495,6 +496,7 @@ public class WifiProvisioner(
      * main thread.
      */
     public fun connect(ssid: String, password: String, hidden: Boolean? = null, cb: (Outcome) -> Unit) {
+        val interrupts = selecting != null || job != null
         selecting?.finish(Outcome.Failed("superseded", null))
         preparing?.let { finishPreparing(it, Outcome.Failed("superseded", null)) }
         job?.finish(Outcome.Failed("superseded", null))
@@ -508,12 +510,12 @@ public class WifiProvisioner(
             Log.i(TAG, if (switchOn) "Wi-Fi client is down with the switch on: waiting for it" else "Wi-Fi is off: setWifiEnabled(true) -> $ok")
             if (!ok) return cb(Outcome.Failed(WIFI_WONT_TURN_ON, null))
             onProgress?.invoke(if (switchOn) WAITING_FOR_WIFI else TURNING_WIFI_ON)
-            val p = Preparing(ssid, password, hidden, cb, waitingForClient = switchOn)
+            val p = Preparing(ssid, password, hidden, cb, interrupts, waitingForClient = switchOn)
             preparing = p
             main.postDelayed(p, 500)
             return
         }
-        connectNow(ssid, password, hidden, cb)
+        connectNow(ssid, password, hidden, interrupts, cb)
     }
 
     /**
@@ -541,7 +543,8 @@ public class WifiProvisioner(
         return false
     }
 
-    private fun connectNow(ssid: String, password: String, hidden: Boolean?, cb: (Outcome) -> Unit) {
+    /** [interrupts]: this join cut another one, or a way back, short: Android may still name the network it is leaving. */
+    private fun connectNow(ssid: String, password: String, hidden: Boolean?, interrupts: Boolean, cb: (Outcome) -> Unit) {
         ensureLocationIfDeviceOwner()
         Log.i(TAG, "connect to the chosen network (${ssid.length} char name, ${password.length} char password); ${status()}")
         if (!wm.isWifiEnabled) return cb(Outcome.Failed(WIFI_OFF, null))
@@ -552,7 +555,7 @@ public class WifiProvisioner(
         val prevNetId = if (loc) info?.networkId ?: -1 else -1
         val prevSsid = if (loc) WifiSecurityRules.unquote(info?.ssid) else null
 
-        if (loc && wifiUpAtStart && prevSsid == ssid) {
+        if (loc && wifiUpAtStart && prevSsid == ssid && !interrupts) {
             // Already there: don't touch the saved config (we couldn't restore its password).
             Log.i(TAG, "already on the chosen network; reporting success without changes")
             // an earlier join's save may have failed: saving again keeps the network past a restart on Android 7 and earlier
