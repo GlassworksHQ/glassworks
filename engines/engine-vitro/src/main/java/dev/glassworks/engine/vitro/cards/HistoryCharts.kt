@@ -78,19 +78,27 @@ private fun theme(ctx: VitroCardContext) = ctx.theme
  * (`boundaryFilter`, HA's `src/resources/echarts/axis-proxy-patch.ts`; read off its own page, #3783).
  */
 internal fun ChartLine.inWindow(lo: Double, hi: Double, edges: Boolean = false): ChartLine {
+    val keep = windowOf(xs, lo, hi, edges)
+    if (keep.size == xs.size) return this
+    val band = bandBottom?.takeIf { it.xs.size == xs.size }?.let { b ->
+        ChartLine(b.xs.pick(keep), b.ys.pick(keep), b.color, b.width, b.step, b.smooth, null, b.areaColor, b.areaToOrigin)
+    }
+    return ChartLine(xs.pick(keep), ys.pick(keep), color, width, step, smooth, band ?: bandBottom, areaColor, areaToOrigin, fadedBefore)
+}
+
+/** Which of [xs] are in the window from [lo] to [hi], with [edges] the nearest one outside each end too. */
+internal fun windowOf(xs: DoubleArray, lo: Double, hi: Double, edges: Boolean): IntArray {
     val before = if (edges) xs.indexOfLast { it < lo } else -1
     val after = if (edges) xs.indexOfFirst { it > hi } else -1
     // Plain arrays: a zoom goes through every point of every chart for each frame.
     val keep = IntArray(xs.size)
     var kept = 0
     for (i in xs.indices) if (i == before || i == after || xs[i] >= lo && xs[i] <= hi) keep[kept++] = i
-    if (kept == xs.size) return this
-    fun DoubleArray.pick() = DoubleArray(kept) { this[keep[it]] }
-    val band = bandBottom?.takeIf { it.xs.size == xs.size }?.let { b ->
-        ChartLine(b.xs.pick(), b.ys.pick(), b.color, b.width, b.step, b.smooth, null, b.areaColor, b.areaToOrigin)
-    }
-    return ChartLine(xs.pick(), ys.pick(), color, width, step, smooth, band ?: bandBottom, areaColor, areaToOrigin, fadedBefore)
+    return if (kept == xs.size) keep else keep.copyOf(kept)
 }
+
+/** Those at [keep]; these ones when that's all of them, not a copy. */
+internal fun DoubleArray.pick(keep: IntArray): DoubleArray = if (keep.size == size) this else DoubleArray(keep.size) { this[keep[it]] }
 
 /** [LineChartSpec.lines] as its window keeps them ([inWindow]). */
 internal fun LineChartSpec.linesShown(): List<ChartLine> =

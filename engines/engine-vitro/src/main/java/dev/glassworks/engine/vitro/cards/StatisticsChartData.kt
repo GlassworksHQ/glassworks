@@ -124,18 +124,39 @@ object StatisticsChartData {
         val bars: StatisticsBarChart? = null,
         /** The statistic and the type each of [lines] or [bars] is of, in their order. */
         internal val made: List<Pair<String, String>> = emptyList(),
+        /** For each of [lines] that ECharts samples itself, a band's edge, all its points and how a zoomed part of them is sampled. */
+        private val whole: List<Band?> = emptyList(),
     ) {
         /** Statistics came, but nothing of the types asked for. */
         val empty: Boolean get() = lines.isEmpty() && bars == null
 
-        /** The line chart's spec for a [heightCss] high chart. */
-        fun spec(heightCss: Float): LineChartSpec {
+        /**
+         * The line chart's spec for a [heightCss] high chart, and what of it shows at [zoom]. Lines are sampled once
+         * (`ha-chart-base` does it before ECharts gets them), a band's edges again for each part.
+         */
+        fun spec(heightCss: Float, zoom: ChartZoom = ChartZoom.WHOLE): LineChartSpec {
+            val lines = if (!zoom.isZoomed) lines else {
+                val (lo, hi) = zoom.times(minX, maxX)
+                lines.mapIndexed { i, line -> whole.getOrNull(i)?.at(lo, hi) ?: line }
+            }
             // ha-chart-base: differenceInMinutes(axis.max || new Date(), axis.min); a max is only set over a picked period.
             val minutes = floor(((input.picked?.end ?: input.nowMs) - minX) / 60000.0)
             val monthPeriod = input.period == "month"
             return LineChartSpec(lines, minX, maxX, input.unit, heightCss, true, input.minYAxis, input.maxYAxis,
                 minInterval = if (monthPeriod) 28 * ECharts.DAY else null, labelMinutes = minutes, fitYData = input.fitYData,
-                timeAxisPeriod = if (monthPeriod) "month" else null)
+                timeAxisPeriod = if (monthPeriod) "month" else null).let { if (zoom.isZoomed) it.at(zoom) else it }
+        }
+    }
+
+    /** A band's edge with all its points ([Series.lttb]), sampled for a grid [gridPx] device px wide. */
+    internal class Band(private val s: Series, private val gridPx: Float) {
+        /** All of it, or what's from [lo] to [hi] with the point past each ([ChartLine.inWindow]). */
+        fun at(lo: Double = Double.NEGATIVE_INFINITY, hi: Double = Double.POSITIVE_INFINITY): ChartLine {
+            val shown = windowOf(s.xs, lo, hi, edges = true)
+            val keep = lttbIndices(s.sampleBy.pick(shown), gridPx).let { k -> IntArray(k.size) { shown[k[it]] } }
+            val xs = s.xs.pick(keep)
+            val bottom = s.bandBottom?.let { ChartLine(xs, it.pick(keep), 0, smooth = 0.4) }
+            return ChartLine(xs, s.ys.pick(keep), s.color, 1.5f, smooth = 0.4, bandBottom = bottom, areaColor = s.areaColor)
         }
     }
 
@@ -283,19 +304,14 @@ object StatisticsChartData {
         val frames = widthCss * density
         // ha-chart-base's minmax frames run from the x axis' min (the earliest point), to its max over a picked period.
         val minX = built.minX.toDouble()
-        val lines = built.series.map { s ->
-            if (s.lttb) {
-                val keep = lttbIndices(s.sampleBy, gridWidth * density)
-                val xs = DoubleArray(keep.size) { s.xs[keep[it]] }
-                val ys = DoubleArray(keep.size) { s.ys[keep[it]] }
-                val bottom = s.bandBottom?.let { b -> ChartLine(xs, DoubleArray(keep.size) { b[keep[it]] }, 0, smooth = 0.4) }
-                ChartLine(xs, ys, s.color, 1.5f, smooth = 0.4, bandBottom = bottom, areaColor = s.areaColor)
-            } else {
+        val bands = built.series.map { s -> if (s.lttb) Band(s, gridWidth * density) else null }
+        val lines = built.series.mapIndexed { i, s ->
+            bands[i]?.at() ?: run {
                 val sampled = HaGraph.downSample(s.xs.indices.map { doubleArrayOf(s.xs[it], s.ys[it]) }, frames.toDouble(), minX, input.picked?.end?.toDouble(), false, input.since202612)
                 ChartLine(DoubleArray(sampled.size) { sampled[it][0] }, DoubleArray(sampled.size) { sampled[it][1] }, s.color, 1.5f, smooth = 0.4)
             }
         }
-        return Prepared(lines, built.legend, built.minX, built.maxX, input, made = built.made())
+        return Prepared(lines, built.legend, built.minX, built.maxX, input, made = built.made(), whole = bands)
     }
 
     /**

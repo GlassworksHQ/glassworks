@@ -353,12 +353,12 @@ internal class MoreInfoHistoryView(
             }
             settledEmpty = false
             info.visibility = GONE
-            val spec = out.spec(defaultHistoryChartHeight(w.toDouble()))
+            val height = defaultHistoryChartHeight(w.toDouble())
             place(listOf("statistics")) { host, _ ->
                 charts.addView(host, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             }
             val host = shown.single()
-            host.draw(spec.heightCss) { z, cw, ch -> HaLineChart.scene(spec.at(z), cw, ctx, ch) }
+            host.draw(height) { z, cw, ch -> HaLineChart.scene(out.spec(height, z), cw, ctx, ch) }
             host.says(taps, "statistics") { z -> StatisticsWords(ctx, out, z) }
             taps.done()
             onGraph(host.chart)

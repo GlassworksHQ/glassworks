@@ -1,0 +1,240 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.RectF
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.cards.ChartScene
+import dev.glassworks.engine.vitro.cards.ChartTips
+import dev.glassworks.engine.vitro.cards.ChartZoom
+import dev.glassworks.engine.vitro.cards.ChartZoomSlider
+import dev.glassworks.engine.vitro.cards.StatisticsBarChart
+import dev.glassworks.engine.vitro.cards.StatisticsChartData
+import dev.glassworks.engine.vitro.cards.StatisticsGraphCardView
+import dev.glassworks.engine.vitro.cards.StatisticsWords
+import dev.glassworks.engine.vitro.cards.ZoomableChart
+import dev.glassworks.engine.vitro.cards.linesShown
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.Duration
+
+/** A zoomed statistics graph (#3784), against `ha-chart-base.ts` and ECharts 6.1.0's `AxisProxy.ts` and `scaleRawExtentInfo.ts`. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class, qualifiers = "w1000dp-h700dp-mdpi")
+class StatisticsZoomTest {
+    private val hour = 3_600_000L
+    private val start = 1_790_000_000_000L / hour * hour
+
+    @After fun home() = ChartTips.close()
+
+    private fun rows(n: Int, step: Long = hour, value: (Int) -> Map<String, Double>) = JSONArray(List(n) { i ->
+        JSONObject().put("start", start + i * step).put("end", start + (i + 1) * step).also { o -> value(i).forEach { (k, v) -> o.put(k, v) } }
+    })
+
+    private fun prepare(rows: JSONArray, types: List<String>, bars: Boolean, period: String = "day", width: Float = 466f) = StatisticsChartData.prepare(StatisticsChartData.Input(
+        ids = listOf("sensor.t"), result = JSONObject().put("sensor.t", rows), statTypes = types, hideLegend = true, names = mapOf("sensor.t" to "T"),
+        current = mapOf("sensor.t" to null), statUnits = mapOf("sensor.t" to "kWh"), unit = "kWh", colors = listOf(0xFF4269D0.toInt()),
+        nowMs = start + 9_000 * hour, minYAxis = null, maxYAxis = null, fitYData = false, period = period, bars = bars,
+    ), width, 1.5f, null)
+
+    private fun StatisticsBarChart.at(zoom: ChartZoom) = scene(466f, 233f, chartTestContext(start), zoom)
+    private fun box(s: ChartScene) = RectF().also { @Suppress("DEPRECATION") s.fills.single().path.computeBounds(it, true) }
+
+    /** Ten bars of a day each, from day 0 to 9. */
+    private val ten = prepare(rows(10, 24 * hour) { mapOf("change" to it + 1.0) }, listOf("change"), bars = true).bars!!
+
+    @Test fun aZoomedEndCutsTheBarsWhereTheWindowEnds() {
+        val whole = ten.at(ChartZoom.WHOLE)
+        val from = whole.plot!!
+        assertTrue("half a place's room at both ends", box(whole).left > from.left + 2 && box(whole).right < from.right - 2)
+        // From day 3 to 6: the first and the last stand on the ends, and half of each is cut.
+        val s = ten.at(ChartZoom(100 / 3.0, 200 / 3.0))
+        assertEquals(listOf(4.0, 5.0, 6.0, 7.0), ten.shown(ChartZoom(100 / 3.0, 200 / 3.0)).single().ys.toList())
+        val plot = s.plot!!
+        assertEquals(plot.left, box(s).left, 0.01f)
+        assertEquals(plot.right, box(s).right, 0.01f)
+        assertEquals("the plot is the window", (start + 72 * hour).toDouble(), s.timeAt(plot.left), 1.0)
+        assertEquals((start + 144 * hour).toDouble(), s.timeAt(plot.right), 1.0)
+    }
+
+    @Test fun anEndTheZoomLeavesAloneKeepsItsRoom() {
+        val s = ten.at(ChartZoom(0.0, 50.0))
+        assertEquals((start - 12 * hour).toDouble(), s.timeAt(s.plot!!.left), 1.0)
+        assertEquals((start + 108 * hour).toDouble(), s.timeAt(s.plot!!.right), 1.0)
+        // The bar of day 5 begins inside the window, but its place is outside.
+        assertEquals(5, ten.shown(ChartZoom(0.0, 50.0)).single().xs.size)
+    }
+
+    @Test fun barsAreAsWideAsAllTheDataSays() {
+        // Two days, then one by itself: only the first two say how wide a place is.
+        val chart = prepare(JSONArray(listOf(0, 1, 9).map { JSONObject().put("start", start + it * 24 * hour).put("end", start + (it + 1) * 24 * hour).put("change", 5.0) }), listOf("change"), bars = true).bars!!
+        val s = chart.at(ChartZoom(50.0, 100.0))
+        assertEquals(1, chart.shown(ChartZoom(50.0, 100.0)).single().xs.size)
+        val day = s.plot!!.width() / 5f
+        assertTrue("${box(s).width()} of $day", box(s).width() in day * 0.5f..day)
+    }
+
+    @Test fun theValuesAxisFitsTheBarsThatShow() {
+        fun top(z: ChartZoom) = ten.at(z).texts.mapNotNull { it.text.toDoubleOrNull() }.max()
+        assertEquals(10.0, top(ChartZoom.WHOLE), 0.0)
+        assertTrue(top(ChartZoom(0.0, 20.0)) <= 3.0)
+    }
+
+    @Test fun aWindowBetweenTwoBarsIsEmpty() {
+        val z = ChartZoom(1.0, 5.0)
+        assertEquals(0, ten.shown(z).single().xs.size)
+        assertTrue(ten.at(z).fills.isEmpty())
+    }
+
+    @Test fun aZoomedChartShowsTheBarsLeftOutBefore() {
+        val out = prepare(rows(4_000) { mapOf("change" to (it % 7).toDouble()) }, listOf("change"), bars = true, period = "hour")
+        val chart = out.bars!!
+        assertTrue(chart.series.single().xs.size < 2_000)
+        val shown = chart.shown(ChartZoom(40.0, 45.0)).single()
+        assertTrue("every one of them: ${shown.xs.size}", shown.xs.size in 199..201)
+        assertSame("the same window isn't worked out twice", shown, chart.shown(ChartZoom(40.0, 45.0)).single())
+    }
+
+    @Test fun aBandIsSampledAgainAndALineIsnt() {
+        val out = prepare(rows(4_000, hour / 12) { mapOf("mean" to 5.0 + it % 5, "min" to it % 5.0, "max" to 10.0 + it % 5) }, listOf("mean", "min", "max"), bars = false, period = "5minute")
+        val z = ChartZoom(40.0, 45.0)
+        fun counts(zoom: ChartZoom) = out.spec(200f, zoom).linesShown().map { it.xs.size }
+        val (min, mean, max) = counts(ChartZoom.WHOLE)
+        assertTrue("$min $mean $max", min < 2_500 && max < 2_500)
+        val (zoomedMin, zoomedMean, zoomedMax) = counts(z)
+        // 200 of them, and the one past each end.
+        assertTrue("$zoomedMin", zoomedMin in 201..203)
+        assertEquals(zoomedMin, zoomedMax)
+        assertTrue("$zoomedMean", zoomedMean < 180)
+        val top = out.spec(200f, z).lines.last()
+        assertEquals("its bottom has the same rows", top.xs.size, top.bandBottom!!.ys.size)
+        assertTrue(top.ys.indices.all { top.ys[it] - top.bandBottom!!.ys[it] == 10.0 })
+    }
+
+    @Test fun aChartWithRoomForAllKeepsNoSecondCopy() {
+        val xs = doubleArrayOf(1.0, 2.0, 3.0)
+        val bars = StatisticsBarChart.Bars(xs, xs, 0, 0)
+        assertSame(bars, bars.within(1, 3).sampled(100f))
+        val out = prepare(rows(50) { mapOf("mean" to 5.0, "min" to 1.0, "max" to 9.0) }, listOf("mean", "min", "max"), bars = false)
+        assertSame(out.lines[0].xs, out.spec(200f, ChartZoom(0.0, 100.0)).lines[0].xs)
+        val built = StatisticsChartData.build(out.input).series.first { it.lttb }
+        assertSame(built.xs, StatisticsChartData.Band(built, 700f).at().xs)
+    }
+
+    // --- the card ---
+
+    private val now = start + 48 * hour
+    private val store = EntityStore()
+    private var answer = JSONObject()
+    private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val ctx by lazy {
+        testContext(activity, store, session = testSession(store = store, now = { now }, haConfig = { JSONObject().put("version", "2026.12.1") },
+            callWs = { msg, done -> if (msg.optString("type") == "recorder/statistics_during_period") done(true, answer, null) else done(false, null, null) }), viewIndex = -1)
+    }
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+    private fun host(card: View) = all(card).filterIsInstance<ZoomableChart>().single()
+    private fun settle(what: () -> Boolean = { true }) {
+        repeat(200) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+            if (it > 6 && what()) return
+            Thread.sleep(5)
+        }
+        error("never came")
+    }
+
+    private fun card(type: String, height: Int = ViewGroup.LayoutParams.WRAP_CONTENT, more: JSONObject = JSONObject()): StatisticsGraphCardView {
+        store.putLocal(EntityState("sensor.t", "44", mapOf("friendly_name" to "T", "unit_of_measurement" to "kWh")))
+        answer = JSONObject().put("sensor.t", rows(48) { mapOf("mean" to 5.0 + it, "min" to it.toDouble(), "max" to 9.0 + it) })
+        val card = StatisticsGraphCardView(ctx, LovelaceParser.parseCard(more.put("type", "statistics-graph").put("chart_type", type).put("days_to_show", 2).put("entities", JSONArray(listOf("sensor.t")))))
+        activity.setContentView(FrameLayout(activity).also { it.addView(card, FrameLayout.LayoutParams(500, height)) })
+        settle { host(card).chart.builtScene?.plot != null }
+        return card
+    }
+
+    private fun again(card: StatisticsGraphCardView) {
+        card.visibility = View.GONE
+        card.visibility = View.VISIBLE
+        settle()
+    }
+
+    @Test fun bothKindsZoomAndKeepTheirHeight() {
+        for (type in listOf("line", "bar")) {
+            val card = card(type)
+            val tall = card.height
+            val chart = host(card)
+            val plot = chart.chart.builtScene!!.plot!!.bottom
+            assertTrue(type, all(card).none { it is ChartZoomSlider })
+            chart.show(40.0, 60.0)
+            settle()
+            assertEquals(type, tall, card.height)
+            assertEquals("$type: the slider's room", 36f, plot - chart.chart.builtScene!!.plot!!.bottom, 0.01f)
+            assertNotNull(type, all(card).singleOrNull { it is ChartZoomSlider && it.isShown })
+            val lo = chart.chart.builtScene!!.let { it.timeAt(it.plot!!.left) }
+            assertTrue("$type: 40 % on", lo > start + 15 * hour)
+        }
+    }
+
+    @Test fun newStatisticsKeepTheZoomAndNoneForgetIt() {
+        for (type in listOf("line", "bar")) {
+            val card = card(type)
+            val chart = host(card)
+            chart.show(40.0, 60.0)
+            settle()
+            answer = JSONObject().put("sensor.t", rows(48) { mapOf("mean" to 50.0 + it, "min" to 40.0, "max" to 99.0) })
+            again(card)
+            assertSame("$type: a finger on it stays", chart, host(card))
+            assertEquals(ChartZoom(40.0, 60.0), chart.zoom)
+            assertTrue("$type: with the new values", chart.chart.builtScene!!.texts.any { (it.text.toDoubleOrNull() ?: 0.0) >= 80 })
+            answer = JSONObject()
+            again(card)
+            answer = JSONObject().put("sensor.t", rows(48) { mapOf("mean" to 5.0 + it) })
+            again(card)
+            settle { host(card).chart.builtScene?.plot != null }
+            assertNotSame(type, chart, host(card))
+            assertEquals("$type: nothing of it is left", ChartZoom.WHOLE, host(card).zoom)
+            assertTrue(type, all(card).none { it is ChartZoomSlider })
+        }
+    }
+
+    @Test fun inAFixedSlotTheCardKeepsItsHeight() {
+        val card = card("bar", height = 400, more = JSONObject().put("grid_options", JSONObject().put("rows", 6)))
+        val before = host(card).height
+        host(card).show(40.0, 60.0)
+        settle()
+        assertEquals(400 to before, card.height to host(card).height)
+    }
+
+    @Test fun aTapSaysTheBarsThatShow() {
+        val out = prepare(rows(10, 24 * hour) { mapOf("change" to it + 1.0) }, listOf("change"), bars = true)
+        val z = ChartZoom(0.0, 50.0)
+        val s = out.bars!!.at(z)
+        // At the window's end, day 5 is nearer than day 4, but it isn't there.
+        val said = StatisticsWords(chartTestContext(start), out, z).at(s, s.plot!!.right - 1, 100f)!!.tip.parts.single().rows.last()
+        assertEquals("5 kWh", said.value)
+    }
+}
