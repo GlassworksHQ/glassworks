@@ -1,5 +1,5 @@
 {
- "title": "Logbook: times whose letters hang below their line (\"p. m.\", #4003)",
+ "title": "Logbook: times whose letters hang below their line (Persian \"ق.ظ.\", #4003)",
  "frames": [
   "s1"
  ],
@@ -55,7 +55,7 @@
     "state": "on",
     "entity_id": "light.bedroom_accent",
     "icon": "mdi:led-strip-variant",
-    "when": "-14h",
+    "when": "-9h40m",
     "context_user_id": "user-alex",
     "context_event_type": "call_service",
     "context_domain": "light",
@@ -84,7 +84,7 @@
   ],
   "user_data": {
    "language": {
-    "language": "es",
+    "language": "fa",
     "number_format": "language",
     "time_format": "12"
    }
