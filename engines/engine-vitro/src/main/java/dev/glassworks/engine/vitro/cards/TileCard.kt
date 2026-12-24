@@ -336,14 +336,6 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        // A Mushroom card's column keeps the card's own edges in an ordinary border ([buildTile]). In one thicker than the
-        // variable's, it starts where mushroom-card's host does.
-        mushroomColumn?.takeIf { mushroom == null }?.let { column ->
-            val near = kotlin.math.floor(containerMarginPx + 0.5f).toInt().coerceAtLeast(0)
-            val far = if (near == 0) 0 else -kotlin.math.floor(-containerMarginPx + 0.5f).toInt()
-            val lp = column.layoutParams as MarginLayoutParams
-            if (lp.leftMargin != near || lp.rightMargin != far) lp.setMargins(near, near, far, far)
-        }
         (tileContainer ?: mushroom?.row)?.let { container ->
             // ha-tile-container.ts:118 and Mushroom 5's template-card.ts both subtract the CSS border
             // from the painted (floored) border. At 1.5x the box extends half a pixel past each edge.

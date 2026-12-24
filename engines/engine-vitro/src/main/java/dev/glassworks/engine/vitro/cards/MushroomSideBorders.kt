@@ -25,12 +25,13 @@ internal fun CardSurface.placeInBorder(container: View, over: Float) {
 }
 
 /**
- * The same for the entity card's column, which lies on the whole surface of a card whose sides are alike. In a card as high as
- * its content ([freeHeight]) it reaches past the bottom by what it runs past both borders (#4107).
+ * The same for the entity card's column, which lies on the whole surface of a card whose sides are alike and no thicker than
+ * the variable (#4125). In a card as high as its content ([freeHeight]) it reaches past the bottom by what it runs past both
+ * borders (#4107).
  */
 internal fun CardSurface.placeColumnInSides(column: View, over: Float, freeHeight: Boolean) {
     val apart = borderPastTopPx(LEFT) != 0 || borderPastTopPx(RIGHT) != 0 || borderPastTopPx(BORDER_BOTTOM) != 0
-    if (apart) placeInBorder(column, over) else setMargins(column, 0, 0, 0, if (freeHeight) floor(over + 0.5f).toInt() - floor(-over + 0.5f).toInt() else 0)
+    if (apart || over >= 0.5f) placeInBorder(column, over) else setMargins(column, 0, 0, 0, if (freeHeight) floor(over + 0.5f).toInt() - floor(-over + 0.5f).toInt() else 0)
 }
 
 /** The left and the right border's width over the top's, px: the middle of what's inside them is half their difference off. */

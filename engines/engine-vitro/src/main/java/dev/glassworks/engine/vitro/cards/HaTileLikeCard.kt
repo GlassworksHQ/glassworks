@@ -99,7 +99,11 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
         val near = kotlin.math.floor(containerOver + 0.5f).toInt()
         val far = -kotlin.math.floor(-containerOver + 0.5f).toInt()
         val lp = row.layoutParams as MarginLayoutParams
-        if (lp.topMargin != near || lp.bottomMargin != far) lp.setMargins(lp.leftMargin, near, lp.rightMargin, far)
+        // In an ordinary border the row keeps the card's own sides, but for the end the alert card gives it. In one thicker than
+        // the variable's, it starts and ends where the container does (#4125).
+        val start = near.coerceAtLeast(0)
+        val end = if (near > 0) far else minOf(lp.rightMargin, 0)
+        if (lp.leftMargin != start || lp.topMargin != near || lp.rightMargin != end || lp.bottomMargin != far) lp.setMargins(start, near, end, far)
     }
 
     /** The card's exact height at its own: the row's 56 px, or a vertical card's icon and lines. NaN where something else sizes it. */
@@ -112,7 +116,8 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
             val laid = if (vertical) row.paddingTop + row.paddingBottom + icon.height + icon.bottomMargin + lines.sumOf { it.first.layoutParams.height } else row.minimumHeight
             if (row.measuredHeight != maxOf(laid, row.minimumHeight)) return Float.NaN
             val content = if (vertical) maxOf(66f + lines.sumOf { it.second.toDouble() }.toFloat(), 56f) else 56f
-            return paddingTop + paddingBottom + content * ctx.dp + 2 * containerOver
+            // In a slot too low for a thick border the content runs out of the card ([keepMinimumHeight]): the slot sizes it.
+            return (paddingTop + paddingBottom + content * ctx.dp + 2 * containerOver).takeIf { it < measuredHeight + 1.5f } ?: Float.NaN
         }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -121,7 +126,7 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
         // A box that changed asks for a layout of the lines: they measure again with it.
         if (exactLineBoxes(widthMeasureSpec)) super.measureCard(widthMeasureSpec, heightMeasureSpec)
         // As [FeatureColumn]'s info.
-        row.keepMinimumHeight()
+        if (containerLinesExact) row.keepMinimumHeight()
     }
 
     /**

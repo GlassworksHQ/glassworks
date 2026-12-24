@@ -40,27 +40,40 @@ class ThickBorderTest {
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
-    /** The name's left edge and its middle in the card, px, with a border of [css]. */
-    private fun name(type: String, css: String): Pair<Int, Int> {
+    private fun shown(type: String, css: String, card: (String) -> String): CardSurface {
+        val own = if (type == "shortcut") """"label": "Lamp", "icon": "mdi:lamp", "tap_action": {"action": "navigate", "navigation_path": "/a"}""" else """"entity": "light.a""""
         val vv = VitroView(activity, store, Color.BLACK).apply {
             holdFirstBuildForStatesMs = 0
             useTestSession(accessToken = { FakeHaServer.TOKEN })
             setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"type": "sections", "sections": [{"type": "grid", "cards": [
-                {"type": "$type", "entity": "light.a", "card_mod": {"style": "ha-card { border: $css solid orange; }"}}]}]}]}""")), null)
+                ${card("""{"type": "$type", $own, "card_mod": {"style": "ha-card { border: $css solid orange; }"}}""")}]}]}]}""")), null)
         }
         activity.setContentView(FrameLayout(activity).apply { addView(vv, FrameLayout.LayoutParams(720, 900)) })
         repeat(3) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200)) }
-        val card = all(vv).filterIsInstance<CardSurface>().single { it.isShown }
-        assertEquals("one row", 84, card.height)
+        return all(vv).filterIsInstance<CardSurface>().single { it.isShown }
+    }
+
+    /** The name's left edge and its middle in the card, px, with a border of [css]. */
+    private fun name(type: String, css: String): Pair<Int, Int> {
+        val card = shown(type, css) { it }
+        assertEquals("$type: one row", 84, card.height)
         val text = all(card).filterIsInstance<TextView>().single { it.isShown && it.text.toString() == "Lamp" }
         fun at(from: (View) -> Int) = generateSequence(text as View) { it.parent as? View }.takeWhile { it !== card }.sumOf(from)
         return at { it.left } to at { it.top } + text.height / 2
     }
 
     @Test fun theContentStartsInsideIt() {
-        for ((type, down) in listOf("tile" to 5, "custom:mushroom-light-card" to 0)) {
+        for ((type, down) in listOf("tile" to 5, "shortcut" to 5, "custom:mushroom-light-card" to 0)) {
             val (left, middle) = name(type, "1px")
             assertEquals("$type: 5 px in, and mushroom-card centers what it can't fit", left + 5 to middle + down, name(type, "4px"))
+        }
+    }
+
+    /** As high as its content, a card takes the border's room on both sides: 84 and 9, where an ordinary border gives 83. */
+    @Test fun inAStackTheCardGrowsWithIt() {
+        for (type in listOf("tile", "shortcut", "custom:mushroom-light-card")) {
+            fun height(css: String) = shown(type, css) { """{"type": "vertical-stack", "cards": [$it]}""" }.height
+            assertEquals(type, listOf(83, 93), listOf(height("1px"), height("4px")))
         }
     }
 }
