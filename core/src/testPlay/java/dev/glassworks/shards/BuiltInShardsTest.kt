@@ -52,7 +52,7 @@ class BuiltInShardsTest {
             .findAll(RepoFiles.file("shards/intercom/src/main/kotlin/dev/glassworks/shard/intercom/NativeBaresip.kt").readText())
             .map { "lib${it.groupValues[1]}.so" }.toSet()
         assertEquals(loads, intercom.libraries.toSet())
-        for (id in listOf("photos", "nowplaying")) assertEquals(id, emptyList<String>(), BuiltInShards.named(id)!!.libraries)
+        for (b in BuiltInShards.ALL - intercom) assertEquals(b.id, emptyList<String>(), b.libraries)
     }
 
     @Test fun `each built-in shard's words are in the app, English among them`() {
