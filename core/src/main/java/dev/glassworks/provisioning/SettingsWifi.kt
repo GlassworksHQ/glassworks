@@ -22,8 +22,8 @@ import dev.glassworks.net.WifiChange
 class SettingsWifiRadio(
     private val context: Context,
     private val main: Handler,
-    /** Home Assistant's base address the panel uses now, or null while it has none. */
-    private val haBase: () -> String?,
+    /** Home Assistant's address, null while the panel has none, "" when one is set that can't be read ([dev.glassworks.KioskPrefs.haToReach]). */
+    private val haAddress: () -> String?,
     private val armHotspot: () -> Unit,
     /** Connects over one network, and looks names up there. */
     private val connector: (Network) -> HappyEyeballs = { net ->
@@ -78,13 +78,13 @@ class SettingsWifiRadio(
      * Home Assistant's port answers a connection at its address, over Wi-Fi: reachable. A connection, not a request, so a
      * certificate the app doesn't trust (Home Assistant on https with its own) doesn't read as out of reach. The socket
      * is Wi-Fi's own, so an answer over Ethernet or mobile data says nothing about the new network. Without an address
-     * yet, being on Wi-Fi is enough: there is nothing else to reach.
+     * yet, being on Wi-Fi is enough: there is nothing else to reach. A set address that can't be read is out of reach.
      */
     override fun reaches(done: (Boolean) -> Unit) {
         val net = wifiNetwork() ?: return done(false)
-        val uri = haBase()?.let { runCatching { java.net.URI(it) }.getOrNull() }
-        val host = uri?.host
-        if (host == null) return done(true)
+        // Android's Uri: java.net.URI reads no host with an underscore in it.
+        val uri = android.net.Uri.parse(haAddress() ?: return done(true))
+        val host = uri.host?.takeIf { it.isNotEmpty() } ?: return done(false)
         val port = if (uri.port > 0) uri.port else if (uri.scheme.equals("https", ignoreCase = true)) 443 else 80
         Thread({
             val ok = runCatching { connector(net).connect(host, port, CONNECT_MS).close(); true }
@@ -94,11 +94,16 @@ class SettingsWifiRadio(
         }, "gw-wifi-change-ha").apply { isDaemon = true; start() }
     }
 
-    /** The Wi-Fi network the panel is on, also while another one (Ethernet, mobile data) is Android's default. */
+    /**
+     * The Wi-Fi network the panel is on, also while another one (Ethernet, mobile data) is Android's default. Not a VPN
+     * over it, which lists Wi-Fi's transport too: Home Assistant answering through that says nothing about this network.
+     */
     private fun wifiNetwork(): Network? = runCatching {
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return null
         @Suppress("DEPRECATION") // allNetworks: as NetworkUp
-        cm.allNetworks.firstOrNull { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
+        cm.allNetworks.firstOrNull { n ->
+            cm.getNetworkCapabilities(n)?.let { it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !it.hasTransport(NetworkCapabilities.TRANSPORT_VPN) } == true
+        }
     }.getOrNull()
 
     override fun armHotspot() = armHotspot.invoke()

@@ -10,6 +10,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
+import dev.glassworks.KioskPrefs
 import dev.glassworks.net.HappyEyeballs
 import java.net.ConnectException
 import java.net.InetAddress
@@ -36,18 +37,20 @@ class SettingsWifiRadioTest {
     private val asked = ArrayList<Network>()
     private var answers = true
 
-    private fun on(vararg transports: Int): List<Network> {
+    private fun on(vararg transports: Int): List<Network> = onEach(*transports.map { listOf(it) }.toTypedArray())
+
+    private fun onEach(vararg networks: List<Int>): List<Network> {
         shadowOf(cm).clearAllNetworks()
-        return transports.mapIndexed { i, t ->
+        return networks.mapIndexed { i, t ->
             ShadowNetwork.newInstance(200 + i).also { n ->
                 shadowOf(cm).addNetwork(n, null)
-                shadowOf(cm).setNetworkCapabilities(n, ShadowNetworkCapabilities.newInstance().also { shadowOf(it).addTransportType(t) })
+                shadowOf(cm).setNetworkCapabilities(n, ShadowNetworkCapabilities.newInstance().also { c -> t.forEach { shadowOf(c).addTransportType(it) } })
             }
         }
     }
 
     private fun reaches(base: String?): Boolean {
-        val radio = SettingsWifiRadio(app, Handler(Looper.getMainLooper()), haBase = { base }, armHotspot = {}, connector = { net ->
+        val radio = SettingsWifiRadio(app, Handler(Looper.getMainLooper()), haAddress = { base }, armHotspot = {}, connector = { net ->
             asked += net
             HappyEyeballs(resolve = { listOf(InetAddress.getByName("192.0.2.10")) }, connectOne = { _, _, _ -> if (!answers) throw ConnectException("no") })
         })
@@ -71,6 +74,30 @@ class SettingsWifiRadioTest {
         assertEquals(false, reaches("http://homeassistant.local:8123"))
         assertEquals("nor without an address yet", false, reaches(null))
         assertTrue(asked.isEmpty())
+    }
+
+    /** A VPN over Wi-Fi lists Wi-Fi's transport too, and may come first. */
+    @Test fun aVpnIsNotTheWifiNetwork() {
+        val (_, wifi) = onEach(listOf(NetworkCapabilities.TRANSPORT_VPN, NetworkCapabilities.TRANSPORT_WIFI), listOf(NetworkCapabilities.TRANSPORT_WIFI))
+        assertTrue(reaches("http://homeassistant.local:8123"))
+        assertEquals(listOf(wifi), asked)
+    }
+
+    /** java.net.URI reads no host from a name with an underscore: that isn't "no address yet". */
+    @Test fun aSetAddressIsAlwaysAsked() {
+        on(NetworkCapabilities.TRANSPORT_WIFI)
+        answers = false
+        assertEquals(false, reaches("http://home_assistant:8123"))
+        assertEquals("asked, not skipped", 1, asked.size)
+        answers = true
+        assertEquals(true, reaches("http://home_assistant:8123"))
+        assertEquals("set, and nothing reads it", false, reaches(""))
+        val prefs = KioskPrefs(app)
+        assertEquals("nothing set or found", null, prefs.haToReach)
+        prefs.urlSetting = "http://home_assistant:8123/lovelace/panel"
+        assertEquals("http://home_assistant:8123", prefs.haToReach)
+        prefs.urlSetting = "not an address"
+        assertEquals("", prefs.haToReach)
     }
 
     @Test fun withoutAnAddressBeingOnWifiIsEnough() {
