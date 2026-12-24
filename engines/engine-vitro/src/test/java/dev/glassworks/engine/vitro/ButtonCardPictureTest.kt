@@ -220,4 +220,27 @@ class ButtonCardPictureTest {
         assertEquals("kept, with square corners, and no color from the far side", listOf("red"), shot(square).at(0 to 0))
         assertTrue(all == shot(square).at(corners))
     }
+
+    /**
+     * An update whose style is the same restyles nothing ([CardSurface.applyStyleCss]), but what changed the surface meanwhile
+     * holds: the picture stays on, and a stack that took the surface, or its border, keeps it.
+     */
+    @Test fun anUpdateWithTheSameStyleKeepsWhatTheSurfaceBecame() {
+        store.putLocal(EntityState("light.a", "off", emptyMap()))
+        fun update(v: CustomButtonCardView, state: String) { store.putLocal(EntityState("light.a", state, emptyMap())); settle(); layout(v) }
+        val full = listOf("background" to quarters, "background-size" to "100% 100%")
+        val plain = card(full)
+        for (state in listOf("on", "off")) { update(plain, state); assertEquals(state, all, shot(plain).at(corners)) }
+
+        // A fill of its own round a small picture: taking the picture off puts that fill back.
+        val seamless = card(listOf("background" to quarters, "background-color" to "#0f0", "background-size" to "20px", "background-repeat" to "no-repeat"))
+        assertEquals("green", shot(seamless).at(40 to 20).single())
+        (seamless.getChildAt(0) as CardSurface).makeSeamless()
+        for (state in listOf("on", "off")) { update(seamless, state); assertEquals("in stack-in-card, $state", listOf("none"), shot(seamless).at(40 to 20)) }
+
+        val bordered = card(full + ("border" to "10px solid #00f"))
+        assertEquals("blue", shot(bordered).at(3 to 50).single())
+        (bordered.getChildAt(0) as CardSurface).makeBorderless()
+        for (state in listOf("on", "off")) { update(bordered, state); assertEquals("in vertical-stack-in-card, $state", listOf("red"), shot(bordered).at(3 to 20)) }
+    }
 }

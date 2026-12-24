@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.drawnBorderPx
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Matrix
@@ -219,7 +220,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             rightMargin = -ctx.px(16f)
         })
         addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
-        addView(unavailableText, LayoutParams(MATCH_PARENT, ctx.px(UNAVAILABLE_DP) - 2 * borderPx(ctx.theme.cardBorderWidthDp, ctx.dp), Gravity.TOP))
+        addView(unavailableText, LayoutParams(MATCH_PARENT, ctx.px(UNAVAILABLE_DP) - 2 * ctx.theme.drawnBorderPx(ctx.dp), Gravity.TOP))
 
         updateMetric = { showMetric(currentState, metric, metricIcon, metricRow) }
 

@@ -19,7 +19,7 @@ import kotlin.math.sqrt
  * `closest-` / `farthest-` keywords and `at <position>`), with color stops at `%` or `px`. [geometry] works out each
  * layer's shader geometry for a box, in the same units as the box (lengths are CSS px times [scale]).
  */
-class CssBackground(val layers: List<Layer>, val color: Int?) {
+data class CssBackground(val layers: List<Layer>, val color: Int?) {
     sealed class Layer {
         abstract val stops: List<Stop>
     }
