@@ -198,6 +198,22 @@ class ViewInCardTest {
         assertTrue(asks[0].closed)
     }
 
+    /** Two notifications that show the same view, without a tag, are two: using one doesn't keep the other. */
+    @Test
+    fun anotherNotificationOfTheSameViewStartsAnew() {
+        post(title = "Used")
+        val view = thermostat()
+        asks.last().answer(view, null)
+        later(10)
+        tap(view)
+        post(title = "Another")
+        assertEquals(2, asks.size)
+        asks.last().answer(thermostat(), null)
+        later(16_000)
+        assertTrue("folded: the first is back in front", seen(text("Used")))
+        assertNull(text("Another"))
+    }
+
     @Test
     fun aNewerCardInFrontLetsItGoAndItComesBack() {
         post()

@@ -403,7 +403,9 @@ class NotificationOverlay(
      * shows at all when the view opens as half the screen instead.
      */
     private fun viewFor(e: Entry, url: String, card: View): ViewInCard {
-        val v = inCard?.takeIf { it.url == url && viewCardOf?.first?.notification?.tag == e.notification.tag }
+        val before = viewCardOf?.first
+        val same = before != null && (before.id == e.id || (before.notification.tag != null && before.notification.tag == e.notification.tag))
+        val v = inCard?.takeIf { same && it.url == url }
             ?: ViewInCard(this, url, onCannot = { viewCardOf?.first?.let { hub.openLarger(it.id) } }, onSheet = { open -> column.visibility = if (open) View.INVISIBLE else View.VISIBLE })
                 .also { dropView(); inCard = it }
         (v.parent as? ViewGroup)?.removeView(v)
