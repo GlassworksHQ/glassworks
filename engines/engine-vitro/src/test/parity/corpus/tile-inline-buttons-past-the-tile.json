@@ -1,0 +1,97 @@
+{
+ "title": "Tile: a lock's and a vacuum's buttons run past a narrow tile, under the tile beside it (inline)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "horizontal-stack",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "lock.front_door",
+      "features_position": "inline",
+      "features": [
+       {
+        "type": "lock-commands"
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "light.desk"
+     }
+    ]
+   },
+   {
+    "type": "horizontal-stack",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "vacuum.robo",
+      "features_position": "inline",
+      "features": [
+       {
+        "type": "vacuum-commands"
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "light.desk"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "lock.front_door": {
+    "state": "locked",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Front Door",
+     "supported_features": 1
+    }
+   },
+   "vacuum.robo": {
+    "state": "cleaning",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Robo",
+     "supported_features": 16316
+    }
+   },
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Desk Lamp",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "lock.front_door",
+    "pl": "demo",
+    "en": "Front Door"
+   },
+   {
+    "ei": "vacuum.robo",
+    "pl": "demo",
+    "en": "Robo"
+   },
+   {
+    "ei": "light.desk",
+    "pl": "demo",
+    "en": "Desk Lamp"
+   }
+  ]
+ }
+}

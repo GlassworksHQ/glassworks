@@ -258,6 +258,11 @@ class MoreInfoLockTest {
         button.performClick()
         button.performClick()
         idle()
+        assertTrue("a fast double tap: nobody has read the question yet", calls.isEmpty())
+        assertEquals("Really open?", button.contentDescription)
+        ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+        button.performClick()
+        idle()
         assertEquals(listOf("""lock.open {"entity_id":"$LOCK"}"""), sent())
         assertTrue("Done" in texts(sheet))
         assertFalse(button.isShown)
@@ -274,6 +279,31 @@ class MoreInfoLockTest {
         // Without OPEN: no button.
         val plain = open("locked")
         assertTrue(all(plain).filterIsInstance<TextControlButton>().none { it.isShown })
+    }
+
+    @Test
+    fun theOpenButtonIsDoneOnlyOnceTheCallWentOut() {
+        val sheet = open("locked", "supported_features" to 1, "code_format" to "^\\d{4}$")
+        val button = all(sheet).filterIsInstance<TextControlButton>().single { it.isShown }
+        fun toTheCode() {
+            button.performClick()
+            ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+            button.performClick()
+            idle()
+            assertFalse("not done while it asks for the code", "Done" in texts(sheet))
+        }
+        toTheCode()
+        HaCodeDialog.lastShown!!.cancel()
+        idle()
+        assertTrue(calls.isEmpty())
+        assertFalse("Done" in texts(sheet))
+        assertEquals("Open door", button.contentDescription)
+        toTheCode()
+        HaCodeDialog.lastView!!.codeInput.setText("1234")
+        HaCodeDialog.lastView!!.submitButton!!.performClick()
+        idle()
+        assertEquals(listOf("""lock.open {"entity_id":"$LOCK","code":"1234"}"""), sent())
+        assertTrue("Done" in texts(sheet))
     }
 
     @Test

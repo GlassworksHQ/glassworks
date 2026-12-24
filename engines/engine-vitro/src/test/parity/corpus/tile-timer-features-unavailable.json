@@ -1,0 +1,105 @@
+{
+ "title": "Tile: a timer's actions and presets when unavailable",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "timer.tea",
+    "features": [
+     {
+      "type": "timer-actions",
+      "actions": [
+       "finish",
+       "cancel",
+       "pause",
+       "start"
+      ]
+     },
+     {
+      "type": "timer-presets"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "timer.oven",
+    "features": [
+     {
+      "type": "timer-actions"
+     },
+     {
+      "type": "timer-presets"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "timer.tea",
+    "features": [
+     {
+      "type": "timer-presets",
+      "style": "dropdown"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "timer.tea": {
+    "state": "unavailable",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Tea"
+    }
+   },
+   "timer.oven": {
+    "state": "unavailable",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Oven"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "timer.tea",
+    "pl": "timer",
+    "en": "Tea",
+    "op": {
+     "timer": {
+      "presets": [
+       45,
+       60,
+       300
+      ]
+     }
+    }
+   },
+   {
+    "ei": "timer.oven",
+    "pl": "timer",
+    "en": "Oven",
+    "op": {
+     "timer": {
+      "presets": [
+       45,
+       60,
+       300,
+       600,
+       900,
+       1800,
+       3600,
+       5400,
+       7200
+      ]
+     }
+    }
+   }
+  ]
+ }
+}
