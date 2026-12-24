@@ -1,40 +1,14 @@
 {
- "title": "Mushroom entity card fill_container false (own height) vs true (fills taller grid row)",
+ "title": "Mushroom entity card with fill_container: true stretches to a taller sibling in horizontal-stack (#4234)",
  "frames": [
   "s1"
  ],
  "card": {
-  "type": "grid",
-  "columns": 2,
-  "square": false,
+  "type": "horizontal-stack",
   "cards": [
    {
     "type": "custom:mushroom-entity-card",
-    "entity": "light.desk",
-    "name": "Reading Lamp",
-    "fill_container": false
-   },
-   {
-    "type": "vertical-stack",
-    "cards": [
-     {
-      "type": "tile",
-      "entity": "light.desk"
-     },
-     {
-      "type": "tile",
-      "entity": "light.porch"
-     },
-     {
-      "type": "tile",
-      "entity": "sensor.hall_temp"
-     }
-    ]
-   },
-   {
-    "type": "custom:mushroom-entity-card",
-    "entity": "light.desk",
-    "name": "Reading Lamp",
+    "entity": "light.reading",
     "fill_container": true
    },
    {
@@ -47,10 +21,6 @@
      {
       "type": "tile",
       "entity": "light.porch"
-     },
-     {
-      "type": "tile",
-      "entity": "sensor.hall_temp"
      }
     ]
    }
@@ -66,61 +36,32 @@
      "brightness": 180,
      "supported_color_modes": [
       "brightness"
-     ]
+     ],
+     "color_mode": "brightness"
     }
    },
    "light.porch": {
     "state": "off",
     "last_changed": "-2h",
     "attributes": {
-     "friendly_name": "Porch Light",
-     "supported_color_modes": [
-      "onoff"
-     ]
+     "friendly_name": "Porch Light"
     }
    },
    "sensor.hall_temp": {
     "state": "21.4",
-    "last_changed": "-10m",
+    "last_changed": "-15m",
     "attributes": {
-     "unit_of_measurement": "°C",
-     "friendly_name": "Hall Temp"
+     "friendly_name": "Hall Temp",
+     "unit_of_measurement": "°C"
+    }
+   },
+   "light.reading": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Reading Lamp"
     }
    }
-  },
-  "entities": [
-   {
-    "ei": "light.desk",
-    "pl": "demo",
-    "di": "dev-desk",
-    "np": "device"
-   },
-   {
-    "ei": "light.porch",
-    "pl": "demo",
-    "di": "dev-porch",
-    "np": "device"
-   },
-   {
-    "ei": "sensor.hall_temp",
-    "pl": "demo",
-    "di": "dev-hall",
-    "np": "device"
-   }
-  ],
-  "devices": [
-   {
-    "id": "dev-desk",
-    "name": "Desk Lamp"
-   },
-   {
-    "id": "dev-porch",
-    "name": "Porch Light"
-   },
-   {
-    "id": "dev-hall",
-    "name": "Hall Temp"
-   }
-  ]
+  }
  }
 }

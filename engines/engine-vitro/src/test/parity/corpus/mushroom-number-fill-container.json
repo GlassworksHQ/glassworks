@@ -1,35 +1,11 @@
 {
- "title": "Mushroom number card fill_container false (own height) vs true (fills taller grid row)",
+ "title": "Mushroom number card with fill_container: true stretches to a taller sibling in horizontal-stack (#4234)",
  "frames": [
   "s1"
  ],
  "card": {
-  "type": "grid",
-  "columns": 2,
-  "square": false,
+  "type": "horizontal-stack",
   "cards": [
-   {
-    "type": "custom:mushroom-number-card",
-    "entity": "number.gain",
-    "fill_container": false
-   },
-   {
-    "type": "vertical-stack",
-    "cards": [
-     {
-      "type": "tile",
-      "entity": "light.desk"
-     },
-     {
-      "type": "tile",
-      "entity": "light.porch"
-     },
-     {
-      "type": "tile",
-      "entity": "sensor.hall_temp"
-     }
-    ]
-   },
    {
     "type": "custom:mushroom-number-card",
     "entity": "number.gain",
@@ -64,30 +40,28 @@
      "brightness": 180,
      "supported_color_modes": [
       "brightness"
-     ]
+     ],
+     "color_mode": "brightness"
     }
    },
    "light.porch": {
     "state": "off",
     "last_changed": "-2h",
     "attributes": {
-     "friendly_name": "Porch Light",
-     "supported_color_modes": [
-      "onoff"
-     ]
+     "friendly_name": "Porch Light"
     }
    },
    "sensor.hall_temp": {
     "state": "21.4",
-    "last_changed": "-10m",
+    "last_changed": "-15m",
     "attributes": {
-     "unit_of_measurement": "°C",
-     "friendly_name": "Hall Temp"
+     "friendly_name": "Hall Temp",
+     "unit_of_measurement": "°C"
     }
    },
    "number.gain": {
     "state": "42",
-    "last_changed": "-1h",
+    "last_changed": "-5m",
     "attributes": {
      "friendly_name": "Volume Gain",
      "min": 0,
@@ -96,50 +70,6 @@
      "unit_of_measurement": "%"
     }
    }
-  },
-  "entities": [
-   {
-    "ei": "light.desk",
-    "pl": "demo",
-    "di": "dev-desk",
-    "np": "device"
-   },
-   {
-    "ei": "light.porch",
-    "pl": "demo",
-    "di": "dev-porch",
-    "np": "device"
-   },
-   {
-    "ei": "sensor.hall_temp",
-    "pl": "demo",
-    "di": "dev-hall",
-    "np": "device"
-   },
-   {
-    "ei": "number.gain",
-    "pl": "demo",
-    "di": "dev-gain",
-    "np": "device"
-   }
-  ],
-  "devices": [
-   {
-    "id": "dev-desk",
-    "name": "Desk Lamp"
-   },
-   {
-    "id": "dev-porch",
-    "name": "Porch Light"
-   },
-   {
-    "id": "dev-hall",
-    "name": "Hall Temp"
-   },
-   {
-    "id": "dev-gain",
-    "name": "Volume Gain"
-   }
-  ]
+  }
  }
 }

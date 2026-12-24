@@ -2,7 +2,7 @@
  "case": "mushroom-alarm-fill-container",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "6d8c3b0330dbc865703c8444c9f62c880348c7c67a1ea5d1c04c8ada9b542386",
+ "pngSha256": "aedd4657676c5843a1f58d290e642ff876f6947a97aff447de704e42a5eac067",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -18,7 +18,7 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 392
+  "height": 200
  },
  "docSize": {
   "width": 960,
@@ -29,8 +29,8 @@
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 376,
-   "type": "hui-grid-card"
+   "h": 184,
+   "type": "hui-horizontal-stack-card"
   }
  ],
  "texts": [
@@ -39,7 +39,7 @@
    "clipped": false,
    "text": "Home Alarm",
    "x": 56,
-   "y": 12,
+   "y": 49,
    "w": 79.67,
    "h": 16,
    "size": 14,
@@ -52,7 +52,7 @@
    "clipped": false,
    "text": "Disarmed",
    "x": 56,
-   "y": 31,
+   "y": 68,
    "w": 54.41,
    "h": 14,
    "size": 12,
@@ -137,121 +137,17 @@
    "weight": 400,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Home Alarm",
-   "x": 56,
-   "y": 241,
-   "w": 79.67,
-   "h": 16,
-   "size": 14,
-   "weight": 500,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Disarmed",
-   "x": 56,
-   "y": 260,
-   "w": 54.41,
-   "h": 14,
-   "size": 12,
-   "weight": 400,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Desk Lamp",
-   "x": 310,
-   "y": 204.61,
-   "w": 70.8,
-   "h": 16,
-   "size": 14,
-   "weight": 500,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "71%",
-   "x": 310,
-   "y": 224,
-   "w": 23.47,
-   "h": 14,
-   "size": 12,
-   "weight": 400,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Porch Light",
-   "x": 310,
-   "y": 268.61,
-   "w": 72.83,
-   "h": 16,
-   "size": 14,
-   "weight": 500,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Off",
-   "x": 310,
-   "y": 288,
-   "w": 17.8,
-   "h": 14,
-   "size": 12,
-   "weight": 400,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Hall Temp",
-   "x": 310,
-   "y": 332.61,
-   "w": 64.13,
-   "h": 16,
-   "size": 14,
-   "weight": 500,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "21.4 °C",
-   "x": 310,
-   "y": 352,
-   "w": 41.44,
-   "h": 14,
-   "size": 12,
-   "weight": 400,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
   }
  ],
  "states": {
-  "alarm_control_panel.home_alarm": {
+  "alarm_control_panel.home": {
    "s": "disarmed",
    "a": {
     "friendly_name": "Home Alarm",
     "supported_features": 3
    },
-   "lc": 1794496980,
-   "lu": 1794496980
+   "lc": 1794496080,
+   "lu": 1794496080
   },
   "light.desk": {
    "s": "on",
@@ -260,7 +156,8 @@
     "brightness": 180,
     "supported_color_modes": [
      "brightness"
-    ]
+    ],
+    "color_mode": "brightness"
    },
    "lc": 1794497880,
    "lu": 1794497880
@@ -268,10 +165,7 @@
   "light.porch": {
    "s": "off",
    "a": {
-    "friendly_name": "Porch Light",
-    "supported_color_modes": [
-     "onoff"
-    ]
+    "friendly_name": "Porch Light"
    },
    "lc": 1794492480,
    "lu": 1794492480
@@ -279,59 +173,17 @@
   "sensor.hall_temp": {
    "s": "21.4",
    "a": {
-    "unit_of_measurement": "°C",
-    "friendly_name": "Hall Temp"
+    "friendly_name": "Hall Temp",
+    "unit_of_measurement": "°C"
    },
-   "lc": 1794499080,
-   "lu": 1794499080
+   "lc": 1794498780,
+   "lu": 1794498780
   }
  },
  "templates": {},
  "display": {
-  "entities": [
-   {
-    "ei": "alarm_control_panel.home_alarm",
-    "pl": "demo",
-    "di": "device-1",
-    "np": "device"
-   },
-   {
-    "ei": "light.desk",
-    "pl": "demo",
-    "di": "device-2",
-    "np": "device"
-   },
-   {
-    "ei": "light.porch",
-    "pl": "demo",
-    "di": "device-3",
-    "np": "device"
-   },
-   {
-    "ei": "sensor.hall_temp",
-    "pl": "demo",
-    "di": "device-4",
-    "np": "device"
-   }
-  ],
-  "devices": [
-   {
-    "id": "device-1",
-    "name": "Home Alarm"
-   },
-   {
-    "id": "device-2",
-    "name": "Desk Lamp"
-   },
-   {
-    "id": "device-3",
-    "name": "Porch Light"
-   },
-   {
-    "id": "device-4",
-    "name": "Hall Temp"
-   }
-  ],
+  "entities": [],
+  "devices": [],
   "requested": {
    "domains": [
     "alarm_control_panel",

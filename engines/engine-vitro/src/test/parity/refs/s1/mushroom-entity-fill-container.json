@@ -2,7 +2,7 @@
  "case": "mushroom-entity-fill-container",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "9bc89add021ce261b5b33850533a204bc5d9ef7ed45f7647f10eddec7db96613",
+ "pngSha256": "07081fa4a563eca9993b60cceecf021af407a93347cec1607fc2525c6eb9f6b0",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -18,7 +18,7 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 392
+  "height": 136
  },
  "docSize": {
   "width": 960,
@@ -29,8 +29,8 @@
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 376,
-   "type": "hui-grid-card"
+   "h": 120,
+   "type": "hui-horizontal-stack-card"
   }
  ],
  "texts": [
@@ -39,7 +39,7 @@
    "clipped": false,
    "text": "Reading Lamp",
    "x": 56,
-   "y": 12,
+   "y": 44,
    "w": 90.92,
    "h": 16,
    "size": 14,
@@ -52,7 +52,7 @@
    "clipped": false,
    "text": "On",
    "x": 56,
-   "y": 31,
+   "y": 63,
    "w": 15.67,
    "h": 14,
    "size": 12,
@@ -111,136 +111,6 @@
    "weight": 400,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Hall Temp",
-   "x": 310,
-   "y": 140.61,
-   "w": 64.13,
-   "h": 16,
-   "size": 14,
-   "weight": 500,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "21.4 °C",
-   "x": 310,
-   "y": 160,
-   "w": 41.44,
-   "h": 14,
-   "size": 12,
-   "weight": 400,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Reading Lamp",
-   "x": 56,
-   "y": 268,
-   "w": 90.92,
-   "h": 16,
-   "size": 14,
-   "weight": 500,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "On",
-   "x": 56,
-   "y": 287,
-   "w": 15.67,
-   "h": 14,
-   "size": 12,
-   "weight": 400,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Desk Lamp",
-   "x": 310,
-   "y": 204.61,
-   "w": 70.8,
-   "h": 16,
-   "size": 14,
-   "weight": 500,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "71%",
-   "x": 310,
-   "y": 224,
-   "w": 23.47,
-   "h": 14,
-   "size": 12,
-   "weight": 400,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Porch Light",
-   "x": 310,
-   "y": 268.61,
-   "w": 72.83,
-   "h": 16,
-   "size": 14,
-   "weight": 500,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Off",
-   "x": 310,
-   "y": 288,
-   "w": 17.8,
-   "h": 14,
-   "size": 12,
-   "weight": 400,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Hall Temp",
-   "x": 310,
-   "y": 332.61,
-   "w": 64.13,
-   "h": 16,
-   "size": 14,
-   "weight": 500,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "21.4 °C",
-   "x": 310,
-   "y": 352,
-   "w": 41.44,
-   "h": 14,
-   "size": 12,
-   "weight": 400,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
   }
  ],
  "states": {
@@ -251,7 +121,8 @@
     "brightness": 180,
     "supported_color_modes": [
      "brightness"
-    ]
+    ],
+    "color_mode": "brightness"
    },
    "lc": 1794497880,
    "lu": 1794497880
@@ -259,64 +130,27 @@
   "light.porch": {
    "s": "off",
    "a": {
-    "friendly_name": "Porch Light",
-    "supported_color_modes": [
-     "onoff"
-    ]
+    "friendly_name": "Porch Light"
    },
    "lc": 1794492480,
    "lu": 1794492480
   },
-  "sensor.hall_temp": {
-   "s": "21.4",
+  "light.reading": {
+   "s": "on",
    "a": {
-    "unit_of_measurement": "°C",
-    "friendly_name": "Hall Temp"
+    "friendly_name": "Reading Lamp"
    },
-   "lc": 1794499080,
-   "lu": 1794499080
+   "lc": 1794498480,
+   "lu": 1794498480
   }
  },
  "templates": {},
  "display": {
-  "entities": [
-   {
-    "ei": "light.desk",
-    "pl": "demo",
-    "di": "device-1",
-    "np": "device"
-   },
-   {
-    "ei": "light.porch",
-    "pl": "demo",
-    "di": "device-2",
-    "np": "device"
-   },
-   {
-    "ei": "sensor.hall_temp",
-    "pl": "demo",
-    "di": "device-3",
-    "np": "device"
-   }
-  ],
-  "devices": [
-   {
-    "id": "device-1",
-    "name": "Desk Lamp"
-   },
-   {
-    "id": "device-2",
-    "name": "Porch Light"
-   },
-   {
-    "id": "device-3",
-    "name": "Hall Temp"
-   }
-  ],
+  "entities": [],
+  "devices": [],
   "requested": {
    "domains": [
-    "light",
-    "sensor"
+    "light"
    ],
    "platforms": []
   },
@@ -336,11 +170,6 @@
         }
        }
       }
-     }
-    },
-    "sensor": {
-     "_": {
-      "default": "mdi:eye"
      }
     }
    },
@@ -378,16 +207,7 @@
     "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbww": "RGBWW",
     "component.light.entity_component._.state_attributes.supported_color_modes.state.unknown": "Unknown",
     "component.light.entity_component._.state_attributes.supported_color_modes.state.white": "White",
-    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY",
-    "component.sensor.entity_component._.state.off": "Off",
-    "component.sensor.entity_component._.state.on": "On",
-    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
-    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
-    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
-    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
-    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY"
    },
    "entity": {}
   }
