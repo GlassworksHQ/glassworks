@@ -8,6 +8,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -430,8 +431,9 @@ class AWorkflowChange(unittest.TestCase):
         self.assertEqual(ran, {'app', 'app_others', 'app_vitro', 'vitro_parity', 'web', 'site', 'parity_ffmpeg'})
 
     def test_only_a_pull_request_is_narrowed(self):
-        diff = subprocess.CompletedProcess([], 0, stdout=f'M\0{changes.WORKFLOW}\0')
-        texts = [subprocess.CompletedProcess([], 0, stdout=t) for t in (self.yml, self.edited('root'))]
+        # What git answers: the changed files, then pr.yml before and after.
+        diff = SimpleNamespace(stdout=f'M\0{changes.WORKFLOW}\0')
+        texts = [SimpleNamespace(stdout=t) for t in (self.yml, self.edited('root'))]
         with patch.object(subprocess, 'run', side_effect=[diff, *texts]):
             self.assertFalse(changes.from_git('base', 'head', pull_request=True)['web'][0])
         with patch.object(subprocess, 'run', side_effect=[diff]):
