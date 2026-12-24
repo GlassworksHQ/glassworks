@@ -406,6 +406,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `HISTORY_ZOOM_BAR_HIDES` | 2026.12 | The History panel's zoom bar shows only while the charts are zoomed or its slider has a finger or the focus. TalkBack and a keyboard still reach it. Before, it always shows | `panels/HistoryZoom.kt` |
 | `CAMERA_PLACEHOLDER` | 2026.12 | An unavailable camera's picture card shows HA's camera placeholder and asks for no picture until the camera is back | `cards/PictureCard.kt` |
 | `CAMERA_MORE_INFO_FILL` | 2026.12 | A camera's More Info in the bottom sheet fills the sheet with its player; before, the picture's ratio sizes the player there too | `cards/MoreInfoCamera.kt` |
+| `CLOCK_DATE_PRESETS` | 2026.12 | The clock and date cards accept `date_format` preset strings (`short`, `medium`, `long`, `full`, `iso`) and `separator-comma`; before, only a list of parts without `separator-comma` | `cards/ClockDate.kt`, `cards/ClockCard.kt`, `cards/AnalogClockCard.kt`, `cards/DateCard.kt` |
 
 Some changes need no gate, because an older Home Assistant never sends what they read: the new release-notes answer, and the `timer_list` domain's colors and dialog.
 

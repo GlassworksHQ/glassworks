@@ -94,7 +94,7 @@ Two cases need extra care.
 - Prefer `sections` with `type: grid` sections. Use `subview: true` and `back_path` for detail pages. Check view badges separately from rows. For example, set `show_name` explicitly when supplying a badge `name`.
 - For `shortcut`, give a navigation or action button its own `label` and `icon`. An Assist shortcut can open HA's dialog temporarily if the panel can't handle the request.
 - For `todo-list` or `shopping-list`, set `item_tap_action: toggle`. HA's default opens an edit dialog. For `entity-filter`, put the title under `card:`. Check each row against the row domains above, even if its domain works on a tile.
-- Pick a digital clock and a line chart for `statistics-graph`. Keep `area` free of card features.
+- Pick a line chart for `statistics-graph` and keep `area` free of card features. Both digital and analog `clock` cards are native; `date_format` presets (`full`, `long`, `medium`, `short`) and `separator-comma` require HA 2026.12 for both `clock` and `date` cards (older HA versions ignore them).
 - In `markdown`, use headings, tables, lists, quotes, rules, `<font color>`, `<center>` and inline `<ha-icon>`. HA renders Jinja2 templates via `render_template`. Checkboxes, embedded audio or video and `<details>` send the view to HA's frontend.
 - For `data:` pictures use PNG, JPEG, GIF or WebP up to 2 MB, or a simple SVG with shapes, groups and Roboto text.
 
@@ -236,7 +236,8 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `area` — `alert_classes`, `area`, `aspect_ratio`, `camera_view`, `color`, `display_type: picture | compact | camera`, `exclude_entities`, `features`, `features_position: bottom | inline`, `image_tap_action`, `name`, `navigation_path`, `sensor_classes`, `show_camera: true | false`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `button` when `show_state: false | true` — `color`, `double_tap_action`, `entity`, `hold_action`, `icon`, `icon_height`, `name`, `show_icon: true | false`, `show_name: true | false`, `state_color: true | false`, `tap_action`
 - `calendar` — `add_event_size`, `add_event_style`, `entities`, `initial_view: dayGridMonth | dayGridDay | listWeek`, `show_add_event: false`, `title`
-- `clock` — `border`, `clock_size: small | medium | large`, `clock_style: digital`, `date_format`, `face_style`, `no_background: true | false`, `seconds_motion`, `show_seconds: true | false`, `ticks`, `time_format: language | system | "12" | "24"`, `time_zone`, `title`
+- `clock` when `clock_style: analog` — `border: true | false`, `clock_size: small | medium | large`, `date_format`, `face_style: markers | numbers | numbers_upright | roman | roman_upright`, `no_background: true | false`, `seconds_motion: continuous | tick`, `show_seconds: true | false`, `ticks: none | quarter | hour | minute`, `time_format: language | system | "12" | "24"`, `time_zone`, `title`
+- `clock` when `clock_style: digital` — `border`, `clock_size: small | medium | large`, `date_format`, `face_style`, `no_background: true | false`, `seconds_motion`, `show_seconds: true | false`, `ticks`, `time_format: language | system | "12" | "24"`, `time_zone`, `title`
 - `conditional` — `card`, `conditions`
 - `custom:auto-entities` — `card`, `card_param`, `entities`, `filter`, `show_empty: true | false`, `sort`, `unique: true | false`
 - `custom:bar-card` — `align`, `animation`, `attribute`, `color`, `columns: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8`, `complementary`, `decimal`, `direction: right | up | right-reverse | left-reverse | up-reverse | down-reverse`, `double_tap_action`, `entities`, `entity`, `entity_config`, `height`, `hold_action`, `icon`, `limit_value`, `max`, `min`, `name`, `padding`, `positions`, `rounding`, `severity`, `show_icon`, `tap_action`, `title`, `title_position`, `unit_of_measurement`
@@ -404,7 +405,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.hexColor.why` | HA's theme2hex: hex, theme color name, CSS named color, or comma integer rgb()/rgba() |
 | `defs.cssHexColor.why` | HA's gauge segment color: theme color name, CSS named color, hex, rgb()/hsl()/hwb(), or HA color var() |
 | `defs.graphHeaderFooter.keys.entity.why` | HA shows an error for another domain or an invalid entity id |
-| `defs.clockDatePart.why` | HA 2026.12's presets and separator-comma aren't drawn yet |
 | `defs.bool.why` | Vitro reads a YAML boolean; HA treats any non-empty string (even "false") as true |
 | `defs.cssNamedOpaque.why` | CSS Color 4 named colors |
 | `defs.cssColorFunction.why` | Vitro parses CSS colors in hex, comma or space rgb()/hsl(), and hwb() |
@@ -504,8 +504,8 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.light.keys.entity.why` | HA shows an error for another domain |
 | `cards.alarm-panel.keys.entity.why` | HA shows an error for another domain |
 | `cards.media-control.keys.entity.why` | HA shows an error for another domain |
-| `cards.clock.keys.clock_style.why` | the analog clock isn't drawn |
-| `cards.clock.keys.time_zone.why` | HA passes the zone to Intl as it is (no local/server) |
+| `cards.clock.cases.digital.keys.time_zone.why` | HA passes the zone to Intl as it is (no local/server) |
+| `cards.clock.cases.analog.keys.time_zone.why` | HA passes the zone to Intl as it is (no local/server) |
 | `cards.logbook.keys.target.why` | a target Vitro doesn't resolve to entities as Home Assistant does |
 | `cards.area.keys.features.list.cases.area-controls.keys.controls.why` | HA maps the controls array and cannot map a single string or object |
 | `cards.empty-state.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |

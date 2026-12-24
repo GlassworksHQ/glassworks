@@ -1,0 +1,11 @@
+<!doctype html>
+<meta charset="utf-8">
+<script type="module">
+import { captureDateStyles } from '/localeranges.mjs';
+const tags = await (await fetch('/tags.json')).json();
+const res = {};
+for (const tag of tags) {
+  try { res[tag] = captureDateStyles(tag); } catch (e) { res[tag] = { error: String(e) }; }
+}
+await fetch('/done', { method: 'POST', body: JSON.stringify(res) });
+</script>
