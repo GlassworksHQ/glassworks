@@ -709,6 +709,7 @@ internal object HeadingCardSpec : CardSpec(
     build = { HeadingCardView(ctx, card) },
     masonry = MasonrySize.Static { 1 },
     gridDefaults = { HaGridSize(null, null) },
+    gridMinimums = { HaGridSize(3, null) },
     fullHeight = true,
 )
 

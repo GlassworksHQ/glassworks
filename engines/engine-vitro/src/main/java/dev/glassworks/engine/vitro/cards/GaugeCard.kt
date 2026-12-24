@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.ui.ErrorCardRow
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
+import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.errorCardContent
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
@@ -503,6 +504,9 @@ internal object GaugeCardSpec : CardSpec(
     type = "gauge",
     build = { GaugeCardView(ctx, card) },
     masonry = MasonrySize.Static { 4 },
+    // hui-gauge-card's getGridOptions, from HA 2026.11 on. A 2026.10 has none and squeezes the gauge into one row; Vitro
+    // doesn't (docs/vitro-differences.md).
+    gridMinimums = { HaGridSize(null, 2) },
     fullHeight = true,
     configError = { entityCard() },
 )

@@ -1,0 +1,360 @@
+{
+ "title": "Sections: a logbook, a calendar, a statistic and a gauge asked for one row and a few columns take the least their cards allow, and the tiles after them follow (#4236)",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "view_config": {
+  "type": "sections",
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "logbook",
+      "target": {
+       "entity_id": [
+        "light.lounge"
+       ]
+      },
+      "hours_to_show": 24,
+      "title": "Lounge",
+      "grid_options": {
+       "columns": 3,
+       "rows": 1
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "light.desk"
+     },
+     {
+      "type": "statistic",
+      "entity": "sensor.living_room_temperature",
+      "name": "Average today",
+      "stat_type": "mean",
+      "period": {
+       "rolling_window": {
+        "duration": {
+         "hours": 24
+        }
+       }
+      },
+      "grid_options": {
+       "columns": 3,
+       "rows": 1
+      }
+     },
+     {
+      "type": "gauge",
+      "entity": "sensor.printer_black_ink",
+      "name": "Black ink",
+      "grid_options": {
+       "columns": 6,
+       "rows": 1
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "light.desk",
+      "grid_options": {
+       "columns": "full"
+      }
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "calendar",
+      "entities": [
+       "calendar.family"
+      ],
+      "initial_view": "listWeek",
+      "grid_options": {
+       "columns": 12,
+       "rows": 1
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "light.desk"
+     },
+     {
+      "type": "entities",
+      "entities": [
+       "light.desk"
+      ],
+      "grid_options": {
+       "columns": 1
+      }
+     },
+     {
+      "type": "heading",
+      "heading": "Den",
+      "grid_options": {
+       "columns": 1
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "light.desk",
+      "grid_options": {
+       "columns": "full"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.lounge": {
+    "state": "on",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Ceiling",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   },
+   "sensor.living_room_temperature": {
+    "state": "19.72",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Living Room Temperature"
+    }
+   },
+   "sensor.printer_black_ink": {
+    "state": "74",
+    "last_changed": "-69m",
+    "attributes": {
+     "state_class": "measurement",
+     "marker_high_level": 100,
+     "marker_low_level": 15,
+     "marker_type": "ink",
+     "unit_of_measurement": "%",
+     "friendly_name": "Office Printer Black ink"
+    }
+   },
+   "calendar.family": {
+    "state": "on",
+    "last_changed": "-190m",
+    "attributes": {
+     "message": "Recycling pickup",
+     "all_day": true,
+     "start_time": "2026-11-12 00:00:00",
+     "end_time": "2026-11-13 00:00:00",
+     "location": "",
+     "description": "Blue bin out the night before",
+     "friendly_name": "Family"
+    }
+   },
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Desk",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.lounge",
+    "en": "Ceiling",
+    "ai": "lounge"
+   },
+   {
+    "ei": "sensor.living_room_temperature",
+    "pl": "esphome",
+    "dp": 1
+   },
+   {
+    "ei": "sensor.printer_black_ink",
+    "pl": "demo",
+    "di": "dev-office-printer",
+    "en": "Black ink",
+    "np": "device"
+   },
+   {
+    "ei": "calendar.family",
+    "pl": "local_calendar",
+    "en": "Family"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-office-printer",
+    "name": "Office Printer"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "Hall",
+    "floor_id": null
+   },
+   {
+    "area_id": "bedroom",
+    "name": "Bedroom",
+    "floor_id": null
+   },
+   {
+    "area_id": "lounge",
+    "name": "Lounge",
+    "floor_id": null
+   }
+  ],
+  "logbook": [
+   {
+    "when": "-600m",
+    "entity_id": "light.lounge",
+    "state": "off"
+   },
+   {
+    "when": "-560m",
+    "entity_id": "light.lounge",
+    "state": "on"
+   },
+   {
+    "when": "-520m",
+    "entity_id": "light.lounge",
+    "state": "off"
+   },
+   {
+    "when": "-480m",
+    "entity_id": "light.lounge",
+    "state": "on"
+   },
+   {
+    "when": "-440m",
+    "entity_id": "light.lounge",
+    "state": "off"
+   },
+   {
+    "when": "-400m",
+    "entity_id": "light.lounge",
+    "state": "on"
+   },
+   {
+    "when": "-360m",
+    "entity_id": "light.lounge",
+    "state": "off"
+   },
+   {
+    "when": "-320m",
+    "entity_id": "light.lounge",
+    "state": "on"
+   },
+   {
+    "when": "-280m",
+    "entity_id": "light.lounge",
+    "state": "off"
+   },
+   {
+    "when": "-240m",
+    "entity_id": "light.lounge",
+    "state": "on"
+   },
+   {
+    "when": "-200m",
+    "entity_id": "light.lounge",
+    "state": "off"
+   },
+   {
+    "when": "-160m",
+    "entity_id": "light.lounge",
+    "state": "on"
+   },
+   {
+    "when": "-120m",
+    "entity_id": "light.lounge",
+    "state": "off"
+   },
+   {
+    "when": "-80m",
+    "entity_id": "light.lounge",
+    "state": "on"
+   },
+   {
+    "when": "-40m",
+    "entity_id": "light.lounge",
+    "state": "off"
+   }
+  ],
+  "history": {
+   "sensor.living_room_temperature": {
+    "wave": {
+     "min": 19.6,
+     "max": 23.4,
+     "period": "24h",
+     "step": "10m",
+     "decimals": 2,
+     "phase": 4.4
+    }
+   }
+  },
+  "calendar": {
+   "calendar.family": [
+    {
+     "summary": "Recycling pickup",
+     "start": "@D+0",
+     "end": "@D+1",
+     "description": "Blue bin out the night before"
+    },
+    {
+     "summary": "Dentist",
+     "start": "@D+1 09:30",
+     "end": "@D+1 10:15"
+    },
+    {
+     "summary": "Book club",
+     "start": "@D+3 19:00",
+     "end": "@D+3 21:00"
+    },
+    {
+     "summary": "Garden waste",
+     "start": "@D+6",
+     "end": "@D+7"
+    },
+    {
+     "summary": "Piano lesson",
+     "start": "@D-2 16:00",
+     "end": "@D-2 17:00"
+    },
+    {
+     "summary": "Boiler service",
+     "start": "@D+11",
+     "end": "@D+12"
+    },
+    {
+     "summary": "School holiday",
+     "start": "@D+13",
+     "end": "@D+16"
+    },
+    {
+     "summary": "Recycling pickup",
+     "start": "@D+14",
+     "end": "@D+15",
+     "description": "Blue bin out the night before"
+    },
+    {
+     "summary": "Window cleaner",
+     "start": "@D-6 11:00",
+     "end": "@D-6 12:00"
+    }
+   ]
+  }
+ }
+}

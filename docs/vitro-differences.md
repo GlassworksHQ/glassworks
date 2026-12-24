@@ -44,6 +44,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | A tap on a task checkbox (`- [ ]` / `- [x]`) in a to-do item's description | The disabled `<input type="checkbox">` swallows the click, while clicking next to it opens the item editor (tried on its page, 2026.12) | Opens the item editor like the rest of the description | A dead spot inside a tappable row feels broken | #3773, `TodoDescriptionTest` |
 | A single-line GitHub alert (`> [!NOTE] Hello`) in a to-do item's description | Drops the whole paragraph and shows an empty alert box (read in `ha-markdown-element.ts`'s `_gitHubMarkdownAlerts`) | Keeps `"Hello"` as the alert's text | Dropping the user's words into an empty alert loses content | #3774, `TodoDescriptionTest` |
 | A calendar card whose `entities` are maps (`- entity: calendar.meals`) | It asks for a calendar with no such name and shows an error (read in `hui-calendar-card.ts` and `data/calendar.ts`) | The calendar named in `entity` | The dashboard's author meant that one, and other cards take the same form | #861, `LovelaceModelTest` |
+| A gauge given one row in a section, on Home Assistant 2026.10 | It squeezes the gauge into one row; from 2026.11 on it gives it two (read in the source, not tried) | Two rows on every release | A gauge can't be read in one row | #4236, `CoreCardGridSizesTest` |
 
 ## Tile features
 

@@ -1,0 +1,73 @@
+{
+ "title": "Sections: a digital clock and a date asked for six rows take four, and an analog clock keeps its six (#4236)",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "view_config": {
+  "type": "sections",
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "clock",
+      "clock_size": "large",
+      "time_format": "24",
+      "grid_options": {
+       "columns": 6,
+       "rows": 6
+      }
+     },
+     {
+      "type": "date",
+      "date_size": "medium",
+      "title": "Today",
+      "grid_options": {
+       "columns": 1,
+       "rows": 6
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "light.desk"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "clock",
+      "clock_style": "analog",
+      "clock_size": "medium",
+      "grid_options": {
+       "columns": 6,
+       "rows": 6
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "light.desk"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Desk",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   }
+  }
+ }
+}
