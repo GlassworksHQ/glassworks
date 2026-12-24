@@ -15,6 +15,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.ButtonGroup
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -150,6 +151,32 @@ class PanelFillTest {
         assertEquals("a button's tap toggles", 1, tapped("""{"type":"button","entity":"light.a","icon_height":"60px"}""").size)
         assertEquals("only the bulb takes one", emptyList<String>(), tapped("""{"type":"light","entity":"light.a"}"""))
         assertEquals("only the rows do", emptyList<String>(), tapped("""{"type":"entities","entities":["light.a"]}"""))
+    }
+
+    /** A narrow tile's button that runs past it takes its tap in the gap (TileRowSpillTest) in a row that fills the view too. */
+    @Test
+    fun aTapPastATileInAFilledRowIsItsButtons() {
+        store.putLocal(EntityState("lock.front", "locked", emptyMap()))
+        val lock = """{"type":"tile","entity":"lock.front","features_position":"inline","features":[{"type":"lock-commands"}]}"""
+        val row = (listOf(lock) + List(11) { """{"type":"tile","entity":"light.a"}""" }).joinToString()
+        panel("""{"type":"horizontal-stack","cards":[$row]}""") { scroll ->
+            fun tiles() = cards(scroll).map { scroll.at(it) }
+            fun unlock() = scroll.at(ParityViews.all(scroll).filterIsInstance<ButtonGroup>().single().getChildAt(1))
+            assertEquals("the row fills the view", List(12) { scroll.height }, cards(scroll).map { it.height })
+            for (tap in 0..2) {
+                ShadowLooper.idleMainLooper()
+                val (x, y) = tiles()[0].right + 2 to unlock().centerY()
+                assertTrue("in the gap: $x, $y, ${unlock()}, ${tiles()[0]}", unlock().contains(x, y) && tiles().none { it.contains(x, y) })
+                asked.clear()
+                val at = android.os.SystemClock.uptimeMillis()
+                for ((k, action) in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP).withIndex()) {
+                    MotionEvent.obtain(at, at + 40 * k, action, x + 0.5f, y + 0.5f, 0).also(scroll::dispatchTouchEvent).recycle()
+                    ShadowLooper.idleMainLooper()
+                }
+                ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
+                assertEquals(listOf("lock.unlock"), asked)
+            }
+        }
     }
 
     /** A height card_mod sets counts only with `!important`: without it the card's own `height: 100%` wins (card-mod's style comes first). */
