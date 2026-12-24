@@ -5,10 +5,12 @@
 package dev.glassworks.engine.vitro
 
 import android.app.Application
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.cardModAround
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -51,6 +53,15 @@ class CardModPageVarsTest {
         assertEquals("a card's around it before the theme's", "7px", own("--x: var(--ha-border-radius-lg);", set, set.vars + ("ha-border-radius-lg" to "7px")))
         assertEquals("one of theirs that names a theme's", "#ff0000", own("--x: var(--mdc-theme-primary);", set))
         assertEquals("which it took on the page, not in the card", "#ff0000", own("--primary-color: #00ff00; --x: var(--mdc-theme-primary);", set))
+    }
+
+    @Test fun aStackHandsTheValueDownToTheCardsInIt() {
+        val theme = theme()
+        fun of(json: String) = cardModAround(LovelaceParser.parseCard(JSONObject(json)), theme, theme.vars, inModCard = false).customProperties
+        val stack = of("""{"type": "vertical-stack", "cards": [], "card_mod": {"style": ":host { --x: var(--ha-border-radius-lg); }"}}""")
+        assertEquals("12px", stack["x"])
+        // The card inside reads the stack's own, and names Home Assistant's beside it.
+        assertEquals("12px 16px", own("--x: var(--x-from-stack) var(--ha-space-4);", theme, theme.vars + ("x-from-stack" to stack.getValue("x"))))
     }
 
     @Test fun aLoopEndsAndAFallbackStays() {
