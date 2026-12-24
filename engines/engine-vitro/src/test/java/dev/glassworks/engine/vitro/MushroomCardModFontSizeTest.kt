@@ -158,6 +158,7 @@ class MushroomCardModFontSizeTest {
         // Range mode (heat_cool) scales both low and high values too.
         store.putLocal(EntityState("climate.living", "heat_cool", mapOf(
             "friendly_name" to "Living Room",
+            "supported_features" to 2,
             "target_temp_low" to 18.0,
             "target_temp_high" to 24.0,
             "current_temperature" to 20.0,

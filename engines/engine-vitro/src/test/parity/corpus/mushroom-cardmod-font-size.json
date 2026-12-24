@@ -1,5 +1,8 @@
 {
  "title": "card-mod ha-card font-size on Mushroom cards and rem/em/% against HA's 14 px root (#3310, #3311)",
+ "frames": [
+  "s1"
+ ],
  "expect": {
   "sensor.room_temp": "21.5",
   "light.desk": "on",
