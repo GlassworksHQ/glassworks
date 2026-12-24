@@ -452,29 +452,65 @@ async function fleet() {
   await js("document.querySelector('[data-f=\"all:backup\"]').click()");
   await until('window.gwSaved.length === 1', 'the backups');
   assert.match(await js('window.gwSaved[0]'), /^glassworks-backups-\d{8}\.zip$/);
-  // One setting on both panels: what differs shows first; the value goes only where it changes something.
-  const rowOf = (name) => `[...document.querySelectorAll('.gsr')].find((r) => r.textContent.includes('${name}'))`;
-  assert.ok(!(await js(`!!${rowOf('Wakes when someone comes close')}`)), 'a setting that is the same everywhere waits under All');
-  await js(rowOf('Turn off when idle') + ".querySelector('.row').click()");
-  await js("{ const s = document.querySelector('.gse select'); s.value = '600'; s.dispatchEvent(new Event('change', { bubbles: true })); }");
-  assert.equal(await js("document.querySelector('.gse [type=submit]').textContent"), 'Set on 2 panels');
-  await js("{ const s = document.querySelector('.gse select'); s.value = '120'; s.dispatchEvent(new Event('change', { bubbles: true })); }");
-  assert.equal(await js("document.querySelector('.gse [type=submit]').textContent"), 'Set on 1 panel', 'Bedroom has it already');
-  await shot('23-one-setting');
-  const setBefore = requests.filter((r) => r.startsWith('POST') && r.endsWith('/manage/api/settings')).length;
-  await js("document.querySelector('.gse [type=submit]').click()");
-  await until("document.querySelector('.gse')?.textContent.includes('Changed.')", 'the change');
-  assert.deepEqual(requests.filter((r) => r.startsWith('POST') && r.endsWith('/manage/api/settings')).slice(setBefore), ['POST kitchen-panel.local:8099/manage/api/settings']);
-  // The radio asks first, on the panel that says so.
-  await js(rowOf('On/off') + ".querySelector('.row').click()");
-  await js("{ const r = [...document.querySelectorAll('.gs .gl')].find((g) => g.textContent === 'Radio').nextSibling.querySelector('.row'); if (r.getAttribute('aria-expanded') !== 'true') r.click(); }");
-  await js("document.querySelector('.gse [type=submit]').click()");
-  await until("document.querySelector('.gse .cpa')", 'the question');
-  await shot('24-one-setting-asks');
-  assert.equal(panels['bedroom-panel.local:8099'].sections.find((x) => x.id === 'radio').items[0].value, 'off', 'nothing changed before the answer');
-  await js("document.querySelector('.gse .cpa button').click()");
-  await until("!document.querySelector('.gse .cpa') && document.querySelector('.gse')?.textContent.includes('Changed.')", 'the agreed change');
-  assert.equal(panels['bedroom-panel.local:8099'].sections.find((x) => x.id === 'radio').items[0].value, 'on');
+  // The Settings tab: the same rows as a panel's own page, for the panels named at the top. A change saves at once.
+  const tabTo = (id) => js(`document.querySelector('[data-f="tab:${id}"]').click()`);
+  const rowOf = (group, name) => `(() => { let g = ''; for (const e of document.querySelectorAll('#gw-settings .gs > *')) { if (e.matches('.gl')) g = e.textContent; else if (g === '${group}' && e.querySelector('b')?.textContent === '${name}') return e; } })()`;
+  const posts = () => requests.filter((r) => r.startsWith('POST') && r.endsWith('/manage/api/settings'));
+  const valueOf = (host, section, key) => panels[host + '-panel.local:8099'].sections.find((x) => x.id === section).items.find((x) => x.key === key).value;
+  await tabTo('settings');
+  assert.equal(await js("getComputedStyle(document.getElementById('gw-list')).display + getComputedStyle(document.getElementById('gw-settings')).display"), 'noneblock');
+  assert.equal(await js("document.querySelector('.fscope summary span').textContent"), 'All panels');
+  assert.ok((await js("document.querySelector('.fsay').textContent")).includes("4 can't be reached now"));
+  await shot('23-settings');
+  assert.equal(await js("getComputedStyle(document.querySelector('#gw-copy .cph')).display"), 'none', 'the copy card starts folded');
+  // Mixed: one value for both, and each panel's own again with Undo.
+  const idle = rowOf('Screen', 'Turn off when idle');
+  const was = [valueOf('kitchen', 'screen', 'Turn off when idle'), valueOf('bedroom', 'screen', 'Turn off when idle')];
+  assert.notEqual(was[0], was[1]);
+  assert.equal(await js(idle + ".querySelector('select').selectedOptions[0].textContent"), 'Mixed');
+  let before = posts().length;
+  await js(`{ const s = ${idle}.querySelector('select'); s.value = '600'; s.dispatchEvent(new Event('change', { bubbles: true })); }`);
+  await until(idle + ".textContent.includes('Saved on 2 panels.')", 'saved on both');
+  assert.equal(posts().length, before + 2);
+  assert.deepEqual([valueOf('kitchen', 'screen', 'Turn off when idle'), valueOf('bedroom', 'screen', 'Turn off when idle')], ['600', '600']);
+  await js(idle + ".querySelector('[data-f^=undo]').click()");
+  await until(idle + ".textContent.includes('Put back as it was.')", 'undone');
+  assert.deepEqual([valueOf('kitchen', 'screen', 'Turn off when idle'), valueOf('bedroom', 'screen', 'Turn off when idle')], was, 'each panel has its own back');
+  // Opened, each panel has its own control.
+  await js(idle + ".querySelector('[data-f^=each]').click()");
+  assert.equal(await js(idle + ".querySelectorAll('.gse select').length"), 2);
+  before = posts().length;
+  await js(`{ const s = ${idle}.querySelectorAll('.gse select')[0]; s.value = '${was[1]}'; s.dispatchEvent(new Event('change', { bubbles: true })); }`);
+  await until(idle + ".textContent.includes('Saved on 1 panel.')", 'saved on one');
+  assert.deepEqual(posts().slice(before), ['POST kitchen-panel.local:8099/manage/api/settings'], 'the other gets nothing');
+  await shot('24-each-panel');
+  // The radio asks first, where the panel says so; until then nothing changes there.
+  const radio = rowOf('Radio', 'On/off');
+  assert.equal(await js(radio + ".querySelector('.tg').getAttribute('aria-checked')"), 'mixed');
+  await js(radio + ".querySelector('.tg').click()");
+  await until(radio + ".querySelector('.cpa')", 'the question');
+  await shot('24-settings-asks');
+  assert.equal(valueOf('bedroom', 'radio', 'on'), 'off', 'nothing changed before the answer');
+  await js(radio + ".querySelector('[data-f^=yes]').click()");
+  await until("!" + radio + ".querySelector('.cpa') && " + radio + ".textContent.includes('Saved on 1 panel.')", 'the agreed change');
+  assert.equal(valueOf('bedroom', 'radio', 'on'), 'on');
+  // One panel picked: its values only, and a change goes to it alone.
+  await js("document.querySelector('.fscope summary').click()");
+  await shot('24-which-panels');
+  await js("document.querySelector('.fscope [data-f$=\"bedroom-panel.local:8099\"].lk').click()");
+  assert.equal(await js("document.querySelector('.fscope summary span').textContent"), 'Bedroom panel');
+  assert.equal(await js("document.querySelectorAll('#gw-settings .mx').length"), 0, 'nothing is mixed on one panel');
+  before = posts().length;
+  await js(rowOf('Home Assistant & dashboard', 'Full screen') + ".querySelector('.tg').click()");
+  await until(rowOf('Home Assistant & dashboard', 'Full screen') + ".textContent.includes('Saved on 1 panel.')", 'saved on the picked one');
+  assert.deepEqual(posts().slice(before), ['POST bedroom-panel.local:8099/manage/api/settings']);
+  // None picked changes nothing, rather than everything.
+  await js("document.querySelector('.fscope [data-f$=\"bedroom-panel.local:8099\"]:not(.lk)').click()");
+  assert.ok((await js("document.querySelector('#gw-settings .gs').textContent")).includes('Pick at least one panel'));
+  await js("document.querySelector('[data-f=\"scope:all\"]').click()");
+  assert.equal(await js("document.querySelector('.fscope summary span').textContent"), 'All panels');
+  await js("document.querySelector('.fscope').open = false");
+  await tabTo('shards');
   // An official shard on both panels: what each can do shows first, one click runs it on the picked ones, and each says how it went.
   const shardOf = (name) => `[...document.querySelectorAll('#gw-shards .gsr')].find((r) => r.querySelector('b').textContent === '${name}')`;
   assert.ok((await js(shardOf('Intercom') + '.textContent')).includes('An update is ready for 1 panel.'));
@@ -538,8 +574,13 @@ async function fleet() {
   await look(390, 'light');
   await call('Page.navigate', { url: PAGE });
   await until(listed + " && document.querySelectorAll('#gw-list .ftiles').length === 2", 'the panels on a phone');
-  assert.ok(await js('document.documentElement.scrollWidth <= innerWidth'), 'no sideways scrolling on a phone');
-  await shot('25-fleet-phone');
+  // The tab shown last is still the one, after a reload too. Each fits a phone.
+  assert.equal(await js("document.getElementById('gw-panels').dataset.tab"), 'shards');
+  for (const [id, name] of [['shards', null], ['settings', '27-settings-phone'], ['panels', '25-fleet-phone']]) {
+    await tabTo(id);
+    assert.ok(await js('document.documentElement.scrollWidth <= innerWidth'), 'no sideways scrolling on a phone: ' + id);
+    if (name) await shot(name);
+  }
   await look(1440, 'dark');
   await call('Page.navigate', { url: PAGE });
   await until(listed + " && !document.getElementById('gw-copy').hidden", 'the panels again');

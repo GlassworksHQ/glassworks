@@ -196,7 +196,7 @@ class ManageApi(
             val o = JSONObject().put("key", key).put("title", SettingsChange.titleOf(i))
             when (i) {
                 is SettingsItem.Switch -> i.value().let { on -> o.put("kind", "switch").put("value", if (on) "on" else "off").put("shown", if (on) manageText("manage.on") else manageText("manage.off")).put("restarts", i.restartsApp) }
-                    .also { if (i.perPanel) it.put("copy", false) }
+                    .also { if (i.perPanel) it.put("copy", false) }.also { if (i.detail.isNotBlank()) it.put("hint", i.detail) }
                 is SettingsItem.Slider -> i.value().let { v ->
                     o.put("kind", "slider").put("value", SettingsChange.plain(v)).put("shown", i.shown(v))
                         .put("min", SettingsChange.plain(i.min)).put("max", SettingsChange.plain(i.max)).put("step", SettingsChange.plain(i.step))

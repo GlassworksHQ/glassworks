@@ -10,7 +10,7 @@
 
 import { words, fill, panelKeep, authorizeUrl, base64url, copyRows, panelAccess, panelForget, panelsFrom, pkceChallenge, plan, readPanel, revokeAt, storedFor, tokenRequest, usable } from './panels-core.js';
 import { readHealth } from './panels-fleet.js';
-import { countText, h, head } from './panels-bits.js';
+import { countText, h, head, redraw } from './panels-bits.js';
 import { cards } from './panels-cards.js';
 import { settings } from './panels-settings.js';
 import { shards } from './panels-shards.js';
@@ -31,10 +31,24 @@ const copyCard = document.getElementById('gw-copy');
 const settingsCard = h('section', { class: 'card list', id: 'gw-settings', hidden: true });
 const shardsCard = h('section', { class: 'card list', id: 'gw-shards', hidden: true });
 copyCard.before(settingsCard, shardsCard);
+/** The page's three parts. The one that shows is remembered in this tab, over a sign-in at Home Assistant too. */
+const TABS = [['panels', words.tabPanels, listCard], ['settings', words.tabSettings, settingsCard], ['shards', words.shards, shardsCard]];
+const tabs = h('div', { class: 'ftabs', role: 'tablist', 'aria-label': words.parts, hidden: true });
+listCard.before(tabs);
 const clientId = location.origin + '/';
 const KEY = 'gw-ha';
 const STATE = 'gw-ha-state';
 const VERIFIER = 'gw-ha-verifier';
+
+/** Shows the picked part, or the panels while that one has nothing to show (signed out, or one panel only). */
+function drawTabs() {
+  const has = TABS.filter(([, , card]) => card === listCard || !card.hidden);
+  const want = load('gw-tab');
+  const on = has.some(([id]) => id === want) ? want : 'panels';
+  root.dataset.tab = on;
+  tabs.hidden = has.length < 2;
+  redraw(tabs, ...has.map(([id, label]) => h('button', { class: 'pc' + (id === on ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': String(id === on), 'data-f': 'tab:' + id, onclick: () => { keep('gw-tab', id); drawTabs(); } }, label)));
+}
 
 /** Every panel found, with what it answered: { ...panel, reach, settings }. */
 let panels = [];
@@ -54,6 +68,7 @@ function say(card, title, text, ...buttons) {
     view.clear();
     many.clear();
     addOns.clear();
+    drawTabs();
   }
 }
 
@@ -340,12 +355,14 @@ async function readAll(p, t, stale) {
 
 const ctx = { panels: () => panels, access: askToken, again, open, signOut, tone: TONE, stale: () => { const mine = generation; return () => mine !== generation; } };
 const view = cards({ ...ctx, card: listCard });
-const many = settings({ ...ctx, card: settingsCard });
+const several = settings({ ...ctx, card: settingsCard });
+const many = { ...several, draw: () => { several.draw(); drawTabs(); } };
 const addOns = shards({ ...ctx, card: shardsCard });
 
 function drawList(user) {
   view.draw(user);
   addOns.draw();
+  drawTabs();
 }
 
 /** How often the page asks the panels how they are, while someone looks at it. */
@@ -380,6 +397,19 @@ function options(selected, skip) {
   return panels.filter((p) => usable(p) && p !== skip).map((p) => h('option', { value: p.origin, selected: p === selected }, p.name + (p.area ? ' · ' + p.area : '')));
 }
 
+/** The copy card starts folded: most changes are made in the settings over it. */
+let copyOpen = false;
+
+function copyHead(...right) {
+  copyCard.classList.toggle('shut', !copyOpen);
+  return head(words.copy, ...right, h('button', { class: 'pill sm', type: 'button', 'aria-expanded': String(copyOpen), 'data-f': 'copy', onclick: (e) => {
+    copyOpen = !copyOpen;
+    copyCard.classList.toggle('shut', !copyOpen);
+    e.target.setAttribute('aria-expanded', String(copyOpen));
+    e.target.textContent = copyOpen ? words.fold : words.unfold;
+  } }, copyOpen ? words.fold : words.unfold));
+}
+
 /** The addresses of the panels the copy card shows; none while it shows a copy's result. */
 let copying = [];
 
@@ -388,7 +418,7 @@ function drawCopy(fromP, toP, result) {
   const bad = [fromP, toP].find((p) => p && !usable(p));
   if (bad) {
     copyCard.hidden = false;
-    return copyCard.replaceChildren(head(words.copy), h('div', { class: 'row static note' },
+    return copyCard.replaceChildren(copyHead(), h('div', { class: 'row static note' },
       h('span', {}, copied(result, bad) + stopped(bad)), h('button', { class: 'pill', type: 'button', onclick: () => drawCopy() }, words.startOver)));
   }
   const up = panels.filter(usable);
@@ -429,7 +459,7 @@ function drawCopy(fromP, toP, result) {
     apply(fromP, toP, send.filter((r) => picked.has(r.section + '\n' + r.key)), null);
   } }, ...lines, asks, foot);
   copyCard.replaceChildren(
-    head(words.copy, h('span', {}, words.copyHint)),
+    copyHead(h('span', {}, words.copyHint)),
     h('div', { class: 'cph' }, h('label', {}, words.from, pick('from', fromP, null)), h('span', { class: 'arrow' }, '→'), h('label', {}, words.to, pick('to', toP, fromP))),
     form,
   );
