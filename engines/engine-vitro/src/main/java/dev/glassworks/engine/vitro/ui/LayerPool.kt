@@ -58,13 +58,14 @@ internal class LayerPool(context: Context) {
 
     /**
      * The view under [root] (its tree, or its pinned cards) is seen again, or isn't any more: another view is shown, the
-     * screensaver covers it or the screen is off ([updateCardsHidden]). A hidden view holds no layer, so the limit counts
-     * for what's on the screen, however many views are kept. Those that had one get it back first. Main thread.
+     * screensaver covers it or the screen is off ([updateCardsHidden]). A hidden panel view holds no layer ([PanelLayers]);
+     * those that had one get it back first. The other views keep theirs: giving them back made a masonry view's slowest
+     * frame some 15 ms longer as the screensaver goes (S1, 2026-12-24), and HWUI keeps the memory a while anyway. Main thread.
      */
     fun follow(root: View, hidden: Boolean) {
         VitroThreads.assertMain("LayerPool.follow")
         val cards = layerChecks.entries.mapNotNull { (card, check) -> check.get()?.takeIf { root in it.budget.roots }?.let { card to it.budget } }
-        val budget = cards.firstOrNull()?.second ?: return
+        val budget = cards.firstOrNull()?.second?.takeIf { it.parks } ?: return
         if (hidden) budget.park() else (budget.unpark() + cards.map { it.first }).distinct().forEach(::again)
     }
 
@@ -123,6 +124,9 @@ internal class LayerPool(context: Context) {
 
         /** The view's tree and its pinned cards' frame, once built: a card under neither has left the view. */
         val roots = ArrayList<View>(2)
+
+        /** Whether the view gives its layers up while nobody sees it ([LayerPool.follow]). */
+        var parks = false
 
         /** The cards that had a layer when the view was hidden, in their order; null while it's seen ([LayerPool.follow]). */
         private var parked: List<View>? = null

@@ -16,11 +16,13 @@ import dev.glassworks.engine.vitro.model.CardConfig
  *
  * The view's 16 MB go to charts first ([PanelLayers.rank]), and plain cards take none. A stack as a whole would often
  * be over that, and each value that changes would draw in all of it. A card too tall for the limit draws as before, and
- * so does everything in a view that fits on the screen: nothing moves there, and a layer would only cost memory.
+ * so does everything in a view that fits on the screen: nothing moves there, and a layer would only cost memory. While
+ * nobody sees the view it holds none ([LayerPool.follow]).
  */
 internal fun VitroView.layerPanelCards(card: CardConfig, built: View, wrapped: View, scroller: View, ctx: VitroCardContext) {
     val column = if (card.type == "vertical-stack") PanelLayers.columnOf(built) else null
     val cards = if (column == null) listOf(wrapped to card) else card.childCards.mapIndexedNotNull { i, child -> column.getChildAt(i)?.let { it to child } }
+    layerPool.buildingLayers?.parks = true
     val scrolls = { wrapped.height > scroller.height - scroller.paddingTop - scroller.paddingBottom }
     for ((view, config) in cards) PanelLayers.rank(config)?.let { cacheCardAsLayer(view, config, ctx, it, scrolls) }
     // The cards are laid out before the stack has its height: they look again when the view starts or stops scrolling.

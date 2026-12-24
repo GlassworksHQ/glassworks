@@ -104,7 +104,7 @@ class PanelLayersTest {
     ) { view -> assertEquals(listOf(true, false, false), layers(view)) }
 
     /** Another view shown, the screensaver over the page and the screen off: no layer then, and the same ones after. */
-    @Test fun aHiddenViewHasNoLayers() {
+    @Test fun aHiddenPanelViewHasNoLayers() {
         val other = """{"title": "Other", "path": "other", "type": "masonry", "cards": [${text(10)}, ${text(10)}]}"""
         panel(stack(text(10), text(120), text(14)), more = other) { view ->
             fun all(root: View) = ParityViews.all(root).count { it.layerType == LAYER_TYPE_HARDWARE }
@@ -123,7 +123,7 @@ class PanelLayersTest {
             hidden("the screensaver", { view.cover.set(true) }, { view.cover.set(false) })
             hidden("the screen off", { view.activityShown = false }, { view.activityShown = true })
             hidden("another view", { view.renderView(1, forceRebuild = false); lay(view); assertTrue("the other view has its own", all(view.viewCache[1]!!) > 0) }, { view.renderView(0, forceRebuild = false) })
-            assertEquals("and that one gave them up", 0, all(view.viewCache[1]!!))
+            assertTrue("a masonry view keeps its own", all(view.viewCache[1]!!) > 0)
         }
     }
 
