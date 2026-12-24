@@ -752,6 +752,63 @@ panel's dashboard natively; fallback pages in a row are one step back; a configu
 Back's target. `LovelaceModelTest` pins `/home` as no dashboard. `GeckoBehaviourPinTest` pins Home on GeckoView,
 Vitro off. **Untested** on the Mirror: the same steps with Vitro on and off, and Home where the app is the home app.
 
+## Old tiles with red and blue swapped on a PowerVR SGX 540 (#3963, 2026-12-24)
+
+**Result: an old speed workaround in Gecko 144, for the PowerVR SGX 530 and 540 alone, makes it refuse most updates of
+the 1024x512 tiles it draws the page in. The legacy engine now turns Gecko's driver workarounds off on these two chips.
+An Android 6 emulator that calls itself an SGX 540 shows the reported picture without the change and the right one with
+it. Not yet tried on a real SGX 540.**
+
+**The report.** On a Galaxy Tab 2 10.1 (1280x800, Android 6.0.1, OpenGL ES 2.0 only) only the top left 1024x512 of a page
+changed. The rest kept an older photo or stayed black, with red and blue swapped. Vitro drew the same page right.
+
+1. **Gecko's source (read, `FIREFOX_144_0_2_RELEASE`).** With OpenGL ES 2 only, WebRender draws in software and
+   `RenderCompositorOGLSWGL` uploads each tile through OpenGL.
+   - `TileOGL::Map` hands over only the part that changed, unless the tile is new.
+   - `ShouldUploadSubTextures` (`gfx/gl/GLUploadHelpers.cpp`) is false on the SGX 530 and 540: "On PowerVR glTexSubImage
+     does a readback, so it will be slower than just doing a glTexImage2D() directly". A part that starts at the tile's
+     top left then counts as the whole tile. `CheckUploadBounds` finds too little data, and the upload returns `UNKNOWN`.
+   - `BasicTextureImage::DirectUpdate` keeps `UNKNOWN` as the texture's format, and `CompositorOGL` swaps red and blue
+     back only for a format it knows to be BGRA. So the old pixels are drawn, in the wrong colors.
+   - Only a tile that lies on the screen whole is ever updated whole. At 1280x800 that's the top left one.
+2. **Which switch (read).** Gecko has no switch for this workaround alone.
+   - `gfx.work-around-driver-bugs: false` turns them all off. In `gfx/`, `widget/android` and `dom/canvas`, what changes
+     on these two chips is this upload, the texture test in `CompositorOGL::Initialize` (it takes `TEXTURE_2D`, as the
+     test would), `OES_EGL_sync` for WebGL (Mozilla bug 980048, SGX 540), and a few workarounds WebGL has for every chip. **Chosen.** WebGL on
+     these chips is untested.
+   - `gfx.webrender.software.opengl: false` draws without OpenGL. `gfxPlatform.cpp` says "Android does not want to
+     fallback to SW-WR", and `RenderCompositorSWGL` asks for the whole screen on every frame there. Not chosen.
+3. **An emulator that calls itself an SGX 540 (verified, 2026-12-24).** `system-images;android-23;default;x86_64` at
+   1280x800, emulator 37.3.10, `-gpu swangle_indirect -writable-system`. The emulator's `libGLESv2_emulation.so` was
+   moved to `/system/lib64/libGLESv2_emureal.so`, and a small library took its place. It needs the real one, answers
+   `glGetString` itself and leaves every other call to it:
+   ```
+   GL_VENDOR   Imagination Technologies
+   GL_RENDERER PowerVR SGX 540
+   GL_VERSION  OpenGL ES 2.0 build 1.8@905891
+   $ adb shell dumpsys SurfaceFlinger | grep GLES
+   GLES: Imagination Technologies, PowerVR SGX 540, OpenGL ES 2.0 build 1.8@905891
+   ```
+   The legacy test APK, built for x86_64, opened a page that changes its number and swaps a red and a blue half every
+   4 seconds. Four screenshots each:
+
+   | | Top left 1024x512 | Right of 1024 px, below 512 px |
+   |---|---|---|
+   | Emulator as it is, without the change | right | right |
+   | As an SGX 540, without the change | right | page 1 still there at page 9, red and blue swapped |
+   | As an SGX 540, with the change | right | right |
+
+   With the change, the log says `Graphics chip PowerVR SGX 540: Gecko's driver workarounds are off (#3963)`.
+
+**What changed.** `GpuPrefs` asks OpenGL for the chip's name before Gecko starts, once for each build of Android, and sets
+the pref on these two chips. Without an answer, or when asking ended the app the last time, Gecko starts as before. The
+Mirror (Adreno 306) and every other panel keep their prefs (`GpuPrefsTest`).
+
+**Not known yet:** the real chip. Its driver may have trouble of its own with partial uploads. They were already in use
+there, for a changed part that doesn't start at a tile's top left. Speed is untested too: Gecko's comment puts such an
+upload at 26 ms instead of 10. The black tiles of step 5 (an API 23 emulator, 2026-11-15) are another matter: that
+emulator isn't an SGX, and this one drew no black tiles.
+
 ## How to reproduce
 
 Off-device: `./gradlew :engine-gecko-legacy:testDebugUnitTest` (the policy in Kotlin and in `policy.js`, the gate).
