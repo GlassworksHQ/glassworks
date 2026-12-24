@@ -24,7 +24,7 @@ class ReadmeExampleTest {
             path == "/server/version" -> fixture("server-version-3.4.2.json")
             path == "/albums" -> fixture("albums.json")
             path == "/search/metadata" -> fixture(if ("\"page\":1" in String(r.body!!)) "search-page-1.json" else "search-page-2.json")
-            path.endsWith("/thumbnail") -> preview
+            path.endsWith("/thumbnail") || path.endsWith("/video/playback") -> preview
             else -> return@ImmichClient ImmichHttp.Response(404, emptyMap(), ByteArrayInputStream(ByteArray(0)))
         }
         ImmichHttp.Response(200, emptyMap(), ByteArrayInputStream(body))
@@ -39,6 +39,14 @@ class ReadmeExampleTest {
         val ids = immich.albumImages(albums[0].id)     // images only, videos left out
         File(cacheDir, "next.jpg").outputStream().use { immich.preview(ids[0], it) }   // at most 20 MiB
         return "$version ${albums[0].name} ${ids.size}"
+    }
+
+    @Test fun `the video example reads from its start`() {
+        val immich = ImmichClient(ImmichServer.parse("https://photos.example.com")!!, "k3y-abc")
+        val id = immich.albumAssets("9d3e7b51-2c4a-4f6e-8b1d-0a1b2c3d4e5f").first { it.video }.id
+        val buffer = ByteArray(64)
+        immich.video(id).use { video -> video.body.read(buffer) }   // video.length is the whole size, or -1
+        assertArrayEquals(preview.copyOf(64), buffer)
     }
 
     @Test fun `the example connects, lists, pages and copies a preview`() {

@@ -13,7 +13,7 @@ import java.io.File
 
 /** Opens the package this build made, as a panel will. */
 class IntercomPackageTest {
-    private val file = File(System.getProperty("intercom.package") ?: "build/outputs/shard/intercom-1.0.0.gwp")
+    private val file = File(System.getProperty("intercom.package") ?: "build/outputs/shard/intercom-1.1.0.gwp")
 
     @Test fun `the package opens, with baresip for each ABI and nothing else native`() {
         val shard = ShardPackage.open(file)
@@ -21,7 +21,7 @@ class IntercomPackageTest {
         assertEquals("intercom", m.id)
         assertEquals("dev.glassworks.shard.intercom.IntercomShard", m.main)
         assertEquals(26, m.minSdk)
-        assertEquals(listOf("microphone", "network", "speaker"), m.uses.sorted())
+        assertEquals(listOf("camera", "microphone", "network", "speaker"), m.uses.sorted())
         assertEquals(listOf("de", "en", "es", "fr", "it", "nl", "pl", "pt-BR", "sv"), shard.languages.sorted())
         assertTrue(m.abis.toString(), m.abis.containsAll(listOf("arm64-v8a", "armeabi-v7a")))
         for (abi in m.abis) {

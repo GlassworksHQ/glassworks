@@ -312,6 +312,7 @@
  "ui.components.climate-control.temperature_up": "Увеличить температуру",
  "ui.components.climate-control.upper_temperature_down": "Уменьшить верхний предел целевой температуры",
  "ui.components.climate-control.upper_temperature_up": "Увеличить верхний предел целевой температуры",
+ "ui.components.data-table.load_error": "Не удалось загрузить данные",
  "ui.components.date-range-picker.ranges.now-12m": "Последние 12 месяцев",
  "ui.components.date-range-picker.ranges.now-30d": "Последние 30 дней",
  "ui.components.date-range-picker.ranges.now-365d": "Последние 365 дней",

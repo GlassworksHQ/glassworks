@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
+import { installRedirects, readCommunity } from "./src/lib/community";
 
 const repo = fileURLToPath(new URL("..", import.meta.url));
 
@@ -33,6 +34,8 @@ const nextConfig: NextConfig = {
       "../{panes,pane-api}/**/README.md",
       "../frame-agent/README.md",
       "../shards/*/{README.md,src/main/shard/icon.svg}",
+      "../marketplace/shards/*.json",
+      "../skills/glassworks-shard/references/sdk.md",
       "../branding/glass-tile/preview.webp",
       "./blog/**",
       // which libraries have an API reference (scripts/api-docs.mjs, src/lib/apiDocs.ts)
@@ -61,6 +64,8 @@ const nextConfig: NextConfig = {
       // isn't a pane (presence and light are core entities), so its page goes to the list.
       { source: "/panes/base", destination: "/panes/wall-base", permanent: true },
       { source: "/panes/sensors", destination: "/panes", permanent: true },
+      // A community shard's link stays the same while its versions change (docs/shards/marketplace.md).
+      ...installRedirects(readCommunity(repo + "marketplace/shards")),
       // A library's API reference is static Dokka HTML (scripts/api-docs.mjs), whose links are relative to
       // its index.html, so the folder's own address goes there.
       { source: "/docs/libraries/:name/api", destination: "/docs/libraries/:name/api/index.html", permanent: false },

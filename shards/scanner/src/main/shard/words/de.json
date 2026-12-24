@@ -1,0 +1,11 @@
+{
+  "scanner.scan": "Code scannen",
+  "scanner.code": "Letzter Code",
+  "scanner.scanned": "Code gescannt",
+  "scanner.opening": "Kamera wird geöffnet…",
+  "scanner.hold": "Halte einen Barcode oder QR-Code vor das Panel",
+  "scanner.nocamera": "Die Kamera ist nicht verfügbar. Ist ihr Privatsphäre-Schalter an?",
+  "scanner.mirror": "Bild spiegeln",
+  "scanner.mirror.detail": "Deine Hand bewegt sich so, wie es aussieht. Codes werden so oder so gelesen.",
+  "scanner.note": "Die Kamera ist nur an, solange die Scan-Karte zu sehen ist. Kein Bild wird gespeichert oder gesendet."
+}

@@ -133,7 +133,10 @@ object NativeOptions {
      * exactly natively.
      */
     fun viewReasons(raw: JSONObject): List<String> =
-        Walk("the view", viewReads).apply { check(raw, schema.get("view"), "", null) }.reasons.toList()
+        Walk("the view", viewReads).apply {
+            check(raw, schema.get("view"), "", null)
+            check(raw, schema.get("viewLayout"), "", null)
+        }.reasons.toList()
 
     /**
      * One check: the reasons it found, worded for [subject] (the card's type, or the view). [read]: the keys HA reads

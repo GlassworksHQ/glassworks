@@ -23,7 +23,7 @@
   "intercom.account.title": "Cuenta SIP",
   "intercom.display_name.title": "Nombre en las llamadas",
   "intercom.display_name.detail": "Lo que ve el otro lado cuando llama el panel. Déjalo vacío para mostrar la cuenta.",
-  "intercom.beta": "En esta versión beta puedes ver el vídeo de los porteros compatibles. Tu panel solo envía audio.",
+  "intercom.beta": "En esta versión beta, el vídeo funciona con otros paneles y con porteros compatibles.",
   "intercom.problem.busy": "El panel ya está en una llamada.",
   "intercom.problem.microphone_busy": "El micrófono está ocupado: lo usa una conversación de voz.",
   "intercom.problem.speaker_busy": "El altavoz está ocupado.",
@@ -71,5 +71,13 @@
   "intercom.panel.unreachable": "No se pudo contactar con {name}. Comprueba que esté encendido y que tu red deje que los paneles se comuniquen por UDP {port} y los puertos de audio.",
   "intercom.panel.failed": "No se pudo llamar a {name}: {why}",
   "intercom.problem.several_panels": "Hay más de un panel con ese nombre. Cambia el nombre de uno en Home Assistant.",
-  "intercom.problem.no_address": "Ese panel aún no tiene dirección."
+  "intercom.problem.no_address": "Ese panel aún no tiene dirección.",
+  "intercom.camera.title": "Cámara en las llamadas",
+  "intercom.camera.detail": "Muestra la cámara de este panel cuando llamas o respondes aquí. Puedes detenerla durante la llamada.",
+  "intercom.camera.unavailable": "La cámara no está disponible. Comprueba que Glassworks pueda usarla y que la privacidad de la cámara esté desactivada.",
+  "intercom.camera.will_show": "Te verán cuando empiece la llamada.",
+  "intercom.camera.start": "Iniciar vídeo",
+  "intercom.camera.stop": "Detener vídeo",
+  "intercom.problem.no_camera": "La cámara no está disponible en esta llamada.",
+  "intercom.problem.cant_camera": "No se pudo cambiar el vídeo (error {code})."
 }
