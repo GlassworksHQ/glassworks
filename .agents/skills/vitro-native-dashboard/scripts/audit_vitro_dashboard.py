@@ -587,6 +587,12 @@ class _Walk:
                 raise ValueError("native-options.json: a def refers to itself")
         return spec
 
+    def passes(self, value, spec, path: str) -> bool:
+        """Whether `value` passes `spec`, which says why not if it doesn't."""
+        before = len(self.reasons)
+        self.check(value, spec, path, None)
+        return len(self.reasons) == before
+
     def check(self, value, raw_spec, path: str, extra):
         spec = self.resolve(raw_spec)
         if spec == "any":
@@ -663,7 +669,11 @@ class _Walk:
                     sub = extra.get(k)
                 if sub is None:
                     sub = spec.get("others")
-                at = f"{path}.{k}" if path else str(k)
+                # "names": a key the spec doesn't list passes this itself (NativeOptions.kt).
+                named = "names" in spec and k not in spec["keys"]
+                at = f"{path}.*" if named else f"{path}.{k}" if path else str(k)
+                if named and not self.passes(k, spec["names"], at):
+                    continue
                 # A top-level key HA never reads: HA ignores it, and so does Vitro.
                 if sub is None and not path and self.read is not None and k not in self.read:
                     continue
