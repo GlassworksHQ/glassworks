@@ -52,7 +52,7 @@ class SleepSoundsShardTest {
     @Test fun `the switch plays and stops, and gives the speaker back`() = panel.runShard(shard()) { shard ->
         shard.switch(true)
         assertTrue(panel.speaker.isHeld)
-        until("heard") { speakers.single().loudest.lastOrNull().let { it != null && it > 500 } }
+        until("heard") { speakers.singleOrNull()?.loudest?.lastOrNull().let { it != null && it > 500 } }
         shard.switch(false)
         until("quiet") { !panel.speaker.isHeld }
         assertEquals("it fades, so nothing clicks", 0, speakers.single().loudest.last() / 200)
