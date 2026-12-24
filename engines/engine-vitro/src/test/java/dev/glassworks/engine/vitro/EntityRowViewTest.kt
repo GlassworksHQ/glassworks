@@ -444,6 +444,34 @@ class EntityRowViewTest {
         assertEquals("9 novembre 2026 alle", date.layout.text.substring(0, date.layout.getLineEnd(0)).trim())
     }
 
+    /** The device run's rows at 150 px (#4085, #4091): lines end between Chinese characters and after a hyphen, so no text runs off the card. */
+    @Test
+    fun aStateWrapsBetweenChineseCharactersAndAfterAHyphen() {
+        put("sensor.zh", "2026年11月9日 凌晨1:05", "friendly_name" to "時間")
+        put("sensor.mode", "Semi-automatic cleaning", "friendly_name" to "Mode")
+        val d = activity.resources.displayMetrics.density
+        val rows = all(render("""{"type": "entities", "entities": ["sensor.zh", "sensor.mode"]}""", widthPx = (150 * d).roundToInt()).first).filterIsInstance<EntityRowView>()
+        fun lines(row: EntityRowView) = row.drawnTexts().last().layout.let { l -> (0 until l.lineCount).map { l.text.substring(l.getLineStart(it), l.getLineEnd(it)).trim() } }
+        assertEquals(listOf("2026", "年11", "月9日", "凌晨", "1:05"), lines(rows[0]))
+        assertEquals(listOf("Semi-", "automatic", "cleaning"), lines(rows[1]))
+        for (row in rows) row.drawnTexts().last().let { st -> assertTrue("$st fits", (0 until st.layout.lineCount).all { st.layout.getLineWidth(it) <= st.clipWidth + 1f }) }
+    }
+
+    /** #4086: a wrapped state's baselines are 22.4 px apart and where a Latin state's are, whatever font draws its lines. */
+    @Test
+    fun aWrappedStatesLinesKeepTheRowsLineHeightInAnyFont() {
+        put("sensor.zh", "2026年11月9日 凌晨1:05", "friendly_name" to "A")
+        put("sensor.latin", "November 9, 2026 at 01:05", "friendly_name" to "A")
+        val d = activity.resources.displayMetrics.density
+        val rows = all(render("""{"type": "entities", "entities": ["sensor.zh", "sensor.latin"]}""", widthPx = (324 * d).roundToInt()).first).filterIsInstance<EntityRowView>()
+        fun baselines(row: EntityRowView) = row.drawnTexts().last().let { st -> (0 until st.layout.lineCount).map { st.top + st.lineShift(it) + st.layout.getLineBaseline(it) } }
+        val (zh, latin) = rows.map(::baselines)
+        assertEquals(2, zh.size)
+        assertEquals(22.4f * d, zh[1] - zh[0], 0.01f)
+        assertEquals(latin[0], zh[0], 0.01f)
+        assertEquals(latin[1], zh[1], 0.01f)
+    }
+
     @Test
     fun aStateWithBlanksWrapsAsHaFlexShrinksIt() {
         // The device run's `m-entities-alarm` and `entities-timestamp` at 150 px: the state's `div` shrinks with `.info`
