@@ -151,7 +151,17 @@
    "lu": 1794496680
   }
  },
- "templates": {},
+ "templates": {
+  "ha-card { {% if is_state('light.desk', 'on') %} --ha-card-background: #223344; --ha-card-border-width: 4px; {% endif %} }": {
+   "result": "ha-card {  --ha-card-background: #223344; --ha-card-border-width: 4px;  }"
+  },
+  "ha-card { {% if is_state('light.desk', 'off') %} --ha-card-background: #223344; --ha-card-border-width: 4px; {% endif %} }": {
+   "result": "ha-card {  }"
+  },
+  "ha-card { --ha-card-border-radius: {{ 28 if is_state('light.shelf', 'off') else 4 }}px; }": {
+   "result": "ha-card { --ha-card-border-radius: 28px; }"
+  }
+ },
  "display": {
   "entities": [],
   "devices": [],
