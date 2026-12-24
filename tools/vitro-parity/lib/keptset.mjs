@@ -1,7 +1,3 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
 // Which stored set of Home Assistant's pictures a run may use, and the proof that a set outlives a change of its key.
 //
 // The nightly stores Home Assistant's side of every screen under a key (lib/webcache.mjs: the harness and the fake home
