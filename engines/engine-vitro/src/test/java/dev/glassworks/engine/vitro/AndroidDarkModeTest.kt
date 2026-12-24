@@ -6,9 +6,12 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.app.Dialog
 import android.content.res.Configuration
 import android.view.View.MeasureSpec
+import android.widget.EditText
 import dev.glassworks.engine.vitro.cards.HeadingCardView
+import dev.glassworks.engine.vitro.cards.keepPanelFullscreen
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.parity.ParityViews
@@ -25,6 +28,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
 
 /** The dashboard on screen follows Android's dark theme as it changes, as HA's frontend does in a browser. */
 @RunWith(RobolectricTestRunner::class)
@@ -68,5 +72,72 @@ class AndroidDarkModeTest {
         android(true)
         assertFalse(owner.darkMode)
         assertSame("nothing to build again", light, drawn(owner))
+    }
+
+    private val todo = """{"type":"todo-list","entity":"todo.shopping"}"""
+
+    /** The first view has a to-do list, the second is a heading's. */
+    private fun withTodo(check: (VitroView, (Boolean) -> Unit) -> Unit) = withView { owner, android ->
+        owner.setDashboard(LovelaceParser.parseDashboard(JSONObject(
+            """{"views":[{"path":"list","cards":[$todo]},{"path":"other","cards":[{"type":"heading","heading":"Hi"}]}]}""")), "list")
+        ShadowLooper.idleMainLooper()
+        check(owner, android)
+    }
+
+    private fun field(owner: VitroView) = ParityViews.all(owner).filterIsInstance<EditText>().single()
+    private fun seconds(n: Long) = ShadowLooper.idleMainLooper(n, TimeUnit.SECONDS)
+
+    @Test fun nothingChangesUnderSomebodyWhoTypes() = withTodo { owner, android ->
+        val field = field(owner)
+        field.requestFocus()
+        field.setText("Mil")
+        android(true)
+        seconds(3)
+        field.setText("Milk")
+        seconds(4)
+        assertFalse("still typing", owner.darkMode)
+        assertSame(field, field(owner))
+        seconds(3)
+        assertTrue("a field left alone holds nothing up", owner.darkMode)
+        assertEquals("and its text stays", "Milk", field(owner).text.toString())
+    }
+
+    @Test fun textInAnotherViewStaysToo() = withTodo { owner, android ->
+        field(owner).setText("Milk")
+        owner.navigateToView("other")
+        ShadowLooper.idleMainLooper()
+        android(true)
+        assertTrue(owner.darkMode)
+        owner.navigateToView("list")
+        ShadowLooper.idleMainLooper()
+        assertEquals("Milk", field(owner).text.toString())
+    }
+
+    @Test fun moreInfoAndDialogsCloseFirst() = withView { owner, android ->
+        owner.openMoreInfo("light.porch")
+        android(true)
+        seconds(60)
+        assertFalse("More Info is open", owner.darkMode)
+        owner.closeMoreInfo()
+        val dialog = Dialog(owner.context).apply { window!!.keepPanelFullscreen(owner.context); show() }
+        seconds(60)
+        assertFalse("a dialog is open", owner.darkMode)
+        dialog.dismiss()
+        seconds(2)
+        assertTrue(owner.darkMode)
+    }
+
+    /** HA's page is in front: selecting the native view behind it would move the panel's address to that view. */
+    @Test fun aViewInHasFrontendStaysTheOneOnScreen() = withView { owner, android ->
+        drawn(owner)
+        owner.webViewIndex = 1
+        var selected = 0
+        owner.onViewSelected = { selected++ }
+        android(true)
+        assertTrue(owner.darkMode)
+        assertEquals(0, selected)
+        assertEquals(1, owner.webViewIndex)
+        owner.navigateToView("0")
+        assertTrue("and the native one is built as it opens", drawn(owner).isAttachedToWindow)
     }
 }

@@ -72,7 +72,10 @@ internal fun VitroView.rebuildForFonts() {
 internal fun VitroView.rebuildForTheme() {
     // HA's page re-renders in place: the view stays where it was scrolled.
     val scrolledTo = currentScroll()?.scrollY ?: 0
+    keptViews.rememberAll()
     dropBuiltViews(keepIslands = true)
+    // HA's frontend shows the view now, in its own theme: the native one behind it is built as it opens.
+    if (webViewIndex != null) return
     dashboard?.let { renderView(currentViewIndex, forceRebuild = true) }
     if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
 }

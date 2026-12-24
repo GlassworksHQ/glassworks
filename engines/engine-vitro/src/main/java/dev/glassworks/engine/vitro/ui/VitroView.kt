@@ -112,6 +112,7 @@ class VitroView(
     /** The built views, in the order they were last shown, and what goes with each ([ViewCache]). Main thread. */
     internal val viewCache = ViewCache()
     internal val keptViews = KeptViews(this)
+    private val androidTheme = AndroidTheme(this) { updateTheme(themeCatalog) }
 
     /**
      * Views the user came from, newest last; [goBack] pops it. Capped at [MAX_BACK_STACK].
@@ -390,7 +391,7 @@ class VitroView(
     internal fun removeScreenCheck(check: Runnable) { screenChecks -= check }
     override fun onConfigurationChanged(newConfig: Configuration?) {
         super.onConfigurationChanged(newConfig)
-        updateTheme(themeCatalog) // Auto follows Android: a phone or tablet goes dark at night. Unchanged, it does nothing.
+        androidTheme.changed()
         screenChecks.toList().forEach { it.run() }
     }
 
