@@ -117,6 +117,16 @@ abstract class KeyboardRoomTest : EngineHarness() {
         withSettings(mapOf("show_ime_with_hard_keyboard" to "1", "immersive_mode_confirmations" to "confirmed")) { typesInThePage() }
     }
 
+    /** Whether the keyboard is up and the page's field shows whole above it, on a page that got lower than [before]; and where each is. */
+    private fun above(before: Said, pageTop: Int, density: Float): Pair<Boolean, String> {
+        val now = said()!!
+        val keyboard = visibleBottom()
+        // The page says whole CSS px: one of them is the difference rounding makes.
+        val field = pageTop + now.bottom * density
+        val shows = now.height < before.height && now.top >= 0 && field <= keyboard + density && keyboard < pageTop + before.height * density
+        return shows to "keyboard from $keyboard, field to $field, page ${now.top} to ${now.bottom} of ${now.height}, ${before.height} before"
+    }
+
     private fun typesInThePage() {
         val page = open()
         activity = page.view.context as Activity
@@ -132,19 +142,18 @@ abstract class KeyboardRoomTest : EngineHarness() {
         val density = activity.resources.displayMetrics.density
         val at = IntArray(2)
         onMain { page.view.getLocationOnScreen(at) }
-        val all = visibleBottom()
         repeat(2) { time ->
             tap(page.view, (before.top + before.bottom) / 2 * density)
             await("time $time: the tap reaches the field, ${ha.pages.takeLast(3)}") { said()!!.focused }
             assertTrue("time $time: the field has the focus, and the page asks for no keyboard", keyboardShows())
-            await("time $time: the page is laid out above the keyboard, ${ha.pages.takeLast(3)}") { said()!!.height < before.height * 9 / 10 }
-            SystemClock.sleep(500)
-            val open = said()!!
-            val keyboard = visibleBottom()
-            assertTrue("the keyboard takes some of the window: $keyboard of $all", keyboard < all)
-            // The page says whole CSS px: one of them is the difference rounding makes.
-            val field = at[1] + open.bottom * density
-            assertTrue("the field ends at $field, above the keyboard at $keyboard: ${open.top} to ${open.bottom} of ${open.height}", open.top >= 0 && field <= keyboard + density)
+            // The keyboard can come up in steps, and get higher once it's there (its suggestions): the page follows to the last one.
+            val limit = SystemClock.uptimeMillis() + SETTLES_MS
+            while (!above(before, at[1], density).first && SystemClock.uptimeMillis() < limit) SystemClock.sleep(250)
+            repeat(2) {
+                val (shows, places) = above(before, at[1], density)
+                assertTrue("time $time: the field shows above the keyboard, $places", shows)
+                SystemClock.sleep(1_000)
+            }
             assertEquals("the page's view keeps its size", window, page.view.height)
             shell("input keyevent 4")
             await("time $time: as it was, ${ha.pages.takeLast(3)}") { said()!!.height == before.height }
@@ -153,7 +162,10 @@ abstract class KeyboardRoomTest : EngineHarness() {
         }
     }
 
-    private companion object { const val KEYBOARD_MS = 15_000L }
+    private companion object {
+        const val KEYBOARD_MS = 15_000L
+        const val SETTLES_MS = 10_000L
+    }
 }
 
 @RunWith(AndroidJUnit4::class)
