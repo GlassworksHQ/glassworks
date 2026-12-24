@@ -235,6 +235,6 @@ class StatisticsZoomTest {
         val s = out.bars!!.at(z)
         // At the window's end, day 5 is nearer than day 4, but it isn't there.
         val said = StatisticsWords(chartTestContext(start), out, z).at(s, s.plot!!.right - 1, 100f)!!.tip.parts.single().rows.last()
-        assertEquals("5 kWh", said.value)
+        assertEquals("5\u00A0kWh", said.value)
     }
 }
