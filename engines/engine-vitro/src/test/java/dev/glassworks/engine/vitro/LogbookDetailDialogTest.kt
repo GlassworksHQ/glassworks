@@ -220,7 +220,7 @@ class LogbookDetailDialogTest {
         events.last()(JSONObject().put("events", JSONArray().put(
             JSONObject().put("when", 1_794_499_680.5).put("name", "Backup").put("message", "finished").put("domain", "backup"))))
         pass(1_000)
-        val row = all(card).last { it.hasOnClickListeners() && texts(it).any { t -> "Backup" in t || "finished" in t } }
+        val row = all(card).last { it.hasOnClickListeners() && texts(it).any { t -> t.equals("finished", ignoreCase = true) } }
         assertEquals("android.widget.Button", row.createAccessibilityNodeInfo().className)
         row.performClick()
         pass(1_000)

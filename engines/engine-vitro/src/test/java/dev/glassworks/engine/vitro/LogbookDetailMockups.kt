@@ -14,14 +14,19 @@ import dev.glassworks.engine.vitro.cards.LogbookCardView
 import dev.glassworks.engine.vitro.cards.LogbookDetailDialog
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import java.io.File
+import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assume.assumeTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -49,6 +54,15 @@ class LogbookDetailMockups {
         .put("context_event_type", "automation_triggered").put("context_domain", "automation").put("context_name", "Good night")
         .put("context_entity_id", "automation.good_night").put("context_source", "state of binary_sensor.motion")
 
+    private val zone = TimeZone.getDefault()
+
+    @Before fun setUp() = TimeZone.setDefault(TimeZone.getTimeZone("America/Chicago"))
+
+    @After fun tearDown() {
+        TimeZone.setDefault(zone)
+        HaDisplay.reset()
+    }
+
     private fun ws(msg: JSONObject, done: (Boolean, Any?, JSONObject?) -> Unit) = when (msg.getString("type")) {
         "logbook/get_events" -> done(true, if (msg.has("context_id")) JSONArray().put(run).put(light) else JSONArray().put(motion), null)
         "history/history_during_period" -> done(true, JSONObject().put("light.lounge", JSONArray().put(JSONObject().put("s", "off").put("lu", 1.0))), null)
@@ -58,6 +72,10 @@ class LogbookDetailMockups {
 
     private fun draw(name: String, dark: Boolean, width: Int, height: Int) {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        MdiIcons.init(activity)
+        MdiIcons.catalogSize()
+        HaDisplay.applyAreas(JSONArray("""[{"area_id":"hall","name":"Hall"},{"area_id":"lounge","name":"Lounge"}]"""))
+        HaDisplay.applyRegistry(JSONObject("""{"entities":[{"ei":"binary_sensor.motion","ai":"hall","en":"Hall motion"},{"ei":"light.lounge","ai":"lounge","en":"Ceiling"}]}"""))
         listOf(
             EntityState("automation.good_night", "on", mapOf("friendly_name" to "Good night")),
             EntityState("binary_sensor.motion", "on", mapOf("friendly_name" to "Hall motion", "device_class" to "motion")),
