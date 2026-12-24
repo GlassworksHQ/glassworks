@@ -518,6 +518,8 @@ open class MainActivity : Activity() {
             dev.glassworks.engine.PageCapture.place(pageHold, area)
         }
         override fun capturePage(done: (android.graphics.Bitmap?) -> Unit) = dev.glassworks.engine.PageCapture.capture(page, done)
+        override fun openBlock(block: dev.glassworks.engine.ViewBlock, done: (View?, dev.glassworks.engine.ViewProblem?) -> Unit) =
+            page?.openBlock(block, done)
         override fun hideMenu() { if (::settingsOverlay.isInitialized && settingsOverlay.isShowing) settingsOverlay.hide() }
         override fun userActivity() = glassworks.screen.userActivity()
         override fun openMoreInfo(entityId: String) {

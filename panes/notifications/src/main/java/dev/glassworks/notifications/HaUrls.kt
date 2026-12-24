@@ -35,6 +35,17 @@ object HaUrls {
         return candidate.takeIf { sameOrigin(origin, u) }
     }
 
+    /** A dashboard view as an address names it. Null [dashboard]: Home Assistant's default one. Null [view]: its first. */
+    data class View(val dashboard: String?, val view: String?)
+
+    /** The view that [url] ([resolve]d) names, or null when it has more to it than one: a pop-up's `#`, a deeper path. */
+    fun view(url: String): View? {
+        val u = parse(url) ?: return null
+        val parts = u.path.orEmpty().split('/').filter { it.isNotEmpty() }
+        if (parts.size > 2 || u.rawFragment != null) return null
+        return View(parts.firstOrNull()?.takeUnless { it == "lovelace" }, parts.getOrNull(1))
+    }
+
     /** The `camera_proxy` path of a camera entity (`camera.porch`), or null if [entityId] isn't one. */
     fun cameraProxy(entityId: String): String? =
         entityId.trim().takeIf { CAMERA.matches(it) }?.let { "/api/camera_proxy/$it" }

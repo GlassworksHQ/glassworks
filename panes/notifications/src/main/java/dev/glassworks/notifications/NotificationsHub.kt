@@ -71,6 +71,7 @@ class NotificationsHub {
     fun show(id: Long) { center?.show(id) }
     fun openPage(title: String, url: String, size: ViewSize = ViewSize.FULL) { center?.openPage(title, url, size) }
     fun openView(id: Long) { center?.openView(id) }
+    fun openLarger(id: Long) { center?.openLarger(id) }
     /** Clears the list. A live activity's badge hides and its row stays, as with a swipe ([NotificationStore.dismiss]). */
     fun clearAll() { center?.let { c -> state.list.forEach { c.dismiss(it.id) } } }
 
