@@ -897,6 +897,50 @@ class EnergyChartsTest {
         assertEquals("a pointer only in the plot", listOf(false, true, true, true, true, false), l.times.map { l.pointer(it, ctx.theme).strokes.isNotEmpty() })
     }
 
+    /** Its data is there before its place is: the first frame has the chart, whatever the graph thread is at. */
+    @Test
+    fun aPowerCardThatOpensFilledIsNeverEmpty() {
+        sources = JSONArray().put(JSONObject().put("type", "grid").put("stat_energy_from", "sensor.in").put("stat_rate", "sensor.grid_power"))
+        growth = growth + mapOf("sensor.grid_power" to listOf(0.4, 0.5))
+        put("sensor.grid_power", "Grid power", "400", "W")
+        val c = card("power-sources-graph")
+        // In the window, without a size yet.
+        val box = android.widget.FrameLayout(activity)
+        activity.setContentView(box)
+        c.visibility = View.VISIBLE
+        val held = object : ViewGroup(activity) {
+            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = Unit
+        }.apply { addView(c) }
+        box.addView(held)
+        idle()
+        assertNull("nowhere to draw yet", chart(c).builtScene)
+        val busy = java.util.concurrent.CountDownLatch(1)
+        GraphWork.run(ctx.main, { busy.await() }) {}
+        held.removeView(c)
+        box.addView(c, ViewGroup.LayoutParams(ctx.px(480f), ViewGroup.LayoutParams.WRAP_CONTENT))
+        box.measure(View.MeasureSpec.makeMeasureSpec(ctx.px(480f), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(ctx.px(900f), View.MeasureSpec.EXACTLY))
+        box.layout(0, 0, box.measuredWidth, box.measuredHeight)
+        val first = chart(c).builtScene
+        busy.countDown()
+        assertTrue("drawn with its first layout", first != null && first.strokes.isNotEmpty())
+    }
+
+    /** `ha-chart-base` stays as the period changes, and its new options say nothing of a window: ECharts keeps the percentages. */
+    @Test
+    fun anotherPeriodKeepsTheZoom() {
+        val c = show(card("energy-usage-graph"))
+        host(c).show(25.0, 50.0)
+        idle()
+        val from = chart(c).builtScene!!.from
+        val day = 86_400_000L
+        val collection = ctx.session.energyCollection("energy_lovelace")
+        collection.setPeriod(six - 6 * 3_600_000L - day, six - 6 * 3_600_000L - 1)
+        collection.refresh()
+        idle()
+        assertEquals(ChartZoom(25.0, 50.0), host(c).zoom)
+        assertEquals("the same hours, a day before", from - day, chart(c).builtScene!!.from, 3_600_000.0)
+    }
+
     /** A step of the power chart's zoom doesn't wait for its lines, and shows the last one asked for once they come. */
     @Test
     fun thePowerChartsStepsAreDrawnAside() {

@@ -257,12 +257,13 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
 
     /**
      * What shows of [drawn]. Each step of a zoom wants another one. The power chart's lines come from the graph thread, one
-     * at a time: until they're here what was drawn stays, and a step that's passed by then is left out.
+     * at a time: until they're here what was drawn stays, and a step that's passed by then is left out. A card that has its
+     * data before its place draws the first one at once, or it would open empty.
      */
     private fun scene(drawn: EnergyChart, zoom: ChartZoom, w: Float, h: Float): ChartScene {
         if (kind != Kind.POWER) return drawn.at(zoom).Layout(w, h).also { laidOut = it }.scene(ctx)
-        val had = last
-        if (had != null && had.of === drawn && had.layout.chart.zoom == zoom && had.layout.widthCss == w && had.layout.heightCss == h) return had.scene.also { laidOut = had.layout }
+        val had = last ?: drawn.at(zoom).Layout(w, h).let { Drawn(drawn, it, it.scene(ctx)) }.also { last = it }
+        if (had.of === drawn && had.layout.chart.zoom == zoom && had.layout.widthCss == w && had.layout.heightCss == h) return had.scene.also { laidOut = had.layout }
         if (!drawing) {
             drawing = true
             val turn = lines.last
@@ -275,7 +276,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
                 }
             }
         }
-        return had?.scene ?: ChartScene()
+        return had.scene
     }
 
     /** The box for a tap at [x] and [y], or for a finger that takes it along. */
