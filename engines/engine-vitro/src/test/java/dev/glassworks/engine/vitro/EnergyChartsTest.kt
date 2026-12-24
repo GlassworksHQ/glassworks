@@ -28,11 +28,14 @@ import dev.glassworks.engine.vitro.cards.EnergyGaugeCardView
 import dev.glassworks.engine.vitro.cards.EnergyGraphCardView
 import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.cards.EnergyTip
+import dev.glassworks.engine.vitro.cards.HaAlert
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.energy.CompareMode
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -91,10 +94,12 @@ class EnergyChartsTest {
             "energy/info" -> done(true, JSONObject().put("cost_sensors", JSONObject()).put("solar_forecast_domains", JSONArray()), null)
             "energy/solar_forecast" -> done(forecast != null, forecast, null)
             "recorder/get_statistics_metadata" -> done(true, JSONArray(growth.keys.map { JSONObject().put("statistic_id", it).put("statistics_unit_of_measurement", units[it] ?: "kWh") }), null)
-            "recorder/statistics_during_period" -> done(true, statistics(msg), null)
+            "recorder/statistics_during_period" -> if (refuse(msg)) done(false, null, JSONObject().put("code", "unknown_error")) else done(true, statistics(msg), null)
             else -> done(false, null, JSONObject().put("code", "unknown_command"))
         }
     }
+
+    private var refuse: (JSONObject) -> Boolean = { false }
 
     private fun statistics(msg: JSONObject) = JSONObject().apply {
         val ids = msg.getJSONArray("statistic_ids").let { a -> (0 until a.length()).map(a::getString) }
@@ -190,6 +195,69 @@ class EnergyChartsTest {
     private fun entry(card: View, name: String) = (all(card).filterIsInstance<TextView>().first { it.isShown && it.text.toString() == name }.parent as View)
 
     // ------------------------------------------------------------------ what a tap says
+
+    /** #3635: a chart whose comparison was refused shows today's bars and says so; one about nothing but what's missing says only that. */
+    @Test
+    fun aChartSaysWhatHomeAssistantRefused() {
+        val failed = HaText.ui("ui.components.data-table.load_error")
+        assertTrue(failed.isNotEmpty())
+        val before = "2026-11-12T00"
+        refuse = { it.getString("start_time") < before }
+        val usage = show(card("energy-usage-graph")) as EnergyGraphCardView
+        assertFalse("nothing is compared", failed in texts(usage))
+        usage.collection!!.run { setCompare(dev.glassworks.engine.vitro.energy.CompareMode.PREVIOUS); refresh() }
+        idle()
+        assertTrue(texts(usage).toString(), failed in texts(usage))
+        assertEquals("the chart stays", 1f, chart(usage).alphaIn(usage))
+        refuse = { false }
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(31))
+        idle()
+        assertFalse("and it's gone once the rest is here", failed in texts(usage))
+        usage.collection!!.run { setCompare(dev.glassworks.engine.vitro.energy.CompareMode.NONE); refresh() }
+        // The power chart, a new one.
+        sources = JSONArray().put(JSONObject().put("type", "grid").put("stat_energy_from", "sensor.in").put("stat_energy_to", "sensor.out").put("stat_rate", "sensor.watts"))
+        growth = growth + ("sensor.watts" to listOf(1.0, 2.0))
+        put("sensor.watts", "Watts", unit = "W")
+        refuse = { it.getJSONArray("types").getString(0) == "mean" }
+        val power = card("power-sources-graph", ",collection_key:'energy_power'")
+        show(power)
+        assertTrue(failed in texts(power))
+        assertEquals("no empty day", 0f, chart(power).alphaIn(power))
+        refuse = { false }
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(31))
+        idle()
+        assertFalse(failed in texts(power))
+        assertEquals(1f, chart(power).alphaIn(power))
+    }
+
+    /** One row of a section is 56 px, and four of its columns can be 150 px: the notice is whole there, in German too. */
+    @Test
+    fun aLowGaugeSaysItWhole() {
+        val key = "ui.components.data-table.load_error"
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray().put(JSONObject().put("ei", "sensor.fossil").put("pl", "co2signal"))))
+        put("sensor.fossil", "Fossil", "40", "%")
+        val before = HaText.installed()
+        for ((language, said) in listOf("en" to HaText.ui(key), "de" to "Daten konnten nicht geladen werden")) {
+            HaText.install(language, before + (key to said))
+            // Home Assistant here knows no `energy/fossil_energy_consumption`.
+            val gauge = EnergyGaugeCardView(ctx, LovelaceParser.parseCard(JSONObject("{type:'energy-carbon-consumed-gauge'}")), EnergyGaugeCardView.Kind.CARBON)
+            activity.setContentView(LinearLayout(activity).apply { addView(gauge, LinearLayout.LayoutParams(ctx.px(150f), ctx.px(56f))) })
+            idle()
+            val notice = all(gauge).filterIsInstance<HaAlert>().single()
+            assertTrue("$said: inside the card", notice.top >= 0 && notice.bottom <= gauge.height)
+            val words = all(notice).filterIsInstance<TextView>().single()
+            assertEquals(said, words.text.toString().replace('\n', ' '))
+            val lines = words.layout
+            val lowest = words.top + words.totalPaddingTop + lines.getLineBaseline(lines.lineCount - 1) + words.paint.fontMetrics.descent
+            val highest = words.top + words.totalPaddingTop + lines.getLineBaseline(0) + words.paint.fontMetrics.ascent
+            assertTrue("$said: its words are whole, $highest to $lowest of ${notice.height}", highest >= 0 && lowest <= notice.height && lowest - words.top <= words.height)
+        }
+        HaText.install("en", before)
+        HaDisplay.reset()
+    }
+
+    /** What's left of a view's own alpha under every one it's in, up to [card]. */
+    private fun View.alphaIn(card: View): Float = generateSequence(this) { v -> (v.parent as? View)?.takeIf { it !== card } }.fold(1f) { a, v -> a * v.alpha }
 
     @Test
     fun aTapSaysWhatEachSourceGaveInThatHour() {

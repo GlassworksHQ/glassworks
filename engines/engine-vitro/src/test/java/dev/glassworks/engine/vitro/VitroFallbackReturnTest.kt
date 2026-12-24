@@ -1341,6 +1341,19 @@ class VitroFallbackReturnTest {
         assertNative(page, fp)
     }
 
+    /** An app that leaves when the page has nowhere to go back to (Glassworks Pocket, #1878) must not leave over a dialog. */
+    @Test fun aMoreInfoOnTheFirstViewIsSomewhereToGoBackFrom() {
+        val page = readyPage(RecordingEngine())
+        assertFalse(page.canGoBack)
+        vitroView(page).openMoreInfo("light.lounge_lamp")
+        idle()
+        assertTrue("Back closes it", page.canGoBack)
+        page.goBack()
+        idle()
+        assertEquals(null, vitroView(page).openSheet)
+        assertFalse(page.canGoBack)
+    }
+
     // ---- Home Assistant's own More Info dialog ----
 
     @Test fun homeAssistantsPageWaitsForTheFallbacksSurfaceToHaveASize() {

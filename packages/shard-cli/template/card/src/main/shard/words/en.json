@@ -1,0 +1,7 @@
+{
+  "card.show": "Show message",
+  "card.title": "A message for you",
+  "card.message": "Message",
+  "card.message.detail": "What the panel shows when Home Assistant presses the button.",
+  "card.message.default": "Dinner is ready"
+}

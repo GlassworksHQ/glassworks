@@ -5,6 +5,9 @@ package dev.glassworks.shard.photos
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
 import android.os.Looper
 import android.provider.Settings
 import android.view.View
@@ -169,6 +172,63 @@ class PhotoViewTest {
         assertEquals(9, places.size)
     }
 
+    private fun night(on: Boolean) {
+        context.prefs.edit().putBoolean(PhotoKeys.NIGHT, on).commit()
+        shard.onEvent(ShardEvent.SettingChanged(PhotoKeys.NIGHT))
+        main.idle()
+    }
+
+    /** Adds a white photo to My media. */
+    private fun photo() {
+        val white = Bitmap.createBitmap(144, 72, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+        media.add("", "White", java.io.ByteArrayOutputStream().also { white.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray())
+    }
+
+    /** Waits for the photo, which its own thread decodes. */
+    private fun loaded(view: View): Int {
+        val until = System.nanoTime() + 10_000_000_000L
+        while (System.nanoTime() < until) {
+            main.idle()
+            draw(view).getPixel(720, 5).let { if (it == Color.WHITE) return it }
+            Thread.sleep(20)
+        }
+        error("no photo")
+    }
+
+    @Test fun `night mode dims the photo on the screen and warms the clock, without loading it again`() {
+        photo()
+        val view = show(PhotoKeys.HA)
+        loaded(view)
+        val calls = media.calls.toList()
+        night(true)
+        val dim = draw(view).getPixel(720, 5)
+        assertTrue("a white photo is ${Color.red(dim)}", Color.red(dim) in 30..60)
+        for (text in texts(view)) assertTrue("warm", Color.red(text.currentTextColor) > 2 * Color.blue(text.currentTextColor))
+        assertEquals("nothing loaded again", calls, media.calls)
+        night(false)
+        assertEquals(Color.WHITE, draw(view).getPixel(720, 5))
+        for (text in texts(view)) assertEquals(Color.WHITE, text.currentTextColor)
+    }
+
+    @Test fun `at night the clock reads well enough, on black and over the brightest photo`() {
+        photo()
+        context.prefs.edit().putBoolean(PhotoKeys.NIGHT, true).commit()
+        val view = show(PhotoKeys.HA)
+        val until = System.nanoTime() + 10_000_000_000L
+        while (Color.red(draw(view).getPixel(720, 5)) !in 30..60 && System.nanoTime() < until) { main.idle(); Thread.sleep(20) }
+        assertTrue("the white photo is there", Color.red(draw(view).getPixel(720, 5)) in 30..60)
+        val text = texts(view)[0].currentTextColor
+        // Large text wants 3 to 1. Beside the clock, not under it.
+        val behind = draw(view).getPixel(1400, clock(view).top + 10)
+        assertTrue("over a white photo: ${contrast(text, behind)}", contrast(text, behind) >= 3.0)
+        assertTrue("on black: ${contrast(text, Color.BLACK)}", contrast(text, Color.BLACK) >= 3.0)
+    }
+
+    private fun contrast(a: Int, b: Int): Double {
+        val (dark, light) = listOf(Color.luminance(a) + 0.05, Color.luminance(b) + 0.05).sorted()
+        return light / dark
+    }
+
     @Test fun `hidden, nothing of the clock runs on`() {
         show(PhotoKeys.NONE)
         context.screensaver.hide()
@@ -186,7 +246,37 @@ class PhotoViewTest {
             clock(view).draw(java.util.Calendar.getInstance().apply { clear(); set(2026, java.util.Calendar.DECEMBER, 23, 21, 47) }.time)
             lay(view, w, h)
             File(dir, "clock-$w-$hours.png").outputStream().use { draw(view).compress(Bitmap.CompressFormat.PNG, 100, it) }
+            context.prefs.edit().putBoolean(PhotoKeys.NIGHT, true).commit()
+            view.updateNight()
+            context.prefs.edit().putBoolean(PhotoKeys.NIGHT, false).commit()
+            File(dir, "clock-$w-$hours-night.png").outputStream().use { draw(view).compress(Bitmap.CompressFormat.PNG, 100, it) }
             view.close()
+        }
+    }
+
+    /** A made-up evening sky over hills, under the clock by day and at night. */
+    @Test fun picturesOverAPhoto() {
+        val dir = File(System.getProperty("photos.pictures") ?: return).apply { mkdirs() }
+        val sky = Bitmap.createBitmap(1440, 720, Bitmap.Config.ARGB_8888)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        Canvas(sky).apply {
+            paint.shader = LinearGradient(0f, 0f, 0f, 520f, 0xff6fa8dc.toInt(), 0xfff9d9a8.toInt(), Shader.TileMode.CLAMP)
+            drawPaint(paint)
+            paint.shader = null
+            for ((i, color) in listOf(0xff7c9a8a.toInt(), 0xff557a66.toInt(), 0xff36553f.toInt()).withIndex()) {
+                paint.color = color
+                drawOval(-300f + i * 260f, 380f + i * 90f, 1100f + i * 380f, 1300f, paint)
+            }
+        }
+        media.add("", "Hills", java.io.ByteArrayOutputStream().also { sky.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray())
+        val view = show(PhotoKeys.HA)
+        val until = System.nanoTime() + 10_000_000_000L
+        while (draw(view).getPixel(1430, 5) == 0xff101823.toInt() && System.nanoTime() < until) { main.idle(); Thread.sleep(20) }
+        clock(view).draw(java.util.Calendar.getInstance().apply { clear(); set(2026, java.util.Calendar.DECEMBER, 23, 21, 47) }.time)
+        lay(view)
+        for (on in listOf(false, true)) {
+            night(on)
+            File(dir, if (on) "photo-night.png" else "photo-day.png").outputStream().use { draw(view).compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
     }
 }

@@ -5,6 +5,8 @@
   "photos.hint": "Indica una carpeta de «My media» en Home Assistant. Deja el campo vacío para ver las fotos de la carpeta principal.",
   "photos.interval": "Cambiar la foto cada",
   "photos.clock": "Mostrar reloj",
+  "photos.night": "Modo nocturno del salvapantallas",
+  "photos.nightHint": "Oscurece las fotos y muestra el reloj con dígitos cálidos y tenues. Home Assistant también puede activarlo.",
   "photos.missing": "No se pueden cargar las fotos de Home Assistant",
   "photos.immich": "Immich",
   "photos.none": "Sin fotos, solo un reloj",
