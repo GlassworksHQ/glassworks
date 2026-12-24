@@ -70,6 +70,8 @@ open class KioskService : Service() {
     private var secretHandover: AdbSocketServer? = null
     private var frameWork: ServiceWork? = null
     private var codeOverlay: CodeOverlay? = null
+    /** "Which panel is this?", asked from the Manage page. */
+    private var identify: dev.glassworks.manage.IdentifyOverlay? = null
     private lateinit var foreground: KioskForeground
     private var hotspotNetworks: ConnectivityManager.NetworkCallback? = null
     private var wifiRecovery: WifiDriverRecovery? = null
@@ -104,6 +106,7 @@ open class KioskService : Service() {
                 if (shown != null) main.postDelayed({ glassworks.panelCode.expire() }, (shown.untilMs - System.currentTimeMillis()).coerceAtLeast(0) + 500)
             }
         }
+        identify = dev.glassworks.manage.IdentifyOverlay(this, glassworks.screen).also { runtime.panelScreen.show = it::show }
         val d = HaDiscovery(this, UrlConnectionPoster(timeoutMs = 5_000)) { url, source ->
             // Applied by the activity (dashboard URL "auto", or a .local one reached by address: load it, or restart for
             // secure-context hosts).
@@ -246,6 +249,9 @@ open class KioskService : Service() {
         glassworks.screen.stayOn(PANEL_CODE_STAY_ON, false)
         codeOverlay?.show(null)
         codeOverlay = null
+        runtime.panelScreen.show = null
+        identify?.hide()
+        identify = null
         frameWork?.stop()
         frameWork = null
         super.onDestroy()

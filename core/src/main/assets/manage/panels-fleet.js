@@ -1,0 +1,253 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+// Looking after several panels, without the page: how each one is doing, a picture of its screen, its actions, one
+// setting on many panels, and every panel's backup in one file. panels.js and panels-settings.js draw it; node --test
+// checks it. As in panels-core.js, a request goes only to a panel that passed hello and answered with its settings
+// ([usable]), with this tab's Home Assistant token: each panel checks that with its own Home Assistant.
+
+import { accepts, fill, retrying, timed, usable, words } from './panels-core.js';
+
+/** How long a panel may take to say how it is, and to draw its screen (it gives itself 8 s, ManageFleet.PICTURE_MS). */
+export const HEALTH_MS = 15_000;
+export const PICTURE_MS = 20_000;
+
+/** The actions a person confirms with a second click: the panel's screen goes away for a moment. */
+export const ASKS = new Set(['restart', 'install']);
+
+const auth = (access) => ({ Authorization: 'Bearer ' + access });
+
+/**
+ * [p]'s health (`GET /manage/api/health`) as `{ health }`; `{ old: true }` from a panel on a version from before this
+ * page, which has no such answer; `{}` when it didn't say. Its settings were read, so it's up either way.
+ */
+export async function readHealth(p, access, fetchFn = fetch, ms = HEALTH_MS, sleep = undefined, stop = () => false) {
+  if (!usable(p)) return {};
+  try {
+    const r = await retrying(() => timed(fetchFn, p.origin + '/manage/api/health', { headers: auth(access) }, ms), sleep, stop);
+    if (r.status === 200 && r.body && Array.isArray(r.body.tiles)) return { health: r.body };
+    return r.status === 404 ? { old: true } : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * What to say about [p] in one look: `tone` (`ok`, `work` while it's being asked or something could be better, `bad`)
+ * and `notes`, the worst first, each with its own tone and the page on that panel that says more.
+ */
+export function verdict(p) {
+  const notes = [];
+  const state = p.reach && p.reach.state;
+  if (state === 'asking') return { tone: 'work', notes };
+  if (state !== 'up') return { tone: state === 'remote' ? 'off' : state === 'busy' || state === 'unchecked' ? 'work' : 'bad', notes: [{ tone: 'bad', text: p.reach.why }] };
+  const h = p.health;
+  if (p.old) notes.push({ tone: 'work', text: words.oldPanel });
+  if (h) {
+    for (const t of h.tiles) if (t.tone === 'bad') notes.push({ tone: 'bad', text: line(t.label, t.value, t.detail), page: '/' });
+    for (const x of h.panes || []) notes.push({ tone: 'bad', text: line(x.title, x.detail), page: '/' + x.id });
+    const u = h.update;
+    if (u && u.installing) notes.push({ tone: 'work', text: words.updating });
+    else if (u && u.version) notes.push({ tone: 'work', text: fill(words.updateReady, { version: u.version }) });
+  }
+  return { tone: notes.some((n) => n.tone === 'bad') ? 'bad' : notes.length ? 'work' : 'ok', notes };
+}
+
+const line = (name, ...rest) => name + ': ' + rest.filter(Boolean).join(' · ');
+
+/** How many of [panels] are fine and how many need a look; the ones still being asked count as neither. */
+export function tally(panels) {
+  const asked = panels.filter((p) => p.reach.state !== 'asking').map(verdict);
+  const fine = asked.filter((v) => v.tone === 'ok').length;
+  return { fine, look: asked.length - fine, asking: panels.length - asked.length };
+}
+
+/** Whether [p] can do [what]: `screen` (a picture, and saying which one it is), `backup`, or an action's name. */
+export function can(p, what) {
+  if (!usable(p) || !p.health) return false;
+  if (what === 'screen' || what === 'backup') return p.health[what] === true;
+  if (what === 'install' && !(p.health.update && p.health.update.version && !p.health.update.installing)) return false;
+  return (p.health.actions || []).includes(what);
+}
+
+/** One POST to [p] as `{ ok: true }` or `{ why }`. */
+async function send(p, access, path, form, fetchFn, ms, sleep) {
+  if (!usable(p)) return { why: fill(words.untrusted, { name: p.name }) };
+  try {
+    const r = await retrying(() => timed(fetchFn, p.origin + path, { method: 'POST', headers: auth(access), body: new URLSearchParams(form) }, ms), sleep);
+    if (r.status === 200) return { ok: true };
+    return { why: (r.body && r.body.problem) || fill(words.notTaken, { status: r.status }) };
+  } catch {
+    return { why: fill(words.cantReach, { name: p.name }) };
+  }
+}
+
+/** Has [p] show its name (as Home Assistant has it) across its own screen for a few seconds. */
+export const identify = (p, access, fetchFn = fetch, ms = HEALTH_MS, sleep = undefined) =>
+  send(p, access, '/manage/api/identify', { name: p.name }, fetchFn, ms, sleep);
+
+/** Runs [action] on [p]: `reload`, `restart`, `update` (look for one) or `install`. */
+export const run = (p, access, action, fetchFn = fetch, ms = HEALTH_MS, sleep = undefined) =>
+  send(p, access, '/manage/api/action', { action }, fetchFn, ms, sleep);
+
+/** [p]'s screen now as `{ blob, asleep }`, or `{ why }`. [size]: `full`, or `small` for the list. */
+export async function picture(p, access, size, fetchFn = fetch, ms = PICTURE_MS) {
+  if (!usable(p)) return { why: fill(words.untrusted, { name: p.name }) };
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), ms);
+  try {
+    const r = await fetchFn(p.origin + '/manage/api/screen', {
+      method: 'POST', headers: auth(access), body: new URLSearchParams({ size }), redirect: 'error', signal: c.signal,
+    });
+    if (r.status === 200 && (r.headers.get('Content-Type') || '').startsWith('image/jpeg')) {
+      return { blob: await r.blob(), asleep: r.headers.get('X-Glassworks-Asleep') === '1' };
+    }
+    const body = await r.json().catch(() => null);
+    return { why: (body && body.problem) || fill(words.notTaken, { status: r.status }) };
+  } catch {
+    return { why: fill(words.cantReach, { name: p.name }) };
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+// ------------------------------------------------------------------ one setting on many panels
+
+/**
+ * Every setting [panels] have between them, in the first panel's order, one row each: `{ id, section, key, label, group,
+ * kind, on: [{ panel, item }], same }`. A row's `on` lists the panels that have it; `same`: they all have the same value.
+ * Left out: sign-ins, and what is each panel's own (its Home Assistant address, its dashboard, its relays).
+ */
+export function matrix(panels) {
+  const rows = new Map();
+  for (const panel of panels.filter(usable)) {
+    for (const s of panel.settings.sections) {
+      for (const item of s.items) {
+        if (item.kind === 'sign-in' || item.copy === false) continue;
+        const id = s.id + '\n' + item.key;
+        const row = rows.get(id) ?? { id, section: s.id, key: item.key, group: s.title, kind: item.kind, on: [],
+          label: item.key === 'on' ? words.onOff : (item.path ?? item.key).split('/').join(' › ') };
+        // The same setting under another kind (a much older version): not one to change with the others.
+        if (row.kind === item.kind) row.on.push({ panel, item });
+        rows.set(id, row);
+      }
+    }
+  }
+  return [...rows.values()].map((r) => ({ ...r, same: r.on.every((x) => x.item.value === r.on[0].item.value) }));
+}
+
+/** [rows] that match what's typed: every word somewhere in the setting's place, its value or a panel's name. */
+export function search(rows, text) {
+  const wanted = text.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!wanted.length) return rows;
+  return rows.filter((r) => {
+    const hay = [r.group, r.label, ...r.on.flatMap((x) => [x.item.shown ?? '', x.panel.name])].join(' ').toLowerCase();
+    return wanted.every((w) => hay.includes(w));
+  });
+}
+
+/** A row's values in words, for its line: each value once, the most common first, with the panels that have it. */
+export function spread(row) {
+  const by = new Map();
+  for (const { panel, item } of row.on) {
+    const v = by.get(item.value) ?? { value: item.value, shown: item.shown || item.value || words.none, names: [] };
+    v.names.push(panel.name);
+    by.set(item.value, v);
+  }
+  return [...by.values()].sort((a, b) => b.names.length - a.names.length);
+}
+
+/**
+ * The values a person can pick for [row], as `[value, name]`: a choice's or a duration's on any of its panels, in order.
+ * Which panels take a value is [takers]'. Null for a kind with no list (a slider, a typed value).
+ */
+export function options(row) {
+  if (row.kind === 'switch') return [['on', words.on], ['off', words.off]];
+  if (row.kind !== 'choice' && row.kind !== 'duration') return null;
+  const all = new Map();
+  for (const { item } of row.on) {
+    if (row.kind === 'choice') for (const [id, name] of item.options || []) all.set(id, all.get(id) ?? name);
+    else (item.choices || []).forEach((n, i) => { const v = String(n); all.set(v, all.get(v) ?? (item.names && item.names[i]) ?? seconds(n)); });
+  }
+  return [...all];
+}
+
+/** A duration a panel from before `names` gives only in seconds, in the page's language. */
+function seconds(n) {
+  if (n === 0) return words.never;
+  const [v, unit] = n % 3600 === 0 ? [n / 3600, 'hour'] : n % 60 === 0 ? [n / 60, 'minute'] : [n, 'second'];
+  return new Intl.NumberFormat(typeof document === 'undefined' ? 'en' : document.documentElement.lang, { style: 'unit', unit, unitDisplay: 'long' }).format(v);
+}
+
+/** For [value] on [row]'s panels: the ones it changes, the ones that have it already, and the ones that can't take it. */
+export function takers(row, value) {
+  const change = [], have = [], cant = [];
+  for (const x of row.on) (x.item.value === value ? have : accepts(x.item, value) ? change : cant).push(x.panel);
+  return { change, have, cant };
+}
+
+// ------------------------------------------------------------------ every panel's backup
+
+/** [p]'s settings as its Backup page saves them, as text; null when it didn't give them. */
+export async function backupOf(p, access, fetchFn = fetch, ms = HEALTH_MS, sleep = undefined) {
+  if (!can(p, 'backup')) return null;
+  try {
+    const r = await retrying(() => timed(fetchFn, p.origin + '/manage/api/backup', { headers: auth(access) }, ms), sleep);
+    if (r.status !== 200 || !r.body || r.body.glassworks !== 'settings-backup') return null;
+    // Its name in Home Assistant tells the files apart; the panel itself only knows "Glassworks Panel".
+    return JSON.stringify({ ...r.body, panel: { ...r.body.panel, name: p.name } }, null, 2) + '\n';
+  } catch {
+    return null;
+  }
+}
+
+/** A file name for [name]: letters and digits of any script, the rest a dash; never one of [taken]. */
+export function fileName(name, taken) {
+  const slug = name.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'panel';
+  let file = slug + '.json';
+  for (let i = 2; taken.has(file); i++) file = slug + '-' + i + '.json';
+  taken.add(file);
+  return file;
+}
+
+const CRC = Uint32Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c;
+});
+
+/** [files] (`[name, text]`) as a zip, stored and not packed: each panel's file stays one its Backup page restores. */
+export function zip(files, at = new Date()) {
+  const utf8 = new TextEncoder();
+  const time = (at.getHours() << 11) | (at.getMinutes() << 5) | (at.getSeconds() >> 1);
+  const date = ((at.getFullYear() - 1980) << 9) | ((at.getMonth() + 1) << 5) | at.getDate();
+  const out = [], index = [];
+  let offset = 0;
+  for (const [name, text] of files) {
+    const n = utf8.encode(name), data = utf8.encode(text);
+    let crc = 0xffffffff;
+    for (const b of data) crc = CRC[(crc ^ b) & 0xff] ^ (crc >>> 8);
+    // Version 2.0, names in UTF-8, stored; then the time, the sum and both sizes: the same in both records.
+    const common = [20, 0x0800, 0, time, date];
+    const sizes = [(crc ^ 0xffffffff) >>> 0, data.length, data.length];
+    out.push(record(0x04034b50, common, sizes, [n.length, 0]), n, data);
+    index.push(record(0x02014b50, [20, ...common], sizes, [n.length, 0, 0, 0, 0], [0, offset]), n);
+    offset += 30 + n.length + data.length;
+  }
+  const size = index.reduce((a, b) => a + b.length, 0);
+  out.push(...index, record(0x06054b50, [0, 0, files.length, files.length], [size, offset], [0]));
+  const whole = new Uint8Array(out.reduce((a, b) => a + b.length, 0));
+  let i = 0;
+  for (const part of out) { whole.set(part, i); i += part.length; }
+  return whole;
+}
+
+/** A zip record, little-endian: its 4-byte [mark], then groups of numbers, by turns 2 and 4 bytes each. */
+function record(mark, ...groups) {
+  const bytes = [];
+  const put = (v, n) => { for (let i = 0; i < n; i++) bytes.push((v >>> (8 * i)) & 0xff); };
+  put(mark, 4);
+  groups.forEach((g, i) => g.forEach((v) => put(v, i % 2 ? 4 : 2)));
+  return Uint8Array.from(bytes);
+}

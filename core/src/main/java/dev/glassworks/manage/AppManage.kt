@@ -58,6 +58,7 @@ import dev.glassworks.settings.PanelBlueprints
 import dev.glassworks.settings.S1Settings
 import dev.glassworks.setup.SetupState
 import dev.glassworks.update.UpdateManager
+import dev.glassworks.update.UpdateModel
 import java.io.File
 import java.io.IOException
 import java.net.NetworkInterface
@@ -288,6 +289,13 @@ open class AppManage(
             if (Looper.myLooper() == Looper.getMainLooper()) f() else Handler(Looper.getMainLooper()).post(f)
         }
 
+        override val screen: PanelScreen? get() = runtime.panelScreen
+
+        override fun update(): PanelUpdate? = runtime.updates?.let { u ->
+            val m = u.model
+            PanelUpdate(m.latestOffer?.version?.toString()?.takeIf { m.updateAvailable }, m.currentPhase != UpdateModel.Phase.IDLE, tap = u.silentUpdates?.silent == false)
+        }
+
         override fun diagnostics(): String = buildString {
             val s = status()
             appendLine("Version: ${runtime.build.product} ${s.version} (${runtime.build.versionCode})")
@@ -423,6 +431,16 @@ open class AppManage(
         override fun checkForUpdates(): String? {
             val u = runtime.updates ?: return manageText("manage.overview.noUpdates")
             u.onCommand(UpdateManager.CMD_CHECK)
+            return null
+        }
+
+        // Not the Google Play version's: Play installs those, with someone at the screen.
+        override val canInstallUpdate: Boolean get() = runtime.releases.playId == null && runtime.updates?.model?.updateAvailable == true
+
+        override fun installUpdate(): String? {
+            val u = runtime.updates ?: return manageText("manage.overview.noUpdates")
+            if (!canInstallUpdate) return manageText("manage.overview.current")
+            u.onCommand(UpdateManager.CMD_INSTALL)
             return null
         }
     }

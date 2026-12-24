@@ -67,6 +67,10 @@ interface PanelActions {
     val canReboot: Boolean
     fun reboot(): String?
     fun checkForUpdates(): String?
+
+    /** An update is there and this panel can install it itself: [installUpdate] does, as Home Assistant's update card. */
+    val canInstallUpdate: Boolean get() = false
+    fun installUpdate(): String? = null
 }
 
 /** What the Manage server asks the app. */
@@ -90,4 +94,10 @@ interface ManageHost {
      * from the Manage page takes the same path as one made on the panel (#242). Called from a request's thread.
      */
     fun onMain(f: () -> Unit) = f()
+
+    /** The panel's screen, to picture and to say which panel it is; null when the app has none to show. */
+    val screen: PanelScreen? get() = null
+
+    /** What the update service knows; null when it isn't running. */
+    fun update(): PanelUpdate? = null
 }

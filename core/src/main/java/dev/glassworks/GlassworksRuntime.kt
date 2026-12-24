@@ -231,6 +231,9 @@ class GlassworksRuntime(
     /** Set while KioskService runs: the ESPHome device, for the Manage page's status. */
     @Volatile var device: PanelDevice? = null
 
+    /** The screen as the activity draws it, and the overlay that says which panel this is ([dev.glassworks.manage.PanelScreen]). */
+    val panelScreen = dev.glassworks.manage.AppScreen()
+
     override fun homeAssistantConnected(): Boolean = device?.homeAssistantConnected() == true
 
     override fun docked(): Boolean? = device?.docked()

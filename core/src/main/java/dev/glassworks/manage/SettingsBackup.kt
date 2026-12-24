@@ -86,14 +86,16 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
     }
 
     /** The file. Labels are for a person reading it, and for a panel that lacks the setting. */
-    fun write(): String = JSONObject()
+    fun json(): JSONObject = JSONObject()
         .put(MARK, FILE).put(FORMAT_KEY, FORMAT)
         .put("saved", savedMs?.let { utc().format(Date(it)) })
         .put("panel", JSONObject().put("name", name).put("version", version))
         .put(SETTINGS, JSONArray(entries.map { e ->
             JSONObject().put("section", e.section).put("key", e.key).put(KIND, e.kind).put("label", e.label)
                 .also { if (e.kind != SIGN_IN) it.put(VALUE, e.value) }
-        })).toString(2)
+        }))
+
+    fun write(): String = json().toString(2)
 
     /** What [read] made of a file. */
     sealed interface Read {

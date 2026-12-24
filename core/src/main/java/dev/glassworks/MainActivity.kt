@@ -421,6 +421,7 @@ open class MainActivity : Activity() {
         glassworks.screen.onIdleTimeout = ::returnAfterIdle
         glassworks.screen.onBlackout = ::showBlackout
         glassworks.commandSink = { applyIntent(it, fromNewIntent = true) }
+        runtime.panelScreen.picture = pictureOfThis
         startSession()
         intent?.let { i -> handler.post { applySetupPreview(i) } }
         handler.post(setupTick)
@@ -1370,6 +1371,19 @@ open class MainActivity : Activity() {
         blackoutView.visibility = if (on) View.VISIBLE else View.GONE
     }
 
+    private val screenPicture by lazy {
+        dev.glassworks.manage.ScreenPicture(window, root, page = { page }, blackout = { blackoutView.takeIf { it.parent != null } }, private = ::showsPrivate)
+    }
+
+    /** What proves someone stands at the panel is on screen: its menu, setup, a QR code. Never in a picture of it. */
+    private fun showsPrivate() = setupOverlay.isShowing || settingsOverlay.isShowing || threadJoinOverlay.isShowing
+
+    /** The screen for the Manage page ([dev.glassworks.manage.PanelScreen]). */
+    private val pictureOfThis: (Int, (dev.glassworks.manage.PanelScreen.Shot) -> Unit) -> Unit = { maxSide, done ->
+        val lit = (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive && !glassworks.screen.blackout
+        screenPicture.take(maxSide, asleep = !lit, front = resumed, done = done)
+    }
+
     private var wakeKeyCode: Int? = null
 
     /** A key wakes a screen that sleeps with its backlight off, and its repeats/release do nothing else (ScreenPolicy.blackout). */
@@ -2037,6 +2051,8 @@ open class MainActivity : Activity() {
         glassworks.screen.stayOn(NOT_READY, false)
         glassworks.screen.stayOn(SETUP_NO_TOUCH, false)
         glassworks.commandSink = null
+        // Only this activity's own: a recreated one may have given its already.
+        if (runtime.panelScreen.picture == pictureOfThis) runtime.panelScreen.picture = null
         clarityFrames.release()
         handler.removeCallbacksAndMessages(null)
         // The page's session goes with this activity: a recreate (Kiln's set_locale, a font scale change) opens its own,

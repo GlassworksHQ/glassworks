@@ -9,13 +9,13 @@
 // only to a device Home Assistant lists as a Glassworks panel that answers as one first (readPanel).
 
 import { words, fill, panelKeep, authorizeUrl, base64url, copyRows, panelAccess, panelForget, panelsFrom, pkceChallenge, plan, readPanel, revokeAt, storedFor, tokenRequest, usable } from './panels-core.js';
+import { readHealth } from './panels-fleet.js';
+import { countText, h, head } from './panels-bits.js';
+import { cards } from './panels-cards.js';
+import { settings } from './panels-settings.js';
 
 const root = document.getElementById('gw-panels');
 Object.assign(words, JSON.parse(root.dataset.words));
-const rules = new Intl.PluralRules(document.documentElement.lang);
-function countText(forms, count, args = {}) {
-  return fill(forms[rules.select(count)] ?? forms.other, { ...args, count });
-}
 
 // Running, imports loaded: panels-boot.js leaves the page alone.
 root.dataset.started = '1';
@@ -27,6 +27,8 @@ let haSignIn = root.dataset.haSignin === '1';
 const csrf = root.dataset.csrf || '';
 const listCard = document.getElementById('gw-list');
 const copyCard = document.getElementById('gw-copy');
+const settingsCard = h('section', { class: 'card list', id: 'gw-settings', hidden: true });
+copyCard.before(settingsCard);
 const clientId = location.origin + '/';
 const KEY = 'gw-ha';
 const STATE = 'gw-ha-state';
@@ -41,27 +43,15 @@ let generation = 0;
 /** A copy is running: another Copy or Change them too waits for it to end. */
 let applying = false;
 
-// ------------------------------------------------------------------ the page's bits
-
-function h(tag, attrs, ...kids) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (v === false || v == null) continue;
-    if (k === 'class') e.className = v;
-    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
-    else e.setAttribute(k, v === true ? '' : v);
-  }
-  for (const k of kids.flat()) if (k != null && k !== false) e.append(k);
-  return e;
-}
-
-const dot = (tone) => h('i', { class: 'dot ' + tone });
-const chip = (tone, word) => h('span', { class: 'chip' }, dot(tone), word);
-const row = (title, line, ...right) => h('div', { class: 'row static' }, h('div', {}, h('b', {}, title), line ? h('span', {}, line) : null), ...right);
-const head = (title, ...right) => h('div', { class: 'lh' }, h('b', {}, title), ...right);
+// ------------------------------------------------------------------ the page's cards
 
 function say(card, title, text, ...buttons) {
   card.replaceChildren(head(title), h('div', { class: 'row static note' }, h('span', {}, text), ...buttons));
+  // The list made room for a message (signed out, an outage): nothing of the panels stays on the page.
+  if (card === listCard) {
+    view.clear();
+    many.clear();
+  }
 }
 
 // ------------------------------------------------------------------ Home Assistant's sign-in, in this tab
@@ -299,24 +289,87 @@ function postIn(tab, origin, fields) {
   }
 }
 
-function drawList(user) {
-  const rows = panels.map((p) => {
-    const [tone, word] = TONE[p.reach.state];
-    const where = [p.area || words.noArea, p.host, p.reach.version].filter(Boolean).join(' · ');
-    return row(h('span', {}, p.name, p.self ? h('span', { class: 'me' }, words.self) : null), p.reach.state === 'up' ? where : where + ' · ' + p.reach.why,
-      chip(tone, word), h('button', { class: 'pill sm', type: 'button', disabled: p.reach.state !== 'up', onclick: () => open(p) }, words.manage));
-  });
-  listCard.replaceChildren(
-    head(words.heading, h('span', {}, fill(words.user, { user }) + ' · ', h('button', { class: 'lk', type: 'button', onclick: signOut }, words.signOut))),
-    ...(rows.length ? rows : [h('div', { class: 'row static note' }, h('span', {}, words.empty))]),
-  );
+/** A token for what a person just asked for, or null: signed out meanwhile, or the page has said what's wrong. */
+async function askToken() {
+  const mine = generation;
+  let t = null;
+  let problem = null;
+  try {
+    t = await token();
+  } catch (e) {
+    problem = e;
+  }
+  if (mine !== generation) return null;
+  if (!t) {
+    if (problem && (problem.panel || problem.transient)) panelProblem(problem);
+    else start();
+  }
+  return t;
 }
+
+/** Asks [p] for everything anew: its settings, then how it's doing. Draws nothing after a sign-out. */
+async function again(p) {
+  const mine = generation;
+  const stale = () => mine !== generation;
+  let t = null;
+  try {
+    t = await token();
+  } catch { /* the next thing a person does says what's wrong */ }
+  if (!t || stale()) return;
+  const got = await readAll(p, t, stale);
+  if (stale()) return;
+  const before = panels.find((x) => x.origin === p.origin);
+  panels = panels.map((x) => (x.origin === p.origin ? got : x));
+  drawList(stored()?.user || '');
+  many.draw();
+  // The copy card only when it shows this panel's old settings: what someone checked there stays, and so does a result.
+  if (!applying && copying.includes(p.origin) && JSON.stringify(before?.settings) !== JSON.stringify(got.settings)) {
+    drawCopy(...copying.map((o) => panels.find((x) => x.origin === o)));
+  }
+}
+
+/** [p] with its settings and its health; one that doesn't answer as a panel gets no token for either ([usable]). */
+async function readAll(p, t, stale) {
+  const got = await readPanel(p, t, undefined, undefined, undefined, undefined, stale);
+  return { ...got, health: undefined, old: undefined, ...(await readHealth(got, t, undefined, undefined, undefined, stale)) };
+}
+
+const ctx = { panels: () => panels, access: askToken, again, open, signOut, tone: TONE, stale: () => { const mine = generation; return () => mine !== generation; } };
+const view = cards({ ...ctx, card: listCard });
+const many = settings({ ...ctx, card: settingsCard });
+
+function drawList(user) {
+  view.draw(user);
+}
+
+/** How often the page asks the panels how they are, while someone looks at it. */
+const EVERY_MS = 60_000;
+setInterval(async () => {
+  if (document.hidden || applying || view.busy() || many.busy() || !panels.some(usable)) return;
+  const mine = generation;
+  const stale = () => mine !== generation;
+  let t = null;
+  try {
+    t = await token();
+  } catch { /* an outage shows when a person asks for something */ }
+  if (!t || stale()) return;
+  const now = await Promise.all(panels.map(async (p) => ({ origin: p.origin, ...(await readHealth(p, t, undefined, undefined, undefined, stale)) })));
+  if (stale() || view.busy()) return;
+  panels = panels.map((p) => {
+    const n = now.find((x) => x.origin === p.origin);
+    return n?.health ? { ...p, health: n.health } : p;
+  });
+  drawList(stored()?.user || '');
+}, EVERY_MS);
 
 // ------------------------------------------------------------------ copying settings
 
 function options(selected, skip) {
   return panels.filter((p) => usable(p) && p !== skip).map((p) => h('option', { value: p.origin, selected: p === selected }, p.name + (p.area ? ' · ' + p.area : '')));
 }
+
+/** The addresses of the panels the copy card shows; none while it shows a copy's result. */
+let copying = [];
 
 function drawCopy(fromP, toP, result) {
   // A panel that isn't usable now (a picker tampered with, or one that stopped answering as a panel): say why, send nothing.
@@ -334,6 +387,7 @@ function drawCopy(fromP, toP, result) {
   copyCard.hidden = false;
   fromP = fromP || up[0];
   toP = toP && toP !== fromP ? toP : up.find((p) => p !== fromP);
+  copying = result ? [] : [fromP.origin, toP.origin];
   const pick = (name, now, skip) => h('select', { class: 'fld', name, onchange: (e) => {
     const p = panels.find((x) => x.origin === e.target.value);
     drawCopy(name === 'from' ? p : fromP, name === 'to' ? p : toP);
@@ -412,10 +466,11 @@ async function apply(fromP, toP, rows, asked) {
     // Change them too: the first run's other rows (a restart it asked for, what it copied) stay in the result (CodeRabbit on #488).
     const result = asked ? new Map([...asked, ...fresh]) : fresh;
     if (stale()) return;
-    const again = await readPanel(toP, access, undefined, undefined, undefined, undefined, stale);
+    const now = await readAll(toP, access, stale);
     if (stale()) return;
-    panels = panels.map((p) => (p.origin === toP.origin ? again : p));
+    panels = panels.map((p) => (p.origin === toP.origin ? now : p));
     drawList(stored()?.user || '');
+    many.draw();
     const to = panels.find((p) => p.origin === toP.origin);
     // Usable or not, the card says what happened; one that stopped answering as a panel says why.
     drawCopy(fromP, to, result);
@@ -524,13 +579,19 @@ async function start() {
   }
   // Each row as soon as its panel answers: a slow one doesn't hold the others back.
   await Promise.all(panels.map(async (p, i) => {
-    const got = await readPanel(p, access, undefined, undefined, undefined, undefined, () => mine !== generation);
-    if (mine !== generation) return;
+    const stale = () => mine !== generation;
+    const got = await readPanel(p, access, undefined, undefined, undefined, undefined, stale);
+    if (stale()) return;
     panels[i] = got;
+    drawList(me.name);
+    const health = await readHealth(got, access, undefined, undefined, undefined, stale);
+    if (stale()) return;
+    panels[i] = { ...panels[i], ...health };
     drawList(me.name);
   }));
   if (mine !== generation) return;
   drawList(me.name);
+  many.draw();
   drawCopy();
 }
 
