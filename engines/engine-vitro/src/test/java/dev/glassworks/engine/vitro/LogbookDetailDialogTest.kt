@@ -6,10 +6,12 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaAlert
+import dev.glassworks.engine.vitro.cards.HaConfirmDialog
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.cards.LogbookCardView
@@ -60,7 +62,10 @@ class LogbookDetailDialogTest {
     private val stateLabel get() = HaText.ui("ui.dialogs.logbook_detail.state")
     private val happened get() = HaText.ui("ui.dialogs.logbook_detail.what_happened")
 
-    @After fun tearDown() = HaDisplay.reset()
+    @After fun tearDown() {
+        HaDisplay.reset()
+        HaConfirmDialog.ServiceNames.forget(FakeHaServer.BASE)
+    }
 
     private fun context(admin: Boolean = false) = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, store = store,
@@ -192,6 +197,74 @@ class LogbookDetailDialogTest {
     }
 
     @Test
+    @Config(qualifiers = "w480dp-h800dp")
+    fun aSecondSwipeWhileTheSheetLeavesDoesNotHoldItOverThePanel() {
+        val d = open()
+        val window = ShadowDialog.getLatestDialog()
+        val v = d.view!!
+        chain()
+        before("off")
+        layout(v, 480, 800)
+        val at = v.panel.top + 30f
+        swipe(v, at, at + 300f)
+        assertFalse("the first swipe closes it", d.isOpen)
+        // On its way out: the finger is on it again.
+        pass(40)
+        touch(v, MotionEvent.ACTION_DOWN, at + 60f, 0)
+        touch(v, MotionEvent.ACTION_MOVE, at + 160f, 20)
+        touch(v, MotionEvent.ACTION_MOVE, at + 200f, 40)
+        pass(1_000)
+        assertFalse("nothing is left over the panel", window.isShowing)
+    }
+
+    private fun swipe(v: View, from: Float, to: Float) {
+        touch(v, MotionEvent.ACTION_DOWN, from, 0)
+        for (i in 1..4) touch(v, MotionEvent.ACTION_MOVE, from + (to - from) * i / 4, i * 15L)
+        touch(v, MotionEvent.ACTION_UP, to, 65)
+    }
+
+    private fun touch(v: View, action: Int, y: Float, after: Long) {
+        val event = MotionEvent.obtain(1_000L, 1_000L + after, action, 240f, y, 0)
+        v.dispatchTouchEvent(event)
+        event.recycle()
+    }
+
+    @Test
+    fun aSecondTapWhileItLeavesDoesNothing() {
+        val d = open(admin = true)
+        chain()
+        answer("trace/contexts", JSONObject().put("ctx", JSONObject().put("domain", "automation").put("item_id", "17").put("run_id", "r1")))
+        val v = d.view!!
+        val trace = v.control(HaText.ui("ui.components.logbook.view_trace"))
+        val entity = v.control("Ceiling")
+        entity.performClick()
+        entity.performClick()
+        trace.performClick()
+        pass(1_000)
+        assertEquals(listOf("entity light.ceiling"), went)
+    }
+
+    @Test
+    fun theActionUsedIsNamedAsHomeAssistantNamesIt() {
+        val e = effect.copy(contextEventType = "call_service", contextName = null, contextEntityId = null, contextId = null, contextDomain = "light",
+            contextService = "turn_on", contextUserId = "u1")
+        val v = open(e).view!!
+        fun used(name: String) = HaText.ui("ui.dialogs.logbook_detail.action_used", "name" to name)
+        assertTrue("until its words are here: ${texts(v)}", used("light.turn_on") in texts(v))
+        answer("get_services", JSONObject().put("light", JSONObject().put("turn_on", JSONObject()).put("blink", JSONObject().put("name", "Blink twice"))))
+        for (i in 1..2) {
+            val asked = calls.last { it.message.getString("type") == "frontend/get_translations" }
+            val words = if (asked.message.getString("category") == "title") "component.light.title" to "Light" else "component.light.services.turn_on.name" to "Turn on"
+            asked.done(true, JSONObject().put("resources", JSONObject().put(words.first, words.second)), null)
+            pass(1)
+        }
+        assertTrue(texts(v).toString(), used("Turn on") in texts(v))
+        fun shown(service: String) = open(e.copy(contextService = service)).let { d -> texts(d.view!!).also { d.close(); pass(1_000) } }
+        assertTrue("the name Home Assistant's own list has", used("Blink twice") in shown("blink"))
+        assertTrue("none at all", used("light.wobble") in shown("wobble"))
+    }
+
+    @Test
     fun whatHasNotChangedStaysUnderTheFinger() {
         val v = open().view!!
         chain()
@@ -208,6 +281,30 @@ class LogbookDetailDialogTest {
         assertTrue(said.toString(), said.containsAll(listOf("Backup", HaText.ui("ui.dialogs.logbook_detail.event"))))
         assertFalse(stateLabel in said)
         assertFalse("no state to look up", calls.any { it.message.getString("type") == "history/history_during_period" })
+    }
+
+    @Test
+    fun aNewConnectionLeavesTheCardsDetailToItsReader() {
+        val streams = ArrayList<(JSONObject, Boolean) -> Unit>()
+        val ctx = testContext(activity, store, session = testSession(store, subscribeWsFresh = { _, onEvent, _ -> streams += onEvent; ({}) }, now = { 1_794_499_800_000L }))
+        has("light.ceiling" to "Ceiling")
+        val card = LogbookCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "logbook", "entities": ["light.ceiling"]}""")))
+        activity.setContentView(card)
+        pass(1_000)
+        val rows = JSONObject().put("events", JSONArray().put(JSONObject().put("when", 1_794_499_680.5).put("entity_id", "light.ceiling").put("state", "on")))
+        streams.last()(rows, true)
+        pass(1_000)
+        all(card).last { it.hasOnClickListeners() && "On" in texts(it) }.performClick()
+        pass(1_000)
+        val detail = ShadowDialog.getLatestDialog()
+        assertTrue(detail.isShowing)
+        // The connection was lost and is back: the stream starts over.
+        streams.last()(rows, true)
+        pass(1_000)
+        assertTrue("still there", detail.isShowing)
+        activity.setContentView(View(activity))
+        pass(1_000)
+        assertFalse("gone with its card", detail.isShowing)
     }
 
     @Test
