@@ -10,7 +10,6 @@
    "arm": "medium"
   }
  ],
- "route": "frontend",
  "card": {
   "type": "date",
   "date_format": "medium"

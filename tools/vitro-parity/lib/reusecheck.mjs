@@ -179,7 +179,7 @@ export function describe(driver, v) {
   const out = [`**Reused pictures of Home Assistant's page:** ${driver.reused} screen(s)${from}, ${v.checked} more drawn again to check them.`];
   if (v.bad.length) {
     out.push('', '**The reused pictures are out of date.** This is about the stored pictures of Home Assistant\'s page, not a Vitro difference: '
-      + `Home Assistant's page now draws these another way. Add the \`${FRESH_LABEL}\` label and use "Re-run all jobs": every screen is then drawn afresh.`, '', list(v.bad));
+      + `Home Assistant's page now draws these another way. Add the \`${FRESH_LABEL}\` label and use "Re-run all jobs": every screen is then drawn afresh. Until then, this shard's own differences may come from the old pictures too.`, '', list(v.bad));
   } else if (v.uncompared) {
     out.push('', 'The comparison never ran, so the reused pictures weren\'t judged.');
   } else if (v.checked) {

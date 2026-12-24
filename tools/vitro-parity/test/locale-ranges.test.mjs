@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assertFirefoxMajor, parseFirefoxVersion, parseGeckoMajor, patchRangeTable } from '../lib/localeranges.mjs';
+import { assertFirefoxMajor, parseFirefoxVersion, parseGeckoMajor, patchDateStyleTable, patchRangeTable } from '../lib/localeranges.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
@@ -60,4 +60,29 @@ test('patchRangeTable updates only dateShortRange.* and appends new month names 
   // Appended new month list at index 1 without touching index 0.
   assert.deepEqual(patched.table.date['dateShortRange.otherYear'], { t: '{y}年{Mt}{d}日～{>y}年{>Mt}{>d}日', months: 1 });
   assert.deepEqual(patched.table.names, [['1月', '2月'], ['Jan', 'Feb']]);
+});
+
+test('patchDateStyleTable updates only dateStyle* keys and appends new name lists without renumbering', () => {
+  const existing = {
+    tag: 'en-GB',
+    number: { decimal: '.' },
+    date: {
+      dateShort: { t: '{d} {Mt} {y}', months: 0 },
+      dateStyleShort: { t: '{dd}/{MM}/{y}' },
+      dateStyleMedium: { t: '{d} {Mt} {y}', months: 0 },
+      dateStyleLong: { t: '{d} {Mt} {y}', months: 1 },
+      dateStyleFull: { t: '{E} {d} {Mt} {y}', months: 1, weekdays: 2 },
+    },
+    names: [['Jan', 'Feb'], ['January', 'February'], ['Sunday', 'Monday']],
+  };
+  const patched = patchDateStyleTable(existing, {
+    dateStyleShort: { t: '{dd}/{MM}/{y}' },
+    dateStyleMedium: { t: '{d} {Mt} {y}', months: ['Jan', 'Feb'] },
+    dateStyleLong: { t: '{d} {Mt} {y}', months: ['January', 'February'] },
+    dateStyleFull: { t: '{E}, {d} {Mt} {y}', months: ['January', 'February'], weekdays: ['Sunday', 'Monday'] },
+  });
+  assert.equal(patched.changed, true);
+  assert.deepEqual(patched.table.date.dateShort, existing.date.dateShort);
+  assert.deepEqual(patched.table.date.dateStyleFull, { t: '{E}, {d} {Mt} {y}', months: 1, weekdays: 2 });
+  assert.equal(patched.table.names.length, 3);
 });

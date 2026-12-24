@@ -106,7 +106,8 @@ internal class TodoItemEditDialog(
 
     internal val isShowing: Boolean get() = dialog?.isShowing == true
 
-    internal val isDirty: Boolean
+    /** Not `isDirty`: in [EditorView] that's Android's, whether the view waits to be drawn (#4031). */
+    internal val hasChanges: Boolean
         get() = checked != initialChecked ||
             summary != initialSummary ||
             (canSetDescription && description != initialDescription) ||
@@ -318,7 +319,7 @@ internal class TodoItemEditDialog(
             // Matches `.preventScrimClose=${this.isDirtyState}`: tapping the scrim closes only when clean.
             setOnClickListener {
                 timeField?.commitPending()
-                if (!isDirty) close()
+                if (!hasChanges) close()
             }
             VitroAccess.notAControl(this)
 
@@ -566,7 +567,7 @@ internal class TodoItemEditDialog(
                 name = HaText.ui("ui.components.todo.item.due"),
                 disabled = !canUpdate || submitting,
             )
-            saveButton.setState(enabled = canUpdate && !submitting && isDirty, loading = submitting)
+            saveButton.setState(enabled = canUpdate && !submitting && hasChanges, loading = submitting)
             deleteButton?.setState(enabled = !submitting, loading = false)
         }
 
@@ -579,7 +580,7 @@ internal class TodoItemEditDialog(
             if (event.keyCode != KeyEvent.KEYCODE_BACK && event.keyCode != KeyEvent.KEYCODE_ESCAPE) return super.dispatchKeyEvent(event)
             if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
                 timeField?.commitPending()
-                if (!isDirty) close()
+                if (!hasChanges) close()
             }
             return true
         }
