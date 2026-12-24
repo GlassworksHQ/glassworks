@@ -280,9 +280,6 @@ open class GeckoWrapText(context: Context) : TextView(context) {
             invalidate()
         }
 
-    /** Optional fractional wrap width in px (for a flex item's float min-content width when narrower than 1 px rounding). */
-    internal var exactBoxPx: Float = Float.NaN
-
     private val exactCentre = GeckoTextCentre()
 
     private var setting = false
@@ -341,7 +338,7 @@ open class GeckoWrapText(context: Context) : TextView(context) {
         // A block that wraps and doesn't clamp (the date's) leaves a text Gecko breaks between characters to Android.
         val android = !nowrap && clampLines == Int.MAX_VALUE && GeckoWrap.breaksBetweenChars(wholeText)
         if (gecko && !android && limit != null && wholeText.isNotEmpty()) {
-            val box = if (exactBoxPx.isNaN()) (limit - compoundPaddingLeft - compoundPaddingRight).toFloat() else exactBoxPx
+            val box = (limit - compoundPaddingLeft - compoundPaddingRight).toFloat()
             show(box)
         } else if ((!gecko || android) && shownLines != null) {
             restoreWhole()

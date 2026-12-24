@@ -77,11 +77,8 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
             val lp = text.layoutParams as LayoutParams
             val endDefault = ctx.px(8f)
             val avail = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - ctx.px(24f) - lp.marginStart - endDefault
-            val neededPx = if (avail > 0 && avail < ctx.px(24f)) maxGlyphAdvancePx() else 0f
-            val needed = ceil(neededPx).toInt()
+            val needed = if (avail > 0 && avail < ctx.px(24f)) ceil(maxGlyphAdvancePx()).toInt() else 0
             val end = if (needed > avail) (endDefault - (needed - avail)).coerceAtLeast(0) else endDefault
-            // Pass the exact fractional min-content width (capped at the actual box) so sub-pixel pairs don't absorb ceil rounding.
-            text.exactBoxPx = if (neededPx > avail) minOf(neededPx, (avail + (endDefault - end)).toFloat()) else Float.NaN
             if (lp.marginEnd != end) {
                 lp.marginEnd = end
                 lp.resolveLayoutDirection(layoutDirection)

@@ -53,7 +53,7 @@
      "uid": "item-3",
      "status": "needs_action",
      "due": null,
-     "description": "> [!WARNING]\n> First sentence of a long warning about the attic hatch that wraps past three lines in the card so we see how Home Assistant clips an alert."
+     "description": "> [!WARNING]\n> First line of a long warning about the attic hatch that wraps past three lines in the card so we see how the card keeps an alert unclipped."
     },
     {
      "summary": "Para then tip",
