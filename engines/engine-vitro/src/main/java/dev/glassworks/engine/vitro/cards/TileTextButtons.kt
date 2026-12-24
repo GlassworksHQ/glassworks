@@ -35,7 +35,7 @@ internal class TextButton(val text: String, val name: String, val disabled: Bool
 
 /**
  * HA's `ha-control-button-group` of `ha-control-button`s with a text each, as the card features style them
- * (`card-feature-styles.ts`): 12 px apart and as wide as each other, but none narrower than its longest word, so a group
+ * (`card-feature-styles.ts`): 12 px apart and as wide as each other, but none narrower than its longest word (or the row, if that is less), so a group
  * with too many runs on past its end, over what's next to its card ([RowSpill]). A text that doesn't fit its button wraps.
  */
 @SuppressLint("ViewConstructor")
@@ -62,10 +62,10 @@ internal class TextButtonGroup(private val ctx: VitroCardContext) : ViewGroup(ct
         now.forEachIndexed { i, b -> at(i).bind(b) }
     }
 
-    /** `flex: 1 1 20px` with `min-width: auto`: equal shares of the row, those under their longest word at that instead. */
+    /** `flex: 1` with `width: 100%`: equal shares of the row, but none under its longest word, or under the row where that's less. */
     private fun widths(row: Int): DoubleArray {
         val gap = GAP.toDouble() * ctx.dp
-        val least = DoubleArray(childCount) { at(it).longestWord().toDouble() }
+        val least = DoubleArray(childCount) { minOf(at(it).longestWord().toDouble(), row.toDouble()) }
         val out = DoubleArray(childCount) { -1.0 }
         while (true) {
             val open = out.indices.filter { out[it] < 0 }

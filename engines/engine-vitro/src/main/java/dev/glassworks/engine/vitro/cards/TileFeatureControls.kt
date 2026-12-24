@@ -77,7 +77,7 @@ internal class ButtonGroup(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val gaps = ctx.px(12f) * (childCount - 1).coerceAtLeast(0)
-        val minimum = ctx.px(20f) * childCount + gaps
+        val minimum = minOf(ctx.px(20f), width) * childCount + gaps
         val overflows = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY && width < minimum
         if (noStretch) {
             setPaddingRelative((width - ctx.px(48f) * childCount - gaps).coerceAtLeast(0), 0, 0, 0)

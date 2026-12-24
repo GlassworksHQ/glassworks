@@ -41,13 +41,14 @@ class TileRowSpillTest {
     private val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
     private val store = EntityStore()
     private val calls = ArrayList<String>()
+    private var presets = "60,120,180,240,300"
     private val session = testSession(
         store = store,
         haConfig = { JSONObject().put("version", "2026.12.0") },
         callService = { d, s, data, _ -> calls += listOfNotNull("$d.$s", data?.opt("duration")).joinToString(" ") },
         callWs = { msg, done ->
             val timer = msg.optString("type") == "config/entity_registry/get"
-            done(timer, if (timer) JSONObject("""{"options":{"timer":{"presets":[60,120,180,240,300]}}}""") else null, null)
+            done(timer, if (timer) JSONObject("""{"options":{"timer":{"presets":[$presets]}}}""") else null, null)
         },
     )
 
@@ -122,6 +123,18 @@ class TileRowSpillTest {
     @Test
     fun iconButtonsKeepTheirIconsWidthPastTheCard() {
         for (rtl in listOf(false, true)) check("vacuum.a", vacuum, "vacuum.return_to_base", 20, rtl)
+    }
+
+    @Test
+    fun aPresetIsNoWiderThanItsRow() {
+        // "45 seconds" beside a narrow tile's name: "seconds" is wider than the row, and its button isn't.
+        presets = "45,60"
+        val (page, tile) = mount("timer.tea", """{"type":"timer-presets"}""")
+        lay(page, 60)
+        val group = all(tile).filterIsInstance<TextButtonGroup>().single()
+        assertTrue("${group.at(0).longestWord()} in ${group.width}", group.at(0).longestWord() > group.width)
+        assertEquals(group.width, group.at(0).width)
+        assertEquals(group.width + 12, group.at(1).left)
     }
 
     @Test
