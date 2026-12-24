@@ -251,11 +251,13 @@ def check_vitro_license_headers(root: Path, files: list[str]) -> list[str]:
     for f in files:
         if not f.startswith('engines/engine-vitro') or not f.endswith(('.kt', '.java', '.js', '.mjs')):
             continue
+        if not (root / f).is_file():  # deleted, but not staged yet
+            continue
         text = (root / f).read_text(encoding='utf-8')
         if text.startswith(MPL_HEADER):
             continue
         first = text[:text.find('*/')] if text.startswith('/*') else ''
-        if not re.search(r'\bMIT\b|Mozilla Public\s+\*?\s*License|Mozilla Public License', first):
+        if not re.search(r'SPDX-License-Identifier: MIT\b|under the MIT license|Mozilla Public License', first):
             bad.append(f'license: {f}: no MPL-2.0 header (copy the first three lines of a file next to it)')
     return bad
 
