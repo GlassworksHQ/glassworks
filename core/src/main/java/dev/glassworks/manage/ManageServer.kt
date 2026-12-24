@@ -89,7 +89,7 @@ class ManageServer(
 
     private val handoffs = PerAddress(HANDOFFS_PER_WINDOW, HANDOFF_WINDOW_MS)
 
-    private val api = ManageApi(host, tokens, haBase, ::apply, PENDING, event, ::ask) { id, owner, section, key, value -> answered(id, owner, section, key, value) }
+    private val api = ManageApi(host, tokens, haBase, ::apply, PENDING, event, ::ask, ::answered, ManageFleet(host, event))
 
     private val backup = ManageBackup(host, pages, event, ::apply, PENDING, ::ask, ::answered, monoMs)
 
@@ -536,7 +536,7 @@ class ManageServer(
         // From the same read as the address the page gets: a kept sign-in counts only if it's for that address (CodeRabbit on #534).
         val haSignIn = ha != null && kept[session]?.haBase == ha
         val haOrigin = ha?.let(::origin)?.let { o -> " $o " + o.replaceFirst("http", "ws") }.orEmpty()
-        val csp = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'; " +
+        val csp = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; frame-ancestors 'none'; " +
             "connect-src 'self' http://*:$PORT$haOrigin; form-action 'self' http://*:$PORT"
         return HttpResponse.html(200, pages.panels(status, viewer, ha, session, if (v6) IPV6_HA else null, haSignIn), PageShell.securityHeaders() + mapOf("Content-Security-Policy" to csp))
     }
@@ -1140,7 +1140,7 @@ class ManageServer(
 
         /** All panels' scripts, served from the panel's assets (`manage/`). */
         const val SCRIPTS = "/manage/js/"
-        val SCRIPT_FILES = setOf("panels.js", "panels-core.js", "panels-boot.js", "security.js")
+        val SCRIPT_FILES = setOf("panels.js", "panels-core.js", "panels-fleet.js", "panels-bits.js", "panels-cards.js", "panels-settings.js", "panels-boot.js", "security.js")
 
         /** CSP for Manage → Security when ADB controls are present (permits same-origin [ManagePages.SECURITY_SCRIPT] only). */
         const val SECURITY_CSP = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"

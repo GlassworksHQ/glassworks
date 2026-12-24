@@ -22,6 +22,8 @@ import org.json.JSONObject
  * administrators only. No cookie counts here, so another site can't use a signed-in browser's session, and
  * any page may call it (CORS `*`): without the token it gets nothing.
  *
+ * [ManageFleet] answers the rest of what All panels asks, behind the same check.
+ *
  * Values are text, as the forms send them: `on`/`off`, a number, an option's id, `HH:MM-HH:MM`. A sign-in's
  * password never leaves the panel: its item says only whether one is set. Actions aren't listed.
  *
@@ -43,12 +45,15 @@ class ManageApi(
     private val ask: (owner: String, section: String, key: String, value: String) -> String,
     /** Whether [id] answers that question for [owner]; used up either way. */
     private val answered: (id: String?, owner: String, section: String, key: String, value: String) -> Boolean,
+    /** What All panels asks beyond the settings; null where a test needs only those. */
+    private val fleet: ManageFleet? = null,
 ) {
     fun handle(req: HttpRequest): HttpResponse {
         if (req.method == "OPTIONS") return HttpResponse(204, cors(req), ByteArray(0))
         if (req.method == "POST" && refusesShardPost(req.path)) return shardsUnavailable(req)
         if (req.path == HELLO && req.method == "GET") return json(req, 200, JSONObject().put("api", VERSION).put("glassworks", true).put("model", host.model))
-        if (req.path != SETTINGS) return json(req, 404, JSONObject().put("problem", manageText("manage.error.notFound")))
+        val more = fleet?.takeIf { it.takes(req.path) }
+        if (req.path != SETTINGS && more == null) return json(req, 404, JSONObject().put("problem", manageText("manage.error.notFound")))
         if (req.method != "GET" && req.method != "POST") return json(req, 405, JSONObject().put("problem", manageText("manage.error.notAllowed")))
         val token = HaTokenCheck.bearer(req.headers["authorization"])
         val user = when (val r = check.check(token)) {
@@ -60,14 +65,20 @@ class ManageApi(
             HaTokenCheck.Result.Refused -> return json(req, 401, JSONObject().put("problem", REFUSED), mapOf("WWW-Authenticate" to "Bearer"))
             HaTokenCheck.Result.Busy -> return json(req, 503, JSONObject().put("problem", BUSY), mapOf("Retry-After" to "2"))
         }
+        val by = "${user.name} (from ${from(req)})"
+        if (more != null) return answer(req, more.handle(req, by))
         // The question's answer is bound to this token, as a form's is to its session.
-        return if (req.method == "GET") json(req, 200, settings(host.status())) else change(req, user, "api:" + SessionStore.hash(token!!))
+        return if (req.method == "GET") json(req, 200, settings(host.status())) else change(req, by, "api:" + SessionStore.hash(token!!))
     }
+
+    private fun answer(req: HttpRequest, a: ManageFleet.Answer): HttpResponse =
+        if (a.bytes == null) json(req, a.status, a.json ?: JSONObject(), a.headers)
+        else HttpResponse(a.status, head(req, a.type) + a.headers, a.bytes)
 
     private fun shardsUnavailable(req: HttpRequest) =
         json(req, 403, JSONObject().put("problem", manageText("manage.shards.unavailable")))
 
-    private fun change(req: HttpRequest, user: HaUser, owner: String): HttpResponse {
+    private fun change(req: HttpRequest, by: String, owner: String): HttpResponse {
         val f = req.form
         if (f["section"] == SHARDS_PAGE && refusesShardPost("/$SHARDS_PAGE")) return shardsUnavailable(req)
         val section = copySections(host.status()).firstOrNull { it.id == f["section"] }
@@ -86,7 +97,6 @@ class ManageApi(
             return json(req, 409, JSONObject().put("ask", JSONObject().put("title", q.title).put("detail", q.detail).put("action", q.action)
                 .put("id", ask(owner, section.id, key, raw))))
         }
-        val by = "${user.name} (from ${from(req)})"
         val problem = apply(item, raw)
         return when (problem) {
             pending -> { event("$by changed $what (still applying)"); json(req, 202, JSONObject().put("pending", true)) }
@@ -96,8 +106,10 @@ class ManageApi(
     }
 
     private fun json(req: HttpRequest, status: Int, body: JSONObject, extra: Map<String, String> = emptyMap()) =
-        HttpResponse(status, mapOf("Content-Type" to "application/json; charset=utf-8", "Cache-Control" to "no-store", "X-Content-Type-Options" to "nosniff") +
-            cors(req) + extra, body.toString().toByteArray(Charsets.UTF_8))
+        HttpResponse(status, head(req, "application/json; charset=utf-8") + extra, body.toString().toByteArray(Charsets.UTF_8))
+
+    private fun head(req: HttpRequest, type: String) =
+        mapOf("Content-Type" to type, "Cache-Control" to "no-store", "X-Content-Type-Options" to "nosniff") + cors(req)
 
     private fun cors(req: HttpRequest): Map<String, String> = mapOf(
         "Access-Control-Allow-Origin" to "*",
@@ -105,7 +117,7 @@ class ManageApi(
         "Access-Control-Allow-Headers" to "Authorization, Content-Type",
         "Access-Control-Max-Age" to "600",
         // A page on another panel reads the busy answer's wait; a cross-origin script sees no other header (CodeRabbit on #488).
-        "Access-Control-Expose-Headers" to "Retry-After",
+        "Access-Control-Expose-Headers" to "Retry-After, ${ManageFleet.ASLEEP}",
     ) + if (req.headers["access-control-request-private-network"] == "true" && localOrigin(req.headers["origin"])) mapOf("Access-Control-Allow-Private-Network" to "true") else emptyMap()
 
     companion object {
@@ -189,7 +201,8 @@ class ManageApi(
                     o.put("kind", "slider").put("value", SettingsChange.plain(v)).put("shown", i.shown(v))
                         .put("min", SettingsChange.plain(i.min)).put("max", SettingsChange.plain(i.max)).put("step", SettingsChange.plain(i.step))
                 }
-                is SettingsItem.Duration -> i.value().let { v -> o.put("kind", "duration").put("value", v.toString()).put("shown", i.shown(v)).put("choices", JSONArray(i.choices)) }
+                is SettingsItem.Duration -> i.value().let { v -> o.put("kind", "duration").put("value", v.toString()).put("shown", i.shown(v)).put("choices", JSONArray(i.choices))
+                    .put("names", JSONArray(i.choices.map(i.shown))) }
                 is SettingsItem.TimeRange -> i.value().let { v -> o.put("kind", "time-range").put("value", v).put("shown", i.shown(v)) }
                 is SettingsItem.Choice -> o.put("kind", "choice").put("value", i.value()).put("shown", SettingsChange.shown(i))
                     .put("options", JSONArray(i.options().map { (id, name) -> JSONArray(listOf(id, name)) }))

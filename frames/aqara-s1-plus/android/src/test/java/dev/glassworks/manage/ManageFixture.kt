@@ -124,6 +124,21 @@ class ManageFixture(
         override val canReboot get() = this@ManageFixture.canReboot
         override fun reboot(): String? { ran += "reboot"; return null }
         override fun checkForUpdates(): String? { ran += "update"; return null }
+        override val canInstallUpdate get() = update?.version != null
+        override fun installUpdate(): String? { ran += "install"; return null }
+    }
+
+    /** What the update service knows; null while it isn't running. */
+    var update: PanelUpdate? = null
+
+    /** What the panel answers when asked for a picture; never, while null. [asked]: the sizes asked for. */
+    @Volatile var shot: PanelScreen.Shot? = PanelScreen.Shot.Picture(byteArrayOf(-1, -40, 7), 640, 320, asleep = false)
+    val asked = Collections.synchronizedList(ArrayList<Int>())
+    val identified = Collections.synchronizedList(ArrayList<String>())
+    var identifyAnswer: String? = null
+    var screen: PanelScreen? = object : PanelScreen {
+        override fun picture(maxSide: Int, done: (PanelScreen.Shot) -> Unit) { asked += maxSide; shot?.let(done) }
+        override fun identify(name: String): String? { identified += name; return identifyAnswer }
     }
 
     var status = PanelStatus(
@@ -171,6 +186,8 @@ class ManageFixture(
         override fun status() = statusFn?.invoke() ?: status
         override fun onMain(f: () -> Unit) { onMainCalls++; f() }
         override val actions = this@ManageFixture.actions
+        override val screen get() = this@ManageFixture.screen
+        override fun update() = this@ManageFixture.update
         override fun diagnostics() = "Home Assistant: http://192.0.2.10:8123\naccess_token=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl\nnoise key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
     }
 

@@ -1,0 +1,134 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.manage
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.os.Looper
+import android.view.View
+import android.widget.FrameLayout
+import dev.glassworks.engine.Page
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.Duration
+import kotlin.math.abs
+
+/** The panel's screen as a picture ([ScreenPicture]): the dashboard and the layers over it, and what it never holds. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [25, 34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ScreenPictureTest {
+    private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+    private val root = FrameLayout(activity)
+    private fun layer(colour: Int) = View(activity).apply { setBackgroundColor(colour) }
+
+    /** A browser's page: its view draws nothing itself, its picture comes from [capture]. */
+    private inner class FakePage(var picture: Bitmap?, var answers: Boolean = true) : Page {
+        override val view = View(activity)
+        override fun load(url: String) = Unit
+        override fun reload() = Unit
+        override fun goBack() = Unit
+        override fun restart() = Unit
+        override fun post(message: JSONObject) = Unit
+        override fun capture(done: (Bitmap?) -> Unit) { if (answers) done(picture) }
+    }
+
+    private val page = FakePage(Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) })
+    private val menu = layer(Color.RED).apply { visibility = View.GONE }
+    private val card = layer(Color.GREEN)
+    private val dark = layer(Color.BLACK).apply { visibility = View.GONE; elevation = 100f }
+    private val picture = ScreenPicture(activity.window, root, { page }, { dark }, { menu.visibility == View.VISIBLE })
+
+    init {
+        activity.setContentView(root, FrameLayout.LayoutParams(W, H))
+        root.addView(page.view, FrameLayout.LayoutParams(-1, -1))
+        root.addView(card, FrameLayout.LayoutParams(W / 4, H / 4))
+        root.addView(menu, FrameLayout.LayoutParams(-1, -1))
+        root.addView(dark, FrameLayout.LayoutParams(-1, -1))
+        root.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(H, View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, W, H)
+    }
+
+    private fun take(maxSide: Int = 4000, asleep: Boolean = false, front: Boolean = true, during: () -> Unit = {}): PanelScreen.Shot {
+        val got = java.util.concurrent.LinkedBlockingQueue<PanelScreen.Shot>()
+        picture.take(maxSide, asleep, front) { got += it }
+        during()
+        var shot: PanelScreen.Shot? = null
+        for (i in 0 until 50) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+            shot = got.poll(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+            if (shot != null) break
+        }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+        assertTrue("one answer", got.isEmpty())
+        return shot ?: error("no answer")
+    }
+
+    private fun PanelScreen.Shot.bitmap(): Bitmap = (this as PanelScreen.Shot.Picture).jpeg.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+
+    /** JPEG rounds colours a little. */
+    private fun near(what: String, want: Int, got: Int) = assertTrue("$what: #${Integer.toHexString(got)}",
+        abs(Color.red(want) - Color.red(got)) < 12 && abs(Color.green(want) - Color.green(got)) < 12 && abs(Color.blue(want) - Color.blue(got)) < 12)
+
+    @Test fun asleepItIsThePageWithItsLayersNotTheBlackOverThem() {
+        dark.visibility = View.VISIBLE
+        val shot = take(asleep = true)
+        assertTrue((shot as PanelScreen.Shot.Picture).asleep)
+        val b = shot.bitmap()
+        near("the page", Color.BLUE, b.getPixel(W - 10, H - 10))
+        near("the card over it", Color.GREEN, b.getPixel(10, 10))
+    }
+
+    @Test @Config(sdk = [25]) fun whereAndroidCannotCopyAWindowTheLayersAreDrawn() {
+        val b = take().bitmap()
+        near("the page", Color.BLUE, b.getPixel(W - 10, H - 10))
+        near("the card over it", Color.GREEN, b.getPixel(10, 10))
+    }
+
+    @Test fun itIsNeverLargerThanAskedAndKeepsItsShape() {
+        val s = take(maxSide = W / 2, asleep = true) as PanelScreen.Shot.Picture
+        assertEquals(W / 2 to H / 2, s.width to s.height)
+        val full = take(maxSide = 4000, asleep = true) as PanelScreen.Shot.Picture
+        assertEquals("never enlarged", W to H, full.width to full.height)
+    }
+
+    @Test fun theMenuIsNeverInAPicture() {
+        menu.visibility = View.VISIBLE
+        assertSame(PanelScreen.Shot.Private, take())
+        assertSame("nor on a dark screen", PanelScreen.Shot.Private, take(asleep = true))
+    }
+
+    /** Someone opens the menu between the first look and the picture: the picture is thrown away. */
+    @Test fun aMenuThatOpensMeanwhileIsNotInItEither() {
+        page.answers = false
+        assertSame(PanelScreen.Shot.Private, take(asleep = false) { menu.visibility = View.VISIBLE })
+    }
+
+    @Test fun anotherAppInFrontIsNotTheDashboard() {
+        assertSame(PanelScreen.Shot.Nothing, take(front = false))
+    }
+
+    @Test fun aDarkScreenWithNoPageHasNothingToShow() {
+        page.picture = null
+        assertSame(PanelScreen.Shot.Nothing, take(asleep = true))
+    }
+
+    private companion object {
+        const val W = 320
+        const val H = 200
+    }
+}
