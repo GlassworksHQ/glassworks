@@ -129,13 +129,13 @@ internal class HistoryZoom(private val ctx: VitroCardContext, private val scroll
     private fun labelWidth(z: ChartZoom): Float =
         measured?.takeIf { it.first == z }?.second ?: measureLabels(z).also { measured = z to it }
 
-    /** [chart] zooms with the others; [draw] gives it its scene, and [words] what a tap says for a window. */
+    /** [chart] zooms with the others; [draw] gives it its scene, and [words] what a tap says for a window. [of]: which chart it is ([ChartTaps.add]). */
     @SuppressLint("ClickableViewAccessibility")
-    fun add(chart: ChartView, words: (ChartZoom) -> ChartTapWords, draw: (ChartZoom, Float) -> Unit) {
+    fun add(chart: ChartView, of: String, words: (ChartZoom) -> ChartTapWords, draw: (ChartZoom, Float) -> Unit) {
         val now = zoom to labelWidth(zoom)
         draw(now.first, now.second)
         charts += Drawn(chart, draw, now)
-        tips.add(chart, ZoomedWords({ zoom }, words), touches = false)
+        tips.add(chart, of, ZoomedWords({ zoom }, words), touches = false)
         val touch = ChartZoomTouch(chart, pans = !hasBar, plot = {
             val p = chart.builtScene?.plot
             if (p == null) 0f to 0f else p.left * ctx.dp to p.width() * ctx.dp

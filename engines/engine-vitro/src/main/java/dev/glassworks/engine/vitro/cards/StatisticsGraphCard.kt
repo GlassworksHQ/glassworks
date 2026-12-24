@@ -372,7 +372,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
             val spec = out.spec(height)
             chart.setSizedScene { w, h -> HaLineChart.scene(spec, w, ctx, h) }
         }
-        taps.add(chart, StatisticsWords(ctx, out))
+        taps.add(chart, "statistics", StatisticsWords(ctx, out))
         chart.requestLayout()
         taps.done()
     }

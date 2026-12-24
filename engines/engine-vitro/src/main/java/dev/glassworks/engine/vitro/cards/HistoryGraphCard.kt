@@ -435,7 +435,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         val bars = TimelineBars(ctx, rows, start, end)
         fun timeline(chart: ChartView) {
             chart.setScene { w -> HaTimelineChart.scene(rows, names, start, end, padding, w, ctx, showNames, insideLabels, narrow, bars = bars) }
-            taps.add(chart, TimelineWords(ctx, rows, bars, names, showNames, insideLabels))
+            taps.add(chart, "timeline", TimelineWords(ctx, rows, bars, names, showNames, insideLabels))
         }
         fun words(i: Int, spec: LineChartSpec) = HistoryLineWords(ctx, history.line[i], spec, names, colors, showNames)
         taps.begin()
@@ -455,7 +455,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
             current.lines.forEachIndexed { i, line ->
                 val (spec, legend) = padded[i]
                 line.host.update(spec)
-                taps.add(line.host.chart, words(i, spec))
+                taps.add(line.host.chart, padded[i].third, words(i, spec))
                 line.legend?.let { if (!it.shows(legend)) it.setItems(legend) }
                 slotCharts += SlotChart(line.host.chart, line.legendBox, spec.heightCss)
             }
@@ -475,7 +475,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         for ((withPad, legend, key) in padded) {
             val box = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
             val chart = LineChartHost(ctx, withPad)
-            taps.add(chart.chart, words(lines.size, withPad))
+            taps.add(chart.chart, key, words(lines.size, withPad))
             box.addView(chart, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             var legendView: View? = null
             var legendChips: ChartLegendView? = null

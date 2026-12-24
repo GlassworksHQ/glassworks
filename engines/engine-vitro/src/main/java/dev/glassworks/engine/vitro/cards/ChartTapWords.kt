@@ -50,6 +50,8 @@ private fun line(scene: ChartScene, time: Double, theme: ResolvedTheme, points: 
     if (x < plot.left - 0.5f || x > plot.right + 0.5f) return over
     for ((color, value) in if (dots) points else emptyList()) {
         val y = scene.yOf?.invoke(value)?.toFloat() ?: continue
+        // As ECharts, none for a value past the axis' own end (`_clipShapeForSymbol`).
+        if (y < plot.top - 0.1f || y > plot.bottom + 0.1f) continue
         over.fill(ChartScene.Fill(Path().apply { addCircle(x, y, POINT, Path.Direction.CW) }, over.lift(color), null))
     }
     val at = ECharts.subPixel(x.toDouble(), 1f)
@@ -142,10 +144,11 @@ internal class TimelineWords(
         return ChartTapWords.Tapped(ChartTip(listOf(ChartTip.Part(name(rows[i]).ifEmpty { null }, said))), marks, level = true)
     }
 
-    /** What each row says now. */
+    /** What each row says at the end of what shows: now, unless it's zoomed. */
     override fun last(scene: ChartScene): ChartTapWords.Tapped? {
+        val end = scene.from + scene.span
         val said = rows.indices.mapNotNull { i ->
-            val bar = bars.shown.getOrNull(i)?.lastOrNull() ?: return@mapNotNull null
+            val bar = bars.shown.getOrNull(i)?.lastOrNull { it.start <= end && it.end >= scene.from } ?: return@mapNotNull null
             name(rows[i]).let { if (it.isEmpty()) ChartTip.Row(bar.color, bar.label, null) else ChartTip.Row(bar.color, it, bar.label) }
         }
         return if (said.isEmpty()) null else ChartTapWords.Tapped(ChartTip(listOf(ChartTip.Part(null, said))), ChartScene(), level = true)

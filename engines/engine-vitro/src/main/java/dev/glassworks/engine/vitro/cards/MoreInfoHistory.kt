@@ -52,7 +52,7 @@ internal class MoreInfoHistoryView(
 ) : LinearLayout(ctx.context) {
     private val theme = ctx.theme
     private val aggregate: TextView
-    private val charts = LinearLayout(ctx.context).apply { orientation = VERTICAL }
+    private val charts = Charts(ctx.context).apply { orientation = VERTICAL }
     /** A tap on a chart shows its values (#3790). */
     private val taps = ChartTaps(ctx)
     private val info = cssText(ctx, 14f, theme.secondaryTextColor).apply { gravity = Gravity.CENTER }
@@ -341,30 +341,37 @@ internal class MoreInfoHistoryView(
         val gen = ++prepareGeneration
         val dp = ctx.dp
         GraphWork.run(ctx.main, { StatisticsChartData.prepare(input, w, dp, VitroFonts.system(400)) }) { out ->
-            if (gen != prepareGeneration) return@run
-            taps.begin()
-            charts.removeAllViews()
-            if (out.lines.isEmpty()) {
-                taps.close()
-                settledEmpty = true
-                line(info, HaText.ui("ui.components.statistics_charts.no_statistics_found"), 14f, 1.6f)
-                info.visibility = VISIBLE
-                return@run
-            }
-            settledEmpty = false
-            info.visibility = GONE
-            val spec = out.spec(defaultHistoryChartHeight(w.toDouble()))
-            val chart = ChartView(ctx.context, ctx.dp).apply { heightCss = spec.heightCss }
-            chart.setSizedScene { cw, ch -> HaLineChart.scene(spec, cw, ctx, ch) }
-            taps.add(chart, StatisticsWords(ctx, out))
-            charts.addView(chart, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            taps.done()
-            onGraph(chart)
+            charts.afterTouch { if (gen == prepareGeneration) drawStatistics(out, w) }
         }
+    }
+
+    private fun drawStatistics(out: StatisticsChartData.Prepared, w: Float) {
+        taps.begin()
+        charts.removeAllViews()
+        if (out.lines.isEmpty()) {
+            taps.close()
+            settledEmpty = true
+            line(info, HaText.ui("ui.components.statistics_charts.no_statistics_found"), 14f, 1.6f)
+            info.visibility = VISIBLE
+            return
+        }
+        settledEmpty = false
+        info.visibility = GONE
+        val spec = out.spec(defaultHistoryChartHeight(w.toDouble()))
+        val chart = ChartView(ctx.context, ctx.dp).apply { heightCss = spec.heightCss }
+        chart.setSizedScene { cw, ch -> HaLineChart.scene(spec, cw, ctx, ch) }
+        taps.add(chart, "statistics", StatisticsWords(ctx, out))
+        charts.addView(chart, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        taps.done()
+        onGraph(chart)
     }
 
     /** `state-history-charts up-to-now`, without names: a timeline for text states, a line chart per unit. */
     private fun render() {
+        if (stateHistory != null) charts.afterTouch(::drawHistory)
+    }
+
+    private fun drawHistory() {
         val history = stateHistory ?: return
         taps.begin()
         charts.removeAllViews()
@@ -412,19 +419,49 @@ internal class MoreInfoHistoryView(
             val chart = ChartView(ctx.context, ctx.dp).apply { heightCss = HaTimelineChart.height(rows.size) }
             val bars = TimelineBars(ctx, rows, start, end)
             chart.setScene { w -> HaTimelineChart.scene(rows, emptyMap(), start, end, padding, w, ctx, false, bars = bars) }
-            taps.add(chart, TimelineWords(ctx, rows, bars, showNames = false))
+            taps.add(chart, "timeline", TimelineWords(ctx, rows, bars, showNames = false))
             charts.addView(historyEntry(ctx, chart, timeline = true, first = index++ == 0, timelineTopMargin = 0f))
             drawn = chart
         }
         for ((i, spec) in specs.withIndex()) {
             val padded = LineChartSpec(spec.lines, spec.xMin, spec.xMax, spec.unit, spec.heightCss, false, null, null, padding, windowStart = spec.windowStart)
             val host = LineChartHost(ctx, padded)
-            taps.add(host.chart, HistoryLineWords(ctx, history.line[i], padded, showNames = false))
+            taps.add(host.chart, history.line[i].unit, HistoryLineWords(ctx, history.line[i], padded, showNames = false))
             charts.addView(historyEntry(ctx, host, timeline = false, first = index++ == 0))
             drawn = drawn ?: host.chart
         }
         taps.done()
         drawn?.let(onGraph)
+    }
+
+    /** New data makes new charts, so it waits for a finger on one, whose tap would be lost with it. */
+    private class Charts(context: android.content.Context) : LinearLayout(context) {
+        private var finger = false
+        private var waiting: (() -> Unit)? = null
+
+        /** Now, or once the finger is gone and its tap taken; only the last asked for. */
+        fun afterTouch(draw: () -> Unit) {
+            waiting = draw.takeIf { finger }
+            if (waiting == null) draw()
+        }
+
+        override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+            if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) finger = true
+            val taken = super.dispatchTouchEvent(ev)
+            if (ev.actionMasked == android.view.MotionEvent.ACTION_UP || ev.actionMasked == android.view.MotionEvent.ACTION_CANCEL) lift()
+            return taken
+        }
+
+        private fun lift() {
+            finger = false
+            post { if (!finger) waiting?.also { waiting = null }?.invoke() }
+        }
+
+        override fun onDetachedFromWindow() {
+            super.onDetachedFromWindow()
+            finger = false
+            waiting = null
+        }
     }
 
     private fun px(css: Float): Int = Math.round(css * ctx.dp)

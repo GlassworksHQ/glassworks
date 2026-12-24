@@ -72,12 +72,13 @@ class CardTapStep(private val x: Float, private val y: Float?, private val up: F
                     (here != null && here == before).also { before = here }
                 }
                 if (!aimed) return Outcome(n - 1, "web: no bar or point came under the tap, but ${seen?.optString("on")}")
+                // A second tap on Home Assistant's own chart zooms it, so it never gets one, whatever the page says after.
+                val once = seen?.optBoolean("once") == true
                 tap(before!!)
                 val (after, answered) = wait(ANSWER_MS) { it.optBoolean("touched") || it.optBoolean("dialog") }
                 if (after?.optBoolean("dialog") == true) return Outcome(n, "web: the tap opened a dialog")
                 if (answered) return Outcome(n, null)
-                // A second tap on Home Assistant's own chart zooms it.
-                if (after?.optBoolean("once") == true) return Outcome(n, "web: the page didn't answer the tap")
+                if (once) return Outcome(n, "web: the page didn't answer the tap")
             }
             return Outcome(2, "web: the page didn't answer the tap")
         }

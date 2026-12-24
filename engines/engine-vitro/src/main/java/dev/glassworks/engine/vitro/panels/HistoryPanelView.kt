@@ -266,14 +266,14 @@ internal class HistoryPanelView(
             for (r in rows) for (st in r.data) HaTimelineChart.stateColor(ctx, r.entityId, st.state)
             val chart = ChartView(ctx.context, ctx.dp).apply { heightCss = HaTimelineChart.height(rows.size, insideLabels = true) }
             val bars = TimelineBars(ctx, rows, start, end)
-            zoom.add(chart, { TimelineWords(ctx, rows, bars, insideLabels = true) }) { z, pad -> chart.setScene { w -> HaTimelineChart.scene(rows, emptyMap(), start, end, pad, w, ctx, true, insideLabels = true, zoom = z, bars = bars) } }
+            zoom.add(chart, "timeline", { TimelineWords(ctx, rows, bars, insideLabels = true) }) { z, pad -> chart.setScene { w -> HaTimelineChart.scene(rows, emptyMap(), start, end, pad, w, ctx, true, insideLabels = true, zoom = z, bars = bars) } }
             results.addView(historyEntry(ctx, chart, timeline = true, first = index++ == 0, timelineTopMargin = 0f))
         }
         for ((i, both) in specs.withIndex()) {
             val (spec, legend) = both
             val box = LinearLayout(ctx.context).apply { orientation = VERTICAL }
             val host = LineChartHost(ctx, spec.at(ChartZoom.WHOLE, padding))
-            zoom.add(host.chart, { z -> HistoryLineWords(ctx, history.line[i], spec.at(z, padding)) }) { z, pad -> host.update(spec.at(z, pad)) }
+            zoom.add(host.chart, history.line[i].let { HaHistory.groupKey(it.unit, it.deviceClass, split = true) }, { z -> HistoryLineWords(ctx, history.line[i], spec.at(z, padding)) }) { z, pad -> host.update(spec.at(z, pad)) }
             box.addView(host, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             val chips = ChartLegendView(ctx).apply {
                 // From the chart's exact bottom.

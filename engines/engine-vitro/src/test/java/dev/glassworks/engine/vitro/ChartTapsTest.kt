@@ -357,15 +357,19 @@ class ChartTapsTest {
 
     private fun showing() = ChartTips.showing?.words?.let(::spaced)
 
+    private fun history(states: List<Pair<Double, String>>) = JSONArray(states.map { (h, v) -> JSONObject().put("s", v).put("lu", (now - h * hour) / 1000.0) })
+
     /** The history HA's stream sends: hours ago and states. */
     private fun send(first: Boolean, vararg states: Pair<String, List<Pair<Double, String>>>) {
         val s = JSONObject()
-        for ((id, list) in states) s.put(id, JSONArray(list.map { (h, v) -> JSONObject().put("s", v).put("lu", (now - h * hour) / 1000.0) }))
+        for ((id, list) in states) s.put(id, history(list))
         stream!!(JSONObject().put("states", s), first)
     }
 
-    private fun graph(vararg ids: String): HistoryGraphCardView {
-        val card = HistoryGraphCardView(ctx, LovelaceParser.parseCard(JSONObject().put("type", "history-graph").put("hours_to_show", 4).put("entities", JSONArray(ids.toList()))))
+    private fun graph(vararg ids: String) = graph(ids.toList())
+
+    private fun graph(ids: List<String>): HistoryGraphCardView {
+        val card = HistoryGraphCardView(ctx, LovelaceParser.parseCard(JSONObject().put("type", "history-graph").put("hours_to_show", 4).put("entities", JSONArray(ids))))
         show(card)
         return card
     }
@@ -408,6 +412,14 @@ class ChartTapsTest {
         waitFor { line.builtScene!!.texts.any { it.text == "26" } || line.builtScene!!.texts.any { it.text == "25" } }
         assertEquals("Inside: 21 °C", showing()!!.lines()[1])
         assertEquals(1, line.over!!.strokes.size)
+        // And it's still followed after that.
+        val before = line.builtScene
+        send(false, "sensor.in" to listOf(0.3 to "27"))
+        waitFor { line.builtScene !== before }
+        assertEquals("the line on the third", 1, line.over?.strokes?.size)
+        (card.parent as ViewGroup).removeView(card)
+        idle()
+        assertNull("gone with its card", showing())
     }
 
     @Test fun aRedrawUnderTheFingerKeepsTheTapsPlace() {
@@ -481,6 +493,84 @@ class ChartTapsTest {
             val line = android.graphics.RectF().also { @Suppress("DEPRECATION") chart.over!!.strokes.single().path.computeBounds(it, true) }
             assertEquals("$period", minutes, (chart.builtScene!!.timeAt(line.left) - (now - 3.0 * hour)) / 60_000, 3.0)
         }
+    }
+
+    @Test fun newDataKeepsWhatTalkBackAskedFor() {
+        store.putLocal(EntityState("lock.front", "locked", mapOf("friendly_name" to "Front door")))
+        store.putLocal(EntityState("lock.back", "locked", mapOf("friendly_name" to "Back door")))
+        for (ids in listOf(listOf("lock.front"), listOf("lock.front", "lock.back"))) {
+            val card = graph(ids)
+            val states = listOf(4.0 to "unlocked", 1.0 to "locked")
+            stream!!(JSONObject().put("states", JSONObject().apply { for (id in ids) put(id, history(states)) }), true)
+            waitFor { charts(card).size == 1 }
+            val chart = charts(card).single()
+            chart.performClick()
+            idle()
+            val rows = ids.map { if (it == "lock.front") "Front door" else "Back door" }
+            assertEquals(rows.map { "$it: Locked" }, showing()!!.lines())
+            val before = chart.builtScene
+            send(false, "lock.front" to listOf(0.2 to "unlocked"))
+            waitFor { chart.builtScene !== before }
+            assertEquals("${ids.size} rows, each as it is now", listOf("Front door: Unlocked") + rows.drop(1).map { "$it: Locked" }, showing()?.lines())
+        }
+    }
+
+    @Test fun aValuePastTheAxisHasItsWordsAndNoDot() {
+        sensor("sensor.in", "Inside")
+        val u = LineUnit("°C", mutableListOf(entity("sensor.in", "Inside", 4.0 to "20", 2.0 to "90", 1.0 to "21")))
+        val spec = stateHistoryLineSpec(ctx, u, now - 4 * hour, now, 600.0, emptyMap(), emptyMap(), true, null, null, null, false).first
+        val cut = dev.glassworks.engine.vitro.cards.LineChartSpec(spec.lines, spec.xMin, spec.xMax, spec.unit, spec.heightCss, false, 10.0, 30.0, windowStart = spec.windowStart)
+        val scene = HaLineChart.scene(cut, 600f, ctx)
+        val words = HistoryLineWords(ctx, u, cut)
+        val past = words.at(scene, scene.xOf(now - 2.0 * hour), 100f)!!
+        assertEquals("Inside: 90 °C", said(past)!!.lines()[1])
+        assertEquals("no dot over the time labels or the title", 0, past.marks.fills.size)
+        assertEquals("the line at its time stays", 1, past.marks.strokes.size)
+        assertEquals(1, words.at(scene, scene.xOf(now - 1.0 * hour), 100f)!!.marks.fills.size)
+    }
+
+    @Test fun talkBackHearsOnlyWhatAZoomedTimelineShows() {
+        // 10 to 40 % of 4 hours: before the door was unlocked, 2.5 hours in.
+        val t = timeline(zoom = ChartZoom(10.0, 40.0))
+        assertEquals("the motion sensor has no state there yet", "Front door: Locked", said(t.words.last(t.scene)))
+        assertEquals("Front door: Unlocked\nHall motion: Detected", said(timeline(zoom = ChartZoom(60.0, 100.0)).let { it.words.last(it.scene) }))
+    }
+
+    @Test fun newDataUnderAFingerDoesntLoseMoreInfosTap() {
+        sensor("sensor.in", "Inside")
+        val view = MoreInfoHistoryView(ctx, "sensor.in", {})
+        show(view)
+        send(true, "sensor.in" to listOf(4.0 to "20", 2.0 to "21"))
+        waitFor { charts(view).isNotEmpty() }
+        val chart = charts(view).single()
+        val spot = IntArray(2).also(chart::getLocationInWindow)
+        val x = spot[0] + chart.builtScene!!.xOf(now - 2.0 * hour)
+        val root = activity.window.decorView
+        val at = android.os.SystemClock.uptimeMillis()
+        MotionEvent.obtain(at, at, MotionEvent.ACTION_DOWN, x, spot[1] + 60f, 0).let { root.dispatchTouchEvent(it); it.recycle() }
+        send(false, "sensor.in" to listOf(1.0 to "23"))
+        idle()
+        MotionEvent.obtain(at, at + 20, MotionEvent.ACTION_UP, x, spot[1] + 60f, 0).let { root.dispatchTouchEvent(it); it.recycle() }
+        idle()
+        assertTrue("${showing()}", showing().orEmpty().endsWith("21 °C"))
+        waitFor { charts(view).single().builtScene?.texts.orEmpty().any { it.text.startsWith("23") } }
+        assertEquals("on the chart that came then", 1, charts(view).single().over?.strokes?.size)
+    }
+
+    @Test fun aTimelineThatComesAboveDoesntTakeTheBox() {
+        sensor("sensor.in", "Inside")
+        val card = graph("sensor.in", "lock.front")
+        send(true, "sensor.in" to listOf(4.0 to "20", 2.0 to "21"))
+        waitFor { charts(card).size == 1 }
+        val line = charts(card).single()
+        tap(line, line.builtScene!!.xOf(now - 2.0 * hour), 25f)
+        assertEquals("Inside: 21 °C", showing()!!.lines()[1])
+        store.putLocal(EntityState("lock.front", "locked", mapOf("friendly_name" to "Front door")))
+        send(false, "lock.front" to listOf(4.0 to "locked"))
+        waitFor { charts(card).size == 2 }
+        assertEquals("Inside: 21 °C", showing()?.lines()?.get(1))
+        assertNull("not over the timeline", charts(card)[0].over)
+        assertEquals(1, charts(card)[1].over?.strokes?.size)
     }
 
     @Test fun moreInfosNewChartsKeepTheBox() {

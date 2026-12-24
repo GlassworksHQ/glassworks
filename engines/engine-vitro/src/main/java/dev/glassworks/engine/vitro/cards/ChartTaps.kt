@@ -31,10 +31,13 @@ internal interface ChartTapWords {
  * and an open box stays, at its time, with what the new chart says.
  */
 internal class ChartTaps(private val ctx: VitroCardContext) {
-    private class Chart(val view: ChartView, val words: ChartTapWords)
+    private class Chart(val view: ChartView, val of: String, val words: ChartTapWords)
 
-    /** The open box's chart, by its place, the time that was tapped and how far down. */
-    private class Open(val place: Int, val time: Double, val y: Float)
+    /**
+     * The open box's chart, by what it's [of]: data can bring one above it. With the time that was tapped and how far down,
+     * or null for what TalkBack asked for, whose tap is nowhere.
+     */
+    private class Open(val of: String, val at: Pair<Double, Float>?)
 
     private val charts = ArrayList<Chart>()
     private var open: Open? = null
@@ -48,19 +51,25 @@ internal class ChartTaps(private val ctx: VitroCardContext) {
         charts.clear()
     }
 
-    /** [chart] says [words] when it's tapped; with [touches] false, who has its touches calls [tap]. */
-    fun add(chart: ChartView, words: ChartTapWords, touches: Boolean = true) {
-        charts += Chart(chart, words)
+    /**
+     * [chart] says [words] when it's tapped; with [touches] false, who has its touches calls [tap]. [of] is the same for the
+     * chart that takes its place with new data: a timeline, or a unit's lines.
+     */
+    fun add(chart: ChartView, of: String, words: ChartTapWords, touches: Boolean = true) {
+        charts += Chart(chart, of, words)
         if (!listening.add(chart)) return
         if (touches) chart.onTapAt { x, y -> tap(chart, x, y) } else chart.setOnClickListener { tap(chart, Float.NaN, Float.NaN) }
     }
 
     /** The charts are all there: an open box follows once they have their places. */
     fun done() {
-        if (open != null) ctx.main.post(::follow)
+        // One for however many redraws came before it: a second would find the box followed, and forget it.
+        ctx.main.removeCallbacks(follow)
+        if (open != null) ctx.main.post(follow)
     }
 
     fun close() {
+        ctx.main.removeCallbacks(follow)
         // One kept for charts that didn't come.
         if (open != null && ChartTips.kept) ChartTips.close()
         open = null
@@ -69,34 +78,33 @@ internal class ChartTaps(private val ctx: VitroCardContext) {
 
     /** A tap on [chart] at [x] and [y], CSS px; NaN for TalkBack's. */
     fun tap(chart: ChartView, x: Float, y: Float) {
-        val place = charts.indexOfFirst { it.view === chart }
-        val words = charts.getOrNull(place)?.words ?: return
+        val tapped = charts.firstOrNull { it.view === chart } ?: return
         val scene = chart.builtScene ?: return
-        val plot = scene.plot ?: return
+        if (scene.plot == null) return
         open = null
-        words.entityAt(scene, x, y)?.let { ChartTips.close(); return ctx.openMoreInfo(it) }
-        val said = if (x.isNaN()) words.last(scene) else words.at(scene, x, y)
-        if (said == null) return ChartTips.close()
-        val left = if (x.isNaN()) plot.right else x
-        val top = if (x.isNaN()) plot.centerY() else y
-        open = Open(place, scene.timeAt(left), top)
-        show(chart, said, left, top, false)
+        tapped.words.entityAt(scene, x, y)?.let { ChartTips.close(); return ctx.openMoreInfo(it) }
+        val now = Open(tapped.of, if (x.isNaN()) null else scene.timeAt(x) to y)
+        if (show(tapped, scene, now, false)) open = now else ChartTips.close()
     }
 
-    private fun follow() {
-        val o = open ?: return
-        val chart = charts.getOrNull(o.place)
-        val scene = chart?.view?.takeIf { it.isAttachedToWindow && it.isShown }?.builtScene
+    private val follow = Runnable {
+        val o = open ?: return@Runnable
         // Put away since, by a tap somewhere else.
-        if (!ChartTips.kept) { open = null; return }
-        val x = scene?.xOf(o.time) ?: Float.NaN
-        val said = if (scene == null || x.isNaN()) null else chart.words.at(scene, x, o.y)
-        if (said == null) { open = null; return ChartTips.close() }
-        show(chart!!.view, said, x, o.y, true)
+        if (!ChartTips.kept) { open = null; return@Runnable }
+        val chart = charts.firstOrNull { it.of == o.of }?.takeIf { it.view.isAttachedToWindow && it.view.isShown }
+        val scene = chart?.view?.builtScene
+        if (scene == null || !show(chart, scene, o, true)) { open = null; ChartTips.close() }
     }
 
-    private fun show(chart: ChartView, said: ChartTapWords.Tapped, x: Float, y: Float, again: Boolean) =
-        ChartTips.show(ctx, chart, said.tip, x, y, said.marks, if (said.level) ChartTips.Place.LEVEL else ChartTips.Place.TOP, again)
+    /** The box over [chart], or false when it has nothing to say there. */
+    private fun show(chart: Chart, scene: ChartScene, o: Open, again: Boolean): Boolean {
+        val plot = scene.plot ?: return false
+        val x = o.at?.let { scene.xOf(it.first) } ?: plot.right
+        val y = o.at?.second ?: plot.centerY()
+        val said = (if (o.at == null) chart.words.last(scene) else chart.words.at(scene, x, y)) ?: return false
+        ChartTips.show(ctx, chart.view, said.tip, x, y, said.marks, if (said.level) ChartTips.Place.LEVEL else ChartTips.Place.TOP, again)
+        return true
+    }
 }
 
 /** It has drawn something with a plot, which a tap can be on. */
