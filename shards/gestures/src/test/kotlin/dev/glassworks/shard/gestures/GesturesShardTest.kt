@@ -163,6 +163,20 @@ class GesturesShardTest {
         }
     }
 
+    @Test fun `quick flips go on past a dashboard that opens a view of its own`() {
+        for (reports in listOf(listOf("/hall/0"), listOf("/hall", "/hall/0"))) context.runShard(GesturesShard()) { shard ->
+            context.settingChanged(shard, "two_finger_swipe_left", "next")
+            context.settingChanged(shard, Choices.VIEWS, listOf("/lovelace", "/hall", "/media", "/cams"))
+            context.viewChanged(shard, "/lovelace/0")
+            context.panel.views.clear()
+            context.gestureMade(shard, left)
+            context.gestureMade(shard, left)
+            reports.forEach { context.viewChanged(shard, it) } // on its way to /media
+            context.gestureMade(shard, left)
+            assertEquals("$reports", listOf("/hall", "/media", "/cams"), context.panel.views)
+        }
+    }
+
     @Test fun `a gesture starts Assist or keeps the screen on`() {
         context.runShard(GesturesShard()) { shard ->
             context.settingChanged(shard, "two_finger_hold", "assist")

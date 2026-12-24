@@ -103,9 +103,12 @@ class GesturesShard : Shard {
 
     /** The dashboard shows [path]: one asked for, and so those before it are done, or one the person opened. */
     private fun arrived(path: String) {
+        val before = view
         view = path
-        val at = asked.indexOf(path)
-        if (at < 0) asked.clear() else repeat(at + 1) { asked.removeFirst() }
+        val at = asked.indexOf(path).takeIf { it >= 0 } ?: asked.indexOfFirst { Views.opens(it, path) }
+        if (at >= 0) repeat(at + 1) { asked.removeFirst() }
+        // From a dashboard's own address to the view Home Assistant picks there is still the same step.
+        else if (before == null || !Views.opens(before, path)) asked.clear()
     }
 
     /** The settings as they are now, and only the panel's events they need. */

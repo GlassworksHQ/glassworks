@@ -12,6 +12,9 @@ internal object Views {
         return if (path.isEmpty()) "" else "/$path"
     }
 
+    /** Whether [entry] names only a dashboard and [path] is a view of it: Home Assistant opens one when asked for [entry]. */
+    fun opens(entry: String, path: String): Boolean = entry.count { it == '/' } == 1 && path.startsWith("$entry/")
+
     /**
      * The view [step] places from [now] in [views], round and round; the first one (or the last, going back) when [now]
      * isn't among them. An entry that names only a dashboard stands for each of its views that isn't in the list, since
@@ -19,7 +22,7 @@ internal object Views {
      */
     fun next(views: List<String>, now: String?, step: Int): String? {
         if (views.isEmpty()) return null
-        val at = views.indexOf(now).takeIf { it >= 0 } ?: views.indexOfFirst { now != null && it.count { c -> c == '/' } == 1 && now.startsWith("$it/") }
+        val at = views.indexOf(now).takeIf { it >= 0 } ?: views.indexOfFirst { now != null && opens(it, now) }
         if (at < 0) return if (step > 0) views.first() else views.last()
         return views[(at + step).mod(views.size)]
     }
