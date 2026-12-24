@@ -11,6 +11,8 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.Choreographer
+import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -24,18 +26,24 @@ import dev.glassworks.engine.vitro.cards.ChartZoom
 import dev.glassworks.engine.vitro.cards.HaGraph
 import dev.glassworks.engine.vitro.cards.HaLineChart
 import dev.glassworks.engine.vitro.cards.HaTimelineChart
+import dev.glassworks.engine.vitro.cards.HistoryGraphCardView
 import dev.glassworks.engine.vitro.cards.LineChartSpec
 import dev.glassworks.engine.vitro.cards.TimeAxis
 import dev.glassworks.engine.vitro.cards.TimelineBars
 import dev.glassworks.engine.vitro.cards.TimelineRow
 import dev.glassworks.engine.vitro.cards.inWindow
+import dev.glassworks.engine.vitro.cards.plotted
 import dev.glassworks.engine.vitro.cards.timeLabelsOf
 import dev.glassworks.engine.vitro.cards.TimelineState
 import dev.glassworks.engine.vitro.cards.ZoomableChart
+import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
@@ -57,42 +65,67 @@ class ChartZoomCostProbe {
     private val end = 1_800_000_000_000L
     private val start = end - 7 * 86_400_000L
 
-    private fun line(seed: Int, widthPx: Double): ChartLine {
+    private fun values(seed: Int): List<DoubleArray> {
         val r = Random(seed)
         var v = 20.0 + seed
-        val raw = ArrayList<DoubleArray>(10_080)
-        for (i in 0 until 10_080) {
+        return List(10_080) { i ->
             v += r.nextDouble() - 0.5 + 0.05 * sin(i / 230.0)
-            raw += doubleArrayOf((start + i * 60_000L).toDouble(), Math.round(v * 10) / 10.0)
+            doubleArrayOf((start + i * 60_000L).toDouble(), Math.round(v * 10) / 10.0)
         }
-        val kept = HaGraph.downSample(raw, widthPx, start.toDouble(), end.toDouble(), false, true)
+    }
+
+    private fun chartIn(v: View): ZoomableChart? =
+        v as? ZoomableChart ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { chartIn(g.getChildAt(it)) } }
+
+    private fun line(seed: Int, widthPx: Double): ChartLine {
+        val kept = HaGraph.downSample(values(seed), widthPx, start.toDouble(), end.toDouble(), false, true)
         return ChartLine(DoubleArray(kept.size) { kept[it][0] }, DoubleArray(kept.size) { kept[it][1] }, 0xFF4269D0.toInt(), 1.5f, step = true)
     }
 
     /**
      * The same for a card's own chart (#3784), as its touch drives it: four sensors' week in one [ZoomableChart]. A step is the
      * main thread's CPU time from one frame's callback to the next one's. `first` is the first zoom, which makes the slider and
-     * takes its room from the plot, and `last` the one that shows all of it again. Five rounds, each on a chart of its own.
+     * takes its room from the plot, and `last` the one that shows all of it again. Five rounds, each on a chart of its own,
+     * then five of a history graph card in a slot of 8 rows (`slot`), which measures its chart twice whenever it's laid out.
      */
     @Test fun oneStepOfACard() {
         assumeTrue("-e chart_zoom true", InstrumentationRegistry.getArguments().getString("chart_zoom") == "true")
         val activity = ins.startActivitySync(Intent(ins.targetContext, ParityActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ParityActivity
         try {
-            for (round in 0..4) {
-                lateinit var host: ZoomableChart
+            for (slot in listOf(false, true)) for (round in 0..4) {
+                lateinit var root: ViewGroup
                 ins.runOnMainSync {
+                    var stream: ((JSONObject, Boolean) -> Unit)? = null
                     val ctx = VitroCardContext(
                         context = activity, haBase = "http://192.0.2.10:8123", store = EntityStore(), theme = ThemeResolver.resolve(ThemeCatalog(), true),
                         resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-                        fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+                        fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, now = { end }, subscribeWsFresh = { _, onEvent, _ -> stream = onEvent; { } },
                     )
                     val width = minOf(activity.resources.displayMetrics.widthPixels, ctx.px(500f))
-                    val spec = LineChartSpec((1..4).map { line(it, width.toDouble()) }, start, end, "°C", 250f, false)
-                    host = ZoomableChart(ctx).apply { draw(spec.heightCss) { z, w, h -> HaLineChart.scene(spec.at(z), w, ctx, h) } }
                     activity.root.removeAllViews()
-                    activity.root.addView(host, FrameLayout.LayoutParams(width, WRAP_CONTENT))
+                    if (slot) {
+                        val ids = (1..4).map { "sensor.t$it" }
+                        for (id in ids) ctx.store.putLocal(EntityState(id, "20", mapOf("unit_of_measurement" to "°C")))
+                        root = HistoryGraphCardView(ctx, LovelaceParser.parseCard(JSONObject().put("type", "history-graph").put("hours_to_show", 168)
+                            .put("entities", JSONArray(ids)).put("grid_options", JSONObject().put("rows", 8))))
+                        activity.root.addView(root, FrameLayout.LayoutParams(width, ctx.px(500f)))
+                        val states = JSONObject()
+                        ids.forEachIndexed { i, id -> states.put(id, JSONArray(values(i + 1).map { JSONObject().put("s", it[1].toString()).put("lu", it[0] / 1000) })) }
+                        checkNotNull(stream) { "the card asked for no history" }(JSONObject().put("states", states), true)
+                    } else {
+                        val spec = LineChartSpec((1..4).map { line(it, width.toDouble()) }, start, end, "°C", 250f, false)
+                        root = ZoomableChart(ctx).apply { draw(spec.heightCss) { z, w, h -> HaLineChart.scene(spec.at(z), w, ctx, h) } }
+                        activity.root.addView(root, FrameLayout.LayoutParams(width, WRAP_CONTENT))
+                    }
                 }
-                ins.waitForIdleSync()
+                var chart: ZoomableChart? = null
+                for (i in 0 until 200) {
+                    ins.waitForIdleSync()
+                    ins.runOnMainSync { chart = chartIn(root)?.takeIf { it.chart.plotted } }
+                    if (chart != null) break
+                    Thread.sleep(50)
+                }
+                val host = checkNotNull(chart) { "no chart was drawn" }
                 val times = ArrayList<Double>()
                 val done = CountDownLatch(1)
                 ins.runOnMainSync {
@@ -115,7 +148,7 @@ class ChartZoomCostProbe {
                 }
                 check(done.await(60, TimeUnit.SECONDS)) { "the steps never ended" }
                 val steps = times.drop(2).dropLast(2).sorted()
-                Log.i("ChartZoomCost", "card round $round: first %.1f, median %.1f, p95 %.1f, max %.1f, last %.1f ms".format(java.util.Locale.ROOT,
+                Log.i("ChartZoomCost", "${if (slot) "slot" else "card"} round $round: first %.1f, median %.1f, p95 %.1f, max %.1f, last %.1f ms".format(java.util.Locale.ROOT,
                     times.take(2).max(), steps[steps.size / 2], steps[steps.size * 95 / 100], steps.last(), times.takeLast(2).max()))
             }
         } finally {
