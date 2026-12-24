@@ -34,6 +34,7 @@
   "notifications.missingType": "geen type",
   "notifications.next": "Volgende",
   "notifications.nextIn": "Volgende over {time}",
+  "notifications.viewOffline": "Wachten op Home Assistant",
   "notifications.noPicture": "Geen afbeelding: {it}",
   "notifications.none": "Nu geen",
   "notifications.notLocal": "niet op de Home Assistant van dit paneel",

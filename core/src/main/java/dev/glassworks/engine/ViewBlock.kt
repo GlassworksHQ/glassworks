@@ -5,8 +5,8 @@
 package dev.glassworks.engine
 
 /**
- * A dashboard view the panel draws over something of its own, its screensaver (#3923): only the cards, as one block with
- * nothing behind it. For looking at: the panel takes every touch.
+ * A dashboard view the panel draws over something of its own: only the cards, as one block with nothing behind it. Over
+ * the screensaver (#3923) it's for looking at, and the panel takes every touch. In a notification people [use] it.
  */
 data class ViewBlock(
     /** The dashboard's `url_path`, or null for Home Assistant's default one. */
@@ -15,9 +15,35 @@ data class ViewBlock(
     val view: String?,
     /** How wide the cards are. They're as tall as they need to be, and shrink to fit when there's less room. */
     val widthDp: Int,
-    /** No card backgrounds, borders or shadows, but one soft shade behind them all. */
+    /** No card backgrounds, borders or shadows. Over the screensaver there is one soft shade behind them all. */
     val clearCards: Boolean,
-)
+    /** Set when people use the cards as on the dashboard. Null: they only look at them. */
+    val use: Use? = null,
+    /** What the cards are drawn for: a photo, or whatever the block is placed on. */
+    val ink: Ink = Ink.OVER_A_PHOTO,
+) {
+    /**
+     * Colors that read on what is behind the block: [dark] picks the theme's light or dark side, and [clearCards] write in
+     * [text] and [quiet]. [ground]: what is behind is this one solid color. The cards are filled with it, which looks as clear
+     * as nothing at all, and the menus and dialogs they open have a surface.
+     */
+    data class Ink(val dark: Boolean, val text: Int, val quiet: Int, val ground: Int? = null) {
+        companion object {
+            /** Light text, whatever the photo. */
+            val OVER_A_PHOTO = Ink(dark = true, text = 0xFFFFFFFF.toInt(), quiet = 0xFFECECEC.toInt())
+        }
+    }
+
+    /**
+     * What the cards do goes where it goes from the dashboard: their actions to Home Assistant, a link to the page. More
+     * Info and pop-ups open on the page too, under the block: [onSheet] says when one of its cards opened one (true) and
+     * when the page has none any more (false), so that the block can step aside. [onDialog]: a card opened a dialog of
+     * Home Assistant's own page, or Assist, and nobody hears when that closes. Main thread.
+     *
+     * [aside]: it stepped aside for a sheet that an earlier block of the same view opened, so it hears when that is gone.
+     */
+    class Use(val onSheet: (open: Boolean) -> Unit, val aside: Boolean = false, val onDialog: () -> Unit)
+}
 
 /** Why a [ViewBlock] can't be drawn. */
 enum class ViewProblem {
