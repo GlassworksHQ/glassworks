@@ -227,6 +227,36 @@ class PanelFillTest {
         }
     }
 
+    /** Hidden by its conditions, then shown, hidden and shown again: it fills the view each time (#3834 builds such a card later). */
+    @Test
+    fun aCardShownByItsConditionsFillsTheView() {
+        fun door(state: String) = store.putLocal(EntityState("binary_sensor.door", state, emptyMap()))
+        val rule = """"visibility":[{"condition":"state","entity":"binary_sensor.door","state":"on"}]"""
+        for (card in listOf(
+            """{"type":"entities","entities":["light.a"],$rule}""",
+            """{"type":"horizontal-stack","cards":[{"type":"entities","entities":["light.a"],$rule}]}""",
+            """{"type":"conditional","conditions":[{"condition":"state","entity":"binary_sensor.door","state":"on"}],"card":{"type":"entities","entities":["light.a"]}}""",
+        )) {
+            door("off")
+            panel(card) { scroll ->
+                fun shown(): List<Int> {
+                    ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
+                    val root = scroll.rootView
+                    root.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(480, MeasureSpec.EXACTLY))
+                    root.layout(0, 0, 960, 480)
+                    return cards(scroll).filter { it.isShown }.map { it.height }
+                }
+                assertEquals("hidden: $card", emptyList<Int>(), shown())
+                repeat(2) {
+                    door("on")
+                    assertEquals("shown: $card", listOf(scroll.height), shown())
+                    door("off")
+                    assertEquals("hidden again: $card", emptyList<Int>(), shown())
+                }
+            }
+        }
+    }
+
     /** `--view-container-inset-bottom` is padding of the view's container: the card ends above it, and nothing scrolls. */
     @Test
     fun theCardEndsAboveTheBottomInset() = panel("""{"type":"entities","entities":["light.a"]}""") { scroll ->
