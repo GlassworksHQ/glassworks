@@ -3,6 +3,7 @@
 package dev.glassworks.shard.photos
 
 import dev.glassworks.immich.ImmichAlbum
+import dev.glassworks.immich.ImmichAsset
 import dev.glassworks.immich.ImmichClient
 import dev.glassworks.immich.ImmichException
 import dev.glassworks.immich.ImmichHttp
@@ -14,7 +15,8 @@ import java.net.InetAddress
 /**
  * Photos from an Immich album, light on a wall panel: the album's image list is fetched at most every
  * [LIST_EVERY_MS], one request runs at a time (the caller's single worker), requests are paced to [CALLS_PER_MINUTE],
- * and only previews come down, each capped at [ImmichClient.MAX_PREVIEW] (20 MiB), as Core's HaPhotos caps its own.
+ * and only previews come down, each capped at [ImmichClient.MAX_PREVIEW] (20 MiB), as Core's HaPhotos caps its own. A
+ * video that plays ([video]) is read as it goes.
  *
  * The settings' connection and the screensaver's worker share it, one call at a time. Every call blocks.
  */
@@ -41,8 +43,8 @@ internal class ImmichSource(
 
     private var client: ImmichClient? = null
     private var clientFor: Pair<String, String>? = null
-    private var images: List<String> = emptyList()
-    private var imagesFor: String? = null
+    private var images: List<ImmichAsset> = emptyList()
+    private var imagesFor: Pair<String, Boolean>? = null
     private var listedAt = 0L
     private val calls = ArrayDeque<Long>()
 
@@ -65,32 +67,32 @@ internal class ImmichSource(
     }
 
     /**
-     * Copies the [position]th image of [album] (in the album's order, wrapping) to a temp file in [cache] and decodes
-     * it with [decode], which gets the file and must be done with it before returning: the file goes after. Returns
+     * Copies the [position]th image of [album] (in the album's order, wrapping), or with [videos] the still of a video
+     * among them, to a temp file in [cache] and decodes it with [decode], which gets the file and must be done with it before returning: the file goes after. Returns
      * null for no image, or a failure (quiet: the screensaver keeps the picture it has). [cancelled] is asked once this
      * has the source (a settings connection may have held it) and again before the download: a screensaver closed
      * meanwhile starts no network call.
      */
     @Synchronized fun <T> photo(
-        url: String, key: String?, album: String, cache: File, position: Int,
-        cancelled: () -> Boolean = { false }, decode: (File) -> T?,
+        url: String, key: String?, album: String, cache: File, position: Int, videos: Boolean = false,
+        cancelled: () -> Boolean = { false }, decode: (File, ImmichAsset) -> T?,
     ): T? {
         if (album.isBlank() || key.isNullOrBlank() || cancelled()) return null
         val c = client(url, key) ?: return null
         return try {
-            if (imagesFor != album || now() - listedAt >= LIST_EVERY_MS || images.isEmpty() && now() - listedAt >= EMPTY_RETRY_MS) {
+            if (imagesFor != album to videos || now() - listedAt >= LIST_EVERY_MS || images.isEmpty() && now() - listedAt >= EMPTY_RETRY_MS) {
                 pace()
-                images = c.albumImages(album)
-                imagesFor = album
+                images = if (videos) c.albumAssets(album) else c.albumImages(album).map { ImmichAsset(it, video = false) }
+                imagesFor = album to videos
                 listedAt = now()
             }
             if (images.isEmpty() || cancelled()) return null
-            val id = images[position % images.size]
+            val asset = images[position % images.size]
             val file = File.createTempFile("immich", ".tmp", cache)
             try {
                 pace()
-                file.outputStream().use { c.preview(id, it) }
-                decode(file)
+                file.outputStream().use { c.preview(asset.id, it) }
+                decode(file, asset)
             } finally {
                 file.delete()
             }
@@ -99,6 +101,18 @@ internal class ImmichSource(
         } catch (_: IllegalArgumentException) {
             null
         }
+    }
+
+    /**
+     * The bytes of video [id], which [photo] just gave the still of; the caller opens and closes them. Null when the
+     * address or key isn't one to use. Its first call counts with the others. The ones a player needs to jump about in it
+     * come as it plays, and [VideoBytes] limits those. [cancelled] as for [photo].
+     */
+    @Synchronized fun video(url: String, key: String?, id: String, cancelled: () -> Boolean = { false }): VideoBytes? {
+        if (key.isNullOrBlank() || cancelled()) return null
+        val c = client(url, key) ?: return null
+        pace()
+        return VideoBytes { from -> c.video(id, from) }
     }
 
     /** One client per address and key; a change of either makes a new one and forgets the list. */

@@ -22,8 +22,11 @@ import java.util.Locale
  * What `var(--[name])` gives in this card, or null when nothing sets it: a `card_mod` on the card or on one around it,
  * else the theme ([styleVars]). HA's cards read these with a default of their own, which stays the caller's.
  */
-internal fun VitroCardContext.cssVar(name: String): String? {
-    val set = cardVars[name] ?: theme.vars[name] ?: return null
+internal fun VitroCardContext.cssVar(name: String): String? = cssVar(name, null)
+
+/** [cssVar], with what a template answered for it since the card was built, if it did. */
+internal fun VitroCardContext.cssVar(name: String, answered: String?): String? {
+    val set = answered ?: cardVars[name] ?: theme.vars[name] ?: return null
     val value = if ("var(" in set) ThemeResolver.resolveValue(set, styleVars(), 0).trim() else set.trim()
     return value.takeIf { it.isNotEmpty() && it.lowercase(Locale.ROOT) !in KEYWORDS }
 }

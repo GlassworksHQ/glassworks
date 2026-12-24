@@ -106,8 +106,11 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     internal val titleView = infoStyle.primary.let { cutTextView(ctx, it.size, it.color, it.weight) }
     internal val stateView = infoStyle.secondary.let { cutTextView(ctx, it.size, it.color, it.weight) }
 
+    /** The icon's corners where a theme sets them, on HA's own tile: Mushroom's cards have one of theirs, and its template card draws its own icon ([buildMushroomTemplate]). */
+    private val iconCorners: CssCorners? get() = if (config.type == "tile") ctx.tileIconCorners() else null
+
     /** The 20% oval behind the badge icon, kept so its tint can cross-fade instead of being replaced. */
-    private val badgeOval = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+    private val badgeOval = CornerShape(ctx.dp) { iconCorners }
     private var badgeColor: Int? = null
     private var badgeAnimator: ValueAnimator? = null
 
@@ -651,7 +654,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         bindDoubleTapAction(if (cardInteractive) actions.doubleTap else null, entityId)
         if (iconInteractive) {
             iconWrap.isClickable = true
-            applyHaRipple(iconWrap, 999f, ctx.theme.dark)
+            applyHaRipple(iconWrap, 999f, ctx.theme.dark) { iconCorners }
             // ha-tile-icon[interactive]:active { transform: scale(1.2) }, over its 180 ms ease-in-out transition: the
             // icon and its badge grow while pressed.
             if (isTile) {
@@ -977,7 +980,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
 
     /**
      * `show_entity_picture`: HA's `getTileImageUrl` (`entity_picture_local`, else `entity_picture`; a camera's at 80 px)
-     * in a 36 px box with HA's picture corners (`--ha-border-radius-lg`; square for an update, 4 px for a media
+     * in a 36 px box with the icon's corners, else HA's for pictures ([tilePictureCorners]; square for an update, 4 px for a media
      * player), with no tinted shape. The icon stays until the picture has loaded, or when there is none.
      */
     private fun renderPicture(s: EntityState?) {
@@ -1001,12 +1004,12 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             // A failed load (HA's image server down) is tried again by a later render, after the backoff.
             if (bmp == null) { pictureUrl = null; return@loadImage }
             pictureUrl = url
-            val radius = when (s?.domain) {
-                "update" -> 0f
-                "media_player" -> 4f
-                else -> 12f
-            } * ctx.dp
-            picture().setImageDrawable(RoundedCoverDrawable(bmp, radius))
+            val corners: () -> CssCorners = when (s?.domain) {
+                "update" -> ({ CssCorners.SQUARE })
+                "media_player" -> ({ iconCorners?.atMost(4f) ?: MEDIA_PICTURE })
+                else -> ({ iconCorners ?: ctx.tilePictureCorners() })
+            }
+            picture().setImageDrawable(RoundedCoverDrawable(bmp, ctx.dp, corners))
             showPicture(true)
         }
     }
@@ -1232,52 +1235,26 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         /** HA's default `--warning-color`. */
         const val WARNING_ORANGE = 0xFFFFA600.toInt()
         private const val BADGE_FADE_MS = 180L
+        private val MEDIA_PICTURE = CssCorners.of(4f)
 
-        /** The 10 dp rounded fill under HA 2026's tile features (dropdowns, cover buttons). */
-        /** HA's feature controls' fill: `--disabled-color` (#464646 dark, #bdbdbd light) at 20%, 12 px corners. */
-        fun featureFill(ctx: VitroCardContext) = GradientDrawable().apply {
-            cornerRadius = 12f * ctx.dp
+        /** HA's feature controls' fill: `--disabled-color` (#464646 dark, #bdbdbd light) at 20%, in [shape]. */
+        internal fun featureFill(ctx: VitroCardContext, shape: GradientDrawable = ctx.featureShape()) = shape.apply {
             val base = ctx.theme.color("disabled-color")
             setColor(withAlpha(base, 0.2f))
         }
     }
 }
 
-/** A bitmap center-cropped into the circle that fills its bounds, as CSS `object-fit: cover` in a round box. */
-internal class CircleCropDrawable(private val bitmap: android.graphics.Bitmap) : android.graphics.drawable.Drawable() {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-        shader = android.graphics.BitmapShader(bitmap, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
-    }
-    private val matrix = android.graphics.Matrix()
-
-    override fun onBoundsChange(bounds: android.graphics.Rect) {
-        val w = bounds.width().toFloat()
-        val h = bounds.height().toFloat()
-        val scale = maxOf(w / bitmap.width, h / bitmap.height)
-        matrix.setScale(scale, scale)
-        matrix.postTranslate(bounds.left + (w - bitmap.width * scale) / 2f, bounds.top + (h - bitmap.height * scale) / 2f)
-        paint.shader.setLocalMatrix(matrix)
-    }
-
-    override fun draw(canvas: Canvas) {
-        val b = bounds
-        canvas.drawCircle(b.exactCenterX(), b.exactCenterY(), minOf(b.width(), b.height()) / 2f, paint)
-    }
-
-    override fun getIntrinsicWidth() = bitmap.width
-    override fun getIntrinsicHeight() = bitmap.height
-    override fun setAlpha(alpha: Int) { paint.alpha = alpha }
-    override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { paint.colorFilter = colorFilter }
-    @Deprecated("Drawable API") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
-}
-
-/** A picture covering its bounds (`object-fit: cover`, centered), cut to a rounded rectangle of [radius] px. */
-internal class RoundedCoverDrawable(private val bitmap: android.graphics.Bitmap, private val radius: Float) : android.graphics.drawable.Drawable() {
+/** A picture covering its bounds (`object-fit: cover`, centered), cut to the corners [of] gives as it draws. */
+internal class RoundedCoverDrawable(private val bitmap: android.graphics.Bitmap, private val dp: Float, private val of: () -> CssCorners) : android.graphics.drawable.Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
         shader = android.graphics.BitmapShader(bitmap, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
     }
     private val matrix = android.graphics.Matrix()
     private val rect = RectF()
+
+    /** [of]'s corners when they aren't one length. */
+    private val cut = android.graphics.Path()
 
     override fun onBoundsChange(bounds: android.graphics.Rect) {
         val w = bounds.width().toFloat()
@@ -1290,7 +1267,13 @@ internal class RoundedCoverDrawable(private val bitmap: android.graphics.Bitmap,
     }
 
     override fun draw(canvas: Canvas) {
-        if (radius <= 0f) canvas.drawRect(rect, paint) else canvas.drawRoundRect(rect, radius, radius, paint)
+        val corners = of()
+        val radius = corners.even?.times(dp)
+        when {
+            radius == null -> canvas.drawPath(corners.path(rect, dp, cut), paint)
+            radius <= 0f -> canvas.drawRect(rect, paint)
+            else -> canvas.drawRoundRect(rect, radius, radius, paint)
+        }
     }
 
     override fun getIntrinsicWidth() = bitmap.width

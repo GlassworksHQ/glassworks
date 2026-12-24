@@ -1,0 +1,133 @@
+{
+ "title": "Mushroom chips: entity chip icon_color (active, inactive, hex, empty, conditional) and template chip ignored badge",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:mushroom-chips-card",
+  "chips": [
+   {
+    "type": "entity",
+    "entity": "light.desk",
+    "icon": "mdi:lamp",
+    "icon_color": "red",
+    "content_info": "name"
+   },
+   {
+    "type": "entity",
+    "entity": "light.porch",
+    "icon": "mdi:lamp",
+    "icon_color": "red",
+    "content_info": "name"
+   },
+   {
+    "type": "entity",
+    "entity": "sensor.hall_temp",
+    "icon": "mdi:thermometer",
+    "icon_color": "#22aa66"
+   },
+   {
+    "type": "entity",
+    "entity": "light.desk",
+    "icon": "mdi:lightbulb",
+    "icon_color": ""
+   },
+   {
+    "type": "conditional",
+    "conditions": [
+     {
+      "condition": "state",
+      "entity": "light.desk",
+      "state": "on"
+     }
+    ],
+    "chip": {
+     "type": "entity",
+     "entity": "light.desk",
+     "icon": "mdi:check",
+     "icon_color": "green",
+     "content_info": "name",
+     "name": "Ready"
+    }
+   },
+   {
+    "type": "conditional",
+    "conditions": [
+     {
+      "condition": "state",
+      "entity": "light.desk",
+      "state": "on"
+     }
+    ],
+    "chip": {
+     "type": "template",
+     "entity": "light.desk",
+     "icon": "mdi:alert",
+     "icon_color": "amber",
+     "badge": "3",
+     "content": "Alert"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-30m",
+    "attributes": {
+     "friendly_name": "Desk"
+    }
+   },
+   "light.porch": {
+    "state": "off",
+    "last_changed": "-2h",
+    "attributes": {
+     "friendly_name": "Porch"
+    }
+   },
+   "sensor.hall_temp": {
+    "state": "21.4",
+    "last_changed": "-10m",
+    "attributes": {
+     "unit_of_measurement": "°C",
+     "friendly_name": "Hall Temp"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.desk",
+    "pl": "demo",
+    "di": "dev-desk",
+    "np": "device"
+   },
+   {
+    "ei": "light.porch",
+    "pl": "demo",
+    "di": "dev-porch",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.hall_temp",
+    "pl": "demo",
+    "di": "dev-hall",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-desk",
+    "name": "Desk"
+   },
+   {
+    "id": "dev-porch",
+    "name": "Porch"
+   },
+   {
+    "id": "dev-hall",
+    "name": "Hall Temp"
+   }
+  ]
+ }
+}
