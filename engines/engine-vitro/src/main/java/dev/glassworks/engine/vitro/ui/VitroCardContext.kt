@@ -556,7 +556,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 }
             }
         }
-        if (snapshot == null) IMAGE_POOL.execute { fetch(null) }
+        if (snapshot == null) ImagePool.forBox(box).execute { fetch(null) }
         else snapshot.enqueue(onDrop = { finish(null) }) { fetch(null) }
     }
 
@@ -564,7 +564,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     private fun fetchDataImage(uri: String, fullColor: Boolean, maxDim: Int, box: PictureBox?, done: (LoadedPicture) -> Unit) {
         val load = ImageLoads.start("data image", uri)
         val generation = VitroImageCache.generation
-        DataImageLoader.load(uri, fullColor, IMAGE_POOL, main, context, maxDim, box = box) { bmp ->
+        DataImageLoader.load(uri, fullColor, ImagePool.forBox(box), main, context, maxDim, box = box) { bmp ->
             try { done(LoadedPicture(bmp?.takeIf { generation == VitroImageCache.generation })) } finally { ImageLoads.end(load) }
         }
     }

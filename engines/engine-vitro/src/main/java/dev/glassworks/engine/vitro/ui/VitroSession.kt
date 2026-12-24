@@ -267,7 +267,8 @@ class VitroSession(
     internal var page: PageControls? = null
     /** The pictures nothing answered for, asked for again when the connection is back. */
     internal val picturesAgain by lazy(LazyThreadSafetyMode.NONE) { PicturesAgain(this) }
-    private var big: BigPictures? = null
+    /** Tests set their own limit. */
+    internal var big: BigPictures? = null
     /** The pictures shown at the size they're drawn at, and their limit. */
     internal fun bigPictures(context: android.content.Context): BigPictures = big ?: BigPictures(BigPictures.limitFor(context)).also { big = it }
     internal val canTalk: Boolean get() = cameraTalk != null && cameraPlayers?.supportsTalk == true

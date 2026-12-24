@@ -41,11 +41,12 @@ class BigPicturesTest {
     }
 
     /** Six photos under each other, each a screen high; [scroll] px down. */
-    private fun page(check: (scroll: ScrollView, rows: List<SizedPicture>) -> Unit) = Robolectric.buildActivity(Activity::class.java).also { it.get().setTheme(android.R.style.Theme_Black_NoTitleBar) }.setup().use { a ->
+    private fun page(limit: Long? = null, check: (scroll: ScrollView, rows: List<SizedPicture>) -> Unit) = Robolectric.buildActivity(Activity::class.java).also { it.get().setTheme(android.R.style.Theme_Black_NoTitleBar) }.setup().use { a ->
         // A tablet's memory: room for all of them.
         val memory = android.app.ActivityManager.MemoryInfo().apply { totalMem = 7_800 * mb }
         org.robolectric.Shadows.shadowOf(a.get().getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager).setMemoryInfo(memory)
         val ctx = testContext(a.get(), EntityStore())
+        limit?.let { ctx.session.big = BigPictures(it) }
         val column = LinearLayout(a.get()).apply { orientation = LinearLayout.VERTICAL }
         val views = List(6) { View(a.get()).also { column.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, 720)) } }
         val scroll = ScrollView(a.get()).apply { addView(column) }
@@ -120,6 +121,45 @@ class BigPicturesTest {
         assertEquals("the ones above weren't read again", listOf(1, 1, 1), seen.take(3).map { it.size })
     }
 
+    /**
+     * Room for one photo, three near each other: the one on screen is the sharp one, wherever the page goes, though there was no room
+     * for it when it was asked for. None is read just to be refused again.
+     */
+    @Test fun theOneOnScreenIsSharpThoughItWasRefusedBefore() = page(limit = 3 * mb) { scroll, rows ->
+        val three = rows.take(3)
+        val now = IntArray(3)
+        val sharp = IntArray(3)
+        three.forEachIndexed { i, row -> row.load(large) { b -> now[i] = b!!.width; if (b.width == 1440) sharp[i]++ } }
+        for ((at, want) in listOf(0 to listOf(1440, 480, 480), 1 to listOf(480, 1440, 480), 2 to listOf(480, 480, 1440), 1 to listOf(480, 1440, 480), 0 to listOf(1440, 480, 480))) {
+            scroll.scrollTo(0, at * 720)
+            org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(scroll.viewTreeObserver, "dispatchOnScrollChanged")
+            until { now.toList() == want }
+            assertEquals("at $at", want, now.toList())
+        }
+        val before = sharp.toList()
+        repeat(20) {
+            org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(scroll.viewTreeObserver, "dispatchOnScrollChanged")
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+        assertEquals("standing still reads nothing", before, sharp.toList())
+    }
+
+    /** Large ones wait for each other, but never on every thread: an icon asked for behind twenty photos comes at once. */
+    @Test fun aSmallPictureDoesntWaitForTheLargeOnes() {
+        val hold = java.util.concurrent.CountDownLatch(1)
+        val done = java.util.concurrent.CountDownLatch(20)
+        val icon = java.util.concurrent.CountDownLatch(1)
+        try {
+            repeat(20) { dev.glassworks.engine.vitro.ui.ImagePool.executeLarge { hold.await(20, java.util.concurrent.TimeUnit.SECONDS); done.countDown() } }
+            dev.glassworks.engine.vitro.ui.ImagePool.executor.execute(icon::countDown)
+            assertTrue("the icon came while they wait", icon.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            assertEquals(20L, done.count)
+        } finally {
+            hold.countDown()
+        }
+        assertTrue("and they all get their turn", done.await(10, java.util.concurrent.TimeUnit.SECONDS))
+    }
+
     /** Another picture in the same card: the first one's late sharp copy isn't shown over it. */
     @Test fun aCardThatShowsAnotherPictureDropsTheFirst() = page { _, rows ->
         val seen = ArrayList<String>()
@@ -157,7 +197,7 @@ class BigPicturesTest {
     }
 
     @Test fun nearIsWithinAScreen() = page { scroll, rows ->
-        assertEquals(listOf(0, 0, 720, 1440, 2160, 2880), rows.map { it.away() })
+        assertEquals(listOf(0, 1, 721, 1441, 2161, 2881), rows.map { it.away() })
         assertEquals(listOf(true, true, true, false, false, false), rows.map { it.near() })
         scroll.scrollTo(0, 5 * 720)
         assertEquals(listOf(false, false, false, true, true, true), rows.map { it.near() })

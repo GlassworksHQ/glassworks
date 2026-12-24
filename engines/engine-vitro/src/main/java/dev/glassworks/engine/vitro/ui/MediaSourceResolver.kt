@@ -322,7 +322,7 @@ internal object MediaSourceResolver {
             val load = ImageLoads.start(kind, diagnosticLabel)
             val generation = VitroImageCache.generation
             val natural = IntArray(2)
-            DataImageLoader.load(trimmed, fullColor, ImagePool.executor, ctx.main, ctx.context, maxDim = maxDim, naturalSizeOut = natural, box = box) { bmp ->
+            DataImageLoader.load(trimmed, fullColor, ImagePool.forBox(box), ctx.main, ctx.context, maxDim = maxDim, naturalSizeOut = natural, box = box) { bmp ->
                 try {
                     if (bmp == null || generation != VitroImageCache.generation) {
                         done(null)
@@ -404,6 +404,6 @@ internal object MediaSourceResolver {
                 }
             }
         }
-        ImagePool.executor.execute { runFetch(null) }
+        ImagePool.forBox(box).execute { runFetch(null) }
     }
 }
