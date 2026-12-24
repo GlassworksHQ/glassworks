@@ -94,12 +94,14 @@ class HaReleaseTableTest {
             "LIGHT_GROUP_MEMBER_COLOR" to "2026.11",
             "STATE_BADGE_PICTURE_CORNERS" to "2026.11",
             "HISTORY_ZOOM_BAR" to "2026.11",
+            "TIMELINE_TAP_LINE" to "2026.11",
             "DEFAULT_NAME_FROM_REGISTRY" to "2026.11",
             "SECTION_SIDEBAR_BACKGROUND" to "2026.11",
         )
         val expected = HaChange.values().associate { it.name to (older[it.name] ?: "2026.12") }
         assertEquals(expected, table)
-        assertEquals(32, table.size)
+        // No count of the rows: two branches that each add one merge without a conflict, and the sum is wrong.
+        assertEquals("listed here, but no longer in the table", emptySet<String>(), older.keys - table.keys)
     }
 
     @Test

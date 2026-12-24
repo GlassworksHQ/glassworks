@@ -33,6 +33,8 @@ internal class ChartZoomTouch(
     private val tapWithin: Boolean = !pans,
     private val taps: Taps = Taps(),
     private val place: Int = 0,
+    /** A tap that isn't the second of two, at once. */
+    private val onTap: (Float, Float) -> Unit = { _, _ -> },
 ) {
     private enum class Mode { NONE, MAYBE, PINCH, PAN, SPENT }
 
@@ -115,6 +117,7 @@ internal class ChartZoomTouch(
         if (second && chart.width > 0) return change(zoom().doubleTapped((ev.x / chart.width).toDouble(), tapWithin))
         taps.at = ev.eventTime
         taps.place = place
+        onTap(ev.x, ev.y)
     }
 
     private fun change(next: ChartZoom) {
