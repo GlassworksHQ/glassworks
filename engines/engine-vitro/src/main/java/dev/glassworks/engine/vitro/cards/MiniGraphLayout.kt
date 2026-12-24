@@ -30,13 +30,15 @@ import kotlin.math.roundToInt
 internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg: MiniGraphConfig) : ViewGroup(ctx.context) {
     class Header(val name: TextView?, val icon: MdiIconView?)
     /** Its [under] is the touched interval's times, or null in a secondary state (`renderStateTime`, `main.js:315-327`). */
-    class StateRow(val indicator: Dot?, val value: TextView, val uom: TextView, val under: TextView? = null)
+    class StateRow(val indicator: Dot?, val value: TextView, val uom: TextView, val under: TextView? = null, /** All of its box, for a tap. */ val hit: View? = null)
     class LegendItem(val dot: Dot, val text: TextView) { var index = 0 }
     class InfoItem(val type: TextView, val value: TextView, val time: TextView)
 
     var header: Header? = null
     var primary: StateRow? = null
-    var secondary: StateRow? = null
+
+    /** The other entities' states (`.states--secondary`): one as large as the first, several small and under each other. */
+    var secondary: List<StateRow> = emptyList()
     var legend: List<LegendItem> = emptyList()
         set(v) { field = v; v.forEach { addView(it.dot); addView(it.text) }; requestLayout() }
     var info: List<InfoItem> = emptyList()
@@ -72,6 +74,9 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
     private val dp = ctx.dp
     private val fs = mg.fontSize.toFloat()
     private val fh = mg.fontSizeHeader.toFloat()
+
+    /** A small state's line box: 1.2em of its 2.4em, at .6. */
+    private val smallRow = 2.88f * SMALL * fs
 
     /** Line heights by view, for [lineBoxOf]: each text is one CSS line box of its `line-height`. */
     private val lineHeights = HashMap<TextView, Pair<Float, Float>>()
@@ -112,7 +117,13 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
 
     fun addAll() {
         header?.let { h -> h.name?.let(::addView); h.icon?.let(::addView) }
-        for (row in listOfNotNull(primary, secondary)) { row.indicator?.let(::addView); addView(row.value); addView(row.uom); row.under?.let(::addView) }
+        for (row in listOfNotNull(primary) + secondary) {
+            row.indicator?.let(::addView)
+            addView(row.value)
+            addView(row.uom)
+            row.under?.let(::addView)
+            row.hit?.let(::addView)
+        }
         addView(chart)
         // The labels sit over the graph (`position: absolute`, style.js:322-334).
         labels?.let(::addView)
@@ -198,10 +209,7 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
             // `.states`: the state's line box is the value's 1.2em of 2.4em (style.js:197-202).
             val rowH = 2.88f * fs
             var x = 16f
-            p.indicator?.takeIf { it.visibility != GONE }?.let { d ->
-                d.measure(MeasureSpec.makeMeasureSpec(px(10f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(px(10f), MeasureSpec.EXACTLY))
-                x += 10f
-            }
+            if (p.indicator != null && p.indicator.visibility != GONE) x += 10f
             val stateW = measureStates(p, secondary, x - 16f, y, w, rowH)
             p.under?.takeIf { it.visibility != GONE }?.let { t ->
                 // `bottom: -1.1rem; left: 0` of the state's box, on one line of its .95rem; the page's rem is 14 px.
@@ -212,7 +220,7 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
                 place(t, if (rtl) 16f + stateW - widthCss(t) else 16f, top)
                 baselines[t] = baselineFrom(t, top * dp, 1.6f)
             }
-            y += rowH + 16f
+            y += max(rowH, secondary.size * smallRow + (secondary.size - 1) * SMALL_GAP) + 16f
         }
         if (info.isNotEmpty()) y += measureInfo(w, y)
         spinner?.let { s ->
@@ -278,22 +286,25 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
 
     /**
      * `.states` (`style.js:115-158`), a flex row with `justify-content: space-between`: the primary `.state` at the start
-     * and the secondary one (`.states--secondary`, `margin-left: 1.4em`) at the end, each its max-content wide (the
+     * and the secondary ones (`.states--secondary`, `margin-left: 1.4em`) at the end, each its max-content wide (the
      * indicator, the value, `.25rem` and the unit). When they don't fit, both shrink in proportion to that width (both
      * have `min-width: 0`), as a 150 px card shows them; the primary alone is at most the row wide (`max-width: 100%`).
+     *
+     * One secondary state is as large as the first (`:only-child`). Several are `.state--small`: .6 of it, a column with
+     * `.6rem` between them, each ending at the row's end, and their dots 1.6em left of them, on either page.
      */
-    private fun measureStates(p: StateRow, s: StateRow?, indicator: Float, y: Float, w: Float, rowH: Float): Float {
+    private fun measureStates(p: StateRow, s: List<StateRow>, indicator: Float, y: Float, w: Float, rowH: Float): Float {
         val avail = w - 32f
         val pv = natural(p.value)
         val pu = natural(p.uom)
         val pBasis = indicator + pv + 3.5f + pu
         var pw = pBasis
-        if (s == null) {
+        if (s.isEmpty()) {
             pw = minOf(pBasis, avail)
         } else {
-            val sv = natural(s.value)
-            val su = natural(s.uom)
-            val sBasis = sv + 3.5f + su
+            val values = s.map { natural(it.value) }
+            val basis = s.mapIndexed { k, row -> values[k] + 3.5f + natural(row.uom) }
+            val sBasis = basis.max()
             var sw = sBasis
             val over = pBasis + 1.4f * fs + sBasis - avail
             if (over > 0 && pBasis + sBasis > 0) {
@@ -301,7 +312,25 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
                 sw = sBasis - over * sBasis / (pBasis + sBasis)
             }
             sw = sw.coerceAtLeast(0f)
-            layoutState(s, w - 16f - sw - (if (rtl) 1.4f * fs else 0f), y, sw, 0f, sv, rowH)
+            val end = w - 16f - (if (rtl) 1.4f * fs else 0f)
+            s.forEachIndexed { k, row ->
+                val own = minOf(basis[k], sw)
+                val small = s.size > 1
+                val h = if (small) smallRow else rowH
+                val top = y + k * (h + SMALL_GAP)
+                layoutState(row, end - own, top, own, 0f, values[k], h, if (small) SMALL else 1f)
+                var left = end - own
+                var right = end
+                row.indicator?.takeIf { small && it.visibility != GONE }?.let { dot ->
+                    val size = SMALL * fs
+                    val x = if (rtl) right + 1.6f * size - size else left - 1.6f * size
+                    measureBox(dot, size, size)
+                    place(dot, x, top + (h - size) / 2, size, size)
+                    left = minOf(left, x)
+                    right = max(right, x + size)
+                }
+                row.hit?.let { measureBox(it, right - left, h); place(it, left, top, right - left, h) }
+            }
         }
         return pw.coerceAtLeast(0f).also { layoutState(p, 16f, y, it, indicator, pv, rowH) }
     }
@@ -309,20 +338,26 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
     /**
      * One `.state` [width] wide (`style.js:162-216`): its value keeps its own width while it fits (`flex: 0 1 auto`,
      * ellipsized past it) and the unit (`flex: 1`, a basis of 0) takes what's left after `.25rem`, cut where it doesn't
-     * fit, on the line box's bottom at .6. The indicator dot (`style.js:169-172`) leads it, centered.
+     * fit, on the line box's bottom at .6. The indicator dot (`style.js:169-172`) leads it, centered: an item of the row too,
+     * it gives way with the value (`flex-shrink: 1`), each by its share of their width. [scale] is a small state's `.6em`.
      */
-    private fun layoutState(row: StateRow, x: Float, y: Float, width: Float, indicator: Float, valueNatural: Float, rowH: Float) {
-        row.indicator?.takeIf { it.visibility != GONE }?.let { place(it, x, y + (rowH - 10f) / 2, 10f, 10f) }
-        val inner = (width - indicator).coerceAtLeast(0f)
-        val vw = minOf(valueNatural, (inner - 3.5f).coerceAtLeast(0f))
-        val uw = (inner - vw - 3.5f).coerceAtLeast(0f)
+    private fun layoutState(row: StateRow, x: Float, y: Float, width: Float, indicatorNatural: Float, valueNatural: Float, rowH: Float, scale: Float = 1f) {
+        val items = indicatorNatural + valueNatural
+        val fit = if (items > 0f) ((width - 3.5f) / items).coerceIn(0f, 1f) else 1f
+        val indicator = indicatorNatural * fit
+        val vw = valueNatural * fit
+        val uw = (width - indicator - vw - 3.5f).coerceAtLeast(0f)
+        if (indicator > 0f) row.indicator?.let { measureBox(it, indicator, 10f); place(it, x, y + (rowH - 10f) / 2, indicator, 10f) }
         measureExactly(row.value, x + indicator, vw)
         measureExactly(row.uom, x + indicator + vw + 3.5f, uw)
         // Its .25rem is on its right: between it and the card's edge in a right-to-left page.
         place(row.value, x + indicator + (if (rtl) 3.5f else 0f), y, vw)
         baselines[row.value] = baselineFrom(row.value, y * dp, 1.2f)
-        place(row.uom, x + indicator + vw + 3.5f, y + rowH - 2.24f * fs, uw)
+        place(row.uom, x + indicator + vw + 3.5f, y + rowH - 2.24f * scale * fs, uw)
     }
+
+    private fun measureBox(v: View, wCss: Float, hCss: Float) =
+        v.measure(MeasureSpec.makeMeasureSpec(px(wCss), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(px(hCss), MeasureSpec.EXACTLY))
 
     /**
      * `.info` (`style.js:364-389`): its items spread with `space-between`, the first to the left, the last to the right
@@ -452,6 +487,10 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
         /** `.state__time`'s `.95rem`, CSS px. */
         const val UNDER = 0.95f * 14f
 
+        /** `.state--small`'s font size, .6 of the card's, and the `.6rem` under each, CSS px. */
+        const val SMALL = 0.6f
+        private const val SMALL_GAP = 0.6f * 14f
+
         /**
          * A box's width in device px between its edges snapped to the px grid: `round((x + w) * dp) - round(x * dp)`. The
          * box laid out at `round(x * dp)` then ends where the next box, starting at `x + w`, begins.
@@ -467,7 +506,8 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
 
         override fun onDraw(canvas: Canvas) {
             val r = width / 2f
-            canvas.drawCircle(r, height / 2f, r, paint)
+            // Squeezed beside a long value it's an ellipse (`border-radius: 100%`).
+            if (width == height) canvas.drawCircle(r, r, r, paint) else canvas.drawOval(0f, 0f, width.toFloat(), height.toFloat(), paint)
         }
     }
 
