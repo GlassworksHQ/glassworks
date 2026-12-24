@@ -33,8 +33,10 @@ public final class dev/glassworks/shard/testing/FakeClaim : dev/glassworks/shard
 
 public final class dev/glassworks/shard/testing/FakeFullScreenHost : dev/glassworks/shard/FullScreenHost {
 	public fun <init> (Landroid/content/Context;)V
+	public final fun attach ()V
 	public final fun back ()V
 	public fun close ()V
+	public final fun detach ()V
 	public final fun getAvailable ()Z
 	public final fun getShown ()Ljava/util/List;
 	public final fun getView ()Landroid/view/View;
