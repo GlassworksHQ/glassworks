@@ -117,7 +117,7 @@ class HaOversizeTest {
         assertTrue("the snapshot is over 4 MiB", snapshotBytes(server.initialEntities) > HaOversize.MAX_MESSAGE)
         val c = client()
         // A view that follows every entity (auto-entities, an area card's sensors, a shopping list with no entity).
-        c.subscribeViewEntities(emptySet())
+        c.subscribeViewEntities(null)
         c.start(null)
         awaitCondition("every entity is too large", timeoutMs = 20_000) { tooLarge.get() == 1 }
         assertTrue(c.everyEntityTooLarge)
@@ -129,7 +129,7 @@ class HaOversizeTest {
         }
         assertEquals(1, server.commands("subscribe_entities").size)
         // Following every entity again sends nothing; a view's own entities still come, on the same connection.
-        c.followEntities(emptySet())
+        c.followEntities(null)
         c.followEntities(setOf("light.lounge_lamp", "sensor.kitchen_temp"))
         awaitCondition("the view's states") { store["light.lounge_lamp"] != null && store["sensor.kitchen_temp"] != null }
         assertEquals(1, followAllCommands().size)
@@ -146,7 +146,7 @@ class HaOversizeTest {
         c.start(null)
         awaitCondition("the dashboard's states") { dashboard.all { store[it] != null } }
         // The user opens a view that follows every entity.
-        c.followEntities(emptySet())
+        c.followEntities(null)
         awaitCondition("every entity is too large", timeoutMs = 20_000) { tooLarge.get() == 1 }
         // Back to the dashboard's entities, asked for again: its other views stay live.
         awaitCondition("the dashboard's entities asked for again") {
@@ -164,7 +164,7 @@ class HaOversizeTest {
         c.followEntities(setOf("light.lounge_lamp"))
         c.start(null)
         awaitCondition("the dashboard's state") { store["light.lounge_lamp"] != null }
-        c.followEntities(emptySet())
+        c.followEntities(null)
         // Every entity is on its way, so nothing is asked for yet.
         c.followWhile(setOf("sensor.kitchen_temp"))
         awaitCondition("every entity is too large", timeoutMs = 20_000) { tooLarge.get() == 1 }
@@ -274,7 +274,7 @@ class HaOversizeTest {
     @Test
     fun aLiveEventOverTheLimitDoesNotGiveUpEveryEntity() {
         val c = client()
-        c.subscribeViewEntities(emptySet())
+        c.subscribeViewEntities(null)
         c.start(null)
         awaitCondition("every state") { store.all().size == 4 }
         bridge.liveEventsTypeFirst = true
@@ -332,7 +332,7 @@ class HaOversizeTest {
         val bytes = snapshotBytes(server.initialEntities)
         assertTrue("$bytes", bytes in 3_000_000..HaOversize.MAX_MESSAGE.toInt())
         val c = client()
-        c.subscribeViewEntities(emptySet())
+        c.subscribeViewEntities(null)
         c.start(null)
         awaitCondition("every state", timeoutMs = 20_000) { store.all().size == count + 4 }
         assertEquals("0.${(count - 1) % 100}", store["sensor.energy_price_${count - 1}"]?.state)

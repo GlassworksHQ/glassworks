@@ -7,4 +7,10 @@ package dev.glassworks
 /** Implemented by pane layers whose container can stay visible even when it has nothing to show. */
 interface IdleInterruption {
     val interruptsIdle: Boolean
+
+    /**
+     * Whether the point ([x], [y], in the window) is on something this layer draws over the screensaver without
+     * interrupting it, such as a live badge: a touch there is that thing's, and the screensaver keeps running.
+     */
+    fun takesTouchOverIdle(x: Float, y: Float): Boolean = false
 }

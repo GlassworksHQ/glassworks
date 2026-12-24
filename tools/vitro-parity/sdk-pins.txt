@@ -1,0 +1,10 @@
+# The parity emulator's builds: the emulator program, which brings the renderer, and its Android image. Both decide
+# how a card is drawn, so this file is part of the stored pictures' key (lib/webcache.mjs) and of the SDK cache's (pr.yml):
+# a new version here starts both over. sdk-install.sh installs these builds, whichever Google offers that day.
+#
+# To move one: its archive and SHA-1 are in https://dl.google.com/android/repository/repository2-3.xml (the emulator) and
+# sys-img/android/sys-img2-3.xml (the image). Check the SHA-1, write the archive's SHA-256 here, and draw the whole corpus.
+#
+# package  revision  archive under https://dl.google.com/android/repository/  SHA-256
+emulator 37.3.10 emulator-linux_x64-16970787.zip a4405349d8a9c52136ab7861e5331dc40e85574bd91cb8889a298a2ff4c52e26
+system-images;android-29;default;x86_64 8 sys-img/android/x86_64-29_r08-linux.zip b5c3fda1f4b4931c30518d342e4ad5f7464945e0cdced3538d4ff2e12f7bf201
