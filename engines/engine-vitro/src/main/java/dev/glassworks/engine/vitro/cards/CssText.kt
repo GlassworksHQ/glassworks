@@ -11,6 +11,7 @@ import android.text.Layout
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.CardSpill
@@ -30,10 +31,12 @@ import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.showInkPast
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import kotlin.math.roundToInt
 
 internal fun cssText(
     ctx: VitroCardContext, sizeCss: Float, color: Int, weight: Int = Inter.REGULAR, exactEllipsis: Boolean = false,
-): TextView = GeckoCutText(ctx.context).apply {
+    view: GeckoCutText = GeckoCutText(ctx.context),
+): TextView = view.apply {
     this.exactEllipsis = exactEllipsis
     setTextSize(TypedValue.COMPLEX_UNIT_DIP, sizeCss * ctx.theme.fontScale)
     setTextColor(color)
@@ -55,6 +58,24 @@ internal fun lineBox(ctx: VitroCardContext, tv: TextView, sizeCss: Float, lineHe
     val text = android.text.SpannableString(tv.text)
     text.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, total - above), cumulative || gecko, baseline), 0, text.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
     tv.text = text
+}
+
+/**
+ * [tv] takes the page's direction and sits on GeckoView’s normal line box, its baseline too (#4007): a taller one (#4103)
+ * with Hebrew or Thai in it, as `line-height: normal` counts every font it draws with ([hebrewLine]).
+ */
+internal fun normalLineBox(tv: TextView) {
+    val fm = tv.paint.fontMetrics
+    val (own, ownAbove) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize)
+    val fonts = listOfNotNull(hebrewLine(tv.text, tv.textSize), HaControlSelectMenu.fallbackLine(tv.paint, tv.text))
+    val above = fonts.maxOf { it[0].toFloat() }.coerceAtLeast(ownAbove)
+    val line = (above + fonts.maxOf { it[1].toFloat() }.coerceAtLeast(own - ownAbove)).roundToInt()
+    if (tv.minHeight != line) tv.minHeight = line
+    // A TextView given only an end keeps itself at the top, and TOP or CENTER_VERTICAL is TOP.
+    tv.gravity = (tv.gravity and Gravity.VERTICAL_GRAVITY_MASK.inv()) or Gravity.CENTER_VERTICAL
+    if (tv !is GeckoCutText) return
+    tv.pageParagraph = true
+    tv.setNormalLineBox(line, above.roundToInt())
 }
 
 /** [lineBox] for a text on a tight line that no box clips: its letters show past the line, above and below ([INK_FREE]). */
@@ -231,7 +252,8 @@ internal open class CssBlockText(context: Context) : TextView(context), dev.glas
         pastStart = 0
         if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) {
             showWhole(mark())
-            spill.unspill()
+            overflows = false
+            updateSpill()
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             return
         }
@@ -246,7 +268,8 @@ internal open class CssBlockText(context: Context) : TextView(context), dev.glas
         }
         // Past its end padding too, the line runs past what its parent gave it, and past the card (#2679 device parity).
         val startPadding = if (madeRtl) compoundPaddingRight else compoundPaddingLeft
-        if (startPadding + widest > offered && inCard()) spill.spill() else spill.unspill()
+        overflows = startPadding + widest > offered
+        updateSpill()
     }
 
     /**
@@ -263,6 +286,15 @@ internal open class CssBlockText(context: Context) : TextView(context), dev.glas
 
     /** Lets a line past the card run on unclipped ([CardSpill]); [onDetachedFromWindow] lets the card go. */
     private val spill = CardSpill(this)
+    private var overflows = false
+
+    private fun updateSpill() = if (overflows && inCard()) spill.spill() else spill.unspill()
+
+    // A cached view comes back at the same size, with nothing in it measured again.
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        updateSpill()
+    }
 
     /**
      * Whether a [CardSurface] holds this view: outside one (More Info's vacuum areas, in a dialog that clips as HA's
@@ -279,8 +311,8 @@ internal open class CssBlockText(context: Context) : TextView(context), dev.glas
 
     /**
      * A title that leaves the window no longer spills: its card keeps a list of the views that do, and a card rebuilt
-     * around a new one would stay a spilling card, with no layer, for a title nobody holds. Back in a window, the next
-     * measure spills it again if its line still runs past.
+     * around a new one would stay a spilling card, with no layer, for a title nobody holds. Back in a window, it
+     * spills again ([onAttachedToWindow]).
      */
     override fun onDetachedFromWindow() {
         spill.unspill()

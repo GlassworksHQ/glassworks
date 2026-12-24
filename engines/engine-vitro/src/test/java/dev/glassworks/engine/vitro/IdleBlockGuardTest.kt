@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.cards.IslandCard
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -122,6 +123,35 @@ class IdleBlockGuardTest {
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private fun texts(v: View) = all(v).flatMap(::drawnWords)
     private fun calls() = server.commands("call_service")
+
+    // ---- Nothing of it stays behind
+
+    /** Each opening and each edit reads the view anew. Kept answers about it grew the app all night (#4154). */
+    @Test
+    fun openedAgainAndAgainItLeavesNothingInThePage() {
+        fun kept(over: Over) = org.robolectric.util.ReflectionHelpers.getField<Map<*, *>>(over.field<VitroView>("page").islands, "scriptVerdicts").size
+        val first = Over()
+        val before = kept(first)
+        first.handle.close()
+        first.shown?.let(root::removeView)
+        repeat(50) {
+            val over = Over()
+            assertNotNull("shown", over.shown)
+            assertEquals("opening ${it + 2}", before, kept(over))
+            // An edit while it's up is read again too.
+            if (it < 3) {
+                val times = over.times
+                server.dashboardConfigs = server.dashboardConfigs + ("idle" to idle(lamp, """{"type": "entities", "title": "Edit $it", "entities": ["sensor.garden"]}"""))
+                changed("lovelace_updated", JSONObject().put("url_path", "idle"))
+                wait("the edit") { over.times > times }
+                assertEquals("edit ${it + 1}", before, kept(over))
+            }
+            over.handle.close()
+            over.shown?.let(root::removeView)
+        }
+        // The page's own view has its answer; the block's has none.
+        assertTrue("kept: $before", before <= 1)
+    }
 
     // ---- Nothing on it can be used
 

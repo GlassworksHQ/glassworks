@@ -44,6 +44,7 @@ import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 
 /**
  * Bubble Card 3.4.3 (Clooos/Bubble-Card, MIT), the configs Vitro draws as Bubble does (`compat/native-options.json`):
@@ -158,6 +159,8 @@ class BubbleCardView internal constructor(
     /** The entity picture shown now (loaded), the one being fetched, and the last one that failed and when. */
     private var pictureShown: String? = null
     private var pictureLoading: String? = null
+    /** The picture the card wants, one that failed too: it may still come, once Home Assistant is back. */
+    private var pictureWanted: String? = null
     private var pictureFailed: String? = null
     private var pictureFailedAt = 0L
 
@@ -241,7 +244,7 @@ class BubbleCardView internal constructor(
             subGrid == BubbleSubButtons.Grid.TWO_ROWS -> 28f
             else -> 22f
         }
-        val row = LinearLayout(ctx.context).apply {
+        val row = MirrorLinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             // The line's `margin-inline-end: 14px` ([end]), as the row's own end padding: the line is the row's last item, so
@@ -271,6 +274,7 @@ class BubbleCardView internal constructor(
             // line at the h4's box ("Today and to" at 150 px, x-census-bubble-separator-name). `:empty` hides it.
             val set = look.text(BubbleStyles.NAME, 16f, 600, 1f, ctx.theme.primaryTextColor)
             val title = (bubbleText(ctx, set) as GeckoCutText).apply {
+                pageParagraph = true
                 maxLines = 1
                 clip = !pinned // `display: initial` there: a block again, which cuts with "…"
                 if (pinned) ellipsize = android.text.TextUtils.TruncateAt.END
@@ -504,6 +508,7 @@ class BubbleCardView internal constructor(
      * keeps the icon and is asked for again on a later update, at most every [PICTURE_RETRY_MS].
      */
     private fun showPicture(url: String?) {
+        pictureWanted = url
         if (url == null || url != pictureShown) {
             if (url != pictureShown) {
                 pictureShown = null
@@ -527,7 +532,7 @@ class BubbleCardView internal constructor(
         val target = picture ?: return
         // Loaded when the card shows (the picture itself stays hidden until it has loaded).
         ctx.loadImage(url, this) { bmp ->
-            if (pictureLoading != url) return@loadImage
+            if (pictureWanted != url) return@loadImage
             pictureLoading = null
             if (bmp == null) {
                 pictureFailed = url

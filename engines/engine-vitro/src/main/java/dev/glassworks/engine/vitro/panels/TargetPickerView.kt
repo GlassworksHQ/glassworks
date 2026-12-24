@@ -23,6 +23,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ListView
+import dev.glassworks.engine.vitro.cards.HaBrandPictures
 import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.borderNeutralQuiet
 import dev.glassworks.engine.vitro.cards.lineBox
@@ -85,7 +86,7 @@ internal class TargetPickerView(
     internal val searchField: View get() = searchFieldRef
     internal val chipsRow: View get() = chipsContainerRef
     internal val rowList: ListView get() = list
-    private var brands: TargetPickerBrands? = null
+    private var brands: HaBrandPictures? = null
     private var section: TargetPickerItems.Type? = null
     private var rows: List<TargetPickerItems.Row> = emptyList()
 
@@ -240,7 +241,7 @@ internal class TargetPickerView(
 
     private fun ensureBrands() {
         if (brands == null && rows.any { it is TargetPickerItems.Row.Item && it.brandDomain != null }) {
-            brands = TargetPickerBrands(ctx) { adapter.notifyDataSetChanged() }.also { it.start() }
+            brands = HaBrandPictures(ctx) { adapter.notifyDataSetChanged() }.also { it.start() }
         }
     }
 

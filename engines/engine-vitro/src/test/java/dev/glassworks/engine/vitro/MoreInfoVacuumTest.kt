@@ -71,6 +71,26 @@ class MoreInfoVacuumTest {
         assertTrue(calls.all { it.second?.getString("entity_id") == ID })
     }
 
+    /** The first command is at the right in a right-to-left page (#3027). */
+    @Test
+    fun theButtonsRunFromTheRightInARightToLeftPage() {
+        val before = HaLocale.current
+        fun lefts(language: String): List<Int> {
+            HaLocale.set(before.copy(language = language), notify = false)
+            val s = sheet("docked", 14204)
+            s.measure(View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1500, View.MeasureSpec.EXACTLY))
+            s.layout(0, 0, 1000, 1500)
+            return s.buttons().filter { (it.parent as ViewGroup).childCount > 2 }.map { it.left }
+        }
+        try {
+            val en = lefts("en")
+            assertTrue(en.toString(), en.size > 2 && en == en.sorted())
+            assertEquals(en.reversed(), lefts("he"))
+        } finally {
+            HaLocale.set(before, notify = false)
+        }
+    }
+
     @Test
     fun cleaningItPausesAndShowsItsStatus() {
         val s = sheet("cleaning", PAUSE or STOP or STATE or START or STATUS, "status" to "Cleaning the kitchen")

@@ -118,6 +118,12 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
             .also { scriptVerdicts[view] = it }
     }
 
+    /** [view] isn't one of the dashboard's, so its [ScriptVerdict] would never be asked for again. Main thread. */
+    fun forgetVerdict(view: ViewConfig) {
+        VitroThreads.assertMain("IslandCoordinator.forgetVerdict")
+        scriptVerdicts.remove(view)
+    }
+
     /** A new dashboard, or another Home Assistant: its view configs' [ScriptVerdict]s go. */
     fun forgetVerdicts() {
         VitroThreads.assertMain("IslandCoordinator.forgetVerdicts")

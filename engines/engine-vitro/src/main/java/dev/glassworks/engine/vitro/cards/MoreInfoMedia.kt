@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
@@ -158,6 +159,7 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
         marqueeRepeatLimit = -1
         isSelected = true
         gravity = Gravity.CENTER_VERTICAL
+        (this as? GeckoCutText)?.pageParagraph = true
     }
 
     // Keep focus and any active slider gesture through position, volume and metadata updates.
