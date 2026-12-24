@@ -95,12 +95,14 @@
   ]
  },
  "card": {
-  "type": "vertical-stack",
+  "type": "grid",
+  "columns": 3,
+  "square": false,
   "cards": [
    {
     "type": "tile",
     "entity": "light.desk_lamp",
-    "name": "From 600 wide",
+    "name": "From 600",
     "card_mod": {
      "style": "@media (min-width: 600px) { ha-card { background: #0a5c36; } }"
     }
@@ -108,7 +110,7 @@
    {
     "type": "tile",
     "entity": "light.desk_lamp",
-    "name": "Up to 100 wide",
+    "name": "Up to 100",
     "card_mod": {
      "style": "@media (max-width: 100px) { ha-card { background: #0a5c36; } }"
     }
@@ -132,17 +134,9 @@
    {
     "type": "tile",
     "entity": "light.desk_lamp",
-    "name": "Screen, both",
+    "name": "Either",
     "card_mod": {
-     "style": "@media screen and (min-width: 600px) and (max-height: 9000px) { ha-card { background: #0a5c36; } }"
-    }
-   },
-   {
-    "type": "tile",
-    "entity": "light.desk_lamp",
-    "name": "One of two",
-    "card_mod": {
-     "style": "@media (max-width: 100px), (min-width: 600px) { ha-card { background: #0a5c36; } }"
+     "style": "@media (max-width: 100px), screen and (min-width: 600px) and (max-height: 9000px) { ha-card { background: #0a5c36; } }"
     }
    },
    {
