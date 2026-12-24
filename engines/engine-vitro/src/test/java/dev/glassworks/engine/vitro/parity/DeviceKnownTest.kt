@@ -37,13 +37,23 @@ class DeviceKnownTest {
     }
 
     @Test
-    fun aCardTheListHoldsIsOpenAndAnUnlistedOneFailsAtAnyGate() {
+    fun aCardTheListHoldsIsOpenForItsChecksAndAnUnlistedOneFailsAtAnyGate() {
         val known = DeviceKnown(file("w150/tile-a" to mapOf("ink" to "#1071")))
-        // Listed: open whatever it fails today (its card type's issue covers every check).
+        // Listed: open for the check it names, however far off it is.
         assertEquals("open", known.judge(card("tile-a", 150, gates(ink = 0.2))).status)
-        val both = known.judge(card("tile-a", 150, gates(ink = 0.2, problems = listOf("not in Vitro: “On”"))))
-        assertEquals("open", both.status)
-        assertEquals("#1071", both.issues["text-missing"])
+        assertEquals("open", known.judge(card("tile-a", 150, gates(ink = 0.9))).status)
+        // Another check is a new difference, with the listed one or without it (#4070).
+        val other = card("tile-a", 150, gates(ink = 0.2, problems = listOf("not in Vitro: “On”")))
+        val both = known.judge(other)
+        assertEquals("regression", both.status)
+        assertEquals(listOf("text-missing"), both.unlisted)
+        assertEquals(mapOf("ink" to "#1071"), both.issues)
+        val message = known.regressionMessage(other, both, "device-known.json")
+        assertTrue(message, "text-missing fails outside its entry, which names only ink (#1071)" in message)
+        // As `w324/s-history-graph-max_y_axis-2` was: listed for its shape, which passes, and only a chart's text is off (#4068).
+        val alone = known.judge(card("tile-a", 150, gates(problems = listOf("drawn off its place: “hPa” in the chart, 2.9 device px up"))))
+        assertEquals("regression", alone.status)
+        assertEquals(listOf("text"), alone.unlisted)
         // Not listed: any failing gate — past the clear margin or borderline — fails as a regression until tracked.
         assertEquals("regression", known.judge(card("tile-a", 324, gates(ink = 0.25))).status)
         val borderline = known.judge(card("tile-a", 324, gates(ink = 0.17)))
@@ -148,10 +158,11 @@ class DeviceKnownTest {
         assertEquals("open", half.status)
         assertEquals(listOf("shape"), half.stale)
         assertTrue(!half.staleEntry)
-        // A card that passes every check it lists clearly but fails one the list doesn't name keeps its entry whole:
-        // dropping them all would leave the card unlisted, a regression.
+        // A card that passes every check it lists clearly but fails one the list doesn't name is a regression, and nothing
+        // is called stale until that's settled.
         val other = known.judge(card("tile-a", 150, gates(problems = listOf("shows other characters: web “On”, Vitro “Off”"))))
-        assertEquals("open", other.status)
+        assertEquals("regression", other.status)
+        assertEquals(listOf("text-chars"), other.unlisted)
         assertEquals(emptyList<String>(), other.stale)
         // An unsettled or broken card says nothing either way.
         assertEquals(emptyList<String>(), known.judge(Card("tile-a", 150, "b000", gates(), null, emptyList(), unsettled = "it moved in Vitro")).stale)
@@ -405,9 +416,9 @@ class DeviceKnownTest {
         val otherMsg = known.regressionMessage(otherCheck, otherVerdict, "device-known.json")
         assertTrue(otherMsg, "#2201" in otherMsg && "borderline ceiling" in otherMsg)
 
-        // Clear-listed card (no "level") keeps "open whatever it fails" behaviour even past the clear margin or on another check.
+        // An entry without a level excuses its check past the clear margin too, and no other check.
         assertEquals("open", known.judge(shapeCard("tile-a", 150, ssim = 0.10)).status)
-        assertEquals("open", known.judge(shapeCard("tile-a", 150, ssim = 0.95, ink = 0.40)).status)
+        assertEquals("regression", known.judge(shapeCard("tile-a", 150, ssim = 0.95, ink = 0.40)).status)
 
         // Clear pass on a borderline-listed entry marks it stale (never counting "level" as a check), and prune drops/preserves level cleanly.
         val clearPass = shapeCard("tile-b", 324, ssim = 0.80)
@@ -477,7 +488,7 @@ class DeviceKnownTest {
         assertEquals("regression", recVerdict.status)
         assertEquals(listOf("ink"), recVerdict.unlisted)
         val recMsg = known.regressionMessage(recolored, recVerdict, "device-known.json")
-        assertTrue(recMsg, "#2338" in recMsg && "scoped" in recMsg)
+        assertTrue(recMsg, "#2338" in recMsg && "outside its entry, which names only region, shape" in recMsg)
 
         // Even a borderline failure on an unlisted check (ink = 17%) fails as a regression.
         val borderlineOther = known.judge(metricsCard("tile-b", 324, ink = 0.17, region = 0.40, ssim = 0.10))
@@ -495,8 +506,9 @@ class DeviceKnownTest {
         val blankScoped = DeviceKnown(file("w324/tile-c" to mapOf("region" to "#2338", "ink" to "", "level" to "scoped")))
         assertEquals("regression", blankScoped.judge(metricsCard("tile-c", 324, ink = 0.25, region = 0.40)).status)
 
-        // Legacy clear entry without "level" stays open whatever it fails.
-        assertEquals("open", known.judge(metricsCard("tile-a", 150, ink = 0.40, ssim = 0.95)).status)
+        // An entry without a level covers its checks alone, as a scoped one does.
+        assertEquals("open", known.judge(metricsCard("tile-a", 150, ssim = 0.10)).status)
+        assertEquals("regression", known.judge(metricsCard("tile-a", 150, ink = 0.40, ssim = 0.10)).status)
 
         // Clear pass marks listed checks stale, and prune drops stale checks while preserving "level": "scoped".
         val halfPass = metricsCard("tile-b", 324, region = 0.40, ssim = 0.90)
@@ -521,7 +533,7 @@ class DeviceKnownTest {
         k2.prune(mapOf(fullPass to k2.judge(fullPass)))
         assertTrue("prune removes fully-stale scoped entry", !JSONObject(f2.readText()).has("w324/tile-b"))
 
-        // Unknown/typo "level" values (e.g. "scope", "scoped ", "") must excuse nothing in judge (never fall through to legacy clear).
+        // Unknown/typo "level" values (e.g. "scope", "scoped ", "") must excuse nothing in judge (as an entry without a level does its checks).
         for (typo in listOf("scope", "scoped ", "")) {
             val badKnown = DeviceKnown(file("w324/tile-b" to mapOf("region" to "#2338", "level" to typo)))
             val c = metricsCard("tile-b", 324, region = 0.40)
@@ -533,7 +545,7 @@ class DeviceKnownTest {
     }
 
     @Test
-    fun updateKnownWritesNewClearEntriesAsScopedWhileKeepingLegacyClearEntriesUnscoped() {
+    fun updateKnownWritesNewClearEntriesAsScopedAndLeavesAnEntryWithoutALevelSo() {
         fun metricsCard(case: String, width: Int, ink: Double = 0.0, ssim: Double = 0.95) =
             card(case, width, Gates(0.0, ink, 0.0, ssim, null, null, null, null, emptyList(), 0.0))
 
@@ -555,7 +567,7 @@ class DeviceKnownTest {
         val written = JSONObject(f.readText())
         assertEquals("scoped", written.getJSONObject("w324/new-clear").optString("level"))
         assertEquals("borderline", written.getJSONObject("w324/new-borderline").optString("level"))
-        assertTrue("legacy clear entry stays unscoped", !written.getJSONObject("w150/legacy-clear").has("level"))
+        assertTrue("an entry without a level stays so", !written.getJSONObject("w150/legacy-clear").has("level"))
         assertEquals("#2337", written.getJSONObject("w150/existing-scoped").optString("ink"))
         assertEquals("scoped", written.getJSONObject("w150/existing-scoped").optString("level"))
         assertEquals("scoped", written.getJSONObject("w150/existing-borderline").optString("level"))
