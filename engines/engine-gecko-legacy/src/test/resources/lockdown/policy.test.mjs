@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
 // The lockdown extension's policy.js (#198) under node:test. Run by LockdownPolicyJsTest (or by hand:
 // POLICY_JS=engines/engine-gecko-legacy/src/main/assets/lockdown/policy.js node --test this file).
 // Touches nothing outside this process. Addresses are RFC 5737.
