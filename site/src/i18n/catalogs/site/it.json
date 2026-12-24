@@ -588,6 +588,7 @@
   "shards.community.lede": "Creati e firmati da altre persone. Un programma controlla ogni versione in cerca di errori, ma nessuno in Glassworks esamina il codice. Per aggiungerne uno, incolla il suo link nella pagina Manage del pannello, sotto Shards.",
   "shards.community.by": "Di {publisher}, versione {version}",
   "shards.community.key": "Chiave {key}",
+  "shards.community.unreviewed": "Non esaminato da Glassworks",
   "shards.add": "Come aggiungerne uno",
   "shards.add.1": "Apri Shards",
   "shards.add.1.sub": "Lo trovi nelle impostazioni del pannello o nella pagina Gestisci, nel browser.",

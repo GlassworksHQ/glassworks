@@ -26,6 +26,10 @@ describe("community shards", () => {
   it("stops the build for an entry that leads somewhere else", () => {
     expect(() => read("doorbell.json", { ...entry, source: "javascript:alert(1)" })).toThrow(/link/);
     expect(() => read("doorbell.json", { ...entry, gwp: { ...entry.gwp, url: "https://example.com/doorbell-1.0.0.gwp" } })).toThrow(/link/);
+    for (const way of ["../../../../eve/evil/releases/download/v1", "%2e%2e/%2e%2e/raw/main", "../../raw/main", ".."]) {
+      expect(() => read("doorbell.json", { ...entry, gwp: { ...entry.gwp, url: `${entry.source}/releases/download/${way}/doorbell-1.0.0.gwp` } })).toThrow(/link/);
+    }
+    expect(() => read("doorbell.json", { ...entry, source: "https://github.com/ada/.." })).toThrow(/link/);
     expect(() => read("doorbell.json", { ...entry, id: "bell" })).toThrow(/id/);
   });
 });

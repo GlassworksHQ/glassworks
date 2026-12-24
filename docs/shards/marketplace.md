@@ -4,7 +4,7 @@ The marketplace is a list of community shards on [glassworks.dev/shards](https:/
 
 Your shard stays yours: its code and its releases are in your own GitHub repository, signed with your key. The list says where it is and what's in it.
 
-> **Being listed isn't an endorsement.** Every version is checked by a program, which [finds mistakes, not malice](checks.md). Nobody at Glassworks reviews a shard's code, and the site says so beside each one.
+> **Being listed isn't an endorsement.** A program checks every version before it's listed. It [finds mistakes, not malice](checks.md). Nobody at Glassworks reviews a shard's code, and the site says so beside each one.
 
 ## Publish the first version
 
@@ -23,14 +23,16 @@ Raise `version`, push the tag, and run `submit` again. When the pull request is 
 
 - **The entry matches the package.** The name, version, publisher, key and what it uses are read from the package itself. If the two differ, the package is right and the entry is refused.
 - **[The checks](checks.md)** find no errors.
-- **The package is a release in your repository,** as `<id>-<version>.gwp`, with the SHA-256 and size the entry says.
+- **The package is a release in your repository,** as `<id>-<version>.gwp`, with the SHA-256 and size the entry says. Its tag has only letters, digits, dots, underscores and hyphens, like `v1.0.0`.
 - **An update has a higher version, the same key and the same repository.** If you move the repository, say so in the pull request, and a maintainer will check with you. A lost key means a new shard with a new `id`.
-- **The name is yours.** Only Glassworks' own shards carry its name or use the names of the official ones.
+- **The name isn't taken.** No other shard on the list has it, only Glassworks' own shards carry its name, and it doesn't mix alphabets whose letters look alike.
 - **It has a license,** and its source is public.
 
 A maintainer then reads the entry, not the code, and merges it.
 
-Every Monday the whole list is checked again, so we notice a dead link or a file that changed. A shard with either comes off the list until it's fixed.
+Every Monday the whole list is checked again, so we notice a dead link or a file that changed. A maintainer takes a shard with either off the list until it's fixed.
+
+**Don't replace a release's file; publish a new version.** Panels download straight from your release. They check who signed it, not the entry's SHA-256, so until Monday nobody would notice that the file isn't the one we checked. GitHub's [immutable releases](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases) setting makes sure a release's files can't change.
 
 ## Taking a shard off the list
 

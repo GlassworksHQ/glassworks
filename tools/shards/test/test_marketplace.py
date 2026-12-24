@@ -8,8 +8,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parents[2])]
 import marketplace as m  # noqa: E402
+import scratch_git  # noqa: E402
+
+scratch_git.leave_the_real_one()
 
 PUBLIC = 'a1' * 32 + ' ' + 'b2' * 32
 BYTES = b'a package'
@@ -43,9 +46,13 @@ class Entries(unittest.TestCase):
         self.refused(entry(), 'the id is "bell"', name='bell')
         self.refused(entry(id='photos'), "Glassworks' own", name='photos')
         self.refused(entry(name='Intercom'), "Glassworks' own")
-        self.refused(entry(publisher='GlassWorks Team'), 'carry its name')
+        for mine in ('GlassWorks Team', 'Glass Works', 'Ｇｌａｓｓworks'):
+            self.refused(entry(publisher=mine), 'carry its name')
+        self.refused(entry(publisher='Gl\u0430ssworks'), 'mixes alphabets')
+        m.check_entry(entry(name='\u0417\u0432\u043e\u043d\u043e\u043a', publisher='Zo\u00eb'), 'doorbell', OFFICIAL)
         self.refused(entry(name='Door\nbell'), 'one line')
         self.refused(entry(category='fun'), 'category')
+        self.refused(entry(category=['doorbell']), 'category')
         self.refused(entry(extra=1), 'unknown field')
         self.refused(entry(version='1.0'), 'version')
         self.refused(entry(minSdk=True), 'minSdk')
@@ -53,23 +60,33 @@ class Entries(unittest.TestCase):
         self.refused(entry(requires=['camera']), "uses doesn't")
         self.refused(entry(key='0000'), 'fingerprint')
         self.refused(entry(publicKey='c3' * 32 + ' ' + 'd4' * 32, key=m.fingerprint('c3' * 32, 'd4' * 32)), "Glassworks' own key")
-        self.refused(entry(source='https://example.com/x'), 'source')
+        for source in ('https://example.com/x', 'https://github.com/ada/..', 'https://github.com/ada/.', ENTRY['source'] + '\n'):
+            self.refused(entry(source=source), 'source')
+        self.refused(entry(id='doorbell\n'), 'the id is', name='doorbell\n')
         self.refused(entry(homepage='javascript:alert(1)'), 'homepage')
 
     def test_the_package_is_a_release_of_the_source_under_its_own_version(self):
         for url in ('https://example.com/doorbell-1.0.0.gwp', 'https://github.com/ada/doorbell-shard/releases/latest/download/doorbell-1.0.0.gwp',
-                    'https://github.com/eve/doorbell-shard/releases/download/v1/doorbell-1.0.0.gwp', 'https://github.com/ada/doorbell-shard/releases/download/v1/doorbell-1.0.1.gwp'):
+                    'https://github.com/eve/doorbell-shard/releases/download/v1/doorbell-1.0.0.gwp', 'https://github.com/ada/doorbell-shard/releases/download/v1/doorbell-1.0.1.gwp',
+                    # GitHub serves these from another repository, or from a branch of this one.
+                    'https://github.com/ada/doorbell-shard/releases/download/../../../../eve/evil/releases/download/v1/doorbell-1.0.0.gwp',
+                    'https://github.com/ada/doorbell-shard/releases/download/%2e%2e/%2e%2e/raw/main/doorbell-1.0.0.gwp',
+                    'https://github.com/ada/doorbell-shard/releases/download/../../raw/main/doorbell-1.0.0.gwp',
+                    'https://github.com/ada/doorbell-shard/releases/download/../doorbell-1.0.0.gwp'):
             self.refused(entry(gwp={**ENTRY['gwp'], 'url': url}), 'gwp.url')
         self.refused(entry(gwp={**ENTRY['gwp'], 'size': m.MAX_ZIP + 1}), 'gwp.size')
 
     def test_what_an_update_may_not_do(self):
         def update(version='1.1.0', **changes):
             return entry(version=version, gwp={**ENTRY['gwp'], 'sha256': 'ff' * 32}, **changes)
-        m.check_change(ENTRY, update())
-        m.check_change(ENTRY, entry(description='Rings twice.'))
+        self.assertEqual([], m.check_change(ENTRY, update()))
+        self.assertEqual([], m.check_change(ENTRY, entry(description='Rings twice.')))
         for new, why in ((update(version='1.0.0'), 'higher'), (update(version='0.9.0'), 'higher'), (update(publicKey='x'), 'another key'), (update(source='https://github.com/eve/x'), 'moved')):
-            with self.assertRaisesRegex(m.Problem, why):
-                m.check_change(ENTRY, new)
+            self.assertRegex(' '.join(m.check_change(ENTRY, new)), why)
+
+    def test_a_strangers_text_stays_text(self):
+        self.assertEqual('x%0A%3A%3Awarning%3A%3Ahi%2C 5%25', m.command('x\n::warning::hi, 5%', field=True))
+        self.assertEqual(r'\[a\]\(b\) \<img\>', m.markdown('[a](b)\n<img>'))
 
 
 class PullRequests(unittest.TestCase):
@@ -114,6 +131,29 @@ class PullRequests(unittest.TestCase):
         self.assertIn('a panel refuses the package', self.run_check(refused='no')[0]['doorbell'])
         found = [{'level': 'error', 'message': 'It records.', 'fix': 'Say so.'}]
         self.assertIn('It records. Say so.', self.run_check(passed=False, findings=found)[0]['doorbell'])
+
+    def test_a_moved_source_still_has_its_package_checked(self):
+        there = 'https://github.com/ada/bell'
+        self.write('doorbell', entry(source=there, gwp={**ENTRY['gwp'], 'url': ENTRY['gwp']['url'].replace(ENTRY['source'], there)}))
+        problems, reports = self.run_check()
+        self.assertIn('source moved', problems['doorbell'])
+        self.assertEqual(['doorbell'], list(reports))
+        self.assertRegex(self.run_check(uses=['microphone'])[0]['doorbell'], 'source moved.*uses is')
+
+    def test_a_name_is_the_first_ones(self):
+        gwp = {**ENTRY['gwp'], 'url': ENTRY['gwp']['url'].replace('doorbell-1', 'bell-1')}
+        self.write('bell', entry(id='bell', name='DOORBELL', gwp=gwp))
+        self.assertEqual({'bell': 'doorbell.json has that name already'}, m.run(self.root, 'HEAD')[0])
+
+    def test_one_package_the_checker_fails_on_hides_no_other(self):
+        self.write('bell', entry(id='bell', name='Bell', gwp={**ENTRY['gwp'], 'url': ENTRY['gwp']['url'].replace('doorbell-1', 'bell-1')}))
+
+        def fetch(url, size, to):
+            Path(to).write_text('not JSON' if '/bell-' in url else json.dumps({'passed': True, 'findings': [], **{t: ENTRY[o] for o, t in m.FROM_PACKAGE.items()}}))
+            return hashlib.sha256(BYTES).hexdigest()
+        problems, reports = m.run(self.root, None, [sys.executable, '-c', CHECKER], True, fetch)
+        self.assertIn("couldn't read the package", problems['bell'])
+        self.assertEqual(['doorbell'], list(reports))
 
     def test_taking_one_off_the_list_needs_a_maintainer(self):
         (self.root / m.FOLDER / 'doorbell.json').unlink()

@@ -588,6 +588,7 @@
   "shards.community.lede": "Gemaakt en ondertekend door anderen. Een programma controleert elke versie op fouten, maar niemand bij Glassworks bekijkt de code. Plak de link op de Manage-pagina van je paneel, onder Shards, om er een toe te voegen.",
   "shards.community.by": "Door {publisher}, versie {version}",
   "shards.community.key": "Sleutel {key}",
+  "shards.community.unreviewed": "Niet beoordeeld door Glassworks",
   "shards.add": "Zo voeg je er een toe",
   "shards.add.1": "Open Shards",
   "shards.add.1.sub": "Je vindt het in de instellingen op het paneel, of op de beheerpagina in je browser.",

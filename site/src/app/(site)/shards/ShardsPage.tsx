@@ -66,6 +66,8 @@ function Community({ lang }: { lang: string }) {
                 {t("shards.community.by", { publisher: x.publisher, version: x.version })}
                 <br />
                 {t("shards.community.key", { key: x.key })}
+                <br />
+                {t("shards.community.unreviewed")}
               </p>
               <small>{x.requires.length ? t("pane.needs", { needs: capabilitiesIn(lang, x.requires) }) : t("why.nothing")}</small>
             </a>
