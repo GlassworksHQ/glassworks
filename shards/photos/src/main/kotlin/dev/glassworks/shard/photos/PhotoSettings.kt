@@ -18,6 +18,7 @@ internal object PhotoKeys {
     const val IMMICH_ALBUM = "immich_album"
     const val INTERVAL = "interval"
     const val CLOCK = "clock"
+    const val NIGHT = "night"
 
     const val HA = "ha"
     const val IMMICH = "immich"
@@ -31,7 +32,8 @@ internal object PhotoKeys {
  * The Photos section: the source, then its own rows, then the interval and the clock. For Immich: the address, the API
  * key (write-only, in the shard's secrets), what the connection says, and the album, a choice of the albums the server
  * listed. Before a connection there's no choice, only a line saying what's missing. No photos has no rows of its own: the
- * clock is all it shows. Drawn again whenever the source, the connection or the language changes.
+ * clock is all it shows. Night mode is last for every source, and a switch in Home Assistant too: when it's night is for
+ * an automation to say, so the shard has no schedule. Drawn again whenever the source, the connection or the language changes.
  */
 internal fun photoSettings(words: Words, source: String, immich: ImmichSource.Status?): List<Setting> {
     val rows = ArrayList<Setting>()
@@ -42,6 +44,7 @@ internal fun photoSettings(words: Words, source: String, immich: ImmichSource.St
     ), PhotoKeys.HA, SettingEntity.NONE)
     if (source == PhotoKeys.NONE) {
         rows += Setting.Note(words("photos.noneHint"))
+        rows += night(words)
         return rows
     }
     if (source == PhotoKeys.IMMICH) {
@@ -55,8 +58,12 @@ internal fun photoSettings(words: Words, source: String, immich: ImmichSource.St
     }
     rows += Setting.Number(PhotoKeys.INTERVAL, words("photos.interval"), "", 10f, 600f, 10f, "s", 60f, SettingEntity.NONE)
     rows += Setting.Switch(PhotoKeys.CLOCK, words("photos.clock"), "", true, SettingEntity.NONE)
+    rows += night(words)
     return rows
 }
+
+private fun night(words: Words) =
+    Setting.Switch(PhotoKeys.NIGHT, words("photos.night"), words("photos.nightHint"), false, SettingEntity.ENABLED)
 
 /**
  * The shard's status line on the Shards page (#2492): where its photos come from, and for Immich, what the connection

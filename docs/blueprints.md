@@ -36,6 +36,8 @@ Keep two details in mind:
 - **Max auto brightness** caps automatic room-light brightness only—manual brightness set via the `Screen` light entity and high/critical notification wake-ups are not capped.
 - On panels added to Home Assistant in earlier releases, make sure the **Idle timeout** entity is enabled on the panel's device page first. **Max auto brightness** starts enabled automatically.
 
+This blueprint sets the screen's timeout and brightness. The Photos screensaver has a night look of its own, with warm, dim digits: [see its night mode](../shards/photos/README.md#night-mode).
+
 ## Adding one from the panel
 
 Open **Settings → Panes** and select a pane (or open **Settings → Screen** for *Panel night mode*). At the bottom of the page, you will see a **Blueprints for Home Assistant** card. Disabled panes and panes unsupported by your hardware are hidden.
