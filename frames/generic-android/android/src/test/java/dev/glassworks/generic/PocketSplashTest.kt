@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import dev.glassworks.KioskPrefs
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.engine.gecko.GeckoShadows
+import dev.glassworks.generic_android.R
 import dev.glassworks.glassworksRuntime
 import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketMode

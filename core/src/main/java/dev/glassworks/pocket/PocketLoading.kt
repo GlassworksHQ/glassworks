@@ -226,7 +226,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         if (icon == null || icon.width == 0) fadesIn = true else if (waitsForSplash) {
             // Where Android really put it.
             val (x, y) = IntArray(2).also(icon::getLocationInWindow)
-            val unit = icon.width / SPLASH_UNITS
+            val unit = icon.width / SPLASH_VIEW
             getLocationInWindow(here)
             seatAt = Place(x + icon.width / 2f - 60 * unit - here[0], y + icon.height / 2f - 60 * unit - here[1], unit)
             seat()
@@ -422,10 +422,13 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
     /** The page goes with the plate, where Android can turn a view like that. A page on a surface of its own can't: it stays, and the plate opens over it. */
     private fun carry(pose: Pose?) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
-        val view = if (pose != null) page()?.takeUnless(::hasSurface) else null
-        if (carried !== view) carried?.setAnimationMatrix(null)
-        carried = view
-        if (view == null || pose == null) return
+        val view = if (pose != null) page() else null
+        if (carried !== view) {
+            if (turns) carried?.setAnimationMatrix(null)
+            carried = view
+            turns = view != null && !hasSurface(view)
+        }
+        if (view == null || pose == null || !turns) return
         getLocationInWindow(here)
         val x = here[0]
         val y = here[1]
@@ -437,6 +440,9 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
     }
 
     private var carried: View? = null
+
+    /** [carried] can be turned: looked up once as it's picked up, since a dashboard is a lot of views. */
+    private var turns = false
     private val matrix = Matrix()
     private val scratch = FloatArray(9)
 
@@ -502,8 +508,9 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         /** How much later than the approved phone stack this one starts: the plate is in the pocket first. */
         private const val SPLASH_MS = 290f
 
-        // branding/boot/pocket_icon.py: Android's splash icon in units, and a unit on it.
-        private const val SPLASH_UNITS = 192f
+        // branding/boot/pocket_icon.py draws the splash's icon on 288 dp, 1.5 dp to a unit. The view Android has it in is
+        // the part that shows, 192 dp.
+        private const val SPLASH_VIEW = 128f
         private const val SPLASH_UNIT_DP = 1.5f
 
         // The approved layout, in dp of a screen 690 high.
