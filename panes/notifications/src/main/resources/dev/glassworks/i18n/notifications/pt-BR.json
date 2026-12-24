@@ -34,6 +34,7 @@
   "notifications.missingType": "sem tipo",
   "notifications.next": "Próxima",
   "notifications.nextIn": "Próxima em {time}",
+  "notifications.viewOffline": "Aguardando o Home Assistant",
   "notifications.noPicture": "Sem imagem: {it}",
   "notifications.none": "Nenhum agora",
   "notifications.notLocal": "não está no Home Assistant deste painel",

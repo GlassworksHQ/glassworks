@@ -157,7 +157,7 @@ class ImageCoalescingTest {
         fun shown(w: Int, h: Int, name: String): List<Int?> {
             val got = ArrayList<Int?>()
             val view = android.view.View(activity).apply { layout(0, 0, w, h) }
-            loadCover(c, view, "/photo/$unique-$name.png", dropped = {}) { got += it?.width }
+            loadCover(c, view, "/photo/$unique-$name.png") { got += it?.width }
             repeat(2) { settle() }
             return got
         }
