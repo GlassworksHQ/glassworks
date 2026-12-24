@@ -222,7 +222,8 @@
    "s": "unavailable",
    "a": {
     "friendly_name": "Attic",
-    "supported_features": 0
+    "supported_features": 0,
+    "entity_picture": "/local/vitro-harness-fixtures/images/camera.png?v=1"
    },
    "lc": 1794478080,
    "lu": 1794478080
@@ -232,7 +233,7 @@
    "a": {
     "friendly_name": "Drive",
     "supported_features": 0,
-    "entity_picture": "/local/vitro-harness-fixtures/images/camera.png?token=redacted"
+    "entity_picture": "/local/vitro-harness-fixtures/images/camera.png?v=1"
    },
    "lc": 1794478080,
    "lu": 1794478080
@@ -242,7 +243,7 @@
    "a": {
     "friendly_name": "Hall",
     "supported_features": 0,
-    "entity_picture": "/local/vitro-harness-fixtures/images/camera.png?token=redacted"
+    "entity_picture": "/local/vitro-harness-fixtures/images/camera.png?v=1"
    },
    "lc": 1794478080,
    "lu": 1794478080
@@ -252,7 +253,7 @@
    "a": {
     "friendly_name": "Porch",
     "supported_features": 0,
-    "entity_picture": "/local/vitro-harness-fixtures/images/camera.png?token=redacted"
+    "entity_picture": "/local/vitro-harness-fixtures/images/camera.png?v=1"
    },
    "lc": 1794478080,
    "lu": 1794478080
@@ -262,7 +263,7 @@
    "a": {
     "friendly_name": "Shed",
     "supported_features": 0,
-    "entity_picture": "/local/vitro-harness-fixtures/images/camera.png?token=redacted"
+    "entity_picture": "/local/vitro-harness-fixtures/images/camera.png?v=1"
    },
    "lc": 1794478080,
    "lu": 1794478080

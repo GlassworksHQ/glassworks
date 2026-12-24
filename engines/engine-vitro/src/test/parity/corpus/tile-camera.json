@@ -51,7 +51,7 @@
     "attributes": {
      "friendly_name": "Porch",
      "supported_features": 0,
-     "entity_picture": "/local/vitro-harness-fixtures/images/camera.png?token=fixture"
+     "entity_picture": "/local/vitro-harness-fixtures/images/camera.png?v=1"
     }
    },
    "camera.drive": {
@@ -60,7 +60,7 @@
     "attributes": {
      "friendly_name": "Drive",
      "supported_features": 0,
-     "entity_picture": "/local/vitro-harness-fixtures/images/camera.png?token=fixture"
+     "entity_picture": "/local/vitro-harness-fixtures/images/camera.png?v=1"
     }
    },
    "camera.hall": {
@@ -69,7 +69,7 @@
     "attributes": {
      "friendly_name": "Hall",
      "supported_features": 0,
-     "entity_picture": "/local/vitro-harness-fixtures/images/camera.png?token=fixture"
+     "entity_picture": "/local/vitro-harness-fixtures/images/camera.png?v=1"
     }
    },
    "camera.attic": {
@@ -77,7 +77,8 @@
     "last_changed": "-6h",
     "attributes": {
      "friendly_name": "Attic",
-     "supported_features": 0
+     "supported_features": 0,
+     "entity_picture": "/local/vitro-harness-fixtures/images/camera.png?v=1"
     }
    },
    "camera.shed": {
@@ -86,7 +87,7 @@
     "attributes": {
      "friendly_name": "Shed",
      "supported_features": 0,
-     "entity_picture": "/local/vitro-harness-fixtures/images/camera.png?token=fixture"
+     "entity_picture": "/local/vitro-harness-fixtures/images/camera.png?v=1"
     }
    }
   },
