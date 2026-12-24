@@ -91,10 +91,12 @@ class HistoryWorkTest {
 
     private fun value(at: Long) = JSONObject().put("s", if (at % 97 == 0L) "unavailable" else (20 + at * 7 % 13 / 10.0).toString()).put("lu", at * 60.0)
 
-    private fun send(first: Boolean, vararg values: Pair<String, List<Long>>) =
+    private fun send(first: Boolean, values: List<Pair<String, List<Long>>>) =
         stream!!(JSONObject().put("states", JSONObject().apply { for ((id, at) in values) put(id, JSONArray(at.map(::value))) }), first)
 
-    private fun sendAll() = send(true, *ids.mapIndexed { n, id -> id to (1500L downTo 1L).map { minute - it - n } }.toTypedArray())
+    private fun send(first: Boolean, id: String, at: List<Long>) = send(first, listOf(id to at))
+
+    private fun sendAll() = send(true, ids.mapIndexed { n, id -> id to (1500L downTo 1L).map { minute - it - n } })
 
     private fun <V : View> show(view: V, width: Int = 400): V {
         activity.setContentView(FrameLayout(activity).also { it.addView(view, FrameLayout.LayoutParams(width, FrameLayout.LayoutParams.WRAP_CONTENT)) })
@@ -179,7 +181,7 @@ class HistoryWorkTest {
     /** A chart's first [HistoryWork.light] values are drawn as they come; then more of them, and few again. */
     @Test fun aCardGoesFromALightHistoryToAHeavyOneAndBack() {
         val card = card()
-        fun send(count: Long, first: Boolean = true) = send(first, ids[0] to (count downTo 1L).map { minute - it })
+        fun send(count: Long, first: Boolean = true) = send(first, ids[0], (count downTo 1L).map { minute - it })
         send(200)
         drain()
         val few = spec(card)
@@ -205,11 +207,11 @@ class HistoryWorkTest {
         try {
             val card = card()
             // The most a parity case has (history-graph-legend-more: 852).
-            send(true, *ids.map { id -> id to (450L downTo 1L).map { minute - it } }.toTypedArray())
+            send(true, ids.map { id -> id to (450L downTo 1L).map { minute - it } })
             drain()
             assertEquals(1, hosts(card).size)
             val info = show(MoreInfoHistoryView(ctx, ids[0], {}))
-            send(true, ids[0] to (900L downTo 1L).map { minute - it })
+            send(true, ids[0], (900L downTo 1L).map { minute - it })
             main.idle()
             assertEquals("nor More Info's, not even its answer", 1 to 0, hosts(info).size to GraphWork.pending.get())
         } finally {
@@ -225,7 +227,7 @@ class HistoryWorkTest {
         var sampled = false
         for (m in 0..60L) {
             now += 60_000
-            if (m % 3 != 0L) send(false, ids[(m % 2).toInt()] to listOf(minute + m)) else render(card)
+            if (m % 3 != 0L) send(false, ids[(m % 2).toInt()], listOf(minute + m)) else render(card)
             drain()
             val drawn = spec(card)
             assertEquals("minute $m: the window's end", now, drawn.xMax)
@@ -337,17 +339,17 @@ class HistoryWorkTest {
 
     @Test fun moreInfosLateLinesArentDrawnOverWhatCameAfter() {
         val refused = show(MoreInfoHistoryView(ctx, ids[0], {}))
-        whileMade(refused, { send(true, ids[0] to (1_200L downTo 1L).map { minute - it }) }) { refuse!!(JSONObject().put("message", "refused")) }
+        whileMade(refused, { send(true, ids[0], (1_200L downTo 1L).map { minute - it }) }) { refuse!!(JSONObject().put("message", "refused")) }
         assertTrue(hosts(refused).isEmpty())
         assertTrue(texts(refused).toString(), texts(refused).any { it.endsWith("refused") })
         val stopped = show(MoreInfoHistoryView(ctx, ids[0], {}))
-        whileMade(stopped, { send(true, ids[0] to (1_200L downTo 1L).map { minute - it }) }, stopped::stop)
+        whileMade(stopped, { send(true, ids[0], (1_200L downTo 1L).map { minute - it }) }, stopped::stop)
         assertTrue(hosts(stopped).isEmpty())
     }
 
     @Test fun moreInfosLinesForAnotherWidthArentDrawn() {
         val view = show(MoreInfoHistoryView(ctx, ids[0], {}))
-        whileMade(view, { send(true, ids[0] to (1_200L downTo 1L).map { minute - it }) }) {
+        whileMade(view, { send(true, ids[0], (1_200L downTo 1L).map { minute - it }) }) {
             view.layoutParams = view.layoutParams.apply { width = 900 }
             main.idle()
         }
