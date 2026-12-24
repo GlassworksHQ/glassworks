@@ -55,8 +55,8 @@ class ThumbLabelTest {
         EntityState("input_number.a", state, mapOf("min" to 0, "max" to max, "step" to 1, "friendly_name" to "Level"))
 
     /** A slider whose track starts [x] px in and is 100 px long, with the top of its 16 px thumb at [top]. */
-    private fun slider(x: Int, top: Int, max: Int): HaRowSlider {
-        val slider = HaRowSlider(testContext(activity, store)) { sent += it }
+    private fun slider(x: Int, top: Int, max: Int, scrolls: Boolean = false): HaRowSlider {
+        val slider = HaRowSlider(testContext(activity, store), scrolls) { sent += it }
         slider.bind(number(max), "Level")
         layer.addView(slider, FrameLayout.LayoutParams(116, 32).apply { leftMargin = x - 8; topMargin = top - 8 })
         return slider
@@ -179,6 +179,18 @@ class ThumbLabelTest {
         ends("the screen is off") { it.dispatchWindowVisibilityChanged(View.INVISIBLE) }
         ends("another view is shown") { layer.removeView(it) }
         assertEquals("none of them sent a value", emptyList<Double>(), sent)
+    }
+
+    @Test
+    fun whereATouchMayBeAScrollItWaitsForTheSlide() {
+        val s = slider(x = 146, top = 132, max = 100, scrolls = true)
+        show()
+        s.finger(MotionEvent.ACTION_DOWN, 50f)
+        assertNull(s.tip.showing)
+        s.finger(MotionEvent.ACTION_MOVE, 60f)
+        assertEquals("60", s.tip.showing)
+        s.finger(MotionEvent.ACTION_UP, 60f)
+        assertNull(s.tip.showing)
     }
 
     @Test
