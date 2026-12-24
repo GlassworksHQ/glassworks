@@ -368,10 +368,12 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
     /** The texts of an [entry] where their own widths put them, in an entry that starts at [x]. */
     private fun placeTexts(entry: ViewGroup, x: Float) {
         if (entry.childCount == 0) return
+        val rtl = dev.glassworks.engine.vitro.ui.pageRtl(this)
         val views = (0 until entry.childCount).map(entry::getChildAt).sortedBy { it.left }
         var at = x + views[0].left
         for ((i, v) in views.withIndex()) {
-            if (v is TextView) v.translationX = at - (entry.left + v.left)
+            // A text hugs the start of its view, which is up to a px wider: the right in a right-to-left page.
+            if (v is TextView) v.translationX = at - (entry.left + v.left) - if (rtl) v.measuredWidth - textWidth(v) else 0f
             at += textWidth(v) + ((views.getOrNull(i + 1)?.left ?: 0) - v.right)
         }
     }
