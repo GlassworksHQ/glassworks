@@ -3,6 +3,8 @@
 package dev.glassworks.shard.photos
 
 import android.provider.Settings
+import android.text.Spanned
+import android.text.style.RelativeSizeSpan
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,5 +37,14 @@ class PhotoClockTest {
         assertEquals("05:04", time("en-US"))
         Settings.System.putString(device.contentResolver, Settings.System.TIME_12_24, "12")
         assertEquals("5:04 AM", time("de"))
+    }
+
+    @Test fun theLargeClocksHalfOfTheDayIsSmall() {
+        Settings.System.putString(device.contentResolver, Settings.System.TIME_12_24, "12")
+        val text = largeTime(device, Locale.US, morning) as Spanned
+        val small = text.getSpans(0, text.length, RelativeSizeSpan::class.java).single()
+        assertEquals("with its space", " AM", text.substring(text.getSpanStart(small), text.getSpanEnd(small)).replace('\u202f', ' ').replace('\u00a0', ' '))
+        Settings.System.putString(device.contentResolver, Settings.System.TIME_12_24, "24")
+        assertEquals(0, (largeTime(device, Locale.US, morning) as Spanned).getSpans(0, 5, RelativeSizeSpan::class.java).size)
     }
 }

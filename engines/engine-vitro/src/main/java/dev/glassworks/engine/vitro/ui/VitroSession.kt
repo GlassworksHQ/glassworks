@@ -265,6 +265,8 @@ class VitroSession(
     internal val id: Long = nextSessionId.incrementAndGet()
     /** The page the cards are on ([PageControls]), or null without one. */
     internal var page: PageControls? = null
+    /** The pictures nothing answered for, asked for again when the connection is back. */
+    internal val picturesAgain by lazy(LazyThreadSafetyMode.NONE) { PicturesAgain(this) }
     internal val canTalk: Boolean get() = cameraTalk != null && cameraPlayers?.supportsTalk == true
     /** The main thread, for the cards' own updates: one that throws is logged and dropped ([GuardedHandler]). */
     val main: Handler = GuardedHandler(Looper.getMainLooper())

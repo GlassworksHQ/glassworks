@@ -6,6 +6,7 @@ import dev.glassworks.immich.ImmichAlbum
 import dev.glassworks.immich.ImmichException
 import dev.glassworks.immich.ImmichVersion
 import dev.glassworks.shard.Setting
+import dev.glassworks.shard.ShardStatus
 import dev.glassworks.shard.Words
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,13 +30,21 @@ class PhotoSettingsTest {
     }
     private fun notes(rows: List<Setting>) = rows.filterIsInstance<Setting.Note>().map { it.text }
 
-    @Test fun `home assistant is the default source and the only other is immich`() {
+    @Test fun `home assistant is the default source, and the others are immich and no photos`() {
         val rows = photoSettings(words, PhotoKeys.HA, null)
         val source = rows.first() as Setting.Choice
         assertEquals(PhotoKeys.HA, source.default)
-        assertEquals(listOf(PhotoKeys.HA, PhotoKeys.IMMICH), source.options.map { it.value })
+        assertEquals(listOf(PhotoKeys.HA, PhotoKeys.IMMICH, PhotoKeys.NONE), source.options.map { it.value })
         assertEquals(listOf("source", "folder", "interval", "clock"), keys(rows))
         assertEquals("1.0's This panel reads as Home Assistant", PhotoKeys.HA, PhotoKeys.source("local"))
+    }
+
+    @Test fun `without photos there is nothing to set but the source`() {
+        val rows = photoSettings(words, PhotoKeys.NONE, null)
+        assertEquals(listOf("source"), keys(rows))
+        assertEquals(listOf("photos.noneHint"), notes(rows))
+        assertEquals("a saved choice of it stays", PhotoKeys.NONE, PhotoKeys.source("none"))
+        assertEquals("photos.statusNone" to ShardStatus.State.OK, photoStatus(words, PhotoKeys.NONE, null))
     }
 
     @Test fun `immich asks for an address and a write-only key, then says what it needs`() {

@@ -43,7 +43,7 @@ object BuiltInShards {
         BuiltIn(
             id = "photos",
             name = "Photos",
-            version = "1.1.0",
+            version = "1.2.0",
             uses = listOf("network"),
             packagePrefix = "dev.glassworks.shard.photos.",
             libraries = emptyList(),
