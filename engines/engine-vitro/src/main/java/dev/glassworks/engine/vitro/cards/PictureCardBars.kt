@@ -104,8 +104,9 @@ internal class GlanceBar(context: Context) : ViewGroup(context) {
             c.measure(MeasureSpec.makeMeasureSpec((avail - used).coerceAtLeast(0), MeasureSpec.AT_MOST), unbounded)
             if (present(c)) tallest = maxOf(tallest, c.measuredHeight)
         }
-        val height = maxOf(tallest + paddingTop + paddingBottom, minimumHeight)
-        setMeasuredDimension(width, resolveSize(height, heightMeasureSpec))
+        // `.box` hangs from the card's bottom (`position: absolute; bottom: 0`): one taller than a low card runs past its top,
+        // where the card cuts it, and keeps its state lines.
+        setMeasuredDimension(width, maxOf(tallest + paddingTop + paddingBottom, minimumHeight))
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
