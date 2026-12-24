@@ -15,6 +15,8 @@ internal class WifiCard(
     context: Context, theme: ShardTheme, modules: List<BooleanArray>, network: String, hint: String, password: String?,
 ) : LinearLayout(context) {
     private val dp = resources.displayMetrics.density
+    private val gap = (20 * dp).toInt()
+    private var arranged = -1
     private val code = CodeView(context, modules).apply { contentDescription = "$hint: $network" }
     private val text = LinearLayout(context).apply {
         orientation = VERTICAL
@@ -33,16 +35,31 @@ internal class WifiCard(
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         val w = MeasureSpec.getSize(widthSpec)
-        val wide = w >= 400 * dp
-        orientation = if (wide) HORIZONTAL else VERTICAL
-        val gap = (20 * dp).toInt()
-        // A phone reads it from arm's length at this size, and a short panel still has room for the words.
         val tall = resources.displayMetrics.heightPixels
-        val side = if (wide) minOf((220 * dp).toInt(), (tall * 0.6f).toInt()) else minOf(w, (tall * 0.42f).toInt())
-        code.layoutParams = LayoutParams(side, side)
-        text.layoutParams = (if (wide) LayoutParams(0, -2, 1f) else LayoutParams(-1, -2)).apply { if (wide) marginStart = gap else topMargin = gap }
+        val room = if (MeasureSpec.getMode(heightSpec) == MeasureSpec.UNSPECIFIED) tall else MeasureSpec.getSize(heightSpec)
+        val wide = w >= 400 * dp
+        val side = if (wide) {
+            // A phone reads it from arm's length at this size.
+            minOf((220 * dp).toInt(), (tall * 0.6f).toInt(), room)
+        } else {
+            // What the words leave, so a small square panel shows them too, and never too small to scan.
+            text.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            minOf(w, (tall * 0.42f).toInt(), room - text.measuredHeight - gap).coerceAtLeast(minOf(w, (SMALLEST * dp).toInt()))
+        }
+        arrange(wide, side)
         super.onMeasure(widthSpec, heightSpec)
     }
+
+    /** Only what's different: new layout parameters ask for another layout. */
+    private fun arrange(wide: Boolean, side: Int) {
+        if (side == arranged && (orientation == HORIZONTAL) == wide) return
+        arranged = side
+        orientation = if (wide) HORIZONTAL else VERTICAL
+        code.layoutParams = LayoutParams(side, side).apply { if (!wide) gravity = Gravity.CENTER_HORIZONTAL }
+        text.layoutParams = (if (wide) LayoutParams(0, -2, 1f) else LayoutParams(-1, -2)).apply { if (wide) marginStart = gap else topMargin = gap }
+    }
+
+    private companion object { const val SMALLEST = 96 }
 
     /** Dark on white whatever the panel's colors, because that's what cameras read, with the quiet edge the code needs. */
     private class CodeView(context: Context, private val modules: List<BooleanArray>) : View(context) {

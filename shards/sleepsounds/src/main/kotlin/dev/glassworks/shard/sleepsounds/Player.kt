@@ -11,6 +11,9 @@ import kotlin.concurrent.thread
 internal interface Speaker : AutoCloseable {
     /** Plays [samples], waiting while the buffer is full. False when it can't any more. */
     fun write(samples: ShortArray): Boolean
+
+    /** How many samples it can hold that nobody has heard yet. */
+    val buffered: Int get() = 0
 }
 
 internal class MediaSpeaker(rate: Int) : Speaker {
@@ -19,13 +22,21 @@ internal class MediaSpeaker(rate: Int) : Speaker {
         .setAudioFormat(AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
         // Half a second: nothing here has to be quick, and a busy panel shouldn't make it stutter.
         .setBufferSizeInBytes(maxOf(rate, AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)))
-        .build().apply { play() }
+        .build()
 
+    init {
+        try { track.play() } catch (e: IllegalStateException) { track.release(); throw e }
+    }
+
+    override val buffered get() = track.bufferSizeInFrames
     override fun write(samples: ShortArray) = track.write(samples, 0, samples.size) == samples.size
     override fun close() {
-        track.pause()
-        track.flush()
-        track.release()
+        try {
+            track.pause()
+            track.flush()
+        } finally {
+            track.release()
+        }
     }
 }
 
@@ -47,6 +58,7 @@ internal class Player(
     enum class End { STOPPED, TIME, FAILED }
 
     @Volatile private var stopping = false
+    @Volatile private var cut = false
     private val total = seconds.toLong() * RATE
     private val worker = thread(start = false, name = "sleep-sounds", isDaemon = true, block = ::play)
 
@@ -55,8 +67,12 @@ internal class Player(
     /** Fades out and ends. Returns at once. */
     fun stop() { stopping = true }
 
-    /** Waits for the end, so a shard that's stopping leaves no thread behind. */
-    fun join(ms: Long) = worker.join(ms)
+    /** Ends without a fade, within a tenth of a second, and waits for that: a shard that's stopping leaves no thread behind, and can't keep the panel waiting. */
+    fun end(ms: Long) {
+        cut = true
+        stopping = true
+        worker.join(ms)
+    }
 
     private fun play() {
         var played = 0L
@@ -66,11 +82,14 @@ internal class Player(
                 val samples = ShortArray(RATE / 10)
                 // Now, and how much each sample moves it: a volume that jumps clicks.
                 var gain = 0f
-                while (true) {
+                // Silence written since the fade. Closing drops what the speaker still holds, so the fade has to be out of it.
+                var silent = 0
+                while (!cut) {
                     val left = if (total == 0L) Long.MAX_VALUE else total - played
-                    if (left <= 0 || stopping && gain == 0f && played > 0) {
-                        end = if (stopping) End.STOPPED else End.TIME
-                        break
+                    if (left <= 0) { end = End.TIME; break }
+                    if (stopping && gain == 0f) {
+                        if (played == 0L || silent >= out.buffered) break
+                        silent += samples.size
                     }
                     val goal = if (stopping) 0f else level().coerceIn(0f, 1f) * minOf(1f, left / (SLOW_FADE_S * RATE).toFloat())
                     val step = 1f / RATE
@@ -86,7 +105,8 @@ internal class Player(
             // Android has no output to give, or took it away: what its audio throws depends on the device.
             android.util.Log.w("SleepSounds", "The sound stopped", e)
         } finally {
-            ended(end)
+            // However it went, one that was told to stop has stopped.
+            ended(if (stopping) End.STOPPED else end)
         }
     }
 

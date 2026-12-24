@@ -108,4 +108,47 @@ class ScannerShardTest {
         val card = panel.overlays.current!!.view as android.view.ViewGroup
         until("told") { (card.getChildAt(1) as android.widget.TextView).text == "scanner.nocamera" }
     }
+
+    @Test fun `with the privacy switch on it says so, and goes on when it's off again`() = panel.runShard(ScannerShard()) { shard ->
+        shard.scan()
+        until("looking") { panel.camera.analyzer != null }
+        val line = (panel.overlays.current!!.view as android.view.ViewGroup).getChildAt(1) as android.widget.TextView
+        until("ready") { line.text == "scanner.hold" }
+        panel.claimHeld(shard, Claim.Kind.CAMERA, true)
+        until("told") { line.text == "scanner.nocamera" }
+        panel.claimHeld(shard, Claim.Kind.CAMERA, false)
+        until("ready again") { line.text == "scanner.hold" }
+    }
+
+    @Test fun `a shard that stops during a scan says nothing more, and a late press starts nothing`() {
+        val shard = ScannerShard()
+        panel.runShard(shard) {
+            shard.scan()
+            until("looking") { panel.camera.analyzer != null }
+            // Home Assistant's press, still on its way to the main thread when the shard stops.
+            panel.press(shard.entities()[0] as ButtonEntity)
+        }
+        idle()
+        assertTrue(panel.sentEvents.toString(), panel.sentEvents.isEmpty())
+        assertEquals(1, panel.overlays.shown.size)
+        assertNull(panel.overlays.current)
+        assertTrue(!panel.camera.isHeld)
+    }
+
+    @Test fun `no camera behind a card the panel doesn't show`() {
+        // As a panel during Do Not Disturb: the card waits, unseen.
+        val hidden = object : dev.glassworks.shard.OverlayHost by panel.overlays {
+            override fun show(view: android.view.View, options: dev.glassworks.shard.OverlayOptions): dev.glassworks.shard.Overlay {
+                val card = panel.overlays.show(view, options)
+                return object : dev.glassworks.shard.Overlay by card { override val isShowing = false }
+            }
+        }
+        val quiet = object : dev.glassworks.shard.ShardContext by panel { override val overlays get() = hidden }
+        val shard = ScannerShard()
+        shard.start(quiet)
+        shard.scan()
+        until("ended") { panel.sentEvents == listOf("shard_scanner_scanned" to "nothing") }
+        assertEquals(0, panel.camera.takes)
+        shard.stop()
+    }
 }

@@ -38,6 +38,9 @@ class ScannerShard : Shard {
     /** The scan going on, or none. Main thread, but for reads. */
     @Volatile private var going: Scan? = null
 
+    /** Main thread. A press that came just before the shard stopped starts nothing after it. */
+    private var stopped = false
+
     override fun start(context: ShardContext) {
         shard = context
         worker = Executors.newSingleThreadExecutor { Thread(it, "scanner").apply { isDaemon = true } }
@@ -49,8 +52,9 @@ class ScannerShard : Shard {
     }
 
     override fun stop() {
+        stopped = true
+        going?.abandon()
         main.removeCallbacksAndMessages(null)
-        going?.card?.dismiss()
         worker.shutdownNow()
         shard.camera.release()
     }
@@ -60,8 +64,7 @@ class ScannerShard : Shard {
     override fun onEvent(event: ShardEvent) {
         when (event) {
             is ShardEvent.LanguageChanged -> showSettings()
-            // The camera's privacy switch went on, or its frames stopped: the card says so instead of a frozen picture.
-            is ShardEvent.ClaimHeld -> if (event.claim == Claim.Kind.CAMERA && event.held) main.post { going?.view?.say(shard.words("scanner.nocamera")) }
+            is ShardEvent.ClaimHeld -> if (event.claim == Claim.Kind.CAMERA) main.post { going?.frames(!event.held) }
             else -> {}
         }
     }
@@ -78,7 +81,8 @@ class ScannerShard : Shard {
 
     /** One card and the camera behind it. */
     private inner class Scan(val view: ScanView) {
-        lateinit var card: Overlay
+        /** Null while it's being shown, which can already end it. */
+        var card: Overlay? = null
         private val reader = CodeReader()
         private var ended = false
 
@@ -95,12 +99,24 @@ class ScannerShard : Shard {
             main.post { if (!ended) view.say(shard.words("scanner.hold")) }
         }
 
+        /** Main thread. The camera's privacy switch went on, or its frames stopped, or [coming] back: the card says so instead of a frozen picture. */
+        fun frames(coming: Boolean) {
+            if (coming) { if (shard.camera.isHeld) view.say(shard.words("scanner.hold")) } else { view.clear(); view.say(shard.words("scanner.nocamera")) }
+        }
+
+        /** Main thread. The shard stops: the card goes, and Home Assistant hears nothing more of it. */
+        fun abandon() {
+            ended = true
+            going = null
+            card?.dismiss()
+        }
+
         /** Main thread. The first of a code, a dismissal or the timeout ends it. */
         fun end(code: Code?) {
             if (ended) return
             ended = true
             going = null
-            card.dismiss()
+            card?.dismiss()
             // Closing the camera can wait on a frame.
             if (!worker.isShutdown) worker.execute(shard.camera::release)
             if (code != null) {
@@ -113,12 +129,14 @@ class ScannerShard : Shard {
     }
 
     private fun begin() {
-        if (going != null) return
+        if (stopped || going != null) return
         val view = ScanView(shard.appContext, shard.theme, shard.prefs.getBoolean(MIRROR, true)).apply { say(shard.words("scanner.opening")) }
         val scan = Scan(view)
         going = scan
-        scan.card = shard.overlays.show(view, OverlayOptions(timeoutMs = 60_000, wakeScreen = true) { scan.end(null) })
-        if (going === scan) worker.execute(scan::openCamera)
+        val card = shard.overlays.show(view, OverlayOptions(timeoutMs = 60_000, wakeScreen = true) { scan.end(null) })
+        scan.card = card
+        // The panel shows no card during Do Not Disturb, or after six in a minute: no camera behind one nobody sees.
+        if (!card.isShowing) scan.end(null) else if (going === scan) worker.execute(scan::openCamera)
     }
 
     private companion object {

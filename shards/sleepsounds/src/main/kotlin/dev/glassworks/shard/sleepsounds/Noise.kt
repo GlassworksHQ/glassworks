@@ -91,15 +91,21 @@ private class Waves(private val rate: Int, seed: Long) : Sound {
     private val foam = Pink(seed + 2)
     private var at = 0
     private var length = rate * 11
+    private var swell = 0f
+    private var step = 0f
 
     override fun next(): Float {
         if (at >= length) {
             at = 0
             length = rate * 9 + random.nextInt(rate * 4)
         }
-        // Up quicker than down, and never silent. It starts and ends each wave at the same level.
-        val t = at++.toDouble() / length
-        val swell = sin(PI * Math.pow(t, 0.7)).toFloat()
+        // Up quicker than down, and never silent. It starts and ends each wave at the same level. Worked out a few hundred
+        // times a second and straight lines between: a wave takes seconds, and a slow panel plays this all night.
+        if (at % EVERY == 0) step = (sin(PI * Math.pow(minOf(1.0, (at + EVERY).toDouble() / length), 0.7)).toFloat() - swell) / EVERY
+        swell += step
+        at++
         return (deep.next() * (0.35f + 0.5f * swell) + foam.next() * (0.06f + 0.7f * swell * swell)).coerceIn(-1f, 1f)
     }
+
+    private companion object { const val EVERY = 64 }
 }

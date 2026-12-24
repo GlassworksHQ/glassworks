@@ -24,7 +24,7 @@ import kotlin.math.sqrt
 
 /** A speaker that keeps the loudest sample of each tenth of a second. [paced], it takes a moment over each, so a sound without an end doesn't run away. */
 private class TestSpeaker(private val closed: AtomicInteger, private val paced: Boolean) : Speaker {
-    val loudest = java.util.concurrent.CopyOnWriteArrayList<Int>()
+    val loudest: MutableList<Int> = java.util.Collections.synchronizedList(ArrayList())
     override fun write(samples: ShortArray): Boolean {
         loudest += samples.maxOf { abs(it.toInt()) }
         if (paced) Thread.sleep(1)
@@ -48,6 +48,9 @@ class SleepSoundsShardTest {
         repeat(500) { if (yes()) return; Thread.sleep(10) }
         throw AssertionError("never $what")
     }
+
+    /** The players' threads: one is gone only once the shard has heard that it ended. */
+    private fun players() = Thread.getAllStackTraces().keys.count { it.name == "sleep-sounds" && it.isAlive }
 
     @Test fun `the switch plays and stops, and gives the speaker back`() = panel.runShard(shard()) { shard ->
         shard.switch(true)
@@ -75,22 +78,69 @@ class SleepSoundsShardTest {
         shard.switch(true)
         until("started") { speakers.size == 1 }
         panel.claimHeld(shard, Claim.Kind.SPEAKER, true)
-        until("quiet") { closed.get() == 1 }
+        until("quiet") { players() == 0 }
+        assertFalse(panel.speaker.isHeld)
         assertEquals("the owner didn't turn it off", "On", shard.entity("playing").shownState())
+        assertEquals("sleep.status.waiting", panel.status.current?.text)
         panel.claimHeld(shard, Claim.Kind.SPEAKER, false)
         until("back") { speakers.size == 2 && speakers[1].loudest.isNotEmpty() }
         // Turned off while it waits, it stays off.
         panel.claimHeld(shard, Claim.Kind.SPEAKER, true)
         shard.switch(false)
         panel.claimHeld(shard, Claim.Kind.SPEAKER, false)
-        Thread.sleep(50)
+        until("all quiet") { players() == 0 }
         assertEquals(2, speakers.size)
+    }
+
+    @Test fun `turned on during a call, it waits for the call to end`() = panel.runShard(shard()) { shard ->
+        panel.claimHeld(shard, Claim.Kind.SPEAKER, true)
+        shard.switch(true)
+        shard.entity("sound").command(ProtoMessage(ProtoWriter().string(2, "sleep.sound.rain").toByteArray()))
+        assertEquals("the panel would give it the speaker, over the call", 0, panel.speaker.takes)
+        assertEquals("sleep.status.waiting", panel.status.current?.text)
+        assertTrue(speakers.isEmpty())
+        panel.claimHeld(shard, Claim.Kind.SPEAKER, false)
+        until("playing") { speakers.singleOrNull()?.loudest?.isNotEmpty() == true }
+        assertEquals("On", shard.entity("playing").shownState())
+    }
+
+    @Test fun `however fast it's changed, the speaker goes with the last sound, and stopping leaves no thread`() {
+        panel.runShard(shard()) { shard ->
+            shard.switch(true)
+            for (sound in listOf("rain", "waves", "brown")) shard.entity("sound").command(ProtoMessage(ProtoWriter().string(2, "sleep.sound.$sound").toByteArray()))
+            shard.switch(false)
+            until("quiet") { players() == 0 }
+            assertFalse(panel.speaker.isHeld)
+            assertEquals("Off", shard.entity("playing").shownState())
+            shard.switch(true)
+            until("playing") { speakers.last().loudest.isNotEmpty() }
+            shard.switch(false)
+            // The shard stops while that fades.
+        }
+        assertEquals(0, players())
+        assertEquals("each one opened is closed", speakers.size, closed.get())
+    }
+
+    @Test fun `its fade is heard before the speaker is closed`() {
+        val said = java.util.Collections.synchronizedList(ArrayList<Int>())
+        val held = object : Speaker {
+            override val buffered = Player.RATE / 2
+            override fun write(samples: ShortArray): Boolean { said += samples.maxOf { abs(it.toInt()) }; Thread.sleep(1); return true }
+            override fun close() {}
+        }
+        panel.runShard(SleepSoundsShard { held }) { shard ->
+            shard.switch(true)
+            until("heard") { said.lastOrNull().let { it != null && it > 500 } }
+            shard.switch(false)
+            until("quiet") { players() == 0 }
+            assertEquals("half a second of silence behind the fade", List(5) { 0 }, said.takeLast(5))
+        }
     }
 
     @Test fun `a new sound takes over and the old one doesn't take the speaker with it`() = panel.runShard(shard()) { shard ->
         shard.switch(true)
         shard.entity("sound").command(ProtoMessage(ProtoWriter().string(2, "sleep.sound.rain").toByteArray()))
-        until("the first is gone") { closed.get() == 1 }
+        until("the first is gone") { speakers.size == 2 && players() == 1 }
         assertTrue(panel.speaker.isHeld)
         assertEquals("sleep.sound.rain", shard.entity("sound").shownState())
     }
@@ -99,7 +149,7 @@ class SleepSoundsShardTest {
         panel.volumeChanged(shard, level = 0f, gain = 0f)
         shard.switch(true)
         until("playing") { speakers.singleOrNull()?.loudest.orEmpty().size > 20 }
-        assertEquals(0, speakers.single().loudest.max())
+        assertEquals(0, speakers.single().loudest.toList().max())
     }
 
     @Test fun `a panel that can't play says so, and the switch goes off`() {

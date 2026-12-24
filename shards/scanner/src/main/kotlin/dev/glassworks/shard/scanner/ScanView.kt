@@ -33,9 +33,19 @@ internal class ScanView(context: Context, theme: ShardTheme, mirrored: Boolean) 
     /** Any thread. */
     fun show(picture: Picture) = preview.show(picture)
 
+    /** Main thread. No picture, until the next one. */
+    fun clear() = preview.clear()
+
     private class Preview(context: Context, private val radius: Float, private val mirrored: Boolean) : View(context) {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { color = 0x14ffffff }
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        private val place = Matrix()
         @Volatile private var bitmap: Bitmap? = null
+
+        // Two pictures in turn, one on the screen while the next is drawn: a small panel hasn't the memory for a new one
+        // eight times a second. The camera's thread.
+        private val pictures = arrayOfNulls<Bitmap>(2)
+        private var next = 0
+        private var pixels = IntArray(0)
 
         override fun onMeasure(widthSpec: Int, heightSpec: Int) {
             val w = MeasureSpec.getSize(widthSpec)
@@ -45,26 +55,40 @@ internal class ScanView(context: Context, theme: ShardTheme, mirrored: Boolean) 
         }
 
         fun show(picture: Picture) {
-            val pixels = IntArray(picture.luma.size) { (picture.luma[it].toInt() and 0xFF) * 0x010101 or BLACK }
-            bitmap = Bitmap.createBitmap(pixels, picture.width, picture.height, Bitmap.Config.ARGB_8888)
+            if (pixels.size != picture.luma.size) pixels = IntArray(picture.luma.size)
+            for (n in pixels.indices) pixels[n] = (picture.luma[n].toInt() and 0xFF) * 0x010101 or BLACK
+            val b = pictures[next]?.takeIf { it.width == picture.width && it.height == picture.height }
+                ?: Bitmap.createBitmap(picture.width, picture.height, Bitmap.Config.ARGB_8888).also { pictures[next] = it }
+            b.setPixels(pixels, 0, picture.width, 0, 0, picture.width, picture.height)
+            next = 1 - next
+            bitmap = b
             postInvalidate()
         }
 
+        fun clear() {
+            bitmap = null
+            invalidate()
+        }
+
         override fun onDraw(canvas: Canvas) {
+            paint.shader = null
+            paint.color = EMPTY
             bitmap?.let { b ->
                 // It fills the frame, cut at the sides, and turned like a mirror so a hand moves the way it looks.
                 val scale = maxOf(width / b.width.toFloat(), height / b.height.toFloat())
                 paint.color = BLACK
                 paint.shader = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
-                    setLocalMatrix(Matrix().apply {
-                        setScale(if (mirrored) -scale else scale, scale)
-                        postTranslate((width + (if (mirrored) 1 else -1) * b.width * scale) / 2, (height - b.height * scale) / 2)
-                    })
+                    place.setScale(if (mirrored) -scale else scale, scale)
+                    place.postTranslate((width + (if (mirrored) 1 else -1) * b.width * scale) / 2, (height - b.height * scale) / 2)
+                    setLocalMatrix(place)
                 }
             }
             canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), radius, radius, paint)
         }
 
-        private companion object { const val BLACK = 0xff000000.toInt() }
+        private companion object {
+            const val BLACK = 0xff000000.toInt()
+            const val EMPTY = 0x14ffffff
+        }
     }
 }

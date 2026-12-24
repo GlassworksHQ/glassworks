@@ -26,11 +26,18 @@ class SleepSoundsShard internal constructor(private val open: (Int) -> Speaker) 
     private val lock = Any()
     private lateinit var shard: ShardContext
     private lateinit var entities: List<ApiEntity>
+
+    /** The one that's playing, or null: nothing is on, or it waits for the speaker. */
     private var player: Player? = null
 
-    /** The owner wants it on. It may still be [waiting] for the speaker. */
+    /** Every player that hasn't ended, the ones fading out too. The speaker is let go with the last. */
+    private val live = HashSet<Player>()
+
+    /** The owner wants it on. */
     private var on = false
-    private var waiting = false
+
+    /** Something else holds the speaker, a call or a conversation. The claim is given all the same, so this is what says no. */
+    private var busy = false
     @Volatile private var gain = 1f
 
     override fun start(context: ShardContext) {
@@ -56,11 +63,12 @@ class SleepSoundsShard internal constructor(private val open: (Int) -> Speaker) 
     }
 
     override fun stop() {
-        val last = synchronized(lock) {
+        val all = synchronized(lock) {
             on = false
-            player.also { silence() }
+            silence()
+            live.toList()
         }
-        last?.join(STOP_MS)
+        for (p in all) p.end(STOP_MS)
         shard.speaker.release()
     }
 
@@ -70,7 +78,10 @@ class SleepSoundsShard internal constructor(private val open: (Int) -> Speaker) 
         when (event) {
             is ShardEvent.VolumeGain -> gain = event.gain
             is ShardEvent.ClaimHeld -> if (event.claim == Claim.Kind.SPEAKER) synchronized(lock) {
-                if (event.held) { waiting = on; silence() } else if (waiting) begin()
+                if (busy != event.held) {
+                    busy = event.held
+                    if (on) { silence(); begin() }
+                }
             }
             else -> {}
         }
@@ -84,7 +95,7 @@ class SleepSoundsShard internal constructor(private val open: (Int) -> Speaker) 
         synchronized(lock) {
             if (to == on) return
             on = to
-            if (to) begin() else { waiting = false; silence() }
+            if (to) begin() else silence()
         }
         shard.publishStates()
     }
@@ -96,26 +107,25 @@ class SleepSoundsShard internal constructor(private val open: (Int) -> Speaker) 
 
     /** Plays again with what was just chosen, if it's playing. */
     private fun restart() {
-        synchronized(lock) { if (player != null) { silence(); begin() } }
+        synchronized(lock) { if (on) { silence(); begin() } }
         shard.publishStates()
     }
 
     /** Under [lock]: takes the speaker and plays, or waits for whoever has it. */
     private fun begin() {
-        if (!shard.speaker.take()) {
-            waiting = true
+        if (busy || !shard.speaker.take()) {
             shard.status.show(shard.words("sleep.status.waiting"), ShardStatus.State.WORKING)
             return
         }
-        waiting = false
         lateinit var mine: Player
         mine = Player(Sound.of(sound(), Player.RATE), minutes() * 60, { level() / 100f * gain }, open) { end -> finished(mine, end) }
         player = mine
+        live += mine
         mine.start()
         shard.status.show(shard.words("sleep.status.playing", "sound" to shard.words("sleep.sound.${sound()}")), ShardStatus.State.OK)
     }
 
-    /** Under [lock]: has the player fade out. It lets go of the speaker itself, once it's silent. */
+    /** Under [lock]: has the player fade out. The speaker goes with the last one, once it's silent. */
     private fun silence() {
         player?.stop()
         player = null
@@ -125,11 +135,11 @@ class SleepSoundsShard internal constructor(private val open: (Int) -> Speaker) 
     /** [who] fell silent, on its own thread: at the end of its time, when it was stopped, or because Android took its sound away. */
     private fun finished(who: Player, end: Player.End) {
         synchronized(lock) {
-            // Another plays by now, and keeps the speaker.
-            if (player != null && player !== who) return
+            live -= who
+            if (live.isEmpty()) shard.speaker.release()
+            // It was told to stop: what's on, and what the status says, is about what came after it.
+            if (player !== who) return
             player = null
-            shard.speaker.release()
-            if (end == Player.End.STOPPED) return
             on = false
             if (end == Player.End.TIME) shard.status.clear() else shard.status.show(shard.words("sleep.status.failed"), ShardStatus.State.PROBLEM)
         }

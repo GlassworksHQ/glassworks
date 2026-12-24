@@ -80,6 +80,24 @@ class GuestWifiShardTest {
         assertFalse((panel.prefs.values.values + shard.entities().map { it.shownState() }).any { "horse" in "$it" })
     }
 
+    @Test fun `on a small square panel the words fit under the code, and a phone still reads it`() = panel.runShard(GuestWifiShard()) { shard ->
+        panel.prefs.values += mapOf("network" to "Guests", "readable" to true)
+        panel.secrets.values["password"] = "correct horse"
+        val view = show(shard)!! as ViewGroup
+        view.measure(View.MeasureSpec.makeMeasureSpec(260, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(220, View.MeasureSpec.AT_MOST))
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        val words = view.getChildAt(1) as ViewGroup
+        assertTrue("${words.bottom} of ${view.height}", words.bottom <= 220 && words.getChildAt(words.childCount - 1).bottom <= words.height)
+        assertEquals("in the middle", 260 / 2f, view.getChildAt(0).run { (left + right) / 2f }, 1f)
+        assertEquals("Guests", scan(view, 260).ssid)
+    }
+
+    @Test fun `more than a code holds is said, not a crash`() = panel.runShard(GuestWifiShard()) { shard ->
+        panel.prefs.values["network"] = "x".repeat(5_000)
+        show(shard)
+        assertEquals("wifi.long", panel.overlays.current!!.message)
+    }
+
     @Test fun `an open network has no password, and no network has no code`() = panel.runShard(GuestWifiShard()) { shard ->
         assertEquals("wifi.none", run { show(shard); panel.overlays.current!!.message })
         panel.prefs.values["network"] = "Guests"

@@ -3,6 +3,7 @@
   "wifi.title": "Guest Wi-Fi",
   "wifi.scan": "Scan with your phone's camera to join",
   "wifi.none": "Set the network's name in this shard's settings first.",
+  "wifi.long": "The network's name or password is too long for a code. Check both in this shard's settings.",
   "wifi.network": "Network name",
   "wifi.password": "Password",
   "wifi.hidden": "Hidden network",

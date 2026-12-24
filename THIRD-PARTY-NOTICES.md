@@ -35,6 +35,7 @@ missing from section 1.
    - [glassworks.dev, the project site](#glassworksdev-the-project-site)
 5. [Official shards](#5-official-shards)
    - [Intercom](#intercom)
+   - [Scanner and Guest Wi-Fi](#scanner-and-guest-wi-fi)
 6. [Not distributed by this project](#6-not-distributed-by-this-project)
 7. [Corresponding source for GPL, LGPL and MPL parts](#7-corresponding-source-for-gpl-lgpl-and-mpl-parts)
 
@@ -895,7 +896,11 @@ Android's own `libz`, `libaaudio`, `libOpenSLES`, `liblog` and `libc` are linked
 The Scanner and Guest Wi-Fi shards (`shards/scanner`, `shards/guestwifi`, #941) each carry one library in their dex:
 
 - **ZXing core** 3.5.3 (`com.google.zxing:core`), Apache-2.0, "Copyright 2007 ZXing authors",
-  https://github.com/zxing/zxing: reads and draws barcodes and QR codes.
+  https://github.com/zxing/zxing: reads and draws barcodes and QR codes. From its `NOTICE`: "Barcode4J. Copyright 2002-2010
+  Jeremias Märki. Copyright 2005-2006 Dietmar Bürkle. Portions of this software were contributed under section 5 of the
+  Apache License. Contributors are listed under: http://barcode4j.sourceforge.net/contributors.html"
+
+These two are examples for shard authors, and aren't in the app or in a release yet.
 
 ## 6. Not distributed by this project
 

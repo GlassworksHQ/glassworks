@@ -4,6 +4,7 @@ package dev.glassworks.shard.guestwifi
 
 import android.os.Handler
 import android.os.Looper
+import com.google.zxing.WriterException
 import dev.glassworks.esphome.ApiEntity
 import dev.glassworks.esphome.ButtonEntity
 import dev.glassworks.shard.Overlay
@@ -67,8 +68,15 @@ class GuestWifiShard : Shard {
             return
         }
         val password = shard.secrets.get(WIFI_KEY).orEmpty()
+        val code = try {
+            WifiCode.modules(WifiCode.text(network, password, shard.prefs.getBoolean(HIDDEN, false)))
+        } catch (_: WriterException) {
+            // More than a QR code holds: something else was pasted there.
+            card = shard.overlays.showText(words("wifi.title"), words("wifi.long"), OverlayOptions(timeoutMs = 10_000, wakeScreen = true))
+            return
+        }
         val view = WifiCard(
-            shard.appContext, shard.theme, WifiCode.modules(WifiCode.text(network, password, shard.prefs.getBoolean(HIDDEN, false))),
+            shard.appContext, shard.theme, code,
             network = network, hint = words("wifi.scan"),
             password = password.takeIf { it.isNotEmpty() && shard.prefs.getBoolean(READABLE, false) },
         )
