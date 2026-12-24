@@ -449,4 +449,16 @@ internal class PageLengths(private val page: () -> HostViewport) {
     fun box(raw: String, auto: Boolean = false) = ButtonCardCss.box(raw, auto, page())?.onEach(::note)
 
     private fun note(length: ButtonCardCss.Length) { if (length.unit == "vw" || length.unit == "vh") askPage = true }
+
+    /** A `transform` of one `translate()`, across and down; null for any other. */
+    fun translate(v: String): Pair<ButtonCardCss.Length, ButtonCardCss.Length>? {
+        val m = Regex("""^translate(x|y)?\(([^)]*)\)$""", RegexOption.IGNORE_CASE).matchEntire(v.trim()) ?: return null
+        val parts = m.groupValues[2].split(',').map { length(it.trim()) ?: return null }
+        val zero = ButtonCardCss.Length(0f, "px")
+        return when (m.groupValues[1].lowercase(Locale.ROOT)) {
+            "x" -> parts[0] to zero
+            "y" -> zero to parts[0]
+            else -> parts[0] to (parts.getOrNull(1) ?: zero)
+        }
+    }
 }
