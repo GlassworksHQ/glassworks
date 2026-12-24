@@ -37,9 +37,9 @@ import dev.glassworks.engine.vitro.ui.MediaSourceResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
+import dev.glassworks.engine.vitro.ui.holds
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
-import dev.glassworks.engine.vitro.ui.windowWidthDp
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -204,7 +204,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         }
         val ownActions = el.type == "service-button" || el.type == "action-button" || el.type == "state-label"
         val view: View = if (explicitSize && el.type != "image") {
-            ElementBox(ctx.context, built, spillTouch = ownActions).also { box ->
+            ElementBox(ctx.context, built, spillTouch = ownActions, rtl = ElementTextStyle(ctx, style).rtl).also { box ->
                 if (!ownActions) bindActions(box, el, "more-info")
             }
         } else {
@@ -230,8 +230,8 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         if (el.title == null && eid != null && el.type != "state-label") {
             observe(eid) { s -> setDescription(s?.let { "${it.displayName}: ${it.formattedState()}" } ?: eid) }
         }
-        // The element's own `opacity` (#3335). `toFloatOrNull` takes the spaces around it, as CSS does (" 0.25 ").
-        style?.text("opacity")?.toFloatOrNull()?.let { view.alpha = it.coerceIn(0f, 1f) }
+        elementAlpha(style)?.let { view.alpha = it }
+        style?.text("background-color")?.let { dev.glassworks.engine.vitro.theme.CssColors.parse(it) }?.let(view::setBackgroundColor)
         // No title and no entity (an `icon` or static `image` element): HA's computeTooltip from its tap and hold actions.
         if (el.title == null && eid == null && el.type != "state-label") setDescription(PictureTooltip.of(el.raw))
         floorplan.addView(
@@ -240,6 +240,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
                 el.xFrac, el.yFrac,
                 xPx = el.xPx * ctx.dp, yPx = el.yPx * ctx.dp,
                 widthSize = widthSize, heightSize = heightSize, transform = transform,
+                layer = elementLayer(style), takesTouch = style?.text("pointer-events")?.trim() != "none",
             ),
         )
         if (el.type in ROUTED_TYPES) {
@@ -249,14 +250,9 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         if (conditions.isNotEmpty()) showWhile(view, conditions)
     }
 
-    /** Shows [view] while [conditions] pass, checked again as their entities or the window's width change, and each second for the clock or the user. */
+    /** Shows [view] while [conditions] pass, checked again as their entities or the window's size change, and each second for the clock or the user. */
     private fun showWhile(view: View, conditions: List<VisibilityCondition>) {
-        val update = {
-            val widthDp = ctx.windowWidthDp()
-            val userId = ctx.haUser().optString("id", "").ifEmpty { null }
-            val shown = conditions.all { VisibilityCondition.evaluateAt(it, ctx.now(), ctx.store::get, widthDp, userId, ctx.scope.viewColumns) }
-            view.visibility = if (shown) VISIBLE else GONE
-        }
+        val update = { view.visibility = if (ctx.holds(conditions)) VISIBLE else GONE }
         val refs = LinkedHashSet<String>()
         conditions.forEach { it.referencedEntities(refs) }
         refs.forEach { id -> observe(id) { update() } }
@@ -376,15 +372,9 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     }
 
     private fun stateLabel(el: PictureElement, bindOwnActions: Boolean = true): View {
-        // hui-state-label-element: `div { padding: 8px; white-space: nowrap }` in the card's 14 px / 400 on a 1.6 line,
-        // nothing behind it. Its own `font-size` and `color` are the text's, as the div inherits them (#3335).
-        val size = cssPx(styleOf(el)?.text("font-size")) ?: 14f
-        val view = StateLabelView(ctx, extLabel(ctx, size, styleColor(el) ?: ctx.theme.primaryTextColor).apply {
-            maxLines = 1
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f))
-            minHeight = ((size * 1.6f + 16f) * ctx.dp).roundToInt()
-        }, iconPx(el, 24f))
+        // hui-state-label-element, nothing behind its text but the element's own background. Its `style`'s text CSS is
+        // the text's, as its div inherits it (#3335, #3993).
+        val view = StateLabelView(ctx, ElementTextStyle(ctx, styleOf(el)), iconPx(el, 24f))
         if (bindOwnActions) bindActions(view, el, "more-info")
         val eid = el.entity
         if (eid != null) {
@@ -547,6 +537,10 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
         val widthSize: ElementSize? = null,
         val heightSize: ElementSize? = null,
         val transform: ElementTransform? = null,
+        /** Its `z-index`: over the elements of a lower one, and over the ones before it of the same. */
+        val layer: Int = 0,
+        /** False with `pointer-events: none`: a touch goes to what's under it, though a routed label still gets its share. */
+        val takesTouch: Boolean = true,
     ) : FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
 
     override fun addView(child: View, params: android.view.ViewGroup.LayoutParams) {
@@ -557,7 +551,10 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
             p.width = own.width
             p.height = own.height
         }
-        super.addView(child, p)
+        // The picture is the first child, under them all.
+        var at = childCount
+        while (at > 1 && ((getChildAt(at - 1).layoutParams as? Params)?.layer ?: 0) > p.layer) at--
+        super.addView(child, at, p)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -681,20 +678,32 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
         return true
     }
 
-    private fun sendToSpill(box: ElementBox, ev: MotionEvent): Boolean {
-        if (!toLocal(box, ev.x, ev.y)) return false
-        val c = box.content
+    private fun sendToSpill(box: ElementBox, ev: MotionEvent): Boolean = sendTo(box, ev, box.content)
+
+    /** [ev] for [inner], in the element [child] or that element itself, whatever lies over it. */
+    private fun sendTo(child: View, ev: MotionEvent, inner: View? = null): Boolean {
+        if (!toLocal(child, ev.x, ev.y)) return false
         val copy = MotionEvent.obtain(ev)
-        copy.setLocation(touchPt[0] - c.left, touchPt[1] - c.top)
-        return try { c.dispatchTouchEvent(copy) } finally { copy.recycle() }
+        copy.setLocation(touchPt[0] - (inner?.left ?: 0), touchPt[1] - (inner?.top ?: 0))
+        return try { (inner ?: child).dispatchTouchEvent(copy) } finally { copy.recycle() }
     }
+
+    /** The element a press went to under one with `pointer-events: none`: Android would give it to the one on top. */
+    private var under: View? = null
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val action = ev.actionMasked
         if (action == MotionEvent.ACTION_DOWN) {
             spillBox = null
+            under = null
+            var through = false
+            fun own(c: View) = if (through) sendTo(c, ev).also { if (it) under = c } else super.dispatchTouchEvent(ev)
             for (i in childCount - 1 downTo 1) {
                 val c = getChildAt(i)
+                if ((c.layoutParams as? Params)?.takesTouch == false) {
+                    through = true
+                    continue
+                }
                 // A routed element's box doesn't take the press: the nearest one's does, once none on top of it has.
                 if (touch.isRouted(c)) {
                     if (c.visibility == VISIBLE && toLocal(c, ev.x, ev.y) && (insideBox(c) || insideContent(c))) return touch.press(ev)
@@ -713,17 +722,18 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
                         }
                     } else if (inBox) {
                         // Beside its pill, a sized button's box holds the press and does nothing with it.
-                        return inContent && super.dispatchTouchEvent(ev)
+                        return inContent && own(c)
                     }
                 } else if (inBox) {
                     // `_resolveGesture`: a press on an element that isn't routed is that element's, one with no action (an
                     // overlay picture) included: never the icon's under it or beside it.
-                    return takesTouches(c) && super.dispatchTouchEvent(ev)
+                    return takesTouches(c) && own(c)
                 }
             }
             return touch.press(ev)
         }
         if (touch.follow(ev)) return true
+        under?.let { return sendTo(it, ev) }
         val active = spillBox ?: return super.dispatchTouchEvent(ev)
         val handled = sendToSpill(active, ev)
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) spillBox = null
@@ -733,6 +743,7 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
     private fun collectOverflow(v: View, ox: Float, oy: Float, out: RectF) {
         out.union(ox, oy, ox + v.width, oy + v.height)
         if (v is PictureStateBadge) out.union(ox, oy, ox + v.width, oy + v.visualBottomPx)
+        (v as? ShadowedText)?.shadow?.let { s -> RectF(ox, oy, ox + v.width, oy + v.height).also { s.grow(it, resources.displayMetrics.density) }.let(out::union) }
         if (v is ViewGroup && !v.clipChildren) {
             for (i in 0 until v.childCount) {
                 val c = v.getChildAt(i)
@@ -763,10 +774,6 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
         return false
     }
 }
-
-// ---------------------------------------------------------------------------------------------
-// humidifier
-// ---------------------------------------------------------------------------------------------
 
 internal object PictureElementsCardSpec : CardSpec(
     type = "picture-elements",

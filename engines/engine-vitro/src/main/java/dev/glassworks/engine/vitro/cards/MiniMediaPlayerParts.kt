@@ -22,6 +22,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
 import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -322,7 +323,8 @@ internal class MmpArtView(private val ctx: VitroCardContext) : View(ctx.context)
     private val rect = RectF()
     private val matrix = Matrix()
     var bitmap: Bitmap? = null
-        set(v) { if (field !== v) { field = v; invalidate() } }
+        // The shader holds the picture: art that's gone lets it go.
+        set(v) { if (field !== v) { field = v; if (v == null) paint.shader = null; invalidate() } }
     var backdrop: Bitmap? = null
         set(v) { if (field !== v) { field = v; invalidate() } }
     /** Where [backdrop] is (main.ts:271-277): loaded once, when the card's size is known, sharp at that size. */
@@ -382,17 +384,13 @@ internal class MmpArtView(private val ctx: VitroCardContext) : View(ctx.context)
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        clip.reset()
         rect.set(0f, 0f, w, h)
-        clip.addRoundRect(rect, radiusPx, radiusPx, Path.Direction.CW)
-        canvas.save()
-        canvas.clipPath(clip)
         val layer = if (opacity < 1f) canvas.saveLayerAlpha(rect, (opacity * 255).roundToInt()) else -1
         val contain = art != null && mode == "full-cover-fit"
         if (contain) {
             fillPaint.shader = null
             fillPaint.color = Color.BLACK
-            canvas.drawRect(rect, fillPaint)
+            canvas.drawRoundRect(rect, radiusPx, radiusPx, fillPaint)
         }
         // `background-position: center center` with `cover` (the larger scale) or `contain` (the smaller).
         val sx = w / bmp.width
@@ -400,11 +398,16 @@ internal class MmpArtView(private val ctx: VitroCardContext) : View(ctx.context)
         val s = if (contain) minOf(sx, sy) else maxOf(sx, sy)
         matrix.setScale(s, s)
         matrix.postTranslate((w - bmp.width * s) / 2f, (h - bmp.height * s) / 2f)
-        canvas.drawBitmap(bmp, matrix, paint)
+        if (contain) {
+            canvas.save()
+            canvas.clipPath(clip.apply { reset(); addRoundRect(rect, radiusPx, radiusPx, Path.Direction.CW) })
+            canvas.drawBitmap(bmp, matrix, paint)
+            canvas.restore()
+        } else canvas.drawPicture(bmp, matrix, rect, radiusPx, paint) // smooth corners, which a clip cuts in steps
         if (art != null && mode == "cover") {
             fillPaint.shader = null
             fillPaint.color = overlay
-            canvas.drawRect(rect, fillPaint)
+            canvas.drawRoundRect(rect, radiusPx, radiusPx, fillPaint)
         }
         if (layer >= 0) canvas.restoreToCount(layer)
         if (art != null && (mode == "full-cover" || mode == "full-cover-fit")) {
@@ -424,7 +427,6 @@ internal class MmpArtView(private val ctx: VitroCardContext) : View(ctx.context)
             if (ph > 0f) canvas.drawRoundRect(rect, radiusPx, radiusPx, fillPaint)
             fillPaint.shader = null
         }
-        canvas.restore()
     }
 
     private companion object {
@@ -494,14 +496,25 @@ internal class MmpIconButton(
         clipChildren = false
     }
 
-    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        val icon = getChildAt(0) ?: return
+    /** How far right and down of its whole px its exact box starts, device px. */
+    private var restX = 0f
+    private var restY = 0f
+
+    /** Once laid out: its card gives the rest its own rounding took ([restX], [restY]). */
+    fun placedAt(restX: Float, restY: Float) {
+        if (this.restX == restX && this.restY == restY) return
+        this.restX = restX
+        this.restY = restY
+        placeIcon()
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) = placeIcon()
+
+    private fun placeIcon() {
+        val icon = getChildAt(0) as? MdiIconView ?: return
         val inner = 48f * dp
-        val bx = if (pageRtl(this)) (right - left) - inner else 0f
-        val by = buttonTopCss * dp
-        val x = (bx + (inner - icon.measuredWidth) / 2f).roundToInt()
-        val y = (by + (inner - icon.measuredHeight) / 2f).roundToInt()
-        icon.layout(x, y, x + icon.measuredWidth, y + icon.measuredHeight)
+        val bx = if (pageRtl(this)) width - inner else 0f
+        icon.layoutGlyph(restX + bx + inner / 2f, restY + buttonTopCss * dp + inner / 2f)
     }
 }
 
@@ -538,6 +551,27 @@ internal class MmpSeparatorSpan : android.text.style.ReplacementSpan() {
         }
     }
 }
+
+/**
+ * Lays an icon out with the middle of its glyph ([MdiIconView.glyphPx]) at ([x], [y]), as GeckoView places one: its size
+ * stays a fraction of a px, its corner goes to a whole one.
+ */
+internal fun MdiIconView.layoutGlyph(x: Float, y: Float) {
+    val glyph = if (glyphPx > 0f) glyphPx else measuredWidth.toFloat()
+    val inset = kotlin.math.floor((measuredWidth - glyph) / 2f).toInt()
+    val left = (x - glyph / 2f).roundToInt() - inset
+    val top = (y - glyph / 2f).roundToInt() - inset
+    layout(left, top, left + measuredWidth, top + measuredHeight)
+}
+
+/** Draws [picture], placed by [at], in [box] with corners of [radius], smooth ones. [paint] keeps its shader for the next frame. */
+internal fun Canvas.drawPicture(picture: Bitmap, at: Matrix, box: RectF, radius: Float, paint: Paint) {
+    val shader = (paint.shader as? PictureShader)?.takeIf { it.picture === picture } ?: PictureShader(picture).also { paint.shader = it }
+    shader.setLocalMatrix(at)
+    drawRoundRect(box, radius, radius, paint)
+}
+
+private class PictureShader(val picture: Bitmap) : BitmapShader(picture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
 
 /** The long edge, px, at which a [w] by [h] picture covers a [boxW] by [boxH] box (`background-size: cover`). */
 internal fun coverLongEdge(w: Int, h: Int, boxW: Int, boxH: Int): Int =

@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Typeface
 import android.text.Layout
 import android.text.SpannableStringBuilder
@@ -17,11 +18,15 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.GeckoWrap
+import dev.glassworks.engine.vitro.ui.INK_FREE
+import dev.glassworks.engine.vitro.ui.ShowsInkPastLine
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.directionMark
+import dev.glassworks.engine.vitro.ui.drawText
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.showInkPast
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.cssTypeface
 
@@ -49,6 +54,12 @@ internal fun lineBox(ctx: VitroCardContext, tv: TextView, sizeCss: Float, lineHe
     val text = android.text.SpannableString(tv.text)
     text.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, total - above), cumulative || gecko, baseline), 0, text.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
     tv.text = text
+}
+
+/** [lineBox] for a text on a tight line that no box clips: its letters show past the line, above and below ([INK_FREE]). */
+internal fun openLineBox(ctx: VitroCardContext, tv: TextView, sizeCss: Float, lineHeight: Float, gecko: Boolean = false) {
+    lineBox(ctx, tv, sizeCss, lineHeight, gecko = gecko)
+    tv.showInkPast(INK_FREE)
 }
 
 /**
@@ -109,9 +120,22 @@ internal fun cssBlockText(ctx: VitroCardContext, sizeCss: Float, color: Int, wei
  * panel, where Android lays every view out left to right, a Hebrew dashboard's page is right to left all the same: there
  * an English title is a right-to-left paragraph, as HA's is (#2828).
  */
-internal open class CssBlockText(context: Context) : TextView(context), dev.glassworks.engine.vitro.ui.PicksLigatures {
+internal open class CssBlockText(context: Context) : TextView(context), dev.glassworks.engine.vitro.ui.PicksLigatures, ShowsInkPastLine {
     /** Its optional ligatures, picked by its text (VitroFonts.kt, cssLigatures). */
     override var ligatureRule: dev.glassworks.engine.vitro.ui.CssLigatureRule? = null
+
+    override var inkPast = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
+    override fun onDraw(canvas: Canvas) {
+        if (inkPast == 0 || !drawText(canvas, inkPast)) super.onDraw(canvas)
+    }
+
+    override fun hasOverlappingRendering(): Boolean = inkPast == 0 && super.hasOverlappingRendering()
 
     /** The text the caller set, and whether this view is setting its own lines. */
     private var whole: CharSequence = ""

@@ -13,6 +13,7 @@ import android.util.TypedValue
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.InkText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.platform.Platform
@@ -44,7 +45,7 @@ internal fun <T : TextView> T.smallStyle(ctx: VitroCardContext, cssPx: Float, co
  * text-overflow: ellipsis`, so its one line ends where GeckoView cuts it.
  */
 internal fun extLabel(ctx: VitroCardContext, sp: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
-    (if (cut) GeckoCutText(ctx.context) else TextView(ctx.context)).apply {
+    (if (cut) GeckoCutText(ctx.context) else InkText(ctx.context)).apply {
         textSize = sp
         setTextColor(color)
         cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
@@ -59,7 +60,7 @@ private fun spToPx(context: Context, sp: Float): Float =
  * text-overflow: ellipsis`, so its one line ends where GeckoView cuts it.
  */
 internal fun graphLabel(ctx: VitroCardContext, sp: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
-    (if (cut) GeckoCutText(ctx.context) else TextView(ctx.context)).apply {
+    (if (cut) GeckoCutText(ctx.context) else InkText(ctx.context)).apply {
         textSize = sp
         setTextColor(color)
         cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
@@ -158,6 +159,9 @@ internal class ClippedNameText(context: Context, private val density: Float) : G
     private var clipCss: Float? = null
         set(v) { if (field != v) { field = v; bare = null } }
     private var bare: GeckoBareCut? = null
+
+    /** Its line's own height, px. */
+    val textHeight: Int get() = layout?.height ?: height
 
     /** Preserve the CSS edge before the parent rounds the view width to a device pixel. */
     fun fitName(boxCss: Float) {
