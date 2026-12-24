@@ -155,7 +155,8 @@ jobs:
 
       # A push compares with the newest commit on its branch whose push run finished (passed or failed), not with the
       # push before it: a newer push takes the place of a waiting one on main and cancels a running one elsewhere
-      # (concurrency, above), and those changes must still be tested here. With no such run (or it can't be read or fetched), the push before it; then every job.
+      # (concurrency, above), and those changes must still be tested here. With no such run (or it can't be read or
+      # fetched), the push before it; then every job.
       - name: Pick the jobs
         id: pick
         env:
