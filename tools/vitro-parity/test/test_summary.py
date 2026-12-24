@@ -34,6 +34,11 @@ class SummaryTest(unittest.TestCase):
         self.assertNotIn("not in baseline.json", md)
         self.assertIn("https://example.invalid/artifact", md)
 
+    def test_charts_that_werent_judged_are_counted_and_none_isnt_said(self):
+        rep = {"results": [{"width": "wide", "case": "history-panel", "status": "match", "reasons": []}], "chartsNotJudged": 2}
+        self.assertIn("2 chart(s) off the screen whose texts weren't judged", S.markdown(rep))
+        self.assertNotIn("weren't judged", S.markdown({**rep, "chartsNotJudged": 0}))
+
     def test_the_strip_of_a_case(self):
         with tempfile.TemporaryDirectory() as d:
             self.report(d)

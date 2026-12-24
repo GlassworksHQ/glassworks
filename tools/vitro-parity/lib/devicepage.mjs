@@ -1512,6 +1512,8 @@ export async function pageProbe(opts, topLevelViewCards) {
       if (formatLocale) formatLocale.polyfilled = !!Intl.NumberFormat.polyfilled;
     }
   } catch (e) { /* no formatters yet: HA isn't up */ }
+  // `waiting`: HA holds back a chart's changes while it's off the screen (ha-chart-base's `_deferUpdate`), so it stands as
+  // nobody will see it: once scrolled to, it's drawn anew ([chartsInView]).
   // A chart's own texts (axis numbers, "No data"), which no DOM node holds (#3528): zrender's display list has every text
   // ECharts draws, one element a line, and leaves out the labels it hides. Boxes in CSS px in the viewport.
   const chartTexts = (chart, at) => {
@@ -1531,7 +1533,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       const m = el.transform || [1, 0, 0, 1, 0, 0];
       const turned = Math.abs(m[1]) > 1e-3 || Math.abs(m[2]) > 1e-3;
       out.push({
-        text: String(s.text), x: at.x + m[0] * left + m[4], w: m[0] * w, cy: at.y + m[3] * (b.y + b.height / 2) + m[5],
+        text: String(s.text), x: at.x + m[0] * left + m[4], w: m[0] * w, cy: at.y + m[3] * (s.textBaseline === 'middle' ? s.y : b.y + b.height / 2) + m[5],
         align, font: s.font, baseline: s.textBaseline, color: String(s.fill), ...(turned ? { turned } : {}),
       });
     }
@@ -1540,6 +1542,7 @@ export async function pageProbe(opts, topLevelViewCards) {
   // Each ECharts canvas: its box (CSS px in the viewport), the bitmap zrender gave it (`canvas.width`/`height`, device
   // px) and the section it is in, so a chart's own placement and scale can be read next to Vitro's (#1306).
   const charts = [];
+  const chartElements = [];
   for (const e of all) {
     if (e.localName !== 'ha-chart-base' || !e.shadowRoot) continue;
     let si = -1;
@@ -1549,9 +1552,12 @@ export async function pageProbe(opts, topLevelViewCards) {
     for (const c of e.shadowRoot.querySelectorAll('canvas')) {
       const r = c.getBoundingClientRect();
       if (r.width < 1 || r.height < 1) continue;
-      charts.push({ section: si, x: r.x, y: r.y, w: r.width, h: r.height, bw: c.width, bh: c.height, texts: chartTexts(e.chart, r) });
+      const waiting = !!(e._pendingUpdate || e._pendingSetup);
+      charts.push({ section: si, x: r.x, y: r.y, w: r.width, h: r.height, bw: c.width, bh: c.height, texts: chartTexts(e.chart, r), ...(waiting ? { waiting } : {}) });
+      chartElements.push(e);
     }
   }
+  if (typeof window !== 'undefined') window.__gwCharts = { elements: chartElements, texts: chartTexts };
   // Each calendar card's month grid (HA's FullCalendar, whose own class names are hashed: HA names its parts with
   // `dayRowClass`, `dayCellTopClass` and `moreLinkClass`), so where its weeks and "+N" links land can be read next to
   // Vitro's: each week row's box and the bottom of its tallest day top (CSS px in the viewport), each day's events box,
@@ -3380,6 +3386,7 @@ export function probeSource(topLevelViewCards) {
       };
     }
     if (opts?.cardTap) r.cardTap = (${cardTapState})(opts.cardTap);
+    if (opts?.chartsInView) return (${chartsInView})(r);
     r.configHold = window.__gwConfigHold || null;
     r.frameMark = (${frameMark})(opts, r.slots[0]);
     if (opts?.popup) r.popUpCover = extra.popUpInfo?.cover ?? null;
@@ -3394,6 +3401,31 @@ export function probeSource(topLevelViewCards) {
     r.hasRestyled = h.restyled;
     return r;
   }`;
+}
+
+/**
+ * [r], a probe's answer, with `chartsInView`: the texts of each of its charts HA's page was holding changes back for (#3528),
+ * by its place in `charts`, from the chart's own corner. Each is scrolled into view, as a person would, until HA has drawn it
+ * anew; one that takes longer than [LIMIT] is left out and stays `waiting`. It moves the page, so it's asked for only after the
+ * picture. Runs inside HA's page: self-contained, as [pageProbe], whose list of the charts' elements it reads.
+ */
+export async function chartsInView(r) {
+  const LIMIT = 1500;
+  const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });
+  const { elements, texts } = window.__gwCharts;
+  r.chartsInView = [];
+  for (const [at, e] of elements.entries()) {
+    if (!r.charts[at].waiting) continue;
+    e.scrollIntoView({ block: 'center', behavior: 'instant' });
+    const until = Date.now() + LIMIT;
+    while ((e._pendingUpdate || e._pendingSetup) && Date.now() < until) await pause(50);
+    if (e._pendingUpdate || e._pendingSetup) continue;
+    // ECharts draws what it was given on its next frame.
+    await pause(50);
+    e.chart?.getZr?.().flush?.();
+    r.chartsInView.push({ at, texts: texts(e.chart, { x: 0, y: 0 }) });
+  }
+  return r;
 }
 
 /**
