@@ -78,8 +78,9 @@ data class CardScope(
     /** The screen's density, read once for [context] (a font copy reads its own). */
     val dp: Float = context.resources.displayMetrics.density
 
-    /** The corners set for the card's icon and features. A copy, for another card or theme, reads its own. */
-    internal val corners = CardCorners()
+    /** The corners set for the card's icon and features. A copy for another card or theme reads its own; one for a font is the same card. */
+    internal var corners = CardCorners()
+        private set
 
     /**
      * This scope for a card that sets its own `font-family`: its views are built on a [VitroFontContext]. The same scope
@@ -88,7 +89,7 @@ data class CardScope(
      * on a wrapper stays put when the page's changes.
      */
     fun withFontFamily(fontFamily: String): CardScope =
-        if (cardFontFamily() == fontFamily) this else copy(context = VitroFontContext(context, fontFamily))
+        if (cardFontFamily() == fontFamily) this else copy(context = VitroFontContext(context, fontFamily)).also { it.corners = corners }
 
     /** The `font-family` of the nearest [VitroFontContext] in [context] (a card's or the view root's), or null. */
     private fun cardFontFamily(): String? {
