@@ -82,7 +82,7 @@ class VideoSlideTest {
         context.prefs.edit().putString(PhotoKeys.SOURCE, PhotoKeys.IMMICH).putString(PhotoKeys.IMMICH_URL, "https://photos.example.com")
             .putString(PhotoKeys.IMMICH_ALBUM, "9d3e7b51-2c4a-4f6e-8b1d-0a1b2c3d4e5f").putBoolean(PhotoKeys.VIDEOS, true)
             .putBoolean(PhotoKeys.CLOCK, false).commit()
-        context.secrets.set(PhotoKeys.IMMICH_KEY, "k3y")
+        context.secrets.put(PhotoKeys.IMMICH_KEY, "k3y")
     }
 
     @After fun close() {
