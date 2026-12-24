@@ -210,14 +210,14 @@ internal object VitroImageCache {
         }
     }
 
-    /** Registers a [ComponentCallbacks2] on [app] that calls [trim]; returns the unregistration handle. */
+    /** Registers a [ComponentCallbacks2] on [app] that calls [trim], then [also]; returns the unregistration handle. */
     @Suppress("DEPRECATION")
-    fun registerTrim(app: Application): () -> Unit {
+    fun registerTrim(app: Application, also: (level: Int) -> Unit = {}): () -> Unit {
         val cb = object : ComponentCallbacks2 {
-            override fun onTrimMemory(level: Int) { trim(level) }
+            override fun onTrimMemory(level: Int) { trim(level); also(level) }
             override fun onConfigurationChanged(newConfig: Configuration) {}
             @Deprecated("Deprecated in Android")
-            override fun onLowMemory() { trim(ComponentCallbacks2.TRIM_MEMORY_COMPLETE) }
+            override fun onLowMemory() = onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
         }
         app.registerComponentCallbacks(cb)
         return { app.unregisterComponentCallbacks(cb) }

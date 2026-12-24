@@ -14,6 +14,7 @@ import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.HaErrorCardView
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.BubblePopUps
 import dev.glassworks.engine.vitro.model.HaCardSize
 import dev.glassworks.engine.vitro.model.HaConfigErrors
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -70,6 +71,12 @@ class HaConfigErrorsTest {
             assertEquals("the built-in `heat-pump` card", decided(stacked, newer))
             assertNull("a card we know", decided("""{"type": "tile", "entity": "light.a"}""", newer))
         }
+        // What a closed pop-up holds isn't part of its view: the pop-up alone opens in HA's page.
+        val popUp = """{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#k", "cards": [$stacked]}"""
+        fun opened(version: String) = NewerCards.popUpReason(BubblePopUps.ownCards(card(popUp)), JSONObject().put("version", version))
+        assertNull(decided(popUp, "2027.1.0"))
+        assertEquals("the built-in `heat-pump` card", opened("2027.1.0"))
+        assertNull("on 2026.12 it's an error card in the pop-up", opened("2026.12.3"))
     }
 
     @Test

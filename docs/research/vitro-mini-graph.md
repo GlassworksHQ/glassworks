@@ -217,7 +217,7 @@ as the card does. The graph itself isn't mirrored.
 
 ### Dates and times
 
-The card's formats come from Firefox 159, the GeckoView pin's version (`locale-data.mjs --formats-firefox`): with `hour: 'numeric', minute: 'numeric'` it
+The card's formats come from Firefox 159, the GeckoView pin's version (`locale-data.mjs`): with `hour: 'numeric', minute: 'numeric'` it
 writes `00:07` where Chromium 141's `minute: '2-digit'` gives `0:07`, and its Hebrew says "PM" where Chromium's says "אחה״צ". The same check found
 that HA's own `formatTime` on a 24-hour clock writes `09:07` in GeckoView and `9:07` in Chromium 141 in 44 of the 69 tables (German, French, British English),
 so `time.h23` is Firefox's now as well.
