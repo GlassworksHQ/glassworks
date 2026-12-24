@@ -438,6 +438,22 @@ class ZoomableChartTest {
         assertEquals("as at first", before, lefts(card))
     }
 
+    /** The card draws itself anew ([ZoomableChart.draw]) each time a zoom is over, and not while the fingers are on it. */
+    @Test fun aCardInAFixedSlotIsDrawnAnewOnceWhenTheFingersGoAndThenRests() {
+        val card = both(JSONObject().put("grid_options", JSONObject().put("rows", 8)), height = 500)
+        val line = hosts(card)[1]
+        fun drawn(): Any = org.robolectric.util.ReflectionHelpers.getField<Any>(line, "scene")
+        fun times(what: () -> Unit): Int { var last = drawn(); var n = 0; repeat(12) { if (it == 0) what(); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)); if (drawn() !== last) { n++; last = drawn() } }; return n }
+        assertEquals("a pinch on its way", 0, times { pinch(line.chart) })
+        assertTrue(line.zoom.isZoomed)
+        assertEquals("the fingers go", 1, times { touch(line.chart, secondUp, 140f to 30f, 320f to 30f); touch(line.chart, MotionEvent.ACTION_UP, 140f to 30f) })
+        assertEquals("and then nothing", 0, times { })
+        assertTrue("no layout is waited for", !card.isLayoutRequested && !scroll.isLayoutRequested)
+        // Without a finger, as the probe did, each step is a zoom that's over.
+        assertEquals(1, times { line.show(40.0, 60.0) })
+        assertEquals(1, times { line.show(41.0, 61.0) })
+    }
+
     @Test fun aLineChartInAFixedSlotGivesTheSliderItsRoomToo() {
         val card = both(JSONObject().put("grid_options", JSONObject().put("rows", 8)), height = 500)
         val line = hosts(card)[1]
