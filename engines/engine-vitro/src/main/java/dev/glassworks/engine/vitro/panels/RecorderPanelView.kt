@@ -196,7 +196,7 @@ internal abstract class RecorderPanelView(
             addView(results, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             historyScroll = this
         }
-        column.addView(content, LayoutParams(MATCH_PARENT, 0, 1f))
+        column.addView(aroundResults(content), LayoutParams(MATCH_PARENT, 0, 1f))
         main.addView(column, LayoutParams(0, MATCH_PARENT, 1f))
         sources()
         showRange()
@@ -397,6 +397,9 @@ internal abstract class RecorderPanelView(
             load()
         }
     }
+
+    /** What holds the results' [scroller], and floats over it. Called as the panel is made. */
+    protected open fun aroundResults(scroller: View): View = scroller
 
     protected abstract fun load()
     protected abstract fun cancelLoad()

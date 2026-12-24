@@ -2602,6 +2602,14 @@ export function panelState(opts) {
       }
     }
   }
+  if (action === 'zoom') {
+    // The part of the charts their zoom bar shows (#3783), once they're there; then their animation to it.
+    if (!pending && !window.__gwZoomed && find(el.shadowRoot, 'ha-chart-base')) {
+      el._zoomSliderChanged({ detail: { start: 40, end: 60 } });
+      window.__gwZoomed = performance.now();
+    }
+    if (!window.__gwZoomed || performance.now() - window.__gwZoomed < 1500) pending++;
+  }
   if (opts.panelAction === 'add_target') {
     const findAll = (root, name, out = []) => {
       if (!root) return out;

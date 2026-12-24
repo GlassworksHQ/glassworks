@@ -1145,6 +1145,10 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     val picker = panel.shownPicker ?: error("${case.id}: the add-target picker didn't open")
                     case.panelSearch?.let { picker.type(it); settle(view, ref, w, h) }
                 }
+                if (case.panelAction == "zoom") {
+                    ParityViews.all(panel).filterIsInstance<dev.glassworks.engine.vitro.panels.HistoryZoom>().single().show(40.0, 60.0)
+                    settle(view, ref, w, h)
+                }
                 // Template collection has no HA snapshot yet. Filters have no templates and need HA metadata.
                 val filterKey = when (case.panelAction) {
                     "filter_types", "filter_types_scrolled" -> "ui.components.filter-entity-types.caption"

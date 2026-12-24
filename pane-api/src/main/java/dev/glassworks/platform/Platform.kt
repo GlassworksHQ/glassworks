@@ -193,6 +193,12 @@ open class PlatformApi(
     val hasFrameCommitCallbacks: Boolean get() = apiLevel >= 29
 
     /**
+     * A view can keep Android's Back swipe off a part of itself near the screen's side (`setSystemGestureExclusionRects`,
+     * Android 10, which brought the swipe). Below it there's no such swipe.
+     */
+    val hasGestureExclusion: Boolean get() = apiLevel >= 29
+
+    /**
      * `Typeface.Builder` can open a font file at a variation (`'wght' 500`) (Android 8). Below it, a variable font
      * loads at its default instance only, and other weights are the nearest static face or a synthesized bold.
      */

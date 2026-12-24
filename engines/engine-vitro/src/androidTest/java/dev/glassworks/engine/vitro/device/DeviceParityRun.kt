@@ -216,6 +216,7 @@ class DeviceParityRun {
             "filter_types", "filter_types_scrolled" -> "ui.components.filter-entity-types.caption"
             "filter_causes" -> "ui.components.logbook.cause_filter.caption"
             "filter_integrations" -> "ui.panel.config.integrations.caption"
+            "zoom" -> ""
             else -> error("Unknown panel action $action")
         }
         fun current(): RecorderPanelView? {
@@ -228,6 +229,10 @@ class DeviceParityRun {
             val done = onMain {
                 val panel = current() ?: return@onMain false
                 if (panel.isLoading) return@onMain false
+                if (action == "zoom") {
+                    val zoom = VitroDump.all(panel).filterIsInstance<dev.glassworks.engine.vitro.panels.HistoryZoom>().single()
+                    return@onMain zoom.show(40.0, 60.0)
+                }
                 val pane = panel.sourcesPaneView ?: return@onMain false
                 if (!tapped) {
                     val label = dev.glassworks.engine.vitro.data.HaText.ui(key)

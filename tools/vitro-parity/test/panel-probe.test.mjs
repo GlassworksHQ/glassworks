@@ -787,3 +787,18 @@ test('ha-panel-history restores populated history when replacement subscription 
   await new Promise((r) => setImmediate(r));
   assert.equal(panelState({ panel: '/history' }).pending, 0);
 });
+
+test('zoom waits for the charts, moves them once and gives them time to get there', () => {
+  const { panel } = setupPanel();
+  const zooms = [];
+  panel._zoomSliderChanged = (ev) => zooms.push(ev.detail);
+  const poll = () => panelState({ panel: '/history', panelAction: 'zoom' });
+  assert.ok(poll().pending > 0);
+  assert.equal(zooms.length, 0);
+  panel.shadowRoot.children.push(new El('ha-chart-base'));
+  assert.ok(poll().pending > 0);
+  assert.deepEqual(zooms, [{ start: 40, end: 60 }]);
+  window.__gwZoomed -= 2000;
+  assert.equal(poll().pending, 0);
+  assert.equal(zooms.length, 1);
+});
