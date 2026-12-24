@@ -302,6 +302,21 @@ class ViewInCardTest {
         assertNotNull(holder())
     }
 
+    /** The cards stand on the notification's glass, so they're drawn for its colors, and again when those change. */
+    @Test
+    fun theCardsAreDrawnForTheGlass() {
+        post()
+        val first = asks.single().block
+        assertTrue(first.clearCards)
+        assertEquals(overlay.look.colors.tx, first.ink.text)
+        overlay.theme = { dev.glassworks.theme.Themes.pick("glassworks/light") }
+        overlay.applyTheme()
+        later(10)
+        assertEquals(2, asks.size)
+        assertFalse(asks[1].block.ink.dark)
+        assertTrue(asks[0].closed)
+    }
+
     /** Two notifications that show the same view, without a tag, are two: using one doesn't keep the other. */
     @Test
     fun anotherNotificationOfTheSameViewStartsAnew() {

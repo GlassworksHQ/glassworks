@@ -223,8 +223,7 @@ internal class IdleBlock(
         h.currentUserId = page.currentUserId
         if (page.resourcesKnown) h.resourcesList = page.resourcesList
         h.setThemes(page.themeCatalog)
-        // Over a photo light text, whatever the photo; to use, as the dashboard beside it.
-        h.setUserTheme(ProfileTheme(page.userThemeName, dark = block.use == null || page.darkMode))
+        h.setUserTheme(ProfileTheme(page.userThemeName, dark = block.ink.dark))
         val made = ArrayList<View>()
         val now = Shown(view.raw.toString(), h, made)
         h.scheduler.made = made
@@ -233,7 +232,7 @@ internal class IdleBlock(
         // A card that throws is HA's error card in its place ([buildCard]): this guards the layout round them.
         val built = h.runGuarded("build") {
             val resolved = ThemeResolver.resolve(h.themeCatalog, h.darkMode, view.theme ?: h.userThemeName)
-            val theme = if (block.clearCards) resolved.withoutCardSurface() else resolved
+            val theme = if (block.clearCards) resolved.withoutCardSurface(block.ink) else resolved
             val ctx = h.cardContext(theme, viewIndex = -1, viewType = view.type)!!
                 .let { VitroCardContext(it.session, it.scope.copy(beside = CardScope.Beside(opens?.let { o -> o::opens }))) }.withFontFamily(VitroFonts.familyFor(theme))
             val cards = h.layOut(view, ctx)
@@ -325,21 +324,23 @@ internal class IdleBlock(
     }
 }
 
-/** This theme with nothing drawn behind a card's content, and its text light enough for a photo. Icons keep their colors. */
-internal fun ResolvedTheme.withoutCardSurface(): ResolvedTheme = copy(
+/** This theme with nothing drawn behind a card's content, and its text in [ink]. Icons keep their colors. */
+internal fun ResolvedTheme.withoutCardSurface(ink: ViewBlock.Ink = ViewBlock.Ink.OVER_A_PHOTO): ResolvedTheme = copy(
     vars = vars + mapOf(
         "ha-card-background" to "transparent",
         "ha-card-border-width" to "0",
         "ha-card-border-color" to "transparent",
         "ha-card-box-shadow" to "none",
         "ha-card-backdrop-filter" to "none",
-        "primary-text-color" to "#ffffff",
-        "secondary-text-color" to "#ececec",
+        "primary-text-color" to css(ink.text),
+        "secondary-text-color" to css(ink.quiet),
     ),
     cardBackgroundColor = Color.TRANSPARENT,
     cardBorderColor = Color.TRANSPARENT,
     cardBorderWidthDp = 0f,
     cardElevationDp = 0f,
-    primaryTextColor = Color.WHITE,
-    secondaryTextColor = 0xFFECECEC.toInt(),
+    primaryTextColor = ink.text,
+    secondaryTextColor = ink.quiet,
 )
+
+private fun css(color: Int) = "#%06x".format(java.util.Locale.ROOT, color and 0xFFFFFF)

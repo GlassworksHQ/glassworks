@@ -15,11 +15,21 @@ data class ViewBlock(
     val view: String?,
     /** How wide the cards are. They're as tall as they need to be, and shrink to fit when there's less room. */
     val widthDp: Int,
-    /** No card backgrounds, borders or shadows, but one soft shade behind them all. */
+    /** No card backgrounds, borders or shadows. Over the screensaver there is one soft shade behind them all. */
     val clearCards: Boolean,
     /** Set when people use the cards as on the dashboard. Null: they only look at them. */
     val use: Use? = null,
+    /** What the cards are drawn for: a photo, or whatever the block is placed on. */
+    val ink: Ink = Ink.OVER_A_PHOTO,
 ) {
+    /** Colors that read on what is behind the block: [dark] picks the theme's light or dark side, and [clearCards] write in [text] and [quiet]. */
+    data class Ink(val dark: Boolean, val text: Int, val quiet: Int) {
+        companion object {
+            /** Light text, whatever the photo. */
+            val OVER_A_PHOTO = Ink(dark = true, text = 0xFFFFFFFF.toInt(), quiet = 0xFFECECEC.toInt())
+        }
+    }
+
     /**
      * What the cards do goes where it goes from the dashboard: their actions to Home Assistant, a link to the page. More
      * Info and pop-ups open on the page too, under the block: [onSheet] says when one of its cards opened one (true) and

@@ -201,6 +201,7 @@ data:
 ```
 
 - **It's a notification like any other:** it has a title, a message, buttons and a priority, joins the stack at the top right, and waits in the list during Do not disturb. A `normal` one moves to the list after 15 seconds, unless someone touches its cards. Then it stays until they close it or its `timeout` runs out.
+- **The cards are see-through:** they have no backgrounds or borders of their own, so they sit right on the notification, with text that suits its light or dark theme.
 - **Tall views scroll** inside the notification, and its buttons stay in place. The cards are 360 dp wide, about as wide as on a phone.
 - **More Info and pop-ups** opened from the cards come up as usual. The notification steps aside until you close them. A few things open in Home Assistant's own page instead, such as More Info for a person, or Assist. Then the notification moves to the list, and you can open it again from there.
 - **Updates with the same `tag`** change the text around the cards. The cards themselves stay put, even while someone is using them.

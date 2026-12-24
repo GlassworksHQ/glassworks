@@ -20,6 +20,8 @@ import dev.glassworks.engine.ViewProblem
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -97,13 +99,15 @@ class BlockInUseTest {
 
     private lateinit var handle: AutoCloseable
 
+    private var ink = ViewBlock.Ink(dark = true, text = 0xFFF0F0F0.toInt(), quiet = 0xFFAAAAAA.toInt())
+
     /** The last view the block drew. */
     private var drawn: View? = null
 
     private fun open(path: String = "lamp"): View {
         var shown: View? = null
         var problem: ViewProblem? = null
-        handle = page.openBlock(ViewBlock("cards", path, 360, clearCards = false, use = ViewBlock.Use({ sheets += it }) { dialogs++ })) { v, p -> shown = v; drawn = v; problem = p }!!
+        handle = page.openBlock(ViewBlock("cards", path, 360, clearCards = true, use = ViewBlock.Use({ sheets += it }) { dialogs++ }, ink = ink)) { v, p -> shown = v; drawn = v; problem = p }!!
         awaitCondition("the view", tick = { later(50) }) { shown != null || problem != null }
         assertNull(problem)
         return shown!!.also {
@@ -197,26 +201,28 @@ class BlockInUseTest {
         handle.close()
     }
 
-    /** The dashboard goes dark at sunset, and the card in the notification with it. */
+    /** Someone picks another theme or language for the dashboard: what's in the notification is drawn again too. */
     @Test
-    fun itFollowsTheDashboardsTheme() {
+    fun itIsDrawnAgainWithTheDashboard() {
         main.setUserTheme("default", true)
         val before = open()
         main.setUserTheme("default", false)
         awaitCondition("drawn again", tick = { later(50) }) { drawn !== before }
-        assertEquals(false, all(drawn!!).filterIsInstance<VitroView>().first().darkMode)
         handle.close()
     }
 
-    /** A card in the notification looks as it does on the dashboard beside it. */
+    /** The cards have no surface of their own, and read on what they're placed on, whatever the dashboard's mode is. */
     @Test
-    fun itsThemeIsTheDashboards() {
+    fun itIsDrawnForWhatIsBehindIt() {
         for (dark in listOf(true, false)) {
-            main.setUserTheme("default", dark)
+            main.setUserTheme("default", !dark)
             later(500)
-            assertEquals(dark, main.darkMode)
+            ink = ViewBlock.Ink(dark, text = if (dark) 0xFFF0F0F0.toInt() else 0xFF101418.toInt(), quiet = 0xFF777777.toInt())
             val shown = open()
             assertEquals("dark: $dark", dark, all(shown).filterIsInstance<VitroView>().first().darkMode)
+            val theme = ReflectionHelpers.getField<VitroCardContext>(all(shown).filterIsInstance<CardSurface>().first(), "ctx").theme
+            assertEquals(Color.TRANSPARENT, theme.cardBackgroundColor)
+            assertEquals(listOf(ink.text, ink.quiet), listOf(theme.primaryTextColor, theme.secondaryTextColor))
             root.removeView(shown)
             handle.close()
         }

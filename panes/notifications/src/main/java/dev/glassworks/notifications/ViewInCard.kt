@@ -46,6 +46,11 @@ internal class ViewInCard(
     /** What shows is that Home Assistant is away. */
     private var away = false
 
+    /** The cards have no surface of their own: they are drawn straight on the notification's glass, for its colors. */
+    private var ink = ink()
+
+    private fun ink() = ViewBlock.Ink(dark = !o.look.light, text = o.look.colors.tx, quiet = o.look.colors.mu)
+
     /** [onSheet] said true last. */
     private var aside = false
 
@@ -101,7 +106,7 @@ internal class ViewInCard(
         val width = (NotificationOverlay.CARD_DP - 2 * NotificationOverlay.CARD_SIDE_DP).toInt()
         val asked = at?.let {
             val use = ViewBlock.Use(::sheet) { if (isOpen) onDialog() }
-            o.openBlock?.invoke(ViewBlock(it.dashboard, it.view, width, clearCards = false, use = use), ::answered)
+            o.openBlock?.invoke(ViewBlock(it.dashboard, it.view, width, clearCards = true, use = use, ink = ink), ::answered)
         }
         if (asked == null) later.post { if (isOpen) onCannot() } else block = asked
     }
@@ -124,8 +129,13 @@ internal class ViewInCard(
         setPadding(o.px(16f), o.px(28f), o.px(16f), o.px(28f))
     }
 
-    /** The overlay's look or language may have changed. The view itself follows the dashboard's. */
+    /** The overlay's look or language may have changed. The page draws the view again for another language by itself. */
     fun restyle() {
+        val now = ink()
+        if (now != ink) {
+            ink = now
+            ask()
+        }
         if (!away || !isOpen) return
         removeAllViews()
         addView(offline(), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
