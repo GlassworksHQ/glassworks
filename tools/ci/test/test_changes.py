@@ -342,6 +342,107 @@ class NSPanelRadio(unittest.TestCase):
         self.assertTrue(runs([radio, bridge, dict(radio, url='/elsewhere/router.gbl')]))
 
 
+class AWorkflowChange(unittest.TestCase):
+    """A pull request that changes pr.yml: only the jobs it touches, and everything whenever that isn't certain."""
+    yml = (ROOT / '.github/workflows/pr.yml').read_text(encoding='utf-8')
+    # Every job nothing else needs, that decides nothing for others and shares no anchors.
+    ALONE = {'libs-api23', 'api23', 'vitro-parity-coverage', 'vitro-parity-issues', 'libs-publish', 'intercom', 'wake-word', 'web', 'refract',
+             'scripts', 'vitro-parity-web-cache', 'perf-webrtc', 'immich-contract', 'nspanel-radio', 'root', 'size', 'size-generic', 'branding', 'site'}
+
+    def edited(self, *jobs, line='    # edited'):
+        text = self.yml
+        for job in jobs:
+            self.assertEqual(text.count(f'\n  {job}:\n'), 1, job)
+            text = text.replace(f'\n  {job}:\n', f'\n  {job}:\n{line}\n')
+        return text
+
+    def runs(self, after, *others, before=None):
+        out = changes.narrow_workflow(before or self.yml, after, [changes.WORKFLOW, *others])
+        return {k for k, (r, _) in out.items() if r}, {why for _, why in out.values()}
+
+    def everything(self, after, why, before=None):
+        ran, said = self.runs(after, before=before)
+        self.assertEqual(ran, set(changes.RULES), why)
+        self.assertEqual(len(said), 1)
+        self.assertRegex(said.pop(), why)
+
+    def test_a_change_inside_one_job_runs_it_and_the_tests_that_read_the_file(self):
+        self.assertEqual(self.runs(self.edited('root'))[0], {'root', 'app', 'app_others'})
+        self.assertEqual(self.runs(self.edited('api23', 'branding'))[0], {'api23', 'branding', 'app', 'app_others'})
+        # Always runs, and holds the switches of its own ffmpeg steps.
+        self.assertEqual(self.runs(self.edited('scripts'))[0], {'perf', 'parity_ffmpeg', 'app', 'app_others'})
+
+    def test_the_other_files_still_run_what_they_need(self):
+        site = 'site/src/app/page.tsx'
+        self.assertEqual(self.runs(self.edited('root'), site)[0], {'root', 'app', 'app_others'} | running(site))
+        self.assertEqual(self.runs(self.edited('root'), 'gradle.properties')[0], set(changes.RULES))
+
+    def test_every_job_is_judged_and_any_doubt_runs_everything(self):
+        _, jobs = changes.split_workflow(self.yml)
+        self.assertLess(self.ALONE, set(jobs))
+        for job in jobs:
+            ran, _ = self.runs(self.edited(job))
+            if job in self.ALONE:
+                self.assertLess(len(ran), 7, job)
+                key = job.replace('-', '_')
+                self.assertTrue(key not in changes.RULES or key in ran, job)
+            else:
+                self.assertEqual(ran, set(changes.RULES), job)
+
+    def test_what_every_job_shares_runs_everything(self):
+        above = 'what stands above the jobs changed'
+        for a, b in (('\n  VITRO_GENERATED_SHARDS: 3\n', '\n  VITRO_GENERATED_SHARDS: 4\n'), ('\n  cancel-in-progress: ', '\n  # x\n  cancel-in-progress: '),
+                     ('\npermissions:\n', '\npermissions:\n  issues: read\n'), ('\n  pull_request:\n', '\n  pull_request:\n    branches: [main]\n')):
+            self.assertIn(a, self.yml)
+            self.everything(self.yml.replace(a, b, 1), above)
+        self.everything(self.edited('changes'), 'changes decides what other jobs run')
+        self.everything(self.edited('vitro-parity-select'), 'vitro-parity-select decides what other jobs run')
+
+    def test_a_job_others_need_or_that_shares_anchors_runs_everything(self):
+        self.everything(self.edited('app-apk'), 'other jobs need app-apk')
+        self.everything(self.edited('vitro-parity-big'), 'vitro-parity-big shares YAML anchors')
+        # An anchor the change itself adds or takes away.
+        self.everything(self.edited('root', line='    env: &mine'), 'root shares YAML anchors')
+        self.everything(self.yml, 'root shares YAML anchors', before=self.edited('root', line='    env: *mine'))
+
+    def test_a_new_missing_renamed_or_moved_job_runs_everything(self):
+        moved = 'a job was added, removed, renamed or moved'
+        self.everything(self.yml.replace('\n  root:\n', '\n  extra:\n    needs: changes\n\n  root:\n'), moved)
+        self.everything(self.yml.replace('\n  root:\n', '\n  roots:\n'), moved)
+        self.everything(self.yml, moved, before=self.yml.replace('\n  root:\n', '\n  extra:\n    needs: changes\n\n  root:\n'))
+
+    def test_a_layout_it_cannot_read_runs_everything(self):
+        for after in (self.yml.replace('\njobs:\n', '\n"jobs":\n'), self.edited('root', line='   odd: 1'), self.yml + '\nname: again\n',
+                      self.yml + '\n  # nobody\'s\n', self.yml + '\n  root:\n    needs: changes\n', self.yml + '\n  "quoted": {}\n',
+                      self.yml.replace('\n  root:\n    needs: changes\n', '\n  root:\n    needs:\n      - changes\n'), ''):
+            self.assertNotEqual(after, self.yml)
+            self.everything(after, 'pr.yml')
+
+    def test_pull_request_4080s_change_runs_everything(self):
+        # It changed the case selection, the picture job others need, and the job that shares its steps.
+        self.everything(self.edited('vitro-parity-select', 'vitro-parity', 'vitro-parity-big'), 'pr.yml')
+
+    def test_only_a_pull_request_is_narrowed(self):
+        diff = subprocess.CompletedProcess([], 0, stdout=f'M\0{changes.WORKFLOW}\0')
+        texts = [subprocess.CompletedProcess([], 0, stdout=t) for t in (self.yml, self.edited('root'))]
+        with patch.object(subprocess, 'run', side_effect=[diff, *texts]):
+            self.assertFalse(changes.from_git('base', 'head', pull_request=True)['web'][0])
+        with patch.object(subprocess, 'run', side_effect=[diff]):
+            self.assertTrue(all(r for r, _ in changes.from_git('base', 'head').values()))
+        failed = subprocess.CalledProcessError(128, 'git')
+        with patch.object(subprocess, 'run', side_effect=[diff, failed]):
+            self.assertTrue(all(r for r, _ in changes.from_git('base', 'head', pull_request=True).values()))
+        pick = changes.split_workflow(self.yml)[1]['changes']
+        self.assertEqual(re.findall(r'^ *(\S+)\) set -- .*--pull-request', pick, re.M), ['pull_request'])
+
+    def test_the_unit_tests_that_read_pr_yml_are_the_ones_it_knows(self):
+        listed = subprocess.run(['git', 'grep', '-lE', r'workflows/pr\.yml', '--', '*Test.kt', '*.test.ts', '*.test.tsx'], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(sorted(Path(f).name for f in listed.stdout.split()), ['ApkAbiListsTest.kt', 'ParityShardTest.kt', 'branding.test.ts'])
+        # The first runs with app_others. The second reads only what stands above the jobs; the third names it in a comment.
+        self.assertIn('substringBefore("\\njobs:\\n")', (ROOT / 'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/ParityShardTest.kt').read_text(encoding='utf-8'))
+        self.assertNotRegex((ROOT / 'frames/aqara-s1-plus/installer/test/branding.test.ts').read_text(encoding='utf-8'), r'(?m)^(?!\s*//).*pr\.yml')
+
+
 class FailsClosed(unittest.TestCase):
     def test_no_base_runs_everything(self):
         for base in ('', '0' * 40):
