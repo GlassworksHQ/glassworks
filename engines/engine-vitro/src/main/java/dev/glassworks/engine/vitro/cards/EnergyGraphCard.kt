@@ -186,7 +186,6 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
 
     /** What [make] gives is drawn at once, or for the power chart when the graph thread has it. */
     private fun made(g: EnergyGraph, d: EnergyData, input: EnergyGraphInput) {
-        val meter = kind.meter
         graph = g
         choices?.let { c -> hidden = g.legend.filter { EnergyDeviceGraphs.statistic(it.id) in c.hiddenByHour }.flatMapTo(HashSet()) { listOf(it.id) + it.secondary } }
         val axis = input.axis(fine = kind == Kind.POWER)
@@ -195,8 +194,17 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         if (kind == Kind.POWER) live = d.prefs.sources.mapNotNull { it.stat("stat_rate")?.ifEmpty { null } }.toSet().also { it.forEach(ctx.watchEntity) }
         showChips(g, d)
         showChart()
+        sayNoData(g, d)
+    }
+
+    /** The power chart's first lines aren't here yet: the card stays as it was, or its legend would stand under an empty chart. */
+    private val awaited: Boolean get() = kind == Kind.POWER && onChart == null
+
+    /** The "no data" words, while there is none. */
+    private fun sayNoData(g: EnergyGraph, d: EnergyData) {
+        if (awaited) return
         // HA's solar, gas and water cards say so only until their first data: they always have a series, empty or not.
-        message.visibility = if (meter == null && kind != Kind.DEVICES && g.series.all { it.points.isEmpty() }) View.VISIBLE else View.GONE
+        message.visibility = if (kind.meter == null && kind != Kind.DEVICES && g.series.all { it.points.isEmpty() }) View.VISIBLE else View.GONE
         say(d.start)
     }
 
@@ -238,7 +246,12 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
     /** [drawn] is on the chart from now on, with the zoom the chart has. */
     private fun place(drawn: EnergyChart) {
         val listens = onChart != null
+        val waited = awaited
         onChart = drawn
+        if (waited) {
+            showLegend()
+            graph?.let { g -> data?.let { sayNoData(g, it) } }
+        }
         host.draw(chart.heightCss) { z, w, h -> scene(drawn, z, w, h) }
         // Once: a finger may be on it as it's drawn again.
         if (listens) return
@@ -305,6 +318,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
 
     private fun showLegend() {
         val g = graph ?: return
+        if (awaited) return
         if (kind.meter != null || kind != Kind.DEVICES && config.raw.opt("show_legend") == false) return
         val theme = ctx.theme
         val now = if (kind == Kind.POWER) EnergyPowerGraph.now(data?.prefs ?: return, combined(), ::watts).mapValues { EnergyPowerGraph.short(it.value, HaLocale.current) } else emptyMap()

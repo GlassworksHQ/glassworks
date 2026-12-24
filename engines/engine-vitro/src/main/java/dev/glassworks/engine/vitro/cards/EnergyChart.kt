@@ -233,15 +233,23 @@ internal class EnergyChart(
             val (width, offsets) = bars
             val offset = offsets.getValue(d.series.stack)
             val path = Path()
+            // A year of days is thousands of bars, and most have no corner to round: as plain boxes they cost far less.
+            val corners = FloatArray(8)
             for ((i, p) in d.points.withIndex()) {
                 if (p.y == 0.0) continue
                 val left = max(x(p.x) + offset, grid.left)
                 val right = min(x(p.x) + offset + width, grid.right)
                 if (right < left) continue
-                val box = RectF(left, y(max(d.from[i], d.to[i])), right, y(min(d.from[i], d.to[i])))
-                val r = if (p.cap == EnergyCap.TOP || p.cap == EnergyCap.BOTTOM) min(CORNER, min(box.width() / 2, box.height())) else 0f
+                val top = y(max(d.from[i], d.to[i]))
+                val bottom = y(min(d.from[i], d.to[i]))
+                val r = if (p.cap == EnergyCap.TOP || p.cap == EnergyCap.BOTTOM) min(CORNER, min((right - left) / 2, bottom - top)) else 0f
+                if (r <= 0f) {
+                    path.addRect(left, top, right, bottom, Path.Direction.CW)
+                    continue
+                }
                 val up = p.cap == EnergyCap.TOP
-                path.addRoundRect(box, if (up) floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) else floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r), Path.Direction.CW)
+                for (c in corners.indices) corners[c] = if (up == c < 4) r else 0f
+                path.addRoundRect(RectF(left, top, right, bottom), corners, Path.Direction.CW)
             }
             val color = d.series.color?.of(t) ?: return
             s.fill(ChartScene.Fill(path, see(color, if (d.series.compare) 0x32 else 0x7F), null))

@@ -146,6 +146,8 @@ class EnergyChartsTest {
 
     @After
     fun home() {
+        held.forEach { it.countDown() }
+        idle()
         ChartTips.close()
         EnergyTip.close()
         HaLocale.set(FrontendLocale(), notify = false)
@@ -175,6 +177,14 @@ class EnergyChartsTest {
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString().replace('\u00A0', ' ').replace('\u202F', ' ') }
     private fun chart(v: View) = all(v).filterIsInstance<ChartView>().single()
+
+    private val held = ArrayList<java.util.concurrent.CountDownLatch>()
+
+    /** Keeps the graph thread busy until it's counted down, or the test is over: a failed one would hang all that follow. */
+    private fun busy() = java.util.concurrent.CountDownLatch(1).also { latch ->
+        held += latch
+        GraphWork.run(ctx.main, { latch.await() }) {}
+    }
 
     private fun <T : View> show(card: T, width: Float = 480f): T {
         (card.parent as? ViewGroup)?.removeView(card)
@@ -728,8 +738,7 @@ class EnergyChartsTest {
         fun highest() = chart(c).builtScene!!.texts.mapNotNull { it.text.toDoubleOrNull() }.max()
         assertTrue("up to 1.7 kW: ${highest()}", highest() < 5)
         // The graph thread is busy as new data comes and somebody hides the sun.
-        val busy = java.util.concurrent.CountDownLatch(1)
-        GraphWork.run(ctx.main, { busy.await() }) {}
+        val busy = busy()
         growth = growth + ("sensor.grid_power" to listOf(4.0, 9.0))
         ctx.session.energyCollection("energy_lovelace").refresh()
         shadowOf(Looper.getMainLooper()).idle()
@@ -748,8 +757,7 @@ class EnergyChartsTest {
         sources = JSONArray().put(JSONObject().put("type", "grid").put("stat_energy_from", "sensor.in").put("stat_rate", "sensor.grid_power"))
         growth = growth + mapOf("sensor.grid_power" to listOf(0.4, 0.5))
         put("sensor.grid_power", "Grid power", "400", "W")
-        val busy = java.util.concurrent.CountDownLatch(1)
-        GraphWork.run(ctx.main, { busy.await() }) {}
+        val busy = busy()
         val c = card("power-sources-graph")
         val box = android.widget.FrameLayout(activity)
         activity.setContentView(box)
@@ -904,25 +912,48 @@ class EnergyChartsTest {
         growth = growth + mapOf("sensor.grid_power" to listOf(0.4, 0.5))
         put("sensor.grid_power", "Grid power", "400", "W")
         val c = card("power-sources-graph")
+        var lays = false
         // In the window, without a size yet.
-        val box = android.widget.FrameLayout(activity)
-        activity.setContentView(box)
-        c.visibility = View.VISIBLE
-        val held = object : ViewGroup(activity) {
-            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = Unit
+        val box = object : ViewGroup(activity) {
+            override fun onMeasure(w: Int, h: Int) {
+                if (lays) getChildAt(0).measure(MeasureSpec.makeMeasureSpec(ctx.px(480f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                setMeasuredDimension(ctx.px(480f), ctx.px(500f))
+            }
+            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+                if (lays) getChildAt(0).let { it.layout(0, 0, it.measuredWidth, it.measuredHeight) }
+            }
         }.apply { addView(c) }
-        box.addView(held)
+        activity.setContentView(box)
         idle()
         assertNull("nowhere to draw yet", chart(c).builtScene)
-        val busy = java.util.concurrent.CountDownLatch(1)
-        GraphWork.run(ctx.main, { busy.await() }) {}
-        held.removeView(c)
-        box.addView(c, ViewGroup.LayoutParams(ctx.px(480f), ViewGroup.LayoutParams.WRAP_CONTENT))
-        box.measure(View.MeasureSpec.makeMeasureSpec(ctx.px(480f), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(ctx.px(900f), View.MeasureSpec.EXACTLY))
+        val busy = busy()
+        lays = true
+        box.requestLayout()
+        box.measure(View.MeasureSpec.makeMeasureSpec(ctx.px(480f), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(ctx.px(500f), View.MeasureSpec.EXACTLY))
         box.layout(0, 0, box.measuredWidth, box.measuredHeight)
         val first = chart(c).builtScene
         busy.countDown()
         assertTrue("drawn with its first layout", first != null && first.strokes.isNotEmpty())
+    }
+
+    /** Seen on an S1: for 0.3 s the legend stood under an empty chart, its "no data" words already gone. */
+    @Test
+    fun aPowerCardChangesOnceItsFirstLinesAreThere() {
+        sources = JSONArray().put(JSONObject().put("type", "grid").put("stat_energy_from", "sensor.in").put("stat_rate", "sensor.grid_power"))
+        put("sensor.grid_power", "Grid power", "400", "W")
+        val c = show(card("power-sources-graph", ",collection_key:'energy_empty'"))
+        // Another card, laid out before its data comes.
+        growth = growth + mapOf("sensor.grid_power" to listOf(0.4, 0.5))
+        val words = HaText.ui("ui.panel.lovelace.cards.energy.no_data")
+        val next = card("power-sources-graph", ",collection_key:'energy_filled'")
+        (c.parent as ViewGroup).addView(next, LinearLayout.LayoutParams(ctx.px(480f), LinearLayout.LayoutParams.WRAP_CONTENT))
+        val busy = busy()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("${texts(next)}", words in texts(next))
+        assertTrue("no legend yet: ${texts(next)}", "400 W" !in texts(next))
+        busy.countDown()
+        idle()
+        assertTrue("${texts(next)}", words !in texts(next) && "400 W" in texts(next) && chart(next).builtScene!!.strokes.isNotEmpty())
     }
 
     /** `ha-chart-base` stays as the period changes, and its new options say nothing of a window: ECharts keeps the percentages. */
@@ -949,8 +980,7 @@ class EnergyChartsTest {
         put("sensor.grid_power", "Grid power", "400", "W")
         val c = show(card("power-sources-graph"))
         val before = chart(c).builtScene
-        val busy = java.util.concurrent.CountDownLatch(1)
-        GraphWork.run(ctx.main, { busy.await() }) {}
+        val busy = busy()
         for (to in listOf(60.0, 50.0, 40.0)) {
             host(c).show(20.0, to)
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(40))
