@@ -283,7 +283,7 @@ object CardCompat {
                     is String -> k to v
                     else -> {
                         // A nested selector map walks further into shadow roots than Vitro models.
-                        reasons += "card_mod path `${redactAttributeValues(k)}` nests further into the card's shadow DOM, which Vitro doesn't model"
+                        if (!MushroomParts.pathFindsNothing(card.type, k)) reasons += "card_mod path `${redactAttributeValues(k)}` nests further into the card's shadow DOM, which Vitro doesn't model"
                         k to ""
                     }
                 }
@@ -293,6 +293,10 @@ object CardCompat {
         val allowed = VitroSupport.cardModSheets(card.type)
         val notApplied = VitroSupport.CARD_MOD_NOT_APPLIED[card.type]
         for ((key, css) in sheets) {
+            if (MushroomParts.pathFindsNothing(card.type, key)) {
+                notes += MushroomParts.note(redactAttributeValues(key), "path")
+                continue
+            }
             if (key !in allowed) {
                 reasons += "card_mod path `${redactAttributeValues(key)}` styles the card's inner DOM, which Vitro doesn't model"
                 continue
@@ -314,10 +318,17 @@ object CardCompat {
                 checkSheet(card, key, css, sheet, reasons, LinkedHashSet(), LinkedHashSet())
                 notes += "card_mod on `${card.type}`: known gap, $notApplied"
             } else {
-                checkSheet(card, key, css, sheet, reasons, reasons, notes)
+                checkSheet(card, key, if (card.type == MushroomParts.TITLE_CARD) titleRest(css, reasons) else css, sheet, reasons, reasons, notes)
                 if (sheet == Sheet.CARD) CardVariables.unread(card, css).forEach { notes += variableGap("--$it", card.type) }
             }
         }
+    }
+
+    /** Checks the title card's own parts, and gives back the rest of its sheet. */
+    private fun titleRest(css: String, reasons: MutableSet<String>): String {
+        val (own, rest) = MushroomTitleCss.split(JINJA_EXPR.replace(JINJA_BLOCK.replace(ThemeResolver.stripCssComments(css), " "), TPL))
+        own.filterNot(MushroomTitleCss::draws).forEach { reasons += unsupportedHere(".", "`${it.name}: ${loggable(it.value)}`") }
+        return rest
     }
 
     private fun unsupportedHere(key: String, what: String) = "card_mod `$key` $what isn't supported here"
@@ -325,7 +336,6 @@ object CardCompat {
     private const val TPL = "__vitro_tpl__"
     private val JINJA_BLOCK = Regex("""\{%.*?%\}|\{#.*?#\}""", RegexOption.DOT_MATCHES_ALL)
     private val JINJA_EXPR = Regex("""\{\{.*?\}\}""", RegexOption.DOT_MATCHES_ALL)
-    private val AT_RULE = Regex("""@([a-zA-Z-]+)""")
 
     /** At-rules a card sheet may hold without changing the look on its own. */
     private val HARMLESS_AT_RULES = setOf("keyframes", "-webkit-keyframes", "charset")
@@ -351,10 +361,11 @@ object CardCompat {
         val selected = if (key == "." && CardModClasses.hasClassTest(rawCss)) {
             ThemeResolver.cardStyle(card.raw, emptyMap(), rawCss)
         } else null
-        val cacheKey = listOf(type, key, rawCss, sheet, selected ?: rawCss)
+        val own = MushroomParts.ownClasses(card.raw.optJSONObject("card_mod"))
+        val cacheKey = listOf(type, key, rawCss, sheet, selected ?: rawCss, own)
         val adds = synchronized(sheetCache) { sheetCache[cacheKey] } ?: run {
             val log = ArrayList<Pair<Int, String>>()
-            checkSheetUncached(type, key, rawCss, selected, sheet, AddLog(0, log), AddLog(1, log), AddLog(2, log))
+            checkSheetUncached(type, own, key, rawCss, selected, sheet, AddLog(0, log), AddLog(1, log), AddLog(2, log))
             synchronized(sheetCache) { sheetCache[cacheKey] = log }
             log
         }
@@ -384,6 +395,7 @@ object CardCompat {
 
     private fun checkSheetUncached(
         type: String,
+        own: Set<String>,
         key: String,
         rawCss: String,
         selected: String?,
@@ -408,7 +420,7 @@ object CardCompat {
                     notes += "card_mod on $type: Vitro cannot track a class that depends on state or layout"
                 }
             }
-            Triple(selector, decls, parts.map { classifySelector(it, sheet) })
+            Triple(selector, decls, parts.map { if (sheet == Sheet.CARD && MushroomParts.findsNothing(type, it, own)) Sel.Absent(it) else classifySelector(it, sheet) })
         }
         // Vitro merges every rule on the card itself into one style, so the `position` that wins there pins the card
         // for all of them (`ha-card { position: fixed }` then `:host { width: … }`). As in the browser, and in
@@ -437,6 +449,7 @@ object CardCompat {
             }
             // Attribute values left out of what is reported (and logged): one can hold a signed URL or a name.
             verdicts.filterIsInstance<Sel.Unsupported>().forEach { reasons += "card_mod `${redactAttributeValues(key)}` selector `${redactAttributeValues(it.selector)}`: ${it.why}" }
+            verdicts.filterIsInstance<Sel.Absent>().forEach { notes += MushroomParts.note(redactAttributeValues(key), "`${redactAttributeValues(it.selector)}`") }
             verdicts.filterIsInstance<Sel.Unchecked>().forEach { notes += gap("templated selector", "card_mod `${redactAttributeValues(key)}` `${redactAttributeValues(it.selector)}`") }
             verdicts.filterIsInstance<Sel.Noted>().forEach { notes += gap(it.gap, "card_mod `${redactAttributeValues(key)}` `${redactAttributeValues(it.selector)}`") }
             val honored = verdicts.filterIsInstance<Sel.Honored>()
@@ -446,42 +459,12 @@ object CardCompat {
         }
     }
 
-    /**
-     * The names of at-rules at the top level of [css] (`@media`, `@keyframes`, ...). An `@` counts only where a rule
-     * can start (the start of the sheet, or after a `}` or `;`, whitespace aside) and outside quoted strings and
-     * parentheses, so `url(/local/a@home.png)` or `[data-label="@media"]` isn't one. The site's checker
-     * (`topLevelAtRules` in `site/src/lib/vitroCompat.ts`) and the audit script (`top_level_at_rules`) scan the same way.
-     */
-    private fun topLevelAtRules(css: String): List<String> {
-        val out = ArrayList<String>()
-        var depth = 0
-        var parens = 0
-        var quote = '\u0000'
-        var ruleStart = true
-        var i = 0
-        while (i < css.length) {
-            val c = css[i]
-            when {
-                c == '\\' -> i++
-                quote != '\u0000' -> if (c == quote || c == '\n') quote = '\u0000'
-                c == '"' || c == '\'' -> quote = c
-                c == '(' -> parens++
-                c == ')' -> if (parens > 0) parens--
-                c == '{' -> depth++
-                c == '}' -> if (depth > 0) depth--
-                c == '@' -> if (depth == 0 && parens == 0 && ruleStart) {
-                    AT_RULE.matchAt(css, i)?.let { out += it.groupValues[1].lowercase(Locale.ROOT) }
-                }
-            }
-            if (!c.isWhitespace()) ruleStart = quote == '\u0000' && (c == '{' || c == '}' || c == ';')
-            i++
-        }
-        return out
-    }
-
     private sealed class Sel {
         data class Honored(val host: Boolean) : Sel()
         object Benign : Sel()
+
+        /** It matches nothing in the card ([MushroomParts]). */
+        data class Absent(val selector: String) : Sel()
         data class Unchecked(val selector: String) : Sel()
 
         /** A rule that applies at rest but that Vitro doesn't apply: a known gap ([gap]), not a fallback. */
@@ -527,8 +510,7 @@ object CardCompat {
         if (benign) return Sel.Benign
         if (restLink && sheet != Sheet.CARD && sheet != Sheet.STACK) return Sel.Noted(sel, ":link")
         return when (sheet) {
-            Sheet.CARD -> Sel.Unsupported(sel, "it reaches inside the card, whose DOM Vitro doesn't model")
-            Sheet.STACK -> Sel.Unsupported(sel, "it reaches inside the stack, whose DOM Vitro doesn't model")
+            Sheet.CARD, Sheet.STACK -> Sel.Unsupported(sel, "it reaches inside the ${if (sheet == Sheet.CARD) "card" else "stack"}, whose DOM Vitro doesn't model")
             else -> {
                 val parsed = CssSelector.parse(sel.trim()) ?: return Sel.Unsupported(sel, "Vitro can't parse it")
                 val skeleton = skeleton(sheet)
@@ -694,8 +676,8 @@ object CardCompat {
                 continue
             }
             if (!checkable) continue
-            val problem = if (asCard) checkCardValue(name, value, pinned, position, shown, notes)
-            else if (asCascade) checkCascadeValue(sheet, name, value, position, shown, notes)
+            val problem = if (asCard || asStack && name != "display") checkCardValue(name, value, pinned, position, shown, notes)
+            else if (asCascade || asStack) checkCascadeValue(sheet, name, value, position, shown, notes)
             else null
             problem?.let { reasons += "card_mod `$key` ${shown()} $it" }
         }

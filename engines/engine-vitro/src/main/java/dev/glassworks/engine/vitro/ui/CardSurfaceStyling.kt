@@ -102,6 +102,47 @@ internal fun buildSeamlessSurface(
     )
 }
 
+/** Outer wrapper holding a card's `card_mod` `margin` inset while exposing [inner] for panel/island routing. */
+internal open class MarginCardFrame(context: android.content.Context, val inner: View) : FrameLayout(context)
+
+/**
+ * [MarginCardFrame] for a stack in a section, which is as tall as its cell, margin included (`:host { height: 100% }`), with
+ * its padding and border, [chrome] px, on top: the margin moves it down, and it runs past the cell.
+ */
+internal class StackMarginFrame(context: android.content.Context, inner: View, private val chrome: Int) : MarginCardFrame(context, inner), SpillsPastEdges {
+    init {
+        clipChildren = false
+        clipToPadding = false
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        val width = (measuredWidth - paddingLeft - paddingRight).coerceAtLeast(0)
+        if (childCount > 0) getChildAt(0).measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(measuredHeight + chrome, MeasureSpec.EXACTLY))
+    }
+}
+
+/** The frame for [card]'s margin in [ctx], with [mod] its card_mod. */
+internal fun marginFrame(context: android.content.Context, card: dev.glassworks.engine.vitro.model.CardConfig, inner: View, mod: CardModStyle, ctx: VitroCardContext): MarginCardFrame {
+    if (ctx.cardLayout != "grid" || card.type != "vertical-stack" && card.type != "horizontal-stack" && card.type != "grid") return MarginCardFrame(context, inner)
+    val pad = mod.paddingInsets?.let { ctx.px(it.top) + ctx.px(it.bottom) } ?: 0
+    return StackMarginFrame(context, inner, pad + 2 * CardSurface.borderPx(mod.borderWidthDp ?: 0f, ctx.dp))
+}
+
+/**
+ * A stack's own box from its card_mod `:host { }`: its padding, and a fill, a border and corners where it sets them. A stack
+ * has none of its own, whatever the theme gives a card.
+ */
+internal fun applyStackBox(v: android.view.View, mod: CardModStyle, ctx: VitroCardContext) {
+    val border = CardSurface.borderPx(mod.borderWidthDp ?: 0f, ctx.dp)
+    if (mod.backgroundColor != null || mod.backgroundLayers != null || border > 0) {
+        val own = mod.copy(backgroundColor = mod.backgroundColor ?: Color.TRANSPARENT, borderRadiusDp = mod.borderRadiusDp ?: 0f, borderWidthDp = mod.borderWidthDp ?: 0f, borderSides = null)
+        v.background = buildCardModSurface(own, ctx.theme, ctx.dp, cardModSurfaceOnly = false, stripRadius = false).background
+    }
+    val p = mod.paddingInsets
+    if (p != null || border > 0) v.setPadding(border + ctx.px(p?.left ?: 0f), border + ctx.px(p?.top ?: 0f), border + ctx.px(p?.right ?: 0f), border + ctx.px(p?.bottom ?: 0f))
+}
+
 /**
  * Builds a restyled card surface from `card_mod` ([mod]) over [theme]. When [stripRadius] is true (`stack-in-card`
  * with `keep.background == true, keep.border_radius == false`), corners stay squared at `0px`.

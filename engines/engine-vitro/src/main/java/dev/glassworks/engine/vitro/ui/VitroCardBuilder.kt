@@ -375,11 +375,7 @@ internal fun VitroView.buildCardWithVars(
     val verticalGap = cardGap(ctx, "vertical-stack-card-gap", "stack-card-gap")
     val horizontalGap = cardGap(ctx, "horizontal-stack-card-gap", "stack-card-gap")
     val gridGap = cardGap(ctx, "grid-card-gap")
-    fun applyStackPadding(v: View) {
-        stackMod.paddingInsets?.let { p ->
-            v.setPadding(ctx.px(p.left), ctx.px(p.top), ctx.px(p.right), ctx.px(p.bottom))
-        }
-    }
+    fun applyStackPadding(v: View) = applyStackBox(v, stackMod, ctx)
     val spec = CardSpecs[card.type]
     // Anything outside Vitro's supported set goes to an island on purpose (CardCompat), decided once per card.
     val built: View = testCards?.invoke(card, ctx) ?: if (card.inIsland(IslandScripts.of(ctx.resources))) {
@@ -459,14 +455,11 @@ internal fun VitroView.buildCardWithVars(
     // `margin` on the card insets it inside its slot, as an outer margin does in the browser.
     // Not around an island that applies card-mod: its `margin` is drawn there, and twice would double the inset.
     val margin = stackMod.marginInsets?.takeUnless { islandStyles } ?: return contained
-    return MarginCardFrame(context, contained).apply {
+    return marginFrame(context, card, contained, stackMod, ctx).apply {
         setPadding(px(margin.left), px(margin.top), px(margin.right), px(margin.bottom))
         addView(contained, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 }
-
-/** Outer wrapper holding a card's `card_mod` `margin` inset while exposing [inner] for panel/island routing. */
-internal class MarginCardFrame(context: android.content.Context, val inner: View) : FrameLayout(context)
 
 /** Unwraps any outer [MarginCardFrame] wrappers to reach the card view inside. */
 internal fun View.unwrapMarginFrame(): View {

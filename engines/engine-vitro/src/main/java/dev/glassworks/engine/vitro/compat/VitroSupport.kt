@@ -264,6 +264,33 @@ object VitroSupport {
         else -> setOf(".")
     }
 
+    /**
+     * The tags and classes in the shadow roots of Mushroom 5.3.0's cards ([MushroomParts]), read in each card's `render`:
+     * the cards of one entity share a list, whatever controls each has.
+     */
+    val MUSHROOM_CARD_PARTS: Set<String> = setOf(
+        "ha-card", "ha-icon", "ha-state-icon", "div", "mushroom-badge-icon", "mushroom-card", "mushroom-shape-avatar", "mushroom-shape-icon",
+        "mushroom-state-info", "mushroom-state-item", "mushroom-button", "mushroom-button-group", "mushroom-climate-hvac-modes-control",
+        "mushroom-climate-temperature-control", "mushroom-cover-buttons-control", "mushroom-cover-position-control",
+        "mushroom-cover-tilt-position-control", "mushroom-fan-direction-control", "mushroom-fan-oscillate-control",
+        "mushroom-fan-percentage-control", "mushroom-humidifier-humidity-control", "mushroom-light-brightness-control",
+        "mushroom-light-color-control", "mushroom-light-color-temp-control", "mushroom-lock-buttons-control",
+        "mushroom-media-player-media-control", "mushroom-media-player-volume-control", "mushroom-number-value-control",
+        "mushroom-select-option-control", "mushroom-vacuum-commands-control",
+        ".actions", ".cleaning", ".fill-container", ".not-found", ".pulse", ".returning", ".spin", ".unavailable",
+    )
+    val MUSHROOM_TEMPLATE_PARTS: Set<String> = setOf(
+        "ha-card", "ha-icon", "ha-ripple", "ha-state-icon", "ha-tile-badge", "ha-tile-icon", "ha-tile-info", "hui-card-features", "div", "span",
+        "svg", "g", "path", "circle", "#info",
+        ".background", ".container", ".content", ".row", ".horizontal", ".vertical", ".multiline", ".feature-only", ".features-below",
+        ".features-inline", ".fixed-height", ".fixed-info-height", ".has-features-below", ".weather",
+        ".cloud-back", ".cloud-front", ".moon", ".rain", ".snow", ".sun",
+    )
+    val MUSHROOM_TITLE_PARTS: Set<String> = setOf(
+        "ha-card", "ha-icon", "div", "h1", "h2", ".actionable", ".header", ".subtitle", ".title",
+        ".align-center", ".align-end", ".align-justify", ".align-start",
+    )
+
     /** `card_mod` keys other than `style`, and what Vitro does with them. None of them changes the look. */
     val CARD_MOD_OTHER_KEYS: Map<String, String> = mapOf(
         "debug" to "card-mod's console logging",
@@ -343,6 +370,7 @@ object VitroSupport {
 
     /** A stack's `:host { }`: what Vitro applies around its children. */
     val STACK_PROPERTIES: Set<String> = setOf(
+        "background", "background-color", "border", "border-width", "border-color", "border-radius", "display",
         "padding", "padding-top", "padding-right", "padding-bottom", "padding-left",
         "margin", "margin-top", "margin-right", "margin-bottom", "margin-left",
         "transition",
