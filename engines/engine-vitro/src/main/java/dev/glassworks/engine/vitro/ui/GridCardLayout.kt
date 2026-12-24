@@ -58,6 +58,9 @@ class GridCardLayout(
     /** A column's width as GeckoView lays it out, device px in whole app units; NaN while the grid's own exact width isn't known. */
     private var exactTrack = Double.NaN
 
+    /** [exactTrack] for a card in one ([ExactOrigin.exactWidthOf]), or null while it isn't known. */
+    internal val exactTrackPx: Float? get() = exactTrack.takeIf { !it.isNaN() }?.toFloat()
+
     private var colLeft = IntArray(0)
     private var colRight = IntArray(0)
     private var rowHeight = IntArray(0)
@@ -259,7 +262,7 @@ class GridCardLayout(
         fun exactWidth(card: View): Float? = gridAround(card)?.track
 
         /** [exactWidth], from the grid card's own exact width: what [card]'s height is worked out from. Null when that isn't known. */
-        internal fun knownWidth(card: View): Float? = gridAround(card)?.exactTrack?.takeIf { !it.isNaN() }?.toFloat()
+        internal fun knownWidth(card: View): Float? = gridAround(card)?.exactTrackPx
 
         /** The grid card whose track is as wide as [card], or null. */
         private fun gridAround(card: View): GridCardLayout? {

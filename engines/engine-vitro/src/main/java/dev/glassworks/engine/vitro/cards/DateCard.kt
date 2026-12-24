@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.GeckoWrapText
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -32,12 +33,13 @@ import dev.glassworks.engine.vitro.ui.HaGridSize
  * `date_format` list is written part by part as the clock card writes it ([ClockDate]). The zone is the card's
  * `time_zone`, else the server's; the text changes at midnight there. `date_size` medium and large make both bigger.
  */
-class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     private val raw = config.raw
     private val configuredZone = raw.truthyText("time_zone")?.trim().orEmpty()
     private val size = raw.optString("date_size", "").takeIf { it == "medium" || it == "large" }
     private val parts: ClockDate? = ClockDate.of(raw.opt("date_format"), HaRelease.has(HaChange.CLOCK_DATE_PRESETS, ctx.haConfig()))
     private val dateView: CssLineText
+    private val column: DateColumn
     private var running = false
 
     /** The text changes at midnight; while the card waits ([paused]) it's left, and a midnight passed meanwhile shows on resume. */
@@ -83,8 +85,13 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         }
         col.addView(dateView)
         addView(col, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        column = col
         render(Date(ctx.now()))
     }
+
+    /** Its lines' exact height with their gap and padding, for the card under it in a stack; NaN where card_mod sizes it. */
+    override val exactHeightPx: Float
+        get() = activeCardMod.let { if (it.positionFixed || it.fixedHeight != null || it.minHeight != null || it.maxHeight != null) Float.NaN else column.natural + paddingTop + paddingBottom }
 
     /**
      * The zone the card writes the date in: its `time_zone`, else the user's profile choice, the panel's or HA's
@@ -193,6 +200,9 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
      * 154, where an integer split gave 41 + 18 and 59 (parity cases date-large-title, s-date-title-living-room, #1405).
      */
     private class DateColumn(context: android.content.Context, private val gap: Int) : ViewGroup(context) {
+        /** The lines, their gaps and the padding, px, unrounded, as last measured. */
+        var natural = Float.NaN
+            private set
         private var tops = IntArray(0)
         private var bottoms = IntArray(0)
 
@@ -207,6 +217,7 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             }
             val gaps = (gap * (childCount - 1).coerceAtLeast(0)).toFloat()
             val sum = natural.sum()
+            this.natural = sum + gaps + paddingTop + paddingBottom
             val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec)
                 else kotlin.math.ceil(sum + gaps).toInt() + paddingTop + paddingBottom
             val space = h - paddingTop - paddingBottom - gaps

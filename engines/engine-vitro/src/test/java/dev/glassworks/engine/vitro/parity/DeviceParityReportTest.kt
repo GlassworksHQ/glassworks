@@ -515,7 +515,7 @@ class DeviceParityReportTest {
                     val described = vd.optJSONArray("described")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
                         .orEmpty().filter { it.optInt("slot", -1) == vi }.map { it.optString("text") }
                     val island = vs[vi].optBoolean("island")
-                    val pairs = if (island) emptyList() else ParityGates.matchTexts(webRuns, vitroRuns, described)
+                    val pairs = if (island) emptyList() else ParityGates.matchTexts(webRuns, vitroRuns, described, wr, vr)
                     // A text cut where the text gate allows it ([ParityGates.cutWithinSlack]): its characters past
                     // the shorter cut differ by design, so the region color leaves both its boxes out, as the ink and the
                     // shape leave every text box out. Device px in the crop.
@@ -555,10 +555,13 @@ class DeviceParityReportTest {
                     if (counts.flat > 0) notes += "Flat background for ${counts.flat} paired runs"
                     if (unjudged.isNotEmpty()) notes += "Weight and width not judged for ${unjudged.size} runs: ${unjudged.joinToString()}"
                     val leftOut = pairs.filter { it !in weighed }
-                    // A case that gates its texts' rows (`text_rows`): a run drawn off the web's rows is a text problem.
+                    // A run drawn off its place or cut off at the bottom is a text problem in every case, and one off the
+                    // web's rows at either edge in a case that gates them (`text_rows`).
                     val rows = if (caseTextRows(id)) {
                         ParityGates.rowProblems(weighed, wpx, wb.width, wb.height, wr[1], vpx, vb.width, vb.height, vr[1], density, notes, webRuns, vitroRuns)
-                    } else emptyList()
+                    } else {
+                        ParityGates.placeProblems(weighed, wpx, wb.width, wb.height, wr[1], vpx, vb.width, vb.height, vr[1], density, notes, webRuns, vitroRuns)
+                    }
                     // Neither a pass nor a fail where it isn't measured ([Gates.unmeasured]).
                     if (leftOut.isNotEmpty()) notes += (if (prof.isEmpty()) "weight and width not measured" else "weight and width not measured for some of its text") +
                         ": on or under a neighbour's spill (${leftOut.joinToString { "\"${it.web.visible.trim()}\"" }})"

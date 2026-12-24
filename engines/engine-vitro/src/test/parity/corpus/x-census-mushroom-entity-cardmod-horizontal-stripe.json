@@ -8,7 +8,6 @@
  "expect": {
   "input_boolean.house_quiet_hours": "on"
  },
- "route": "island",
  "card": {
   "type": "custom:mushroom-entity-card",
   "entity": "input_boolean.house_quiet_hours",

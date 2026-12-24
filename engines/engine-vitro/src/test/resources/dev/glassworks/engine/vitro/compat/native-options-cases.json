@@ -1,6 +1,12 @@
 {
   "about": "The strict compat rule's cases, read by NativeOptionsTest (the engine) and vitroCompat.test.ts (the site's checker), so both route each config the same way and word its first reason the same. route: native (drawn by Vitro), island (a custom card the island draws, every script a Lovelace resource) or frontend (its view opens in HA's frontend). reason: the first reason, when the route isn't native. templates: the dashboard's button_card_templates.",
   "cards": [
+    { "what": "#4122: a condition on an entity named by a registry ID of digits", "route": "frontend",
+      "card": { "type": "tile", "entity": "light.a", "visibility": [{ "condition": "state", "entity": "12345678901234567890123456789012", "state": "on" }] } },
+    { "what": "#4122: one in a list, an ID that reads as a number with an exponent", "route": "frontend",
+      "card": { "type": "tile", "entity": "light.a", "visibility": [{ "condition": "state", "entity": ["light.a", "123456789012345678901234567890e1"], "state": "on" }] } },
+    { "what": "#4122: a number is no registry ID", "route": "native",
+      "card": { "type": "tile", "entity": "light.a", "visibility": [{ "condition": "state", "entity": ["light.a", 42], "state": "on" }] } },
     { "what": "a type HA has no card for is its error card", "route": "native",
       "card": {"type": "vertical-stack", "cards": [{"type": "divider"}]} },
     { "what": "an entities row of a domain nobody listed", "route": "native",
@@ -1606,6 +1612,10 @@
       "card": {"type": "custom:mushroom-title-card", "title": "Hi", "card_mod": {"style": "ha-card { background: transparent !important; border: none !important; box-shadow: none !important; padding: 16px 4px 12px !important; } .header { padding: 0 !important; gap: 4px !important; } .title { font-family: 'Fraunces', Georgia, serif !important; font-weight: 400 !important; font-size: clamp(34px, 6vw, 52px) !important; line-height: 1.05 !important; letter-spacing: -0.02em !important; color: var(--accent-color) !important; margin: 0 !important; } .subtitle { font-size: 14px !important; line-height: normal !important; }"}} },
     { "what": "a rule that loses to Mushroom's own (#4012)", "route": "native",
       "card": {"type": "custom:mushroom-title-card", "title": "Hi", "card_mod": {"style": "ha-card { background: red; padding: calc(1px + 2px); } .title { margin: 9px; font-size: calc(1px + 2px); }"}} },
+    { "what": "a stripe on a Mushroom template card (#4013)", "route": "native",
+      "card": {"type": "custom:mushroom-template-card", "primary": "Hi", "card_mod": {"style": "ha-card { border-left: 4px solid var(--p1-color); background: var(--card-background-color); }"}} },
+    { "what": "two sides of a Mushroom entity card (#4013)", "route": "native",
+      "card": {"type": "custom:mushroom-entity-card", "entity": "light.a", "card_mod": {"style": "ha-card { border-right: 3px solid #FF9800; border-bottom-width: 0; }"}} },
     { "what": "Home Assistant's own variables on a title (#3984)", "route": "native",
       "card": {"type": "custom:mushroom-title-card", "title": "Hi", "card_mod": {"style": ".title { font-size: var(--ha-font-size-xl) !important; color: var(--ha-color-text-secondary) !important; }"}} },
     { "what": "a fill on the title card (#4012)", "route": "island", "reason": "card_mod `.` `background: red` isn't supported here",

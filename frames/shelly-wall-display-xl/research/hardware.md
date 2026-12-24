@@ -327,11 +327,11 @@ and one SHA-256 updated to match, is the entire patch: 36 bytes, in Copy A only.
 
 | Node | Perm | What |
 |---|---|---|
-| `/sys/class/strelay/relay1` | `0666` | Latching mains relay (`smatek-keep-relay`; inverted polarity `0` = on, `1` = off in `Stargate.apk`, live toggle untested) |
+| `/sys/class/strelay/relay1` | `0666` | Latching mains relay (`smatek-keep-relay`; inverted polarity `0` = on, `1` = off; verified live 2026-11-30) |
 | `/sys/devices/platform/backlight/.../brightness` | `0777` | PWM backlight (0–255) |
 | `/dev/ttyS5` | `0666` | Enabled UART, unused by `Stargate.apk` on `Blake` (used on `Jenna`/X2i) |
 | `/dev/input/event0`–`event5` | `0664` | `rk805 pwrkey` (`KEY_F10`), touchscreen, light sensor (STK3A5x), `adc-keys` (`KEY_F1`–`F4`), `gpio_keys` (radar `KEY_F5`/`F6`), relay-detect (SW input `KEY_F11`/`F12`) |
-| GPIO 147–150 (`rootcmd.sh`) | `0666` after boot | Button LEDs (driven `0` at boot, polarity untested) |
+| GPIO 147–150 (`rootcmd.sh`) | `0666` after boot | Button LEDs (driven `0` at boot; active-high, verified live 2026-11-30) |
 | GPIO 153 (`rootcmd.sh`) | `0666` after boot | Radar/presence sensor enable (driven `1` at boot) |
 | GPIO 126 (`rootcmd.sh`) | `0666` after boot | Template Zigbee reset line (no Zigbee chip/daemon referenced in `super.img`) |
 

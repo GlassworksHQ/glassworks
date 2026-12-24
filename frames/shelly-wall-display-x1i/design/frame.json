@@ -3,7 +3,7 @@
   "kind": "full",
   "name": "Shelly Wall Display X1i",
   "brand": "Shelly",
-  "status": "alpha",
+  "status": "stable",
   "summary": "A 4-inch 720×720 square wall panel with an interchangeable 1- or 2-relay power base, wired wall switch input, and Wi-Fi 6. Installs in Chrome or Edge over USB without opening the case.",
   "tagline": "RK3326-S 4-inch square panel, no disassembly.",
   "kiln": "/shelly-wall-display-x1i",
@@ -99,26 +99,26 @@
   },
   "panes": {
     "assist": {
-      "support": "alpha"
+      "support": "stable"
     },
     "timers": {
-      "support": "alpha"
+      "support": "stable"
     },
     "sendspin": {
-      "support": "alpha"
+      "support": "stable"
     },
     "notifications": {
-      "support": "alpha"
+      "support": "stable"
     },
     "bluetooth-proxy": {
-      "support": "alpha",
+      "support": "stable",
       "note": "Runs on the built-in AIC8800 Bluetooth LE adapter."
     },
     "diagnostics": {
-      "support": "alpha"
+      "support": "stable"
     },
     "relay": {
-      "support": "alpha",
+      "support": "beta",
       "note": "Interchangeable 1- or 2-channel 5 A mains relay base and wired wall switch input."
     },
     "radio": {
@@ -170,7 +170,7 @@
       "value": "ha"
     }
   },
-  "ratingsNote": "1 GB RAM on Android 11: keep dashboards light on the web engine or enable Vitro in Settings → Home Assistant & dashboard. Verified on real hardware through stock Shelly 2.8.7 (rear pinhole RockUSB Loader, full backup & Undo back to stock Shelly Stargate, patched boot, Stargate Device Owner guard, RRO overlays, reboot persistence, compact square setup UI, proximity & ambient light sensors).",
+  "ratingsNote": "1 GB RAM on Android 11: new installs start with Vitro (beta), which needs much less memory. If you switch to the browser, keep dashboards light. Verified on real hardware through stock Shelly 2.8.7 (rear pinhole RockUSB Loader, full backup & Undo back to stock Shelly Stargate, patched boot, Stargate Device Owner guard, RRO overlays, reboot persistence, compact square setup UI, proximity & ambient light sensors).",
   "credits": [
     {
       "id": "magisk",

@@ -101,20 +101,9 @@ internal class AreaControls(
                 }
             }
             view.bind(if (keys == null) buttons.take(4) else buttons)
+            view.visibility = if (view.childCount > 0) View.VISIBLE else View.GONE
         }
-        // An empty feature still owns a grid cell and its gap, but has no button height.
-        val first = if (inline) 1 else 0
-        val columns = if (inline) 2 else 1
-        for (i in 1 until container.childCount) {
-            val start = first + (i - 1) * columns
-            val visible = (start until minOf(start + columns, groups.size)).any { groups[it].view.childCount > 0 }
-            val line = container.getChildAt(i)
-            val height = if (visible) ctx.px(FEATURE_HEIGHT_CSS) else 0
-            if (line.layoutParams.height != height) {
-                line.layoutParams.height = height
-                line.requestLayout()
-            }
-        }
+        (container as FeatureColumn).syncRows()
     }
 
     private fun domainButton(key: String, members: List<String>, states: List<EntityState>): GroupButton? {

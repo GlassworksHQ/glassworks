@@ -10,6 +10,9 @@
 // Each condition is asked six ways ([WAYS]): alone, under a `not`, and next to one that holds or doesn't, checked by core
 // or by the page, since HA sends what core can check there as one group and an error fails all of it.
 //
+// It also asks whether a conditional card takes the condition in its config at all (`valid`): `validateConditionalConfig`
+// throws for an unfinished one, and the card is an error card.
+//
 // Not asked: a condition only core can judge (`template`, `sun`, `zone`, a device's, an integration's, one with `for`,
 // `match` or `enabled`) and `location`. Vitro draws no card with one of these: native-options.json's `condition` sends it to
 // HA's own page, which judges it itself.
@@ -50,7 +53,7 @@ const RELEASES = [
  */
 const ENTRY = `export { ConditionEvaluatorController } from "./src/common/controllers/condition-evaluator-controller";
 export { evaluateConditionsLocally } from "./src/common/condition/evaluate-locally";
-export { addEntityToCondition } from "./src/panels/lovelace/common/validate-condition";
+export { addEntityToCondition, validateConditionalConfig } from "./src/panels/lovelace/common/validate-condition";
 `;
 const SANITIZE = 'export { dropInvalidConditions } from "./src/common/condition/sanitize";';
 const STUBS = {
@@ -122,7 +125,7 @@ const breaks = (e) => { if (!(e instanceof TypeError && BREAKS.test(e.message)))
 
 /** Whether [release]'s page shows each of [asked] (a card's whole `visibility`): once to hear what it asks core, once with core's answers. */
 async function answers(release, fx, asked) {
-  const { ConditionEvaluatorController, evaluateConditionsLocally, addEntityToCondition, dropInvalidConditions } = await release.page();
+  const { ConditionEvaluatorController, evaluateConditionsLocally, addEntityToCondition, dropInvalidConditions, validateConditionalConfig } = await release.page();
   const requests = new Map();
   let replies = null;
   const connection = {
@@ -170,7 +173,10 @@ async function answers(release, fx, asked) {
     input: JSON.stringify({ states: fx.states, now: fx.now, zone: fx.zone, messages: sent.map((k) => JSON.parse(k)) }), encoding: "utf8", maxBuffer: 1 << 28,
   }));
   replies = new Map(sent.map((k, i) => [k, reply[i]]));
-  return all();
+  const valid = (condition) => {
+    try { return validateConditionalConfig([condition]); } catch (e) { breaks(e); return null; }
+  };
+  return { shown: await all(), valid: fx.cases.map((c) => ("condition" in c ? letter(valid(c.condition)) : "y")) };
 }
 
 const letter = (shown) => (shown === null ? "x" : shown ? "y" : "n");
@@ -180,11 +186,18 @@ if (random !== null) fx.cases = randomConditions(4000, random, Object.keys(fx.st
 fetchCommits();
 mock.timers.enable({ apis: ["Date"], now: Date.parse(fx.now) });
 const asked = fx.cases.flatMap(({ condition, visibility, host }) => (visibility === undefined ? WAYS.map((way) => ({ visibility: way(condition), host })) : [{ visibility, host }]));
-const cases = fx.cases.map((c) => ({ ...c, shown: {} }));
+const cases = fx.cases.map((c) => ({ ...c, shown: {}, valid: {} }));
 for (const release of RELEASES) {
-  const shown = await answers(release, fx, asked);
+  const { shown, valid } = await answers(release, fx, asked);
+  cases.forEach((c, i) => { c.valid[release.ha] = valid[i]; });
   let at = 0;
   for (const c of cases) c.shown[release.ha] = Array.from({ length: c.visibility === undefined ? WAYS.length : 1 }, () => letter(shown[at++])).join("");
+}
+// Taken in each release unless it says otherwise; one letter when they agree.
+for (const c of cases) {
+  const each = new Set(Object.values(c.valid));
+  if (each.size === 1) [c.valid] = each;
+  if (c.valid === "y") delete c.valid;
 }
 fx.releases = Object.fromEntries(RELEASES.map((r) => [r.ha, `core ${r.core}, frontend ${r.frontend}`]));
 const head = { ...fx };

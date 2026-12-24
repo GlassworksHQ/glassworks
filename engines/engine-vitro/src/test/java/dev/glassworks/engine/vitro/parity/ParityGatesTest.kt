@@ -625,6 +625,22 @@ class ParityGatesTest {
         assertTrue("a cut isn't the same text", !ParityGates.samePairedText(cut))
     }
 
+    /**
+     * The device run's `statistics-graph-bars-tapped-light` at 324 px: the page's value box and its legend both say "Living
+     * room (mean)", and Vitro's box is drawn on its canvas, so its first text is the legend. Placed from the card's corner,
+     * the legend is the legend's.
+     */
+    @Test
+    fun aTextShownTwiceIsPairedFromTheCardsCorner() {
+        fun at(text: String, y: Int) = ParityGates.Run(text, text, 1, intArrayOf(650, y, 156, 22), 12.0, 400)
+        val box = at("Living room (mean)", 121); val legend = at("Living room (mean)", 386)
+        val pairs = ParityGates.matchTexts(listOf(at("November 12, 2026", 94), box, legend), listOf(at("Living room (mean)", 386)),
+            listOf("November 12, 2026 Living room (mean): 20.3 °C"), intArrayOf(600, 24, 486, 400), intArrayOf(600, 24, 486, 400))
+        assertEquals(emptyList<String>(), pairs.flatMap { it.problems })
+        assertEquals("the legend's", 386, pairs.single { it.web === legend }.vitro?.box?.get(1))
+        assertEquals("the box's is only described", null, pairs.single { it.web === box }.vitro?.box)
+    }
+
     @Test
     fun visibleTextMustMatchExactly() {
         val same = ParityGates.matchTexts(listOf(run("Desk Lamp")), listOf(run("Desk Lamp")))
@@ -1074,6 +1090,74 @@ class ParityGatesTest {
         assertEquals(emptyList<String>(), problems(bars(40, 30, 5, 15, y0 = 14, y1 = 24), vitroTop = 4))
         // A pair the text gates already fail isn't measured again.
         assertEquals(emptyList<String>(), ParityGates.rowProblems(listOf(pair.copy(problems = listOf("not in Vitro"))), web, 40, 30, 0, bars(40, 30, 5, 15, y0 = 14, y1 = 22), 40, 30, 0, 1.5f))
+    }
+
+    /** Over a gradient [LocalInk] reads a text from its own crop: its rows count from the screen's top as any other's. */
+    @Test
+    fun aRunOverAGradientIsPlacedFromItsSlotToo() {
+        fun run(y: Int) = ParityGates.Run("Today", "Today", 1, intArrayOf(0, y, 50, 26), 14.0, 500, white)
+        val pair = ParityGates.TextPair(run(100), run(200), emptyList())
+        // Four stems of 16 px with antialiased sides, over a blue that changes with every column.
+        fun screen(top: Int) = IntArray(50 * 300) { i ->
+            val x = i % 50
+            val alpha = if (i / 50 !in top until top + 16 || x >= 40) 0 else when (x % 10) { 4 -> 100; 3, 5 -> 45; else -> 0 }
+            fun blend(bg: Int) = (bg * (100 - alpha) + 255 * alpha + 50) / 100
+            (0xFF shl 24) or (blend(20) shl 16) or (blend(80) shl 8) or blend(40 + 2 * x)
+        }
+        val web = screen(104)
+        assertTrue("read from its own crop", ParityGates.inkProfile(web, 50, 300, run(100).box!!, white, withColumns = true)!!.local)
+        fun problems(low: Int) = ParityGates.placeProblems(listOf(pair), web, 50, 300, 90, screen(204 + low), 50, 300, 190, 1.5f)
+        // The card starts 100 px lower on Vitro's screen, and the text sits in the same place in it.
+        assertEquals(emptyList<String>(), problems(0))
+        assertEquals(listOf("drawn off its place: “Today” ink top +3, bottom +3 device px against the web's"), problems(3))
+    }
+
+    @Test
+    fun aRunOffItsPlaceOrCutAtTheBottomIsATextProblemInEveryCase() {
+        val box = intArrayOf(0, 0, 40, 30)
+        val run = ParityGates.Run("Today", "Today", 1, box, 14.0, 500, white)
+        val pair = ParityGates.TextPair(run, run, emptyList())
+        val web = bars(40, 30, 5, 15, y0 = 10, y1 = 20)
+        val notes = ArrayList<String>()
+        fun problems(vitro: IntArray, vitroTop: Int = 0, p: ParityGates.TextPair = pair, webPx: IntArray = web, others: List<ParityGates.Run> = emptyList()) =
+            ParityGates.placeProblems(listOf(p), webPx, 40, 30, 0, vitro, 40, 30, vitroTop, 1.5f, notes.also { it.clear() }, listOf(p.web) + others, listOf(p.web) + others)
+        // In its place, or a px off either way: under a CSS px at 1.5x.
+        assertEquals(emptyList<String>(), problems(web))
+        assertEquals(emptyList<String>(), problems(bars(40, 30, 5, 15, y0 = 11, y1 = 21)))
+        assertEquals(emptyList<String>(), problems(bars(40, 30, 5, 15, y0 = 9, y1 = 19)))
+        // Both edges 2 px off the same way: Mushroom's second line (#4001), and the weather card's (#4004).
+        val low = problems(bars(40, 30, 5, 15, y0 = 12, y1 = 22))
+        assertEquals(listOf("drawn off its place: “Today” ink top +2, bottom +2 device px against the web's"), low)
+        assertEquals("text", DeviceParityReportTest.textCheck(low.single()))
+        assertEquals(listOf("drawn off its place: “Today” ink top -2, bottom -3 device px against the web's"), problems(bars(40, 30, 5, 15, y0 = 8, y1 = 17)))
+        // From each slot's top.
+        assertEquals(emptyList<String>(), problems(bars(40, 30, 5, 15, y0 = 12, y1 = 22), vitroTop = 2))
+        // The top in place and the bottom 2 px short: the tail of a "y" cut off (#4002, #4003).
+        val cut = problems(bars(40, 30, 5, 15, y0 = 10, y1 = 18))
+        assertEquals(listOf("cut off at the bottom: “Today” ends 2 device px above the web's"), cut)
+        assertEquals("text", DeviceParityReportTest.textCheck(cut.single()))
+        // A px up with its bottom 2 px up, its letters a px shorter: a rounding each way, and nothing cut off.
+        assertEquals(emptyList<String>(), problems(bars(40, 30, 5, 15, y0 = 9, y1 = 18)))
+        // Cut at its side, through a letter whose stem shows in the web's only.
+        val sliced = pair.copy(web = run.copy(visible = "Tod"), vitro = run.copy(visible = "Tod"))
+        assertEquals(emptyList<String>(), problems(bars(40, 30, 5, 15, y0 = 10, y1 = 17), p = sliced))
+        assertEquals(listOf("cut not judged: “Tod” is cut at its side"), notes)
+        // One edge off any other way is most often something else's ink.
+        assertEquals(emptyList<String>(), problems(bars(40, 30, 5, 15, y0 = 10, y1 = 25)))
+        assertEquals(emptyList<String>(), problems(bars(40, 30, 5, 15, y0 = 13, y1 = 20)))
+        // Another text over it (a calendar's "+1" on the next day's number): its own bottom can't be read.
+        val over = ParityGates.Run("13", "13", 1, intArrayOf(5, 14, 20, 14), 12.0, 400, white)
+        assertEquals(emptyList<String>(), problems(bars(40, 30, 5, 15, y0 = 10, y1 = 18), others = listOf(over)))
+        assertEquals(listOf("cut not judged: another text lies over “Today”"), notes)
+        // A text nearly the color of what's behind it can't be read, wherever its ink seems to be.
+        val pale = 0xFFE0E0E0.toInt()
+        fun paleBars(y0: Int, y1: Int) = IntArray(40 * 30) { i -> if (i % 40 in 5 until 15 && i / 40 in y0 until y1) pale else 0xFFF0F0F0.toInt() }
+        val paleRun = run.copy(color = pale)
+        val palePair = ParityGates.TextPair(paleRun, paleRun, emptyList())
+        assertEquals(emptyList<String>(), problems(paleBars(14, 24), p = palePair, webPx = paleBars(10, 20)))
+        assertEquals(listOf("place not judged: “Today” is too close in color to what's behind it"), notes)
+        // A pair the text gates already fail isn't measured again.
+        assertEquals(emptyList<String>(), problems(bars(40, 30, 5, 15, y0 = 14, y1 = 24), p = pair.copy(problems = listOf("not in Vitro"))))
     }
 
     /** A pair whose Vitro box has no ink isn't measured, and the card says so (#3102), where it once dropped it silently. */
