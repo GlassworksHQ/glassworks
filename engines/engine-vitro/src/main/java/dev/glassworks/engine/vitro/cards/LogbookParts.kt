@@ -26,6 +26,7 @@ import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.PageParagraph
 
 /**
  * The users `ha-logbook` names a row's cause from (`_updateUsers`, ha-logbook.ts 530-560, frontend 20261125.1): every
@@ -288,6 +289,8 @@ internal class LogbookInlineLine(
  * line overflow its box; a TextView clips its text to its own, so the box takes the line in.
  */
 internal class LogbookValueText(context: Context) : TextView(context) {
+    init { transformationMethod = PageParagraph }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         val l = layout ?: return

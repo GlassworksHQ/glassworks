@@ -21,7 +21,9 @@ import android.view.View
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.GeckoWrap
+import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.rtlByHand
 
 /**
  * A to-do item's summary or a part of its description: lines that break between words only, as `white-space: normal` breaks
@@ -63,16 +65,17 @@ internal class TodoText(context: Context) : TextView(context) {
     private var shown: CharSequence? = null
 
     private class Lines(private val whole: String, private val lines: CharSequence) : TransformationMethod {
-        override fun getTransformation(text: CharSequence?, view: View?): CharSequence? = if (TextUtils.equals(text, whole)) lines else text
+        override fun getTransformation(text: CharSequence?, view: View?): CharSequence? = PageParagraph.getTransformation(if (TextUtils.equals(text, whole)) lines else text, view)
 
         override fun onFocusChanged(view: View?, sourceText: CharSequence?, focused: Boolean, direction: Int, previouslyFocusedRect: Rect?) = Unit
     }
 
     private fun show(lines: CharSequence?) {
-        if (lines == null && shown == null) return
+        val page = if (rtlByHand(this)) PageParagraph else null
+        if (lines == null && shown == null && transformationMethod === page) return
         shown = lines
         setting = true
-        try { transformationMethod = lines?.let { Lines(whole.toString(), it) } } finally { setting = false }
+        try { transformationMethod = lines?.let { Lines(whole.toString(), it) } ?: page } finally { setting = false }
     }
 
     /** Changes the spans of the text, shown and whole, without breaking its lines again. */

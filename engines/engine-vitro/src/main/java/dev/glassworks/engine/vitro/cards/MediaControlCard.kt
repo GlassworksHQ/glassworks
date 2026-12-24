@@ -40,6 +40,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -51,6 +52,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.pageRtl
 
 /**
  * Native HA `media-control` card, as HA 2026's `hui-media-control-card` draws it.
@@ -125,7 +127,9 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             // `white-space` rule, so a name too long for the row wraps onto more 22.4 px lines (a 150 px card's
             // "Reading" over "Lamp"), the icon centered beside them (`.icon-name { align-items: center }`).
         }
+        for (t in listOf(titleView, descriptionView)) (t as? GeckoCutText)?.pageParagraph = true
         nameView.apply {
+            transformationMethod = PageParagraph
             maxLines = Int.MAX_VALUE
             ellipsize = null
             breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
@@ -159,8 +163,8 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         player.addView(lower, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // `.more-info { position: absolute; top: 4px; inset-inline-end: 4px }`. Added before the player, so TalkBack
         // reads it in HA's order (top row first); the player's rows take no touches, so taps still reach it.
-        addView(more, LayoutParams(ctx.px(MORE_CSS), ctx.px(MORE_CSS), Gravity.TOP or Gravity.END).apply {
-            topMargin = ctx.px(4f); rightMargin = ctx.px(4f)
+        addView(more, LayoutParams(ctx.px(MORE_CSS), ctx.px(MORE_CSS), Gravity.TOP or if (pageRtl()) Gravity.LEFT else Gravity.END).apply {
+            topMargin = ctx.px(4f); leftMargin = ctx.px(4f); rightMargin = ctx.px(4f)
         })
         addView(player, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 

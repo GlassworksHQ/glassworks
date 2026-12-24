@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.PausableTimer
@@ -31,6 +32,7 @@ import java.util.Calendar
 import java.util.Locale
 import kotlin.math.max
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 
 /**
  * HA's `statistic` card (`hui-statistic-card`): the entity card's layout (the name, 16 px medium and secondary, on a
@@ -83,7 +85,8 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
     private val refetch = PausableTimer(ctx.main) { fetch(); scheduleRefetch() }
 
     init {
-        val header = LinearLayout(ctx.context).apply {
+        for (t in listOf(nameView, valueView, unitView)) (t as? GeckoCutText)?.pageParagraph = true
+        val header = MirrorLinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(16f), ctx.px(8f), ctx.px(16f), 0)
@@ -91,7 +94,7 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
             addView(iconView, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)))
         }
         body.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        val info = LinearLayout(ctx.context).apply {
+        val info = MirrorLinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             isBaselineAligned = true
             setPadding(ctx.px(16f), 0, ctx.px(16f), ctx.px(16f))

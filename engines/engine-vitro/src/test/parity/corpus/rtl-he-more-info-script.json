@@ -1,0 +1,49 @@
+{
+ "title": "HA 2026.12, Hebrew profile (right to left): a script’s More Info: Cancel on the right, Run on the left (#3027)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "script.goodnight"
+ },
+ "more_info": "script.goodnight",
+ "expect": {
+  "script.goodnight": "on"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "script.goodnight": {
+    "state": "on",
+    "last_changed": -1200,
+    "attributes": {
+     "friendly_name": "Goodnight",
+     "mode": "queued",
+     "current": 2,
+     "max": 2,
+     "last_triggered": "@-2h"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "script.goodnight",
+    "pl": "script",
+    "en": "Goodnight"
+   }
+  ],
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  }
+ },
+ "device_viewports": [
+  "narrow",
+  "compact",
+  "wide"
+ ]
+}

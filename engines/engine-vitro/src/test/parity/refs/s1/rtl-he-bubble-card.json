@@ -1,0 +1,276 @@
+{
+ "case": "rtl-he-bubble-card",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "f027b2aa631c82b1e08bbf5459bc7a8c463c84b64b82b34614a7d35e3950af97",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 258
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 242,
+   "type": "hui-vertical-stack-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Philips Hue white and color ambiance downlight in the upstairs hallway",
+   "x": 72.95,
+   "y": 2,
+   "w": 367.05,
+   "h": 33,
+   "size": 13,
+   "weight": 600,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none",
+   "breaks": [
+    63
+   ],
+   "lh": 18
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Waiting for the washing machine to finish its last rinse",
+   "x": 152.47,
+   "y": 39,
+   "w": 287.53,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Philips Hue white and color ambiance downlight in the upstairs hallway",
+   "x": 78.95,
+   "y": 63,
+   "w": 367.05,
+   "h": 33,
+   "size": 13,
+   "weight": 600,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none",
+   "breaks": [
+    63
+   ],
+   "lh": 18
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Waiting for the washing machine to finish its last rinse",
+   "x": 158.47,
+   "y": 100,
+   "w": 287.53,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Philips Hue white and color ambiance downlight in the upstairs hallway",
+   "x": 280.61,
+   "y": 115,
+   "w": 159.39,
+   "h": 51,
+   "size": 13,
+   "weight": 600,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none",
+   "breaks": [
+    28,
+    54
+   ],
+   "lh": 18,
+   "shown": 2,
+   "cut": 53
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Waiting for the washing machine to finish its last rinse",
+   "x": 280.98,
+   "y": 152,
+   "w": 159.02,
+   "h": 32,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none",
+   "breaks": [
+    24
+   ],
+   "lh": 18
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Philips Hue white and color ambiance downlight in the upstairs hallway",
+   "x": 26.61,
+   "y": 124,
+   "w": 159.39,
+   "h": 51,
+   "size": 13,
+   "weight": 600,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none",
+   "breaks": [
+    28,
+    54
+   ],
+   "lh": 18,
+   "shown": 2,
+   "cut": 53
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Waiting for the washing machine to finish its last rinse",
+   "x": 26.98,
+   "y": 161,
+   "w": 159.02,
+   "h": 32,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none",
+   "breaks": [
+    24
+   ],
+   "lh": 18
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Fan",
+   "x": 103.2,
+   "y": 208.41,
+   "w": 19.59,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.long": {
+   "s": "Waiting for the washing machine to finish its last rinse",
+   "a": {
+    "friendly_name": "Philips Hue white and color ambiance downlight in the upstairs hallway"
+   },
+   "lc": 1794494280,
+   "lu": 1794494280
+  },
+  "switch.fan": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Fan"
+   },
+   "lc": 1794494280,
+   "lu": 1794494280
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "sensor",
+    "switch"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     }
+    },
+    "switch": {
+     "_": {
+      "default": "mdi:toggle-switch-variant",
+      "state": {
+       "off": "mdi:toggle-switch-variant-off"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "כבוי",
+    "component.sensor.entity_component._.state.on": "מופעל",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "איפוס אחרון",
+    "component.sensor.entity_component._.state_attributes.options.name": "מצבים אפשריים",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "מצב מחלקה",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "מדידה",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "זווית מדידה",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "סה\"כ",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "סה\"כ גידול",
+    "component.switch.entity_component._.state.off": "כבוי",
+    "component.switch.entity_component._.state.on": "מופעל"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

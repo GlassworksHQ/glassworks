@@ -8,6 +8,7 @@ import android.content.Context
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.mirrorChildren
 
 /**
  * hui-picture-entity-card's footer with both the name and the state (`.footer.both`, hui-picture-entity-card.ts:142-146
@@ -48,6 +49,7 @@ internal class PictureFooterBoth(context: Context) : ViewGroup(context) {
             v.layout(left, paddingTop, left + v.measuredWidth, paddingTop + v.measuredHeight)
             x += v.measuredWidth + gap
         }
+        mirrorChildren(this)
     }
 }
 
@@ -110,5 +112,6 @@ internal class GlanceBar(context: Context) : ViewGroup(context) {
             c.layout(left, top, left + c.measuredWidth, top + c.measuredHeight)
             x += c.measuredWidth + if (gaps > 0 && i < gaps) free.toFloat() / gaps else 0f
         }
+        mirrorChildren(this)
     }
 }

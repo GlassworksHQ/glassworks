@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -60,7 +61,7 @@ internal object MoreInfoScriptPresenter : MoreInfoPresenter {
 
         val cancel = ScriptButton(ctx, "mdi:stop")
         val run = ScriptButton(ctx, "mdi:play")
-        val group = LinearLayout(ctx.context)
+        val group = MirrorLinearLayout(ctx.context)
         group.addView(cancel, LayoutParams(0, MATCH_PARENT, 1f).apply { marginEnd = ctx.px(12f) })
         group.addView(run, LayoutParams(0, MATCH_PARENT, 1f))
         host.body.addView(group, LayoutParams(MATCH_PARENT, ctx.px(40f)))

@@ -200,6 +200,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
             gravity = Gravity.CENTER_VERTICAL
             if (!modern && item.completed) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
             if (clipped) (this as GeckoCutText).clip = true
+            if (this is GeckoCutText) pageParagraph = true
         }
         if (row is TodoItemRow) row.summary = text
         if (!isMultiline(item)) {

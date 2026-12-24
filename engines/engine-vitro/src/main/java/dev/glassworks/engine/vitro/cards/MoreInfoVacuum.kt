@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import org.json.JSONObject
@@ -72,7 +73,7 @@ internal class MoreInfoVacuumView(
     private val header = MoreInfoStateHeader(ctx)
     private val batteryText = cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply { maxLines = 1 }
     private val batteryIcon = MdiIconView(ctx.context)
-    private val battery = LinearLayout(ctx.context).apply {
+    private val battery = MirrorLinearLayout(ctx.context).apply {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         addView(batteryText, LayoutParams(WRAP_CONTENT, ctx.px(18f)).apply { marginEnd = ctx.px(4f) })

@@ -123,19 +123,23 @@ internal class MoreInfoSheetHeader(
             rightMargin = ctx.px(4f)
         }
         val closeLp = LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f))
+        // `.header-action-items { min-width: 8px }`: with nothing in it, it still keeps the titles that far from the side.
+        val items = LinearLayout(ctx.context).apply { minimumWidth = ctx.px(8f) }
         val historyLp = LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f))
         // A child view's action: never beside History, which a child view hides.
         val actionsLp = LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(48f))
         if (rtl) {
-            addView(headerActions, actionsLp)
-            addView(historyButton, historyLp)
+            items.addView(headerActions, actionsLp)
+            items.addView(historyButton, historyLp)
+            addView(items)
             addView(titles, titleLp)
             addView(closeButton, closeLp)
         } else {
             addView(closeButton, closeLp)
             addView(titles, titleLp)
-            addView(historyButton, historyLp)
-            addView(headerActions, actionsLp)
+            items.addView(historyButton, historyLp)
+            items.addView(headerActions, actionsLp)
+            addView(items)
         }
     }
 

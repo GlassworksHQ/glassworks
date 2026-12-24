@@ -1,0 +1,240 @@
+{
+ "case": "rtl-he-more-info-script",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "d746c5bf2d10cad889c2f7c9c65c5323dc254324181f5e9f175dbbac7d7beac9",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 0,
+  "y": 40,
+  "width": 960,
+  "height": 440
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 0,
+   "y": 48,
+   "w": 960,
+   "h": 432,
+   "type": "ha-more-info-dialog",
+   "mode": "bottom-sheet",
+   "toggleButtons": []
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Goodnight",
+   "x": 811,
+   "y": 22,
+   "w": 93,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "פועל...",
+   "x": 430.3,
+   "y": 92,
+   "w": 99.41,
+   "h": 42,
+   "size": 36,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "לפני שעתיים",
+   "x": 437.86,
+   "y": 142.19,
+   "w": 84.28,
+   "h": 19,
+   "size": 16,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1 בתור",
+   "x": 459.73,
+   "y": 190.78,
+   "w": 40.52,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "ביטול הכל",
+   "x": 669.61,
+   "y": 238.28,
+   "w": 58.78,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "ריצה",
+   "x": 223.19,
+   "y": 238.28,
+   "w": 27.63,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "script.goodnight": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Goodnight",
+    "mode": "queued",
+    "current": 2,
+    "max": 2,
+    "last_triggered": "2026-11-12T14:08:00+00:00"
+   },
+   "lc": 1794498480,
+   "lu": 1794498480
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "script.goodnight",
+    "pl": "script",
+    "en": "Goodnight"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "script"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "script": {
+     "_": {
+      "default": "mdi:script-text",
+      "state": {
+       "on": "mdi:script-text-play"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.script.entity_component._.state.off": "כבוי",
+    "component.script.entity_component._.state.on": "מופעל",
+    "component.script.entity_component._.state_attributes.current.name": "הפעלת אוטומציות",
+    "component.script.entity_component._.state_attributes.last_action.name": "פעולה אחרונה",
+    "component.script.entity_component._.state_attributes.last_triggered.name": "גורם הפעיל לאחרונה",
+    "component.script.entity_component._.state_attributes.max.name": "מספר מירבי של סקריפטים רצים",
+    "component.script.entity_component._.state_attributes.mode.name": "מצב ריצה",
+    "component.script.entity_component._.state_attributes.mode.state.parallel": "מקביל",
+    "component.script.entity_component._.state_attributes.mode.state.queued": "בתור",
+    "component.script.entity_component._.state_attributes.mode.state.restart": "הפעלה מחדש",
+    "component.script.entity_component._.state_attributes.mode.state.single": "יחיד"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "script.goodnight"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "script.goodnight",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-script-goodnight",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": "Goodnight",
+    "platform": "script",
+    "translation_key": null,
+    "unique_id": "goodnight",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  }
+ ]
+}
