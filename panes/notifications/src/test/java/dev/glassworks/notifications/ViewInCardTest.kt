@@ -97,9 +97,7 @@ class ViewInCardTest {
     /** Whether a person sees [v]. */
     private fun seen(v: View?): Boolean = v != null && v.isShown && generateSequence(v) { it.parent as? View }.all { it.alpha > 0f }
 
-    /** On the part of [v] that the card shows. */
-    private fun touch(v: View, action: Int, dy: Float = 0f) {
-        val at = android.graphics.Rect().also { assertTrue(v.getGlobalVisibleRect(it)) }
+    private fun touch(at: android.graphics.Rect, action: Int, dy: Float = 0f) {
         val e = MotionEvent.obtain(0, 10, action, at.exactCenterX(), at.exactCenterY() + dy, 0)
         overlay.dispatchTouchEvent(e)
         e.recycle()
@@ -218,12 +216,13 @@ class ViewInCardTest {
         later(10)
         val scroll = views(overlay).filterIsInstance<android.widget.ScrollView>().first { it.canScrollVertically(1) }
         scroll.scrollTo(0, 150)
-        touch(view, MotionEvent.ACTION_DOWN)
+        val finger = android.graphics.Rect().also { assertTrue(view.getGlobalVisibleRect(it)) } // the part the card shows
+        touch(finger, MotionEvent.ACTION_DOWN)
         post(""","tag":"heating","actions":[{"action":"boost","title":"Boost"}]""", title = "Warmer now")
         assertTrue(seen(text("Warmer now")) && seen(text("Boost")))
         assertEquals(150, scroll.scrollY)
-        touch(view, MotionEvent.ACTION_MOVE, 3f)
-        touch(view, MotionEvent.ACTION_UP, 3f)
+        touch(finger, MotionEvent.ACTION_MOVE, 3f)
+        touch(finger, MotionEvent.ACTION_UP, 3f)
         assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP), touches)
         assertEquals(1, asks.size)
     }
