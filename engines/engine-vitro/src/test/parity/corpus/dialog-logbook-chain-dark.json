@@ -1,0 +1,132 @@
+{
+ "title": "A tapped logbook entry's detail: a light an automation turned on for a motion sensor, with its trace, dark (#3989)",
+ "frames": [],
+ "dark": true,
+ "dialog": "logbook-detail",
+ "device_viewports": [
+  "narrow"
+ ],
+ "card": {
+  "type": "logbook",
+  "target": {
+   "entity_id": [
+    "light.ceiling"
+   ]
+  },
+  "hours_to_show": 24
+ },
+ "fixture": {
+  "states": {
+   "light.ceiling": {
+    "state": "on",
+    "last_changed": -4800,
+    "attributes": {
+     "friendly_name": "Ceiling",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   },
+   "automation.lights_on": {
+    "state": "on",
+    "last_changed": "-80m",
+    "attributes": {
+     "friendly_name": "Lights on when someone comes"
+    }
+   },
+   "binary_sensor.hall_motion": {
+    "state": "on",
+    "last_changed": "-80m",
+    "attributes": {
+     "friendly_name": "Hall motion",
+     "device_class": "motion"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.ceiling",
+    "en": "Ceiling",
+    "ai": "lounge"
+   },
+   {
+    "ei": "automation.lights_on",
+    "en": "Lights on when someone comes",
+    "ai": "bedroom"
+   },
+   {
+    "ei": "binary_sensor.hall_motion",
+    "en": "Hall motion",
+    "ai": "hall"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "Hall",
+    "floor_id": null
+   },
+   {
+    "area_id": "lounge",
+    "name": "Lounge",
+    "floor_id": null
+   },
+   {
+    "area_id": "bedroom",
+    "name": "Bedroom",
+    "floor_id": null
+   }
+  ],
+  "history": {
+   "light.ceiling": {
+    "steps": [
+     [
+      "-1d",
+      "off"
+     ],
+     [
+      "-80m",
+      "on"
+     ]
+    ]
+   }
+  },
+  "traces": {
+   "ctx-1": {
+    "domain": "automation",
+    "item_id": "lights_on",
+    "run_id": "run-1"
+   }
+  },
+  "logbook": [
+   {
+    "when": "-81m",
+    "entity_id": "binary_sensor.hall_motion",
+    "state": "on"
+   },
+   {
+    "when": "-4800.6",
+    "entity_id": "automation.lights_on",
+    "domain": "automation",
+    "name": "Lights on when someone comes",
+    "message": "triggered by state of binary_sensor.hall_motion",
+    "source": "state of binary_sensor.hall_motion",
+    "context_id": "ctx-1"
+   },
+   {
+    "when": "-4800",
+    "entity_id": "light.ceiling",
+    "state": "on",
+    "context_id": "ctx-1",
+    "context_event_type": "automation_triggered",
+    "context_domain": "automation",
+    "context_name": "Lights on when someone comes",
+    "context_entity_id": "automation.lights_on",
+    "context_source": "state of binary_sensor.hall_motion",
+    "context_message": "triggered by state of binary_sensor.hall_motion"
+   }
+  ]
+ }
+}
