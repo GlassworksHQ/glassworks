@@ -60,7 +60,7 @@ internal class StateImageLoader(
             show(null)
         } else if (url != shown) {
             loading = url
-            ctx.loadImage(url, owner, dropped = { if (loading == url) loading = null }) { bmp ->
+            ctx.loadImage(url, owner) { bmp ->
                 if (mine != request) return@loadImage
                 loading = null
                 if (bmp != null) {

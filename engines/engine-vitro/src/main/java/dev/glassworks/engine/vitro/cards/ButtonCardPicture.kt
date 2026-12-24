@@ -135,7 +135,7 @@ internal object ButtonCardPicture {
             loading = true
             val epoch = ctx.haConnectionEpoch()
             // Full color: 5 or 6 bits a channel put bands in a sky drawn this large.
-            ctx.loadImage(url, card, fullColor = true, dropped = { if (loading) asked = 0 }, maxDim = wanted) { got ->
+            ctx.loadImage(url, card, fullColor = true, maxDim = wanted) { got ->
                 if (style?.image != url || asked != wanted) return@loadImage
                 loading = false
                 if (got == null) {

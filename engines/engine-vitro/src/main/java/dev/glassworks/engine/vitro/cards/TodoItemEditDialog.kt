@@ -118,6 +118,8 @@ internal class TodoItemEditDialog(
         val d = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
         val v = EditorView()
         d.setContentView(v)
+        // What TalkBack says it's for, with its title gone too.
+        d.setTitle(HaText.ui("ui.components.todo.item.edit"))
         d.setCancelable(false)
         d.setCanceledOnTouchOutside(false)
         d.window?.let { w ->
@@ -287,13 +289,17 @@ internal class TodoItemEditDialog(
         private val shadow = DialogShadow(theme.dark, ctx.dp, radius, dialogSurface(theme))
         private var fade: android.animation.ValueAnimator? = null
 
+        /** Whether the keyboard is open, as the last measure found it. */
+        private var keyboard = false
+        private val keyboardRoom = KeyboardRoom()
+
         private val panel: LinearLayout = object : LinearLayout(ctx.context) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                 val offered = MeasureSpec.getSize(heightMeasureSpec)
                 super.onMeasure(
                     widthMeasureSpec,
                     if (whole) MeasureSpec.makeMeasureSpec(offered, MeasureSpec.EXACTLY)
-                    else MeasureSpec.makeMeasureSpec((offered - ctx.px(80f)).coerceAtLeast(0), MeasureSpec.AT_MOST),
+                    else MeasureSpec.makeMeasureSpec((offered - if (keyboard) 0 else ctx.px(80f)).coerceAtLeast(0), MeasureSpec.AT_MOST),
                 )
             }
         }
@@ -312,6 +318,9 @@ internal class TodoItemEditDialog(
             null
         }
         internal val closeButton: View
+
+        /** The title and Close. */
+        internal val headerView: View
 
         init {
             background = scrim
@@ -336,7 +345,8 @@ internal class TodoItemEditDialog(
             }
 
             closeButton = pickerButton(ctx, "mdi:close", HaText.ui("ui.common.close"), ::close)
-            panel.addView(header(), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            headerView = header()
+            panel.addView(headerView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
             val body = LinearLayout(ctx.context).apply {
                 orientation = LinearLayout.VERTICAL
@@ -369,6 +379,21 @@ internal class TodoItemEditDialog(
             addView(panel, LayoutParams(if (whole) MATCH_PARENT else min(ctx.px(WIDTH), (screenW * 0.95f).toInt()), WRAP_CONTENT, Gravity.CENTER))
             bindFields()
             render()
+        }
+
+        /**
+         * Over a keyboard that leaves too little for a whole field between the title and the buttons, the title goes, as the
+         * code dialog's does (#4189): Save stays, and the title and Close come back with the keyboard's going.
+         */
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val room = MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom
+            keyboard = keyboardRoom.taken(MeasureSpec.getSize(widthMeasureSpec), room)
+            val title = !keyboard || room >= ctx.px(HEADER + HaInputLook.HEIGHT + FOOTER)
+            if (title != (headerView.visibility == VISIBLE)) {
+                headerView.visibility = if (title) VISIBLE else GONE
+                panel.setPadding(0, if (title) 0 else ctx.px(16f), 0, 0)
+            }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         }
 
         private fun header(): View = MirrorLinearLayout(ctx.context).apply {
@@ -620,6 +645,10 @@ internal class TodoItemEditDialog(
         const val SET_DESCRIPTION = 64
 
         private const val WIDTH = 580f
+
+        /** The title's and the buttons' height, CSS px. */
+        private const val HEADER = 68f
+        private const val FOOTER = 68f
         private const val ENTER_SCALE = 0.94f
         private const val ENTER_MS = 200L
         private const val EXIT_MS = 180L
