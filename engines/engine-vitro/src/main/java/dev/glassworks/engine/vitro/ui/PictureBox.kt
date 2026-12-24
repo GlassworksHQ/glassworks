@@ -14,7 +14,7 @@ import kotlin.math.min
  * times that across a tablet. [height] 0: the picture's own shape makes it. [fills]: the picture covers the box (`cover`), else it
  * lies whole in it (`contain`). [most]: the screen's long side, which no picture's own long side goes past.
  */
-internal data class PictureBox(val width: Int, val height: Int, val fills: Boolean, val most: Int) {
+data class PictureBox(val width: Int, val height: Int, val fills: Boolean, val most: Int) {
     /**
      * The long side a picture [w] x [h] px is read at: as it's drawn, up to the next [STEP] so cards of nearly the same size share
      * one, and never larger than the picture itself. 0 for a box without a size.
