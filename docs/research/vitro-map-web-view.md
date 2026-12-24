@@ -43,8 +43,8 @@ token work? A native map engine isn't part of the question.
    - *The panel's Home Assistant token* is in today's islands, because custom cards may read it from `hass.auth`
      (`accessToken` in `island-bridge.js`). A map page of ours needs no custom card's script and can leave it out: the
      app's own server adds the token to each request, and sends WebSocket commands over the panel's own connection.
-   - *The map tiles' token* has to be in the page. HA hands it out over the WebSocket (`map_tiles/access_token`), changes it every 30
-     minutes, and expects it in each tile's address. An island can already ask for it, and the tiles are under `/api/`,
+   - *The map tiles' token* has to be in the page. HA hands it out over the WebSocket (`map_tiles/access_token`),
+     changes it every 30 minutes, and expects it in each tile's address. An island can already ask for it, and the tiles are under `/api/`,
      which the server already forwards. It opens map tiles and nothing else.
 4. **Touch** (2026-12-23, read). HA's map keeps a one-finger drag for itself, so a finger that starts on it moves the map
    and not the page. An island in a scrolling view does the opposite with a vertical drag: it goes to the page
@@ -95,7 +95,10 @@ Nothing here touches a panel.
 
 1. **What one map costs on the S1.** Open the same view twice and note the time until the map shows, and the memory of all
    of the app's processes after a minute: once in HA's page, and once natively with an `iframe` card on a plain MapLibre
-   page in the map's place. If the second isn't at least a few hundred MB lighter, stop there.
+   page in the map's place. That page has to come from another address than Home Assistant's, and one that allows
+   framing: with one under `/local/`, Vitro opens the whole view in HA's page, and the test would measure HA against
+   itself. Check that the rest of the view is native before measuring. If the second isn't at least a few hundred MB
+   lighter, stop there.
 2. **Whether the S1's GeckoView has WebGL2.** Without it, HA itself shows the Leaflet map there, and a page of ours needs
    only the small library.
 3. **Android 6 panels** run GeckoView 144. HA falls back to Leaflet when WebGL2 is missing, so the same check applies.
