@@ -103,6 +103,7 @@ class CheckRepoRulesTest(unittest.TestCase):
             'engines/engine-vitro-webrtc/src/main/java/Other.kt': ('/* A comment that names no license. */\npackage x\n', 1),
             'engines/engine-vitro/src/test/js/a.test.mjs': ('// A test.\n', 1),
             'engines/engine-vitro/src/main/java/Todo.kt': ('/* TODO: add an MIT license header. */\npackage x\n', 1),
+            'engines/engine-vitro/src/main/java/TodoMpl.kt': ('/* TODO: add a Mozilla Public License header. */\npackage x\n', 1),
             'libs/ha/src/main/java/Lib.kt': ('package x\n', 0),
         }
         with tempfile.TemporaryDirectory() as td:
