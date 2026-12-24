@@ -51,7 +51,7 @@ class GuestWifiShard : Shard {
         shard.settings.show(
             listOf(
                 Setting.Text(NETWORK, words("wifi.network"), "", "", SettingEntity.NONE),
-                Setting.Password(PASSWORD, words("wifi.password")),
+                Setting.Password(WIFI_KEY, words("wifi.password")),
                 Setting.Switch(HIDDEN, words("wifi.hidden"), words("wifi.hidden.detail"), false, SettingEntity.NONE),
                 Setting.Switch(READABLE, words("wifi.readable"), words("wifi.readable.detail"), false, SettingEntity.NONE),
                 Setting.Button(TRY, words("wifi.try"), "", words("wifi.try.label")),
@@ -66,7 +66,7 @@ class GuestWifiShard : Shard {
             card = shard.overlays.showText(words("wifi.title"), words("wifi.none"), OverlayOptions(timeoutMs = 10_000, wakeScreen = true))
             return
         }
-        val password = shard.secrets.get(PASSWORD).orEmpty()
+        val password = shard.secrets.get(WIFI_KEY).orEmpty()
         val view = WifiCard(
             shard.appContext, shard.theme, WifiCode.modules(WifiCode.text(network, password, shard.prefs.getBoolean(HIDDEN, false))),
             network = network, hint = words("wifi.scan"),
@@ -77,7 +77,7 @@ class GuestWifiShard : Shard {
 
     private companion object {
         const val NETWORK = "network"
-        const val PASSWORD = "password"
+        const val WIFI_KEY = "password"
         const val HIDDEN = "hidden"
         const val READABLE = "readable"
         const val TRY = "try"
