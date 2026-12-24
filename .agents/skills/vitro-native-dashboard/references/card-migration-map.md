@@ -256,7 +256,7 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `custom:layout-card` when `layout_type: (unset)` — `cards`, `column_width`, `layout`, `layout_options`
 - `custom:layout-card` when `layout_type: custom:grid | custom:grid-layout | custom:horizontal | custom:horizontal-layout | custom:masonry | custom:masonry-layout | custom:vertical | custom:vertical-layout | grid | grid-layout | horizontal | horizontal-layout | masonry | masonry-layout | vertical | vertical-layout` — `cards`, `layout`, `layout_options`
 - `custom:mini-graph-card` — `aggregate_func: avg | median | max | min | first | last | sum | delta | diff`, `animate: true | false`, `bar_spacing`, `cache`, `color_thresholds`, `color_thresholds_transition: smooth | hard`, `compress`, `decimals: 0 | 1 | 2 | 3 | 4 | 5 | 6`, `double_tap_action`, `entities`, `entity`, `font_size`, `font_size_header`, `group_by: interval | date | hour`, `height`, `hold_action`, `hour24: true | false`, `hours_to_show`, `icon`, `line_color`, `line_width`, `lower_bound`, `lower_bound_secondary`, `min_bound_range`, `min_bound_range_secondary`, `name`, `points_per_hour`, `show`, `smoothing: true | false`, `state_map`, `tap_action`, `title`, `unit`, `upper_bound`, `upper_bound_secondary`
-- `custom:mini-media-player` — `artwork: default | none | cover | full-cover | full-cover-fit`, `artwork_border`, `background`, `entity`, `group: true | false`, `hide`, `icon`, `idle_view`, `info: default | short`, `jump_amount`, `max_volume`, `min_volume`, `name`, `replace_mute: play | play_pause | stop | play_stop | next`, `scale`, `show_progress`, `show_source`, `source: default | icon | full`, `speaker_group`, `tap_action`, `toggle_power: true | false`, `volume_stateless: true | false`, `volume_step`
+- `custom:mini-media-player` — `artwork: default | none | cover | full-cover | full-cover-fit`, `artwork_border`, `background`, `entity`, `group: true | false`, `hide`, `icon`, `idle_view`, `info: default | short`, `jump_amount`, `max_volume`, `min_volume`, `name`, `replace_mute: play | play_pause | stop | play_stop | next`, `scale`, `shortcuts`, `show_progress`, `show_source`, `source: default | icon | full`, `speaker_group`, `tap_action`, `toggle_power: true | false`, `tts`, `volume_stateless: true | false`, `volume_step`
 - `custom:mod-card` — `card`, `report_size`
 - `custom:modern-circular-gauge` — `decimals`, `double_tap_action`, `entity`, `gauge_type: standard | half | full`, `header_position: bottom`, `hold_action`, `icon`, `max`, `min`, `name`, `needle: false`, `rotate_gauge: true | false`, `segments`, `show_header: true | false`, `show_icon: true | false`, `show_seconds: true | false`, `show_state: true | false`, `show_unit: true | false`, `smooth_segments: false`, `start_from_zero: true | false`, `tap_action`, `time_format: digital | compact | minutes`, `unit`
 - `custom:mushroom-alarm-control-panel-card` — `double_tap_action`, `entity`, `fill_container: false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon`, `layout: default | horizontal`, `name`, `primary_info: name`, `secondary_info: state`, `states`, `tap_action`
@@ -352,6 +352,10 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 
 | Rule | Reason |
 | --- | --- |
+| `defs.serviceName.why` | a service as `domain.name` |
+| `defs.miniMediaShortcuts.list.why` | a shortcut needs its `type` and `id`, a script or service as `domain.name` |
+| `defs.miniMediaShortcuts.list.anyOf[0].keys.cover.why` | the card writes it into `url(…)` without quotes: a path or an http address without spaces, quotes or parentheses |
+| `defs.miniMediaShortcuts.list.anyOf[1].keys.cover.why` | the card writes it into `url(…)` without quotes: a path or an http address without spaces, quotes or parentheses |
 | `defs.navigationPath.why` | Vitro navigates within HA. A URL with an authority or scheme needs the frontend, and so does a relative path with // in it (it can resolve to one), a fragment after a relative path or a query its page acts on (Assist, More Info, the editor) |
 | `defs.configString.why` | HA reads it only when it's truthy, so a number or a boolean isn't read as Vitro would read it |
 | `defs.energyKey.why` | HA shows an error for an energy collection key that doesn't start with energy_ |
@@ -544,7 +548,8 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.custom:bar-card.keys.entities.why` | bar-card loops over entities: a single entity there isn't a list |
 | `cards.custom:bar-card.keys.columns.why` | a whole number of bars per row |
 | `cards.custom:mini-media-player.keys.background.why` | the card writes it into `url(…)` without quotes: a path or an http address without spaces, quotes or parentheses |
-| `cards.custom:mini-media-player.keys.speaker_group.why` | a list of speakers to group isn't drawn yet |
+| `cards.custom:mini-media-player.keys.speaker_group.why` | speakers to group on sonos, media_player or heos, or only the group's size |
+| `cards.custom:mini-media-player.keys.tts.why` | a text field for one of the card's platforms, with a service it can send to |
 | `cards.custom:mini-media-player.keys.scale.why` | mini-media-player's `scale` must be a positive number |
 | `cards.custom:mini-media-player.keys.tap_action.why` | the card runs its own tap actions (src/utils/handleClick.js) |
 | `cards.custom:vertical-stack-in-card.why` | vertical-stack-in-card stacks its cards horizontally only for `horizontal: true` |

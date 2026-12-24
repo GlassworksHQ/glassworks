@@ -68,6 +68,24 @@ internal class MmpConfig(private val raw: JSONObject) {
         }
     }
 
+    /** The speakers to list, by id, each with the name the config gives it. */
+    val speakers: List<Pair<String, String>> = objects(speakerGroup.optJSONArray("entities")).mapNotNull { o ->
+        text(o.opt("entity_id"))?.let { it to MmpPlayer.jsString(o.opt("name")).orEmpty() }
+    }
+    /** `group_mgmt_entity`: the player whose group is listed, counted and changed instead of the card's. */
+    val groupManager: String? = text(speakerGroup.opt("group_mgmt_entity"))
+    val groupExpanded: Boolean = truthy(speakerGroup.opt("expanded"))
+    /** Whether the list can show: its button needs a speaker, but opened from the start it shows without one too. */
+    val hasGroupList: Boolean = speakers.isNotEmpty() || groupExpanded
+    val groupIcon: String = text(speakerGroup.opt("icon")) ?: "mdi:speaker-multiple"
+    private val supportsMaster: Boolean = groupPlatform != "squeezebox" && (!speakerGroup.has("supports_master") || truthy(speakerGroup.opt("supports_master")))
+
+    /** The group [player] reports ([MmpPlayer.group]), as the speaker list changes it. */
+    fun groupOf(player: MmpPlayer): MmpGroup = MmpGroup(player.id, player.group, groupPlatform, supportsMaster)
+
+    val shortcuts: MmpShortcuts? = raw.optJSONObject("shortcuts")?.let(::MmpShortcuts)
+    val tts: MmpTts? = raw.optJSONObject("tts")?.let(::MmpTts)
+
     /**
      * The tap as an HA action (src/utils/handleClick.js): `more-info`, `navigate`, `call-service` (`service` +
      * `service_data`), and `url` (`url`, plus `new_tab` which maps to the panel's navigation). Any other or missing
@@ -118,6 +136,8 @@ internal class MmpConfig(private val raw: JSONObject) {
             "next" to false, "jump" to true, "state_label" to false, "progress" to false, "icon" to false, "name" to false,
             "info" to false,
         )
+
+        fun objects(a: JSONArray?): List<JSONObject> = if (a == null) emptyList() else (0 until a.length()).mapNotNull { a.optJSONObject(it) }
 
         /**
          * A string value, null for anything else, an empty string and JSON null. Android's `optString` writes JSON null
@@ -177,6 +197,8 @@ internal class MmpPlayer(val s: EntityState, private val c: MmpConfig) {
     /** `source_list`, a null entry kept null: dropdown.js draws it with no label, and picking it sends null. */
     val sources: List<String?> get() = (a["source_list"] as? List<*>)?.map { if (it == null || it == org.json.JSONObject.NULL) null else it.toString() } ?: emptyList()
     val source: String get() = (a["source"] as? String) ?: ""
+    /** model.ts:150 `getAttribute`. */
+    fun attribute(name: String): Any? = a[name]
     val picture: String? get() = (a["entity_picture_local"] as? String)?.ifEmpty { null } ?: (a["entity_picture"] as? String)?.ifEmpty { null }
 
     /** model.ts:157-159: the art shows while the player is active, and not with `artwork: none`. */
@@ -305,7 +327,7 @@ internal class MmpPlayer(val s: EntityState, private val c: MmpConfig) {
     fun seek(position: Double): Call = call("media_seek", "seek_position" to position)
 
     /** model.ts:346-367: with `sync_volume` each configured member at the volume plus its offset, else this player. */
-    fun setVolume(volume: Double): List<Call> = if (c.syncVolume && c.groupEntities.isNotEmpty()) {
+    fun setVolume(volume: Double): List<Call> = if (c.syncVolume) {
         group.mapNotNull { member ->
             val conf = c.groupEntities.firstOrNull { it.first == member } ?: return@mapNotNull null
             var v = volume
