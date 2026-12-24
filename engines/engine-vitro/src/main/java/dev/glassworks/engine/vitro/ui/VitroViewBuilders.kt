@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.FIRST_SCREEN_SHARE
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.playsLiveVideo
@@ -59,6 +60,55 @@ internal fun VitroView.pinIfFixed(
     if (sectionCardIndex >= 0) clarity?.cardBuilt(scheduler.buildingIndex, sectionCardIndex, card, view)
     sink += view to pinnedLayoutParams(mod, fillsHeight = CardSpecs[card.type]?.fullHeight == true)
     return true
+}
+
+/**
+ * Overlay [FrameLayout.LayoutParams] for a pinned card: gravity from its offsets/transform, margins in dp. Its
+ * height is the card-mod `height`, else, for `position: fixed` on a card whose own `ha-card` is `height: 100%`
+ * ([fillsHeight]), the viewport's: the viewport is a fixed box's containing block, so HA draws such a card as tall
+ * as the screen (a tile pinned with `bottom: 24px` runs from 24 px above the top to 24 px above the bottom, its
+ * content centered). Otherwise the card's own height.
+ */
+internal fun VitroView.pinnedLayoutParams(mod: CardModStyle, fillsHeight: Boolean = false): FrameLayout.LayoutParams {
+    val viewportW = viewport.widthPx
+    val viewportH = viewport.heightPx
+    fun length(raw: String?, extent: Int): Int? {
+        val v = raw?.trim()?.lowercase() ?: return null
+        Regex("""^(-?[\d.]+)%$""").matchEntire(v)?.let { m ->
+            return m.groupValues[1].toFloatOrNull()?.let { (it / 100f * extent).toInt() }
+        }
+        Regex("""^(-?[\d.]+)(px|dp)?$""").matchEntire(v)?.let { m ->
+            return m.groupValues[1].toFloatOrNull()?.let { px(it) }
+        }
+        Regex("""^(-?[\d.]+)r?em$""").matchEntire(v)?.let { m ->
+            return m.groupValues[1].toFloatOrNull()?.let { px(it * 16f) }
+        }
+        return null
+    }
+    val horizontal = when {
+        mod.fixedCenterX -> Gravity.CENTER_HORIZONTAL
+        // Both insets with a width: `left` wins, as CSS resolves it in a left-to-right page.
+        mod.fixedLeft == null && mod.fixedRight != null -> Gravity.END
+        else -> Gravity.START
+    }
+    val vertical = when {
+        mod.fixedCenterY -> Gravity.CENTER_VERTICAL
+        mod.fixedTop == null && mod.fixedBottom != null -> Gravity.BOTTOM
+        else -> Gravity.TOP
+    }
+    val w = length(mod.fixedWidth, viewportW)?.takeIf { it > 0 } ?: WRAP_CONTENT
+    val h = length(mod.fixedHeight, viewportH)?.takeIf { it > 0 }
+        ?: if (fillsHeight && mod.fixedToViewport && mod.fixedHeight?.trim()?.lowercase() != "auto") viewportH else WRAP_CONTENT
+    return FrameLayout.LayoutParams(w, h, horizontal or vertical).apply {
+        if (!mod.fixedCenterY) {
+            topMargin = length(mod.fixedTop, viewportH) ?: 0
+            bottomMargin = length(mod.fixedBottom, viewportH) ?: 0
+        }
+        if (!mod.fixedCenterX) {
+            marginStart = length(mod.fixedLeft, viewportW) ?: 0
+            marginEnd = length(mod.fixedRight, viewportW) ?: 0
+        }
+    }
 }
 
 /**

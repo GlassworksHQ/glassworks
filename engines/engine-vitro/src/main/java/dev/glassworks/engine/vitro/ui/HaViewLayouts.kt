@@ -65,7 +65,7 @@ object HaMasonry {
  * `tile-card-style.ts`; the sensor card extends the entity card's). Area and heading aren't, and the flow cards
  * (`energy-sankey`, `power-sankey`) only in a grid or a panel, 400 or 500 px elsewhere; a custom card's is its own and
  * unknown, so it keeps its height. A card pinned with card-mod's `position: fixed` resolves that
- * 100% against the viewport ([VitroView.pinnedLayoutParams]). Each type's spec says it (CardSpec.fullHeight); this
+ * 100% against the viewport ([pinnedLayoutParams]). Each type's spec says it (CardSpec.fullHeight); this
  * set of them is what the tests ask.
  */
 internal val HA_CARD_FULL_HEIGHT: Set<String> by lazy {
