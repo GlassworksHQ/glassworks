@@ -645,6 +645,16 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     internal val drawnBorderBottomPx: Int get() = (drawnBorders ?: NO_BORDER)[3]
     internal val cssPaddingBottomPx: Int get() = cssPadding?.get(3) ?: 0
 
+    /**
+     * [drawnBorderPx] and its bottom side as the card is laid out: half a px less where GeckoView paints more than it lays out.
+     * Set in init, above, as [drawnBorderPx]: the initializer is the type's own default, which Kotlin leaves out, so it
+     * doesn't reset them. Any other value here would.
+     */
+    protected var laidBorderPx = 0f
+        private set
+    internal var laidBorderBottomPx = 0f
+        private set
+
     /** The border across the card, px: its left and right sides' together ([drawnBorderSides]). */
     protected val drawnBorderAcrossPx: Int get() = (drawnBorders ?: NO_BORDER).let { it[0] + it[2] }
 
@@ -664,7 +674,13 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     private fun setBorderInsets(widths: IntArray) {
         drawnBorders = widths.copyOf(4)
         drawnBorderPx = widths[1]
-        val px = if (contentInsideBorder) widths.copyOf(4) else IntArray(4)
+        // GeckoView lays the border of an invalid width out at its exact 3 CSS px, 4.5 at 1.5x, and only paints it on whole
+        // px: the near sides take the px it's rounded up to, and the far ones what's left of the two.
+        val exact = if (cardTheme.cardBorderInitial && widths.all { it > 0 && it == cardTheme.drawnBorderPx(ctx.dp) }) cardTheme.drawnBorderDp * ctx.dp else null
+        laidBorderPx = exact ?: widths[1].toFloat()
+        laidBorderBottomPx = exact ?: widths[3].toFloat()
+        val far = exact?.let { (2 * it).toInt() - widths[0] }
+        val px = if (!contentInsideBorder) IntArray(4) else if (far != null) intArrayOf(widths[0], widths[1], far, far) else widths.copyOf(4)
         if (px.contentEquals(borderInsets ?: NO_BORDER)) return
         borderInsets = px
         val p = cssPadding ?: intArrayOf(0, 0, 0, 0)

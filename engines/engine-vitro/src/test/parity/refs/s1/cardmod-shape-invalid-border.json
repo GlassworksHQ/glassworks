@@ -2,7 +2,7 @@
  "case": "cardmod-shape-invalid-border",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "68deefe4e43be38bd7d81cdef4b9b098bd23440a52c3b321e0301c6919be102f",
+ "pngSha256": "6a83ccbc54f317c1d13b7bd706a36748c2f75f387bde601ebc99e9912622928f",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -18,7 +18,7 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 191
+  "height": 261
  },
  "docSize": {
   "width": 960,
@@ -29,8 +29,8 @@
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 174.8,
-   "type": "hui-entities-card"
+   "h": 244.8,
+   "type": "hui-vertical-stack-card"
   }
  ],
  "texts": [
@@ -69,6 +69,32 @@
    "w": 31.7,
    "h": 16,
    "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Desk lamp",
+   "x": 59,
+   "y": 198.41,
+   "w": 66.8,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "On",
+   "x": 59,
+   "y": 217.8,
+   "w": 15.67,
+   "h": 14,
+   "size": 12,
    "weight": 400,
    "color": "rgb(225, 225, 225)",
    "transform": "none"

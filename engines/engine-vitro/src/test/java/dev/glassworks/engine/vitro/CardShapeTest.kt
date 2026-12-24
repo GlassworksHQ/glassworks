@@ -215,6 +215,16 @@ class CardShapeTest {
         assertEquals(at("3px"), at("medium"))
     }
 
+    /** At 1.5x that border is laid out at 4.5 px and painted at 5: 9 px of the card's height go to its two sides, not 10. */
+    @Test @Config(sdk = [34], qualifiers = "w480dp-h800dp-hdpi") fun theBorderOfAnInvalidWidthTakesItsExactRoom() {
+        fun entities(css: String) = show("""{"type": "entities", "entities": ["sensor.a"], "card_mod": {"style": "ha-card { $css }"}}""").single()
+        val card = entities("--ha-card-border-width: nope;")
+        assertEquals(listOf(5, 5, 5, 5), card.drawnBorderSides.toList())
+        assertEquals(listOf(5, 5, 4, 4), card.contentInsets.toList())
+        assertEquals(listOf(4, 4, 4, 4), entities("--ha-card-border-width: 3px;").contentInsets.toList())
+        assertEquals("a property's width is its own", listOf(4, 4, 4, 4), entities("--ha-card-border-width: nope; border-width: 3px;").contentInsets.toList())
+    }
+
     @Test fun lengthsAndGradients() {
         assertEquals(14f, shape(CardShape.RADIUS, "1rem").cardBorderRadiusDp)
         assertEquals(24f, shape(CardShape.RADIUS, "calc(12px * 2)").cardBorderRadiusDp)

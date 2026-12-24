@@ -54,7 +54,7 @@ import dev.glassworks.engine.vitro.model.truthyText
  */
 class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), LaysOutFromOriginY {
     /** How far inside the card's painted border its container starts, less than 0 past it: its margin is the CSS border's. */
-    internal val containerOverPx: Float get() = drawnBorderPx - cardTheme.cardBorderWidthDp * ctx.dp
+    internal val containerOverPx: Float get() = laidBorderPx - cardTheme.cardBorderWidthDp * ctx.dp
 
     private val raw = config.raw
     private val areaId = raw.optString("area", "")

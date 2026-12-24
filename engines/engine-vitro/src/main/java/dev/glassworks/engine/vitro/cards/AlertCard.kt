@@ -152,7 +152,7 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
         // device px at 1.5x) where GeckoView draws the border floored (1): the container runs half a px past each edge, and
         // GeckoView snaps its far edge out to the next px. The info is a px wider than the card's content leaves it, and a
         // text that fits only there keeps a letter more ("Locked · 3 hr.…", "Open · 5 min. ago · Ha…": device run, w150).
-        val over = drawnBorderPx - cardTheme.cardBorderWidthDp * ctx.dp
+        val over = laidBorderPx - cardTheme.cardBorderWidthDp * ctx.dp
         val far = -kotlin.math.floor(-over + 0.5f).toInt()
         (row.layoutParams as MarginLayoutParams).let { lp -> if (lp.rightMargin != far) lp.setMargins(0, 0, far, 0) }
         hostInset = 0

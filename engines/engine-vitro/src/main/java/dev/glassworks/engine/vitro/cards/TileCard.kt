@@ -190,7 +190,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     /** HA's tile's `ha-tile-container` (its info row and features), placed against the card's edge in [measureCard]. */
     internal var tileContainer: LinearLayout? = null
     internal var featureTracks: TileFeatureViews? = null
-    internal val containerMarginPx: Float get() = drawnBorderPx - cardTheme.cardBorderWidthDp * ctx.dp
+    internal val containerMarginPx: Float get() = laidBorderPx - cardTheme.cardBorderWidthDp * ctx.dp
 
     /** A Mushroom card's content column, where mushroom-card's host is ([exactInfoBoxes]); null for a tile. */
     private var mushroomColumn: View? = null
