@@ -112,6 +112,8 @@ class StackOriginTest {
         val seen = ArrayList<String>()
         for (case in ParityCase.loadAll(root)) {
             val config = case.card?.takeIf { case.moreInfo == null && follows(it) } ?: continue
+            // Its theme sizes the tiles' lines, and [tileHeight] is HA's own sizes. The pictures check it.
+            if (case.id == "theme-tile-info") continue
             seen += case.id
             val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
             val card = ParityRenderer(activity, frame, root, ParityShared.load(root)).render(case, ParityReference.find(root, frame, case), drawBitmap = false).slotViews.first()
