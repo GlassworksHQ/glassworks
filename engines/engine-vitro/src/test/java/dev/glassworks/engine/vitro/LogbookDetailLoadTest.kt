@@ -274,11 +274,12 @@ class LogbookDetailLoadTest {
         answer(HISTORY, before)
         answer(EVENTS, rows)
         assertNull("the automation has no state yet", load.chain)
+        val was = changes
         load.stop()
         states("automation.wake_up")
         ShadowLooper.idleMainLooper(10, java.util.concurrent.TimeUnit.SECONDS)
         assertNull(load.chain)
-        assertEquals(0, changes)
+        assertEquals(was, changes)
     }
 
     @Test

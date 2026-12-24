@@ -300,6 +300,8 @@ object HaFormat {
     fun formatTime(ms: Long, locale: FrontendLocale = HaLocale.current) = fmt("time.${hc(locale)}", ms, locale)
     /** `formatTimeWithSeconds`. */
     fun formatTimeWithSeconds(ms: Long, locale: FrontendLocale = HaLocale.current) = fmt("timeSeconds.${hc(locale)}", ms, locale)
+    /** `formatTimeWithMilliseconds`: "9:15:24.123 PM", "21:15:24,123". */
+    fun formatTimeWithMilliseconds(ms: Long, locale: FrontendLocale = HaLocale.current) = fmt("timeMillis.${hc(locale)}", ms, locale)
     /** `formatTimeWeekday`: "Thursday 9:07 AM". */
     fun formatTimeWeekday(ms: Long, locale: FrontendLocale = HaLocale.current) = fmt("weekdayTime.${hc(locale)}", ms, locale)
     /** `formatTime24h`: en-GB's "09:07", whatever the language. */
