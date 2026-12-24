@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CssLineHeight
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -71,7 +72,7 @@ internal class CalendarMorePopover(
     val isShowing: Boolean get() = open?.isShowing == true
 
     fun show(cardHost: View, cellRect: Rect, alignTop: Int) {
-        if (open != null || !cardHost.isAttachedToWindow) return
+        if (open != null || !OpenWindows.canOpen(ctx.context, cardHost)) return
         val rtl = pageRtl(cardHost)
         val window = PopupWindow(ctx.context)
         val container = object : FrameLayout(ctx.context) {
@@ -110,6 +111,7 @@ internal class CalendarMorePopover(
         }
         window.showAtLocation(cardHost, Gravity.NO_GRAVITY, 0, 0)
         cardHost.addOnAttachStateChangeListener(this)
+        OpenWindows.add(OpenWindows.Window(ctx.context, cardHost, showing = window::isShowing, close = window::dismiss))
     }
 
     /** Refreshes the open popover's event rows, width and position in place when the calendar feed updates. */

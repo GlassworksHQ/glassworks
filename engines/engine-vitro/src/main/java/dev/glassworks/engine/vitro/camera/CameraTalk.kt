@@ -29,7 +29,7 @@ internal class CameraTalkPage(private val host: PageHost, private val post: (() 
         post { onQuiet?.invoke() }
     }
 
-    /** The panel's screensaver covers the page. */
+    /** The panel's screensaver covers the page, or the black it sleeps under. */
     fun setCovered(covered: Boolean) {
         this.covered = covered
         post { onQuiet?.invoke() }

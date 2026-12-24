@@ -642,6 +642,7 @@ class CameraTwoWayHandOffTest {
                 .put("prefs", JSONObject().put("cloud_ice_servers_enabled", true)), null)
         }
         val button = CameraStreamBadge(context) { listOf(CameraStreamKind.WEB_RTC) }
+        activity.setContentView(button)
         button.update(CameraStatus(CameraStreamKind.WEB_RTC, false))
         button.performClick()
         idle()

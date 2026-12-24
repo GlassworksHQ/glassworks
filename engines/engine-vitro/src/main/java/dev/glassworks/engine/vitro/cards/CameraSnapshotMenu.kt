@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.HaDropdown
 import dev.glassworks.engine.vitro.ui.HaToast
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 
 /** ha-more-info-dialog.ts (20261125.1), downloadSnapshotMenuItem. Available to members too.
@@ -34,7 +35,7 @@ internal class CameraSnapshotMenu(private val ctx: VitroCardContext, private val
     }
 
     fun show(anchor: View) {
-        if (popup != null) return
+        if (popup != null || !OpenWindows.canOpen(ctx.context, anchor)) return
         val theme = ctx.theme
         val label = HaText.ui("ui.dialogs.more_info_control.camera.download_snapshot")
         val layer = HaDropdown(anchor, theme) { close() }
@@ -56,6 +57,7 @@ internal class CameraSnapshotMenu(private val ctx: VitroCardContext, private val
         popup = window
         update(ctx.store[entityId])
         window.showAtLocation(anchor, Gravity.NO_GRAVITY, 0, 0)
+        OpenWindows.add(OpenWindows.Window(ctx.context, anchor, showing = window::isShowing, close = window::dismiss))
         layer.focusFirst(theme.primaryTextColor)
     }
 }
