@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.CssCorners
 import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.cards.UnreadCss
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -21,6 +22,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -69,8 +71,16 @@ class ThemeCornersTest {
     }
 
     @Test
-    fun whatCantBeReadIsHomeAssistantsOwnCorner() {
-        for (value in listOf("none", "banana", "-4px", "12", "calc(50% - 2px)", "8px / 4px", "1px 2px 3px 4px 5px", "min(4px, 8px)")) assertNull(value, corners(value))
+    fun whatABrowserCantReadIsSquareAndWhatOnlyVitroCantIsHomeAssistantsOwn() {
+        for (value in listOf("none", "banana", "-4px", "12", "1px 2px 3px 4px 5px", "4px red")) assertEquals(value, 0f, corners(value)!!.even!!, 0f)
+        for (value in listOf("calc(50% - 2px)", "8px / 4px", "min(4px, 8px)", "1vw", "2pt 4px")) assertNull(value, corners(value))
+    }
+
+    @Test
+    fun aValueOnlyABrowserReadsIsLoggedOnce() {
+        assertTrue(UnreadCss.note("x", "1vw"))
+        assertFalse(UnreadCss.note("x", "1vw"))
+        assertTrue(UnreadCss.note("x", "2vw"))
     }
 
     @Test
@@ -123,6 +133,6 @@ class ThemeCornersTest {
         val plain = drawn(tile(buttons))
         assertTrue(plain.sameAs(drawn(tile(buttons, vars = mapOf("ha-card-features-border-radius" to "12px")))))
         assertTrue("nor does one that sets something else", plain.sameAs(drawn(tile(buttons, vars = mapOf("x" to "4px")))))
-        assertTrue("one it can't read", plain.sameAs(drawn(tile(buttons, vars = mapOf("ha-tile-icon-border-radius" to "calc(50% - 2px)")))))
+        assertTrue("one that only a browser reads", plain.sameAs(drawn(tile(buttons, vars = mapOf("ha-tile-icon-border-radius" to "calc(50% - 2px)")))))
     }
 }

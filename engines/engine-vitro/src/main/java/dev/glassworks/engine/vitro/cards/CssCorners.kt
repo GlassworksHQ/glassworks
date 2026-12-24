@@ -10,6 +10,7 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
+import android.util.Log
 import android.view.View
 import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -76,23 +77,43 @@ internal class CssCorners private constructor(private val at: CssLength.Box, pri
     companion object {
         fun of(css: Float): CssCorners = CssLength.Value(css, "px").let { CssCorners(CssLength.Box(it, it, it, it), CssLength.HA_ROOT_FONT_PX) }
 
-        /** [value] as corners, or null for one Vitro can't read (a `calc()` with a percentage, a second set after a `/`). */
+        /**
+         * [value] as corners. One the browser can't read makes the box square there and here; null for one that only Vitro
+         * can't: a function other than a plain `calc()`, a second set after a `/`, a unit of the window.
+         */
         fun parse(value: String, emCss: Float): CssCorners? {
             if (value.startsWith("calc(", ignoreCase = true)) {
                 val px = MdCascade.length("calc" + value.replace("calc(", "(", ignoreCase = true), emCss, emCss)
                 return px?.takeIf { it.isFinite() && it >= 0f && '%' !in value }?.let(::of)
             }
-            return CssLength.parseBox(value)?.let { CssCorners(it, emCss) }
+            CssLength.parseBox(value)?.let { return CssCorners(it, emCss) }
+            return if ('(' in value || '/' in value || value.split(SPACE).let { it.size <= 4 && it.all(LENGTH::matches) }) null else of(0f)
         }
+
+        private val SPACE = Regex("""\s+""")
+
+        /** A length or a percentage in any unit CSS has, none of them negative. */
+        private val LENGTH = Regex("""\+?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?([a-z]+|%)|\+?0+(\.0+)?""", RegexOption.IGNORE_CASE)
     }
 }
 
-/**
- * [cssVar] as corners, or null when nothing sets it. One that can't be read gives HA's own too, on purpose: in a browser
- * it makes the box square, which nobody who wrote a wrong value meant.
- */
-internal fun VitroCardContext.cssVarCorners(name: String): CssCorners? =
-    cssVar(name)?.let { CssCorners.parse(it, CssLength.HA_ROOT_FONT_PX * theme.fontScale) }
+/** [cssVar] as corners, or null for HA's own: nothing sets it, or only a browser can read it, which the log says once. */
+internal fun VitroCardContext.cssVarCorners(name: String): CssCorners? {
+    val value = cssVar(name) ?: return null
+    return CssCorners.parse(value, CssLength.HA_ROOT_FONT_PX * theme.fontScale).also { if (it == null) UnreadCss.note(name, value) }
+}
+
+/** The values of a theme's variables that a browser reads and Vitro doesn't, each told to the log once: which ones to add. */
+internal object UnreadCss {
+    private val told = HashSet<String>()
+
+    /** Whether this is the first time. */
+    @Synchronized
+    fun note(name: String, value: String): Boolean =
+        (told.size < MOST && told.add("$name: $value")).also { if (it) Log.i("Vitro", "theme: --$name isn't read: ${value.take(80)}") }
+
+    private const val MOST = 50
+}
 
 /** `--ha-card-features-border-radius`: the corners of a card feature's controls, HA's 12 px without one. */
 internal fun VitroCardContext.featureCorners(): CssCorners = cssVarCorners("ha-card-features-border-radius") ?: FEATURE
