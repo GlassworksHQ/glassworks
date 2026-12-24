@@ -813,7 +813,7 @@ class DeviceParityReportTest {
         // report_issues.py: `width` (w320, or view) where the host's has its frame, and each card's failing `checks`.
         val results = JSONArray(sorted.map { c ->
             val v = verdicts.getValue(c)
-            JSONObject().put("width", c.unit).put("case", c.case).put("status", v.status)
+            JSONObject().put("width", c.unit).put("case", c.case).put("batch", c.batch).put("status", v.status)
                 .put("checks", JSONArray(c.checks.sorted())).put("clearChecks", JSONArray(c.clearChecks.sorted())).put("issues", JSONObject(v.issues as Map<*, *>))
                 .put("reasons", JSONArray(listOfNotNull(c.error) + c.fails + c.gates?.textProblems.orEmpty().take(3)))
                 .put("image", c.image ?: JSONObject.NULL)

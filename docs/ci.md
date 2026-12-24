@@ -125,7 +125,9 @@ requests cap the matrix at 16 shards to reduce startup and boot overhead.
 A run that reuses pictures of Home Assistant's page also draws a few of those screens afresh, picked at random (2%, at
 least one a shard), and compares the two (`tools/vitro-parity/lib/reusecheck.mjs`). A shard whose **Reused pictures** step
 is red says that the stored set is out of date, not that Vitro differs. Add the `device-fresh` label and use **Re-run all
-jobs**: every screen is then drawn afresh, in as many shards as that takes.
+jobs**: every screen is then drawn afresh, in as many shards as that takes. Remove the label afterward. The set stays bad
+for other pull requests until the nightly, or a full manual run on main, saves a new one. **Re-run failed jobs** checks the
+same screens again, so it doesn't clear a true red.
 
 A pull request's draw of 10 shards or more starts only once `app` is green (`vitro-parity-go`). When `app` isn't, that
 job is red and says the pictures weren't drawn. **Re-run failed jobs** runs the failed app test again and then starts

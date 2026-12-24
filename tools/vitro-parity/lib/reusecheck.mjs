@@ -1,23 +1,24 @@
 // The spot check on reused pictures: whether Home Assistant's page still draws what the web render cache holds.
 //
-// A device run that reads the cache (lib/webcache.mjs) draws a few of the screens it could have reused all the same,
-// picked at random on every run: [CHECK_SHARE] of them, at least one a shard and Home Assistant release. The fresh
-// picture goes into the parity comparison, and the reused one is held to it:
-//   - texts and card places, here, in the driver ([dumpDiffers]). A wrong text or a moved card counts however small. A
-//     screen that differs is drawn once more: when the two fresh draws differ too, the screen isn't steady, and the
-//     cache isn't to blame.
-//   - pictures, once, in DeviceParityReportTest with the gates every card is held to. Only a clear failure counts
-//     (past a gate by its CLEAR_MARGIN); a borderline one is listed in the job's summary, so a slow drift shows.
-// Cards still moving in either draw aren't judged. A bad set fails its shard, and says that it isn't a Vitro difference.
+// A device run that reads the cache (lib/webcache.mjs) draws a few of the screens it could have reused all the same:
+// [CHECK_SHARE] of them, at least one a shard and Home Assistant release, other ones on every run and the same ones when
+// a run's failed jobs run again. The fresh picture goes into the parity comparison, and the reused one is held to it:
+//   - texts and card places, here, in the driver ([dumpDiffers]). A wrong text or a moved card counts however small.
+//   - pictures, in DeviceParityReportTest with the gates every card is held to. Only a clear failure counts (past a gate
+//     by its CLEAR_MARGIN); a borderline one is listed in the job's summary, so a slow drift shows.
+// A screen that differs in either is drawn once more. The set is out of date only when both fresh draws differ from it
+// and not from each other; one bad draw, or a screen that isn't steady, never counts against it. What couldn't be judged
+// is said, with why. A bad set fails its shard, and says that it isn't a Vitro difference.
 //
 // CLI, after the comparison (pr.yml), for the job summary and the verdict:
 //   node tools/vitro-parity/lib/reusecheck.mjs <the run's output folder>     (exit 1: the reused pictures are out of date)
 //
 // Touches: writes <out>/reuse-check/, prints Markdown, and appends it to $GITHUB_STEP_SUMMARY when set. No network.
-import { randomInt } from 'node:crypto';
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pixelsDiffer } from './pngpixels.mjs';
 
 export const CHECK_SHARE = 0.02;
 /** The label that turns reuse off (select-ci.sh reads it). */
@@ -28,13 +29,14 @@ export const VERDICTS = 'verdicts.json';
 /** How far a card may sit from its place, device px: what rounding to whole pixels alone can move it. */
 const MAX_MOVE_PX = 1;
 
-/** Which of [ids], screens with a picture to reuse, are drawn all the same: at random, [CHECK_SHARE], at least one. */
-export function pickChecks(ids, { share = CHECK_SHARE, random = randomInt } = {}) {
-  const left = [...ids];
-  const picked = new Set();
-  const want = Math.min(left.length, Math.max(1, Math.ceil(left.length * share)));
-  while (picked.size < want) picked.add(left.splice(random(left.length), 1)[0]);
-  return picked;
+/**
+ * Which of [ids], screens with a picture to reuse, are drawn all the same: [CHECK_SHARE], at least one. [seed] orders
+ * them, so a rerun of the same job checks the same screens and can't pass by checking others.
+ */
+export function pickChecks(ids, seed, share = CHECK_SHARE) {
+  const order = (id) => createHash('sha256').update(`${seed}\n${id}`).digest('hex');
+  const want = Math.max(1, Math.ceil(ids.length * share));
+  return new Set([...ids].sort((a, b) => (order(a) < order(b) ? -1 : 1)).slice(0, want));
 }
 
 const said = (t) => t?.visible ?? t?.text ?? '';
@@ -83,15 +85,22 @@ export function asVitroSide(web) {
   return { ...w, engine: 'vitro' };
 }
 
+/** The comparison's folders of screen [id]: the reused picture against the last fresh one, against the first, and the two fresh ones. */
+const FIRST = '~first';
+const FRESH = '~fresh';
+
 /** One run's spot check: which screens it draws all the same, and what they showed. */
 export class ReuseCheck {
-  constructor(out, { from = '', pick = pickChecks } = {}) {
+  /** [seed]: the run and its shard. The same on a rerun; any run on its own machine gets one of its own. */
+  constructor(out, { from = '', seed = randomUUID(), log = console.log } = {}) {
     this.dir = join(out, CHECK_DIR);
-    this.pick = pick;
+    this.seed = seed;
+    this.log = log;
     this.planned = new Set();
     this.releases = new Set();
     this.held = new Map();
-    this.report = { from, reused: 0, checked: {}, unsteady: {}, bad: {} };
+    this.pairs = {};
+    this.report = { from, reused: 0, checked: {}, unjudged: {}, bad: {} };
     rmSync(this.dir, { recursive: true, force: true });
   }
 
@@ -99,94 +108,131 @@ export class ReuseCheck {
   plan(release, reusable) {
     if (this.releases.has(release) || !reusable.length) return;
     this.releases.add(release);
-    for (const id of this.pick(reusable)) this.planned.add(id);
+    const picked = pickChecks(reusable, `${this.seed}\n${release}`);
+    this.log(`  the reused pictures' check: ${[...picked].join(', ')} of HA ${release}'s ${reusable.length} reusable screen(s) are drawn again`);
+    for (const id of picked) this.planned.add(id);
   }
 
-  /** Whether screen [id] is drawn although [hit] (readWebCache's) could stand in for it. */
-  takes(id, hit) {
+  /** Whether screen [id], showing [cases], is drawn although [hit] (readWebCache's) could stand in for it. */
+  takes(id, hit, cases) {
     if (!this.planned.has(id)) return false;
-    if (!this.held.has(id)) this.held.set(id, { hit, fresh: [] });
+    if (!this.held.has(id)) this.held.set(id, { hit, cases, fresh: [] });
     return true;
   }
 
-  /** A fresh web result of screen [id], its picture at [png]; kept only for a screen being checked. */
+  /** A fresh web result of screen [id], its picture at [png]; kept only for a screen being checked, and only when it drew. */
   drew(id, web, png) {
     const h = this.held.get(id);
-    if (!h || web.ready !== true || !Array.isArray(web.dump?.slots)) return;
-    h.fresh.push(structuredClone(web));
-    const dir = join(this.dir, id);
-    mkdirSync(dir, { recursive: true });
-    copyFileSync(h.hit.pngPath, join(dir, 'web.png'));
-    copyFileSync(png, join(dir, 'vitro.png'));
+    if (h && web.ready === true && Array.isArray(web.dump?.slots)) h.fresh.push({ web: structuredClone(web), png: readFileSync(png) });
   }
 
-  /** Whether the reused texts or places of screen [id] differ from its one fresh draw's, so it has to be drawn again. */
+  /** Whether the reused picture of screen [id], or its texts or places, differ from its one fresh draw's, so it has to be drawn again. */
   wantsAnother(id) {
     const h = this.held.get(id);
-    return !!h && h.fresh.length === 1 && steady(h.hit.json) && steady(h.fresh[0]) && dumpDiffers(h.hit.json.dump, h.fresh[0].dump).length > 0;
+    if (h?.fresh.length !== 1 || !steady(h.hit.json) || !steady(h.fresh[0].web)) return false;
+    return dumpDiffers(h.hit.json.dump, h.fresh[0].web.dump).length > 0 || pixelsDiffer(readFileSync(h.hit.pngPath), h.fresh[0].png);
   }
 
-  /** Screen [id] is done, its [manifest] (batch.json) as kept: what the check found, and the pair for the comparison. */
+  /** Screen [id] is done, its [manifest] (batch.json) as kept: what the check found, and the pairs for the comparison. */
   settle(id, manifest) {
     const h = this.held.get(id);
-    if (!h?.fresh.length) return;
+    if (!h) return;
     this.held.delete(id);
-    const last = h.fresh.at(-1);
-    const about = { cases: manifest.cases };
-    this.report.checked[id] = about;
-    if (steady(h.hit.json) && h.fresh.every(steady)) {
-      const why = dumpDiffers(h.hit.json.dump, last.dump);
-      const between = h.fresh.length > 1 ? dumpDiffers(h.fresh.at(-2).dump, last.dump) : [];
-      if (why.length) (between.length ? this.report.unsteady : this.report.bad)[id] = { ...about, why };
+    this.report.checked[id] = h.cases;
+    if (!h.fresh.length) {
+      this.report.unjudged[id] = 'Home Assistant\'s page never got ready';
+      return;
     }
-    const dir = join(this.dir, id);
+    const [first, last] = [h.fresh.at(-2), h.fresh.at(-1)];
+    if (!steady(h.hit.json) || !h.fresh.every((f) => steady(f.web))) {
+      this.report.unjudged[id] = 'it was still moving';
+    } else {
+      const why = dumpDiffers(h.hit.json.dump, last.web.dump);
+      if (why.length && !first) this.report.unjudged[id] = `it differed, and no second draw confirmed it (${why[0]})`;
+      else if (why.length && dumpDiffers(first.web.dump, last.web.dump).length) this.report.unjudged[id] = `two fresh draws differ from each other (${why[0]})`;
+      else if (why.length) this.report.bad[id] = why;
+    }
+    const reused = { web: h.hit.json, png: readFileSync(h.hit.pngPath) };
+    this.pair(id, manifest, reused, last);
+    if (first) {
+      this.pair(id + FIRST, manifest, reused, first);
+      this.pair(id + FRESH, manifest, first, last);
+    }
+  }
+
+  /** One folder for the comparison: [a] on the web's side, [b] on Vitro's. */
+  pair(name, manifest, a, b) {
+    const dir = join(this.dir, name);
+    mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'batch.json'), JSON.stringify({ ...manifest, load: undefined }));
-    writeFileSync(join(dir, 'web.json'), JSON.stringify(h.hit.json));
-    writeFileSync(join(dir, 'vitro.json'), JSON.stringify(asVitroSide(last)));
+    writeFileSync(join(dir, 'web.png'), a.png);
+    writeFileSync(join(dir, 'web.json'), JSON.stringify(a.web));
+    writeFileSync(join(dir, 'vitro.png'), b.png);
+    writeFileSync(join(dir, 'vitro.json'), JSON.stringify(asVitroSide(b.web)));
+    this.pairs[name] = 1;
   }
 
   /** Writes what the comparison and the verdict read, for a run that reused [reused] screens. */
   finish(reused) {
     this.report.reused = reused;
-    // A screen split or dropped after its web side drew was never settled: no manifest, so nothing to compare.
-    if (existsSync(this.dir)) for (const id of readdirSync(this.dir)) if (!this.report.checked[id]) rmSync(join(this.dir, id), { recursive: true });
+    // Split into other screens, or failed, after it was picked: it never came to a result of its own.
+    for (const [id, h] of this.held) {
+      this.report.checked[id] = h.cases;
+      this.report.unjudged[id] = 'its screen was split or failed before it was done';
+    }
     mkdirSync(this.dir, { recursive: true });
-    const screenMs = Object.fromEntries(Object.keys(this.report.checked).map((id) => [id, 1]));
-    writeFileSync(join(this.dir, 'run-check.json'), JSON.stringify({ shard: '0/1', screens: Object.keys(screenMs).length, screenMs }));
+    writeFileSync(join(this.dir, 'run-check.json'), JSON.stringify({ shard: '0/1', screens: Object.keys(this.pairs).length, screenMs: this.pairs }));
     writeFileSync(join(this.dir, 'driver.json'), JSON.stringify(this.report, null, 1));
   }
 }
 
 /** The verdict on a run's reused pictures: [driver] is driver.json, [results] the comparison's rows (null: it never ran). */
 export function verdict(driver, results) {
-  const bad = Object.values(driver.bad).map((x) => `${x.cases.join(', ')}: ${x.why.slice(0, 3).join('; ')}`);
+  const name = (id) => (driver.checked[id] ?? []).join(', ') || id;
+  const bad = Object.entries(driver.bad).map(([id, why]) => `${name(id)}: ${why.slice(0, 3).join('; ')}`);
+  const unjudged = Object.entries(driver.unjudged).map(([id, why]) => `${name(id)}: ${why}`);
   const borderline = [];
+  const rows = new Map((results ?? []).map((r) => [`${r.batch}\n${r.width}\n${r.case}`, r]));
+  const judged = new Set(Object.keys(driver.bad));
+  const clear = (r) => r?.status !== 'unsettled' && r?.status !== 'error' && r?.clearChecks?.length > 0;
+  const passes = (r) => r != null && r.status !== 'unsettled' && r.status !== 'error' && !r.clearChecks?.length;
   for (const r of results ?? []) {
-    // Moving in one of the draws, or nothing on either side: not judged.
-    if (r.status === 'unsettled') continue;
+    if (!(r.batch in driver.checked)) continue;
     const line = `${r.width}/${r.case}: ${(r.reasons ?? []).slice(0, 3).join('; ')}`;
-    if (r.clearChecks?.length || r.status === 'error') bad.push(line);
-    else if (r.checks?.length) borderline.push(line);
+    const other = (suffix) => rows.get(`${r.batch}${suffix}\n${r.width}\n${r.case}`);
+    if (r.status === 'error') unjudged.push(`${line} (this draw failed, which says nothing about the stored picture)`);
+    else if (r.status === 'unsettled') unjudged.push(`${r.width}/${r.case}: it was still moving`);
+    else if (!clear(r)) {
+      if (!(r.batch in driver.unjudged)) judged.add(r.batch);
+      if (r.checks?.length) borderline.push(line);
+    } else if (clear(other(FIRST)) && passes(other(FRESH))) {
+      bad.push(line);
+      judged.add(r.batch);
+    } else unjudged.push(`${line} (not confirmed by a second fresh draw)`);
   }
   const checked = Object.keys(driver.checked).length;
-  return { ok: !bad.length && !(checked && !results), bad, borderline, checked, uncompared: checked > 0 && !results };
+  const uncompared = checked > 0 && !results;
+  return { ok: !bad.length && !uncompared, bad, borderline, unjudged: [...new Set(unjudged)], checked, judged: judged.size, uncompared };
 }
 
 /** The verdict in the job summary's words. */
 export function describe(driver, v) {
   const list = (items) => items.slice(0, 20).map((x) => `- ${x.replace(/[\r\n]+/g, ' ')}`).join('\n') + (items.length > 20 ? `\n- … and ${items.length - 20} more` : '');
   const from = driver.from ? ` from run ${driver.from}` : '';
-  const out = [`**Reused pictures of Home Assistant's page:** ${driver.reused} screen(s)${from}, ${v.checked} more drawn again to check them.`];
+  const out = [`**Reused pictures of Home Assistant's page:** ${driver.reused} screen(s)${from}. ${v.checked} more drawn again to check them, ${v.judged} of them judged.`];
   if (v.bad.length) {
     out.push('', '**The reused pictures are out of date.** This is about the stored pictures of Home Assistant\'s page, not a Vitro difference: '
-      + `Home Assistant's page now draws these another way. Add the \`${FRESH_LABEL}\` label and use "Re-run all jobs": every screen is then drawn afresh. Until then, this shard's own differences may come from the old pictures too.`, '', list(v.bad));
+      + `Home Assistant's page now draws these another way. Until they're drawn afresh, this shard's own differences may come from the old pictures too.`,
+    '', `1. Add the \`${FRESH_LABEL}\` label and use "Re-run all jobs": every screen is then drawn afresh. Remove the label afterward.`,
+    '2. The stored set stays bad for other pull requests until the nightly, or a full manual run on main, saves a new one.', '', list(v.bad));
   } else if (v.uncompared) {
     out.push('', 'The comparison never ran, so the reused pictures weren\'t judged.');
+  } else if (v.judged) {
+    out.push('', 'What was judged still matches.');
   } else if (v.checked) {
-    out.push('', 'They still match.');
+    out.push('', 'None of them could be judged, so this run says nothing about the stored set.');
   }
-  const unsteady = Object.values(driver.unsteady).map((x) => `${x.cases.join(', ')}: ${x.why[0]}`);
-  if (unsteady.length) out.push('', 'Not judged, two fresh draws differ from each other:', '', list(unsteady));
+  if (v.unjudged.length) out.push('', 'Not judged:', '', list(v.unjudged));
   if (v.borderline.length) out.push('', 'Borderline, past a gate but not clearly:', '', list(v.borderline));
   return out.join('\n') + '\n';
 }
@@ -203,7 +249,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.log(text);
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text + '\n');
     if (v.bad.length) {
-      console.log(`::error title=Reused pictures are out of date::Not a Vitro difference: Home Assistant's page no longer draws what the stored pictures show, on ${v.bad.length} checked card(s). Add the ${FRESH_LABEL} label and use "Re-run all jobs" to draw every screen afresh.`);
+      console.log(`::error title=Reused pictures are out of date::Not a Vitro difference: Home Assistant's page no longer draws what the stored pictures show, on ${v.bad.length} checked card(s). Add the ${FRESH_LABEL} label, use "Re-run all jobs" to draw every screen afresh, and remove the label afterward.`);
     }
     process.exitCode = v.ok ? 0 : 1;
   }

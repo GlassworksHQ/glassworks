@@ -437,7 +437,9 @@ async function main() {
   const webGlobalHash = webCacheDir ? webCacheGlobalHash(ROOT) : null;
   const webCacheStats = { hits: 0, misses: 0, savedMs: 0, written: 0 };
   // CI's readers draw a few of the screens they could reuse all the same, to see that the set still holds.
-  const reuse = webCacheMode === 'read' ? new ReuseCheck(out, { from: args['web-cache-from'] }) : null;
+  const reuse = webCacheMode === 'read' ? new ReuseCheck(out, {
+    from: args['web-cache-from'], ...(process.env.GITHUB_RUN_ID ? { seed: `${process.env.GITHUB_RUN_ID} ${args.shard}` } : {}),
+  }) : null;
   // Android's build on the emulator: another system image can draw HA's page another way (its fonts, its GPU stack).
   const emulatorImage = webCacheDir ? (await shell('getprop ro.build.fingerprint')).trim() : null;
   if (webCacheDir) console.log(`device parity: web render cache (${webCacheMode}) at ${webCacheDir} (global ${webGlobalHash.slice(0, 12)})`);
@@ -623,7 +625,7 @@ async function main() {
               reuse.plan(release, [current, ...queue].filter((b) => releaseOf(b) === release && isWebCacheEligible(b)
                 && readWebCache(webCacheDir, webKeyOf(expectations(b)), b)).map((b) => b.id));
             }
-            if (hit && reuse?.takes(current.id, hit)) {
+            if (hit && reuse?.takes(current.id, hit, current.cases)) {
               console.log(`  ${current.id} web: drawn again to check the reused pictures`);
             } else if (hit) {
               const dir = join(out, current.id);
