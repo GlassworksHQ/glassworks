@@ -25,6 +25,8 @@ class SettingsWifiRadio(
     /** Home Assistant's address, null while the panel has none, "" when one is set that can't be read ([dev.glassworks.KioskPrefs.haToReach]). */
     private val haAddress: () -> String?,
     private val armHotspot: () -> Unit,
+    /** This boot, told from any other ([dev.glassworks.VitroSentinel.bootId]). */
+    private val bootId: () -> String? = { null },
     /** The setup hotspot is on: it has the radio on most devices, and someone may be setting the panel up. */
     private val hotspotOn: () -> Boolean = { false },
     /** Connects over one network, and looks names up there. */
@@ -58,6 +60,15 @@ class SettingsWifiRadio(
         p.requestScan()
         return list
     }
+
+    override fun inRange(name: String): Boolean {
+        val p = p ?: return false
+        val seen = runCatching { p.scan() }.getOrDefault(emptyList()).any { it.ssid == name }
+        if (!seen) p.requestScan()
+        return seen
+    }
+
+    override fun boot(): String? = bootId()
 
     override fun join(name: String, password: String, done: (WifiChange.Joined) -> Unit) {
         if (!ImprovController.joinFromSettings(name, password) { done(joined(it)) }) done(WifiChange.Joined.Failed(WifiChange.Why.NO_CONNECTION))
@@ -164,7 +175,25 @@ class WifiChangeStore(context: Context) : WifiChange.Store {
         }
     }.commit()
 
+    override fun choice(): WifiChange.Choice? {
+        fun network(k: String) = sp.getString(k, null)?.let { WifiChange.Network(it, sp.getInt(k + ID, -1), sp.getString(k + SECURITY, null)) }
+        return WifiChange.Choice(network(CHOSEN) ?: return null, network(LEFT) ?: return null, sp.getString(CHOSEN_BOOT, null))
+    }
+
+    override fun choose(c: WifiChange.Choice?): Boolean = sp.edit().apply {
+        for ((k, n) in listOf(CHOSEN to c?.target, LEFT to c?.previous)) {
+            if (n == null) remove(k).remove(k + ID).remove(k + SECURITY)
+            else putString(k, n.name).putInt(k + ID, n.id).putString(k + SECURITY, n.security)
+        }
+        putString(CHOSEN_BOOT, c?.boot)
+    }.commit()
+
     private companion object {
+        const val CHOSEN = "chosen"
+        const val LEFT = "left"
+        const val CHOSEN_BOOT = "chosen_boot"
+        const val ID = "_id"
+        const val SECURITY = "_security"
         const val TARGET = "target"
         const val PREVIOUS = "previous"
         const val PREVIOUS_ID = "previous_id"

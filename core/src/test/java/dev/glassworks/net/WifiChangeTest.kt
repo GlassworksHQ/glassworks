@@ -46,6 +46,10 @@ class WifiChangeTest {
         override fun current() = on
         var wifiOn = true
         override fun on() = wifiOn
+        var near = setOf("Garden Shed")
+        override fun inRange(name: String) = name in near
+        var boot: String? = "count:1"
+        override fun boot() = boot
         override fun before(name: String) = if (savedReadable) WifiChange.Before(if (name in saved) setOf("PSK") else emptySet()) else null
         /** What each [settle] was asked, and whether it can be done now. */
         val settles = ArrayList<Pair<String, Boolean>>()
@@ -75,6 +79,9 @@ class WifiChangeTest {
     private inner class FakeStore : WifiChange.Store {
         var saved: WifiChange.Pending? = null
         var writable = true
+        var chosen: WifiChange.Choice? = null
+        override fun choice() = chosen
+        override fun choose(c: WifiChange.Choice?): Boolean { if (!writable) return false; chosen = c; return true }
         override fun load() = saved // a restart reads what was written last
         override fun save(p: WifiChange.Pending?): Boolean { if (!writable) return false; saved = p; return true }
     }
@@ -549,6 +556,88 @@ class WifiChangeTest {
         startAndJoin(password = "")
         assertEquals(listOf("Garden Shed"), radio.joins)
         assertTrue(radio.savedUsed.isEmpty())
+    }
+
+    /** A change to Garden Shed stayed in boot 1; now it is boot 2, and Android came up on the old network. */
+    private fun rebootedOnTheOldNetwork() {
+        radio.boot = "count:1"
+        startAndJoin()
+        radio.on = Network("Garden Shed", 7)
+        radio.reach = true
+        radio.joinDone!!(Joined.Ok)
+        assertEquals(WifiChange.Choice(Network("Garden Shed", 7), home, "count:1"), store.chosen)
+        radio.joinDone = null
+        radio.on = home
+        radio.boot = "count:2"
+    }
+
+    /** Finding 5: one router can have both networks, and Android picks by signal after a reboot. */
+    @Test fun afterARebootOnTheOldNetworkTheChosenOneIsSelectedAgain() {
+        rebootedOnTheOldNetwork()
+        val again = change()
+        again.resume()
+        assertEquals("a change like any other: saved, with its way back", "Garden Shed" to home, store.saved?.let { it.target to it.previous })
+        assertEquals(setOf("PSK"), store.saved?.before?.kept)
+        assertEquals("Garden Shed", radio.savedUsed.single().name)
+        radio.on = Network("Garden Shed", 7)
+        radio.joinDone!!(Joined.Ok)
+        assertEquals(State.Idle(Last.Joined("Garden Shed")), again.state)
+        assertNull(store.saved)
+        change().resume()
+        radio.on = home
+        change().resume()
+        assertEquals("once per boot, also when the app restarts", 1, radio.savedUsed.size)
+    }
+
+    @Test fun aChosenNetworkThatDoesntWorkEndsOnTheOldOneAndIsntChosenAgain() {
+        rebootedOnTheOldNetwork()
+        val again = change()
+        again.resume()
+        radio.on = Network("Garden Shed", 7)
+        radio.reach = false
+        radio.joinDone!!(Joined.Ok)
+        advance(88_000)
+        assertEquals(State.Idle(Last.Back("Garden Shed", home.name, Why.NO_HOME_ASSISTANT)), again.state)
+        assertEquals(home, radio.on)
+        assertTrue("it was chosen, so it stays saved", "Garden Shed" in radio.saved)
+        assertNull("Home Assistant answered on the old one: the choice was wrong", store.chosen)
+    }
+
+    /** After a power cut Home Assistant can start after the panel: that isn't held against the chosen network. */
+    @Test fun itWaitsForHomeAssistantBeforeLeavingANetworkThatMayWork() {
+        rebootedOnTheOldNetwork()
+        radio.reach = false
+        val again = change()
+        again.resume()
+        advance(2 * 60_000)
+        assertTrue("not yet", radio.savedUsed.isEmpty())
+        advance(70_000)
+        assertEquals("nothing to lose after 3 minutes", 1, radio.savedUsed.size)
+        radio.joinDone!!(Joined.Failed(Why.NO_CONNECTION))
+        assertEquals(home, radio.on)
+        assertEquals("the next boot may try again", "count:2", store.chosen?.boot)
+    }
+
+    @Test fun theChosenNetworkIsLeftAloneWhenItCantBeHadOrIsntWanted() {
+        rebootedOnTheOldNetwork()
+        radio.near = emptySet()
+        change().resume()
+        advance(60 * 60_000)
+        assertTrue("out of range: the panel stays on the network that works", radio.savedUsed.isEmpty() && timers.isEmpty())
+        radio.near = setOf("Garden Shed")
+        radio.on = Network("Attic", 5)
+        change().resume()
+        radio.on = home
+        change().resume()
+        assertTrue("up on a third network: nothing in this boot", radio.savedUsed.isEmpty())
+        radio.boot = "count:3"
+        radio.saved -= "Garden Shed"
+        change().resume()
+        assertNull("forgotten in Android's settings", store.chosen)
+        rebootedOnTheOldNetwork()
+        c.otherJoinStarted("Studio")
+        c.otherJoinEnded(worked = true)
+        assertNull("another network was chosen since", store.chosen)
     }
 
     @Test fun refusalsChangeNothing() {

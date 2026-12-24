@@ -36,6 +36,8 @@ class WifiChangeOtherJoinTest {
         override fun block(): WifiChange.Block? = null
         override fun current() = home
         override fun on() = true
+        override fun inRange(name: String) = true
+        override fun boot(): String? = null
         override fun useSaved(to: WifiChange.Network, done: (WifiChange.Joined) -> Unit) {}
         override fun before(name: String) = WifiChange.Before()
         override fun settle(p: WifiChange.Pending, stays: Boolean) = true
@@ -46,6 +48,8 @@ class WifiChangeOtherJoinTest {
         override fun armHotspot() {}
     }, object : WifiChange.Store {
         override fun load(): WifiChange.Pending? = null
+        override fun choice(): WifiChange.Choice? = null
+        override fun choose(c: WifiChange.Choice?) = true
         override fun save(p: WifiChange.Pending?) = true
     }, clock = { 0L }, schedule = { _, _ -> {} }) // its own timers never fire here
 

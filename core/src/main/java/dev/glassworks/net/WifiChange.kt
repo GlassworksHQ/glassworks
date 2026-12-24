@@ -154,6 +154,12 @@ class WifiChange(
          */
         fun settle(p: Pending, stays: Boolean): Boolean
 
+        /** Whether the last scan saw [name]; asks for a new one, for the next look. */
+        fun inRange(name: String): Boolean
+
+        /** This boot of the device, told from any other; null when it can't tell. */
+        fun boot(): String?
+
         /** Whether Home Assistant answers over the network the panel is on now (true while the panel has none to reach). */
         fun reaches(done: (Boolean) -> Unit)
 
@@ -190,10 +196,21 @@ class WifiChange(
         override fun toString(): String = "$previous,$before,$step"
     }
 
-    /** Where [Pending] is kept across a restart. [save] null clears it; false when it couldn't be written. */
+    /**
+     * The network the last change that stayed went to, and the one it left, which stays saved. After a reboot Android may
+     * come up on [previous] again, as when one router has both: [prefer] then moves the panel to [target] once, in the
+     * boot after [boot].
+     */
+    data class Choice(val target: Network, val previous: Network, val boot: String?) {
+        override fun toString(): String = "$target,$previous"
+    }
+
+    /** Where [Pending] and [Choice] are kept across a restart. Null clears one; false when it couldn't be written. */
     interface Store {
         fun load(): Pending?
         fun save(p: Pending?): Boolean
+        fun choice(): Choice?
+        fun choose(c: Choice?): Boolean
     }
 
     sealed interface State {
@@ -249,6 +266,7 @@ class WifiChange(
         var before = radio.before(name) ?: return Refusal.SavedUnknown
         // An earlier change that isn't settled: undo it first, or it never would be.
         pending?.let { old -> if (old.target == name) before = old.before else radio.settle(old, stays = prev.name == old.target) }
+        dropChoice = false
         val p = Pending(name, prev, before)
         if (!store.save(p)) return Refusal.NotSaved
         val mine = begin(p)
@@ -277,7 +295,7 @@ class WifiChange(
      */
     fun resume() {
         if (state !is State.Idle || pending != null) return
-        val p = store.load() ?: return
+        val p = store.load() ?: return prefer()
         val mine = begin(p)
         state = when (p.step) {
             Step.TRYING -> State.Joining(p.target, p.previous, clock() + resumeMs)
@@ -314,6 +332,52 @@ class WifiChange(
         }
     }
 
+    /**
+     * Once per boot: a panel that came up on the network its last change left, though the one it went to is in range, is
+     * moved there again. That is a change like any other, saved before it starts, with the same check and the same way
+     * back, so it can't strand the panel. It starts only when it can be judged fairly: once Home Assistant answers on the
+     * network the panel is on, or hasn't for [ALONE_MS], when there is nothing to lose. After a power cut Home Assistant
+     * may take longer to start than the panel.
+     */
+    private fun prefer() {
+        val c = store.choice() ?: return
+        val boot = radio.boot() ?: return
+        if (c.boot == boot) return
+        cancelTimers()
+        prefer(++run, c, boot, clock() + PREFER_MS, null)
+    }
+
+    private fun prefer(mine: Int, c: Choice, boot: String, until: Long, aloneSince: Long?) {
+        if (mine != run) return
+        fun again(alone: Long?) { if (clock() < until) later(mine, PREFER_EVERY_MS) { prefer(mine, c, boot, until, alone) } }
+        val now = (if (radio.on()) radio.current() else null) ?: return again(aloneSince)
+        // Where it should be, or somewhere the change knows nothing about: nothing to do in this boot.
+        if (!now.same(c.previous)) { store.choose(c.copy(boot = boot)); return }
+        val before = radio.before(c.target.name) ?: return again(aloneSince)
+        if (before.kept.isEmpty()) { store.choose(null); return } // forgotten since, in Android's settings
+        if (!radio.inRange(c.target.name)) return again(aloneSince)
+        radio.reaches { ok ->
+            if (mine != run) return@reaches
+            val since = aloneSince ?: clock()
+            if (!ok && clock() - since < ALONE_MS) return@reaches again(since)
+            // Marked first: whatever happens, this boot doesn't try again.
+            if (!store.choose(c.copy(boot = boot))) return@reaches
+            val p = Pending(c.target.name, now, before)
+            if (!store.save(p)) return@reaches
+            log("Wi-Fi change: up on the network the last change left; selecting the chosen one again")
+            val m = begin(p)
+            // Home Assistant answers here: if it doesn't there, the choice was wrong. Else the next boot may try again.
+            dropChoice = ok
+            state = State.Joining(p.target, p.previous, clock() + tryMs)
+            deadline(m, tryMs)
+            radio.useSaved(c.target) { r -> if (m == run) joined(m, r) }
+            onChange()
+        }
+    }
+
+    /** The change under way is [prefer]'s, and the choice goes with it if it doesn't work. */
+    private var dropChoice = false
+
     /** Whether the network the panel is on now settles the change; [no] when it doesn't, or there is none. */
     private fun look(mine: Int, no: () -> Unit) {
         val p = pending ?: return
@@ -337,6 +401,12 @@ class WifiChange(
         val mine = begin(p)
         val stays = last is Last.Joined || p.otherIsTarget
         val settled = runCatching { radio.settle(p, stays) }.getOrDefault(false)
+        when {
+            last is Last.Joined -> store.choose(Choice(radio.current()?.takeIf { it.name == p.target } ?: Network(p.target, -1), p.previous, radio.boot()))
+            // A newer join chose another network, or the chosen one doesn't work.
+            p.step == Step.OTHER && last == null || dropChoice -> store.choose(null)
+        }
+        dropChoice = false
         val before = state
         state = State.Idle(if (last is Last.Joined) last.copy(saved = settled) else last)
         if (settled || last is Last.Joined) {
@@ -434,7 +504,9 @@ class WifiChange(
      * so a restart meanwhile knows the newer network too.
      */
     fun otherJoinStarted(name: String) {
-        val p = (pending ?: return).copy(step = Step.OTHER, other = name)
+        val p = pending?.copy(step = Step.OTHER, other = name)
+        if (p == null) { run++; cancelTimers(); return } // [prefer] waits no more either
+        dropChoice = false
         begin(p)
         if (!store.save(p)) log("Wi-Fi change: couldn't save that another join took over")
         state = State.Waiting(p.target, p.previous)
@@ -447,8 +519,11 @@ class WifiChange(
         val s = state
         when {
             s is State.Waiting -> if (worked) ended(run, null) else back(run, Why.REPLACED)
-            // How an earlier change ended says nothing about the network the panel is on now.
-            worked && pending == null && s is State.Idle && s.last != null -> { state = State.Idle(); onChange() }
+            // What an earlier change chose, and how it ended, says nothing about the network the panel is on now.
+            worked && pending == null -> {
+                store.choose(null)
+                if (s is State.Idle && s.last != null) { state = State.Idle(); onChange() }
+            }
         }
     }
 
@@ -516,5 +591,10 @@ class WifiChange(
         /** How often a panel that isn't settled is looked at, and the longest between two tries of the way back. */
         const val WATCH_MS = 60_000L
         const val WATCH_MAX_MS = 10 * 60_000L
+
+        /** After a boot, [prefer] looks this often and this long, and gives Home Assistant this long to answer first. */
+        const val PREFER_EVERY_MS = 10_000L
+        const val PREFER_MS = 15 * 60_000L
+        const val ALONE_MS = 3 * 60_000L
     }
 }

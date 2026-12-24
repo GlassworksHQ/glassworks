@@ -112,6 +112,12 @@ class SettingsWifiRadioTest {
         assertEquals(plain, WifiChangeStore(app).load())
         assertTrue(WifiChangeStore(app).save(null))
         assertEquals(null, WifiChangeStore(app).load())
+        val choice = WifiChange.Choice(WifiChange.Network("Studio", 4, "SAE"), WifiChange.Network("Attic", 0), "count:7")
+        assertTrue(WifiChangeStore(app).choose(choice))
+        assertTrue("a change of its own", WifiChangeStore(app).save(plain) && WifiChangeStore(app).save(null))
+        assertEquals(choice, WifiChangeStore(app).choice())
+        assertTrue(WifiChangeStore(app).choose(null))
+        assertEquals(null, WifiChangeStore(app).choice())
     }
 
     @Test fun withoutAnAddressBeingOnWifiIsEnough() {
