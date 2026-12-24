@@ -116,7 +116,7 @@ If the row says Android couldn't save the new network (Android 6 and 7 only), re
 
 The file stays in the panel's memory until you click **Done** or **Cancel**, for up to 30 minutes, and it's gone if the app restarts.
 
-**What isn't in the file:** passwords and other sign-ins, the panel's Home Assistant address and sign-in, Wi-Fi, the radio's Zigbee or Thread network, whether a relay is on, installed shards, and lists inside a shard's settings. A pane that was off when you saved has only its on/off in the file. The file does hold addresses you typed in, such as a custom sound's, so look through it before you share it.
+**What isn't in the file:** passwords and other sign-ins, the panel's Home Assistant address and sign-in, Wi-Fi, the radio's Zigbee or Thread network, whether a relay is on, installed shards, and lists inside a shard's settings. A pane that was off when you saved has only its on/off in the file. The file does hold web addresses you typed in, such as a custom sound's, unless they have a `?`, `#` or `@` in them: those can carry a token, so the page asks you to type them again. Look through the file before you share it.
 
 ## Signing in
 

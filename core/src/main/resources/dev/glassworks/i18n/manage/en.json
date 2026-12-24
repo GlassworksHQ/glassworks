@@ -54,6 +54,7 @@
   "manage.auth.unverified": "Can't check who you are",
   "manage.auth.useCode": "The panel doesn't know Home Assistant's address yet. Use the code on the panel.",
   "manage.auth.wait": "Try again in a moment",
+  "manage.backup.address": "Its address can hold a password or token, so it isn't in the backup. Type it again on its page.",
   "manage.backup.apply": "Restore",
   "manage.backup.askAgain": "It asks first, and its answer ran out. Check it again below.",
   "manage.backup.cant": "This panel has the setting, but not that value.",

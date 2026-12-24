@@ -176,7 +176,7 @@ class ManageBackup(
         fun rows(vararg states: SettingsBackup.State) = plan.rows.filter { it.state in states }
         val changes = rows(SettingsBackup.State.CHANGE)
         val own = rows(SettingsBackup.State.OWN)
-        val rest = rows(SettingsBackup.State.LATER, SettingsBackup.State.SIGN_IN, SettingsBackup.State.CANT, SettingsBackup.State.MISSING)
+        val rest = rows(SettingsBackup.State.LATER, SettingsBackup.State.SIGN_IN, SettingsBackup.State.ADDRESS, SettingsBackup.State.CANT, SettingsBackup.State.MISSING)
         fun pick(r: SettingsBackup.Row): String {
             val q = r.ask
             return HTML.fill(
@@ -203,6 +203,7 @@ class ManageBackup(
     private fun why(r: SettingsBackup.Row) = when (r.state) {
         SettingsBackup.State.LATER -> manageText("manage.backup.later")
         SettingsBackup.State.SIGN_IN -> manageText("manage.backup.signIn")
+        SettingsBackup.State.ADDRESS -> manageText("manage.backup.address")
         SettingsBackup.State.CANT -> manageText("manage.backup.cant")
         else -> manageText("manage.backup.missing")
     }
