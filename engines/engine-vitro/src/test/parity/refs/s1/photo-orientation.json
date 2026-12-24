@@ -2,7 +2,7 @@
  "case": "photo-orientation",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "fae2b4061d4ff1faf585f1712aa6cc1b6b449ecfd19060c97e17c2440088792a",
+ "pngSha256": "e0a36f6f7ae3766a611cb4d947ad17c2be0e404f3976fa5c13308ef4ead6c70d",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -34,58 +34,6 @@
   }
  ],
  "texts": [
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Garden",
-   "x": 17,
-   "y": 627.66,
-   "w": 51.2,
-   "h": 19,
-   "size": 16,
-   "weight": 400,
-   "color": "rgb(255, 255, 255)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "On",
-   "x": 209.17,
-   "y": 627.66,
-   "w": 19.83,
-   "h": 19,
-   "size": 16,
-   "weight": 400,
-   "color": "rgb(255, 255, 255)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Garden",
-   "x": 271,
-   "y": 627.66,
-   "w": 51.2,
-   "h": 19,
-   "size": 16,
-   "weight": 400,
-   "color": "rgb(255, 255, 255)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "On",
-   "x": 463.17,
-   "y": 627.66,
-   "w": 19.83,
-   "h": 19,
-   "size": 16,
-   "weight": 400,
-   "color": "rgb(255, 255, 255)",
-   "transform": "none"
-  },
   {
    "slot": 0,
    "clipped": false,
