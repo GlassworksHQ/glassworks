@@ -53,6 +53,7 @@ class ButtonCardPictureTest {
     private fun png(vararg c: Int, side: Int = 20): String {
         val b = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
         for (y in 0 until side) for (x in 0 until side) b.setPixel(x, y, c[(if (y < side / 2) 0 else 2) + (if (x < side / 2) 0 else 1)])
+        b.setHasAlpha(false) // As a photo: one with an alpha channel is always decoded in full color.
         val out = ByteArrayOutputStream()
         b.compress(Bitmap.CompressFormat.PNG, 100, out)
         return "url(\"data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP) + "\")"
