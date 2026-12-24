@@ -33,9 +33,8 @@ class ThemedBackdrop(private val palette: Themes.Palette) : Drawable() {
         paint.color = Color.BLACK
         paint.alpha = alpha
         val stops = BackdropMath.FALLBACK_STOPS
-        val strength = if (palette.darkGround) 1f else 4.5f
         for ((g, colour) in BackdropMath.GLOWS.zip(listOf(palette.a, palette.b))) {
-            val peak = (g.alpha * strength).coerceAtMost(0.6f)
+            val peak = peak(g, palette)
             val colors = IntArray(stops.size) { i ->
                 Color.argb((peak * BackdropMath.falloff(stops[i]) * 255f).roundToInt(), Color.red(colour), Color.green(colour), Color.blue(colour))
             }
@@ -53,4 +52,13 @@ class ThemedBackdrop(private val palette: Themes.Palette) : Drawable() {
 
     @Deprecated("Deprecated in Java")
     override fun getOpacity() = if (alpha == 255) PixelFormat.OPAQUE else PixelFormat.TRANSLUCENT
+
+    companion object {
+        /** A light's strength at its brightest: stronger on a light ground, to show on it. */
+        private fun peak(g: BackdropMath.Glow, p: Themes.Palette) = (g.alpha * if (p.darkGround) 1f else 4.5f).coerceAtMost(0.6f)
+
+        /** Whether the ground's text ([Themes.Palette.ink]) still reads, 4.5:1, over the lights: not on some custom mid-grays. */
+        fun textReads(p: Themes.Palette): Boolean = BackdropMath.GLOWS.zip(listOf(p.a, p.b))
+            .all { (g, light) -> Themes.contrast(p.ink, Themes.mix(p.ground, light, peak(g, p))) >= 4.5 }
+    }
 }

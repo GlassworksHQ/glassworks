@@ -1,5 +1,9 @@
 package dev.glassworks.timers
 
+import org.robolectric.annotation.GraphicsMode
+import dev.glassworks.assist.ThemedBackdrop
+import android.graphics.Canvas
+import android.graphics.Bitmap
 import android.app.Activity
 import android.app.Application
 import android.graphics.Color
@@ -159,10 +163,21 @@ class TimerThemeTest {
         }
     }
 
-    @Test fun theAlertsBackdropLosesItsLightsOnlyWhereTheyWouldHideTheText() {
-        for (p in Themes.ALL.flatMap { listOf(it.dark, it.light) }) assertTrue(Themes.hex(p.ground), OverlayLook(p).groundTakesLights)
+    /** Drawn for real and measured all over: where [ThemedBackdrop.textReads] keeps the lights, the text reads on them. */
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) fun textReadsAllOverTheBackdropWhereItKeepsItsLights() {
+        val named = Themes.ALL.flatMap { listOf(it.dark, it.light) }
+        for (p in named) assertTrue(Themes.hex(p.ground), ThemedBackdrop.textReads(p))
         val black = 0xff000000.toInt()
-        assertFalse(OverlayLook(Themes.Palette(black, black, 0xff787878.toInt())).groundTakesLights)
+        val white = 0xffffffff.toInt()
+        assertFalse(ThemedBackdrop.textReads(Themes.Palette(black, black, 0xff787878.toInt())))
+        assertFalse(ThemedBackdrop.textReads(Themes.Palette(white, white, 0xff757575.toInt())))
+        val grays = listOf(black, white).flatMap { l -> (0..255 step 3).map { Themes.Palette(l, l, (0xff shl 24) or (it * 0x010101)) } }
+        val bitmap = Bitmap.createBitmap(48, 24, Bitmap.Config.ARGB_8888)
+        for (p in (named + grays).filter(ThemedBackdrop::textReads)) {
+            ThemedBackdrop(p).apply { setBounds(0, 0, 48, 24) }.draw(Canvas(bitmap))
+            val worst = (0 until 48 * 24).minOf { Themes.contrast(p.ink, bitmap.getPixel(it % 48, it / 48)) }
+            assertTrue("${Themes.hex(p.a)} on ${Themes.hex(p.ground)}: $worst", worst >= 4.45) // 4.5, less a dithered step
+        }
     }
 
     @Test fun theTextReadsAndTheLastSecondsStayAmberInEveryTheme() {

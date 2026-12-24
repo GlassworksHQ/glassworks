@@ -271,8 +271,8 @@ class NotificationOverlay(
         stageGlass = Glass(context, look.groundColors)
         stage.getChildAt(0).background = when {
             palette == Themes.DEFAULT.palette -> Backdrop()
-            look.groundTakesLights -> ThemedBackdrop(palette)
-            else -> ColorDrawable(palette.ground)
+            ThemedBackdrop.textReads(palette) -> ThemedBackdrop(palette)
+            else -> ColorDrawable(palette.ground) // a custom mid-gray: the lights would hide the alert's words
         }
         criticalOrb.theme(look.light)
         column.removeView(pill)
