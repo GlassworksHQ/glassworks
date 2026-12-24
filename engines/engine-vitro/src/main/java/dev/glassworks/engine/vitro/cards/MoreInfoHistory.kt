@@ -452,7 +452,6 @@ internal class MoreInfoHistoryView(
     }
 
     private fun place(c: Content) {
-        content = c
         taps.begin()
         settledEmpty = false
         info.visibility = GONE
@@ -465,6 +464,8 @@ internal class MoreInfoHistoryView(
         place(listOfNotNull("timeline".takeIf { rows.isNotEmpty() }) + history.line.map { "line:${it.unit}" }) { host, i ->
             charts.addView(historyEntry(ctx, host, timeline = i == 0 && rows.isNotEmpty(), first = i == 0, timelineTopMargin = 0f))
         }
+        // New charts came without any.
+        content = c
         if (rows.isNotEmpty()) {
             val bars = TimelineBars(ctx, rows, start, end)
             shown[0].draw(HaTimelineChart.height(rows.size)) { z, w, _ -> HaTimelineChart.scene(rows, emptyMap(), start, end, padding, w, ctx, false, zoom = z, bars = bars) }

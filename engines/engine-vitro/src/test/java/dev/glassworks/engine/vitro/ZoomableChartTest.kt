@@ -460,9 +460,25 @@ class ZoomableChartTest {
         assertTrue(line.zoom.isZoomed)
         assertEquals("the fingers go", 0, drawnAnew(line) { touch(line.chart, secondUp, 140f to 30f, 320f to 30f); touch(line.chart, MotionEvent.ACTION_UP, 140f to 30f) })
         assertTrue("and no layout is waited for", !card.isLayoutRequested && !scroll.isLayoutRequested)
-        val content = org.robolectric.util.ReflectionHelpers.getField<Any>(card, "content")
-        assertEquals("its labels get decimals, and its axis another width: only drawn, at once", 1, drawnAnew(line) { line.show(50.0, 52.0) })
-        assertSame("from the lines there were", content, org.robolectric.util.ReflectionHelpers.getField<Any>(card, "content"))
+    }
+
+    /** Decimals make the value axis wider: the chart is drawn again for that, from the lines it has. More Info's too, from its first drawing on. */
+    @Test fun aWiderAxisIsDrawnFromTheLinesThereAre() {
+        store.putLocal(EntityState("sensor.in", "44", mapOf("friendly_name" to "Inside", "unit_of_measurement" to "°C")))
+        fun content(v: View) = requireNotNull(org.robolectric.util.ReflectionHelpers.getField<Any?>(v, "content"))
+        for (view in listOf({ graph("sensor.in") }, {
+            show(MoreInfoHistoryView(ctx, "sensor.in", {})).also { v ->
+                send(true, mapOf("sensor.in" to (0..24).map { (4 - it / 6.0) to (20 + it).toString() }))
+                waitFor { hosts(v).singleOrNull()?.chart?.builtScene?.plot != null }
+            }
+        })) {
+            val v: View = view()
+            val line = hosts(v).single()
+            val lines = content(v)
+            assertEquals("only drawn, at once", 1, drawnAnew(line) { line.show(50.0, 51.0) })
+            assertTrue("${values(line)}", values(line).any { "." in it })
+            assertSame(lines, content(v))
+        }
     }
 
     @Test fun aLineChartInAFixedSlotGivesTheSliderItsRoomToo() {
