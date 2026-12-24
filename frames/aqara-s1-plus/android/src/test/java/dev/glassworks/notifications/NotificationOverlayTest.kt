@@ -964,7 +964,7 @@ class NotificationOverlayTest {
             prefs.overlayTheme = "dune/light"
             Mockup.idle()
             layout()
-            assertEquals(Themes.INK_DARK, shown("Door 6").currentTextColor)
+            assertEquals(Themes.INK_DARK, ink("Door 6"))
             assertEquals(200, list().scrollY)
         } finally { prefs.overlayTheme = before }
     }
