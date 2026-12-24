@@ -101,7 +101,7 @@ With a screensaver such as [Photos](../shards/photos/README.md), Vitro can draw 
 1. **In Home Assistant, make a view for it.** A dashboard of its own is easiest, since you can then pick it by name on the panel. Two or three cards read best from across the room.
 2. **On the panel or its [Manage page](manage.md), open Screen** and choose a screensaver.
 3. **Under Dashboard over the screensaver, choose the dashboard.** To use a view other than its first, enter the last part of that view's address under **View**. For `http://homeassistant.local:8123/panels/evening`, that's `evening`. If it's a number, give the view a URL of its own in Home Assistant: a number is only the view's place, so another view takes it over when you reorder them.
-4. **Choose where it sits and how wide it is.** Photos keeps its own clock at the bottom left. Pick another place for the view, or turn off **Show clock** in **Shards → Photos** if your view has a clock.
+4. **Choose where it sits and how wide it is.** Photos keeps its own clock at the bottom left. Pick another place for the view, or turn off **Show clock** in **Shards → Photos** if your view has a clock. Without photos, the large clock is in the middle and always shows, so a small view at the top or bottom fits best.
 
 | Setting | What it does |
 |---|---|

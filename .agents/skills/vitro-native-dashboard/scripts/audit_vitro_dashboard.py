@@ -875,6 +875,7 @@ def view_option_reasons(view: dict) -> list[str]:
     """What a view's own config holds that Vitro doesn't draw as HA does (NativeOptions.viewReasons)."""
     w = _Walk("the view", set(HA_READS["view"]) if "view" in HA_READS else None)
     w.check(view, NATIVE_OPTIONS["view"], "", None)
+    w.check(view, NATIVE_OPTIONS["viewLayout"], "", None)
     return w.reasons
 
 
