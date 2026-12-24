@@ -131,17 +131,23 @@ engine. Then:
 Everything runs on a PC, but for the two S1 programs, which only compute and print. They were copied to `/data/local/tmp`, run
 and deleted.
 
-1. Unpack quickjs-ng 0.19.0 (SHA-256 of the source archive: `99e20b45dc75293abad3a795957de1a5302e16bdbc707c93550aaf20c9891baf`).
-2. Coverage: put your templates in front of [`cover.js`](../../tools/vitro/quickjs-spike/cover.js), run it with `node` and with
-   `qjs`, and compare the output. The sample's templates aren't in the repo.
-3. Speed and limits: build [`jsbench.c`](../../tools/vitro/quickjs-spike/jsbench.c) with `quickjs.c`, `libregexp.c`,
-   `libunicode.c` and `dtoa.c`:
-   ```
-   $ armv7a-linux-androideabi23-clang -O2 -D_GNU_SOURCE -DQUICKJS_NG_BUILD -I<quickjs-ng> -pie -s jsbench.c … -o jsbench -lm
-   ```
+The three test programs aren't in the repo. All use quickjs-ng 0.19.0 (SHA-256 of the source archive:
+`99e20b45dc75293abad3a795957de1a5302e16bdbc707c93550aaf20c9891baf`) and NDK 27.2, with `quickjs.c`, `libregexp.c`,
+`libunicode.c` and `dtoa.c` compiled in. The context has the base objects and Date, eval, RegExp, JSON, Map and Set, and
+Promise.
 
-4. The calls: build [`jnibench.c`](../../tools/vitro/quickjs-spike/jnibench.c) the same way as a shared library, and
-   [`Bench.java`](../../tools/vitro/quickjs-spike/Bench.java) into a jar with `javac` and `d8`. It runs without being installed:
+1. **Coverage:** a script wraps each template in `new Function('states', 'entity', 'user', 'hass', 'variables', 'html',
+   'helpers', …)`, calls it with six sets of made-up states (`on`, `off`, a number, `unavailable`, a date, `heat`) and a fixed
+   clock, and prints the answers. Run it with `node` and with quickjs-ng's `qjs`, and compare. The templates were the
+   sample's.
+2. **Speed and limits:** a C program of its own. It has 400 lights and up to 100 cards with five short templates each: a color
+   by state, a text with a rounded number, another entity's attribute, a loop over 12 entities, and minutes as hours. For each
+   of 300 rounds, one light changes and every card runs its five again. The limits then run one by one.
+   ```
+   $ armv7a-linux-androideabi23-clang -O2 -D_GNU_SOURCE -DQUICKJS_NG_BUILD -I<quickjs-ng> -pie -s <program and QuickJS files> -lm
+   ```
+3. **Calls:** the same cards and templates in a shared library (`-Os -fPIC -shared`) behind JNI, called by a small Java class
+   that holds the states. Built with `javac` and `d8`, it runs without being installed:
    ```
    $ CLASSPATH=/data/local/tmp/bench.jar app_process /data/local/tmp Bench /data/local/tmp/libjnibench.so
    ```
