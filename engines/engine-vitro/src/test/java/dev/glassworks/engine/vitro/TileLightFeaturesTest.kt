@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.MotionEvent
@@ -13,6 +15,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.FavoriteColorsView
 import dev.glassworks.engine.vitro.cards.FeatureColumn
 import dev.glassworks.engine.vitro.cards.HaSelectMenuBox
 import dev.glassworks.engine.vitro.cards.LightColorRow
@@ -34,6 +37,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 
 /** `hui-light-color-favorites-card-feature.ts` and `hui-light-effect-card-feature.ts` on a tile. */
@@ -203,6 +207,27 @@ class TileLightFeaturesTest {
         val inSection = width("grid", "sections")
         assertEquals("in a stack in a section", inSection, width(null, "sections"))
         assertEquals("in masonry", inSection + 4, width(null, "masonry"))
+    }
+
+    /** A light color's border is see-through: a browser paints the color under it, so its edge is as good as white. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aLightColorReachesItsEdgeUnderItsBorder() {
+        light()
+        val row = mount("light-color-favorites") as LightColorRow
+        answer(favorites(listOf("""{"rgb_color":[255,255,255]}""")))
+        val circles = FavoriteColorsView(testContext(activity, store, session = session)).apply {
+            bind(listOf(JSONObject("""{"rgb_color":[255,255,255]}""")), false)
+            measure(View.MeasureSpec.makeMeasureSpec(250, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            layout(0, 0, measuredWidth, measuredHeight)
+        }
+        for ((what, v) in listOf("on a tile" to shown(row).single(), "in More Info" to circles.getChildAt(0))) {
+            val picture = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888).also {
+                it.eraseColor(Color.BLACK)
+                v.draw(Canvas(it))
+            }
+            assertTrue("$what: ${Integer.toHexString(picture.getPixel(0, v.height / 2))}", Color.red(picture.getPixel(0, v.height / 2)) > 235)
+        }
     }
 
     @Test
