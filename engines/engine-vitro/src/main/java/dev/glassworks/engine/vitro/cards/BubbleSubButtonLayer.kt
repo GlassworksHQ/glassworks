@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.ui.SpillTouch
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.holds
+import dev.glassworks.engine.vitro.ui.pageRtl
 import org.json.JSONObject
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -133,7 +134,7 @@ internal class BubbleSubButtonLayer(
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val rtl = pageRtl(this)
         for ((button, box) in layout.boxes) {
             val v = views.getValue(button)
             val x = if (rtl) width - snap(box.x + box.w) else snap(box.x)
@@ -364,7 +365,7 @@ internal class BubbleSubButtonView(
     private val textX get() = if (vertical) (exactWidth - textWidth) / 2f else if (iconFirst) startX + iconSize + gap else startX + arrowWidth
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val rtl = pageRtl(this)
         // Snapped where it stands on the card, as GeckoView does, not within the button.
         fun put(v: View, x: Float, y: Float, w: Float) {
             if (v.visibility == GONE) return

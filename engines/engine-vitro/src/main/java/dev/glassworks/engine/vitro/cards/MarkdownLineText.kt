@@ -25,8 +25,7 @@ import kotlin.math.ceil
  * Android picks a fresh direction after each hard break. Set it before wrapping or cutting,
  * so an Arabic name on an English dashboard still has its °C on the right (#3188).
  */
-internal fun TextView.markdownParagraphs(text: SpannableStringBuilder, runs: List<CssLineBoxSpan.Run>, align: String) {
-    val rtl = pageRtl(this)
+internal fun TextView.markdownParagraphs(text: SpannableStringBuilder, runs: List<CssLineBoxSpan.Run>, align: String, rtl: Boolean = pageRtl(this)) {
     val endAligned = align == "end" || align == (if (rtl) "left" else "right")
     gravity = when {
         align == "center" -> Gravity.CENTER_HORIZONTAL
@@ -58,8 +57,7 @@ internal fun TextView.markdownParagraphs(text: SpannableStringBuilder, runs: Lis
 }
 
 /** Hang the outside marker in the list's inline-start padding, beyond its item's text box. */
-internal fun FrameLayout.addMarkdownMarker(marker: View, width: Int, height: Int, gap: Int = 0) {
-    val rtl = pageRtl(this)
+internal fun FrameLayout.addMarkdownMarker(marker: View, width: Int, height: Int, gap: Int = 0, rtl: Boolean = pageRtl(this)) {
     val side = if (rtl) Gravity.RIGHT else Gravity.LEFT
     addView(marker, FrameLayout.LayoutParams(width, height, side).apply {
         if (rtl) rightMargin = -width - gap else leftMargin = -width - gap
