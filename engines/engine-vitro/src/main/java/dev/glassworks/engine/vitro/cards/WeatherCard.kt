@@ -159,6 +159,9 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         clipToPadding = false
     }
     private val metricRow: View
+    private val metric = cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply { gravity = Gravity.END; maxLines = 1 }
+    private val metricIcon = MdiIconView(ctx.context)
+    private val lines = WeatherCardLines(ctx, this, headerIcon, condition, name, temp, tempUnit, metric)
 
     /** The conditions and the forecast; hidden while [unavailable]. */
     private val body = LinearLayout(ctx.context)
@@ -182,8 +185,6 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             clipToPadding = false
             clipChildren = false
         }
-        val metric = cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply { gravity = Gravity.END; maxLines = 1 }
-        val metricIcon = MdiIconView(ctx.context)
         fun line(view: View, heightDp: Float) = MirrorFrameLayout(ctx.context).apply {
             addView(view, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
             minimumHeight = ctx.px(heightDp)
@@ -376,6 +377,11 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
         fitSurface()
+        if (unavailable) return
+        // Alone in a card taller than it, `.content` is centered (`justify-content: center`).
+        val alone = forecastBox.visibility != VISIBLE && height - paddingTop - paddingBottom > body.measuredHeight
+        lines.place(content, alone, metricIcon.takeIf { it.visibility == VISIBLE }, metricRow.visibility == VISIBLE,
+            column = widthClass >= WidthClass.VERY_NARROW, stacked = widthClass == WidthClass.VERY_VERY_NARROW)
     }
 
     private fun fitUnavailableWidth(widthMeasureSpec: Int) {

@@ -139,7 +139,11 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
     fun row(item: TodoItem): View {
         val canUpdate = host.features and TodoFeature.UPDATE != 0
         val unavailable = host.unavailable
-        val row = if (modern) TodoItemRow(ctx.context, item.completed) else LinearLayout(ctx.context)
+        val row = when {
+            modern -> TodoItemRow(ctx.context, item.completed)
+            isMultiline(item) -> TodoItemRow(ctx.context, item.completed, oldLinePx = 21f * ctx.dp)
+            else -> LinearLayout(ctx.context)
+        }
         row.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
