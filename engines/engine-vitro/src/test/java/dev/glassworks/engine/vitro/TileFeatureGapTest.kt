@@ -44,7 +44,7 @@ class TileFeatureGapTest {
 
     private fun tile(features: String, inline: Boolean): TileCardView {
         val position = if (inline) """"features_position":"inline",""" else ""
-        val list = features.joinToString(",") { """{"type":"${types.getValue(it)}"}""" }
+        val list = features.toList().joinToString(",") { """{"type":"${types.getValue(it)}"}""" }
         val config = LovelaceParser.parseCard(JSONObject("""{"type":"tile","entity":"light.desk",$position"features":[$list]}"""))
         return TileCardView(testContext(activity, store), config).also {
             activity.setContentView(FrameLayout(activity).apply { addView(it, FrameLayout.LayoutParams(330, ViewGroup.LayoutParams.WRAP_CONTENT)) })
