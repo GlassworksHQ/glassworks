@@ -72,9 +72,8 @@ class HaMediaPlayersTest {
             return connected
         }
 
-        fun set(entity: String, vararg values: Pair<String?, String>) {
+        fun set(entity: String, new: Map<String?, String>) {
             val old = states[entity].orEmpty()
-            val new = values.toMap()
             states[entity] = new
             if (!connected) return
             for (id in asked.filter { it.entityId == entity }) {
@@ -103,7 +102,7 @@ class HaMediaPlayersTest {
     private fun pass(ms: Long = 500) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
     private fun <T> off(block: () -> T): T = Executors.newSingleThreadExecutor().run { submit(Callable(block)).get().also { shutdown() } }
 
-    private val song = arrayOf<Pair<String?, String>>(
+    private val song = mapOf<String?, String>(
         null to "playing", "friendly_name" to "Kitchen speaker", "supported_features" to "16435", "media_title" to "Paper Lanterns",
         "media_artist" to "The Example Trio", "media_album_name" to "Window Seat", "media_content_type" to "music", "media_duration" to "214.5",
         "media_position" to "10", "media_position_updated_at" to "2026-12-24 15:04:05.000000+00:00",
@@ -112,7 +111,7 @@ class HaMediaPlayersTest {
 
     @Test fun `a player's state and attributes become one state`() {
         val host = start()
-        ha.set(kitchen, *song)
+        ha.set(kitchen, song)
         val heard = ArrayList<MediaPlayerState>()
         val player = host.follow(kitchen) { heard += it }
         assertEquals(MediaPlayback.UNAVAILABLE, player.state.playback)
@@ -132,10 +131,10 @@ class HaMediaPlayersTest {
     @Test fun `a song's artist doesn't stay for the radio, also from a Home Assistant that says nothing`() {
         for (saysNone in listOf(false, true)) {
             val host = start(saysNone)
-            ha.set(kitchen, *song)
+            ha.set(kitchen, song)
             val player = host.follow(kitchen) {}
             pass()
-            ha.set(kitchen, null to "playing", "friendly_name" to "Kitchen speaker", "supported_features" to "16385", "media_title" to "Harbor FM")
+            ha.set(kitchen, mapOf(null to "playing", "friendly_name" to "Kitchen speaker", "supported_features" to "16385", "media_title" to "Harbor FM"))
             pass()
             val s = player.state
             assertEquals("$saysNone", listOf("Harbor FM", null, null, null, null, null), listOf(s.title, s.artist, s.album, s.artwork, s.durationMs, s.positionMs(elapsed)))
@@ -146,13 +145,13 @@ class HaMediaPlayersTest {
 
     @Test fun `a track change reaches the shard as one change, and asks once more, not forever`() {
         val host = start()
-        ha.set(kitchen, *song)
+        ha.set(kitchen, song)
         val heard = ArrayList<MediaPlayerState>()
         host.follow(kitchen) { heard += it }
         pass()
         heard.clear()
         val checks = ha.checks
-        ha.set(kitchen, *song, "media_title" to "Second Song", "media_album_name" to "Doorways", "media_position" to "0")
+        ha.set(kitchen, song + mapOf("media_title" to "Second Song", "media_album_name" to "Doorways", "media_position" to "0"))
         pass(5_000)
         assertEquals(listOf("Second Song"), heard.map { it.title })
         assertEquals(checks + 1, ha.checks)
@@ -162,11 +161,11 @@ class HaMediaPlayersTest {
         for (skew in listOf(-90_000L, 0L, 90_000L)) {
             val host = start()
             wall = 1_798_124_645_000L + skew
-            ha.set(kitchen, *song)
+            ha.set(kitchen, song)
             val player = host.follow(kitchen) {}
             pass()
             elapsed += 20_000; wall += 20_000
-            ha.set(kitchen, *song, "media_position" to "30", "media_position_updated_at" to "2026-12-24 15:04:25.000000+00:00")
+            ha.set(kitchen, song + mapOf("media_position" to "30", "media_position_updated_at" to "2026-12-24 15:04:25.000000+00:00"))
             pass()
             assertEquals("skew $skew", 30_000L, player.state.positionMs(elapsed))
             host.stop()
@@ -177,14 +176,14 @@ class HaMediaPlayersTest {
         for (step in listOf(3_600_000L, -3_600_000L)) {
             val host = start()
             wall = 1_798_124_645_000L - step // as after a start without a network
-            ha.set(kitchen, *song)
+            ha.set(kitchen, song)
             val player = host.follow(kitchen) {}
             pass()
-            ha.set(kitchen, *song, "media_position" to "10.5")
+            ha.set(kitchen, song + mapOf("media_position" to "10.5"))
             pass()
             wall += step
             elapsed += 20_000; wall += 20_000
-            ha.set(kitchen, *song, "media_position" to "30", "media_position_updated_at" to "2026-12-24 15:04:25.000000+00:00")
+            ha.set(kitchen, song + mapOf("media_position" to "30", "media_position_updated_at" to "2026-12-24 15:04:25.000000+00:00"))
             pass()
             assertEquals("step $step", 30_000L, player.state.positionMs(elapsed))
             host.stop()
@@ -193,15 +192,15 @@ class HaMediaPlayersTest {
 
     @Test fun `a new state that comes before a check's answers takes nothing away`() {
         val host = start()
-        ha.set(kitchen, *song, null to "buffering")
+        ha.set(kitchen, song + mapOf(null to "buffering"))
         val heard = ArrayList<MediaPlayerState>()
         host.follow(kitchen) { heard += it }
         pass()
         heard.clear()
         ha.slow = true
-        ha.set(kitchen, *song, null to "buffering", "media_title" to "Second Song")
+        ha.set(kitchen, song + mapOf(null to "buffering", "media_title" to "Second Song"))
         pass(HaMediaPlayers.CHECK_MS)
-        ha.set(kitchen, *song, "media_title" to "Second Song")
+        ha.set(kitchen, song + mapOf("media_title" to "Second Song"))
         pass(200)
         ha.answerNow()
         ha.slow = false
@@ -215,14 +214,14 @@ class HaMediaPlayersTest {
 
     @Test fun `what goes away while a check runs is noticed`() {
         val host = start()
-        ha.set(kitchen, *song)
+        ha.set(kitchen, song)
         val player = host.follow(kitchen) {}
         pass()
         ha.slow = true
-        ha.set(kitchen, *song, "media_title" to "Second Song")
+        ha.set(kitchen, song + mapOf("media_title" to "Second Song"))
         pass(HaMediaPlayers.CHECK_MS)
         ha.answerNow()
-        ha.set(kitchen, null to "paused", "friendly_name" to "Kitchen speaker", "media_title" to "Harbor FM")
+        ha.set(kitchen, mapOf(null to "paused", "friendly_name" to "Kitchen speaker", "media_title" to "Harbor FM"))
         ha.slow = false
         pass(2_000)
         assertEquals(listOf("Harbor FM", null, null), player.state.let { listOf(it.title, it.artist, it.artwork) })
@@ -239,19 +238,19 @@ class HaMediaPlayersTest {
 
     @Test fun `a song found in the middle is placed by when Home Assistant last heard`() {
         val host = start()
-        ha.set(kitchen, *song)
+        ha.set(kitchen, song)
         wall += 42_000
         val player = host.follow(kitchen) {}
         pass()
         assertEquals(52_000L, player.state.positionMs(elapsed))
-        ha.set(kitchen, *song, null to "paused")
+        ha.set(kitchen, song + mapOf(null to "paused"))
         pass()
         assertEquals("a pause stands still", player.state.positionMs(elapsed), player.state.positionMs(elapsed + 60_000))
     }
 
     @Test fun `a short reconnect says nothing, a lost Home Assistant makes it unavailable, and it comes back`() {
         val host = start()
-        ha.set(kitchen, *song)
+        ha.set(kitchen, song)
         val heard = ArrayList<MediaPlayback>()
         host.follow(kitchen) { heard += it.playback }
         pass()
@@ -265,7 +264,7 @@ class HaMediaPlayersTest {
 
     @Test fun `an entity that's gone is unavailable`() {
         val host = start()
-        ha.set(kitchen, *song)
+        ha.set(kitchen, song)
         val player = host.follow(kitchen) {}
         pass()
         ha.drop(); ha.states.clear(); ha.back()
@@ -297,14 +296,14 @@ class HaMediaPlayersTest {
 
     @Test fun `artwork is Home Assistant's own copy, only the current one, and only so often`() {
         val host = start()
-        ha.set(kitchen, *song, "entity_picture" to "https://images.example.com/a.jpg", "entity_picture_local" to "/api/local-a")
+        ha.set(kitchen, song + mapOf("entity_picture" to "https://images.example.com/a.jpg", "entity_picture_local" to "/api/local-a"))
         val player = host.follow(kitchen) {}
         pass()
         val first = player.state.artwork!!
         val out = ByteArrayOutputStream()
         assertTrue(off { player.copyArtwork(first, out) })
         assertEquals(1, out.size())
-        ha.set(kitchen, *song, "entity_picture_local" to "/api/local-b")
+        ha.set(kitchen, song + mapOf("entity_picture_local" to "/api/local-b"))
         pass()
         assertNotEquals(first, player.state.artwork)
         assertFalse("the last song's", off { player.copyArtwork(first, out) })
@@ -318,7 +317,7 @@ class HaMediaPlayersTest {
     @Test fun `nothing is followed once every shard let go, and a second shard hears what's known`() {
         val a = start()
         val b = players.Host { it() }
-        ha.set(kitchen, *song)
+        ha.set(kitchen, song)
         val first = a.follow(kitchen) {}
         pass()
         val heard = ArrayList<String?>()
@@ -330,7 +329,7 @@ class HaMediaPlayersTest {
         assertTrue(ha.followed.isNotEmpty())
         b.stop()
         assertEquals(emptySet<HomeAssistantStateId>(), ha.followed)
-        ha.set(kitchen, null to "paused")
+        ha.set(kitchen, mapOf(null to "paused"))
         pass()
         assertEquals("a stopped shard hears nothing", 1, heard.size)
         val again = a.follow(kitchen) {}

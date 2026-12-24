@@ -70,14 +70,15 @@ internal class LyricsSource(private val get: (path: String) -> String? = ::reque
     ).joinToString("&") { (k, v) -> k + "=" + URLEncoder.encode(v, "UTF-8") }
 
     companion object {
-        private const val API = "https://lrclib.net/api/"
+        private const val HOST = "lrclib.net"
         private const val MAX_KNOWN = 20
         private const val MAX_APART_S = 3.0
         private const val MAX_BYTES = 1024 * 1024
 
         /** The answer to [path], null when LRCLIB doesn't know the song. */
         private fun request(path: String): String? {
-            val connection = URL(API + path).openConnection() as HttpURLConnection
+            // The host on its own: whatever a song is called, it's asked of LRCLIB and nobody else.
+            val connection = URL("https", HOST, "/api/$path").openConnection() as HttpURLConnection
             try {
                 connection.connectTimeout = 5_000
                 connection.readTimeout = 10_000

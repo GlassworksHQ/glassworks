@@ -18,6 +18,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.DataInputStream
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -31,7 +32,10 @@ class DeviceHomeAssistantTest {
 
     /** Home Assistant, in plaintext. Every message here is under 128 bytes, so each length is one byte. */
     private class Client(port: Int) : AutoCloseable {
-        private val socket = Socket(InetAddress.getLoopbackAddress(), port).apply { soTimeout = 10_000 }
+        private val socket = Socket().apply {
+            connect(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 10_000)
+            soTimeout = 10_000
+        }
         private val input = DataInputStream(socket.getInputStream())
 
         fun send(type: Int, w: ProtoWriter = ProtoWriter()) {
