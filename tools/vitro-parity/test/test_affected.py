@@ -259,8 +259,9 @@ class KotlinTest(unittest.TestCase):
                                                      "TodoItemEditDialog.kt:TodoItemEditDialog",
                                                      "TodoListCard.kt:TodoListCardView",
                                                      "VitroCardContext.kt:VitroCardContext", "VitroEngine.kt:VitroEngine"},
-        # A row's tap opens its entry's detail (#3989).
-        ("LogbookDetailDialog.kt", "LogbookDetails"): {"LogbookRows.kt:LogbookRows"},
+        # A row's tap opens its entry's detail, its card closes it when it goes, and the engine when the page does (#3989).
+        ("LogbookDetailDialog.kt", "LogbookDetailDialog"): {"VitroEngine.kt:VitroEngine"},
+        ("LogbookDetailDialog.kt", "LogbookDetails"): {"LogbookCard.kt:LogbookCardView", "LogbookRows.kt:LogbookRows"},
     }
 
     def test_who_names_a_tap_only_declaration_is_pinned(self):

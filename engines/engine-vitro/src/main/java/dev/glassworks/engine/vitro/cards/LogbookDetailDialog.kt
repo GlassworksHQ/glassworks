@@ -75,7 +75,7 @@ internal class LogbookDetailDialog(
             v.playEnter()
         }
         shown.exceptionOrNull()?.let { e ->
-            VitroFailures.report("a logbook entry's detail", null, e)
+            VitroFailures.report("logbook-detail", null, e)
             gone()
         }
     }
