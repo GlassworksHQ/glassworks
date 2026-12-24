@@ -1389,13 +1389,6 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             val t = HaIntl.of(HaLocale.current.language).dateFormat(name) ?: HaIntl.of("en").dateFormat(name)!!
             return t.format(ms, tz)
         }
-
-        internal fun startOfDay(ms: Long, tz: TimeZone): Long =
-            Calendar.getInstance(tz).apply { timeInMillis = ms; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
-
-        /** The start of the day [days] after [ms]'s: not its hour, as a day whose clocks skip midnight starts at 01:00. */
-        internal fun addDays(ms: Long, days: Int, tz: TimeZone): Long =
-            startOfDay(Calendar.getInstance(tz).apply { timeInMillis = ms; add(Calendar.DAY_OF_MONTH, days) }.timeInMillis, tz)
     }
 }
 
