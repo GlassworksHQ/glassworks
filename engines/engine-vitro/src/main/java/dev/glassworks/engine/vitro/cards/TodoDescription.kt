@@ -25,8 +25,14 @@ import dev.glassworks.ui.Inter
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** One paragraph, heading, list item ([bulleted]), or GitHub alert ([alertType]) of a description's Markdown, [gapCss] under the one before it. */
-internal class TodoTextBlock(val text: CharSequence, val gapCss: Float, val bulleted: Boolean = false, val alertType: String? = null)
+/** One paragraph, heading, list item ([bulleted], [checkboxed]), or GitHub alert ([alertType]) of a description's Markdown, [gapCss] under the one before it. */
+internal class TodoTextBlock(
+    val text: CharSequence,
+    val gapCss: Float,
+    val bulleted: Boolean = false,
+    val alertType: String? = null,
+    val checkboxed: Boolean = false,
+)
 
 /**
  * A to-do item's description as HA draws it: `ha-markdown-element` in `.description`, cut at three lines. Its text parts
@@ -39,6 +45,7 @@ internal class TodoMarkdown(private val ctx: VitroCardContext) {
 
     /** The margins between the last block and the next, collapsed as CSS's are. */
     private var gap = 0f
+    private var hasCheckbox = false
 
     /** The blocks of [whole], and the margin under the last. */
     fun blocks(whole: String): Pair<List<TodoTextBlock>, Float> {
@@ -54,10 +61,11 @@ internal class TodoMarkdown(private val ctx: VitroCardContext) {
 
     private fun flush(indent: Int, marker: String?) {
         while (sb.isNotEmpty() && sb.last() == ' ') sb.delete(sb.length - 1, sb.length)
-        if (sb.isEmpty()) return
+        if (sb.isEmpty()) { hasCheckbox = false; return }
         if (indent > 0) span(TodoMarkerSpan((indent * INDENT_CSS * ctx.dp).roundToInt(), marker, ctx.theme.secondaryTextColor), 0)
-        blocks += TodoTextBlock(sb, gap, marker == BULLET)
+        blocks += TodoTextBlock(sb, gap, marker == BULLET, checkboxed = hasCheckbox)
         gap = 0f
+        hasCheckbox = false
         sb = SpannableStringBuilder()
     }
 
@@ -111,8 +119,10 @@ internal class TodoMarkdown(private val ctx: VitroCardContext) {
             }
             c.tag == "br" -> sb.append('\n')
             c.tag == "input" && c.attrs["type"]?.equals("checkbox", ignoreCase = true) == true -> {
-                sb.append('\uFFFC')
+                // Use U+FEFF so GeckoWrap keeps it as an inline object while VitroDump and TalkBack read only the words.
+                sb.append('\uFEFF')
                 span(TodoCheckboxSpan("checked" in c.attrs, ctx.dp, ctx.theme.dark), from)
+                hasCheckbox = true
             }
             c.tag == "img" || c.tag == "input" || c.tag == "svg" -> Unit
             else -> {
@@ -228,11 +238,12 @@ private class TodoMarkerSpan(private val margin: Int, private val marker: String
 
 /**
  * Disabled inline checkbox drawn for a GFM task list item (`- [ ]` / `- [x]`) in a to-do description (#3773).
- * Taps fall through to the row so the item opens like the rest of the description.
+ * Taps fall through to the row so the item opens like the rest of the description. Sized and colored to match
+ * GeckoView's disabled `<input type="checkbox">` (14 × 14 CSS px, 3 px inline margins plus the following word space).
  */
 private class TodoCheckboxSpan(private val checked: Boolean, private val dp: Float, private val dark: Boolean) : ReplacementSpan() {
-    private val boxPx = 13f * dp
-    private val startMarginPx = 4f * dp
+    private val boxPx = 14f * dp
+    private val startMarginPx = 3f * dp
     private val endMarginPx = 3f * dp
     private val boxRect = RectF()
     private val checkPath = Path()
@@ -248,13 +259,13 @@ private class TodoCheckboxSpan(private val checked: Boolean, private val dp: Flo
 
     override fun draw(canvas: Canvas, text: CharSequence?, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
         val left = x + startMarginPx
-        val boxTop = y - boxPx + 2f * dp
+        val boxTop = y - boxPx + 2.5f * dp
         boxRect.set(left, boxTop, left + boxPx, boxTop + boxPx)
-        val r = 2.2f * dp
+        val r = 2.5f * dp
         if (checked) {
-            fill.color = if (dark) 0xFF7A7A7A.toInt() else 0xFF9E9E9E.toInt()
+            fill.color = if (dark) 0xFF363638.toInt() else 0xFF9E9E9E.toInt()
             canvas.drawRoundRect(boxRect, r, r, fill)
-            stroke.color = if (dark) 0xFF1C1C1C.toInt() else Color.WHITE
+            stroke.color = if (dark) 0xFF868687.toInt() else Color.WHITE
             stroke.strokeWidth = 1.8f * dp
             checkPath.reset()
             checkPath.moveTo(left + boxPx * 0.24f, boxTop + boxPx * 0.52f)
@@ -262,10 +273,10 @@ private class TodoCheckboxSpan(private val checked: Boolean, private val dp: Flo
             checkPath.lineTo(left + boxPx * 0.78f, boxTop + boxPx * 0.30f)
             canvas.drawPath(checkPath, stroke)
         } else {
-            fill.color = if (dark) 0xFF333333.toInt() else 0xFFEEEEEE.toInt()
+            fill.color = if (dark) 0xFF222128.toInt() else 0xFFEEEEEE.toInt()
             canvas.drawRoundRect(boxRect, r, r, fill)
-            stroke.color = if (dark) 0xFF6B6B6B.toInt() else 0xFFB0B0B0.toInt()
-            stroke.strokeWidth = 1.2f * dp
+            stroke.color = if (dark) 0xFF37373B.toInt() else 0xFFB0B0B0.toInt()
+            stroke.strokeWidth = 1f * dp
             canvas.drawRoundRect(boxRect, r, r, stroke)
         }
     }
@@ -312,7 +323,8 @@ internal class TodoDescription(
         }
     }
 
-    fun gapCss(i: Int): Float = blocks[i].gapCss + if (blocks[i].bulleted) bulletCss else 0f
+    fun gapCss(i: Int): Float =
+        blocks[i].gapCss + (if (blocks[i].bulleted) bulletCss else 0f) + (if (blocks[i].checkboxed) CHECKBOX_EXTRA_CSS else 0f)
 
     val visible: List<Int> get() = views.indices.filter { views[it].visibility == View.VISIBLE }
 
@@ -321,7 +333,18 @@ internal class TodoDescription(
     /** Everything under the summary but the due line, CSS px. */
     fun heightCss(scale: Float): Float = visible.sumOf { i ->
         val v = views[i]
-        val h = if (v is TodoText) linesOf(v) * lineCss * scale else v.measuredHeight / dp
+        val h = if (v is TodoText) {
+            linesOf(v) * lineCss * scale
+        } else {
+            // Measure HaAlert unconstrained so a tall alert on a narrow card isn't capped by pass 1's row height.
+            if (v.measuredWidth > 0) {
+                v.measure(
+                    View.MeasureSpec.makeMeasureSpec(v.measuredWidth, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                )
+            }
+            v.measuredHeight / dp
+        }
         (h + gapCss(i)).toDouble()
     }.toFloat() + bottomCss
 
@@ -362,5 +385,7 @@ internal class TodoDescription(
     private companion object {
         const val MAX_LINES = 3
         const val MAX_BLOCKS = 12
+        /** Extra vertical room GeckoView's 14 px disabled checkbox + 3 px top/bottom margin adds to a 12 px task line. */
+        const val CHECKBOX_EXTRA_CSS = 1.82f
     }
 }

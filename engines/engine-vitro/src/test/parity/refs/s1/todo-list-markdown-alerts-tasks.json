@@ -1,0 +1,419 @@
+{
+ "case": "todo-list-markdown-alerts-tasks",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "5fbcc98d48d2bd462604cf9be3a8dd6576767049d78ce586513e75ee8db6a6dd",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 777
+ },
+ "docSize": {
+  "width": 960,
+  "height": 809
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 760.7,
+   "type": "hui-todo-list-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Active",
+   "x": 17,
+   "y": 23.61,
+   "w": 39.23,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Task list",
+   "x": 65,
+   "y": 77.61,
+   "w": 51.58,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Filters",
+   "x": 127.97,
+   "y": 114,
+   "w": 32.98,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Bulbs",
+   "x": 127.97,
+   "y": 136.19,
+   "w": 29.92,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Short note",
+   "x": 65,
+   "y": 208.38,
+   "w": 64.83,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Bring the spare key",
+   "x": 105,
+   "y": 240.77,
+   "w": 101.28,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Long warning",
+   "x": 65,
+   "y": 310.77,
+   "w": 84.14,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "First sentence of a long warning about the attic hatch that wraps past three lines in the card so we see how Home Assistant clips an alert.",
+   "x": 105,
+   "y": 339.16,
+   "w": 354.64,
+   "h": 46,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none",
+   "breaks": [
+    66,
+    133
+   ],
+   "lh": 16
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Para then tip",
+   "x": 65,
+   "y": 437.16,
+   "w": 78.64,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Check the gasket first.",
+   "x": 65,
+   "y": 458.55,
+   "w": 118.61,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Use silicone grease",
+   "x": 105,
+   "y": 488.73,
+   "w": 103.41,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Two alerts",
+   "x": 65,
+   "y": 558.73,
+   "w": 65.25,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Shut off water first",
+   "x": 105,
+   "y": 591.13,
+   "w": 99.05,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Hot pipe",
+   "x": 105,
+   "y": 631.13,
+   "w": 45.03,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Links and mail",
+   "x": 65,
+   "y": 701.13,
+   "w": 89.83,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "See",
+   "x": 65,
+   "y": 722.52,
+   "w": 19.84,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "manual",
+   "x": 87.81,
+   "y": 722.52,
+   "w": 39.73,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(0, 154, 199)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "or write",
+   "x": 130.52,
+   "y": 722.52,
+   "w": 40.16,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "me@example.com",
+   "x": 173.64,
+   "y": 722.52,
+   "w": 99.81,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(0, 154, 199)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": ".",
+   "x": 273.45,
+   "y": 722.52,
+   "w": 3.17,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "todo.chores": {
+   "s": "6",
+   "a": {
+    "friendly_name": "Chores",
+    "supported_features": 4
+   },
+   "lc": 1794498480,
+   "lu": 1794498480
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "todo.chores",
+    "pl": "local_todo",
+    "en": "Chores"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "todo"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "todo": {
+     "_": {
+      "default": "mdi:clipboard-list"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "todo/item/subscribe",
+    "entity_id": "todo.chores"
+   },
+   "events": [
+    {
+     "items": [
+      {
+       "summary": "Task list",
+       "uid": "item-1",
+       "status": "needs_action",
+       "due": null,
+       "description": "- [ ] Filters\n- [x] Bulbs"
+      },
+      {
+       "summary": "Short note",
+       "uid": "item-2",
+       "status": "needs_action",
+       "due": null,
+       "description": "> [!NOTE]\n> Bring the spare key"
+      },
+      {
+       "summary": "Long warning",
+       "uid": "item-3",
+       "status": "needs_action",
+       "due": null,
+       "description": "> [!WARNING]\n> First sentence of a long warning about the attic hatch that wraps past three lines in the card so we see how Home Assistant clips an alert."
+      },
+      {
+       "summary": "Para then tip",
+       "uid": "item-4",
+       "status": "needs_action",
+       "due": null,
+       "description": "Check the gasket first.\n\n> [!TIP]\n> Use silicone grease"
+      },
+      {
+       "summary": "Two alerts",
+       "uid": "item-5",
+       "status": "needs_action",
+       "due": null,
+       "description": "> [!IMPORTANT]\n> Shut off water first\n\n> [!CAUTION]\n> Hot pipe"
+      },
+      {
+       "summary": "Links and mail",
+       "uid": "item-6",
+       "status": "needs_action",
+       "due": null,
+       "description": "See [manual][m] or write me@example.com.\n\n[m]: https://homeassistant.local/manual"
+      }
+     ]
+    }
+   ],
+   "result": null
+  }
+ ]
+}

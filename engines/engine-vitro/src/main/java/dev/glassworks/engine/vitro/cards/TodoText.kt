@@ -17,6 +17,7 @@ import android.text.TextUtils
 import android.text.method.TransformationMethod
 import android.text.style.LeadingMarginSpan
 import android.text.style.MetricAffectingSpan
+import android.text.style.ReplacementSpan
 import android.view.View
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
@@ -142,9 +143,14 @@ internal class TodoText(context: Context) : TextView(context) {
         var i = from
         while (i < to) {
             val end = text.nextSpanTransition(i, to, MetricAffectingSpan::class.java)
-            val font = TextPaint(paint)
-            text.getSpans(i, end, MetricAffectingSpan::class.java).forEach { it.updateMeasureState(font) }
-            GeckoTextCut.advances(text.subSequence(i, end).toString(), font, au).copyInto(out, i - from)
+            val repl = text.getSpans(i, end, ReplacementSpan::class.java).firstOrNull()
+            if (repl != null) {
+                out[i - from] = GeckoTextCut.toAppUnits(repl.getSize(paint, text, i, end, null).toFloat(), au).toInt()
+            } else {
+                val font = TextPaint(paint)
+                text.getSpans(i, end, MetricAffectingSpan::class.java).forEach { it.updateMeasureState(font) }
+                GeckoTextCut.advances(text.subSequence(i, end).toString(), font, au).copyInto(out, i - from)
+            }
             i = end
         }
         return out

@@ -355,6 +355,18 @@ class TodoDescriptionTest {
         assertEquals("checked task item draws a checkbox span", 1, secondBoxes.size)
         assertFalse("raw [ ] marker stripped", texts[0].text.toString().contains("[ ]"))
         assertFalse("raw [x] marker stripped", texts[1].text.toString().contains("[x]"))
+        assertFalse("no U+FFFC in task text", texts[0].text.toString().contains('\uFFFC'))
+
+        // Both checkboxes actually draw ink on screen (unchecked border/fill and checked checkmark).
+        val bmp = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888).also { card.draw(Canvas(it)) }
+        val cardAt = IntArray(2).also { card.getLocationInWindow(it) }
+        for (tv in texts) {
+            val tvAt = IntArray(2).also { tv.getLocationInWindow(it) }
+            val bx = tvAt[0] - cardAt[0] + tv.totalPaddingLeft + tv.layout.getPrimaryHorizontal(0).toInt()
+            val by = tvAt[1] - cardAt[1] + tv.height / 2
+            val pixels = (0 until 24).map { dx -> bmp.getPixel((bx + dx).coerceIn(0, card.width - 1), by.coerceIn(0, card.height - 1)) }
+            assertTrue("checkbox span draws distinct pixels", pixels.distinct().size > 1)
+        }
 
         // Tapping directly on the drawn checkbox opens the item like the rest of the description.
         val at = IntArray(2).also { texts[0].getLocationInWindow(it) }
@@ -386,5 +398,12 @@ class TodoDescriptionTest {
 
         val twoAlerts = card("> [!TIP]\n> First alert\n\n> [!CAUTION]\n> Second alert")
         assertEquals(2, all(twoAlerts).count { it.isShown && it.javaClass.simpleName == "HaAlert" })
+
+        // Narrow card (150 dp): a tall multi-line alert measures unconstrained and is not capped by pass 1's row height.
+        val narrow = card("> [!WARNING]\n> First sentence of a long warning about the attic hatch that wraps past three lines in the card.")
+        narrow.layoutParams = narrow.layoutParams.apply { width = (150f * ctx("2026.12.0").dp).toInt() }
+        idleMainLooper(100, TimeUnit.MILLISECONDS)
+        val narrowAlert = all(narrow).single { it.javaClass.simpleName == "HaAlert" }
+        assertTrue("narrow tall alert is not capped at default row height (${narrowAlert.height} px)", narrowAlert.height > 400)
     }
 }

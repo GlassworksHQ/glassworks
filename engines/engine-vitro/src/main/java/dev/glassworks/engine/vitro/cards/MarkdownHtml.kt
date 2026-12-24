@@ -168,7 +168,9 @@ object MarkedLite {
                     j++
                 }
                 while (body.isNotEmpty() && body.last().isEmpty()) body.removeAt(body.lastIndex)
-                out += "<pre><code>${escapeText(body.joinToString("\n") + "\n")}</code></pre>\n"
+                out += "<pre><code>"
+                out += escapeText(body.joinToString("\n") + "\n")
+                out += "</code></pre>\n"
                 i = j
                 continue
             }
@@ -189,7 +191,9 @@ object MarkedLite {
                     body.append(lines[j], lead, lines[j].length).append('\n')
                     j++
                 }
-                out += "<pre><code>${escapeText(body.toString())}</code></pre>\n"
+                out += "<pre><code>"
+                out += escapeText(body.toString())
+                out += "</code></pre>\n"
                 i = j + 1
                 continue
             }
@@ -375,7 +379,9 @@ object MarkedLite {
             if (sawBlank && (i >= n || (if (ordered) ORDERED.find(lines[i]) else BULLET.find(lines[i])) == null)) break
         }
         val tag = if (ordered) "ol" else "ul"
-        out += if (ordered && startNo != 1) "<$tag start=\"$startNo\">\n" else "<$tag>\n"
+        out += "<$tag"
+        if (ordered && startNo != 1) { out += " start=\""; out += "$startNo"; out += "\"" }
+        out += ">\n"
         val drawn = items.map { item ->
             ArrayList<Any>().also { itemParts ->
                 if (blocks(item, itemParts, defs, inItem = true)) loose = true
@@ -384,9 +390,9 @@ object MarkedLite {
                     val m = TASK_PREFIX.matchEntire((itemParts[1] as InlineMd).text)
                     if (m != null) {
                         val checked = m.groupValues[1] != " "
-                        val box = if (checked) "<input checked=\"\" disabled=\"\" type=\"checkbox\"> " else "<input disabled=\"\" type=\"checkbox\"> "
+                        val attrs = if (checked) listOf("checked=\"\"", "disabled=\"\"", "type=\"checkbox\"") else listOf("disabled=\"\"", "type=\"checkbox\"")
                         itemParts[1] = InlineMd(m.groupValues[2])
-                        itemParts.add(1, box)
+                        itemParts.add(1, "<input ${attrs.joinToString(" ")}> ")
                     }
                 }
             }
@@ -515,13 +521,13 @@ object MarkedLite {
                     when {
                         auto != null && auto.range.last < to -> {
                             val url = auto.groupValues[1]
-                            sb.append("<a href=\"").append(escapeAttr(url)).append("\">").append(escapeText(url)).append("</a>")
+                            appendLink(sb, url, null, escapeText(url))
                             i = auto.range.last + 1
                             token = true
                         }
                         emailEnd in 0..to -> {
                             val email = s.substring(i + 1, emailEnd - 1)
-                            sb.append("<a href=\"mailto:").append(escapeAttr(email)).append("\">").append(escapeText(email)).append("</a>")
+                            appendLink(sb, "mailto:$email", null, escapeText(email))
                             i = emailEnd
                             token = true
                         }
@@ -566,9 +572,7 @@ object MarkedLite {
                             sb.append('['); i++
                         } else {
                             linkEmitted?.set(0, true)
-                            sb.append("<a href=\"").append(escapeAttr(lnk.url)).append("\"")
-                            lnk.title?.let { sb.append(" title=\"").append(escapeAttr(it)).append("\"") }
-                            sb.append('>').append(body).append("</a>")
+                            appendLink(sb, lnk.url, lnk.title, body)
                             i = lnk.end
                             token = true
                         }
@@ -600,13 +604,13 @@ object MarkedLite {
                     val m = BARE_URL.matchAt(s, i)
                     if (m != null && m.range.last < to) {
                         val href = if (m.value.startsWith("www.")) "http://${m.value}" else m.value
-                        sb.append("<a href=\"").append(escapeAttr(href)).append("\">").append(escapeText(m.value)).append("</a>")
+                        appendLink(sb, href, null, escapeText(m.value))
                         i = m.range.last + 1
                         token = true
                     } else {
                         val em = if (hasAt) MarkdownLinks.matchBareEmail(s, i, to, from) else null
                         if (em != null) {
-                            sb.append("<a href=\"").append(escapeAttr(em.first)).append("\">").append(escapeText(s.substring(i, em.second))).append("</a>")
+                            appendLink(sb, em.first, null, escapeText(s.substring(i, em.second)))
                             i = em.second
                             token = true
                         } else {
@@ -617,7 +621,7 @@ object MarkedLite {
                 !insideLink && hasAt && (c.isLetterOrDigit() || c == '.' || c == '_' || c == '+' || c == '-') -> {
                     val em = MarkdownLinks.matchBareEmail(s, i, to, from)
                     if (em != null) {
-                        sb.append("<a href=\"").append(escapeAttr(em.first)).append("\">").append(escapeText(s.substring(i, em.second))).append("</a>")
+                        appendLink(sb, em.first, null, escapeText(s.substring(i, em.second)))
                         i = em.second
                         token = true
                     } else {
@@ -681,6 +685,12 @@ object MarkedLite {
         // Backslash escapes of punctuation come off (`plan\(v2\).png` is `plan(v2).png`), as marked does.
         val url = MarkdownLinks.unescapePunct(raw)
         return MdLink(open + 1, j, url, null, close + 1)
+    }
+
+    private fun appendLink(sb: StringBuilder, href: String, title: String?, body: CharSequence) {
+        sb.append("<a").append(' ').append("href=\"").append(escapeAttr(href)).append('"')
+        title?.let { sb.append(' ').append("title=\"").append(escapeAttr(it)).append('"') }
+        sb.append('>').append(body).append("</a>")
     }
 
     fun escapeText(s: String): String = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
