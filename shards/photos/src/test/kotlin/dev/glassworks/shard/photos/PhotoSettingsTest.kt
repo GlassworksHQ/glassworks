@@ -14,6 +14,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+private fun photoSettings(words: Words, source: String, immich: ImmichSource.Status?) = photoSettings(words, source, immich, lightSensor = false)
+
 /** The Photos section for each source and each state of the Immich connection. */
 class PhotoSettingsTest {
     /** Words as their keys, with arguments: enough to see which line is shown. */
@@ -56,13 +58,27 @@ class PhotoSettingsTest {
         }
     }
 
+    @Test fun `a dark room can turn night mode on, off by default, only on a panel with a light sensor`() {
+        for (source in listOf(PhotoKeys.HA, PhotoKeys.IMMICH, PhotoKeys.NONE)) {
+            assertFalse(source, PhotoKeys.NIGHT_AUTO in keys(photoSettings(words, source, null, lightSensor = false)))
+            val auto = photoSettings(words, source, null, lightSensor = true).last() as Setting.Switch
+            assertEquals(source, PhotoKeys.NIGHT_AUTO, auto.key)
+            assertFalse(source, auto.default)
+        }
+    }
+
     @Test fun `immich asks for an address and a write-only key, then says what it needs`() {
         val rows = photoSettings(words, PhotoKeys.IMMICH, ImmichSource.Status.NotSet)
-        assertEquals(listOf("source", "immich_url", "immich_key", "interval", "clock", "night"), keys(rows))
+        assertEquals(listOf("source", "immich_url", "immich_key", "interval", "videos", "clock", "night"), keys(rows))
         assertTrue(rows.any { it is Setting.Password && it.key == "immich_key" })
         assertTrue(notes(rows).contains("photos.connectFirst"))
         assertTrue(notes(rows).any { it.startsWith("photos.immichKeyHint(permissions=album.read, asset.read, asset.view") })
         assertFalse("no album choice before a connection", keys(rows).contains("immich_album"))
+    }
+
+    @Test fun `videos are off by default, and only immich has them`() {
+        assertFalse((photoSettings(words, PhotoKeys.IMMICH, null).filterIsInstance<Setting.Switch>().single { it.key == PhotoKeys.VIDEOS }).default)
+        for (source in listOf(PhotoKeys.HA, PhotoKeys.NONE)) assertFalse(source, PhotoKeys.VIDEOS in keys(photoSettings(words, source, null)))
     }
 
     @Test fun `connected, it says the version and offers the albums, with choose first`() {
