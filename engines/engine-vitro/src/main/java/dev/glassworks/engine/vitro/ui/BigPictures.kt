@@ -184,7 +184,7 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
 
     private fun begin(ask: Int) {
         val url = url ?: return
-        val at = if (near()) box() else null
+        val at = if (near() && !isCamera(url)) box() else null
         ctx.loadImage(url, view, box = at) { got(ask, it) }
     }
 
@@ -230,7 +230,8 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         config = bitmap.config
         val ask = asked
         val turn = ++step
-        ImagePool.executor.execute {
+        // Ahead of what's being loaded: until it's there the large one is still held.
+        ImagePool.runFirst {
             val copy = try {
                 Bitmap.createScaledBitmap(bitmap, max(1, (bitmap.width * scale).toInt()), max(1, (bitmap.height * scale).toInt()), true)
             } catch (_: OutOfMemoryError) {
@@ -249,8 +250,7 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
     /** Whether its box needs a sharper copy than the one shown. */
     private fun wants(): Boolean {
         val (w, h) = natural ?: return false
-        // A camera's still changes by itself, and isn't read twice for one look.
-        if (shown == 0 || VitroCardContext.isLive(url ?: return false)) return false
+        if (shown == 0 || isCamera(url ?: return false)) return false
         return (box() ?: return false).longSide(w, h) > shown + 1
     }
 
@@ -262,6 +262,9 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         val ask = asked
         ctx.loadImage(url, view, box = at) { sharper -> if (ask == asked && sharper != null && max(sharper.width, sharper.height) > shown) got(ask, sharper) }
     }
+
+    /** A camera's still: it changes by itself and is read again and again, at the usual size, as the camera cards' own are. */
+    private fun isCamera(url: String) = VitroCardContext.isLive(url) || "/api/camera_proxy" in url
 
     /** How far off screen, px down or up, 0 for one that's on it; the farthest for one that isn't shown. */
     fun away(): Int {

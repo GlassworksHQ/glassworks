@@ -100,6 +100,12 @@ class SizedPictureLoadTest {
         assertTrue("once for the two large ones, once for the small: $asked", asked.size == 2)
     }
 
+    /** A camera's still (picture-elements' `camera_image`, an area's) is read as before, however large its card. */
+    @Test fun aCamerasStillIsNeverReadLarge() {
+        files["/api/camera_proxy/camera.porch"] = image(1920, 1080, Bitmap.CompressFormat.JPEG)
+        assertEquals(listOf(480, 480), shown("/api/camera_proxy/camera.porch?token=a", listOf(700, 200)))
+    }
+
     /** One that isn't there fails for all of them at once, not one card after the other. */
     @Test fun aMissingPictureIsAskedForOnce() {
         shownNothing("/none.jpg", 3)
