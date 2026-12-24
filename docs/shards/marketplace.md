@@ -32,7 +32,7 @@ A maintainer then reads the entry, not the code, and merges it.
 
 Every Monday the whole list is checked again, so we notice a dead link or a file that changed. A maintainer takes a shard with either off the list until it's fixed.
 
-**Don't replace a release's file; publish a new version.** Panels download straight from your release. They check who signed it, not the entry's SHA-256, so until Monday nobody would notice that the file isn't the one we checked. GitHub's [immutable releases](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases) setting makes sure a release's files can't change.
+**Don't replace a release's file; publish a new version.** Panels download straight from your release. They check who signed it, not the entry's SHA-256, so until Monday nobody would notice that the file isn't the one we checked. GitHub's [immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases) setting makes sure a release's files can't change.
 
 ## Taking a shard off the list
 
