@@ -176,8 +176,15 @@ internal class IdleBlock(
         view.strategy -> ViewProblem.GENERATED
         CardRouter.followsAllEntities(view) -> ViewProblem.PICKS_ENTITIES
         (CardRouter.tierCounts(view, IslandScripts.of(page.resourcesList))[CardTier.WEB_ISLAND] ?: 0) > 0 -> ViewProblem.NEEDS_WEB
-        page.fallbackReason(view) != null -> ViewProblem.NEEDS_WEB
+        needsFrontend(view) -> ViewProblem.NEEDS_WEB
         else -> null
+    }
+
+    /** The page keeps its answer by the config it asked about, and this one is new with each read: it would pile up (#4154). */
+    private fun needsFrontend(view: ViewConfig): Boolean = try {
+        page.fallbackReason(view) != null
+    } finally {
+        page.islands.forgetVerdict(view)
     }
 
     /** Follows the view's entities beside the page's, and builds once they're here (or after [STATES_WAIT_MS]). */
