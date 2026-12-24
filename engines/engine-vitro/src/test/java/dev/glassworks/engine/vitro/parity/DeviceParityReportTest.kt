@@ -555,10 +555,13 @@ class DeviceParityReportTest {
                     if (counts.flat > 0) notes += "Flat background for ${counts.flat} paired runs"
                     if (unjudged.isNotEmpty()) notes += "Weight and width not judged for ${unjudged.size} runs: ${unjudged.joinToString()}"
                     val leftOut = pairs.filter { it !in weighed }
-                    // A case that gates its texts' rows (`text_rows`): a run drawn off the web's rows is a text problem.
+                    // A run drawn off its place or cut off at the bottom is a text problem in every case, and one off the
+                    // web's rows at either edge in a case that gates them (`text_rows`).
                     val rows = if (caseTextRows(id)) {
                         ParityGates.rowProblems(weighed, wpx, wb.width, wb.height, wr[1], vpx, vb.width, vb.height, vr[1], density, notes, webRuns, vitroRuns)
-                    } else emptyList()
+                    } else {
+                        ParityGates.placeProblems(weighed, wpx, wb.width, wb.height, wr[1], vpx, vb.width, vb.height, vr[1], density, notes, webRuns, vitroRuns)
+                    }
                     // Neither a pass nor a fail where it isn't measured ([Gates.unmeasured]).
                     if (leftOut.isNotEmpty()) notes += (if (prof.isEmpty()) "weight and width not measured" else "weight and width not measured for some of its text") +
                         ": on or under a neighbour's spill (${leftOut.joinToString { "\"${it.web.visible.trim()}\"" }})"
