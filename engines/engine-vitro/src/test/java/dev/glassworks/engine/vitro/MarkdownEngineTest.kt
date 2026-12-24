@@ -1213,4 +1213,12 @@ class MarkdownEngineTest {
         assertEquals((12 * dp).toInt(), (gapVar.children[1].layoutParams as LinearLayout.LayoutParams).topMargin)
         assertFalse(gapVar.children.isEmpty())
     }
+
+    @Test
+    fun angleAutolinksInsideMarkdownLinkDropTheirAngleBracketsWithoutNestingAnchors() {
+        val urlHtml = MarkedLite.toHtml("[x <http://a.b> y](/o)")
+        assertEquals("<p><a href=\"/o\">x http://a.b y</a></p>\n", urlHtml)
+        val emailHtml = MarkedLite.toHtml("[x <me@a.b> y](/o)")
+        assertEquals("<p><a href=\"/o\">x me@a.b y</a></p>\n", emailHtml)
+    }
 }

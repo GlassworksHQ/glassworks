@@ -46,7 +46,7 @@
      "uid": "item-2",
      "status": "needs_action",
      "due": null,
-     "description": "> [!NOTE]\n> Bring the spare key"
+     "description": "> [!NOTE]\n> Bring the **spare** [key](https://homeassistant.local/key)"
     },
     {
      "summary": "Long warning",

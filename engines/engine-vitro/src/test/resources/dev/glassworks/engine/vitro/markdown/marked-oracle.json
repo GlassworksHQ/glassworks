@@ -423,6 +423,22 @@
   [
    "- [a]: /u\n- b",
    "<ul>\n<li></li>\n<li>b</li>\n</ul>\n"
+  ],
+  [
+   "[0, 10) see [a](/x) and [b]\n\n[b]: /y",
+   "<p>[0, 10) see <a href=\"/x\">a</a> and <a href=\"/y\">b</a></p>\n"
+  ],
+  [
+   "Temp [°C see [Home](/lovelace/0)\n\n[z]: /z",
+   "<p>Temp [°C see <a href=\"/lovelace/0\">Home</a></p>\n"
+  ],
+  [
+   "Open [ and ![alt][img]\n\n[img]: /local/a.png",
+   "<p>Open [ and <img src=\"/local/a.png\" alt=\"alt\"></p>\n"
+  ],
+  [
+   "[a][ ]\n\n[a]: /x",
+   "<p><a href=\"/x\">a</a>[ ]</p>\n"
   ]
  ],
  "emails": [

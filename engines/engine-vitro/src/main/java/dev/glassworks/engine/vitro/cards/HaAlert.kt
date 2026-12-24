@@ -5,15 +5,19 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.drawable.GradientDrawable
+import android.text.Layout
 import android.text.SpannableString
+import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
+import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoWrapText
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
@@ -24,7 +28,7 @@ import kotlin.math.ceil
  * `ha-alert` (error by default): 8 px around, its type's color at 12 % over it (4 px corners), the type's 24 px icon in
  * that color, and its 14 px text 8 px from the icon on GeckoView's normal lines, broken inside a word too wide for one.
  */
-internal class HaAlert(private val ctx: VitroCardContext, type: String = "error") : LinearLayout(ctx.context) {
+internal class HaAlert(private val ctx: VitroCardContext, type: String = "error") : MirrorLinearLayout(ctx.context) {
     // `ha-alert`'s icon and tint for its type: info, warning, error (and success).
     private val error = when (type) {
         "info" -> ctx.theme.color("info-color")
@@ -50,6 +54,8 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
         breakWord = true
     }
 
+    private var bodyView: TextView = text
+
     init {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
@@ -73,8 +79,8 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
         // In HA's ha-alert, `.main-content` sits inside `.content { display: flex }` with `min-width: auto`
         // (its min-content width: the widest single character under `overflow-wrap: anywhere`), so on a very
         // narrow card it refuses to shrink below its widest glyph and eats into its end margin instead.
-        if (text.parent === this && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
-            val lp = text.layoutParams as LayoutParams
+        if (bodyView.parent === this && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+            val lp = bodyView.layoutParams as LayoutParams
             val endDefault = ctx.px(8f)
             val avail = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - ctx.px(24f) - lp.marginStart - endDefault
             val needed = if (avail > 0 && avail < ctx.px(24f)) ceil(maxGlyphAdvancePx()).toInt() else 0
@@ -88,15 +94,15 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
     }
 
     private fun maxGlyphAdvancePx(): Float {
-        val s = text.wholeText
+        val s = (bodyView as? GeckoWrapText)?.wholeText ?: bodyView.text ?: return 0f
         if (s.isEmpty()) return 0f
-        val p = text.paint
+        val p = bodyView.paint
         var best = 0f
         var i = 0
         while (i < s.length) {
             val next = Character.offsetByCodePoints(s, i, 1)
             val ch = s[i]
-            if (ch != '\n' && ch != ' ' && ch != '\t') {
+            if (ch != '\n' && ch != ' ' && ch != '\t' && ch != '\uFEFF') {
                 val w = p.measureText(s, i, next)
                 if (w > best) best = w
             }
@@ -116,19 +122,37 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
         contentDescription = message
     }
 
-    /** Styled inline Markdown body inside a to-do description (`12 px`, `--secondary-text-color`, normal line height). */
+    /**
+     * Styled inline Markdown body inside a to-do description (`12 px`, `--secondary-text-color`, normal line height).
+     * Uses a plain `TextView` with simple greedy wrapping instead of [GeckoWrapText] so sub-range spans (bold,
+     * strikethrough, clickable links, inline code, task checkboxes) and explicit line breaks survive layout.
+     */
     fun bindDescription(body: CharSequence, sizeCss: Float, color: Int, scale: Float) {
-        text.setTextSize(TypedValue.COMPLEX_UNIT_DIP, sizeCss * scale)
-        text.setTextColor(color)
-        text.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sizeCss)
-        val fm = text.paint.fontMetrics
-        val (line, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, text.textSize)
-        val sb = android.text.SpannableStringBuilder(body)
+        val styled = TextView(ctx.context).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, sizeCss * scale)
+            setTextColor(color)
+            cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sizeCss)
+            includeFontPadding = false
+            breakStrategy = Layout.BREAK_STRATEGY_SIMPLE
+            hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
+        }
+        val at = indexOfChild(bodyView)
+        removeView(bodyView)
+        addView(styled, at, LayoutParams(0, WRAP_CONTENT, 1f).apply {
+            marginStart = ctx.px(8f)
+            marginEnd = ctx.px(8f)
+        })
+        bodyView = styled
+        val fm = styled.paint.fontMetrics
+        val (line, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, styled.textSize)
+        val sb = SpannableStringBuilder(body)
         sb.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, line - above)), 0, sb.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
-        text.text = sb
+        styled.text = sb
         val spans = (body as? Spanned)?.getSpans(0, body.length, MdLinkSpan::class.java)
-        if (!spans.isNullOrEmpty()) text.setOnTouchListener(MdLinkSpan.Touch())
-        contentDescription = body.toString()
+        if (!spans.isNullOrEmpty()) styled.setOnTouchListener(MdLinkSpan.Touch())
+        val desc = MdCheckboxSpan.describe(body) ?: body.toString()
+        styled.contentDescription = desc
+        contentDescription = desc
     }
 
     /** The alert's slot as Markdown (`<ha-markdown>` inside the alert), in place of its plain text. */

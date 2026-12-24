@@ -10,13 +10,18 @@ import java.util.Locale
 internal class LinkDef(val url: String, val title: String?)
 
 /** A resolved inline or reference link/image span. */
-internal class MdLink(val labelStart: Int, val labelEnd: Int, val url: String, val title: String?, val end: Int)
+internal class MdLink(val labelStart: Int, val labelEnd: Int, val url: String, val title: String?, val end: Int, val fromRef: Boolean = false)
 
 /**
  * Linear-time parsers for CommonMark link reference definitions & reference links/images (#3868) and GFM email
  * autolinks (#3870), matching `marked` 18.2.1's rules without backtracking regexes.
  */
 internal object MarkdownLinks {
+    /** Per-document scan memory so unclosed multi-line definition titles never rescan quadratically before a blank line. */
+    class DefScanState {
+        // For each title delimiter (`"`, `'`, `(`), the blank line (or EOF) before which no unescaped closer exists.
+        val noTitleCloseBefore = IntArray(3) { -1 }
+    }
     private val WS = Regex("""[ \t\n]+""")
     private val ESCAPED_PUNCT = Regex("""\\([!-/:-@\[-`{-~])""")
 
@@ -31,7 +36,7 @@ internal object MarkdownLinks {
      * Parses a link reference definition starting at `lines[start]` and stores it in [defs] (first definition wins).
      * Returns the next line index after the definition, or -1 if `lines[start]` does not open a valid definition.
      */
-    fun parseDef(lines: List<String>, start: Int, defs: MutableMap<String, LinkDef>): Int {
+    fun parseDef(lines: List<String>, start: Int, defs: MutableMap<String, LinkDef>, scan: DefScanState = DefScanState()): Int {
         val n = lines.size
         val first = lines[start]
         var col = 0
@@ -147,6 +152,12 @@ internal object MarkdownLinks {
                 while (tCol < lines[tRow].length && (lines[tRow][tCol] == ' ' || lines[tRow][tCol] == '\t')) tCol++
             }
             val open = lines[tRow].getOrNull(tCol)
+            val delimIdx = when (open) {
+                '"' -> 0
+                '\'' -> 1
+                '(' -> 2
+                else -> -1
+            }
             val close = when (open) {
                 '"' -> '"'
                 '\'' -> '\''
@@ -154,13 +165,15 @@ internal object MarkdownLinks {
                 else -> null
             }
             if (close != null) {
+                val startTRow = tRow
+                val canScan = startTRow >= scan.noTitleCloseBefore[delimIdx]
                 val titleBuf = StringBuilder()
                 tCol++
                 var tClosed = false
-                var ok = true
-                while (tRow < n) {
+                var ok = canScan
+                while (ok && tRow < n) {
                     val tl = lines[tRow]
-                    if (tRow > (if (trySameLine) row else afterDestRow) && tl.isBlank()) { ok = false; break }
+                    if (tRow > startTRow && tl.isBlank()) { ok = false; break }
                     while (tCol < tl.length) {
                         val c = tl[tCol]
                         if (c == '\\' && tCol + 1 < tl.length) {
@@ -181,6 +194,10 @@ internal object MarkdownLinks {
                     titleBuf.append('\n')
                     tRow++
                     tCol = 0
+                }
+                // Reached a blank line or EOF with no closer: no later definition before `tRow` can close either.
+                if (canScan && !tClosed && (tRow >= n || (tRow > startTRow && lines[tRow].isBlank()))) {
+                    if (tRow > scan.noTitleCloseBefore[delimIdx]) scan.noTitleCloseBefore[delimIdx] = tRow
                 }
                 if (ok && tClosed) {
                     val tail = lines[tRow]
@@ -207,40 +224,54 @@ internal object MarkdownLinks {
     }
 
     /**
-     * Finds the matching `]` for `[` at [open], respecting backslash escapes, backtick code spans, and `<...>` tags.
-     * Returns -1 if unclosed before [to].
+     * Pairs every `[` with its matching `]` in `s[from until to]` in one O(n) pass using a stack, respecting backslash
+     * escapes and backtick code spans. Unclosed `[` leaves `-1` without affecting later balanced brackets.
      */
-    fun findCloseBracket(s: String, open: Int, to: Int): Int {
-        var depth = 0
-        var j = open
+    fun pairBrackets(s: String, from: Int, to: Int): IntArray {
+        val len = to - from
+        val match = IntArray(len) { -1 }
+        val stack = IntArray(len)
+        var top = 0
+        var noBacktickMask = 0L
+        var noBacktickLarge: HashSet<Int>? = null
+        var j = from
         while (j < to) {
-            when (val c = s[j]) {
+            when (s[j]) {
                 '\\' -> j += 2
                 '`' -> {
                     var run = 0
                     while (j + run < to && s[j + run] == '`') run++
-                    var k = j + run
+                    val hopeless = if (run < 64) (noBacktickMask and (1L shl run)) != 0L else noBacktickLarge?.contains(run) == true
                     var found = -1
-                    while (k < to) {
-                        val p = s.indexOf('`', k)
-                        if (p < 0 || p >= to) break
-                        var len = 0
-                        while (p + len < to && s[p + len] == '`') len++
-                        if (len == run) { found = p + len; break }
-                        k = p + len
+                    if (!hopeless) {
+                        var k = j + run
+                        while (k < to) {
+                            val p = s.indexOf('`', k)
+                            if (p < 0 || p >= to) break
+                            var runLen = 0
+                            while (p + runLen < to && s[p + runLen] == '`') runLen++
+                            if (runLen == run) { found = p + runLen; break }
+                            k = p + runLen
+                        }
+                        if (found < 0) {
+                            if (run < 64) noBacktickMask = noBacktickMask or (1L shl run)
+                            else (noBacktickLarge ?: HashSet<Int>().also { noBacktickLarge = it }).add(run)
+                        }
                     }
                     j = if (found > 0) found else j + run
                 }
-                '[' -> { depth++; j++ }
+                '[' -> {
+                    stack[top++] = j
+                    j++
+                }
                 ']' -> {
-                    depth--
-                    if (depth == 0) return j
+                    if (top > 0) match[stack[--top] - from] = j
                     j++
                 }
                 else -> j++
             }
         }
-        return -1
+        return match
     }
 
     /** Finds the closing `]` of a reference label `[ref]` at [open] (1..999 chars, no unescaped `[`), or -1. */
@@ -260,8 +291,8 @@ internal object MarkdownLinks {
 
     /**
      * Resolves `[label][ref]`, `[label][]`, or shortcut `[label]` at [open] against [defs].
-     * Follows CommonMark/`marked`: if a syntactically valid `[ref]` follows `[label]` and isn't in [defs],
-     * does NOT fall back to shortcut `[label]`.
+     * Follows CommonMark/`marked`: if a syntactically valid non-blank `[ref]` follows `[label]` and isn't in [defs],
+     * does NOT fall back to shortcut `[label]`; a blank `[ ]` is not a valid label so shortcut `[label]` still resolves.
      */
     fun refLink(s: String, open: Int, to: Int, defs: Map<String, LinkDef>, close: Int): MdLink? {
         if (close < 0 || close >= to) return null
@@ -269,23 +300,21 @@ internal object MarkdownLinks {
         if (close + 1 < to && s[close + 1] == '[') {
             if (close + 2 < to && s[close + 2] == ']') {
                 val def = if (label.isNotBlank()) defs[normalizeLabel(label)] else null
-                return def?.let { MdLink(open + 1, close, it.url, it.title, close + 3) }
+                return def?.let { MdLink(open + 1, close, it.url, it.title, close + 3, fromRef = true) }
             }
             val refEnd = findRefClose(s, close + 1, to)
             if (refEnd > close + 2) {
                 val ref = s.substring(close + 2, refEnd)
                 if (ref.isNotBlank()) {
                     val def = defs[normalizeLabel(ref)]
-                    return def?.let { MdLink(open + 1, close, it.url, it.title, refEnd + 1) }
+                    return def?.let { MdLink(open + 1, close, it.url, it.title, refEnd + 1, fromRef = true) }
                 }
             }
-            // If `refEnd >= 0` it was a valid bracket label that didn't resolve: no shortcut fallback.
-            if (refEnd >= 0) return null
         }
         // Shortcut `[label]`: only when no `[` or `(` follows directly (handled before this call).
         if (label.isBlank() || label.length > 999) return null
         val def = defs[normalizeLabel(label)] ?: return null
-        return MdLink(open + 1, close, def.url, def.title, close + 1)
+        return MdLink(open + 1, close, def.url, def.title, close + 1, fromRef = true)
     }
 
     /** Matches `<local@domain>` (CommonMark / `marked` email autolink) starting at [i]; returns index after `>` or -1. */

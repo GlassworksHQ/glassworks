@@ -304,4 +304,30 @@ class MarkdownActionsTest {
         assertEquals(emptyList<String>(), moreInfo)
         assertEquals(emptyList<String>(), services)
     }
+
+    @Test
+    fun markdownCardDrawsTaskCheckboxesAndAnnouncesStateForTalkBack() {
+        val card = MarkdownCardView(
+            makeCtx(),
+            CardConfig(
+                "markdown",
+                raw = JSONObject().put("type", "markdown").put("content", "- [ ] Filters\n- [x] Bulbs"),
+            ),
+        )
+        layout(card)
+        val tvs = allViews(card).filterIsInstance<TextView>().filter { it.text.contains("Filters") || it.text.contains("Bulbs") }
+        assertEquals("both task items rendered", 2, tvs.size)
+        val open = tvs.single { it.text.contains("Filters") }
+        val done = tvs.single { it.text.contains("Bulbs") }
+        val openSpans = (open.text as Spanned).getSpans(0, open.text.length, android.text.style.ReplacementSpan::class.java)
+        val doneSpans = (done.text as Spanned).getSpans(0, done.text.length, android.text.style.ReplacementSpan::class.java)
+        assertEquals("unchecked task item draws a checkbox span in markdown card", 1, openSpans.size)
+        assertEquals("checked task item draws a checkbox span in markdown card", 1, doneSpans.size)
+        assertNotNull("unchecked item has TalkBack description", open.contentDescription)
+        assertNotNull("checked item has TalkBack description", done.contentDescription)
+        assertTrue(
+            "TalkBack distinguishes checked vs unchecked checkbox (${open.contentDescription} vs ${done.contentDescription})",
+            open.contentDescription.toString().replace("Filters", "") != done.contentDescription.toString().replace("Bulbs", ""),
+        )
+    }
 }

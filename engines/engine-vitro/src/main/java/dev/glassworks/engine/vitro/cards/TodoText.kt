@@ -58,6 +58,7 @@ internal class TodoText(context: Context) : TextView(context) {
         if (setting) return
         whole = text ?: ""
         madeBox = -1
+        MdCheckboxSpan.describe(whole)?.let { contentDescription = it }
     }
 
     /** The lines it shows in place of [whole], or null for that itself. */
@@ -107,8 +108,8 @@ internal class TodoText(context: Context) : TextView(context) {
         isCut = laid.lineCount > clampLines || moreFollows
         show(if (isCut) cut(lines ?: whole, laid, room, au) else lines)
         setHorizontallyScrolling(lines != null)
-        // TalkBack reads what's shown, from its own transformation.
-        val said = if (shown != null) whole.toString() else null
+        // TalkBack reads what's shown, from its own transformation (and announces checkbox state when present).
+        val said = MdCheckboxSpan.describe(whole) ?: if (shown != null) whole.toString() else null
         if (contentDescription?.toString() != said) contentDescription = said
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }

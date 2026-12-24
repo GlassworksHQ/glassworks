@@ -78,8 +78,10 @@ object MarkedLite {
         val defs = HashMap<String, LinkDef>()
         blocks(lines, parts, defs)
         val out = StringBuilder()
+        // Cap total reference URL/title expansion like cmark-gfm so a single large definition can't blow up memory.
+        val refBudget = intArrayOf(maxOf(100_000, markdown.length))
         for (p in parts) {
-            if (p is InlineMd) inlineInto(p.text, 0, p.text.length, out, 0, defs, false, null)
+            if (p is InlineMd) inlineInto(p.text, 0, p.text.length, out, 0, defs, false, null, refBudget)
             else out.append(p as String)
         }
         return out.toString()
@@ -151,6 +153,7 @@ object MarkedLite {
         val n = lines.size
         var apart = false
         var first = true
+        val defScan = MarkdownLinks.DefScanState()
         while (i < n) {
             val line = lines[i]
             if (isBlank(line)) { i++; continue }
@@ -257,7 +260,7 @@ object MarkedLite {
             }
 
             // Link reference definition (`[id]: url "title"`): collected across the whole document before inline links resolve.
-            val afterDef = MarkdownLinks.parseDef(lines, i, defs)
+            val afterDef = MarkdownLinks.parseDef(lines, i, defs, defScan)
             if (afterDef > i) {
                 i = afterDef
                 continue
@@ -444,13 +447,13 @@ object MarkedLite {
     /** Inline Markdown to HTML: code spans, emphasis, links, images, raw tags and entities; newlines become `<br>`. */
     fun inline(src: String): String {
         val sb = StringBuilder()
-        inlineInto(src, 0, src.length, sb, 0, emptyMap(), false, null)
+        inlineInto(src, 0, src.length, sb, 0, emptyMap(), false, null, intArrayOf(maxOf(100_000, src.length)))
         return sb.toString()
     }
 
     private fun inlineInto(
         s: String, from: Int, to: Int, sb: StringBuilder, depth: Int,
-        defs: Map<String, LinkDef>, inLink: Boolean, linkEmitted: BooleanArray?,
+        defs: Map<String, LinkDef>, inLink: Boolean, linkEmitted: BooleanArray?, refBudget: IntArray,
     ) {
         // Deeper than anyone writes: the rest as it's typed, rather than a stack as deep as a text of marks.
         if (depth > MAX_DEPTH) { sb.append(escapeText(s.substring(from, to))); return }
@@ -459,18 +462,24 @@ object MarkedLite {
         val emphasis = MarkdownEmphasis(text, ::tagEnd)
         val lastLink = from + text.lastIndexOf("](") // no `[` after it opens an inline link
         val hasAt = '@' in text
-        var noCloseAt = Int.MAX_VALUE
+        val bracketMatch = if ('[' in text && ']' in text) MarkdownLinks.pairBrackets(s, from, to) else null
         var rawLinkDepth = 0
         // The last character of text, for [MarkdownEmphasis]: none after a link, code, a break or other emphasis.
         var previous = ""
         fun resolveBracket(open: Int): MdLink? {
-            if (open >= noCloseAt) return null
-            val inline = if (open < lastLink) link(s, open, to) else null
+            val close = bracketMatch?.get(open - from) ?: -1
+            if (close < 0) return null
+            val inline = if (open < lastLink) link(s, open, to, close) else null
             if (inline != null) return inline
             if (defs.isEmpty()) return null
-            val close = MarkdownLinks.findCloseBracket(s, open, to)
-            if (close < 0) { noCloseAt = open; return null }
             return MarkdownLinks.refLink(s, open, to, defs, close)
+        }
+        fun takeBudget(lnk: MdLink): Boolean {
+            if (!lnk.fromRef) return true
+            val cost = lnk.url.length + (lnk.title?.length ?: 0)
+            if (refBudget[0] < cost) return false
+            refBudget[0] -= cost
+            return true
         }
         while (i < to) {
             val c = s[i]
@@ -515,19 +524,19 @@ object MarkedLite {
                     }
                 }
                 c == '<' -> {
-                    val auto = if (!insideLink) AUTOLINK.matchAt(s, i) else null
-                    val emailEnd = if (!insideLink && auto == null) MarkdownLinks.matchAngleEmail(s, i, to) else -1
+                    val auto = AUTOLINK.matchAt(s, i)
+                    val emailEnd = if (auto == null) MarkdownLinks.matchAngleEmail(s, i, to) else -1
                     val tag = if (auto == null && emailEnd < 0) INLINE_TAG.matchAt(s, i) else null
                     when {
                         auto != null && auto.range.last < to -> {
                             val url = auto.groupValues[1]
-                            appendLink(sb, url, null, escapeText(url))
+                            if (insideLink) sb.append(escapeText(url)) else appendLink(sb, url, null, escapeText(url))
                             i = auto.range.last + 1
                             token = true
                         }
                         emailEnd in 0..to -> {
                             val email = s.substring(i + 1, emailEnd - 1)
-                            appendLink(sb, "mailto:$email", null, escapeText(email))
+                            if (insideLink) sb.append(escapeText(email)) else appendLink(sb, "mailto:$email", null, escapeText(email))
                             i = emailEnd
                             token = true
                         }
@@ -546,8 +555,8 @@ object MarkedLite {
                 }
                 c == '!' && i + 1 < to && s[i + 1] == '[' -> {
                     val img = resolveBracket(i + 1)
-                    if (img != null) {
-                        val altHtml = buildString { inlineInto(s, img.labelStart, img.labelEnd, this, depth + 1, defs, true, null) }
+                    if (img != null && takeBudget(img)) {
+                        val altHtml = buildString { inlineInto(s, img.labelStart, img.labelEnd, this, depth + 1, defs, true, null, refBudget) }
                         sb.append("<img src=\"").append(escapeAttr(img.url)).append("\" alt=\"")
                             .append(escapeAttr(MdHtml.parse(altHtml).altText())).append("\"")
                         img.title?.let { sb.append(" title=\"").append(escapeAttr(it)).append("\"") }
@@ -560,14 +569,14 @@ object MarkedLite {
                 }
                 c == '[' -> {
                     val lnk = resolveBracket(i)
-                    if (lnk != null) {
+                    if (lnk != null && takeBudget(lnk)) {
                         if (inLink && linkEmitted != null) {
                             linkEmitted[0] = true
                             return
                         }
                         val innerLink = BooleanArray(1)
                         val body = StringBuilder()
-                        inlineInto(s, lnk.labelStart, lnk.labelEnd, body, depth + 1, defs, true, innerLink)
+                        inlineInto(s, lnk.labelStart, lnk.labelEnd, body, depth + 1, defs, true, innerLink, refBudget)
                         if (innerLink[0]) {
                             sb.append('['); i++
                         } else {
@@ -591,7 +600,7 @@ object MarkedLite {
                     val e = if (c == '~') emphasis.struck(i - from, previous) else emphasis.at(i - from, previous)
                     if (e != null) {
                         sb.append('<').append(e.tag).append('>')
-                        inlineInto(text, e.from, e.to, sb, depth + 1, defs, insideLink, linkEmitted)
+                        inlineInto(text, e.from, e.to, sb, depth + 1, defs, insideLink, linkEmitted, refBudget)
                         if (linkEmitted?.get(0) == true) return
                         sb.append("</").append(e.tag).append('>')
                         i = from + e.end
@@ -647,8 +656,7 @@ object MarkedLite {
         """[ \t\n]*(?:<(?:\\.|[^\n<>\\])*+>|(?!<)[^ \t\n\x00-\x1f]*)(?:[ \t\n]+(?:"(?:[^"\\]|\\[\s\S])*+"|'(?:[^'\\]|\\[\s\S])*+'|\((?:[^)\\]|\\[\s\S])*+\)))?[ \t\n]*""",
     )
 
-    private fun link(s: String, open: Int, to: Int): MdLink? {
-        val j = MarkdownLinks.findCloseBracket(s, open, to)
+    private fun link(s: String, open: Int, to: Int, j: Int): MdLink? {
         if (j < 0 || j + 1 >= to || s[j + 1] != '(') return null
         // The destination's own balanced (or escaped) parentheses stay in it: `/local/plan(v2).png`.
         var close = -1

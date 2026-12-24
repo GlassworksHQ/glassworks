@@ -19,6 +19,7 @@ import android.text.style.StrikethroughSpan
 import android.text.style.TypefaceSpan
 import android.text.style.UnderlineSpan
 import android.view.View
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.ui.Inter
@@ -119,9 +120,9 @@ internal class TodoMarkdown(private val ctx: VitroCardContext) {
             }
             c.tag == "br" -> sb.append('\n')
             c.tag == "input" && c.attrs["type"]?.equals("checkbox", ignoreCase = true) == true -> {
-                // Use U+FEFF so GeckoWrap keeps it as an inline object while VitroDump and TalkBack read only the words.
+                // Use U+FEFF so GeckoWrap keeps it as an inline object while VitroDump strips it; TalkBack reads MdCheckboxSpan.describe.
                 sb.append('\uFEFF')
-                span(TodoCheckboxSpan("checked" in c.attrs, ctx.dp, ctx.theme.dark), from)
+                span(MdCheckboxSpan("checked" in c.attrs, ctx.dp, ctx.theme.dark), from)
                 hasCheckbox = true
             }
             c.tag == "img" || c.tag == "input" || c.tag == "svg" -> Unit
@@ -143,39 +144,78 @@ internal class TodoMarkdown(private val ctx: VitroCardContext) {
     /**
      * `ha-markdown-element.ts`'s `_gitHubMarkdownAlerts`: rewrites a `<blockquote>` whose first element child starts
      * with `[!NOTE|TIP|IMPORTANT|WARNING|CAUTION]` into an `ha-alert` of the mapped type, stripping the marker line.
+     * On single-line `> [!NOTE] Hello`, HA's regex drops the whole paragraph (empty alert) whereas we keep `"Hello"`
+     * (documented in `docs/vitro-differences.md`).
      */
     private fun gitHubAlert(quote: MdNode): Pair<String, CharSequence>? {
         val firstElem = quote.elementChildren().firstOrNull() ?: return null
         val firstNode = firstElem.children.firstOrNull()?.takeIf { it.isText } ?: return null
         val m = GITHUB_ALERT.find(firstNode.text) ?: return null
         val alertType = ALERT_TYPES[m.groupValues[2].lowercase(Locale.ROOT)] ?: return null
-        val markerInput = firstNode.text
         val saved = sb
+        val savedHasCheckbox = hasCheckbox
         sb = SpannableStringBuilder()
+        hasCheckbox = false
         var firstChild = true
+        fun appendLineBreak() {
+            while (sb.isNotEmpty() && sb.last() == ' ') sb.delete(sb.length - 1, sb.length)
+            if (sb.isNotEmpty() && sb.last() != '\n') sb.append('\n')
+        }
+        fun appendAlertBlock(node: MdNode) {
+            when (node.tag) {
+                "ul", "ol" -> {
+                    var n = node.attrs["start"]?.toIntOrNull() ?: 1
+                    for (li in node.elementChildren()) if (li.tag == "li") {
+                        appendLineBreak()
+                        sb.append(if (node.tag == "ol") "${n++}. " else "$BULLET ")
+                        for (c in li.children) {
+                            if (c.tag == "p" || c.tag == "div") {
+                                for (p in c.children) inlineNode(p, bold = false, italic = false)
+                            } else if (c.tag == "ul" || c.tag == "ol") {
+                                appendAlertBlock(c)
+                            } else {
+                                inlineNode(c, bold = false, italic = false)
+                            }
+                        }
+                    }
+                }
+                "h1", "h2", "h3", "h4", "h5", "h6" -> {
+                    appendLineBreak()
+                    inline(node, bold = true)
+                }
+                "pre" -> {
+                    appendLineBreak()
+                    val from = sb.length
+                    sb.append(node.textContent().trimEnd('\n'))
+                    span(TypefaceSpan("monospace"), from)
+                }
+                "blockquote" -> {
+                    for (c in node.children) if (!c.isText || c.text.isNotBlank()) appendAlertBlock(c)
+                }
+                else -> {
+                    if (!firstChild) appendLineBreak()
+                    val nodes = if (node.isText) listOf(node) else node.children
+                    for (n in nodes) {
+                        if (firstChild && n === firstNode) {
+                            firstChild = false
+                            val rest = if (n.text.contains('\n')) n.text.substringAfter('\n') else n.text.removeRange(m.range)
+                            if (rest.isNotBlank()) inlineNode(MdNode(MdNode.TEXT, text = rest), bold = false, italic = false)
+                            continue
+                        }
+                        firstChild = false
+                        inlineNode(n, bold = false, italic = false)
+                    }
+                }
+            }
+        }
         for (child in quote.children) {
             if (child.isText && child.text.isBlank()) continue
-            val nodes = if (child.isText) listOf(child) else child.children
-            for (n in nodes) {
-                if (firstChild && n === firstNode) {
-                    firstChild = false
-                    if (n.text.contains('\n')) {
-                        val rest = n.text.substringAfter('\n')
-                        if (rest.isNotEmpty()) inlineNode(MdNode(MdNode.TEXT, text = rest), bold = false, italic = false)
-                    } else {
-                        val rest = n.text.removeRange(m.range)
-                        if (rest.isNotBlank()) inlineNode(MdNode(MdNode.TEXT, text = rest), bold = false, italic = false)
-                    }
-                    continue
-                }
-                firstChild = false
-                if (n.textContent().isEmpty() || n.textContent() == markerInput) continue
-                inlineNode(n, bold = false, italic = false)
-            }
+            appendAlertBlock(child)
         }
         while (sb.isNotEmpty() && (sb.last() == ' ' || sb.last() == '\n')) sb.delete(sb.length - 1, sb.length)
         val out = sb
         sb = saved
+        hasCheckbox = savedHasCheckbox
         return alertType to out
     }
 
@@ -237,11 +277,10 @@ private class TodoMarkerSpan(private val margin: Int, private val marker: String
 }
 
 /**
- * Disabled inline checkbox drawn for a GFM task list item (`- [ ]` / `- [x]`) in a to-do description (#3773).
- * Taps fall through to the row so the item opens like the rest of the description. Sized and colored to match
- * GeckoView's disabled `<input type="checkbox">` (14 × 14 CSS px, 3 px inline margins plus the following word space).
+ * Disabled inline checkbox drawn for a GFM task list item (`- [ ]` / `- [x]`) in Markdown cards and to-do descriptions (#3773).
+ * Sized and colored to match GeckoView's disabled `<input type="checkbox">` (14 × 14 CSS px, 3 px inline margins).
  */
-private class TodoCheckboxSpan(private val checked: Boolean, private val dp: Float, private val dark: Boolean) : ReplacementSpan() {
+internal class MdCheckboxSpan(val checked: Boolean, private val dp: Float, private val dark: Boolean) : ReplacementSpan() {
     private val boxPx = 14f * dp
     private val startMarginPx = 3f * dp
     private val endMarginPx = 3f * dp
@@ -278,6 +317,31 @@ private class TodoCheckboxSpan(private val checked: Boolean, private val dp: Flo
             stroke.color = if (dark) 0xFF37373B.toInt() else 0xFFB0B0B0.toInt()
             stroke.strokeWidth = 1f * dp
             canvas.drawRoundRect(boxRect, r, r, stroke)
+        }
+    }
+
+    companion object {
+        /** Localized TalkBack description announcing each drawn checkbox's checked state, or null when none are present. */
+        fun describe(text: CharSequence): String? {
+            val sp = text as? Spanned ?: return null
+            val spans = sp.getSpans(0, sp.length, MdCheckboxSpan::class.java)
+            if (spans.isEmpty()) return null
+            val ordered = spans.sortedBy { sp.getSpanStart(it) }
+            val out = StringBuilder(sp.length + ordered.size * 12)
+            var cursor = 0
+            for (span in ordered) {
+                val s = sp.getSpanStart(span)
+                val e = sp.getSpanEnd(span)
+                if (s > cursor) out.append(sp, cursor, s)
+                val label = HaText.ui(
+                    if (span.checked) "ui.panel.lovelace.cards.todo-list.checked_items"
+                    else "ui.panel.lovelace.cards.todo-list.unchecked_items",
+                )
+                out.append(label).append(": ")
+                cursor = e
+            }
+            if (cursor < sp.length) out.append(sp, cursor, sp.length)
+            return out.toString().replace("\uFEFF", "").replace(Regex(" {2,}"), " ").trim()
         }
     }
 }
