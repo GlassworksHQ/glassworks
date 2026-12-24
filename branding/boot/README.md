@@ -12,6 +12,7 @@ Glassworks stack from #63; the S1's output and what was measured on the S1 are i
 | `stack.py` | The design: the stack, the wordmark and the device line, ported from the reference page |
 | `formats.py` | The output formats (`bootanimation.zip`, the Allwinner and Rockchip splash BMPs, a preview) and their checks |
 | `app_icon.py` | The generic app's launcher, themed and notification icons, from the brand's `app-icon.svg`, `mark-on-dark.svg` and `mark-mono.svg` (`--png` also renders the Android 6-7 PNGs with `rsvg-convert`). Standard library only |
+| `pocket_icon.py` | Glassworks Pocket's launcher and themed icons and its launch splash: a plate standing in a pocket (`--png` also renders its PNGs with `rsvg-convert`). Standard library only |
 | `test/` | Tests for `target.py`; CI runs them |
 
 ## Adding a frame

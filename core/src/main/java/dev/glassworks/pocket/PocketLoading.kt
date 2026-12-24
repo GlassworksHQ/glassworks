@@ -1,0 +1,528 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.pocket
+
+import android.animation.ValueAnimator
+import android.annotation.SuppressLint
+import android.annotation.TargetApi
+import android.app.Activity
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.os.Build
+import android.os.SystemClock
+import android.text.SpannableString
+import android.text.style.ForegroundColorSpan
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.RoundedCorner
+import android.view.SurfaceView
+import android.view.View
+import android.view.ViewGroup
+import android.view.animation.AnimationUtils
+import android.view.animation.LinearInterpolator
+import android.widget.FrameLayout
+import android.widget.TextView
+import android.window.SplashScreenView
+import dev.glassworks.i18n.Catalog
+import dev.glassworks.setup.LoadingOverlay
+import dev.glassworks.ui.Glass
+import dev.glassworks.ui.Inter
+import dev.glassworks.ui.Motion
+import dev.glassworks.ui.PlateStack
+import dev.glassworks.ui.PlateStack.Place
+import dev.glassworks.ui.PlateStack.Pose
+import kotlin.math.PI
+import kotlin.math.cos
+
+private val T = Catalog("pocket")
+
+/**
+ * Glassworks Pocket's loading screen (#1878). Android's splash shows the app's icon, a plate standing in a pocket. This
+ * goes on from that picture: the plate rises out of the pocket and lies back as the top of a stack, light climbs the
+ * plates while the page loads, and then the top plate lifts off and unfolds into the page. It's one plate from the icon
+ * to the dashboard ([PlateStack]).
+ *
+ * What comes when is [LoadingClock]'s; this draws it. With animations off it's the stack, still, and then the page.
+ * Main thread.
+ *
+ * @param page what's under this screen now: the top plate carries it as it unfolds.
+ * @param tryNow someone doesn't want to wait for the next try.
+ */
+@SuppressLint("ViewConstructor")
+internal class PocketLoading(context: Context, private val page: () -> View?, private val tryNow: () -> Unit) : FrameLayout(context) {
+    private val dp = resources.displayMetrics.density
+    internal val clock = LoadingClock()
+
+    /** It covers the page: from [connecting] or [unreachable] until [hide], which it unfolds after. */
+    val isShowing get() = clock.waiting
+
+    private val word = text(25f, 600, Glass.TX).apply {
+        letterSpacing = -0.03f
+        val name = T("pocket.name")
+        text = SpannableString(name).apply { setSpan(ForegroundColorSpan(POCKET), name.indexOf(' ') + 1, name.length, 0) }
+    }
+    private val line = text(15f, Inter.REGULAR, Glass.MU).apply {
+        setLineSpacing(0f, 1.2f)
+        accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
+    }
+    private val again = text(15f, Inter.MEDIUM, Glass.TX).apply {
+        text = T("pocket.loading.tryNow")
+        val pill = GradientDrawable().apply { cornerRadius = BUTTON_DP * dp / 2; setColor(0x14FFFFFF) }
+        background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), pill, pill)
+        setPadding((22 * dp).toInt(), 0, (22 * dp).toInt(), 0)
+        minimumHeight = (BUTTON_DP * dp).toInt()
+        isFocusable = true
+        accessibilityDelegate = object : AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.className = android.widget.Button::class.java.name
+            }
+        }
+        setOnClickListener { retrying(); tryNow() }
+    }
+    private val stack = PlateStack(context)
+    private val pocket = PocketMark(context)
+
+    private fun text(sp: Float, weight: Int, color: Int) = TextView(context).apply {
+        textSize = sp
+        typeface = Inter.typeface(context, weight, sp)
+        setTextColor(color)
+        includeFontPadding = false
+        gravity = Gravity.CENTER
+    }
+
+    init {
+        setWillNotDraw(false)
+        for (v in listOf(word, line, again, stack, pocket)) addView(v)
+        clock.still = !Motion.animatorsOn(context)
+    }
+
+    // ---- what it says
+
+    private var home = ""
+    private var retryAt = 0L
+
+    /** Home Assistant doesn't answer, and says so until a new try has taken [SETTLE_MS]: most fail at once. */
+    private var unreachable = false
+
+    /** [slow] is on its way: a page that starts over doesn't start the wait over. */
+    private var timed = false
+    private val slow = Runnable { say() }
+    private val settle = Runnable {
+        unreachable = false
+        clock.troubled = false
+        say()
+    }
+    private val count = object : Runnable {
+        override fun run() {
+            val left = retryAt - SystemClock.elapsedRealtime()
+            line.text = (if (home.isEmpty()) LoadingOverlay.UNREACHABLE else T("pocket.loading.unreachable", "home" to home)) + "\n" +
+                if (left > 0) T("pocket.loading.retryIn", "seconds" to (left + 999) / 1000) else T("pocket.loading.retrying")
+            if (left > 0) postDelayed(this, (left - 1) % 1000 + 1)
+        }
+    }
+
+    /** On the way to [home]. Only a slow one gets words. */
+    fun connecting(home: String) {
+        this.home = home
+        clock.cover()
+        if (unreachable) {
+            retrying()
+            removeCallbacks(settle)
+            postDelayed(settle, SETTLE_MS)
+        } else {
+            line.text = connectingTo()
+            if (!clock.says && !timed) postDelayed(slow, SLOW_MS)
+            timed = true
+        }
+        changed()
+    }
+
+    /** [home] doesn't answer. The next try is at [retryAt], in SystemClock.elapsedRealtime. */
+    fun unreachable(home: String, retryAt: Long) {
+        this.home = home
+        this.retryAt = retryAt
+        clock.cover()
+        removeCallbacks(slow)
+        timed = false
+        removeCallbacks(settle)
+        unreachable = true
+        clock.troubled = true
+        clock.says = true
+        removeCallbacks(count)
+        count.run()
+        changed()
+    }
+
+    private fun connectingTo() = if (home.isEmpty()) LoadingOverlay.CONNECTING else T("pocket.loading.connecting", "home" to home)
+
+    private fun say() {
+        clock.says = true
+        line.text = connectingTo()
+        changed()
+    }
+
+    private fun retrying() {
+        removeCallbacks(count)
+        retryAt = 0
+        count.run()
+    }
+
+    /** The page is there: the stack opens into it. */
+    fun hide() {
+        if (!isShowing) return
+        removeCallbacks(slow)
+        removeCallbacks(settle)
+        removeCallbacks(count)
+        unreachable = false
+        timed = false
+        clock.ready()
+        changed()
+    }
+
+    // ---- the splash before it
+
+    /** The first picture fades in: no splash showed it already. */
+    private var fadesIn = true
+    private val begin = Runnable { begin() }
+    private var waitsForSplash = false
+    private var drawn = false
+
+    private fun begin() {
+        if (!waitsForSplash) return
+        waitsForSplash = false
+        removeCallbacks(begin)
+        clock.start()
+        changed()
+    }
+
+    /**
+     * Goes on from Android 12's launch splash. Android leaves it up until this has drawn once, and it shows this
+     * screen's first picture: with it gone, the same picture is there and starts to move. An older Android has none, and a
+     * start without one goes on by itself.
+     */
+    fun startFrom(activity: Activity) {
+        waitsForSplash = true
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return begin()
+        fadesIn = false
+        takeOver(activity)
+    }
+
+    @TargetApi(Build.VERSION_CODES.S)
+    private fun takeOver(activity: Activity) = activity.splashScreen.setOnExitAnimationListener { splash: SplashScreenView ->
+        val icon = splash.iconView
+        if (icon == null || icon.width == 0) fadesIn = true else if (waitsForSplash) {
+            // Where Android really put it.
+            val (x, y) = IntArray(2).also(icon::getLocationInWindow)
+            val unit = icon.width / SPLASH_UNITS
+            getLocationInWindow(here)
+            seatAt = Place(x + icon.width / 2f - 60 * unit - here[0], y + icon.height / 2f - 60 * unit - here[1], unit)
+            seat()
+            frame()
+        }
+        splash.remove()
+        begin()
+    }
+
+    // ---- time
+
+    private var last = 0L
+    private val loop = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 1_000
+        repeatCount = ValueAnimator.INFINITE
+        interpolator = LinearInterpolator()
+        addUpdateListener {
+            val now = AnimationUtils.currentAnimationTimeMillis()
+            clock.step((now - last).toFloat())
+            last = now
+            changed()
+        }
+    }
+
+    /** Draws where the clock is, and lets it run on while something moves. */
+    private fun changed() {
+        frame()
+        if (!clock.moving || !isAttachedToWindow || windowVisibility != VISIBLE) { loop.cancel(); return }
+        if (loop.isStarted) return
+        last = AnimationUtils.currentAnimationTimeMillis()
+        loop.start()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        changed()
+    }
+
+    override fun onDetachedFromWindow() {
+        loop.cancel()
+        for (r in listOf(slow, settle, count, begin)) removeCallbacks(r)
+        carry(null)
+        super.onDetachedFromWindow()
+    }
+
+    /** Someone has the app in front. */
+    private var looking = false
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        // Someone who left in the middle of it doesn't come back to the rest of it.
+        if (visibility == VISIBLE) clock.comeBack() else if (looking) clock.leave()
+        looking = visibility == VISIBLE
+        clock.still = !Motion.animatorsOn(context)
+        changed()
+    }
+
+    // ---- places
+
+    private val here = IntArray(2)
+    private var seatAt: Place? = null
+    private var standAt = Place(0f, 0f, 1f)
+    private val seat = Pose()
+    private val full = Pose()
+    private val stood = List(3) { Pose() }
+    private val above = Pose()
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        val room = MeasureSpec.makeMeasureSpec((measuredWidth - 2 * SIDE_DP * dp).toInt().coerceAtLeast(0), MeasureSpec.AT_MOST)
+        val any = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        for (v in listOf(word, line)) v.measure(room, any)
+        again.measure(room, MeasureSpec.makeMeasureSpec((BUTTON_DP * dp).toInt(), MeasureSpec.EXACTLY))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val w = r - l
+        val h = b - t
+        if (w <= 0 || h <= 0) return
+        // The words' room is the same whatever they say, so that the stack never moves for them.
+        val words = word.measuredHeight + (LINE_GAP_DP + 2 * 15 * LINE_HEIGHT + BUTTON_GAP_DP + BUTTON_DP) * dp
+        val box = minOf(BOX_DP * dp, h - words - (WORD_GAP_DP + 2 * EDGE_DP) * dp).coerceAtLeast(MIN_BOX_DP * dp)
+        val top = minOf(MIDDLE * h - box / 2, h - EDGE_DP * dp - words - WORD_GAP_DP * dp - box).coerceAtLeast(EDGE_DP * dp)
+        standAt = Place((w - box) / 2, top, box / 120f)
+        fun put(v: View, y: Float) = ((w - v.measuredWidth) / 2).let { x -> v.layout(x, y.toInt(), x + v.measuredWidth, y.toInt() + v.measuredHeight) }
+        val under = top + box + WORD_GAP_DP * dp
+        put(word, under)
+        put(line, under + word.measuredHeight + LINE_GAP_DP * dp)
+        put(again, line.bottom + BUTTON_GAP_DP * dp)
+        stack.layout(0, 0, w, h)
+        for (i in stood.indices) stack.stacked(i, standAt, stood[i])
+        full.fill(0f, 0f, w.toFloat(), h.toFloat(), screenCorner(), standAt.unit)
+        if (changed) sky(w, h)
+        if (changed || seatAt == null) { // the splash's place is the first screen's: after a turn, the middle of the new one
+            getLocationInWindow(here)
+            val unit = SPLASH_UNIT_DP * dp
+            seatAt = Place(rootView.width / 2f - here[0] - 60 * unit, rootView.height / 2f - here[1] - 60 * unit, unit)
+        }
+        seat()
+        frame()
+    }
+
+    private fun seat() {
+        val at = seatAt ?: return
+        seat.flat(PocketMark.X, PocketMark.Y, PocketMark.W, PocketMark.H, PocketMark.CORNER, at)
+        pocket.layout(at.left.toInt(), at.top.toInt(), (at.left + 120 * at.unit).toInt(), (at.top + 120 * at.unit).toInt())
+    }
+
+    /** The corners the page ends with: the screen's own. */
+    private fun screenCorner(): Float {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return 0f
+        return rootWindowInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius?.toFloat() ?: 0f
+    }
+
+    // ---- a frame
+
+    /** Everything as it is at the clock's time. */
+    private fun frame() {
+        if (width == 0) return
+        val seen = if (clock.shown) VISIBLE else GONE
+        if (visibility != seen) visibility = seen
+        if (!clock.shown) return carry(null)
+        val at = clock.at
+        val open = clock.open
+        val lead = clock.lead
+        val bad = clock.trouble
+        val fade = if (fadesIn) PlateStack.OUT.getInterpolation(span(at, 0f, 120f)) else 1f
+
+        // Out of the pocket: a small dip, then up. The pocket falls away under it.
+        val dip = wave(span(at, 90f, 190f)) * (1 - span(at, 190f, 330f))
+        val rise = 62 * square(span(at, 190f, 330f))
+        val fall = 4 * dip + 100 * square(span(clock.passed, 250f, 600f))
+        pocket.alpha = fade * (1 - span(clock.passed, 330f, 560f))
+        pocket.visibility = if (pocket.alpha > 0f) VISIBLE else INVISIBLE
+        pocket.translationY = fall * (seatAt?.unit ?: 0f)
+        pocket.light = 5 * dip - rise - fall
+
+        // It lies back as the top of the stack.
+        val (top, second, third) = stack.plates
+        val lying = span(at, 330f, LoadingClock.LAID)
+        above.set(seat).lift(rise - 5 * dip)
+        if (lying > 0f) {
+            via.set(stood[0]).lift(34f).grow(1.12f)
+            top.pose.bend(above, via, stood[0], 0.35f * lying + 0.65f * PlateStack.OUT.getInterpolation(lying))
+        } else top.pose.set(above)
+
+        // The other two come out from under it.
+        val a = at - SPLASH_MS
+        val squeeze = if (lead > 0f && open >= 0f) wave(span(open, 0f, lead)) else 0f
+        val drop = if (open >= 0f) span(open, lead, lead + 320) else 0f
+        second.pose.set(stood[1]).lift(PlateStack.GAP * (1 - PlateStack.SETTLE.getInterpolation(span(a, 430f, 860f))) + 6 * squeeze - 70 * drop * drop)
+        third.pose.set(stood[2]).lift(2 * PlateStack.GAP * (1 - PlateStack.SETTLE.getInterpolation(span(a, 480f, 980f))) + 11 * squeeze - 95 * drop * drop)
+        second.look.line = PlateStack.SECOND * span(a, 430f, 600f) * (1 - drop)
+        third.look.line = PlateStack.THIRD * span(a, 480f, 680f) * (1 - drop)
+        stack.climbing = span(a, 900f, 1300f) * (1 - bad)
+        stack.phase = a / 1000 * LoadingClock.LIGHT
+
+        // And the top one opens: lifted off, over the whole screen, clear.
+        val unfold = if (open >= 0f) span(open, lead, lead + LoadingClock.UNFOLD) else 0f
+        if (open >= 0f) {
+            above.set(top.pose).lift(-3 * squeeze)
+            via.set(top.pose).lift(34f).grow(1.5f)
+            val ease = PlateStack.IN_OUT.getInterpolation(unfold)
+            top.pose.bend(above, via, full, if (lead > 0f) ease else 0.4f * unfold + 0.6f * ease)
+        }
+        val clear = if (open >= 0f) wave(span(open, lead + 340, lead + 720)) else 0f
+        top.look.glassAt(fade * (1 - bad) * (1 - clear))
+        top.look.standing = 1 - lying
+        top.look.rim *= if (open >= 0f) 1 - span(open, lead + 100, lead + 420) else 1f // it grows with the plate, to a thick gray band
+        top.look.trouble = bad
+        stack.invalidate()
+
+        val spoken = if (open >= 0f) 1 - span(open, 0f, 200f) else 1f
+        word.alpha = PlateStack.OUT.getInterpolation(span(a, 420f, 820f)) * spoken
+        show(line, clock.said * spoken)
+        show(again, bad * spoken)
+        again.isEnabled = clock.troubled && open < 0f
+
+        night = span(clock.passed, 0f, 400f)
+        hole = clear > 0f
+        carry(if (hole) top.pose else null)
+        invalidate()
+    }
+
+    private val via = Pose()
+
+    private fun show(v: View, alpha: Float) {
+        v.alpha = alpha
+        val seen = if (alpha > 0f) VISIBLE else INVISIBLE
+        if (v.visibility != seen) v.visibility = seen
+    }
+
+    /** The page goes with the plate, where Android can turn a view like that. A page on a surface of its own can't: it stays, and the plate opens over it. */
+    private fun carry(pose: Pose?) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        val view = if (pose != null) page()?.takeUnless(::hasSurface) else null
+        if (carried !== view) carried?.setAnimationMatrix(null)
+        carried = view
+        if (view == null || pose == null) return
+        getLocationInWindow(here)
+        val x = here[0]
+        val y = here[1]
+        view.getLocationInWindow(here)
+        pose.toMatrix(matrix, width.toFloat(), height.toFloat(), scratch)
+        matrix.preTranslate((here[0] - x).toFloat(), (here[1] - y).toFloat())
+        matrix.postTranslate((x - here[0]).toFloat(), (y - here[1]).toFloat())
+        view.setAnimationMatrix(matrix)
+    }
+
+    private var carried: View? = null
+    private val matrix = Matrix()
+    private val scratch = FloatArray(9)
+
+    private fun hasSurface(v: View): Boolean {
+        if (v is SurfaceView) return true
+        if (v is ViewGroup) for (i in 0 until v.childCount) if (hasSurface(v.getChildAt(i))) return true
+        return false
+    }
+
+    // ---- the night around it
+
+    private var night = 0f
+
+    /** The top plate is clear enough to see the page through it. */
+    private var hole = false
+    private val around = Path()
+    private val flat = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Glass.BG }
+    private val sky = Paint(Paint.ANTI_ALIAS_FLAG).apply { isDither = true }
+
+    private fun sky(w: Int, h: Int) {
+        val glow = 0xFF000000.toInt() or part(16) or part(8) or part(0)
+        sky.shader = RadialGradient(0f, 0f, 1f, glow, Glass.BG, Shader.TileMode.CLAMP).apply {
+            setLocalMatrix(Matrix().apply { setScale(420 * dp, 360 * dp); postTranslate(w / 2f, MIDDLE * h) })
+        }
+    }
+
+    private fun part(shift: Int) = (((Glass.BG shr shift) and 0xFF) * 0.878f + ((SKY shr shift) and 0xFF) * 0.122f + 0.5f).toInt() shl shift
+
+    override fun onDraw(canvas: Canvas) {
+        sky.alpha = (night * 255).toInt()
+        if (!hole) {
+            canvas.drawColor(Glass.BG)
+            if (night > 0f) canvas.drawPaint(sky)
+            return
+        }
+        around.rewind()
+        around.fillType = Path.FillType.EVEN_ODD // rewind takes it back
+        around.addRect(0f, 0f, width.toFloat(), height.toFloat(), Path.Direction.CW)
+        stack.plates[0].pose.addTo(around)
+        if (night < 1f) canvas.drawPath(around, flat)
+        canvas.drawPath(around, sky)
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        // Drawn once, so the splash goes now. If none comes to go, this starts without.
+        if (waitsForSplash && !drawn) postDelayed(begin, SPLASH_WAIT_MS)
+        drawn = true
+    }
+
+    /** Nothing gets through to a page that isn't there to see. */
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent) = true
+
+    companion object {
+        /** On the way for this long, it says where to. */
+        const val SLOW_MS = 3_000L
+
+        /** A new try shows once it has taken this long. */
+        const val SETTLE_MS = 600L
+        private const val SPLASH_WAIT_MS = 700L
+
+        /** How much later than the approved phone stack this one starts: the plate is in the pocket first. */
+        private const val SPLASH_MS = 290f
+
+        // branding/boot/pocket_icon.py: Android's splash icon in units, and a unit on it.
+        private const val SPLASH_UNITS = 192f
+        private const val SPLASH_UNIT_DP = 1.5f
+
+        // The approved layout, in dp of a screen 690 high.
+        private const val BOX_DP = 180f
+        private const val MIN_BOX_DP = 72f
+        private const val MIDDLE = 280f / 690f
+        private const val EDGE_DP = 24f
+        private const val SIDE_DP = 30f
+        private const val WORD_GAP_DP = 20f
+        private const val LINE_GAP_DP = 12f
+        private const val LINE_HEIGHT = 1.45f
+        private const val BUTTON_GAP_DP = 18f
+        private const val BUTTON_DP = 44f
+
+        private const val POCKET = 0xFFA5B4FC.toInt()
+        private const val SKY = 0xFF4F7CF0.toInt()
+
+        private fun span(t: Float, from: Float, to: Float) = ((t - from) / (to - from)).coerceIn(0f, 1f)
+        private fun wave(x: Float) = 0.5f - 0.5f * cos(PI.toFloat() * x)
+        private fun square(x: Float) = x * x
+    }
+}

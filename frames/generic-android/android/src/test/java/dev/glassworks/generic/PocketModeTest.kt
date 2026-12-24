@@ -26,7 +26,6 @@ import dev.glassworks.glassworksRuntime
 import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketMode
 import dev.glassworks.provisioning.ImprovActivity
-import dev.glassworks.setup.LoadingOverlay
 import dev.glassworks.testing.RepoFiles
 import java.time.Duration
 import org.json.JSONObject
@@ -103,10 +102,10 @@ class PocketModeTest {
     }
 
     private val session get() = GeckoShadows.sessions.last()
-    private fun loading(a: Activity): LoadingOverlay {
-        val root = (a.findViewById<android.view.ViewGroup>(android.R.id.content)).getChildAt(0) as android.view.ViewGroup
-        return (0 until root.childCount).map(root::getChildAt).filterIsInstance<LoadingOverlay>().single()
-    }
+    /** Pocket's loading screen, over all of the window. */
+    private fun loading(a: Activity): android.view.ViewGroup =
+        views(a.window.decorView).single { it.javaClass.simpleName == "PocketLoading" } as android.view.ViewGroup
+    private fun covered(a: Activity) = loading(a).let { it.javaClass.getMethod("isShowing").invoke(it) as Boolean }
 
     // ---- the mode
 
@@ -285,7 +284,7 @@ class PocketModeTest {
         session.progressDelegate!!.onPageStart(session, "$base/lovelace/0?external_auth=1")
         session.progressDelegate!!.onPageStop(session, false)
         idle()
-        assertTrue(loading(a).isShowing)
+        assertTrue(covered(a))
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(11))
         assertEquals("again after its wait", 2, loads().size)
 
@@ -336,7 +335,7 @@ class PocketModeTest {
         opened!!.pause().stop()
         first.contentDelegate!!.onKill(first)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(5))
-        assertTrue("still covered", loading(a).isShowing)
+        assertTrue("still covered", covered(a))
         opened!!.restart().resume()
         idle()
         assertTrue("a new page", first !== session)
@@ -352,7 +351,7 @@ class PocketModeTest {
         GeckoShadows.messageDelegate!!.onConnect(port)
         port.delegate!!.onPortMessage(JSONObject().put("type", "ready").put("why", "drawn").put("settleMs", 0), port)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(30))
-        assertFalse(loading(a).isShowing)
+        assertFalse(covered(a))
         assertEquals("whatever someone opened meanwhile stays", 1, loads().size)
     }
 
@@ -541,8 +540,9 @@ class PocketModeTest {
     @Test fun theSettingsLeaveWithThePageUnderThem() {
         val a = pocket()
         settings()
-        assertEquals("no focus behind them", android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS, loading(a).descendantFocusability)
-        assertEquals(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, loading(a).importantForAccessibility)
+        val page = (a.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as android.view.ViewGroup).getChildAt(0)
+        assertEquals("no focus behind them", android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS, (page as android.view.ViewGroup).descendantFocusability)
+        assertEquals(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, page.importantForAccessibility)
         session.progressDelegate!!.onPageStart(session, "$base/lovelace/0?external_auth=1")
         session.progressDelegate!!.onPageStop(session, false)
         idle()

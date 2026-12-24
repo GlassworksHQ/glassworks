@@ -1,0 +1,44 @@
+"""Glassworks Pocket's icon (branding/boot/pocket_icon.py). Standard library only:
+python3 -m unittest discover -s branding/boot/test"""
+import os
+import struct
+import sys
+import unittest
+import xml.etree.ElementTree as ET
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import app_icon  # noqa: E402
+import pocket_icon  # noqa: E402
+
+ANDROID = "{http://schemas.android.com/apk/res/android}"
+POCKET = "@mipmap/ic_launcher_pocket"
+
+
+class PocketIconTest(unittest.TestCase):
+    def test_the_vectors_are_the_generators_output(self):
+        for rel, text in pocket_icon.outputs().items():
+            with open(os.path.join(app_icon.RES, rel), encoding="utf-8") as f:
+                self.assertEqual(f.read(), text, f"{rel}: run python3 branding/boot/pocket_icon.py")
+
+    def test_only_pocket_has_it(self):
+        app = ET.parse(os.path.join(os.path.dirname(app_icon.RES), "AndroidManifest.xml")).getroot().find("application")
+        self.assertEqual("@mipmap/ic_launcher", app.get(ANDROID + "icon"))
+        icons = {e.get(ANDROID + "name"): e.get(ANDROID + "icon") for e in app if e.get(ANDROID + "icon")}
+        self.assertEqual({"dev.glassworks.generic.Pocket": POCKET, "dev.glassworks.pocket.PocketActivity": POCKET}, icons)
+
+    def test_a_png_at_every_density(self):
+        for density, px in app_icon.PNGS.items():
+            with open(os.path.join(app_icon.RES, f"mipmap-{density}", "ic_launcher_pocket.png"), "rb") as f:
+                head = f.read(24)
+            self.assertEqual((b"\x89PNG", (px, px)), (head[:4], struct.unpack(">II", head[16:24])), density)
+
+    def test_it_stays_inside_what_android_shows(self):
+        x, y, w, h, _ = pocket_icon.PLATE
+        corners = [(x, y), (x + w, y), (30, 108), (90, 108)]
+        reach = max(((a - 60) ** 2 + (b - 60) ** 2) ** 0.5 for a, b in corners) + pocket_icon.EDGE_WIDTH / 2
+        self.assertLess(reach * pocket_icon.ICON_SCALE, 33.0, "the 66 dp every launcher's mask keeps")
+        self.assertLess(reach * pocket_icon.SPLASH_UNIT_DP, 96.0, "the splash's circle of 192 dp")
+
+
+if __name__ == "__main__":
+    unittest.main()
