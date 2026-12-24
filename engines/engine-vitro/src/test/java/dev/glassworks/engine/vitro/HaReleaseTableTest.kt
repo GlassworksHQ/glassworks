@@ -100,7 +100,8 @@ class HaReleaseTableTest {
         )
         val expected = HaChange.values().associate { it.name to (older[it.name] ?: "2026.12") }
         assertEquals(expected, table)
-        assertEquals(31, table.size)
+        // No count of the rows: two branches that each add one merge without a conflict, and the sum is wrong.
+        assertEquals("listed here, but no longer in the table", emptySet<String>(), older.keys - table.keys)
     }
 
     @Test
