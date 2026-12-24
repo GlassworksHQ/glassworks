@@ -897,6 +897,11 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     const cases: [Record<string, unknown>, string, boolean][] = [
       [{"type": "heading", "heading": "Hall"}, "--ha-heading-card-title-font-size: 20px", false],
       [{"type": "heading", "heading": "Hall", "heading_style": "subtitle"}, "--ha-heading-card-title-font-size: 20px", true],
+      [{"type": "heading", "heading": "Hall"}, "--ha-heading-card-subtitle-color: red", true],
+      [{"type": "heading", "heading": "Hall", "heading_style": "subtitle"}, "--ha-heading-card-subtitle-color: red; --ha-heading-card-subtitle-line-height: 2", false],
+      [{"type": "picture-glance", "image": "/local/a.png", "entities": ["light.a"]}, "--ha-picture-card-text-color: red; --ha-picture-icon-button-on-color: red", false],
+      [{"type": "picture-entity", "entity": "light.a", "image": "/local/a.png"}, "--ha-picture-card-background-color: red", false],
+      [{"type": "picture-entity", "entity": "light.a", "image": "/local/a.png"}, "--ha-picture-icon-button-color: red", true],
       [{"type": "tile", "entity": "light.a"}, "--ha-tile-info-primary-color: red", false],
       [{"type": "button", "entity": "light.a"}, "--ha-tile-info-primary-color: red", true],
       [{"type": "entities", "entities": ["light.a"]}, "--ha-switch-thumb-border-color: red; --ha-slider-thumb-color: red; --ha-card-header-font-family: serif", false],

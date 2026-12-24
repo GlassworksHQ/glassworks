@@ -383,7 +383,17 @@
     "ha-entity-toggle-switch-width",
     "ha-entity-toggle-switch-thumb-size",
     "ha-slider-indicator-color",
-    "ha-slider-track-size"
+    "ha-slider-track-size",
+    "ha-heading-card-title-font-weight",
+    "ha-heading-card-title-line-height",
+    "ha-heading-card-subtitle-color",
+    "ha-heading-card-subtitle-font-size",
+    "ha-heading-card-subtitle-font-weight",
+    "ha-heading-card-subtitle-line-height",
+    "ha-picture-card-background-color",
+    "ha-picture-card-text-color",
+    "ha-picture-icon-button-color",
+    "ha-picture-icon-button-on-color"
   ],
   "cardVariableReaders": {
     "ha-card-header-font-family": [
@@ -424,8 +434,15 @@
     "ha-slider-": [
       "entities"
     ],
-    "ha-heading-card-title-": [
+    "ha-heading-card-": [
       "heading"
+    ],
+    "ha-picture-card-": [
+      "picture-entity",
+      "picture-glance"
+    ],
+    "ha-picture-icon-button-": [
+      "picture-glance"
     ],
     "ha-tile-icon-border-radius": [
       "tile",
