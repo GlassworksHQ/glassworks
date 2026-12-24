@@ -64,11 +64,11 @@ val shardCatalogResource = tasks.register<ShardCatalogResource>("shardCatalogRes
     catalog.set(rootProject.layout.projectDirectory.file("shards/catalog.json"))
 }
 
-// The official shards compiled into the Google Play build (#2483): Photos and Intercom from their own folders, built as
+// The official shards compiled into the Google Play build (#2483): Photos, Intercom and Now Playing from their own folders, built as
 // the app's own code (src/play/.../BuiltInShards.kt names them). Their words and assets go in as resources, with an
 // index of the languages and asset paths each has; Intercom's native libraries (shards/intercom/native/build.sh's
 // output, 16 KB-aligned) go in as the app's. The GitHub builds install the same shards as signed packages instead.
-val builtInShards = listOf("photos", "intercom")
+val builtInShards = listOf("photos", "intercom", "nowplaying")
 coreSources.getByName("play").kotlin.srcDirs(builtInShards.map { rootProject.file("shards/$it/src/main/kotlin") })
 
 abstract class BuiltInShardFiles : DefaultTask() {

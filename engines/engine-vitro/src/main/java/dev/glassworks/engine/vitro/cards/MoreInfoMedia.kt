@@ -433,6 +433,7 @@ internal class MediaCover(
     val boxHeight = ctx.px(if (small) 120f else 320f)
     private val resting = ctx.px(if (small) 100f else 240f)
     private val radius = ctx.px(4f).toFloat()
+    private val corners = CssCorners.of(radius / ctx.dp)
     private val shadow = MediaCoverShadow(ctx.dp, radius)
     private val image = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_XY }
     private val note = MdiIconView(context).apply { setIcon("mdi:music-note", ctx.theme.secondaryTextColor) }
@@ -478,7 +479,7 @@ internal class MediaCover(
         val request = generation
         if (next != null) load(next, image) { bitmap ->
             // Like an unchanged img src, a failed URL stays bound until the picture changes.
-            if (generation == request && bitmap != null) image.setImageDrawable(RoundedCoverDrawable(bitmap, radius))
+            if (generation == request && bitmap != null) image.setImageDrawable(RoundedCoverDrawable(bitmap, ctx.dp) { corners })
         }
     }
 

@@ -23,10 +23,11 @@ SECTIONS = [
     ('Your shard', ['Shard', 'ShardContext', 'ShardSdk']),
     ('Events', ['ShardEvent', 'PanelEventKind', 'KeyPress', 'VoiceState', 'PlaybackState']),
     ('Settings', ['SettingsHost', 'Setting', 'SettingEntity']),
-    ('On the screen', ['OverlayHost', 'OverlayOptions', 'Overlay', 'ScreensaverHost', 'Screensaver', 'ShardTheme', 'ButtonKind', 'ShardStatus', 'PanelControls']),
+    ('On the screen', ['OverlayHost', 'OverlayOptions', 'Overlay', 'ScreensaverHost', 'Screensaver', 'FullScreenHost', 'FullScreen', 'ShardTheme', 'ButtonKind', 'ShardStatus', 'PanelControls']),
     ('Sound, microphone and camera', ['Claim', 'PanelVolume', 'ShardCamera', 'CameraAnalyzer', 'CameraFrame', 'CameraPlane']),
     ('Words, files and secrets', ['Words', 'ShardAssets', 'SecretStore']),
-    ('Home Assistant and other panels', ['HomeAssistantMedia', 'HomeAssistantImage', 'PeerDirectory', 'Peer']),
+    ('Home Assistant and other panels', ['HomeAssistantMedia', 'HomeAssistantImage', 'MediaPlayers', 'MediaPlayer', 'MediaPlayerState', 'MediaPlayback', 'MediaCommand',
+                                         'MediaCommandResult', 'PeerDirectory', 'Peer']),
 ]
 ENTITIES = ['DeviceIdentity', 'ApiEntity', 'EntityCategory', 'ButtonEntity', 'SwitchEntity', 'NumberEntity', 'SelectEntity', 'TextEntity', 'SensorEntity', 'BinarySensorEntity',
             'TextSensorEntity', 'EventEntity', 'ApiAction', 'ActionArg', 'ActionArgType', 'ActionResponse', 'ActionCall']

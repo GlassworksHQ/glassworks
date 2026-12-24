@@ -161,13 +161,15 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         titleControls.addView(controls, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         lower.addView(titleControls, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         lower.addView(progress, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(8f)).apply { marginStart = ctx.px(CONTROLS_REACH_CSS) })
+        // `.player { height: 100%; justify-content: space-between }`: in a taller card the room is over the title and the buttons.
+        player.addView(View(ctx.context), LinearLayout.LayoutParams(0, 0, 1f))
         player.addView(lower, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // `.more-info { position: absolute; top: 4px; inset-inline-end: 4px }`. Added before the player, so TalkBack
         // reads it in HA's order (top row first); the player's rows take no touches, so taps still reach it.
         addView(more, LayoutParams(ctx.px(MORE_CSS), ctx.px(MORE_CSS), Gravity.TOP or if (pageRtl()) Gravity.LEFT else Gravity.END).apply {
             topMargin = ctx.px(4f); leftMargin = ctx.px(4f); rightMargin = ctx.px(4f)
         })
-        addView(player, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addView(player, LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         if (eid != null) {
             more.setGuardedClickListener { ctx.openMoreInfo(eid) }

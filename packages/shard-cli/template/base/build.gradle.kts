@@ -22,6 +22,8 @@ shard {
     version = "0.1.0"              // each release must be higher
     publisher = "@@PUBLISHER@@"
     main = "@@PACKAGE@@.@@CLASS@@"
+    // The SDK it needs. 1 runs on every panel that has shards, from Glassworks 1.2 on. The SDK reference says what needs a newer one.
+    apiVersion = 1
     // What it uses, which owners read before they install it: "network", "microphone", "speaker", "camera".
     uses = listOf()
 }

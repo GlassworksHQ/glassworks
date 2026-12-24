@@ -26,7 +26,16 @@
       {"path": "shards/intercom/src/main/shard/words/it.json", "language": "it", "namespace": "shard-intercom"},
       {"path": "shards/intercom/src/main/shard/words/pt-BR.json", "language": "pt-BR", "namespace": "shard-intercom"},
       {"path": "shards/intercom/src/main/shard/words/pl.json", "language": "pl", "namespace": "shard-intercom"},
-      {"path": "shards/intercom/src/main/shard/words/sv.json", "language": "sv", "namespace": "shard-intercom"}
+      {"path": "shards/intercom/src/main/shard/words/sv.json", "language": "sv", "namespace": "shard-intercom"},
+      {"path": "shards/nowplaying/src/main/shard/words/en.json", "language": "en", "namespace": "shard-nowplaying"},
+      {"path": "shards/nowplaying/src/main/shard/words/de.json", "language": "de", "namespace": "shard-nowplaying"},
+      {"path": "shards/nowplaying/src/main/shard/words/fr.json", "language": "fr", "namespace": "shard-nowplaying"},
+      {"path": "shards/nowplaying/src/main/shard/words/es.json", "language": "es", "namespace": "shard-nowplaying"},
+      {"path": "shards/nowplaying/src/main/shard/words/nl.json", "language": "nl", "namespace": "shard-nowplaying"},
+      {"path": "shards/nowplaying/src/main/shard/words/it.json", "language": "it", "namespace": "shard-nowplaying"},
+      {"path": "shards/nowplaying/src/main/shard/words/pt-BR.json", "language": "pt-BR", "namespace": "shard-nowplaying"},
+      {"path": "shards/nowplaying/src/main/shard/words/pl.json", "language": "pl", "namespace": "shard-nowplaying"},
+      {"path": "shards/nowplaying/src/main/shard/words/sv.json", "language": "sv", "namespace": "shard-nowplaying"}
     ],
     "languages": ["en"],
     "forceMode": "OVERRIDE",

@@ -64,6 +64,19 @@ internal fun VitroCardContext.mushroomWeatherIcon(icon: String) =
     else null
 
 /**
+ * Mushroom 5's `.content`: [line] px tall (`min-height: 56px`), its icon and text centered in it, or as tall as a card with more
+ * room (`.row { flex: 1 }`: in a panel view, or beside a taller card). Never less: it runs past a card its padding makes smaller.
+ * With [line] 0 it's as tall as its content.
+ */
+private class ContentRow(context: android.content.Context, private val line: Int) : MirrorLinearLayout(context) {
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (line == 0) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        val given = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else 0
+        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(maxOf(given, line), MeasureSpec.EXACTLY))
+    }
+}
+
+/**
  * `custom:mushroom-template-card`: a 40 dp shape avatar (icon tinted by `icon_color`, or a round `picture`)
  * with an optional 16 dp `badge_icon` on its bottom-right, then `primary` / `secondary`. Every field can be a
  * live Jinja2 template; `layout: vertical` stacks the avatar over centered text, and `multiline_secondary`
@@ -98,13 +111,13 @@ internal fun TileCardView.buildMushroomTemplate() {
     // top and bottom border, and holds its grid slot.
     minimumHeight = 2 * ctx.theme.drawnBorderPx(ctx.dp)
 
-    val avatarBg = GradientDrawable().apply {
-        shape = GradientDrawable.RECTANGLE
-        cornerRadius = mushIconRadiusPx(ctx) ?: (shapeSize / 2f)
-        setColor(Color.TRANSPARENT)
-    }
+    // It's HA's ha-tile-icon: its corners are HA's variable, not Mushroom's. `ha-tile-icon.weather` is square.
+    var weatherIcon = false
+    val circle = CssCorners.of(18f)
+    val corners = { if (weatherIcon) CssCorners.SQUARE else ctx.tileIconCorners() ?: circle }
+    val avatarBg = CornerShape(ctx.dp, corners).apply { setColor(Color.TRANSPARENT) }
     val icon = MdiIconView(ctx.context)
-    // The shape crops the picture to a circle (`border-radius: 9999px; overflow: hidden`): drawn so, whatever
+    // The shape crops the picture (`border-radius: 9999px; overflow: hidden`): drawn so, whatever
     // renders it (an outline clip is the GPU's only).
     val picture = ImageView(ctx.context).apply {
         scaleType = ImageView.ScaleType.FIT_XY
@@ -196,7 +209,7 @@ internal fun TileCardView.buildMushroomTemplate() {
     val gap = ctx.px(4f)
     // `.content:has(.multiline)`: 10 px above and below, which one line's 56 px have room for.
     val linesPad = if (multiline) ctx.px(10f) else 0
-    val row = MirrorLinearLayout(ctx.context).apply {
+    val row = ContentRow(ctx.context, if (!vertical && !multiline && (raw.optJSONArray("features")?.length() ?: 0) == 0) ctx.px(56f) else 0).apply {
         orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         gravity = if (vertical) Gravity.CENTER_HORIZONTAL or Gravity.TOP else Gravity.CENTER_VERTICAL
         clipChildren = false
@@ -238,7 +251,7 @@ internal fun TileCardView.buildMushroomTemplate() {
         // `.row { flex: 1 }` over the features: the content takes the height they leave, centered in it.
         addView(features.rootCol, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     } else {
-        addView(row, LayoutParams(MATCH_PARENT, if (fixedHeight) ctx.px(56f) else WRAP_CONTENT, if (fixedHeight) Gravity.TOP else Gravity.CENTER_VERTICAL))
+        addView(row, LayoutParams(MATCH_PARENT, if (fixedHeight) MATCH_PARENT else WRAP_CONTENT, if (fixedHeight) Gravity.TOP else Gravity.CENTER_VERTICAL))
     }
     mushroom = MushroomTemplateViews(row, avatar, icon, picture, badge, badgeIcon, primary, secondary)
     if (interactiveIcon) {
@@ -322,6 +335,10 @@ internal fun TileCardView.buildMushroomTemplate() {
         // getWeatherSvgIcon: an icon `weather-<condition>` draws Mushroom's weather picture, 36 px, with no shape
         // (`ha-tile-icon.weather`: `--tile-icon-opacity: 0`, square corners).
         val weather = ctx.mushroomWeatherIcon(iconName.trim())
+        if (weatherIcon != (weather != null)) {
+            weatherIcon = weather != null
+            picture.invalidate()
+        }
         (icon.layoutParams as? LayoutParams)?.let { lp ->
             val size = ctx.px(if (weather != null) 36f else 24f)
             if (lp.width != size) { lp.width = size; lp.height = size; icon.layoutParams = lp }
@@ -424,7 +441,7 @@ internal fun TileCardView.buildMushroomTemplate() {
             if (bmp != null) {
                 cancelPictureRetry()
                 pictureUrl = v
-                picture.setImageDrawable(CircleCropDrawable(bmp))
+                picture.setImageDrawable(RoundedCoverDrawable(bmp, ctx.dp, corners))
                 pictureLoaded = true
                 refreshAvatar()
             } else {

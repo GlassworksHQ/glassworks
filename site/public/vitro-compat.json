@@ -375,7 +375,16 @@
     "ha-tile-info-secondary-font-weight",
     "ha-tile-info-secondary-line-height",
     "ha-tile-info-secondary-letter-spacing",
-    "ha-tile-info-secondary-color"
+    "ha-tile-info-secondary-color",
+    "ha-tile-icon-border-radius",
+    "ha-card-features-border-radius",
+    "ha-picture-border-radius",
+    "ha-switch-thumb-box-shadow",
+    "ha-entity-toggle-switch-size",
+    "ha-entity-toggle-switch-width",
+    "ha-entity-toggle-switch-thumb-size",
+    "ha-slider-indicator-color",
+    "ha-slider-track-size"
   ],
   "cardVariableReaders": {
     "ha-card-header-font-family": [
@@ -410,11 +419,35 @@
     "ha-switch-": [
       "entities"
     ],
-    "ha-slider-thumb-color": [
+    "ha-entity-toggle-switch-": [
+      "entities"
+    ],
+    "ha-slider-": [
       "entities"
     ],
     "ha-heading-card-title-": [
       "heading"
+    ],
+    "ha-tile-icon-border-radius": [
+      "tile",
+      "toggle-group",
+      "shortcut",
+      "alert",
+      "home-summary",
+      "updates",
+      "repairs",
+      "discovered-devices",
+      "custom:mushroom-template-card"
+    ],
+    "ha-card-features-border-radius": [
+      "tile",
+      "area",
+      "thermostat",
+      "humidifier",
+      "custom:mushroom-template-card"
+    ],
+    "ha-picture-border-radius": [
+      "tile"
     ],
     "ha-tile-info-": [
       "tile",

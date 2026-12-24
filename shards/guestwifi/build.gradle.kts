@@ -23,6 +23,7 @@ shard {
     version = "0.1.0"
     publisher = "Glassworks"
     main = "dev.glassworks.shard.guestwifi.GuestWifiShard"
+    apiVersion = 1  // it uses nothing newer, so Glassworks 1.2 runs it too
 }
 
 dependencies {

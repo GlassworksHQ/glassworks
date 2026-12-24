@@ -243,6 +243,19 @@ app stops.
   one answer only the Home Assistant that holds its API key.
 - **Overlays** sit above the dashboard, below voice, timers and setup. The shard draws its own content. Core
   owns placement, the shard name, dismissal and timing.
+- **The whole screen** (`context.fullScreen`, from `apiVersion` 2) is for something worth the whole panel for a while, such
+  as what's playing. `show(screen)` takes a `FullScreen`: `create(context)` makes the view, and `onHidden()` cleans up. It
+  covers the dashboard and the screensaver and takes touches, while voice, timers, notifications, shards' overlays and the
+  settings stay above it. One shard's shows at a time, and each shard may show six a minute. Put a close button in your
+  view that calls `close()`. Back closes it too, and then calls `onDismissed()`: don't bring it straight back. It doesn't
+  keep the screen awake. When it goes, the panel is on the dashboard, or back in the screensaver if that's due.
+- **Home Assistant's media players** (`context.mediaPlayers`, from `apiVersion` 2). `follow(entityId) { state -> … }`
+  tells you what a player plays: its title, artist, album, length and position, and what it can do. Let the owner choose it
+  with a `Setting.EntityPicker` for `media_player`. `state.positionMs()` moves on by itself, so draw from it instead of
+  waiting for news. `send(MediaCommand.PAUSE) { result -> … }` and `seek(positionMs)` control it, and only when a person
+  touches something. `NO_ANSWER` usually means that the owner hasn't allowed the panel to perform Home Assistant actions
+  yet, so say how. `copyArtwork(state.artwork, output)` fetches the picture on a worker thread, up to 20 a minute.
+  Call `follow` and `close` on the main thread. All of it goes over the panel's ESPHome connection.
 - **Screensavers** are optional. During `start`, call `context.screensaver.register(screensaver)` once, with a
   `Screensaver`: its `create(context, media)` makes the view, and its `onHidden()` (empty unless you override it)
   cleans up. The owner picks one under Screen on the panel or Manage. None is the default. Core calls `create` on the
@@ -369,7 +382,7 @@ The [SDK's README](../libs/shard-sdk/README.md) has the whole surface.
 
 Test your shard's code on your computer with [`shard-sdk-testing`](../libs/shard-sdk-testing/README.md), released with
 the SDK at the same version. Its `FakeShardContext` is a whole panel in memory: preferences, secrets, words, assets (read from your
-`src/main/shard/assets`), the speaker and microphone claims, volume, overlays, the screensaver, Home Assistant media, settings, peers and the theme. Each fake
+`src/main/shard/assets`), the speaker and microphone claims, volume, overlays, the full screen, the screensaver, Home Assistant media and media players, settings, peers and the theme. Each fake
 records what your shard did, so a test can check it. Don't write your own `ShardContext`: the panel's side of the SDK
 gains members with each release, which would break it, while this one is updated with the SDK.
 
@@ -381,8 +394,8 @@ dependencies {
 }
 ```
 
-`runShard` starts your shard, runs the test, stops it, and fails if the shard kept the speaker, the microphone or an
-overlay. Helpers act as the panel and Home Assistant do: `settingChanged`, `pressSettingsButton`, `languageChanged`,
+`runShard` starts your shard, runs the test, stops it, and fails if the shard kept the speaker, the microphone, an
+overlay, the full screen or a media player. Helpers act as the panel and Home Assistant do: `settingChanged`, `pressSettingsButton`, `languageChanged`,
 `claimHeld`, `volumeChanged`, `homeAssistantConnected`, `press` (a button entity) and `cameraFrame` (a frame for the
 analyzer your shard set on `camera`), and for the panel's own events
 `screenChanged`, `presenceChanged`, `voiceChanged`, `keyPressed`, `viewChanged` and `nowPlaying`, which fail the test
@@ -483,7 +496,7 @@ link to your own `.gwp` works too, as [Install](#install) says.
 
 ## API versions
 
-The SDK has an **`apiVersion`**, 1 today. In a running shard, `context.apiVersion` is the panel's (and so is
+The SDK has an **`apiVersion`**, 2 today. Glassworks 1.2 has 1. In a running shard, `context.apiVersion` is the panel's (and so is
 `ShardSdk.API_VERSION`, which isn't a constant). Your manifest names the one your shard needs:
 `shard { apiVersion }`, by default the newest the plugin knows.
 
