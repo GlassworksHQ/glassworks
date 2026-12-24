@@ -411,6 +411,30 @@ class ZoomableChartTest {
         touch(line.chart, MotionEvent.ACTION_UP, (x + 120) to y)
     }
 
+    /** A dashboard kept from the last start is drawn before Home Assistant has said its release, and isn't drawn again for that. */
+    @Test fun aChartThatWasThereBeforeTheReleaseGoesByIt() {
+        version = ""
+        val card = both()
+        val line = hosts(card)[1]
+        version = "2026.10.3"
+        val (x, y) = go(line.chart, 90.0)
+        assertNull("no box goes along on 2026.10", box())
+        touch(line.chart, MotionEvent.ACTION_UP, x to y)
+        line.show(40.0, 60.0)
+        idle()
+        assertNull("no slider", slider(card))
+        assertNotNull(reset(card))
+        val z = line.zoom
+        val (x2, y2) = go(line.chart, 90.0)
+        assertNotEquals("the finger moves the chart", z, line.zoom)
+        touch(line.chart, MotionEvent.ACTION_UP, x2 to y2)
+        version = "2026.11.0"
+        line.show(0.0, 100.0)
+        val (x3, y3) = go(line.chart, 90.0)
+        assertNotNull("and the box from 2026.11", box())
+        touch(line.chart, MotionEvent.ACTION_UP, x3 to y3)
+    }
+
     /** A timeline's names open their entity on a tap, never under a finger that passes. */
     @Test fun aDragOpensNothingAndIsNoTap() {
         val (timeline, line) = hosts(both())

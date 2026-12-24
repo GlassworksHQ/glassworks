@@ -90,7 +90,7 @@ internal class ChartTaps(private val ctx: VitroCardContext) {
     }
 
     /** What a finger that goes sideways along [chart] does: the box goes with it. */
-    fun finger(chart: ChartView): ChartDrag? = ChartDrag.on(ctx, chart) { x, y ->
+    fun finger(chart: ChartView): ChartDrag = ChartDrag.on(ctx, chart) { x, y ->
         val dragged = charts.firstOrNull { it.view === chart } ?: return@on
         val scene = chart.builtScene?.takeIf { it.plot != null } ?: return@on
         val now = Open(dragged.of, scene.timeAt(x) to y)

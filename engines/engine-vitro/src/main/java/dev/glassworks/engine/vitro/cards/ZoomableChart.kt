@@ -37,7 +37,8 @@ internal class ZoomableChart(
     var zoom: ChartZoom = zoom
         private set
 
-    private val hasSlider = HaRelease.has(HaChange.HISTORY_ZOOM_BAR, ctx.haConfig())
+    /** Asked each time: the chart may be there before Home Assistant has said its release. */
+    private val hasSlider get() = HaRelease.has(HaChange.HISTORY_ZOOM_BAR, ctx.haConfig())
     private var naturalCss = 0f
     private var scene: ((ChartZoom, Float, Float) -> ChartScene)? = null
     private var slider: ChartZoomSlider? = null
@@ -76,7 +77,7 @@ internal class ZoomableChart(
         // Once: a finger may be on it as it's drawn again.
         if (listens) return
         listens = true
-        val touch = ChartZoomTouch(chart, pans = !hasSlider, plot = {
+        val touch = ChartZoomTouch(chart, pansNow = { !hasSlider }, plot = {
             val p = chart.builtScene?.plot
             if (p == null) 0f to 0f else p.left * ctx.dp to p.width() * ctx.dp
         }, zoom = { zoom }, onZoom = {

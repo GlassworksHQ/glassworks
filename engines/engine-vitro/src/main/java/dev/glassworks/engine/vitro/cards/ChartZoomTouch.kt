@@ -22,16 +22,16 @@ import kotlin.math.hypot
  * with a jump, the page; with [drag] the first of the two has the box again. It gives back only what it held itself: another finger may hold the page for something else.
  *
  * [plot] is the plot's left edge and width on the chart, px. [onZoom] gets each new window, and [onEnd] is told when the
- * fingers are done with it.
+ * fingers are done with it. [pansNow] and the drag's `on` are asked as a finger lands: the chart may be there before Home
+ * Assistant has said its release.
  */
 internal class ChartZoomTouch(
     private val chart: View,
-    private val pans: Boolean,
+    private val pansNow: () -> Boolean,
     private val plot: () -> Pair<Float, Float>,
     private val zoom: () -> ChartZoom,
     private val onZoom: (ChartZoom) -> Unit,
     private val onEnd: () -> Unit = {},
-    private val tapWithin: Boolean = !pans,
     private val taps: Taps = Taps(),
     private val place: Int = 0,
     private val drag: ChartDrag? = null,
@@ -42,6 +42,10 @@ internal class ChartZoomTouch(
 
     private val slop = ViewConfiguration.get(chart.context).scaledTouchSlop
     private var mode = Mode.NONE
+
+    /** One finger moves a zoomed chart, and [along]: it takes the box. As this touch found them. */
+    private var pans = false
+    private var along: ChartDrag? = null
 
     /** The finger that came first (`isPrimary`). */
     private var first = 0
@@ -72,6 +76,8 @@ internal class ChartZoomTouch(
             MotionEvent.ACTION_DOWN -> {
                 mode = Mode.MAYBE
                 held = false
+                pans = pansNow()
+                along = drag?.takeIf { it.on() }
                 first = ev.getPointerId(0)
                 downX = ev.x
                 downY = ev.y
@@ -86,13 +92,13 @@ internal class ChartZoomTouch(
                 distance = spread(ev)
             } else if (mode == Mode.PINCH) mode = Mode.SPENT
             MotionEvent.ACTION_MOVE -> move(ev)
-            MotionEvent.ACTION_POINTER_UP -> if (mode == Mode.PINCH) mode = if (drag != null && ev.getPointerId(ev.actionIndex) != first) Mode.DRAG else Mode.SPENT
+            MotionEvent.ACTION_POINTER_UP -> if (mode == Mode.PINCH) mode = if (along != null && ev.getPointerId(ev.actionIndex) != first) Mode.DRAG else Mode.SPENT
             MotionEvent.ACTION_UP -> {
                 if (mode == Mode.MAYBE && ev.eventTime - ev.downTime < ViewConfiguration.getLongPressTimeout()) tap(ev)
                 end()
             }
             MotionEvent.ACTION_CANCEL -> {
-                if (mode == Mode.DRAG) drag?.lost?.invoke()
+                if (mode == Mode.DRAG) along?.lost?.invoke()
                 end()
             }
         }
@@ -104,10 +110,10 @@ internal class ChartZoomTouch(
             Mode.MAYBE -> {
                 val dx = abs(ev.x - downX)
                 val dy = abs(ev.y - downY)
-                if (drag != null && hypot(dx, dy) > slop && ChartDrag.sideways(dx, dy)) {
+                along?.takeIf { hypot(dx, dy) > slop && ChartDrag.sideways(dx, dy) }?.let {
                     mode = Mode.DRAG
                     hold()
-                    return drag.at(ev.x, ev.y)
+                    return it.at(ev.x, ev.y)
                 }
                 if (dx <= slop && dy <= slop) return
                 if (pans && zoom().isZoomed && dx > dy * SIDEWAYS) {
@@ -125,7 +131,7 @@ internal class ChartZoomTouch(
                 if (width > 0f) change(zoom().panned(((ev.x - lastX) / width).toDouble()))
                 lastX = ev.x
             }
-            Mode.DRAG -> ev.findPointerIndex(first).let { if (it >= 0) drag?.at?.invoke(ev.getX(it), ev.getY(it)) }
+            Mode.DRAG -> ev.findPointerIndex(first).let { if (it >= 0) along?.at?.invoke(ev.getX(it), ev.getY(it)) }
             Mode.PINCH -> {
                 val now = spread(ev)
                 val (left, width) = plot()
@@ -141,7 +147,7 @@ internal class ChartZoomTouch(
     }
 
     private fun tap(ev: MotionEvent) {
-        if (second && chart.width > 0) return change(zoom().doubleTapped((ev.x / chart.width).toDouble(), tapWithin))
+        if (second && chart.width > 0) return change(zoom().doubleTapped((ev.x / chart.width).toDouble(), within = !pans))
         taps.at = ev.eventTime
         taps.place = place
         onTap(ev.x, ev.y)

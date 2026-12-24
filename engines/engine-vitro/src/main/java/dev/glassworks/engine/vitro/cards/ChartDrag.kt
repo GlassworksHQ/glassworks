@@ -17,8 +17,10 @@ import kotlin.math.hypot
  * A finger that goes sideways along a chart takes the box with its values along, zoomed or not (`ha-chart-base.ts`
  * `_handleChartPointer`, from 2026.11 on, #4045): [at] is where it is, px on the chart, and [lost] that the touch was taken
  * away, which puts the box away too. When the finger lifts the box stays.
+ *
+ * [on] is asked as a finger lands: a chart of the last start's dashboard is made before Home Assistant has said its release.
  */
-internal class ChartDrag(val at: (Float, Float) -> Unit, val lost: () -> Unit) {
+internal class ChartDrag(val on: () -> Boolean, val at: (Float, Float) -> Unit, val lost: () -> Unit) {
     companion object {
         /**
          * Whether a finger that has gone [dx] and [dy] is the chart's and not the page's. `touch-action: pan-y` leaves that to
@@ -26,10 +28,9 @@ internal class ChartDrag(val at: (Float, Float) -> Unit, val lost: () -> Unit) {
          */
         fun sideways(dx: Float, dy: Float): Boolean = dx > dy * 1.7320508f
 
-        /** [chart]'s: [show] gets where the finger is, CSS px. Null before 2026.11, where it does nothing. */
-        fun on(ctx: VitroCardContext, chart: ChartView, show: (Float, Float) -> Unit): ChartDrag? =
-            if (!HaRelease.has(HaChange.CHART_DRAG_BOX, ctx.haConfig())) null
-            else ChartDrag({ x, y -> show(x / ctx.dp, y / ctx.dp) }, { ChartTips.close(chart) })
+        /** [chart]'s: [show] gets where the finger is, CSS px. Before 2026.11 it does nothing. */
+        fun on(ctx: VitroCardContext, chart: ChartView, show: (Float, Float) -> Unit): ChartDrag =
+            ChartDrag({ HaRelease.has(HaChange.CHART_DRAG_BOX, ctx.haConfig()) }, { x, y -> show(x / ctx.dp, y / ctx.dp) }, { ChartTips.close(chart) })
     }
 }
 
@@ -47,7 +48,7 @@ internal class SidewaysFinger(private val chart: View, private val drag: ChartDr
     fun onTouch(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                way = Way.OPEN
+                way = if (drag.on()) Way.OPEN else Way.OTHER
                 took = false
                 downX = ev.x
                 downY = ev.y
