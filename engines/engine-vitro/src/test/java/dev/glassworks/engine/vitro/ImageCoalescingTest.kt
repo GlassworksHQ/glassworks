@@ -140,6 +140,11 @@ class ImageCoalescingTest {
         settle()
         assertEquals(listOf<Int?>(500, 1000, 1000), got)
         assertEquals(2, requests.size)
+        // A card that changes its size asks for ever new sizes: the picture has only the two there can be.
+        got.clear()
+        for (size in 400..2000 step 100) { c.loadImage(path, maxDim = size) { got += it?.width }; settle() }
+        assertEquals("250 px once, then those it has", 3, requests.size)
+        assertEquals(setOf<Int?>(250, 500, 1000), got.toSet())
     }
 
     /** A wide photo fills a tall card at a larger size than the card's own: it's as sharp as it's drawn, and fetched twice only then. */

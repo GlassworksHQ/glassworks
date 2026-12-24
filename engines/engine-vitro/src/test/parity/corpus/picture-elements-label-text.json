@@ -1,0 +1,70 @@
+{
+ "title": "picture-elements: labels with a size in %, a weight and a direction",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "picture-elements",
+  "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAABZElEQVR42u3SMQ0AQAjAwOeFMDHiXx8WCPOdhKaR1Q+uvgQYCANhIAwEBsJAGAgDgYEwEAbCQGAgDISBMBAYCANhIAyEgcBAGAgDYSAwEAbCQBgIDISBMBAGAgNhIAyEgTAQGAgDYSAMBAbCQBgIA4GBMBAGwkBgIAyEgTAQGAgDYSAMhIHAQBgIA2EgMBAGwkAYCAyEgTAQBgIDYSAMhIEwEBgIA2EgDAQGwkAYCAOBgTAQBsJAYCAMhIEwEAYCA2EgDISBwEAYCANhIDAQBsJAGAgMhIEwEAYCA2EgDISBMBAYCANhIAwEBsJAGAgDgYEwEAbCQGAgDISBMBAGAgNhIAyEgcBAGAgDYSAwEAbCQBgIDISBMBAGwkBgIAyEgTAQGAgDYSAMBAbCQBgIA4GBMBAGwkBgIAyEgTAQBgIDYSAMhIHAQBgIA2EgMBAGwkAYCAyEgTAQBsJAYCAMhIEwEGwNUFYB7mY0t10AAAAASUVORK5CYII=",
+  "elements": [
+   {
+    "type": "state-label",
+    "entity": "sensor.hall",
+    "style": {
+     "left": "50%",
+     "top": "13%",
+     "color": "white",
+     "font-size": "120%"
+    }
+   },
+   {
+    "type": "state-label",
+    "entity": "sensor.hall",
+    "style": {
+     "left": "50%",
+     "top": "37%",
+     "color": "white",
+     "font-size": "130%",
+     "font-weight": "bold"
+    }
+   },
+   {
+    "type": "state-label",
+    "entity": "sensor.hall",
+    "style": {
+     "left": "50%",
+     "top": "62%",
+     "color": "white",
+     "direction": "rtl",
+     "font-weight": 500
+    },
+    "prefix": "טמפ׳ "
+   },
+   {
+    "type": "state-label",
+    "entity": "sensor.hall",
+    "style": {
+     "left": "50%",
+     "top": "87%",
+     "color": "white",
+     "direction": "rtl"
+    },
+    "prefix": "Hall: "
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.hall": {
+    "state": "21.4",
+    "last_changed": -600,
+    "attributes": {
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "state_class": "measurement",
+     "friendly_name": "Hall temperature"
+    }
+   }
+  }
+ }
+}
