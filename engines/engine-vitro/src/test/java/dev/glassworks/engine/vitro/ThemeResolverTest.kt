@@ -441,7 +441,7 @@ class ThemeResolverTest {
     @Test
     fun backgroundColorIsSolid() {
         assertEquals(ThemeBackground.Solid(argb(0xFF112233)), ThemeResolver.parseBackground("#112233", 0))
-        assertEquals(ThemeBackground.Solid(argb(0xFFF44336)), ThemeResolver.parseBackground("red", 0))
+        assertEquals(ThemeBackground.Solid(argb(0xFFFF0000)), ThemeResolver.parseBackground("red", 0))
     }
 
     @Test
