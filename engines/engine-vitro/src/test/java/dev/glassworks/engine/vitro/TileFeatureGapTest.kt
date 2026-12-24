@@ -95,7 +95,8 @@ class TileFeatureGapTest {
         check("BXX", true, 68, "177,10,141,36")
         check("BXXT", true, 122, "177,10,141,36 12,68,306,42")
         check("BTX", true, 110, "177,10,141,36 12,56,141,42")
-        check("BXT", true, 110, "177,10,141,36 166,56,152,42")
+        // The second column's box is 165 to 318 px: 12 px inset and the divider's 1 px come before the feature.
+        check("BXT", true, 110, "177,10,141,36 178,56,140,42")
     }
 
     @Test
