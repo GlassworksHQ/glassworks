@@ -2,6 +2,7 @@ package dev.glassworks.assist
 
 import android.app.Application
 import androidx.media3.common.C
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -9,6 +10,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * #3445: an ExoPlayer starts a playback thread of its own. A test that built a device and ended while that thread was
@@ -34,10 +37,26 @@ class ExoAudioPlayerTest {
         assertTrue(player.built)
     }
 
-    /** The release is the thread's last task, so everything asked before it has run once the thread ends. */
-    private fun ExoAudioPlayer.releaseAndWait() {
+    @Test fun nothingQueuedBehindTheReleaseBuildsIt() {
+        val go = CountDownLatch(1)
+        // Holds the player's thread, so all of these are queued before the release runs.
+        player.play(emptyList()) { go.await(10, TimeUnit.SECONDS) }
+        var played: Boolean? = null
+        player.releaseAndWait {
+            player.warmUp()
+            player.play(listOf("file:///none")) { played = it }
+            player.enqueue("file:///none")
+            go.countDown()
+        }
+        assertFalse(player.built)
+        assertEquals(false, played)
+    }
+
+    /** Everything asked before the release, and by [behind] after it, has run once the thread ends. */
+    private fun ExoAudioPlayer.releaseAndWait(behind: () -> Unit = {}) {
         val thread = Thread.getAllStackTraces().keys.single { it.name == "exo-test" }
         release()
+        behind()
         thread.join(10_000)
         assertFalse(thread.isAlive)
     }

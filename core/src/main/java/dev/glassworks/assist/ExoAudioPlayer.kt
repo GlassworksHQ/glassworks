@@ -32,6 +32,8 @@ class ExoAudioPlayer(context: Context, name: String, private val usage: Int) : U
     private val playerOnce: Lazy<ExoPlayer> = lazy(LazyThreadSafetyMode.NONE) { build() }
     private val player: ExoPlayer by playerOnce
     private var onDone: ((Boolean) -> Unit)? = null
+    /** Set by [release]: a task queued behind it still runs ([HandlerThread.quitSafely]), and must not build a player. */
+    private var released = false
 
     @Volatile var isPlaying = false; private set
     @Volatile var isPaused = false; private set
@@ -77,11 +79,12 @@ class ExoAudioPlayer(context: Context, name: String, private val usage: Int) : U
 
     /** Builds the player ahead of its first sound, so that sound starts no later for it. */
     fun warmUp() {
-        handler.post { player }
+        handler.post { if (!released) player }
     }
 
     override fun play(urls: List<String>, onDone: (Boolean) -> Unit) {
         handler.post {
+            if (released) { onDone(false); return@post }
             finish(false)
             if (urls.isEmpty()) { onDone(true); return@post }
             this.onDone = onDone
@@ -95,6 +98,7 @@ class ExoAudioPlayer(context: Context, name: String, private val usage: Int) : U
     /** Appends to the queue (starts playing if idle). */
     fun enqueue(url: String) {
         handler.post {
+            if (released) return@post
             player.addMediaItem(MediaItem.fromUri(url))
             if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
                 player.prepare()
@@ -124,6 +128,7 @@ class ExoAudioPlayer(context: Context, name: String, private val usage: Int) : U
     fun release() {
         handler.post {
             finish(false)
+            released = true
             if (built) player.release()
             thread.quitSafely()
         }
