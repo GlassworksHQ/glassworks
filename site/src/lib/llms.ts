@@ -85,7 +85,7 @@ ${paneLines.join("\n")}
 
 ## Shards (optional add-ons, beta)
 
-A shard is a signed add-on an owner installs on the panel, never in Home Assistant. Overview: ${SITE}/shards. The SDK is a developer preview: ${SITE}/docs/shards.
+A shard is a signed add-on an owner installs on the panel, never in Home Assistant. Overview: ${SITE}/shards. The SDK is a developer preview: ${SITE}/docs/shards. Its whole API on one page: ${SITE}/docs/shards/sdk. Authors run their shard on a simulated panel: ${SITE}/docs/shards/studio.
 
 ${shardLines.join("\n")}
 

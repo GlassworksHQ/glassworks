@@ -1,0 +1,116 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: MIT
+// `npx @glassworks/shard <command>`. Starting a project and submitting it are this program's own work; everything between
+// is the project's Gradle build, which works the same without it.
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { createInterface } from 'node:readline/promises';
+import { parseArgs } from 'node:util';
+import { doctor } from './doctor.ts';
+import { install } from './panel.ts';
+import { project, TEMPLATES, type Options, type Template } from './project.ts';
+import { submit } from './submit.ts';
+
+const HELP = `Glassworks shards: add-ons for a Home Assistant wall panel.
+
+  shard new [folder]    Start a shard. Asks for what you leave out:
+                          --name "Door bell"  --publisher "Your name"  --id doorbell
+                          --package com.example.doorbell  --template ${Object.keys(TEMPLATES).join(' | ')}
+  shard dev             Run it on a simulated panel in your browser, reloading when you save
+  shard test            Run its tests
+  shard check           Check it as a panel and the marketplace do
+  shard install         Put it on a panel's debug build over adb   --panel <serial>  --app <package>
+  shard submit          Write its marketplace entry, and open the pull request   --dry-run
+  shard doctor          See whether this computer has what it takes
+
+  --local               Use the shard libraries from Maven local, built from a Glassworks checkout
+  Anything after -- goes to Gradle.
+
+Docs: https://www.glassworks.dev/docs/shards-authoring`;
+
+/** Something a person did or has to do, said without a stack trace. */
+class Stop extends Error {}
+
+const { values, positionals } = (() => {
+  try {
+    return parseArgs({
+      allowPositionals: true,
+      options: {
+        name: { type: 'string' }, publisher: { type: 'string' }, id: { type: 'string' }, package: { type: 'string' }, template: { type: 'string' },
+        panel: { type: 'string' }, app: { type: 'string' }, local: { type: 'boolean', default: false }, 'dry-run': { type: 'boolean', default: false },
+        help: { type: 'boolean', short: 'h', default: false }, version: { type: 'boolean', short: 'v', default: false },
+      },
+    });
+  } catch (e) {
+    console.error(`${(e as Error).message}\n\n${HELP}`);
+    process.exit(2);
+  }
+})();
+const [command, ...rest] = positionals;
+
+/** Runs the project's own Gradle, its output straight to the terminal. */
+function gradle(...tasks: string[]): void {
+  const root = process.cwd();
+  const wrapper = join(root, process.platform === 'win32' ? 'gradlew.bat' : 'gradlew');
+  if (!existsSync(join(root, 'build.gradle.kts')) || !existsSync(wrapper)) throw new Stop("There's no shard in this folder. Run this from a shard's own folder, or start one with: shard new");
+  const args = [...tasks, ...(values.local ? ['-Pglassworks.mavenLocal'] : []), ...rest];
+  // cmd.exe runs a .bat file. The arguments are ours or the person's own.
+  const r = process.platform === 'win32'
+    ? spawnSync('cmd.exe', ['/d', '/c', wrapper, ...args], { stdio: 'inherit' })
+    : spawnSync('sh', [wrapper, ...args], { stdio: 'inherit' });
+  if (r.error) throw r.error;
+  if (r.status) process.exit(r.status);
+}
+
+async function create(): Promise<void> {
+  const ask = process.stdin.isTTY ? createInterface({ input: process.stdin, output: process.stdout }) : undefined;
+  const get = async (given: string | undefined, question: string, fallback?: string) => {
+    if (given !== undefined) return given;
+    if (!ask) { if (fallback !== undefined) return fallback; throw new Stop(`${question}? Say it with a flag: shard --help`); }
+    return (await ask.question(`${question}${fallback ? ` (${fallback})` : ''}: `)).trim() || (fallback ?? '');
+  };
+  try {
+    const name = await get(values.name, 'Name', rest[0]);
+    const id = await get(values.id, 'Id, which can never change', name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '').replace(/^\d+/, '').slice(0, 32));
+    const publisher = await get(values.publisher, 'Publisher, as owners will see it');
+    const owner = publisher.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '').replace(/^\d+/, '') || 'example';
+    const pkg = await get(values.package, 'Kotlin package', `com.${owner}.${id}`);
+    if (ask && !values.template) for (const [t, what] of Object.entries(TEMPLATES)) console.log(`  ${t.padEnd(12)} ${what}`);
+    const template = (await get(values.template, 'Template', 'card')) as Template;
+    const options: Options = { id, name, publisher, pkg, template };
+    let files: Map<string, Uint8Array>;
+    try { files = project(options); } catch (e) { throw new Stop((e as Error).message); }
+    const dir = resolve(rest[0] ?? id);
+    if (existsSync(dir) && readdirSync(dir).length) throw new Stop(`${dir} isn't empty. Choose another folder.`);
+    for (const [path, body] of files) {
+      const to = join(dir, path);
+      mkdirSync(dirname(to), { recursive: true });
+      writeFileSync(to, body, path === 'gradlew' ? { mode: 0o755 } : {});
+    }
+    console.log(`\n${name} is in ${dir}\n\n  cd ${rest[0] ?? id}\n  npx @glassworks/shard dev${values.local ? ' --local' : ''}\n`);
+  } finally {
+    ask?.close();
+  }
+}
+
+async function main(): Promise<void> {
+  if (values.version) return console.log((JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version);
+  if (values.help || !command) return console.log(HELP);
+  switch (command) {
+    case 'new': return create();
+    case 'dev': return gradle('shardStudio', '--console=plain', '-q');
+    case 'test': return gradle('testDebugUnitTest');
+    case 'check': return gradle('checkShard', '-q');
+    case 'install': gradle('packageShard', '-q'); return install(process.cwd(), values);
+    case 'submit': gradle('checkShard', '-q'); return submit(process.cwd(), values['dry-run']);
+    case 'doctor': process.exitCode = doctor() ? 0 : 1; return;
+    default: throw new Stop(`There's no "${command}".\n\n${HELP}`);
+  }
+}
+
+main().catch((e: unknown) => {
+  // What a person can act on is a sentence. Anything else is a bug here, with its stack.
+  console.error(e instanceof Stop || (e as { person?: boolean }).person ? (e as Error).message : e);
+  process.exit(1);
+});

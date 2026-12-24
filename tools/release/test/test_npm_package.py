@@ -108,16 +108,22 @@ class Declarations(unittest.TestCase):
 
 class TheRepo(unittest.TestCase):
     def test_the_published_packages(self):
-        self.assertEqual(['ext4', 'fastboot', 'fel', 'improv-serial'], node('publishable().map((p) => p.name)'))
+        self.assertEqual(['ext4', 'fastboot', 'fel', 'improv-serial', 'shard-cli'], node('publishable().map((p) => p.name)'))
 
     def test_each_one_makes_a_manifest(self):
         # The workspace pins of one published package on another must stay its version (release fel before fastboot).
         names = node('publishable().map((p) => manifest(p, publishable()).name)')
-        self.assertEqual(['@glassworks/ext4', '@glassworks/fastboot', '@glassworks/fel', '@glassworks/improv-serial'], names)
+        self.assertEqual(['@glassworks/ext4', '@glassworks/fastboot', '@glassworks/fel', '@glassworks/improv-serial', '@glassworks/shard'], names)
 
     def test_each_one_says_it_has_no_side_effects(self):
         # Nothing in them runs on import, so a bundler may drop every module a consumer doesn't use.
-        self.assertEqual([False] * 4, node('publishable().map((p) => manifest(p, publishable()).sideEffects)'))
+        self.assertEqual([False] * 5, node('publishable().map((p) => manifest(p, publishable()).sideEffects)'))
+
+    def test_the_command_line_keeps_its_command_and_its_templates(self):
+        m = node("manifest(publishable().find((p) => p.name === 'shard-cli'), publishable())")
+        self.assertEqual({'shard': './dist/cli.js'}, m['bin'])
+        self.assertLessEqual({'template', 'skill', 'wrapper'}, set(m['files']))
+        self.assertNotIn('bundle', m)
 
     def test_each_one_has_a_changelog_section_for_its_version(self):
         for p in node('publishable().map((p) => [p.dir, p.pkg.version])'):

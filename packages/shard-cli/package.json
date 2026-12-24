@@ -1,0 +1,24 @@
+{
+  "name": "@glassworks/shard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Make a Glassworks shard: start a project, run it on a simulated panel, check it, install it and submit it to the marketplace.",
+  "keywords": ["glassworks", "shard", "home-assistant", "cli"],
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "bin": { "shard": "./src/cli.ts" },
+  "exports": { ".": "./src/project.ts" },
+  "bundle": {
+    "template": "packages/shard-cli/template",
+    "skill": "skills/glassworks-shard",
+    "wrapper/gradle-wrapper.jar": "gradle/wrapper/gradle-wrapper.jar",
+    "wrapper/gradle-wrapper.properties": "gradle/wrapper/gradle-wrapper.properties",
+    "wrapper/gradlew": "gradlew",
+    "wrapper/gradlew.bat": "gradlew.bat"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  }
+}

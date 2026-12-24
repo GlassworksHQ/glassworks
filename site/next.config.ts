@@ -33,6 +33,7 @@ const nextConfig: NextConfig = {
       "../{panes,pane-api}/**/README.md",
       "../frame-agent/README.md",
       "../shards/*/{README.md,src/main/shard/icon.svg}",
+      "../skills/glassworks-shard/references/sdk.md",
       "../branding/glass-tile/preview.webp",
       "./blog/**",
       // which libraries have an API reference (scripts/api-docs.mjs, src/lib/apiDocs.ts)

@@ -14,6 +14,8 @@
 //     types; exports of ./test/* (fakes for our own tests) are left out; a workspace @glassworks dependency
 //     gets ^ its version, and must itself be publishable; repository, homepage and bugs point at this repo;
 //     `sideEffects` kept, so a bundler may drop the modules a consumer doesn't import
+//   - a command (`bin`) of ./src/X.ts becomes ./dist/X.js, and `bundle` (a path in the package: a path in the repo)
+//     brings files that aren't code, such as the shard CLI's templates
 //   - README.md with its relative links made absolute, at the release's tag (npm/<name>/v<version>);
 //     LICENSE (the repo's MIT, and under it the package's own LICENSE if it's a fork); CHANGELOG.md
 // Writes only <out> and the package's dist/ (git-ignored). Reads nothing from the network.
@@ -82,6 +84,9 @@ export function manifest({ name, dir, pkg }, all) {
     if (to) exports[key] = to;
   }
   exports['./package.json'] = './package.json';
+  const bin = {};
+  for (const [key, target] of Object.entries(pkg.bin ?? {})) bin[key] = distExport(key, target, name)?.default ?? fail(`${name}: bin ${key} is a test`);
+  const bundled = Object.keys(pkg.bundle ?? {}).map((to) => to.split('/')[0]);
   const deps = { ...(pkg.dependencies ?? {}) };
   for (const dep of Object.keys(deps)) {
     const local = all.find((p) => p.pkg.name === dep);
@@ -110,7 +115,8 @@ export function manifest({ name, dir, pkg }, all) {
     type: pkg.type,
     sideEffects: pkg.sideEffects,
     exports,
-    files: ['dist', 'src', 'CHANGELOG.md'],
+    bin: Object.keys(bin).length ? bin : undefined,
+    files: ['dist', 'src', 'CHANGELOG.md', ...new Set(bundled)],
     dependencies: Object.keys(deps).length ? deps : undefined,
     peerDependencies: pkg.peerDependencies,
     peerDependenciesMeta: pkg.peerDependenciesMeta,
@@ -149,6 +155,11 @@ export function pack(name, outRoot) {
   cpSync(join(src, 'dist'), join(stage, 'dist'), { recursive: true });
   cpSync(join(src, 'src'), join(stage, 'src'), { recursive: true });
   cpSync(join(src, 'CHANGELOG.md'), join(stage, 'CHANGELOG.md'));
+  const bundle = Object.entries(p.pkg.bundle ?? {});
+  for (const [to, from] of bundle) {
+    if (!existsSync(join(ROOT, from))) fail(`${name}: bundle ${to} → ${from}, which isn't in the repo`);
+    cpSync(join(ROOT, from), join(stage, to), { recursive: true });
+  }
   // A fork keeps upstream's licence in its own LICENSE: ship ours, then upstream's under it.
   let license = readFileSync(join(ROOT, 'LICENSE'), 'utf8');
   if (existsSync(join(src, 'LICENSE'))) {
@@ -164,7 +175,8 @@ export function pack(name, outRoot) {
     execFileSync('npm', ['pack', '--ignore-scripts', '--json', '--pack-destination', outRoot], { cwd: stage, encoding: 'utf8' }),
   );
   const files = packed.files.map((f) => f.path);
-  const stray = files.filter((f) => !/^(dist\/|src\/|package\.json$|README\.md$|LICENSE$|CHANGELOG\.md$)/.test(f));
+  const own = bundle.map(([to]) => `${to.split('/')[0]}/`);
+  const stray = files.filter((f) => !/^(dist\/|src\/|package\.json$|README\.md$|LICENSE$|CHANGELOG\.md$)/.test(f) && !own.some((d) => f.startsWith(d)));
   if (stray.length) fail(`${name}: unexpected files in the package: ${stray.join(', ')}`);
   console.error(`${m.name}@${m.version}: ${files.length} files, ${packed.size} bytes (${join(outRoot, packed.filename)})`);
   return join(outRoot, packed.filename);

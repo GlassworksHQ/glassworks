@@ -3,7 +3,7 @@
 Shard Studio is a Glassworks panel in your browser. It runs the shard you're writing, shows its screen, and reloads it when you save. You don't need an Android device or an emulator.
 
 ```sh
-./gradlew shardStudio
+npx @glassworks/shard dev      # or ./gradlew shardStudio
 ```
 
 The first start downloads Android's own classes, about 150 MB, and takes a minute or two. After that it's up in about half a minute, and a save shows in a second or two. Your settings, secrets and files stay through a reload. **Start fresh** clears them.
@@ -42,6 +42,6 @@ curl -s http://127.0.0.1:4747/screen.png -o screen.png
 curl -s -H 'X-Shard-Studio: 1' -d '{"id":"shard_hello_wave"}' http://127.0.0.1:4747/entity
 ```
 
-Studio answers only the computer it runs on, and a web page elsewhere can't press its buttons.
+The [agent skill](../../skills/glassworks-shard/SKILL.md) lists the rest. Studio answers only the computer it runs on, and a web page elsewhere can't press its buttons.
 
 To use another port, set `-Pglassworks.studio.port=5000`. If it's taken, Studio uses the next free one and says which.
