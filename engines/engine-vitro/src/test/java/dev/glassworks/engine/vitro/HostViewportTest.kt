@@ -149,10 +149,10 @@ class HostViewportTest {
         val green = "ha-card { background: #00ff00; }"
         val auto = """{"type": "custom:auto-entities", "filter": {"include": [{"entity_id": "light.l3", "options": {"type": "tile", "card_mod": {"style": "@media (max-width: 600px) { $green }"}}}]},
             "card": {"type": "vertical-stack"}, "card_param": "cards"}"""
-        val vv = page(1200, 800, """{"cards": [${tile(0, "@media (max-width: 600px) { $green }")},
+        val vv = page(1150, 800, """{"cards": [${tile(0, "@media (max-width: 600px) { $green }")},
             {"type": "vertical-stack", "cards": [${tile(1, "@media (orientation: portrait) { $green }")}]},
             ${tile(2, "ha-card { background: #ff0000; } @media (hover: none) { $green }")}, $auto]}""")
-        assertEquals("at 1200 x 800 none holds, and hover isn't read", listOf(false, false, false, false), (0..3).map { fills(vv)["Lamp $it"] == 0x00FF00 })
+        assertEquals("at 1150 x 800 none holds, and hover isn't read", listOf(false, false, false, false), (0..3).map { fills(vv)["Lamp $it"] == 0x00FF00 })
         assertEquals(0xFF0000, fills(vv)["Lamp 2"])
         val first = vv.viewCache[0]
         vv.resize(1100, 780)

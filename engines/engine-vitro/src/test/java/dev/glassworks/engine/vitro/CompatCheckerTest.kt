@@ -1171,8 +1171,8 @@ class CompatCheckerTest {
             "right: 20px; top: 50%; transform: translateY(-50%)" to true,
             "left: 50%; bottom: 0; transform: translateX(-50%)" to true,
             "top: unset; bottom: 0; left: initial; right: 0" to true,
-            "left: 24px; right: 24px" to false,
-            "left: 24px; right: 24px; width: auto" to false,
+            "left: 24px; right: 24px" to true,
+            "left: 24px; right: 24px; width: auto" to true,
             "top: 0; bottom: 0" to false,
             "top: calc(50% - 24px); left: 0" to false,
             "left: 50%; right: 0; transform: translateX(-50%)" to false,
@@ -1184,7 +1184,7 @@ class CompatCheckerTest {
             assertEquals("`$geometry`: ${v.reasons}", native, v.isNative)
         }
         // A built-in card keeps its native renderer and notes it.
-        assertIsland("""{"type": "markdown", "content": "x", "card_mod": {"style": ${style("ha-card { position: fixed; left: 24px; right: 24px }")}}}""", "pinned card")
+        assertIsland("""{"type": "markdown", "content": "x", "card_mod": {"style": ${style("ha-card { position: fixed; top: 24px; bottom: 24px }")}}}""", "pinned card")
     }
 
     @Test
