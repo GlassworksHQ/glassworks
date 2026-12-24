@@ -30,7 +30,7 @@ name: Test build
 
 on:
   push:
-    branches: ['test-build/**']
+    branches: ['no-s1-build-from-this-branch']
   workflow_dispatch:
     inputs:
       version:

@@ -130,36 +130,11 @@ jobs:
           GENERIC_KEY_PASSWORD: ${{ secrets.GENERIC_KEY_PASSWORD }}
         run: |
           mkdir -p generic-dist
-          frame_abis="$(jq -r '.abis[]' frames/generic-android/design/frame.json)"
-          builds="$(for a in $frame_abis; do echo "$VERSION $a"; done; echo "$NEXT_VERSION arm64-v8a")"
-          while read -r version a; do
-            ./gradlew --no-daemon :generic-android:assembleRelease -Ps1Abi="$a" -PgenericVersion="$version" -Ps1TestBuild="$SHORT_SHA"
-            cp frames/generic-android/android/build/outputs/apk/release/generic-android-release.apk \
-              "generic-dist/glassworks-generic-test-$version-$a-$SHORT_SHA.apk"
-          done <<< "$builds"
-          # The legacy build (#198), for the Mirror's ABI. Its GeckoView follows -PlegacyAbi, the APK -Ps1Abi.
-          for version in "$LEGACY_VERSION" "$LEGACY_NEXT"; do
-            ./gradlew --no-daemon :generic-android:assembleLegacy -Ps1Abi=arm64-v8a -PlegacyAbi=arm64-v8a \
-              -PgenericVersion="$version" -Ps1TestBuild="$SHORT_SHA"
-            cp frames/generic-android/android/build/outputs/apk/legacy/generic-android-legacy.apk \
-              "generic-dist/glassworks-generic-legacy-test-$version-arm64-v8a-$SHORT_SHA.apk"
-          done
-          # The Shelly Wall Display XL's app, for its ABI, with the same key (its build reads the GENERIC_* signing env).
-          ./gradlew --no-daemon :shelly-xl:assembleRelease -Ps1Abi=arm64-v8a -PshellyXlVersion="$SHELLY_XL_VERSION" -Ps1TestBuild="$SHORT_SHA"
-          cp frames/shelly-wall-display-xl/android/build/outputs/apk/release/shelly-xl-release.apk \
-            "generic-dist/glassworks-shelly-xl-test-$SHELLY_XL_VERSION-arm64-v8a-$SHORT_SHA.apk"
-          # The Shelly Wall Display X1i's app, for its ABI, with the same key.
-          ./gradlew --no-daemon :shelly-x1i:assembleRelease -Ps1Abi=arm64-v8a -PshellyX1iVersion="$SHELLY_X1I_VERSION" -Ps1TestBuild="$SHORT_SHA"
-          cp frames/shelly-wall-display-x1i/android/build/outputs/apk/release/shelly-x1i-release.apk \
-            "generic-dist/glassworks-shelly-x1i-test-$SHELLY_X1I_VERSION-arm64-v8a-$SHORT_SHA.apk"
-          # The SONOFF NSPanel Pro 120's app, for the panel's ABI, with the same key.
-          ./gradlew --no-daemon :nspanel-pro-120:assembleRelease -Ps1Abi=arm64-v8a -PnspanelVersion="$NSPANEL_VERSION" -Ps1TestBuild="$SHORT_SHA"
-          cp frames/sonoff-nspanel-pro-120/android/build/outputs/apk/release/nspanel-pro-120-release.apk \
-            "generic-dist/glassworks-nspanel-pro-120-test-$NSPANEL_VERSION-arm64-v8a-$SHORT_SHA.apk"
-          # The SONOFF NSPanel Pro (Gen 2)'s app, for the panel's ABI, with the same key.
-          ./gradlew --no-daemon :nspanel-pro-gen2:assembleRelease -Ps1Abi=arm64-v8a -PnspanelGen2Version="$NSPANEL_GEN2_VERSION" -Ps1TestBuild="$SHORT_SHA"
-          cp frames/sonoff-nspanel-pro-gen2/android/build/outputs/apk/release/nspanel-pro-gen2-release.apk \
-            "generic-dist/glassworks-nspanel-pro-gen2-test-$NSPANEL_GEN2_VERSION-arm64-v8a-$SHORT_SHA.apk"
+          # This branch alone (#3963): the legacy app for the reporter's tablet, as 1.2.0, the release it installs over.
+          ./gradlew --no-daemon :generic-android:assembleLegacy -Ps1Abi=armeabi-v7a -PlegacyAbi=armeabi-v7a \
+            -PgenericVersion=1.2.0 -Ps1TestBuild="$SHORT_SHA"
+          cp frames/generic-android/android/build/outputs/apk/legacy/generic-android-legacy.apk \
+            "generic-dist/glassworks-generic-legacy-test-1.2.0-armeabi-v7a-$SHORT_SHA.apk"
 
       - name: Remove the keystore
         if: always()
@@ -188,7 +163,7 @@ jobs:
             badging="$("$aapt2" dump badging "$apk")"
             case "$apk" in
               glassworks-generic-legacy-test-*) id=dev.glassworks.generic_android.legacy min=23 settings=yes
-                unzip -l "$apk" | grep -q "lib/arm64-v8a/libxul.so" || { echo "::error::$apk has no arm64-v8a GeckoView"; exit 1; } ;;
+                unzip -l "$apk" | grep -q "lib/armeabi-v7a/libxul.so" || { echo "::error::$apk has no armeabi-v7a GeckoView"; exit 1; } ;;
               glassworks-shelly-xl-test-*) id=dev.glassworks.shelly_xl min=26 settings=no ;;
               glassworks-shelly-x1i-test-*) id=dev.glassworks.shelly_x1i min=26 settings=no ;;
               glassworks-nspanel-pro-120-test-*) id=dev.glassworks.nspanel_pro_120 min=26 settings=no ;;
