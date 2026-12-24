@@ -625,6 +625,22 @@ class ParityGatesTest {
         assertTrue("a cut isn't the same text", !ParityGates.samePairedText(cut))
     }
 
+    /**
+     * The device run's `statistics-graph-bars-tapped-light` at 324 px: the page's value box and its legend both say "Living
+     * room (mean)", and Vitro's box is drawn on its canvas, so its first text is the legend. Placed from the card's corner,
+     * the legend is the legend's.
+     */
+    @Test
+    fun aTextShownTwiceIsPairedFromTheCardsCorner() {
+        fun at(text: String, y: Int) = ParityGates.Run(text, text, 1, intArrayOf(650, y, 156, 22), 12.0, 400)
+        val box = at("Living room (mean)", 121); val legend = at("Living room (mean)", 386)
+        val pairs = ParityGates.matchTexts(listOf(at("November 12, 2026", 94), box, legend), listOf(at("Living room (mean)", 386)),
+            listOf("November 12, 2026 Living room (mean): 20.3 °C"), intArrayOf(600, 24, 486, 400), intArrayOf(600, 24, 486, 400))
+        assertEquals(emptyList<String>(), pairs.flatMap { it.problems })
+        assertEquals("the legend's", 386, pairs.single { it.web === legend }.vitro?.box?.get(1))
+        assertEquals("the box's is only described", null, pairs.single { it.web === box }.vitro?.box)
+    }
+
     @Test
     fun visibleTextMustMatchExactly() {
         val same = ParityGates.matchTexts(listOf(run("Desk Lamp")), listOf(run("Desk Lamp")))

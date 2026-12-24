@@ -515,7 +515,7 @@ class DeviceParityReportTest {
                     val described = vd.optJSONArray("described")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
                         .orEmpty().filter { it.optInt("slot", -1) == vi }.map { it.optString("text") }
                     val island = vs[vi].optBoolean("island")
-                    val pairs = if (island) emptyList() else ParityGates.matchTexts(webRuns, vitroRuns, described)
+                    val pairs = if (island) emptyList() else ParityGates.matchTexts(webRuns, vitroRuns, described, wr, vr)
                     // A text cut where the text gate allows it ([ParityGates.cutWithinSlack]): its characters past
                     // the shorter cut differ by design, so the region color leaves both its boxes out, as the ink and the
                     // shape leave every text box out. Device px in the crop.

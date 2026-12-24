@@ -824,8 +824,11 @@ object ParityGates {
      * Vitro shows nothing like it.
      * [described] is the text Vitro draws on a canvas and describes for screen readers (a dial's value): a web run found
      * there is present, with nothing more to compare.
+     * [webAt] and [vitroAt] are the card's corner (x, y px) on each side, which a text shown twice is placed from: its
+     * nearest other is its own. A tapped chart's value box repeats the legend's names, and Vitro draws that box on its
+     * canvas, so from each side's first text Vitro's legend was nearest the web's box (#3998).
      */
-    fun matchTexts(web: List<Run>, vitro: List<Run>, described: List<String> = emptyList()): List<TextPair> {
+    fun matchTexts(web: List<Run>, vitro: List<Run>, described: List<String> = emptyList(), webAt: IntArray? = null, vitroAt: IntArray? = null): List<TextPair> {
         // What of each Vitro run no web run has claimed yet: a web run takes its own occurrence, so one Vitro run never
         // stands for two identical web runs, and what's left at the end is text Vitro shows and the web doesn't. A claimed
         // character becomes a space, so what's left keeps the run's own offsets (for [TextPair.extra]).
@@ -918,10 +921,12 @@ object ParityGates {
             }
             return TextPair(wr, null, if (onEdge(wr, "")) emptyList() else listOf("not in Vitro: “${wv.take(60)}”"))
         }
-        val webX0 = web.mapNotNull { it.box?.get(0) }.minOrNull() ?: 0
-        val webY0 = web.mapNotNull { it.box?.get(1) }.minOrNull() ?: 0
-        val vitroX0 = vitro.mapNotNull { it.box?.get(0) }.minOrNull() ?: 0
-        val vitroY0 = vitro.mapNotNull { it.box?.get(1) }.minOrNull() ?: 0
+        fun first(runs: List<Run>, i: Int) = runs.mapNotNull { it.box?.get(i) }.minOrNull() ?: 0
+        val known = webAt != null && vitroAt != null
+        val webX0 = if (known) webAt[0] else first(web, 0)
+        val webY0 = if (known) webAt[1] else first(web, 1)
+        val vitroX0 = if (known) vitroAt[0] else first(vitro, 0)
+        val vitroY0 = if (known) vitroAt[1] else first(vitro, 1)
         fun exactCost(w: Run, v: Run): Int {
             val wb = w.box; val vb = v.box
             val pos = if (wb != null && vb != null) {
