@@ -73,6 +73,8 @@ data class CardScope(
      * 1.6. It shows in cards whose text sets none itself: Markdown and glance.
      */
     val normalLines: Boolean = false,
+    /** What the card asks Home Assistant for goes through this while its conditions, or those of a card around it, can hide it; null when none can. */
+    val gate: CardGate? = null,
 ) {
     /** The screen's density, read once for [context] (a font copy reads its own). */
     val dp: Float = context.resources.displayMetrics.density

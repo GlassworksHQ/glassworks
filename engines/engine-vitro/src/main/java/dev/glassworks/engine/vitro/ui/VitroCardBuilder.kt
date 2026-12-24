@@ -140,12 +140,17 @@ internal fun VitroView.buildCard(
     // A closed pop-up: no place in the layout, whatever its conditions say ([wrapVisibility]).
     if (card.drawsNothing) return View(context).apply { visibility = GONE }
     // While Clarity opens a view, each card type's own build time ([BuildSplit]).
-    val split = buildSplit ?: return makeCard(card, parentCtx, fillViewport, layout, islandGrid, ignoreStackCardMod)
-    split.cardStart()
+    val split = buildSplit
+    split?.cardStart()
     try {
-        return makeCard(card, parentCtx, fillViewport, layout, islandGrid, ignoreStackCardMod)
+        val conditions = card.visibility + card.conditionalConditions()
+        if (conditions.isEmpty()) return makeCard(card, parentCtx, fillViewport, layout, islandGrid, ignoreStackCardMod)
+        // Hidden, it asks Home Assistant for nothing, nor does anything in it: [wrapConditions] opens and closes its gate.
+        val gate = CardGate(parentCtx.scope.gate, shown = parentCtx.holds(conditions))
+        val ctx = VitroCardContext(parentCtx.session, parentCtx.scope.copy(gate = gate))
+        return makeCard(card, ctx, fillViewport, layout, islandGrid, ignoreStackCardMod).also { it.setTag(R.id.vitro_card_gate, gate) }
     } finally {
-        split.cardEnd(card.type)
+        split?.cardEnd(card.type)
     }
 }
 
@@ -569,10 +574,14 @@ internal fun VitroView.wrapConditions(
 ): View {
     if (conds.isEmpty() && contentShown == null) return view
     var shown: Boolean? = null
+    val gate = view.getTag(R.id.vitro_card_gate) as? CardGate
+    val close = Runnable { gate?.hide() }
+    var asks = gate?.isShown
     // [snap]: no fade (the first attach's catch-up, which would otherwise keep a hidden card's room for the fade).
     fun check(snap: Boolean) {
         val contentMet = contentShown?.invoke() ?: true
-        val visible = contentMet && ctx.holds(conds)
+        val met = ctx.holds(conds)
+        val visible = contentMet && met
         if (visible != shown) {
             shown = visible
             // HA hides a section whose cards are all hidden with no fade of its own.
@@ -582,6 +591,13 @@ internal fun VitroView.wrapConditions(
             if (islandsIn(view).isNotEmpty()) {
                 if (visible) updateIslandsShown() else view.postDelayed({ updateIslandsShown() }, fadeMs + 16)
             }
+        }
+        // Only its conditions count: a card that hides itself ([HidesItself]) needs its answers to know when it shows.
+        // After it's shown, so that a card which asks anew as it shows asks once, in place of what waited.
+        if (gate != null && met != asks) {
+            asks = met
+            ctx.main.removeCallbacks(close)
+            if (met) gate.show() else ctx.main.postDelayed(close, CardGate.KEEP_MS)
         }
     }
     val resize = if (conds.any { it.dependsOnScreen() }) view.guardedRunnable("resize") { check(snap = true) } else null

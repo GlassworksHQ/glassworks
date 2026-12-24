@@ -217,7 +217,7 @@ class LogbookCardFeedTest {
         send(row(60), first = true)
         val before = subs.size
         c.visibility = View.GONE
-        idle()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(dev.glassworks.engine.vitro.ui.CardGate.KEEP_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
         c.visibility = View.VISIBLE
         idle()
         assertEquals("asked again", before + 1, subs.size)

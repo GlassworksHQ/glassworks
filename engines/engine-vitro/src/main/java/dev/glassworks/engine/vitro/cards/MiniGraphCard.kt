@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.HaRootVars
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.Attention
+import dev.glassworks.engine.vitro.ui.CardGate
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
@@ -479,6 +480,13 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
     }
 
     private var historyShown = false
+
+    /** It has been hidden for a while: an answer on its way says nothing any more, and it reads anew when it shows. */
+    private var left = true
+    private val leave = Runnable {
+        left = true
+        dropReads()
+    }
     private var attachedBefore = false
 
     /**
@@ -511,6 +519,8 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
 
     override fun onDetachedFromWindow() {
         ctx.main.removeCallbacks(historyRefresh)
+        ctx.main.removeCallbacks(leave)
+        left = true
         clearTouch()
         dropReads()
         super.onDetachedFromWindow()
@@ -522,12 +532,15 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         val shown = isShown
         if (shown == historyShown) return
         historyShown = shown
+        ctx.main.removeCallbacks(leave)
         if (!shown) {
             ctx.main.removeCallbacks(historyRefresh)
             clearTouch()
-            dropReads()
+            left = false
+            ctx.main.postDelayed(leave, CardGate.KEEP_MS)
         } else if (!paused) {
-            loadHistory()
+            // Back at once: its history is as it was, and is read again when it's due.
+            if (left) loadHistory() else onPausedChanged(paused = false)
         }
     }
 

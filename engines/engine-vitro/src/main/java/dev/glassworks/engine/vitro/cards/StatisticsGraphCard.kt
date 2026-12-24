@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.WhileShown
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.max
@@ -113,17 +114,16 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         addView(col, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
-    /** Whether the card showed the last time its visibility was looked at: only a hidden → shown change refetches. */
-    private var statsShown = false
+    /** Asks Home Assistant while the card shows. */
+    private val statistics = WhileShown(ctx.main, ::begin, ::end)
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        statsShown = isShown
-        if (isShown) begin()
+        statistics.follow(isShown)
     }
 
     override fun onDetachedFromWindow() {
-        end()
+        statistics.end()
         super.onDetachedFromWindow()
     }
 
@@ -134,10 +134,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
         if (!isAttachedToWindow) return
-        val shown = isShown
-        if (shown == statsShown) return
-        statsShown = shown
-        if (shown) begin() else end()
+        statistics.follow(isShown)
     }
 
     private fun begin() {
@@ -165,7 +162,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
     }
 
     override fun onCardFailed() {
-        end()
+        statistics.end()
         // A chart being prepared off the main thread doesn't land on the failed card.
         prepareGeneration++
     }

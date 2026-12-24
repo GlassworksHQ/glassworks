@@ -35,6 +35,7 @@ import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.WhileShown
 import dev.glassworks.engine.vitro.ui.nextChevron
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
@@ -260,13 +261,16 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         }
     }
 
+    /** Follows its events while it shows. */
+    private val events = WhileShown(ctx.main, ::subscribe, ::stop)
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        subscribe()
+        events.follow(isShown)
     }
 
     override fun onDetachedFromWindow() {
-        stop()
+        events.end()
         super.onDetachedFromWindow()
     }
 
@@ -274,7 +278,8 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
         if (!isAttachedToWindow) return
-        if (isShown) subscribe() else stop()
+        events.follow(isShown)
+        if (!isShown) closeOverlays()
     }
 
     private fun stop() {
@@ -320,13 +325,13 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
     private fun scheduleMidnight() = midnight.schedule((addDays(today, 1, HaLocale.timeZone()) - ctx.now()).coerceAtLeast(1_000L))
 
-    override fun onCardFailed() = stop()
+    override fun onCardFailed() = events.end()
 
     private fun refresh() {
         popover?.dismiss()
         popover = null
         refreshChrome()
-        if (isAttachedToWindow) subscribe() else renderBody()
+        if (events.running) subscribe() else renderBody()
     }
 
     /** Follows the shown range's events, and midnight from now. */
