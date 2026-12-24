@@ -275,6 +275,30 @@ class HiddenWindowsTest {
         }
     }
 
+    /** Every touch in a dialog goes by the activity first (#4119), one that's hidden under the black too: neither it nor what it covers acts. */
+    @Test fun aHiddenDialogGetsNoTouchByTheActivityEither() {
+        val panel = Robolectric.buildActivity(DialogInputTest.Panel::class.java).setup().get()
+        val view = VitroView(panel, store, 0xFF000000.toInt()).also(OpenWindows::page)
+        panel.setContentView(view)
+        showWindow(panel.window.decorView)
+        idle()
+        assertTrue(DatePickerDialog(testContext(panel, store, session = session), LocalDate.of(2026, 12, 24), { did += "date $it" }).show()); idle(600)
+        val window = ShadowDialog.getLatestDialog().window!!
+        fun tap() = listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP).forEach { a ->
+            MotionEvent.obtain(0, 0, a, 240f, 400f, 0).let { window.callback.dispatchTouchEvent(it); it.recycle() }
+        }
+        tap()
+        assertEquals("in the light the activity hears of it", 2, panel.touches.size)
+        view.cover.setDark(true); panel.dark = true
+        assertEquals("hidden, Android gives it none", View.GONE, window.decorView.visibility)
+        tap(); idle(600)
+        assertEquals("and the activity keeps one that comes all the same", emptyList<String>(), did)
+        assertTrue("still there", window.decorView.parent != null)
+        view.cover.setDark(false); panel.dark = false; idle(600)
+        assertEquals("back with the light", View.VISIBLE, window.decorView.visibility)
+        ShadowDialog.getLatestDialog().dismiss()
+    }
+
     /** What it asked may not hold any more when Home Assistant is back. */
     @Test fun aQuestionDoesntOutliveTheConnection() {
         for (ask in listOf<() -> Open>({
