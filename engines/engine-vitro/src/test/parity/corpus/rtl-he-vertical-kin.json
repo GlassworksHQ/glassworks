@@ -1,5 +1,5 @@
 {
- "title": "HA in Hebrew: vertical alert, toggle group and updates cards, each with a Hebrew title (#4232)",
+ "title": "HA in Hebrew: vertical alert, toggle group and repairs cards, each with a Hebrew title (#4232)",
  "frames": [
   "s1"
  ],
@@ -20,7 +20,7 @@
     "vertical": true
    },
    {
-    "type": "updates",
+    "type": "repairs",
     "vertical": true
    }
   ]
@@ -46,23 +46,6 @@
      "device_class": "door",
      "friendly_name": "דלת אחורית"
     }
-   },
-   "update.kitchen_esphome": {
-    "state": "on",
-    "last_changed": "-30m",
-    "attributes": {
-     "auto_update": false,
-     "installed_version": "1.0",
-     "in_progress": false,
-     "latest_version": "1.1",
-     "release_summary": null,
-     "release_url": null,
-     "skipped_version": null,
-     "title": "Kitchen node",
-     "update_percentage": null,
-     "friendly_name": "Kitchen node update",
-     "supported_features": 1
-    }
    }
   },
   "user_data": {
@@ -71,6 +54,22 @@
     "number_format": "language",
     "time_format": "24"
    }
-  }
+  },
+  "repairs": [
+   {
+    "breaks_in_ha_version": null,
+    "created": "2026-12-01T00:00:00+00:00",
+    "dismissed_version": null,
+    "domain": "demo",
+    "ignored": false,
+    "is_fixable": true,
+    "issue_domain": null,
+    "issue_id": "outdated_integration",
+    "learn_more_url": null,
+    "severity": "warning",
+    "translation_key": "outdated",
+    "translation_placeholders": null
+   }
+  ]
  }
 }

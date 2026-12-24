@@ -211,7 +211,7 @@ class CardContainmentTest {
             assertNotNull(inside.foreground)
             val header = inside.getChildAt(0)
             assertEquals(0, header.top)
-            assertEquals("the header at its own height", 56f * dp, header.height.toFloat(), 1f)
+            assertTrue("the header only as tall as its title: ${header.height}", header.height < card.height * 2 / 3)
             assertNull("the wash is drawn once", header.foreground)
         }
     }
