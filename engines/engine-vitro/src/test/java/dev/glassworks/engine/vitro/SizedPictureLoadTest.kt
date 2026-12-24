@@ -61,13 +61,13 @@ class SizedPictureLoadTest {
     private fun image(w: Int, h: Int, format: Bitmap.CompressFormat) =
         ByteArrayOutputStream().also { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).compress(format, 85, it) }.toByteArray()
 
-    /** [png] made [bytes] longer by a chunk decoders skip, as the parity harness makes its oversized picture. */
+    /** [png] made [bytes] longer by a chunk of zeros before its end, as the parity harness makes its oversized picture. */
     private fun padded(png: ByteArray, bytes: Int): ByteArray {
         val type = "vtPd".toByteArray()
         val data = ByteArray(bytes)
         val crc = CRC32().apply { update(type); update(data) }.value.toInt()
         fun int(v: Int) = ByteArray(4) { (v shr (24 - 8 * it)).toByte() }
-        return png.copyOf(33) + int(bytes) + type + data + int(crc) + png.copyOfRange(33, png.size)
+        return png.copyOf(png.size - 12) + int(bytes) + type + data + int(crc) + png.copyOfRange(png.size - 12, png.size)
     }
 
     /** The long sides that cards [widths] px wide show of [path], in one row. */
