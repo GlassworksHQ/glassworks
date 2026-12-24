@@ -100,7 +100,7 @@ class HaReleaseTableTest {
         )
         val expected = HaChange.values().associate { it.name to (older[it.name] ?: "2026.12") }
         assertEquals(expected, table)
-        assertEquals(31, table.size)
+        assertEquals(32, table.size)
     }
 
     @Test
