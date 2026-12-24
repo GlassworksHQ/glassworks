@@ -41,6 +41,8 @@ describe("the published compatibility manifest", () => {
     expect(published.nativeHacsTypes).toEqual(kotlinSet("HACS_CARD_TYPES"));
     expect(published.energyFollowers).toEqual(kotlinStringMap("ENERGY_FOLLOWERS"));
     expect(published.nativeCoreTypes).toHaveLength(69);
+    expect(published.haOnlyCoreTypes).toEqual(kotlinSet("HA_ONLY_CARD_TYPES"));
+    expect(published.haOnlyCoreTypes).toEqual([...pythonSet("HA_ONLY_CARD_TYPES")].sort());
     expect(published.nativeHacsTypes).toHaveLength(33);
   });
 
@@ -603,10 +605,11 @@ describe("auditDashboard and the cards built from a configuration", () => {
     expect(custom.totals).toEqual({ tier1: 0, tier2: 0, tier3: 1 });
   });
 
-  it("treats a type named like an inherited property as an unknown card", () => {
+  it("treats a type named like an inherited property as one Home Assistant doesn't know, which both draw as an error card", () => {
     const r = auditDashboard(JSON.stringify({ views: [{ cards: [{ type: "constructor" }, { type: "__proto__" }] }] }));
     expect(r.ok).toBe(true);
-    expect(r.totals.tier3).toBe(2);
+    expect(r.totals.tier3).toBe(0);
+    expect(r.isFullyNative).toBe(true);
   });
 
   it("inspects what auto-entities builds: its inner card and explicit card entries", () => {
@@ -697,13 +700,13 @@ describe("auditDashboard and the cards built from a configuration", () => {
     // Other unsupported options on an original-states view still send it to HA's frontend.
     const withUnsupported = auditDashboard(
       JSON.stringify({
-        views: [{ path: "overview", strategy: { type: "original-states" }, dense_section_placement: true }],
+        views: [{ path: "overview", strategy: { type: "original-states" }, top_margin: true }],
       }),
     );
     expect(withUnsupported.isFullyNative).toBe(false);
     expect(withUnsupported.checkOnPanel).toBe(false);
     expect(withUnsupported.views[0].checkOnPanel).toBe(false);
-    expect(withUnsupported.triggers.some((t) => t.reasons.some((r) => /dense_section_placement/.test(r)))).toBe(true);
+    expect(withUnsupported.triggers.some((t) => t.reasons.some((r) => /top_margin/.test(r)))).toBe(true);
 
     // Other view strategies (map, custom, non-object) still open in HA's frontend.
     for (const strategy of [{ type: "map" }, { type: "custom:my-strategy" }, "original-states"]) {

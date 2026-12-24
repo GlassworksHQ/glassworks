@@ -432,9 +432,11 @@ class VitroDrawingTest {
             route("""{"cards":[{"type":"custom:first"},{"type":"custom:john-smith-192-0-2-7"}]}""", budget = 1))
         assertEquals("frontend rule=island-budget card 1 type=custom:bubble-card",
             route("""{"cards":[{"type":"custom:bubble-card","card_type":"climate"}]}""", budget = 0))
-        assertEquals("frontend rule=unsupported-card card 1 type=unknown", route("""{"cards":[{"type":"named-room"}]}"""))
+        assertEquals("a card HA has and Vitro doesn't", "frontend rule=unsupported-card card 1 type=unknown", route("""{"cards":[{"type":"map"}]}"""))
+        assertEquals("one HA doesn't have is an error card, and no island: it takes nothing of the budget",
+            "native islands=0", route("""{"cards":[{"type":"named-room"}]}""", budget = 0))
         assertEquals("frontend rule=view-config", route("""{"type":"private-view"}"""))
-        assertEquals("frontend rule=unsupported-card card 1 type=unknown", route("""{"cards":[{"type":"light.private"}]}"""))
+        assertEquals("native islands=0", route("""{"cards":[{"type":"light.private"}]}"""))
     }
 
     @Test fun subviewsAndViewsHiddenFromThisUserAreNotListedUnlessOnScreen() {

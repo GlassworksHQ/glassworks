@@ -1,0 +1,36 @@
+{
+ "title": "Entities rows of domains Home Assistant has no row for: the simple row",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   "brand_new.thing",
+   {
+    "entity": "brand_new.other",
+    "secondary_info": "entity-id"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "brand_new.thing": {
+    "state": "purring",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Thing"
+    }
+   },
+   "brand_new.other": {
+    "state": "42",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Other",
+     "unit_of_measurement": "W",
+     "icon": "mdi:flash"
+    }
+   }
+  }
+ }
+}

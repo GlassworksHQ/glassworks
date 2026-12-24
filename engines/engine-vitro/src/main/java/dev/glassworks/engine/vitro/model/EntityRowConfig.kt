@@ -262,7 +262,7 @@ data class EntityRowConfig(
                 }
                 else -> {
                     val id = item.str("entity") ?: return null
-                    entityRowConfig(id, item, name, nameSpec, icon, "entity", keepRaw = type.isNotEmpty())
+                    entityRowConfig(id, item, name, nameSpec, icon, "entity", keepRaw = type.isNotEmpty() || item.has("image"))
                 }
             }
         }
