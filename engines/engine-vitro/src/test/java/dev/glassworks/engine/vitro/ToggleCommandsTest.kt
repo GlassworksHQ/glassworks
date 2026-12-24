@@ -27,6 +27,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -49,7 +50,11 @@ class ToggleCommandsTest {
     private val opened = ArrayList<String>()
     private val ctx = testContext(activity, session = testSession(store = store, callService = { d, s, data, _ -> calls += "$d.$s ${data?.opt("entity_id")}" }, openMoreInfo = { opened += it }))
 
+    /** A question another test in this process left open: this one's wouldn't be asked, and the old one would answer for it. */
+    @Before fun noQuestionOpen() = dev.glassworks.engine.vitro.cards.HaConfirmDialog.forget()
+
     @After fun reset() {
+        dev.glassworks.engine.vitro.cards.HaConfirmDialog.forget()
         EntityRowView.enabled = true
         HaLocale.set(FrontendLocale(), notify = false)
     }
