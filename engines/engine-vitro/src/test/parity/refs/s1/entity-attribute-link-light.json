@@ -2,7 +2,7 @@
  "case": "entity-attribute-link-light",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "9902d504ecf8f4cb679f43d3eee55c5352bad5b244f594a8d221d8c95ef5e9dc",
+ "pngSha256": "bb6f290aefff598aaf49eb94e09bed3e287782ab2b083c2071f45f1eb839a0f9",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -50,16 +50,16 @@
   {
    "slot": 0,
    "clipped": true,
-   "text": "https://example.org/news",
+   "text": "https://homeassistant.local/news",
    "x": 17,
    "y": 57.2,
-   "w": 322.05,
+   "w": 419.86,
    "h": 33,
    "size": 28,
    "weight": 400,
    "color": "rgb(0, 0, 238)",
    "transform": "none",
-   "cut": 14
+   "cut": 13
   }
  ],
  "states": {
@@ -67,7 +67,7 @@
    "s": "3",
    "a": {
     "friendly_name": "Feed",
-    "link": "https://example.org/news",
+    "link": "https://homeassistant.local/news",
     "host": "httpd is up"
    },
    "lc": 1794498780,

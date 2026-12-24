@@ -20,9 +20,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** What `ha-attribute-value` shows in a way Vitro doesn't ([AttributeValues]), and a row's hidden state box ([RowMode.EMPTY]). */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class AttributeValuesTest {
     private fun view(vararg cards: String): ViewConfig = LovelaceParser.parseView(0, JSONObject("""{"cards": [${cards.joinToString()}]}"""))
 
