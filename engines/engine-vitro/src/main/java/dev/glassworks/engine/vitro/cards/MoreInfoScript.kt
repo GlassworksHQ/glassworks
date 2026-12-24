@@ -77,7 +77,7 @@ internal object MoreInfoScriptPresenter : MoreInfoPresenter {
             // A reload may have added a form since the dialog opened.
             val epoch = runEpoch
             ScriptServices.of(ctx, entityId) { name, service ->
-                if (epoch != runEpoch || host.isDismissed || !canRun(ctx.store[entityId])) return@scriptService
+                if (epoch != runEpoch || host.isDismissed || !canRun(ctx.store[entityId])) return@of
                 val reason = handOffReason(service)
                 if (reason != null) host.inFrontend(entityId, "info", reason)
                 else ctx.callService("script", name, null, null)

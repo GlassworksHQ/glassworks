@@ -173,6 +173,36 @@ class TilePressTest {
     }
 
     @Test
+    fun anyCardsLockTakesBackAnOpenThatStillWaits() {
+        lock()
+        put("light.desk", "on")
+        val door = tile("lock.a", """{"type":"lock-open-door"}""")
+        fun card(json: String) = add(TileCardView(ctx(), LovelaceParser.parseCard(JSONObject(json))))
+        val others = listOf(
+            card("""{"type":"tile","entity":"light.desk","tap_action":{"action":"perform-action","perform_action":"lock.lock","target":{"entity_id":["lock.b","lock.a"]}}}"""),
+            card("""{"type":"tile","entity":"light.desk","tap_action":{"action":"perform-action","perform_action":"lock.lock","data":{"entity_id":"lock.a, lock.b"}}}"""),
+            card("""{"type":"tile","entity":"lock.a","tap_action":{"action":"toggle"}}"""),
+        )
+        for ((i, other) in others.withIndex()) {
+            lock()
+            askToOpen(door)
+            lock("unlocked")
+            press(other)
+            answer(entries, hasCode)
+            assertEquals("card $i: ${calls.size}", 1, calls.size)
+            assertTrue("card $i: $calls", calls.single().startsWith("lock.lock"))
+            calls.clear()
+            idle(2_500)
+        }
+        // Another lock's button takes nothing back.
+        lock()
+        askToOpen(door)
+        press(card("""{"type":"tile","entity":"light.desk","tap_action":{"action":"perform-action","perform_action":"lock.lock","target":{"entity_id":"lock.b"}}}"""))
+        answer(entries, hasCode)
+        assertEquals(listOf("""lock.open {"entity_id":"lock.a"}"""), calls.filter { "open" in it })
+    }
+
+    @Test
     fun aDoorAsksAgainWhenItsTileWaited() {
         lock()
         val tile = tile("lock.a", """{"type":"lock-open-door"}""")
