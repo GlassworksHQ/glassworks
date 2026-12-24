@@ -253,13 +253,13 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
      * at a time: until they're here what was drawn stays, and a step that's passed by then is left out.
      */
     private fun scene(drawn: EnergyChart, zoom: ChartZoom, w: Float, h: Float): ChartScene {
+        if (kind != Kind.POWER) return drawn.at(zoom).Layout(w, h).also { laidOut = it }.scene(ctx)
         val had = last
         if (had != null && had.of === drawn && had.layout.chart.zoom == zoom && had.layout.widthCss == w && had.layout.heightCss == h) return had.scene.also { laidOut = had.layout }
-        // Text is measured on the main thread only, which is quick.
-        val layout = if (kind == Kind.POWER && drawing) null else drawn.at(zoom).Layout(w, h)
-        if (kind != Kind.POWER || had == null) return layout!!.also { laidOut = it }.scene(ctx).also { if (kind == Kind.POWER) last = Drawn(drawn, layout, it) }
-        if (layout != null) {
+        if (!drawing) {
             drawing = true
+            // Text is measured on the main thread only, which is quick.
+            val layout = drawn.at(zoom).Layout(w, h)
             GraphWork.run(ctx.main, { runCatching { layout.scene(ctx) } }) { made ->
                 drawing = false
                 guarded("energy") {
@@ -268,7 +268,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
                 }
             }
         }
-        return had.scene
+        return had?.scene ?: ChartScene()
     }
 
     /** The box for a tap at [x] and [y], or for a finger that takes it along. */
