@@ -233,7 +233,8 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
         secondaryLoading = loading
         secondary.foreground = if (loading) skeleton else null
         secondary.text = if (loading) "" else second.orEmpty()
-        secondary.visibility = if (second == null && !loading) GONE else VISIBLE
+        // With a fixed info height ha-tile-info's empty second line keeps its 2 px gap, as the tile card's does.
+        secondary.visibility = if (second != null || loading) VISIBLE else if (fixedInfoApplied) INVISIBLE else GONE
         if (vertical) snapSecondaryLine()
     }
 
@@ -251,7 +252,7 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
         }
         val startPx = if (primary.visibility == GONE) 0 else (primary.layoutParams.height + lp.topMargin)
         val startCss = firstCss + if (primary.visibility == GONE) 0f else lp.topMargin / ctx.dp
-        val height = ((startCss + secondaryLine) * ctx.dp).roundToInt() - startPx
+        val height = if (secondary.visibility == INVISIBLE) 0 else ((startCss + secondaryLine) * ctx.dp).roundToInt() - startPx
         if (lp.height != height) {
             lp.height = height
             secondary.layoutParams = lp
