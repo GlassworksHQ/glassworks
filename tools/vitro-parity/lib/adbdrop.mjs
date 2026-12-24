@@ -109,18 +109,31 @@ export class AdbWatch {
 }
 
 /**
+ * How long an adb call may take, ms. A shard once sat for an hour in one of the setup's, which had no limit: adb can wait
+ * forever on a connection `adb root` just took down. Installing the APK and waiting for a boot take longer.
+ */
+export function adbLimit(a) {
+  return a[0] === 'install' || a[0] === 'wait-for-device' ? 300_000 : 120_000;
+}
+
+/**
  * device.mjs's adb call: `adb(...args)` runs [bin] with [args] (the serial added) and resolves to its output without
  * carriage returns; the promise carries the process (`child`, for a timeout to stop). A call that fails because the
- * connection dropped, or succeeds saying so on stderr (a server started again), is noted in [watch].
+ * connection dropped, or succeeds saying so on stderr (a server started again), is noted in [watch]. No call waits
+ * forever: one with no answer in [limitMs] is stopped and fails, saying which it was.
  */
-export function adbRunner({ bin, args = (a) => a, watch }) {
+export function adbRunner({ bin, args = (a) => a, watch, limitMs = adbLimit }) {
   const run = promisify(execFile);
   return (...a) => {
-    const p = run(bin, args(a), { maxBuffer: 64 * 1024 * 1024 });
+    const limit = limitMs(a);
+    const p = run(bin, args(a), { maxBuffer: 64 * 1024 * 1024, timeout: limit, killSignal: 'SIGKILL' });
     // A call that succeeds can still say the connection went: adb starts again a server that went away
     // (`* daemon not running; starting now`), and the reverse ports went with the old one.
     p.then(({ stderr }) => { if (stderr) watch?.note(String(stderr)); }, (e) => watch?.note([e?.stderr, e?.message].filter(Boolean).join('\n')));
-    const out = p.then(({ stdout }) => String(stdout).replace(/\r/g, ''));
+    const out = p.then(({ stdout }) => String(stdout).replace(/\r/g, ''), (e) => {
+      if (e?.killed) e.message = `adb ${a.join(' ').slice(0, 80)}: no answer in ${limit / 1000} s`;
+      throw e;
+    });
     out.child = p.child;
     return out;
   };

@@ -15,6 +15,8 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
+import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.WeatherCardView
 import dev.glassworks.engine.vitro.cards.WeatherForecastHelpers
 import dev.glassworks.engine.vitro.cards.WeatherIconView
@@ -82,6 +84,26 @@ class WeatherCardTest {
             haConfig = { JSONObject().apply { haVersion?.let { put("version", it) } } },
         )
         return WeatherCardView(ctx, LovelaceParser.parseCard(JSONObject(config)))
+    }
+
+    /**
+     * The device run's `m-weather-current-weather-sunny` (324 CSS px at 1.5x, 180 device px tall): GeckoView's boxes for
+     * each text, down from the card's top, as the run read them on the emulator (#4004).
+     */
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "hdpi")
+    fun theInfosLinesSitWhereGeckoViewSnapsThem() {
+        val card = card(mapOf("temperature" to 14.2, "humidity" to 82, "friendly_name" to "Home"))
+        card.measure(View.MeasureSpec.makeMeasureSpec(486, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(180, View.MeasureSpec.EXACTLY))
+        card.layout(0, 0, 486, 180)
+        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        /** The top of the text's own box, as `Range.getClientRects` has it: its ascent over the baseline. */
+        fun top(text: String): Int {
+            val t = all(card).filterIsInstance<TextView>().first { it.text.toString().trim() == text }
+            val (ascent, _) = CssLineBoxSpan.geckoAscentDescent(-t.paint.fontMetrics.ascent, t.paint.fontMetrics.descent, t.textSize)
+            return GeckoSnap.topIn(t, card) + t.baseline - ascent
+        }
+        assertEquals(listOf(54, 54, 96, 97), listOf(top("Sunny"), top("14.2"), top("Home"), top("82%")))
     }
 
     @Test

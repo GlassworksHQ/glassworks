@@ -77,6 +77,9 @@ enum class HaChange(val year: Int, val month: Int) {
      */
     DEFAULT_NAME_FROM_REGISTRY(2026, 11),
 
+    /** A section inside a sections view's sidebar draws its `background` (`hui-view-sidebar.ts` uses `renderSectionContainer`). */
+    SECTION_SIDEBAR_BACKGROUND(2026, 11),
+
     /** Line charts' down-sampling keeps a frame's last value, and the sensor card's graph holds a quiet stretch flat. */
     GRAPH_DOWN_SAMPLING(2026, 12),
 

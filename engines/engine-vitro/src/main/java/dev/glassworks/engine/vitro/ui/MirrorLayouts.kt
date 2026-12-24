@@ -20,9 +20,11 @@ import android.widget.LinearLayout
  * Paddings and margins mirror with the children, as CSS's logical ones (`padding-inline-start`, `gap`) do.
  */
 internal open class MirrorLinearLayout(context: Context) : LinearLayout(context) {
+    protected open val mirrors: Boolean get() = orientation == HORIZONTAL
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        if (orientation == HORIZONTAL) mirrorChildren(this)
+        if (mirrors) mirrorChildren(this)
     }
 }
 

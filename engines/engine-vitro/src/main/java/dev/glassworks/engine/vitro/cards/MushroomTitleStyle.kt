@@ -26,14 +26,24 @@ internal data class TitleText(val size: Float, val weight: Int, val line: Float,
 internal class MushroomTitleStyle(private val ctx: VitroCardContext, css: String?) {
     private val decls = css?.let { MushroomTitleCss.split(ThemeResolver.stripCssComments(it)).first.filterNot(MushroomTitleCss::loses) }.orEmpty()
         .withIndex().sortedWith(compareBy({ it.value.important }, { it.value.weight }, { it.index })).map { it.value }
-    private val vars = if (decls.isEmpty()) emptyMap() else ctx.styleVars().let { it + ThemeResolver.parseCardMod(css.orEmpty(), it).customProperties }
+    private val vars = if (decls.isEmpty()) emptyMap() else ctx.styleVars().let {
+        ThemeResolver.withPageVars(css.orEmpty(), it + ThemeResolver.parseCardMod(css.orEmpty(), it, ctx.theme).customProperties, ctx.theme)
+    }
     private val windowWidth = ctx.windowWidthDp().toFloat()
     private val windowHeight = ctx.context.resources.run { configuration.screenHeightDp.takeIf { it > 0 }?.toFloat() ?: (displayMetrics.heightPixels / displayMetrics.density) }
 
     private fun length(raw: String, em: Float): Float? = CssFluidLength.dp(raw, em, windowWidth, windowHeight)
 
     /** [d]'s value with its variables filled in; null when one doesn't exist. */
-    private fun value(d: MushroomTitleCss.Decl): String? = ThemeResolver.resolveValue(d.value, vars, 0).takeIf { it.isNotEmpty() && "var(" !in it }
+    private fun value(d: MushroomTitleCss.Decl): String? =
+        ThemeResolver.resolveValue(d.value, vars, 0).takeIf { it.isNotEmpty() && "var(" !in it }?.let(::product)
+
+    /** A length times a number worked out, as Home Assistant's own sizes are written: `calc(20px * var(--ha-font-size-scale))`. */
+    private fun product(value: String): String = if ("calc(" !in value) value else PRODUCT.replace(value) { m ->
+        val (a, unit, b, unit2) = m.destructured
+        val product = (a.toFloatOrNull() ?: Float.NaN) * (b.toFloatOrNull() ?: Float.NaN)
+        if (product.isNaN() || unit.isNotEmpty() && unit2.isNotEmpty()) m.value else "$product$unit$unit2"
+    }
 
     /** A padding: a share is of the card's width, which only the browser works out. */
     private fun space(raw: String): Float? = if ('%' in raw) null else length(raw, FONT)
@@ -77,6 +87,7 @@ internal class MushroomTitleStyle(private val ctx: VitroCardContext, css: String
         /** What the texts inherit: Home Assistant's 14 px on 1.6. */
         private const val FONT = 14f
         private const val LINE = 1.6f
+        private val PRODUCT = Regex("""calc\(\s*([\d.+-]+)([a-z]*)\s*\*\s*([\d.+-]+)([a-z]*)\s*\)""")
         private val SIDES = listOf("top", "right", "bottom", "left")
 
         fun weight(raw: String): Int? = when (raw.trim().lowercase(Locale.ROOT)) {

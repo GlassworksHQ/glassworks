@@ -115,6 +115,25 @@ function valid(v: string): boolean {
   return depth === 0 && !quote;
 }
 
+const URL_ONLY = /^url\(\s*(?:"([^"\\]+)"|'([^'\\]+)'|([^\s"'()\\]+))\s*\)$/i;
+/** Whether a value is one picture and nothing else (ButtonCardPicture.url). */
+const isPicture = (v: string) => {
+  const m = v.match(URL_ONLY);
+  return !!m && !(m[1] ?? m[2] ?? m[3]).trim().toLowerCase().startsWith("media-source:");
+};
+const PICTURE_SIDE = /^(?:auto|0|(?:\d+(?:\.\d+)?|\.\d+)(?:px|%))$/;
+const isPictureSize = (v: string) => v === "cover" || v === "contain" || (v.split(/\s+/).length <= 2 && v.split(/\s+/).every((s) => PICTURE_SIDE.test(s)));
+
+/** Whether a card may lay a gradient out by `background-size` or `background-repeat`, in any state (ButtonCardPicture.placesGradient). */
+function placesGradient(raw: Obj): boolean {
+  const all: [string, string][] = [];
+  for (const o of [raw, ...(Array.isArray(raw.state) ? raw.state : [])]) {
+    const list = isObj(o) && isObj(o.styles) ? o.styles.card : undefined;
+    if (Array.isArray(list)) for (const e of list) if (isObj(e)) for (const [k, v] of Object.entries(e)) if (v !== null) all.push([k.toLowerCase(), String(v).toLowerCase()]);
+  }
+  return all.some(([k]) => k === "background-size" || k === "background-repeat") && all.some(([k, v]) => (k === "background" || k === "background-image") && (v.includes("gradient(") || v.includes("var(")));
+}
+
 /** Why a declaration can't be drawn natively, or null (ButtonCardCss.problem, by property). */
 function problem(part: string, name: string, value: string): string | null {
   const n = name.toLowerCase();
@@ -133,7 +152,12 @@ function problem(part: string, name: string, value: string): string | null {
         return !["solid", "none", "hidden"].includes(v);
       case "background":
       case "background-image":
+        if (part === "card" && isPicture(value.trim())) return false;
         return v.includes("url(") || v.includes("radial-gradient") || v.includes("conic-gradient");
+      case "background-size":
+        return !isPictureSize(v);
+      case "background-repeat":
+        return !["repeat", "no-repeat", "repeat-x", "repeat-y"].includes(v);
       case "box-shadow":
         return v.includes("inset");
       case "transform":
@@ -267,6 +291,7 @@ export function buttonCardReasons(card: Obj, templates: Obj): string[] {
   if (isObj(raw.lock) && raw.lock.unlock !== undefined && !["tap", "hold", "double_tap"].includes(String(raw.lock.unlock))) out.push("a `lock.unlock` Vitro doesn't run");
   checkFields(raw, "custom_fields", out);
   checkStyles(raw.styles, "styles", out);
+  if (placesGradient(raw)) out.push("`styles.card` lays out a gradient");
   if (raw.state !== undefined && raw.state !== null) {
     if (!Array.isArray(raw.state)) out.push("`state:` isn't a list");
     else

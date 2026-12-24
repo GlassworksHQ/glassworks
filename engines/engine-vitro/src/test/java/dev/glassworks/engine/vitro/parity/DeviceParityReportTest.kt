@@ -207,6 +207,29 @@ class DeviceParityReportTest {
         val dir = File(dirName!!)
         val outDir = (System.getProperty("vitro.device.report")?.let(::File) ?: File(RepoFiles.root, "engines/engine-vitro/build/reports/vitro-parity-device")).apply { mkdirs() }
         val knownFile = System.getProperty("vitro.device.known")?.takeIf { it.isNotBlank() }?.let(::File) ?: File(corpus, "device-known.json")
+        judge(dir, outDir, knownFile, System.getProperty("vitro.device.affected")?.takeIf { it.isNotBlank() })
+    }
+
+    /**
+     * The spot check on reused pictures of HA's page (tools/vitro-parity/lib/reusecheck.mjs): each one against a fresh one
+     * of the same screen, with the same gates and no known list. That script reads the rows and says what they mean, so
+     * nothing here fails for them, and they never land in a `report.json`, where the issue reporter would take them for
+     * Vitro's differences.
+     */
+    @Test
+    fun reusedPictures() {
+        val dir = System.getProperty("vitro.device.dir")?.let { File(it, "reuse-check") }
+        assumeTrue("this run reused no picture", dir != null && File(dir, "run-check.json").isFile)
+        val out = File(dir, "out").apply { deleteRecursively(); mkdirs() }
+        try {
+            judge(dir!!, out, File(out, "no-known-list.json"), null)
+        } catch (e: AssertionError) {
+            println("The reused pictures' spot check: ${e.message?.lineSequence()?.firstOrNull()}")
+        }
+        check(File(out, "report.json").renameTo(File(dir, "verdicts.json"))) { "the spot check left no verdicts" }
+    }
+
+    private fun judge(dir: File, outDir: File, knownFile: File, affectedPath: String?) {
         val known = DeviceKnown(knownFile)
         val caseIds = File(corpus, "corpus").listFiles().orEmpty().filter { it.name.endsWith(".json") }.map { it.name.removeSuffix(".json") }.toSet()
         // The list itself first: an entry without an issue, for a retired case or a width the run doesn't draw would
@@ -628,7 +651,7 @@ class DeviceParityReportTest {
         val verdicts = cards.associateWith { known.judge(it) }
         // A pull request's own cases (affected.py's, not the smoke set): a stale entry of one of them fails the run, since
         // that pull request is what can have fixed it. Elsewhere (a push, the nightly, the smoke set) it's reported only.
-        val affected = System.getProperty("vitro.device.affected")?.takeIf { it.isNotBlank() }?.let { path ->
+        val affected = affectedPath?.let { path ->
             File(path).takeIf { it.isFile }?.readLines()?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
                 ?: throw AssertionError("Vitro device parity: -PvitroDeviceAffected names $path, which isn't a file")
         }
@@ -800,8 +823,8 @@ class DeviceParityReportTest {
         // report_issues.py: `width` (w320, or view) where the host's has its frame, and each card's failing `checks`.
         val results = JSONArray(sorted.map { c ->
             val v = verdicts.getValue(c)
-            JSONObject().put("width", c.unit).put("case", c.case).put("status", v.status)
-                .put("checks", JSONArray(c.checks.sorted())).put("issues", JSONObject(v.issues as Map<*, *>))
+            JSONObject().put("width", c.unit).put("case", c.case).put("batch", c.batch).put("status", v.status)
+                .put("checks", JSONArray(c.checks.sorted())).put("clearChecks", JSONArray(c.clearChecks.sorted())).put("issues", JSONObject(v.issues as Map<*, *>))
                 .put("reasons", JSONArray(listOfNotNull(c.error) + c.fails + c.gates?.textProblems.orEmpty().take(3)))
                 .put("image", c.image ?: JSONObject.NULL)
                 .put("islands", c.islandFrames ?: JSONObject.NULL)
@@ -907,8 +930,8 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         /** Whether [key] is a borderline-ceiling entry (`"level": "borderline"`), excusing only borderline failures of its listed check(s). */
         fun isBorderline(key: String): Boolean = level(key) == BORDERLINE
 
-        /** Whether [key] is a scoped entry (`"level": "scoped"`), excusing clear or borderline failures of its listed check(s) only. */
-        fun isScoped(key: String): Boolean = level(key) == SCOPED
+        /** Whether [key] is a plain entry (no `"level"`, or `"scoped"`, which means the same), excusing any failure of its listed check(s) only. */
+        fun isScoped(key: String): Boolean = json.has(key) && level(key).let { it == null || it == SCOPED }
 
         /** Whether [key] carries a `"level"` value outside [LEVELS] (e.g. a typo like `"scope"`): excuses nothing. */
         fun hasUnknownLevel(key: String): Boolean = level(key)?.let { it !in LEVELS } == true
@@ -942,10 +965,8 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         data class Verdict(val status: String, val issues: Map<String, String>, val unlisted: List<String>, val stale: List<String>, val staleEntry: Boolean = false)
 
         /**
-         * A legacy clear entry (no `"level"`) is known whatever it fails today (its issue is its card type's, one for
-         * all its checks, and which checks a differing card trips moves from run to run near the gates): open, or match
-         * once it passes. A scoped entry (`"level": "scoped"`) excuses clear or borderline failures of its listed
-         * check(s) only: failing any unlisted check fails as a regression naming its issue (#2340). A borderline entry
+         * An entry excuses the checks it names and no other: failing any other check fails as a regression naming its
+         * issue (#2340, #4070), as a new difference would pass unseen otherwise. `"level": "scoped"` says the same. A borderline entry
          * (`"level": "borderline"`) excuses only borderline failures of its listed check(s): going past the clear
          * margin ([Card.clearChecks]) or failing another check fails as a regression naming its issue. An unlisted card
          * fails whenever any gate fails. An unsettled card is reported and not judged. A card that fails only because a
@@ -962,7 +983,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             if (checks.isEmpty()) return Verdict("match", emptyMap(), emptyList(), stale, stale.isNotEmpty() && stale.size == listed.size)
             // Its entry, if the list has one, stays: it's still the same bug once the rule goes ([PixelShift.MAX_PX]).
             if (card.shift != null) return Verdict("shifted", checks.mapNotNull { c -> listed[c]?.let { c to it } }.toMap(), emptyList(), emptyList())
-            // An entry with an unknown/typo "level" value must never fall through to legacy blanket-clear handling.
+            // An entry with an unknown/typo "level" value excuses nothing.
             if (hasUnknownLevel(card.key)) return Verdict("regression", emptyMap(), checks.sorted(), emptyList())
             val issue = listed.values.firstOrNull { it.isNotBlank() }
             if (issue != null && isBorderline(card.key)) {
@@ -988,10 +1009,6 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
                 return Verdict("open", checks.associateWith { listed.getValue(it) }, emptyList(),
                     stale.takeIf { it.size < listed.size }.orEmpty())
             }
-            // A card that still fails must keep its entry: when every check it lists passes clearly but it fails one the
-            // list doesn't name, nothing is stale (dropping them all would turn the card into a regression).
-            if (issue != null) return Verdict("open", checks.associateWith { listed[it]?.takeIf { v -> v.isNotBlank() } ?: issue }, emptyList(),
-                stale.takeIf { it.size < listed.size }.orEmpty())
             return Verdict("regression", emptyMap(), checks.sorted(), emptyList())
         }
 
@@ -1006,7 +1023,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
                 isBorderline(card.key) && refs.isNotEmpty() ->
                     "past the borderline ceiling ($refs)"
                 isScoped(card.key) && refs.isNotEmpty() ->
-                    "outside its scoped entry ($refs)"
+                    "outside its entry, which names only ${entry(card.key).keys.sorted().joinToString()} ($refs)"
                 clear.isEmpty() ->
                     "(borderline; needs an issue in $listName)"
                 verdict.unlisted.all { it in clear } ->
@@ -1025,8 +1042,8 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
          * Rewrites the list from [cards]: each card's failing checks, with the issue the list had for that check on that
          * card, else at another width of the same case, else none yet (the gate fails until report_issues.py links it).
          * New clear entries are written as `"level": "scoped"`, new borderline-only entries as `"level": "borderline"`,
-         * unknown/typo levels are preserved verbatim so [problems] keeps rejecting them, and legacy clear entries stay
-         * blanket excuses until their `"level"` is set by hand (#2340). Cards that matched lose their entry; cards this
+         * unknown/typo levels are preserved verbatim so [problems] keeps rejecting them, and entries without one stay so.
+         * Cards that matched lose their entry; cards this
          * run didn't draw, or drew unsettled, keep theirs.
          */
         fun write(cards: List<Card>) {

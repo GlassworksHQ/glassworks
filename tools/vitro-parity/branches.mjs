@@ -142,8 +142,9 @@ const TILE_FEATURES = [
   "humidifier-modes", "humidifier-toggle",
   "light-brightness", "light-color", "light-color-temp", "lock-commands", "media-player-playback",
   "media-player-sound-mode", "media-player-source", "media-player-volume-buttons",
-  "media-player-volume-slider", "numeric-input", "select-options", "target-humidity", "target-temperature",
-  "toggle", "vacuum-commands", "valve-open-close", "valve-position", "valve-position-favorite",
+  "media-player-volume-slider", "numeric-input", "precipitation-forecast", "select-options",
+  "target-humidity", "target-temperature", "temperature-forecast", "toggle", "vacuum-commands",
+  "valve-open-close", "valve-position", "valve-position-favorite",
 ];
 /**
  * Tile features drawn by HuiModeSelectCardFeatureBase (hui-mode-select-card-feature-base.ts), whose render path

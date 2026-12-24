@@ -38,7 +38,6 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.ui.Inter
-import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -468,7 +467,18 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             return row
         }
 
+        fun weatherRow(rowCfg: EntityRowConfig): View {
+            val idx = rowViews.size; val row = WeatherRow(ctx, rowCfg)
+            rowViews += row; rowVisible += (rowFilter == null); gapRows += row
+            observe(rowCfg.entity, numbersWait) { s ->
+                if (rowFilter != null) { rowVisible[idx] = rowFilter(rowCfg.entity, s); refreshFilter() }
+                if (rowVisible[idx] && !rowNotFound(row, rowCfg.entity)) row.bind(s)
+            }
+            return row
+        }
+
         fun entityRow(rowCfg: EntityRowConfig): View {
+            if (rowCfg.rowType == "entity" && rowCfg.entity.startsWith("weather.")) return weatherRow(rowCfg)
             val mode = EntityRowSupport.rowMode(rowCfg)
             val hasSecondary = EntityRowSupport.hasSecondaryLine(rowCfg)
             val hasDomainControl = EntityRowControls.hasControl(rowCfg)
@@ -734,36 +744,6 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
     }
 
     private companion object {
-        /**
-         * state-badge's icon color on a row with a control: `--state-unavailable-color` when unavailable, else HA's
-         * `stateColorCss` for the state-colored domains among them (a lock's locked, unlocked and jammed colors, a
-         * running script's and an active media player's color), where an inactive state (`--state-inactive-color: initial` in the badge)
-         * keeps `--state-icon-color`.
-         */
-        fun controlRowTint(ctx: VitroCardContext, s: EntityState?): Int {
-            if (s == null) return ctx.theme.stateIconColor
-            if (s.state == "unavailable") return HaStateColor.of(ctx, s) ?: ctx.theme.stateIconColor
-            if (s.domain != "lock" && s.domain != "script" && s.domain != "media_player") return ctx.theme.stateIconColor
-            val key = s.state.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_")
-            val activeKey = if (s.isActive) "active" else "inactive"
-            val props = buildList {
-                s.deviceClass?.let { add("state-${s.domain}-$it-$key-color") }
-                add("state-${s.domain}-$key-color")
-                add("state-${s.domain}-$activeKey-color")
-                if (s.isActive) add("state-active-color")
-            }
-            for (p in props) HaStateColor.property(ctx, p)?.let { return it }
-            return ctx.theme.stateIconColor
-        }
-        /**
-         * state-badge's icon color on an entity row: hui-entities-card gives its rows `color: "state"` (its default,
-         * the only one the compat rule claims), so the badge takes `stateColorCss` (`--state-unavailable-color` when
-         * unavailable, an inactive state keeping `--state-icon-color`), then `rgb_color`, then the climate's
-         * `hvac_action`, under the brightness filter (`stateColorBrightness`): a dimmed light's icon is darker.
-         */
-        fun rowBadgeTint(ctx: VitroCardContext, s: EntityState?): Int =
-            stateColorBrightness(s, HaStateColor.icon(ctx, s, hvacOverRgb = true))
-
         /** The header toggle counts and switches HA's DOMAINS_TOGGLE ([ActionConfig.DOMAINS_TOGGLE]). */
         fun EntityRowConfig.countsForHeaderToggle(): Boolean =
             (isEntity || rowType == "button") && entity.substringBefore('.') in ActionConfig.DOMAINS_TOGGLE
