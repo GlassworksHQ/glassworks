@@ -290,7 +290,7 @@ class NativeOptionsTest {
                             spec.optJSONArray("required")?.let { r -> (0 until r.length()).forEach { i -> assertTrue("$at: required `${r.get(i)}` isn't a key", k.has(r.getString(i))) } }
                         }
                         "list" -> walk(spec.get("list"), "$at[]")
-                        "paint" -> assertTrue("$at: a paint", spec.getString("paint") in setOf("color", "background", "border"))
+                        "paint" -> assertTrue("$at: a paint", spec.getString("paint") in setOf("color", "background", "border", "mix"))
                         "sheet" -> spec.getJSONObject("sheet").let { s -> s.keys().forEach { walk(s.get(it), "$at {$it}") } }
                         "anyOf" -> spec.getJSONArray("anyOf").let { a -> (0 until a.length()).forEach { walk(a.get(it), "$at|$it") } }
                         "by" -> spec.getJSONObject("cases").let { c -> c.keys().forEach { walk(c.get(it), "$at<$it>") } }

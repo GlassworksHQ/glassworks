@@ -894,7 +894,7 @@ object ThemeResolver {
         return out.toString()
     }
 
-    /** Parses CSS colors (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`, `hsl()`, `hsla()`, `hwb()`, named) to Android ARGB. */
+    /** Parses CSS colors (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`, `hsl()`, `hsla()`, `hwb()`, `color-mix()`, named) to Android ARGB. */
     fun parseColor(raw: String?): Int? {
         val s = raw?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
         NAMED_COLORS[s]?.let { return it }

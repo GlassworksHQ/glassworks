@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.theme.CssColors
 import org.json.JSONObject
 
 /**
@@ -96,7 +97,7 @@ internal object MiniGraphCompat {
     }
 
     /** Whether [value], what a theme's variable holds, is a color the page can draw and Vitro can't read. */
-    fun unreadColor(value: String): Boolean = UNREAD.containsMatchIn(value.trim())
+    fun unreadColor(value: String): Boolean = UNREAD.containsMatchIn(value.trim()) && CssColors.parse(value) == null
 
     private val UNREAD = Regex("""^(?:(?:color-mix|color|oklch|oklab|lch|lab|light-dark)\(|(?:rgb|hsl)a?\([\x20\t\r\n]*from[\x20\t\r\n])""", RegexOption.IGNORE_CASE)
 

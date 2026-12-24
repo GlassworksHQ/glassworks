@@ -222,10 +222,20 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual(out, "")
                 self.assertIn(auditor.AUTO_GENERATED_DASHBOARD_ERROR, err)
 
+    def test_mixed_colors_are_the_ones_the_engine_reads(self):
+        cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/css-color-mix-cases.json"
+        cases = json.loads(cases_path.read_text(encoding="utf-8"))["cases"]
+        self.assertGreater(len(cases), 350)
+        for case in cases:
+            read = case.get("vitro", True)
+            self.assertEqual((read, read), (auditor.css_paint(case["css"], "mix"), auditor._is_plain_css_color(case["css"])), case["css"])
+        self.assertTrue(auditor.css_paint("color-mix(in srgb, var(--a) 20%, transparent)", "color"))
+        self.assertFalse(auditor.css_paint("color-mix(in srgb, var(--a) 20%, transparent)", "mix"), "a card's config has no theme behind it")
+
     def test_color_cases_match_engine_shared_cases(self):
         # #3425: the shared HA color and bar-card color rules, value for value with the panel and the site.
         cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
-        cases = [c for c in json.loads(cases_path.read_text(encoding="utf-8"))["cards"] if c["what"].startswith("#3425:")]
+        cases = [c for c in json.loads(cases_path.read_text(encoding="utf-8"))["cards"] if c["what"].startswith(("#3425:", "#4069:"))]
         self.assertGreater(len(cases), 30)
         for case in cases:
             with self.subTest(what=case["what"]):

@@ -1769,7 +1769,7 @@ class WebFallbackTest {
         // A rule's own `options` are what the config can't check: a row option Vitro doesn't draw on a matched row
         // goes to HA's frontend.
         val options = LovelaceParser.parseView(0, JSONObject(
-            """{"cards": [{"type": "custom:auto-entities", "filter": {"include": [{"domain": "light", "options": {"color": "color-mix(in srgb, red, blue)"}}]}}]}""",
+            """{"cards": [{"type": "custom:auto-entities", "filter": {"include": [{"domain": "light", "options": {"color": "oklch(0.7 0.1 150)"}}]}}]}""",
         ))
         assertNull(WebFallback.viewReason(options))
         assertNotNull(WebFallback.matchedRowsReason(options, IslandScripts.ANY, listOf(lamp)) { lamp.takeIf { l -> l.entityId == it } })
@@ -1786,7 +1786,7 @@ class WebFallbackTest {
         }
         assertNull(reason("""{"secondary_info": "last-changed"}"""))
         assertNull(reason("""{"state_color": false}"""))
-        assertNotNull(reason("""{"color": "color-mix(in srgb, red, blue)"}"""))
+        assertNotNull(reason("""{"color": "oklch(0.7 0.1 150)"}"""))
     }
 
     @Test fun autoEntitiesCanDrawAMatchedCoverAsATile() {
