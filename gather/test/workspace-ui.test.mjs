@@ -24,6 +24,7 @@ test('a directory error can be retried without signing out or requiring a live c
     });
   };
   const el = (id) => window.document.getElementById(id);
+  // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own page script in a test DOM
   window.eval(app());
   await delay(0);
   assert.match(el('error').textContent, /session directory/);
@@ -66,6 +67,7 @@ test('dashboard uses frame metadata and scopes linked work and files to the sele
     local: true,
   };
   w.fetch = async (url) => Response.json(url === '/workspace' ? data : []);
+  // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own page script in a test DOM
   w.eval(app());
   await delay(0);
   const el = (id) => w.document.getElementById(id);

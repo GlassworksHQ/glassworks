@@ -101,9 +101,14 @@ export function openGather(o: { url: string; frame: string; key: string; resumed
     drop();
     if (done) return;
     lostAt ??= performance.now();
-    if (performance.now() - lostAt > (resumed ? GIVE_UP_MS.resume : GIVE_UP_MS.link)) return end(resumed ? 'ended' : 'unreachable');
+    if (performance.now() - lostAt > (resumed ? GIVE_UP_MS.resume : GIVE_UP_MS.link)) {
+      end(resumed ? 'ended' : 'unreachable');
+      return;
+    }
     say();
-    const wait = WAIT_MS[Math.min(tries++, WAIT_MS.length - 1)]! * (0.8 + Math.random() * 0.4);
+    const step = WAIT_MS[Math.min(tries++, WAIT_MS.length - 1)] ?? 30_000;
+    // nosemgrep: rules_lgpl_javascript_crypto_rule-node-insecure-random-generator -- jitter so reconnects spread out and nothing secret
+    const wait = step * (0.8 + Math.random() * 0.4);
     clearTimeout(retry);
     retry = setTimeout(open, wait);
   };
@@ -129,7 +134,7 @@ export function openGather(o: { url: string; frame: string; key: string; resumed
     say();
     if (!shareable(o.frame)) { lostAt = undefined; return; }
     let ws: WebSocket;
-    try { ws = new WebSocket(o.url, ['gather', key]); } catch { return lost(); }
+    try { ws = new WebSocket(o.url, ['gather', key]); } catch { lost(); return; }
     socket = ws;
     sent = '';
     sentAt = -Infinity;

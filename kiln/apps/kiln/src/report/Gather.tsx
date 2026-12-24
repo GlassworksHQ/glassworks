@@ -13,7 +13,7 @@ type Check = {
   id: string;
   requestedBy?: 'agent' | 'maintainer';
   reason?: string;
-  check: 'startup' | 'screen';
+  check: string; // 'startup' or 'screen', but it arrives from the room
   running: boolean;
 };
 const command = 'getprop sys.boot_completed';
@@ -47,6 +47,8 @@ function attach(
   const original = simulator();
   const ws = new WebSocket('ws://127.0.0.1:8792/events', ['gather', key]);
   const controller = new AbortController();
+  // A call, so TypeScript doesn't assume an earlier check still holds after other code has run.
+  const closed = () => controller.signal.aborted;
   let last: Snapshot | undefined;
   let pending: Check | undefined;
   let approved: { id: string; session: ReturnType<typeof simulator>; step: string } | undefined;
@@ -92,7 +94,7 @@ function attach(
     };
     const remove = watchProgress(now);
     now();
-    if (controller.signal.aborted) {
+    if (closed()) {
       remove();
       return;
     }
@@ -143,7 +145,7 @@ function attach(
         /* Never forward a raw exception. */
       }
     }
-    if (!controller.signal.aborted && ws.readyState === WebSocket.OPEN)
+    if (!closed() && ws.readyState === WebSocket.OPEN)
       ws.send(JSON.stringify({ op: 'result', id: grant.id, started }));
   };
   ws.onclose = () => {
@@ -178,10 +180,12 @@ function attach(
 
 export default function Gather({ credential }: { credential: string }) {
   const t = useKilnT();
-  const connection = useRef<ReturnType<typeof attach>>(undefined);
+  const connection = useRef<ReturnType<typeof attach> | undefined>(undefined);
   const [check, setCheck] = useState<Check>();
   const [reply, setReply] = useState('');
-  useEffect(() => setReply(''), [check?.id]);
+  useEffect(() => {
+    setReply('');
+  }, [check?.id]);
   const [label, setLabel] = useState(t('gather.connecting'));
   const [ended, setEnded] = useState(false);
   const leave = () => {
@@ -217,13 +221,13 @@ export default function Gather({ credential }: { credential: string }) {
             </span>
           ) : (
             <label>
-              {t('bench.req.optionalReply')} <input value={reply} maxLength={500} onChange={(e) => setReply(e.target.value)} />
+              {t('bench.req.optionalReply')} <input value={reply} maxLength={500} onChange={(e) => { setReply(e.target.value); }} />
             </label>
           )}
-          <button className="link" onClick={() => respond(true)}>
+          <button className="link" onClick={() => { respond(true); }}>
             {check.check === 'startup' ? t('bench.req.approve') : t('bench.req.reply')}
           </button>
-          <button className="link" onClick={() => respond(false)}>
+          <button className="link" onClick={() => { respond(false); }}>
             {t('bench.req.decline')}
           </button>
         </>

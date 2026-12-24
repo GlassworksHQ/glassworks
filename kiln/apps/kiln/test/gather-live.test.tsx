@@ -27,6 +27,7 @@ it.skipIf(process.env.GATHER_LIVE_TEST !== '1')(
       registry.set({ base: '/aqara-s1-plus', name: 'Aqara S1 Plus', demo: 'app', session });
       await session.route('resume');
       const run = vi.spyOn(session.diagnosticShell!, 'run');
+      // nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request -- the local Worker on 127.0.0.1
       const res = await fetch(origin + '/rooms', {
         method: 'POST',
         headers: { Origin: origin, 'Content-Type': 'application/json' },

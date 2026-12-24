@@ -14,6 +14,7 @@ const prompt =
 
 // The host supplies the destination. Neither the model nor any room participant can redirect notifications.
 export function watcher(thread = process.env.T3CODE_THREAD_ID, cli = invoke, delay = 2000, since) {
+  // eslint-disable-next-line security/detect-unsafe-regex -- anchored with fixed repeat counts: linear
   if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(thread)) throw Error('T3 thread unavailable');
   let timer,
     closed = false,

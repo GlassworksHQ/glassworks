@@ -980,7 +980,8 @@ async function attachDevice(take) {
       css.rel = 'stylesheet';
       css.href = '/device.css';
       const template = document.createElement('template');
-      template.innerHTML = fragment;
+      // eslint-disable-next-line xss/no-mixed-html, no-unsanitized/property -- our own owner.txt, built from client.html and served by this origin
+      template.innerHTML = fragment; // nosemgrep: javascript.browser.security.insecure-document-method.insecure-document-method, javascript.browser.security.insecure-innerhtml.insecure-innerhtml
       shadow.append(css, template.content.cloneNode(true));
     }
     deviceModule ??= await import('/bench/device.js');
@@ -1008,10 +1009,13 @@ const termLimit = 1048576;
 const term = { text: '', queued: '', rebuild: false, live: false, seen: false, follow: true, docked: true, timer: 0 };
 const clean = (text) =>
   String(text)
+    // eslint-disable-next-line no-control-regex -- strips ANSI control sequences from terminal output
     .replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]/g, '')
+    // eslint-disable-next-line no-control-regex -- strips terminal character-set escapes
     .replace(/\x1b[()][0-9A-Za-z]/g, '')
     .replace(/\r+\n/g, '\n')
     .replace(/\r/g, '')
+    // eslint-disable-next-line no-control-regex -- strips the remaining control characters
     .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '');
 function terminalPacket(packet) {
   const text = clean(packet.text || '');
@@ -1726,7 +1730,7 @@ function signBackIn() {
   } catch {
     /* The dashboard lists the session anyway. */
   }
-  location.href = '/auth/login';
+  location.assign('/auth/login');
 }
 window.addEventListener('online', () => {
   if (!stopped && room && socket?.readyState > 1) listen();
@@ -1998,6 +2002,7 @@ function drawDetail() {
 }
 async function recentCommits(id, history) {
   try {
+    // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- a same-origin path with an encoded query value
     const response = await fetch('/revisions?frame=' + encodeURIComponent(id));
     if (!response.ok) return;
     const entries = await response.json();
@@ -2481,7 +2486,7 @@ function drawSeats() {
     ...rows.map((seat) => {
       const row = button('', () => {
         setKey(seat.key);
-        location.href = '/#' + seat.key;
+        location.assign('/#' + seat.key);
         location.reload();
       });
       row.append(

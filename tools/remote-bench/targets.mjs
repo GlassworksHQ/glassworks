@@ -1,10 +1,12 @@
 function pathTarget(path) {
+  // eslint-disable-next-line security/detect-unsafe-regex -- each repeat ends at a slash: linear
   return path.match(/^\/dev\/block\/(?:[^/]+\/)*by-name\/([\w.-]+)$/)?.[1] ?? path;
 }
 
 export function readTarget(transport, command) {
   if (transport === 'fastboot') return command.match(/^read-blob\s+([\w.-]+)$/)?.[1];
   if (transport === 'adb') {
+    // eslint-disable-next-line security/detect-unsafe-regex -- non-space and space runs cannot overlap: linear
     const path = command.match(/^pull-blob\s+(\/\S+)(?:\s+\d+)?$/)?.[1];
     if (path) return pathTarget(path);
   }

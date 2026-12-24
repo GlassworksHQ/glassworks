@@ -38,7 +38,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     // the browser's language may replace `lang` before React runs (i18n/early.ts, I18n.tsx)
     <html lang="en" className={`${inter.variable} ${mono.variable}`} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: gatherEarlyScript() + earlyScript() }} />
+        {/* nosemgrep: javascript_react_rule-dangerouslysetinnerhtml -- two constant scripts from our own modules that must run before React */}
+        <script dangerouslySetInnerHTML={{ __html: gatherEarlyScript() + earlyScript() }} />{/* eslint-disable-line xss/no-mixed-html -- the same constant scripts */}
       </head>
       <body>
         <MarkDefs />

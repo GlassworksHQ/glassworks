@@ -45,16 +45,20 @@ const evidence = (row) =>
 export function markdown(room, events, { chat = false } = {}) {
   const rows = attempts(events);
   const latest = events.at(-1)?.at ?? Date.now();
+  // eslint-disable-next-line xss/no-mixed-html -- a Markdown draft with a <version> placeholder, never parsed as HTML
   const out = [
     '---',
     'topic: hardware',
     'evidence: ' + (rows.some((r) => r.commands && evidence(r) === 'verified') ? 'verified' : 'untested'),
     '---',
     '',
+    // eslint-disable-next-line xss/no-mixed-html -- a Markdown heading in that draft, never parsed as HTML
     '# ' + room.frame.name + ': ' + (room.title || 'what this session was for'),
     '',
+    // eslint-disable-next-line xss/no-mixed-html -- a Markdown status line in that draft, never parsed as HTML
     '**Status (' + day(latest) + '): partly working.** Replace this with what works now and what does not.',
     '',
+    // eslint-disable-next-line xss/no-mixed-html -- a Markdown draft with a <version> placeholder, never parsed as HTML
     'Device: ' + room.frame.name + ', firmware <version>. Tools: Gather.',
     '',
     '## Question',
@@ -64,6 +68,7 @@ export function markdown(room, events, { chat = false } = {}) {
     '## What we tried',
     '',
     'Drafted by Gather from the session on ' +
+      // eslint-disable-next-line xss/no-mixed-html -- Markdown prose in that draft, never parsed as HTML
       day(room.created ?? latest) +
       ' (times in UTC). Output is filtered in the',
     'owner’s browser. Read every line for serials, addresses and network names before publishing.',

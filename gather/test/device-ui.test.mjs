@@ -4,6 +4,14 @@ import { JSDOM } from 'jsdom';
 import { readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 const read = (name) => readFileSync(new URL('../worker/public/bench/' + name, import.meta.url), 'utf8');
+// The test DOM only ever gets this checkout's own built markup and script.
+const showPanel = (root) => {
+  root.innerHTML = read('owner.txt'); // nosemgrep: javascript.browser.security.insecure-document-method.insecure-document-method, javascript.browser.security.insecure-innerhtml.insecure-innerhtml
+};
+const loadBundle = (w) => {
+  // nosemgrep: javascript_eval_rule-eval-with-expression
+  w.eval(read('device.js').replace(/export\s*\{\s*(\w+) as attachGather\s*\};?/, 'window.attachGather=$1;'));
+};
 test('bundled Gather panel connects virtual Fastboot and requires a positive relay claim before sending bytes', async (t) => {
   const { window: w } = new JSDOM('<div id="deviceMount"></div>', {
     runScripts: 'outside-only',
@@ -11,7 +19,7 @@ test('bundled Gather panel connects virtual Fastboot and requires a positive rel
   });
   t.after(() => w.close());
   const root = w.document.querySelector('div').attachShadow({ mode: 'open' });
-  root.innerHTML = read('owner.txt');
+  showPanel(root);
   const usb = new w.EventTarget(),
     writes = [],
     messages = [];
@@ -48,7 +56,7 @@ test('bundled Gather panel connects virtual Fastboot and requires a positive rel
     WritableStream,
     TransformStream,
   });
-  w.eval(read('device.js').replace(/export\s*\{\s*(\w+) as attachGather\s*\};?/, 'window.attachGather=$1;'));
+  loadBundle(w);
   let refuse = true;
   Object.defineProperty(w.crypto, 'subtle', { value: crypto.subtle });
   w.URL.createObjectURL = () => 'blob:sample';
@@ -179,7 +187,7 @@ test('full Gather UART supports manual input, paced Ctrl+C, a repeated prompt an
   });
   t.after(() => w.close());
   const root = w.document.querySelector('div').attachShadow({ mode: 'open' });
-  root.innerHTML = read('owner.txt');
+  showPanel(root);
   const serial = new w.EventTarget(),
     decisions = [];
   let received = '',
@@ -216,7 +224,7 @@ test('full Gather UART supports manual input, paced Ctrl+C, a repeated prompt an
     AbortController,
     AbortSignal,
   });
-  w.eval(read('device.js').replace(/export\s*\{\s*(\w+) as attachGather\s*\};?/, 'window.attachGather=$1;'));
+  loadBundle(w);
   const link = {
     diagnosticsOnly: true,
     async send(action, body) {
@@ -292,7 +300,7 @@ async function virtualConsole(t) {
   });
   t.after(() => w.close());
   const root = w.document.querySelector('div').attachShadow({ mode: 'open' });
-  root.innerHTML = read('owner.txt');
+  showPanel(root);
   const serial = new w.EventTarget(),
     decisions = [],
     messages = [],
@@ -303,7 +311,7 @@ async function virtualConsole(t) {
     storage = Buffer.alloc(64 * 512, 0x71);
   const { crc32 } = await import('node:zlib');
   const base = 0x42000000;
-  const fault = { drop: true, mismatch: false, crc: false, corrupt: false, shortEcho: false };
+  const fault = { drop: true, mismatch: false, crc: false, corrupt: false, shortEcho: false, noisyEcho: false };
   let controller,
     line = '',
     reads = 0;
@@ -397,6 +405,8 @@ async function virtualConsole(t) {
           send('\r\n' + out + '\r\n=>=> ');
         } else {
           line += ch;
+          // Leftover prompts and noise ahead of an echo must be refused at once, not hang the page.
+          if (fault.noisyEcho && line === 'm') send('=>    '.repeat(14) + 'x ');
           if (!fault.shortEcho || line !== 'mmc write 4') send(ch);
         }
       },
@@ -421,7 +431,7 @@ async function virtualConsole(t) {
   w.HTMLAnchorElement.prototype.click = function () {
     downloads.push(this.download);
   };
-  w.eval(read('device.js').replace(/export\s*\{\s*(\w+) as attachGather\s*\};?/, 'window.attachGather=$1;'));
+  loadBundle(w);
   const link = {
     diagnosticsOnly: false,
     async send(action, body) {
@@ -612,7 +622,7 @@ test('save-blob writes to the selected file only after comparison and sends no f
 });
 
 test('UART detects changed storage, a dropped command digit and a damaged read-back without replaying a write', async (t) => {
-  for (const fault of ['swapped', 'shortEcho', 'corrupt', 'disconnect']) {
+  for (const fault of ['swapped', 'shortEcho', 'noisyEcho', 'corrupt', 'disconnect']) {
     const b = await virtualConsole(t);
     await b.connect();
     b.fault.drop = false;
@@ -627,9 +637,11 @@ test('UART detects changed storage, a dropped command digit and a damaged read-b
       backups: [{ id: backup.id, target: 'mmc 2.1 16 1', size: 512 }],
     });
     b.el('#queue input[type=checkbox]').click();
+    const started = Date.now();
     b.el('#queue .primary').click();
     if (fault === 'disconnect') b.unplug();
     const result = await b.result(p);
+    assert.ok(Date.now() - started < 10000, fault);
     assert.equal(result.decision, 'error', fault);
     assert.equal(b.commands.filter((c) => c.startsWith('mmc write')).length, fault === 'corrupt' ? 1 : 0, fault);
     assert.doesNotMatch(JSON.stringify(b.messages), /PRIVATE-DUMP|71 71 71/);

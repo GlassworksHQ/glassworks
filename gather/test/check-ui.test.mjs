@@ -31,6 +31,7 @@ for (const [fragment, input, expected] of [
       XMLHttpRequest: network,
     });
     window.HTMLElement.prototype.scrollIntoView = () => {};
+    // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own built bundle in a test DOM
     window.eval(read('checks/client.js'));
     if (!expected) {
       assert.ok(el('checkPage').hidden);

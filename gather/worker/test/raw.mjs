@@ -130,6 +130,7 @@ export function raw(port, key, { path = '/events', origin = 'http://127.0.0.1:' 
 }
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function room({ origin, port }, ownerOptions = {}) {
+  // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- a test client for the local Worker on 127.0.0.1
   const res = await fetch(origin + '/rooms', {
     method: 'POST',
     headers: { Origin: origin, 'Content-Type': 'application/json' },

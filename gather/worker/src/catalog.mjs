@@ -75,6 +75,7 @@ async function fetchCatalog(token) {
   async function read(url, stage) {
     const headers = { 'User-Agent': 'Glassworks-Gather' };
     if (token && url.startsWith(api + '/')) headers.Authorization = 'Bearer ' + token;
+    // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- every URL is built from the fixed source repository and a validated sha or frame id
     const response = await fetch(url, {
       headers,
       redirect: 'manual',

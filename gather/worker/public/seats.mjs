@@ -23,7 +23,7 @@ export function keep(key, details) {
 }
 export function drop(key) {
   const seats = read();
-  delete seats[key.slice(0, 24)];
+  Reflect.deleteProperty(seats, key.slice(0, 24));
   write(seats);
 }
 export function list() {

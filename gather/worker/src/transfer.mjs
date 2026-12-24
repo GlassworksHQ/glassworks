@@ -1,3 +1,4 @@
+/* global FixedLengthStream */
 import { binaryLimit, chunkSize } from '../public/transfers.mjs';
 import { imageKind } from './history.mjs';
 

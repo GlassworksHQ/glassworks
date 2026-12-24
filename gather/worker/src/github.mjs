@@ -14,6 +14,7 @@ async function github(path, token, method = 'GET', data, upload = false) {
   if (token) headers.Authorization = 'Bearer ' + token;
   if (data) headers['Content-Type'] = upload ? 'application/octet-stream' : 'application/json';
   const url = (upload ? 'https://uploads.github.com/repos/' : 'https://api.github.com/repos/') + path;
+  // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- the host is one of two fixed GitHub API bases
   const res = await fetch(url, {
     method,
     headers,
@@ -95,6 +96,7 @@ export async function githubAction(stub, key, user, b, env) {
     !['draft', 'publish'].includes(b.op) ||
     b.confirm !== true ||
     typeof b.version !== 'string' ||
+    // eslint-disable-next-line security/detect-unsafe-regex -- each repeat starts with a literal dot: linear
     !/^\d+(?:\.\d+){1,3}$/.test(b.version)
   )
     return response({ error: 'Review the stock image, version and destination with a signed-in maintainer.' }, 400);

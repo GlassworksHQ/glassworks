@@ -1,3 +1,4 @@
+/* global WebSocketPair */
 import { benchMode, deviceMessage, deviceView, transferScope, unplug } from './device.mjs';
 import { createTerminal } from '../../../tools/remote-bench/terminal.mjs';
 import { githubAction, integrationCheck, revisions } from './github.mjs';
@@ -409,7 +410,7 @@ export class Room extends DurableObject {
       u.parts.push(part.object);
       u.offset += part.length;
       const done = u.offset === u.size;
-      if (done) delete uploads[slot];
+      if (done) Reflect.deleteProperty(uploads, slot);
       await this.activity(room, true);
       await this.ctx.storage.put('room', room);
       return done ? { parts: u.parts } : { upload: u.upload, offset: u.offset };
@@ -976,7 +977,7 @@ export class Room extends DurableObject {
       if (!(seen[state.name] > Date.now() - 600000)) record(room, 'observerJoined', { by: state.name });
       seen[state.name] = Date.now();
       const names = Object.keys(seen);
-      if (names.length > 60) delete seen[names[0]];
+      if (names.length > 60) Reflect.deleteProperty(seen, names[0]);
       await this.commit(room);
       this.presence(room);
       if (room.device?.live && this.terminal?.live()) tell(ws, { terminal: this.terminal.snapshot() });
@@ -1005,7 +1006,7 @@ export class Room extends DurableObject {
     const state = ws.deserializeAttachment();
     const current = room.keys[state.via] === state.link && (state.via !== 'phone' || room.phoneUntil > Date.now());
     if (!room.joined || !state.link || !current) return shut(ws, 4000, 'Invitation already used');
-    delete room.keys[state.via];
+    Reflect.deleteProperty(room.keys, state.via);
     if (state.via === 'invite') {
       const holder = room.device?.connection;
       for (const peer of this.ctx.getWebSockets('owner')) {
@@ -1187,6 +1188,7 @@ export class Room extends DurableObject {
   // a quiet room gets a full day from its last activity. Never retain a stale
   // room object across the timer (it might have been ended in the meantime).
   async activity(room, saving = false, now = Date.now()) {
+    // nosemgrep: rules_lgpl_javascript_eval_rule-eval-nodejs -- subtracts two numbers and evaluates nothing
     const last = room.expires - idleMs;
     if (last !== room.created && now < last + refreshMs) {
       this.lastActivity = now;

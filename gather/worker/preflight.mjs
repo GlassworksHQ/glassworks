@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+// eslint-disable-next-line security/detect-non-literal-fs-filename -- the wrangler.json next to this script
 const config = JSON.parse(readFileSync(new URL('wrangler.json', import.meta.url)));
 const bucket = config.r2_buckets.find((binding) => binding.binding === 'FILES').bucket_name;
 const cli = fileURLToPath(new URL('node_modules/wrangler/bin/wrangler.js', import.meta.url));

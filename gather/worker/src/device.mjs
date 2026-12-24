@@ -107,6 +107,7 @@ async function propose(room, role, b, bucket, mode, refuse) {
     !Array.isArray(b.commands) ||
     !b.commands.length ||
     b.commands.length > 16 ||
+    // eslint-disable-next-line no-control-regex -- refuses control characters in a command except a lone Ctrl+C
     b.commands.some((s) => typeof s !== 'string' || s.length > 1024 || (/[\x00-\x1f\x7f]/.test(s) && s !== '\x03'))
   )
     return;

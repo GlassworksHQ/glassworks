@@ -20,6 +20,7 @@ function tab(t, url = origin) {
   t.after(() => window.close());
   window.AbortController = AbortController;
   Object.defineProperty(window.crypto, 'subtle', { value: crypto.subtle });
+  // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- a test client pointed at the local Worker
   window.fetch = (path, opts) => fetch(new URL(path, origin), { ...opts, headers: { ...opts?.headers, origin } });
   Object.assign(window, {
     Response,
@@ -32,11 +33,13 @@ function tab(t, url = origin) {
     AbortSignal,
   });
   window.loadBench = () => {
+    // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own built bundle in a test DOM
     window.eval(
       read('bench/device.js').replace(/export\s*\{\s*(\w+) as attachGather\s*\};?/, 'window.attachGather=$1;'),
     );
     return { attachGather: window.attachGather };
   };
+  // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own page script in a test DOM
   window.eval(app().replace('import("/bench/device.js")', 'window.loadBench()'));
   const el = (id) => window.document.getElementById(id);
   const saved = [];

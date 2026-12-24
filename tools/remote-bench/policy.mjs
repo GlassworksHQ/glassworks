@@ -36,16 +36,22 @@ export function redact(text) {
       '$1$2[redacted]',
     )
     .replace(
+      // eslint-disable-next-line security/detect-unsafe-regex -- bounded gaps and one open hex run: linear, timed in device.test.mjs
       /\b(ext(?:ended)?[ _]?pan[ _]?id|network[ _]?key|pskc|(?:mac|ether|hwaddr)(?:[ _]?addr(?:ess)?)?)([ \t]{1,8})[\da-f]{12,}\b/gi,
       '$1$2[redacted]',
     )
     .replace(/(?<![\w-])eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*/g, '[token-redacted]')
     .replace(/\b(Bearer[ \t]{1,8})[\w.~+/=-]{8,}/gi, '$1[redacted]')
+    // eslint-disable-next-line security/detect-unsafe-regex -- fixed counts only
     .replace(/(?<!blob:)\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/gi, '[GUID-redacted]')
+    // eslint-disable-next-line security/detect-unsafe-regex -- fixed counts only
     .replace(/\b(?:[\da-f]{2}[:-]){5,7}[\da-f]{2}\b/gi, '[MAC-redacted]')
     .replace(/(?<!sha256:)\b[\da-f]{32,}\b/gi, '[redacted]')
+    // eslint-disable-next-line security/detect-unsafe-regex -- fixed counts only
     .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '[address]')
+    // eslint-disable-next-line security/detect-unsafe-regex -- bounded groups, starting only at the head of a run: linear, timed in device.test.mjs
     .replace(/(?<![\da-f:])[\da-f]{0,4}(?::[\da-f]{0,4}){2,7}(?![\w:])/gi, ipv6)
+    // eslint-disable-next-line security/detect-unsafe-regex -- bounded groups and a bounded lookbehind: linear, timed in device.test.mjs
     .replace(/(?<=\b[a-z]{0,12}[g-z_]\w{0,12}:)[\da-f]{1,4}(?::[\da-f]{0,4}){2,7}(?![\w:])/gi, ipv6);
 }
 // Times, C++ scopes and MACs share the shape. An address has eight groups, or a gap and real digits.
@@ -75,6 +81,7 @@ export function kilnDiagnostic(transport, commands) {
 export function hostedDiagnostic(p) {
   if (p?.kind !== 'command' || p.impact !== 'read-only' || !Array.isArray(p.commands)) return false;
   const { transport, commands } = p;
+  // eslint-disable-next-line no-control-regex -- refuses any control character in a command
   if (commands.some(c => typeof c !== 'string' || /[\x00-\x1f\x7f]/.test(c))) return false;
   if (kilnDiagnostic(transport, commands)) return true;
   if (commands.length > 1 && commands.length <= 8)

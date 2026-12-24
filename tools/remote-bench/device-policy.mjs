@@ -42,6 +42,7 @@ function mmc(dev, start, count, address) {
 // reach a partition without looking like it, so none of them is accepted.
 export const adbPath = path =>
   typeof path === 'string' &&
+  // eslint-disable-next-line security/detect-unsafe-regex -- every segment starts with a slash, which no segment contains: linear
   /^(?:\/[\w.-]+)+$/.test(path) &&
   !path.split('/').some(part => part === '.' || part === '..') &&
   !/^\/(?:proc|sys)\//.test(path);
@@ -111,6 +112,7 @@ export function overlaps(a, b) {
   return a.device === b.device && a.start < b.start + b.count && b.start < a.start + a.count;
 }
 
+// eslint-disable-next-line security/detect-unsafe-regex -- every flag starts with a space and a dash: no two ways to match
 const setter = /^(?:env +set|setenv)(?: +-\w+)* +(\S+) *(.*)$/;
 const parts = command => command.split(/;|&&/).map(p => p.trim().replace(/^oem run /, ''));
 // Only complete command names. U-Boot also accepts abbreviations of commands and
@@ -121,6 +123,7 @@ const known =
 const words =
   /^(?:rootwait|ro|rw|quiet|splash|debug|nosmp|noinitrd|earlycon|earlyprintk|ignore_loglevel|skip_initramfs|serial|vidconsole|usbkbd|lcd|nulldev|yes|no|on|off|true|false|[yn])$/;
 function refused(cmd) {
+  // eslint-disable-next-line security/detect-unsafe-regex -- optional suffixes only, nothing repeated: linear
   if (/^mmc +(?:(?:list|info|part|rescan|read|reg)\b|dev(?: +\d(?: +[0124567])?)?$)/.test(cmd)) return false;
   if (/^env +(?:print|info)\b/.test(cmd)) return false;
   const set = setter.exec(cmd);
@@ -165,7 +168,8 @@ export function prohibited(transport, commands) {
 // owner as a step whose effects can't be known in advance.
 const name = '[A-Za-z0-9_][A-Za-z0-9_.-]*';
 const path = '/(?!\\S*\\.\\.)[A-Za-z0-9_./-]*';
-const only = (...forms) => new RegExp('^(?:' + forms.join('|') + ')$');
+// eslint-disable-next-line security/detect-non-literal-regexp, security-node/non-literal-reg-expr -- joins only the constant forms written below
+const only = (...forms) => new RegExp('^(?:' + forms.join('|') + ')$'); // nosemgrep: javascript_dos_rule-non-literal-regexp
 const reads = {
   adb: only(
     'getprop(?: ' + name + ')?',

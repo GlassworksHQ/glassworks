@@ -65,7 +65,7 @@ function observeSerial(text: string) {
   const restart = /resetting|starting kernel|restarting system|rebooting|U-Boot \d/i;
   const reset = restart.test(serialTail.slice(-24) + text) && !restart.test(serialTail.slice(-24));
   serialTail = (serialTail + text).slice(-4096);
-  const step = current ?? queue[0];
+  const step = current ?? queue.at(0);
   const next = serialState(serialTail, step?.transport === 'serial' ? step.waitPrompt : undefined);
   if (!next || (!reset && next === serialBoard)) return;
   if (reset || next === 'unknown' || next === 'autoboot' || next === 'linux') {
@@ -270,6 +270,7 @@ async function fetchVerifiedBlob(blobId: string, wantSha: string): Promise<Uint8
   if (embedded && !bridge) throw Error('Gather disconnected.');
   const resp = bridge
     ? await bridge.download(blobId)
+    // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- a same-origin path with encoded segments
     : await fetch(`/session/${encodeURIComponent(token())}/blobs/${encodeURIComponent(blobId)}`, { cache: 'no-store' });
   if (!resp.ok) throw new Error(`Failed to fetch blob ${blobId}: HTTP ${resp.status}`);
   const bytes = new Uint8Array(await resp.arrayBuffer());
@@ -292,7 +293,7 @@ async function uploadVerifiedBlob(bytes: Uint8Array): Promise<{ id: string; size
   const readId = current?.readIds?.[index] ?? current?.id;
   const resp =
     bridge && current
-      ? await bridge.upload(bytes, localSha, readId!, index)
+      ? await bridge.upload(bytes, localSha, readId ?? current.id, index)
       : await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/octet-stream' },
@@ -309,7 +310,9 @@ async function uploadVerifiedBlob(bytes: Uint8Array): Promise<{ id: string; size
     const device = opened.get(current.transport);
     if (meta.id !== readId || !device || device !== approvedHandle || !bridge)
       throw Error('The device disconnected during backup.');
-    const spec = readSpec(current.transport, current.commands[index]!);
+    const command = current.commands.at(index);
+    if (command === undefined) throw Error('The device disconnected during backup.');
+    const spec = readSpec(current.transport, command);
     if (spec) {
       if ((spec.size && spec.size !== bytes.length) || !bytes.length) throw Error('Incomplete backup.');
       const name = backupName(current.frame, spec.target, localSha);
@@ -353,9 +356,8 @@ async function privateConsole<T>(
   const send = async (cmd: string, echo = false) => {
     check();
     const deadline = Date.now() + (p.timeoutMs ?? 20000);
-    rx.text = '';
-    rx.synced = false;
-    rx.overrun = false;
+    // Not three assignments: TypeScript would then assume the reader never sets overrun.
+    Object.assign(rx, { text: '', synced: false, overrun: false });
     const mutate = /^mmc (write|erase) /.test(cmd);
     await writeSerialPaced(cmd, p.paceMs ?? 4);
     // Verify the exact line before Enter. Dropping even one digit could
@@ -365,12 +367,17 @@ async function privateConsole<T>(
         check();
         await sleep(5);
       }
-      if (rx.overrun || !/^(?:\s*(?:u-boot)?=>\s*)*$/i.test(rx.text.slice(0, -cmd.length)) || !rx.text.endsWith(cmd))
+      // Only prompts may precede the echo. Each repeat starts at a prompt, so noise can't make it backtrack.
+      // eslint-disable-next-line security/detect-unsafe-regex -- whitespace has one place to match in each repeat: linear
+      const promptsOnly = /^(?:\s*(?:(?:u-boot)?=>\s*)+)?$/i.test(rx.text.slice(0, -cmd.length));
+      if (rx.overrun || !promptsOnly || !rx.text.endsWith(cmd))
         throw Error('Serial echo did not match. Clear the command line on the panel before reconnecting.');
     }
     check();
     committed ||= mutate;
-    await serialWriter!.write(new Uint8Array([13]));
+    const writer = serialWriter;
+    if (!writer) throw Error('Serial disconnected.');
+    await writer.write(new Uint8Array([13]));
     const prompt = p.waitPrompt?.trim() || '=>';
     while (Date.now() < deadline) {
       check();
@@ -379,6 +386,7 @@ async function privateConsole<T>(
         .split(/[\r\n]/)
         .at(-1)
         ?.trim();
+      // eslint-disable-next-line security/detect-unsafe-regex -- every repeat starts at a prompt: linear
       if (last && (last === prompt || /^(?:(?:u-boot)?=>\s*)+$/i.test(last)) && text !== last) {
         rx.synced = true;
         if (rx.overrun && cmd.startsWith('md.b ')) return '';
@@ -412,35 +420,41 @@ async function privateConsole<T>(
 }
 
 async function runPrivateSerial(p: Proposal, signal: AbortSignal) {
-  const cmd = p.commands[0]!;
+  const [cmd = ''] = p.commands;
   if (p.binaryRead) {
     const range = readSpec('serial', cmd)?.range;
     if (!range) throw Error('Invalid MMC read.');
     const data = await privateConsole(p, signal, async send => {
-      const first = await readMmc(send, range, (msg, n) => progress(msg, n / 2));
-      const second = await readMmc(send, range, (_, n) => progress('Checking MMC', (1 + n) / 2));
+      const first = await readMmc(send, range, (msg, n) => {
+        progress(msg, n / 2);
+      });
+      const second = await readMmc(send, range, (_, n) => {
+        progress('Checking MMC', (1 + n) / 2);
+      });
       if (!first.every((b, i) => b === second[i])) throw Error('The two MMC reads did not match.');
       return first;
     });
     const blob = await uploadVerifiedBlob(data);
     return range.target + ' → blob:' + blob.id + ' ' + blob.size + ' sha256:' + blob.sha256 + '\n';
   }
-  const originals = p.backups!.map(b => {
-    const bytes = evidence.get(b.id!)?.serialBytes;
+  if (!p.backups) throw Error('The MMC backup is no longer available.');
+  const originals = p.backups.map(b => {
+    const bytes = evidence.get(b.id ?? '')?.serialBytes;
     const range = readSpec('serial', 'read-blob ' + b.target)?.range;
     if (!bytes || !range) throw Error('The MMC backup is no longer available.');
     return { bytes, range };
   });
   const epoch = generation;
   if (cmd.startsWith('flash-blob ')) {
-    const args = cmd.split(/ +/);
-    const bytes = await fetchVerifiedBlob(args[4]!, args[5]!);
+    const [, , , , blobId, sha] = cmd.split(/ +/);
+    if (!blobId || !sha) throw Error('Invalid MMC image.');
+    const bytes = await fetchVerifiedBlob(blobId, sha);
     const range = flashRange(cmd, bytes.length);
     if (!range || p.sizes?.[0] !== bytes.length) throw Error('Invalid MMC image.');
     if (generation !== epoch) throw Error('The connection changed.');
     await privateConsole(p, signal, send => writeMmc(send, range, progress, originalBlocks(range, originals), bytes));
   } else {
-    const operations = rawScript(current!.commands);
+    const operations = rawScript(current?.commands ?? []);
     if (!operations) throw Error('Invalid MMC script.');
     for (const range of operations) {
       if (generation !== epoch) throw Error('The connection changed.');
@@ -453,19 +467,24 @@ async function runPrivateSerial(p: Proposal, signal: AbortSignal) {
 }
 
 async function runLocalSave(p: Proposal, signal: AbortSignal) {
-  const spec = readSpec(p.transport, p.commands[0]!)!;
+  const spec = readSpec(p.transport, p.commands[0] ?? '');
+  if (!spec) throw Error('Invalid backup request.');
   const link = bridge;
   const check = () => {
     signal.throwIfAborted();
     if (!link || link !== bridge || approvedHandle !== opened.get(p.transport)) throw Error('Device changed.');
   };
   let size = spec.size;
-  if (p.transport === 'fastboot') size = await fastbootDev!.partitionSize(spec.target);
+  if (p.transport === 'fastboot') {
+    if (!fastbootDev) throw Error('Device changed.');
+    size = await fastbootDev.partitionSize(spec.target);
+  }
   if (!destination && size && size > memoryLimit)
     throw Error('For large backups use desktop Chrome or Edge with file saving enabled.');
-  async function* source(offset: number) {
-    if (spec.range) {
-      yield await privateConsole(p, signal, send => readMmc(send, spec.range!, progress));
+  const source = async function* (offset: number) {
+    const { range } = spec;
+    if (range) {
+      yield await privateConsole(p, signal, send => readMmc(send, range, progress));
     } else if (p.transport === 'rockusb') {
       const start = Number(spec.target.split(' ')[0]);
       for (let at = offset; at < size!; at += 4 * 1048576) {
@@ -490,7 +509,7 @@ async function runLocalSave(p: Proposal, signal: AbortSignal) {
       }
       if (offset) throw Error('Short ADB read.');
     }
-  }
+  };
   const saved = await saveTwice(source, destination, saveName, check, progress, size, spec.limit);
   destination = undefined;
   result!.saved = { target: spec.target, ...saved };
@@ -1252,7 +1271,8 @@ async function execute(p: Proposal, automatic = false, backupConfirmed = false, 
     error = '';
   try {
     if (p.localSave) {
-      const spec = readSpec(p.transport, p.commands[0]!)!;
+      const spec = readSpec(p.transport, p.commands[0] ?? '');
+      if (!spec) throw Error('Invalid backup request.');
       saveName = backupName(p.frame, spec.target);
       try {
         destination = await chooseDestination(saveName);
