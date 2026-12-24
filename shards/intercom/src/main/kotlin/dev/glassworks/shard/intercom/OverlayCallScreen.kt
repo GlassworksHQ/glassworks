@@ -14,6 +14,7 @@ import dev.glassworks.shard.ButtonKind
 import dev.glassworks.shard.Overlay
 import dev.glassworks.shard.OverlayOptions
 import dev.glassworks.shard.ShardContext
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * The call as an overlay over the dashboard, in the panel's frame and its theme ([ShardContext.theme]). Every card has
@@ -84,7 +85,13 @@ class OverlayCallScreen(
     }.let {}
 
     /** What this panel's camera sends, from the camera's thread. One that arrives after it went off isn't shown. */
-    fun selfView(view: SelfView) = main.post { if (filming) inCall?.picture?.self(view) }.let {}
+    fun selfView(view: SelfView) {
+        // Only the newest: a slow main thread doesn't get a queue of them.
+        if (newest.getAndSet(view) != null) return
+        main.post { newest.getAndSet(null)?.let { if (filming) inCall?.picture?.self(it) } }
+    }
+
+    private val newest = AtomicReference<SelfView?>()
 
     private fun set(button: TextView, label: String, run: () -> Calls.Problem?) {
         button.text = label

@@ -90,8 +90,8 @@ class Calls(
     /** Where the call is. [word] is the state Home Assistant sees. */
     sealed class State(val word: String) {
         object Idle : State("idle")
-        /** [panel]: the calling panel's id, for a call between panels. */
-        data class Ringing(val id: String, val caller: String, val panel: String? = null) : State("ringing")
+        /** [panel]: the calling panel's id, for a call between panels. [camera]: the card says they'll see this panel. */
+        data class Ringing(val id: String, val caller: String, val panel: String? = null, val camera: Boolean = false) : State("ringing")
         /** Calling out; [id] comes with the agent's first event about it. [panel]: the called panel's id. */
         data class Calling(val id: String?, val target: String, val hangUpWhenKnown: Boolean = false, val panel: String? = null) : State("calling")
         /** [camera]: whether this panel's camera is on, or null with nobody to show it to. */
@@ -187,9 +187,10 @@ class Calls(
             sip.decline(e.id)
             return
         }
-        state = State.Ringing(e.id, caller, panel)
+        val seen = camera.ready && e.media.canSend
+        state = State.Ringing(e.id, caller, panel, seen)
         ringer.start()
-        screen.incoming(caller, camera.ready && e.media.canSend)
+        screen.incoming(caller, seen)
         changed()
     }
 
@@ -215,10 +216,10 @@ class Calls(
         audio(true)
         val since = clock()
         val s = State.InCall(id, peer, since, muted = false, video = if (media.receiving) videoFor(id) else null,
-            camera = if (media.canSend && camera.ready) CameraButton(on = offered) else null)
+            camera = if (media.canSend && camera.ready) CameraButton(on = offered && media.sending) else null)
         show(s)
         film(s, media)
-        // The camera went away while it rang (the privacy switch): the other side shouldn't wait for a picture.
+        // The camera went away while it rang (the privacy switch), or they didn't take it: nobody waits for a picture.
         if (offered && media.canSend && s.camera?.on != true) sip.camera(id, false)
         changed()
     }
@@ -238,6 +239,8 @@ class Calls(
             camera = s.camera ?: if (media.canSend && camera.ready) CameraButton(on = false) else null,
         )
         if (now != s) show(now)
+        // They stopped taking this panel's picture (a hold, say). It goes out again on a tap here, not on their word.
+        if (filming && !media.sending) return cameraLost(s.id)
         film(now, media)
     }
 
@@ -269,6 +272,9 @@ class Calls(
 
     /** The panel took the camera's pictures away while a call was sending them ([dev.glassworks.shard.ShardEvent.ClaimHeld]). */
     fun cameraTaken() = post { if (filming) (state as? State.InCall)?.let { cameraLost(it.id) } }
+
+    /** The owner turned the camera off for calls, during one maybe. */
+    fun cameraOff() = post { (state as? State.InCall)?.let { cameraLost(it.id) } }
 
     /** Surface callbacks cross to the SIP executor. A late callback cannot attach to a different call. */
     private fun videoFor(id: String) = CallVideo { surface ->
@@ -381,11 +387,12 @@ class Calls(
 
     /**
      * Answers the call that's ringing. [here]: someone did it on this panel's screen. Their camera goes on then, if
-     * it's on for calls. When Home Assistant answers, nobody here agreed to be seen: it waits for a tap.
+     * it's on for calls and the card said so. When Home Assistant answers, nobody here agreed to be seen: it waits for a
+     * tap.
      */
     fun answer(here: Boolean): Problem? = await {
         val s = state as? State.Ringing ?: return@await NO_CALL
-        offered = here && camera.ready
+        offered = here && s.camera && camera.ready
         ringer.stop()
         val header = s.panel?.let { gate?.answerHeader(s.id, it) }
         val err = if (s.panel != null && header != null) sip.answer(s.id, header, offered) else sip.answer(s.id, offered)

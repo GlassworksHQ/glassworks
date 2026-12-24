@@ -3,6 +3,8 @@
 package dev.glassworks.shard.intercom
 
 import android.media.MediaCodec
+import dev.glassworks.shard.CameraAnalyzer
+import dev.glassworks.shard.ShardCamera
 import dev.glassworks.shard.testing.FakeCameraFrame
 import dev.glassworks.shard.testing.FakeCameraPlane
 import dev.glassworks.shard.testing.FakeShardCamera
@@ -67,6 +69,12 @@ class CameraPictureTest {
         }
         assertArrayEquals(byteArrayOf(6), sets.picture(byteArrayOf(6), 0, 8)!!.data)
         assertNull(sets.picture(ByteArray(0), 0, 9))
+        // Some give the SPS and the PPS one after the other. New ones later replace both.
+        for (n in listOf<Byte>(3, 8)) {
+            assertNull(sets.picture(byteArrayOf(n), MediaCodec.BUFFER_FLAG_CODEC_CONFIG, 10))
+            assertNull(sets.picture(byteArrayOf(4), MediaCodec.BUFFER_FLAG_CODEC_CONFIG, 10))
+            assertArrayEquals(byteArrayOf(n, 4, 5), sets.picture(byteArrayOf(5), MediaCodec.BUFFER_FLAG_KEY_FRAME, 11)!!.data)
+        }
     }
 
     @Test fun `the device's own encoder comes before Android's`() {
@@ -128,6 +136,20 @@ class CameraPictureTest {
         assertEquals(1, log.count { it == "lost" })
         camera.stop()
         assertFalse(shared.isHeld)
+    }
+
+    @Test fun `a camera that opens but won't start for the call is let go and lost`() {
+        val lost = CountDownLatch(1)
+        val released = CountDownLatch(1)
+        val failing = object : ShardCamera by shared {
+            override fun analyze(maxFps: Float, analyzer: CameraAnalyzer?) = throw IllegalStateException("disconnected")
+            override fun release() { shared.release(); released.countDown() }
+        }
+        val camera = PanelCamera(failing, { true }, {}, {}, { _, _, _ -> error("no frame came") })
+        camera.start(921_600, { false }, lost::countDown)
+        assertTrue(lost.await(5, TimeUnit.SECONDS) && released.await(5, TimeUnit.SECONDS))
+        assertFalse(shared.isHeld)
+        camera.shutdown()
     }
 
     @Test fun `a camera that won't open is lost, not waited for`() {

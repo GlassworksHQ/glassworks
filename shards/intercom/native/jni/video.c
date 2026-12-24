@@ -414,8 +414,8 @@ void intercom_agreed(const struct call *call)
 
 void intercom_established(const struct call *call)
 {
-	/* No video was agreed. If the other side adds some later, this side starts out not sending. */
-	if (camera == call && !call_has_video(call)) camera = NULL;
+	/* The other side didn't take the camera. If it wants it later, this side starts out not sending. */
+	if (camera == call && !intercom_sending(call)) camera = NULL;
 }
 
 void intercom_closed(const struct call *call)

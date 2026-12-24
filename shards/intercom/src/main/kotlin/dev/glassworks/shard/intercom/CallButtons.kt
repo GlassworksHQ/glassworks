@@ -26,11 +26,7 @@ internal class CallButtons(ctx: Context, buttons: List<View>, private val rowHei
         val tall = MeasureSpec.makeMeasureSpec(rowHeight, MeasureSpec.EXACTLY)
         views.forEach { it.measure(free, tall) }
         val room = width - paddingLeft - paddingRight
-        val wanted = views.associateWith { it.measuredWidth }
-        // Two buttons stay side by side, as the ringing card's always have.
-        val ways = if (childCount <= 2) listOf(listOf(views)) else
-            listOf(listOf(views), listOf(views.dropLast(1), views.takeLast(1)), views.map(::listOf))
-        rows = ways.firstOrNull { way -> way.all { row -> row.all { wanted.getValue(it) <= share(room, row.size) } } } ?: ways.last()
+        rows = buttonRows(views.map { it to it.measuredWidth }) { share(room, it) }
         setMeasuredDimension(width, paddingTop + paddingBottom + rows.size * rowHeight + (rows.size - 1) * gap)
         rows.forEach { row ->
             val each = MeasureSpec.makeMeasureSpec(share(room, row.size), MeasureSpec.EXACTLY)
@@ -49,4 +45,13 @@ internal class CallButtons(ctx: Context, buttons: List<View>, private val rowHei
             }
         }
     }
+}
+
+/** [buttons], each with the width its label needs, in the fewest rows they fit. [share]: a button's width with so many in a row. */
+internal fun <B> buttonRows(buttons: List<Pair<B, Int>>, share: (Int) -> Int): List<List<B>> {
+    // Two buttons stay side by side, as the ringing card's always have.
+    val ways = if (buttons.size <= 2) listOf(listOf(buttons)) else
+        listOf(listOf(buttons), listOf(buttons.dropLast(1), buttons.takeLast(1)), buttons.map(::listOf))
+    val way = ways.firstOrNull { rows -> rows.all { row -> row.all { (_, wanted) -> wanted <= share(row.size) } } } ?: ways.last()
+    return way.map { row -> row.map { it.first } }
 }

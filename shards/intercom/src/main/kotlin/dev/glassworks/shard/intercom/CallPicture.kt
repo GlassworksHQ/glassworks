@@ -57,8 +57,8 @@ internal class CallPicture(ctx: Context, theme: ShardTheme, private val stream: 
         val same = ownPixels?.takeIf { it.width == view.width && it.height == view.height }
         val pixels = same ?: Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { ownPixels = it }
         pixels.setPixels(view.argb, 0, view.width, 0, 0, view.width, view.height)
+        if (same != null && own.visibility == VISIBLE) return own.invalidate()
         own.setImageBitmap(pixels)
-        if (same != null && own.visibility == VISIBLE) return
         own.visibility = VISIBLE
         show()
         requestLayout()
@@ -92,7 +92,7 @@ internal class CallPicture(ctx: Context, theme: ShardTheme, private val stream: 
             val at = own.layoutParams as LayoutParams
             at.width = w
             at.height = h
-            at.setMargins(0, 0, gap, gap)
+            if (layoutDirection == LAYOUT_DIRECTION_RTL) at.setMargins(gap, 0, 0, gap) else at.setMargins(0, 0, gap, gap)
         }
         super.onMeasure(
             MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),

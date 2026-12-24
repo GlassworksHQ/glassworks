@@ -338,6 +338,75 @@ class CallsTest {
         assertEquals("in call gate camera off", screenLog.last())
     }
 
+    @Test fun `answering shows nobody a camera the card didn't mention`() {
+        val calls = filmed()
+        // The offer has no video yet, or only comes with the answer.
+        calls.ringing("door", Media.NONE)
+        assertEquals("incoming door", screenLog.last())
+        assertNull(calls.answer(here = true))
+        assertEquals("answer door", log.last())
+        sip.send(SipEvent.Established("door", media = BOTH.copy(sending = false)))
+        assertEquals("a tap away", "in call door camera off", screenLog.last())
+        sip.send(SipEvent.Closed("door", ""))
+        // The camera came back while it rang.
+        camera.ready = false
+        calls.ringing("gate")
+        camera.ready = true
+        assertNull(calls.answer(here = true))
+        assertEquals("answer gate", log.last())
+    }
+
+    @Test fun `once the other side stops taking the camera, only a tap here sends it again`() {
+        val calls = filmed()
+        calls.ringing("door")
+        assertNull(calls.answer(here = true))
+        sip.send(SipEvent.Established("door", media = BOTH))
+        log.clear()
+        // On hold, or it only wants to be seen.
+        sip.send(SipEvent.Video("door", BOTH.copy(sending = false)))
+        assertEquals(listOf("stop filming", "camera door false"), log)
+        assertEquals("in call door camera off", screenLog.last())
+        sip.send(SipEvent.Video("door", BOTH))
+        assertTrue("not on its word", log.none { it.startsWith("film") })
+        assertNull(calls.camera(true))
+        // The answer to what was offered before the tap says nothing about the tap.
+        sip.send(SipEvent.Video("door", BOTH.copy(sending = false)))
+        assertEquals("in call door camera on", screenLog.last())
+        sip.send(SipEvent.Video("door", BOTH))
+        assertEquals("film 921600", log.last())
+        sip.send(SipEvent.Closed("door", ""))
+
+        // A call out that's answered without taking it.
+        assertNull(calls.dial("sip:101@homeassistant.local"))
+        sip.send(SipEvent.Outgoing("out", "sip:101@homeassistant.local"))
+        log.clear()
+        sip.send(SipEvent.Established("out", media = BOTH.copy(sending = false)))
+        assertEquals("in call 101 camera off", screenLog.last())
+        assertTrue(log.toString(), "camera out false" in log && log.none { it.startsWith("film") })
+    }
+
+    @Test fun `a label that doesn't fit gives Hang up its own row, then every button`() {
+        fun rows(room: Int, vararg widths: Int) =
+            buttonRows(widths.mapIndexed { i, w -> i to w }) { (room - 10 * (it - 1)) / it }.map { it.size }
+        assertEquals(listOf(3), rows(320, 100, 100, 100))
+        assertEquals(listOf(2, 1), rows(320, 101, 90, 90))
+        assertEquals(listOf(2, 1), rows(320, 155, 155, 200))
+        assertEquals(listOf(1, 1, 1), rows(320, 90, 156, 90))
+        assertEquals("two stay side by side", listOf(2), rows(100, 90, 90))
+    }
+
+    @Test fun `turning the camera off for calls stops the one that's on`() {
+        val calls = filmed()
+        calls.ringing("door")
+        assertNull(calls.answer(here = true))
+        sip.send(SipEvent.Established("door", media = BOTH))
+        log.clear()
+        calls.cameraOff()
+        settle()
+        assertEquals(listOf("stop filming", "camera door false"), log)
+        assertEquals("in call door camera off", screenLog.last())
+    }
+
     @Test fun `a camera the other side doesn't take goes back to off, and can be tried again`() {
         val calls = filmed()
         calls.ringing("door")

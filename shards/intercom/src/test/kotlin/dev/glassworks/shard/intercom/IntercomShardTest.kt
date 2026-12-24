@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import dev.glassworks.esphome.ActionCall
 import dev.glassworks.esphome.ApiAction
 import dev.glassworks.esphome.DeviceIdentity
+import dev.glassworks.shard.Claim
 import dev.glassworks.shard.Setting
 import dev.glassworks.shard.SettingEntity
 import dev.glassworks.shard.ShardEvent
@@ -30,6 +31,7 @@ class IntercomShardTest {
         override fun account(aor: String?, password: String?) = 0.also { sipLog += "account $aor password=${password != null}" ; lastPassword = password }
         override fun dial(uri: String, camera: Boolean) = 0.also { sipLog += "dial $uri${if (camera) " with camera" else ""}" }
         override fun answer(id: String, camera: Boolean) = 0.also { sipLog += "answer $id${if (camera) " with camera" else ""}" }
+        override fun camera(id: String, on: Boolean) = 0.also { sipLog += "camera $id $on" }
         override fun decline(id: String) = 0
         override fun hangUp(id: String) = 0
         override fun mute(id: String, muted: Boolean) = 0
@@ -238,6 +240,52 @@ class IntercomShardTest {
         assertEquals("dial sip:101@192.0.2.10 with camera", sipLog.last())
         assertFalse("not opened for a call nobody has answered", context.camera.isHeld)
         shard.stop()
+    }
+
+    @Test fun `Home Assistant's answer shows nobody, and the switch and the privacy switch each stop the camera`() {
+        prefs.values["camera"] = true
+        hasCamera = true
+        shard.start(context)
+        settle()
+        val both = Media(receiving = true, sending = true, canSend = true, maxPixels = 921_600)
+        val answer = shard.entities().single { it.objectId == "shard_intercom_answer" } as ApiAction
+        sip.listener(SipEvent.Incoming("c1", "sip:door@192.0.2.10", null, media = both.copy(sending = false)))
+        Thread.sleep(200)
+        handler("shard_intercom_answer")(ActionCall(answer, emptyMap(), false))
+        assertEquals("answer c1", sipLog.last())
+        sip.listener(SipEvent.Established("c1", media = both.copy(sending = false)))
+        Thread.sleep(200)
+        assertFalse(context.camera.isHeld)
+        sip.listener(SipEvent.Closed("c1", ""))
+        Thread.sleep(200)
+
+        fun callOut(id: String) {
+            prefs.values["server"] = "192.0.2.10"
+            call("101")
+            sip.listener(SipEvent.Outgoing(id, "sip:101@192.0.2.10"))
+            sip.listener(SipEvent.Established(id, media = both))
+            waitFor("the camera on $id") { context.camera.analyzer != null }
+        }
+        callOut("c2")
+        prefs.values["camera"] = false
+        shard.onEvent(ShardEvent.SettingChanged("camera"))
+        waitFor("the camera let go") { !context.camera.isHeld }
+        assertTrue(sipLog.toString(), "camera c2 false" in sipLog)
+        sip.listener(SipEvent.Closed("c2", ""))
+        Thread.sleep(200)
+
+        prefs.values["camera"] = true
+        callOut("c3")
+        shard.onEvent(ShardEvent.ClaimHeld(Claim.Kind.CAMERA, true))
+        waitFor("the camera let go") { !context.camera.isHeld }
+        assertTrue(sipLog.toString(), "camera c3 false" in sipLog)
+        sip.listener(SipEvent.Closed("c3", ""))
+        Thread.sleep(200)
+
+        // The shard stops mid-call: the camera goes with it.
+        callOut("c4")
+        shard.stop()
+        assertFalse(context.camera.isHeld)
     }
 
     @Test fun `the call's volume follows the panel's, the call stream goes to full for a call and always comes back`() {

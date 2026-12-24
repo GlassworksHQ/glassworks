@@ -38,18 +38,20 @@ internal class PanelCamera(
         stop()
         val r = Run(maxPixels, send, lost)
         run = r
-        r.opening = opening.submit {
-            val taken = camera.take()
-            when {
-                // stop() came while the camera was opening.
-                r.over -> if (taken) camera.release()
-                !taken -> r.logLost("the camera didn't open")
-                else -> {
-                    camera.analyze(FPS, r)
-                    if (r.over) camera.release()
-                }
-            }
+        r.opening = opening.submit { open(r) }
+    }
+
+    @Suppress("TooGenericExceptionCaught") // opening it at the call's rate throws whatever the camera does
+    private fun open(r: Run) {
+        if (r.over) return
+        if (!camera.take()) return r.logLost("the camera didn't open")
+        try {
+            // stop() may have come while the camera was opening.
+            if (!r.over) camera.analyze(FPS, r)
+        } catch (e: Exception) {
+            r.logLost("the camera didn't start: ${e.javaClass.simpleName}")
         }
+        if (r.over) camera.release()
     }
 
     override fun stop() {
@@ -57,8 +59,8 @@ internal class PanelCamera(
         run = null
         r.end()
         r.opening?.cancel(true)
-        // Once this returns no frame is being worked on, so the encoder has no user.
         camera.release()
+        // Core waits for a frame still being worked on, but not for long. The encoder closes after it either way.
         r.close()
     }
 
@@ -96,7 +98,7 @@ internal class PanelCamera(
                 picture.copy(frame)
                 val now = SendSize.of(picture.width, picture.height, picture.degrees, maxPixels)
                     ?: return logLost("no size fits ${picture.width}x${picture.height}")
-                val e = synchronized(this) {
+                synchronized(this) {
                     if (over) return
                     // The panel was turned, or the camera changed its size.
                     if (now != size || picture.degrees != degrees) {
@@ -105,9 +107,10 @@ internal class PanelCamera(
                     }
                     size = now
                     degrees = picture.degrees
-                    encoding ?: encoder(now, { p -> !over && send(p) }, { logLost("the encoder stopped") }).also { encoding = it }
+                    val e = encoding ?: encoder(now, { p -> !over && send(p) }, { logLost("the encoder stopped") }).also { encoding = it }
+                    // In here: close() must not free the codec's memory while a picture is written into it.
+                    e.encode(picture, frame.timestampNanos / 1000)
                 }
-                e.encode(picture, frame.timestampNanos / 1000)
                 if (frames++ % PREVIEW_EVERY == 0 && !over) preview(picture.selfView(PREVIEW_SIDE))
             } catch (e: Exception) {
                 logLost("${e.javaClass.simpleName}: ${e.message}")

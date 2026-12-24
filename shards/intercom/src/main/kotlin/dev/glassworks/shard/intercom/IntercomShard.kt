@@ -370,7 +370,10 @@ class IntercomShard(
             is ShardEvent.SettingChanged -> when (event.key) {
                 SERVER, ACCOUNT, DISPLAY_NAME -> post(::applyAccount)
                 Panels.ADD -> post(::addPanel)
-                CAMERA -> post(::showSettings)
+                CAMERA -> {
+                    if (!shard.prefs.getBoolean(CAMERA, false)) calls?.cameraOff()
+                    post(::showSettings)
+                }
             }
             is ShardEvent.ButtonPressed -> pressed(event.key)
             is ShardEvent.HomeAssistantConnected -> post(::askHomeAssistant)

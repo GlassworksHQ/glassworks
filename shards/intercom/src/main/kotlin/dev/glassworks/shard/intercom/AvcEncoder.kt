@@ -3,7 +3,6 @@
 package dev.glassworks.shard.intercom
 
 import android.media.MediaCodec
-import android.media.MediaCodecInfo
 import android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible
 import android.media.MediaCodecInfo.CodecProfileLevel
 import android.media.MediaCodecList
@@ -20,28 +19,27 @@ internal class AvcEncoder(
     private val size: SendSize,
     private val send: (Picture) -> Boolean,
     private val failed: () -> Unit,
-    log: (String) -> Unit,
+    private val log: (String) -> Unit,
 ) : PictureEncoder {
-    private val codec: MediaCodec = open(size, log)
-    private val stride: Int
-    private val rows: Int
+    private val codec: MediaCodec
+    /** The input buffer [open] tried the codec with: the first picture's. */
+    private var tried: Int
     @Volatile private var closed = false
     private val sender: Thread
 
     init {
-        val input = runCatching { codec.inputFormat }.getOrNull()
-        stride = input.int(MediaFormat.KEY_STRIDE, size.width)
-        rows = input.int("slice-height", size.height)
+        val (codec, buffer) = open(size, log)
+        this.codec = codec
+        tried = buffer
         sender = Thread(::drain, "intercom-encoder").apply { start() }
     }
 
-    private fun MediaFormat?.int(key: String, least: Int) =
-        maxOf(least, runCatching { this?.takeIf { it.containsKey(key) }?.getInteger(key) }.getOrNull() ?: 0)
-
     override fun encode(picture: CameraPicture, ptsUs: Long) {
         // A busy encoder skips the frame: the next one is newer.
-        val i = codec.dequeueInputBuffer(0)
+        val i = if (tried >= 0) tried else codec.dequeueInputBuffer(0)
         if (i < 0) return
+        tried = -1
+        // All of it, whatever the device leaves between the rows and the planes.
         val capacity = codec.getInputBuffer(i)?.capacity() ?: 0
         val image = codec.getInputImage(i) ?: error("no input image")
         val planes = image.planes
@@ -57,12 +55,14 @@ internal class AvcEncoder(
             )
             if (err != 0) error("a plane didn't fit ($err)")
         }
-        codec.queueInputBuffer(i, 0, minOf(capacity, stride * rows * 3 / 2), ptsUs, 0)
+        codec.queueInputBuffer(i, 0, capacity, ptsUs, 0)
     }
 
     override fun close() {
         closed = true
-        if (Thread.currentThread() !== sender) sender.join(CLOSE_WAIT_MS)
+        sender.join(CLOSE_WAIT_MS)
+        // Freed under a thread that still reads from it, it would take the app down: the garbage collector gets it later.
+        if (sender.isAlive) return log("the encoder's thread still runs after $CLOSE_WAIT_MS ms")
         runCatching { codec.stop() }
         runCatching { codec.release() }
     }
@@ -89,16 +89,20 @@ internal class AvcEncoder(
 
     private fun keyframe() = codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
 
-    /** Keeps the encoder's SPS and PPS, which most give once, and puts them before every keyframe. */
+    /** Keeps the encoder's SPS and PPS, which most give once, together or one after the other, and puts them before every keyframe. */
     class ParameterSets {
         private var sets = ByteArray(0)
+        /** A picture came since: the next ones replace these. */
+        private var used = false
 
         fun picture(bytes: ByteArray, flags: Int, ptsUs: Long): Picture? {
             if (flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) {
-                sets = bytes
+                sets = if (used) bytes else sets + bytes
+                used = false
                 return null
             }
             if (bytes.isEmpty()) return null
+            used = true
             val key = flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
             val data = if (key) sets + bytes else bytes
             return Picture(data, data.size, key, ptsUs)
@@ -106,7 +110,8 @@ internal class AvcEncoder(
     }
 
     companion object {
-        private const val CLOSE_WAIT_MS = 500L
+        private const val CLOSE_WAIT_MS = 2_000L
+        private const val TRY_WAIT_US = 200_000L
         private const val DRAIN_WAIT_US = 50_000L
         /** A door station that never asks for a keyframe recovers from a loss within this. */
         private const val KEYFRAME_S = 2
@@ -120,9 +125,9 @@ internal class AvcEncoder(
             return n.startsWith("omx.google.") || n.startsWith("c2.android.") || (!n.startsWith("omx.") && !n.startsWith("c2."))
         }
 
-        /** The device's own encoder first, then Android's, whichever takes [size]. */
+        /** The device's own encoder first, then Android's, whichever takes [size] and lets us write a picture. */
         @Suppress("TooGenericExceptionCaught") // configure and start throw whatever the vendor's codec does
-        private fun open(size: SendSize, log: (String) -> Unit): MediaCodec {
+        private fun open(size: SendSize, log: (String) -> Unit): Pair<MediaCodec, Int> {
             val names = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
                 .filter { it.isEncoder && MediaFormat.MIMETYPE_VIDEO_AVC in it.supportedTypes.map(String::lowercase) }
                 .filter { COLOR_FormatYUV420Flexible in it.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).colorFormats }
@@ -130,7 +135,6 @@ internal class AvcEncoder(
             val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, size.width, size.height).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, COLOR_FormatYUV420Flexible)
                 setInteger(MediaFormat.KEY_BIT_RATE, bitrate(size.width, size.height))
-                setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)
                 setInteger(MediaFormat.KEY_FRAME_RATE, PanelCamera.FPS.toInt())
                 setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, KEYFRAME_S)
                 setInteger(MediaFormat.KEY_PROFILE, CodecProfileLevel.AVCProfileBaseline)
@@ -142,8 +146,11 @@ internal class AvcEncoder(
                     codec = MediaCodec.createByCodecName(name)
                     codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
                     codec.start()
+                    // Some say they take any YUV and then give no image to write it to.
+                    val i = codec.dequeueInputBuffer(TRY_WAIT_US)
+                    if (i >= 0) checkNotNull(codec.getInputImage(i)) { "no input image" }
                     log("camera on: ${size.width}x${size.height} with $name")
-                    return codec
+                    return codec to i
                 } catch (e: Exception) {
                     log("$name refused ${size.width}x${size.height}: ${e.javaClass.simpleName}")
                     codec?.release()
