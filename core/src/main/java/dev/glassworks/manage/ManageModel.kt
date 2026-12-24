@@ -10,9 +10,10 @@ import dev.glassworks.pane.SettingsSection
 
 /**
  * One status tile on the Overview: a label, the value with its dot, and a line under it. [href]: the tile
- * opens a page (one of the QR flows, e.g. `/signin` while the panel isn't signed in).
+ * opens a page (one of the QR flows, e.g. `/signin` while the panel isn't signed in). [inFile]: [value] names something of
+ * the home, a Wi-Fi network: what the diagnostics file says in its place.
  */
-data class Tile(val label: String, val value: String, val detail: String, val tone: Tone?, val href: String? = null) {
+data class Tile(val label: String, val value: String, val detail: String, val tone: Tone?, val href: String? = null, val inFile: String? = null) {
     enum class Tone { OK, WORKING, PROBLEM, OFF }
 }
 

@@ -309,7 +309,7 @@ open class AppManage(
             appendLine("Frame: ${runtime.frame.board}, Android ${Build.VERSION.RELEASE}, ${Build.MODEL}")
             appendLine("Device up: ${SystemClock.elapsedRealtime() / 1000} s; app up ${s.uptimeMs / 1000} s")
             appendLine("Home Assistant: ${s.haBase ?: "none"}; panel signed in: ${HaAuth.signedIn}${if (HaAuth.movedAway) " (moved)" else ""}; added: ${prefs.haSeen}")
-            for (t in s.tiles) appendLine("${t.label}: ${t.value} (${t.detail})")
+            for (t in s.tiles) appendLine(tileLine(t))
             appendLine()
             appendLine("Panes:")
             for (p in s.panes) appendLine("  ${p.id}: ${p.state.kind} ${p.state.detail}")
@@ -391,7 +391,7 @@ open class AppManage(
             Log.w(TAG, "can't read the Wi-Fi link", e)
             return Tile(manageText("manage.wifi.label"), manageText("manage.unknown"), "", null)
         } ?: return Tile(manageText("manage.wifi.label"), manageText("manage.disconnected"), "", Tile.Tone.PROBLEM)
-        return Tile(manageText("manage.wifi.label"), link.ssid ?: manageText("manage.connected"), listOfNotNull(link.rssi?.let { "$it dBm".replace('-', '−') }, link.ipv4).joinToString(" · "), Tile.Tone.OK)
+        return wifiTile(link)
     }
 
     private fun engineTile(): Tile = engineTile(runtime.engine.name, vitroTurnedOff = prefs.vitroTurnedOff != null,
@@ -496,6 +496,14 @@ open class AppManage(
 
         /** How long a restart or reboot waits, so the page that started it reaches the browser first. */
         const val ACTION_DELAY_MS = 1_000L
+
+        /** A tile's line in the diagnostics file, which people post: never the Wi-Fi network's name. */
+        fun tileLine(t: Tile) = "${t.label}: ${t.inFile ?: t.value} (${t.detail})"
+
+        fun wifiTile(link: WifiLink) = Tile(
+            manageText("manage.wifi.label"), link.ssid ?: manageText("manage.connected"),
+            listOfNotNull(link.rssi?.let { "$it dBm".replace('-', '−') }, link.ipv4).joinToString(" · "), Tile.Tone.OK, inFile = manageText("manage.connected"),
+        )
 
         internal fun memoryTile(total: Long, available: Long): Tile {
             val label = manageText("manage.memory.label")
