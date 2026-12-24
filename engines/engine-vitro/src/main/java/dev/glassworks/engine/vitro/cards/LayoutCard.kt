@@ -15,7 +15,6 @@ import android.widget.Space
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.HaCardSize
-import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -25,6 +24,7 @@ import dev.glassworks.engine.vitro.ui.ExactRow
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
 import dev.glassworks.engine.vitro.ui.SpillsPastEdges
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.holds
 import dev.glassworks.engine.vitro.ui.styleVars
 import org.json.JSONObject
 import kotlin.math.floor
@@ -196,7 +196,7 @@ class LayoutCardView(
         val layoutType = config.raw.optString("layout_type", "custom:masonry-layout").removePrefix("custom:")
         val layout = mergedLayout(layoutCardLayout(config.raw), widthDp)
         val gap = parseGap(layout) ?: ctx.theme.cardGapDp
-        val mod = ThemeResolver.cardStyleForLayout(config.raw, ctx.styleVars())
+        val mod = ThemeResolver.cardStyleForLayout(config.raw, ctx.styleVars(), ctx.theme)
         if (hasFixedHeight(config) || mod.positionFixed || mod.fixedHeight != null || mod.minHeight != null || mod.maxHeight != null ||
             UNMODELLED_LAYOUT_KEYS.any { layout.text(it) != null } ||
             cards.any(::hasUnmodelledViewLayout)
@@ -219,8 +219,7 @@ class LayoutCardView(
                     (rawPadding != null && parsedPadding == null) ||
                     (rawCardMargin != null && parsedCardMargin == null) ||
                     (rawGap != null && !PX_GAPS.matches(rawGap)) ||
-                    parsedMargin?.hasPercent == true || parsedPadding?.hasPercent == true ||
-                    parsedMargin?.hasNegative == true || parsedCardMargin?.hasNegative == true
+                    parsedCardMargin?.hasNegative == true
                 ) {
                     exactModelled = false
                 }
@@ -262,9 +261,7 @@ class LayoutCardView(
                     (rawPadding != null && parsedPadding == null) ||
                     (rawColMargin != null && parsedColMargin == null) ||
                     (rawColMargin == null && rawThemeMargin != null && parsedThemeMargin == null) ||
-                    parsedMargin?.hasPercent == true || parsedPadding?.hasPercent == true ||
-                    activeColMargin?.hasPercent == true ||
-                    parsedMargin?.hasNegative == true || activeColMargin?.hasNegative == true
+                    activeColMargin?.hasPercent == true || activeColMargin?.hasNegative == true
                 ) {
                     exactModelled = false
                 }
@@ -311,6 +308,8 @@ class LayoutCardView(
         hasVerticalLayoutMargin = m[0] != 0f || m[2] != 0f
         outerPadTopDp = m[0] + p[0]
         outerPadBottomDp = m[2] + p[2]
+        // Its height is exact but with a `%` above or below, or a margin more negative than the padding inside it (#4023).
+        if (listOfNotNull(outerMarginBox, outerPaddingBox).any { it.hasVerticalPercent } || outerPadTopDp < 0f || outerPadBottomDp < 0f) exactModelled = false
         setPadding(ctx.px(m[3] + p[3]), ctx.px(outerPadTopDp), ctx.px(m[1] + p[1]), ctx.px(outerPadBottomDp))
     }
 
@@ -785,14 +784,7 @@ class LayoutCardView(
  * Whether [c] shows now, by its `visibility` and a conditional's `conditions` (as VitroView's `shownNow`): a card
  * inside one that doesn't has no state object, which its masonry weight follows ([HaCardSize.of]).
  */
-internal fun shownNow(ctx: VitroCardContext, c: CardConfig): Boolean {
-    val conds = c.visibility + c.conditionalConditions()
-    if (conds.isEmpty()) return true
-    val widthDp = ctx.context.resources.configuration.screenWidthDp.takeIf { it > 0 } ?: 1024
-    val uid = ctx.haUser().optString("id", "").ifEmpty { null }
-    val nowMs = ctx.now()
-    return conds.all { VisibilityCondition.evaluateAt(it, nowMs, { id -> ctx.store[id] }, widthDp, uid, ctx.scope.viewColumns) }
-}
+internal fun shownNow(ctx: VitroCardContext, c: CardConfig): Boolean = ctx.holds(c.visibility + c.conditionalConditions())
 
 internal object LayoutCardSpec : CardSpec(
     type = "custom:layout-card",

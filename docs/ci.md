@@ -21,7 +21,10 @@ of that was jobs waiting for a runner (run 44246997798: 14 jobs queued at 05:50,
 
 It fails closed. Without a base commit, when `git diff` fails, or when `changes` itself fails, every job
 runs. A change to `pr.yml`, to `.github/actions`, to this selector or to a file every Gradle module or npm workspace builds
-with runs every job. Edits to `release.yml` and `test-build.yml` run the `core` unit tests (`app`, `app-tests-others`),
+with runs every job. One exception, on pull requests only: a `pr.yml` change that stays inside the text of jobs runs
+those jobs, every job that needs one of them or uses its YAML anchors, the jobs all of these wait for, the `core` tests that read the file, and what the
+pull request's other files need. A change above the jobs or to `changes`, a job added, removed, renamed or moved, and
+anything the selector can't read still run every job. Edits to `release.yml` and `test-build.yml` run the `core` unit tests (`app`, `app-tests-others`),
 and edits to other workflows only run `scripts`. The nightly run (and a manual run, `workflow_dispatch`) runs every job too, to catch
 anything the map misses. A manual run given a `base` (a commit or branch) checks only what changed since it, as a pull
 request against it would, the device parity run's selection included: a way to try a branch's CI without opening one
@@ -53,7 +56,7 @@ A pattern matches a path and everything under it. `*` stays within one folder, `
 | app-apk: FCast receiver interop (FUTO SDK) | `libs/urlcast`, `build-logic`, `!**/*.md` |
 | app-apk: DLNA renderer interop (async_upnp_client) | `libs/avtransport`, `build-logic`, `!**/*.md` |
 | libs-api23: lint at minSdk 23 | `libs`, `build-logic`, `!**/*.md`, `!libs/*/src/{test,androidTest}/**` |
-| api23 | `libs`, `core`, `pane-api`, `engines`, `panes`, `build-logic`, `frames/*/android`, `frames/*/panes`, `!**/*.md`, `!**/src/test/**`, `!**/src/androidTest/**`, `tools/legacy` |
+| api23 and api23-generic-lint | `libs`, `core`, `pane-api`, `engines`, `panes`, `build-logic`, `frames/*/android`, `frames/*/panes`, `!**/*.md`, `!**/src/test/**`, `!**/src/androidTest/**`, `tools/legacy` |
 | libs-publish | `libs`, `build-logic`, `!**/*.md`, `!libs/*/src/{test,androidTest}/**`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `shards/catalog.json`, `tools/release/check-lib-artifact.sh`, `tools/release/lib-consumer-check.sh`, `shards` |
 | intercom: the intercom shard's native build and tests | `shards/intercom`, `libs/shard-sdk`, `libs/shard-sdk-testing`, `libs/shard-format`, `libs/zip-listing`, `libs/shard-gradle-plugin`, `libs/esphome-api`, `!**/*.md`, `!libs/*/src/{test,androidTest}/**` |
 | wake-word | `libs/voice`, `libs/esphome-api`, `build-logic`, `tools/voice`, `!**/*.md`, `!libs/esphome-api/src/{test,androidTest}/**` |
@@ -62,7 +65,7 @@ A pattern matches a path and everything under it. `*` stays within one folder, `
 | scripts: Clarity tests (ffmpeg, fast and slow sets) | `tools/perf`, `frames/*/budgets.json`, `frames/*/clarity`, `docs/perf.md`, `tools/vitro-camera-e2e`, `engines/engine-vitro/src/test/resources/clarity` |
 | scripts: ffmpeg for the parity harness's still video tests | `tools/vitro-parity`, `engines/engine-vitro/src/test/parity/fixtures/images/camera.png`, `engines/engine-vitro/src/test/parity/fixtures/videos` |
 | perf-webrtc | `tools/perf`, `frames/*/budgets.json`, `frames/*/clarity`, `engines/engine-gecko/src/main/assets/extension/content.js` |
-| vitro-parity: GeckoView and Vitro on an emulator | `engines`, `core/src/main`, `core/build.gradle.kts`, `build-logic`, `tools/vitro-parity`, `tools/perf/fakeha.py`, `tools/perf/hafrontend.py`, `tools/perf/dashboards.py`, `!**/*.md`, `!engines/*/src/test/{java,kotlin}/**`, `!engines/conformance`, `!tools/vitro-parity/test`, `engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/DeviceParityReportTest.kt`, `engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/DeviceTextRuns.kt`, `engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/NeighbourSpill.kt`, `engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/SharedEdge.kt`, `engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/CardOverflow.kt`, `engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/ParityGates.kt`, `engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/LocalInk.kt`, `engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/SoftEdge.kt`, `engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/ParityDiff.kt`, `engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/PixelShift.kt`, `engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/TextEdgeMask.kt`, `engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/IslandFrames.kt` |
+| vitro-parity: GeckoView and Vitro on an emulator | `engines`, `core/src/main`, `core/build.gradle.kts`, `build-logic`, `tools/vitro-parity`, `tools/perf/fakeha.py`, `tools/perf/hafrontend.py`, `tools/perf/dashboards.py`, `!**/*.md`, `!engines/*/src/test/{java,kotlin}/**`, `!engines/conformance`, `!tools/vitro-parity/test`, `engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/DeviceParityReportTest.kt`, `engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/DeviceTextRuns.kt`, `engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/NeighbourSpill.kt`, `engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/ChartTexts.kt`, `engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/SharedEdge.kt`, `engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/PanelWords.kt`, `engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/CardOverflow.kt`, `engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/ParityGates.kt`, `engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/LocalInk.kt`, `engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/SoftEdge.kt`, `engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/ParityDiff.kt`, `engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/PixelShift.kt`, `engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/TextEdgeMask.kt`, `engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/IslandFrames.kt` |
 | immich-contract | `libs/immich`, `shards/photos`, `!**/*.md` |
 | nspanel-radio | `frames/sonoff-nspanel-pro-120/tools/radio`, `frames/sonoff-nspanel-pro-120/tools/root/glassworks_modes.sh`, `kiln/assets.lock.json` |
 | root | `frame-agent`, `frames/aqara-s1-plus/tools/root`, `frames/aqara-s1-plus/tools/radio`, `frames/lululemon-mirror-1.1/tools/root`, `frames/shelly-wall-display-x1i/tools/root`, `frames/shelly-wall-display-xl/tools/root`, `frames/sonoff-nspanel-pro-120/tools/root`, `frames/sonoff-nspanel-pro-120/tools/serial-bridge`, `frames/sonoff-nspanel-pro-gen2/tools/root`, `frames/*/installer/src/overlay.ts`, `frames/*/installer/src/recipe.ts`, `kiln/scripts/stage-assets.mjs`, `kiln/packages/bootpatch/src/frame-agent.ts`, `kiln/apps/kiln/test/frame-updates-contract.test.ts`, `frames/*/FRAME-CHANGELOG.md` |
@@ -122,6 +125,13 @@ affected cases and the smoke set unless the PR carries the `device-full` label, 
 nightly run always covers the whole corpus). When the web render cache for the branch's global hash is warm, pull
 requests cap the matrix at 16 shards to reduce startup and boot overhead.
 
+A run that reuses pictures of Home Assistant's page also draws a few of those screens afresh, picked at random (2%, at
+least one a shard), and compares the two (`tools/vitro-parity/lib/reusecheck.mjs`). A shard whose **Reused pictures** step
+is red says that the stored set is out of date, not that Vitro differs. Add the `device-fresh` label and use **Re-run all
+jobs**: every screen is then drawn afresh, in as many shards as that takes. Remove the label afterward. The set stays bad
+for other pull requests until the nightly, or a full manual run on main, saves a new one. **Re-run failed jobs** checks the
+same screens again, so it doesn't clear a true red.
+
 A pull request's draw of 10 shards or more starts only once `app` is green (`vitro-parity-go`). When `app` isn't, that
 job is red and says the pictures weren't drawn. **Re-run failed jobs** runs the failed app test again and then starts
 the draw by itself. For a red that isn't the change's own, add the `device-draw-anyway` label, say so in the pull
@@ -133,7 +143,7 @@ the whole corpus. Nothing else starts an emulator outside this workflow
 (`tools/ci/test/test_changes.py`).
 
 A PR still gets the fast checks for the same code: the unit tests (`app-tests`, checked as `app`), lint's NewApi at minSdk 23
-(`pr.yml`'s `libs-api23` and `api23`). None of the emulator jobs is a required check, so a PR never waits
+(`pr.yml`'s `libs-api23`, `api23` and `api23-generic-lint`). None of the emulator jobs is a required check, so a PR never waits
 for them.
 
 A red emulator run on `main` (push, nightly or manual) opens one issue, **Emulator tests fail on main**,
@@ -159,11 +169,17 @@ the report job after every job.
 
 ## Cancelled runs
 
-A new push to a PR cancels that PR's older run (`concurrency` with the PR's number), and a new push to a
-branch the workflow runs on for pushes (`main`; also `exp/vitro`, whose own `pr.yml` adds it) cancels that
-branch's older push run (`concurrency` with the branch's ref): only the newest commit's results count, so the
-runners go to it. So that a cancelled run's changes still get tested, a push run picks its jobs by comparing with
-the newest commit on its branch whose push run finished (passed or failed), not with the push just before it. `core-emulators.yml` does the same for pushes to `main`.
+A new push to a PR cancels that PR's older run (`concurrency` with the PR's number), and a new push to `exp/vitro`,
+whose own `pr.yml` runs on pushes, cancels that branch's older push run: only the newest commit's results count, so the
+runners go to it.
+
+On `main` a push run that has started finishes. Merges that come meanwhile wait, and only the newest of them: GitHub keeps
+one waiting run per group and cancels the one before it. Before this, 91 of `main`'s last 100 runs were cancelled halfway
+by the next merge (2026-12-24). A push run picks its jobs by comparing with the newest commit on its branch whose push run
+finished (passed or failed), not with the push just before it, so it also tests the merges whose own run never started.
+When that run can't be found or fetched, it runs every job.
+
+`core-emulators.yml` still cancels its older push run on `main`.
 The nightly run and a manual run each get a group of their own (`github.run_id`), so nothing cancels or holds
 them. So does a rerun (attempt 2 on, by hand or by [Reruns](#reruns)): rerunning an older commit's jobs must not
 cancel the newer commit's run. A new push doesn't cancel a rerun either. A cancelled push run reports nothing
@@ -229,8 +245,8 @@ run, a manual run) save them, and a PR only reads them.
 | `apt-<image>-<arch>-<packages>-<version>` | The `.deb` files of Ubuntu packages a job installs (`ffmpeg` in `scripts` and `perf-webrtc`, `libgbm1` for the island end to end's Chromium in the `engine-vitro` shards of `app-tests`, and `fonts-noto-cjk` for the capture's browser check in its `engine-vitro-parity` shard), through `.github/actions/apt-install` | The runner image (`ImageOS`, then `ImageVersion`) and the packages. Several image versions serve at once, so without its own version's entry a run restores another's, and apt fetches only what differs | On 2026-11-18 and 19 `apt-get update && apt-get install ffmpeg` took 0.3 to 26 minutes (median 10 in `perf-webrtc`, which then hit its 30-minute limit) and failed twice on a mirror's 503. From the cache there's no `apt-get update` and no download: the files are installed by path, whatever versions the image's lists name. When that fails (another image's files), it tries the image's lists, then updated lists. Each command prints what it does and has its own time limit (`install.sh`): a mirror gets 90 s, then 60 s for new lists and 120 s more, which go on from the files already here, so it holds a job for less than five minutes. On 2026-12-23 one hung silently until `scripts` hit its 30-minute limit (#3673). The cache keeps only the files of the versions installed. It also skips man-db's index rebuild |
 | `vitro-islands-<lock and pins>` | Playwright's Chromium headless shell (`~/.cache/ms-playwright`) and the parity harness's pinned community cards (`~/.cache/glassworks-perf/cards`), in the `engine-vitro` shards of `app-tests`, for the island end to end (`IslandEndToEndTest`) | The parity tools' `package-lock.json` (Playwright's version) and `cards.json` (the cards' pins) | Without it each run downloads the browser and the cards (GitHub releases) before the tests. The cards are checked by SHA-256 either way |
 | `robolectric-<version>-<jars>` | Robolectric's Android jars (`~/.m2/repository/org/robolectric`), in each `app-tests` shard | Robolectric's version, then the jars it holds; a run restores the newest for its version | Robolectric fetches them from Maven Central while the tests run, outside Gradle's caches, and a failed fetch fails the whole test class: 6 of the 13 red `app` runs on 2026-11-18 and 19 |
-| `vitro-parity-web-<global hash>-<run>` | Content-addressed `web.png` and `web.json` renders from the device parity run's GeckoView side (`tools/vitro-parity/lib/webcache.mjs`) | The global render hash (pinned Home Assistant frontends, community cards, fake server, batching and probe scripts, parity extension, GeckoView build file, and `DeviceParityRun.kt`), then the run id. Each screen inside the cache is keyed by its own inputs rather than its batch id (normalizing synthetic batch ids out of `view.title`, `view.path`, and `chrome_dashboard.views[].path`), and packed screens group by card type (`batchGroup` in `lib/batches.mjs`) so adding or editing a case rarely shifts unrelated screens or misses their cached renders | GeckoView takes roughly two-thirds of every shard's draw time, and most screens do not change between PRs. Nightly and full manual runs redraw `web` fresh and publish the merged cache through `vitro-parity-web-cache` (if only that job fails, `gh workflow run vitro-web-cache.yml --ref main -f run=<run id>` saves the cache from the run's artifacts within a day, with nothing drawn again); PR and push runs restore it and skip GeckoView on matching screens (never for handoff, live-clock, or talk-camera screens) |
-| `vitro-parity-sdk-<os>-android-29-x86_64-<hash>` | The parity emulator and its API 29 x86_64 system image (`$ANDROID_HOME/emulator` and `$ANDROID_HOME/system-images/android-29/default/x86_64`) | The runner OS and `tools/vitro-parity/sdk-install.sh`. Saved once by shard 0 on non-PR runs when missing | Avoids downloading the emulator and system image on every shard; `draw-ci.sh` falls back to `sdk-install.sh` when either `package.xml` is missing |
+| `web-pictures-<global hash>`, an artifact and not a cache entry | Content-addressed `web.png` and `web.json` renders from the device parity run's GeckoView side (`tools/vitro-parity/lib/webcache.mjs`) | The global render hash (pinned Home Assistant frontends, community cards, fake server, batching and probe scripts, parity extension, GeckoView build file, and `DeviceParityRun.kt`). Each screen inside the cache is keyed by its own inputs and the emulator image's build rather than its batch id (normalizing synthetic batch ids out of `view.title`, `view.path`, and `chrome_dashboard.views[].path`), and packed screens group by card type (`batchGroup` in `lib/batches.mjs`) so adding or editing a case rarely shifts unrelated screens or misses their cached renders | GeckoView takes roughly two-thirds of every shard's draw time, and most screens do not change between PRs. Nightly and full manual runs on main redraw `web` fresh and store the merged set through `vitro-parity-web-cache` for two days. A set counts when that job succeeded, whatever else is red in the run (`lib/webset.mjs`). If the job fails, **Re-run failed jobs** stores the set within a day. PR runs download it, check its hash and skip GeckoView on matching screens (never for handoff, live-clock, or talk-camera screens); when that fails they draw every screen. It was a cache entry until one that no run read was evicted within an hour |
+| `vitro-parity-sdk-<os>-android-29-x86_64-<hash>` | The parity emulator and its API 29 x86_64 system image (`$ANDROID_HOME/emulator` and `$ANDROID_HOME/system-images/android-29/default/x86_64`) | The runner OS and `tools/vitro-parity/sdk-install.sh` and `tools/vitro-parity/sdk-pins.txt`, which names both builds. Saved once by shard 0 on non-PR runs when missing | Avoids downloading the emulator and system image on every shard; `draw-ci.sh` falls back to `sdk-install.sh` when either `package.xml` is missing |
 
 Clarity's own cache (`~/.cache/glassworks-perf`) isn't kept between runs: its tests make the camera streams
 there, and a restored copy would change what they check.
@@ -269,7 +285,7 @@ caches too. Every other Gradle job in `pr.yml` only reads, and names whose home 
 
 | Restores the home of | Jobs | Why it fits |
 |---|---|---|
-| `size-generic` | `app-apk`, `size`, `api23`, `libs-api23`, `libs-publish`, `intercom` | Release builds of the app and its libraries, and lint's own jars |
+| `size-generic` | `app-apk`, `size`, `api23`, `api23-generic-lint`, `libs-api23`, `libs-publish`, `intercom` | Release builds of the app and its libraries, and lint's own jars |
 | `app-tests-others` | `app-tests-kiosk`, `wake-word`, `immich-contract` | Every module's unit tests but the kiosk's and Vitro's |
 | `app-tests-vitro` | `vitro-parity-generated`, `vitro-parity-apk`, `vitro-parity` | Vitro and its tests |
 

@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.drawnBorderPx
 import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -48,7 +49,7 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
         if (icon != null) paintIcon(icon, color, withDisc = false) else iconView.visibility = INVISIBLE
         if (summary == "alerts") {
             // `ha-card.alert::before { inset: 0; background-color: var(--ha-alert-color); opacity: 0.3 }`.
-            val border = borderPx(ctx.theme.cardBorderWidthDp, ctx.dp)
+            val border = ctx.theme.drawnBorderPx(ctx.dp)
             val wash = GradientDrawable().apply {
                 cornerRadius = (ctx.theme.cardBorderRadiusDp * ctx.dp - border).coerceAtLeast(0f)
                 setColor(color)

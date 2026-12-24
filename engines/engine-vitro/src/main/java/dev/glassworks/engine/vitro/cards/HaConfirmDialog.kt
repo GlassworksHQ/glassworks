@@ -294,11 +294,19 @@ internal object HaConfirmDialog {
             val info = all[domain]?.get(service) ?: return ""
             val title = titles["$language|$domain"] ?: return null
             val resources = serviceTitles["$language|$domain"] ?: return null
-            val translated = resources.optString("component.$domain.services.$service.name").let { raw ->
-                if (raw.isEmpty()) raw else HaText.format(raw, info.placeholders)
-            }
-            val name = translated.ifEmpty { info.name.orEmpty() }.ifEmpty { service }
-            return "${title.ifEmpty { domain }}: $name"
+            return "${title.ifEmpty { domain }}: ${plain(resources, domain, service, info).ifEmpty { service }}"
+        }
+
+        /** `computeServiceLabel`: the action's name alone, "domain.service" for one without; null while something isn't read. */
+        fun label(domain: String, service: String, language: String): String? {
+            val all = services ?: return null
+            val resources = serviceTitles["$language|$domain"] ?: return null
+            return plain(resources, domain, service, all[domain]?.get(service)).ifEmpty { "$domain.$service" }
+        }
+
+        private fun plain(resources: JSONObject, domain: String, service: String, info: Service?): String {
+            val raw = resources.optString("component.$domain.services.$service.name")
+            return if (raw.isEmpty()) info?.name.orEmpty() else HaText.format(raw, info?.placeholders.orEmpty())
         }
 
         /** Reads what [name] lacks for [domain] in [language], then calls [done] (any thread), read or not. */

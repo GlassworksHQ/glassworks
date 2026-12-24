@@ -151,8 +151,12 @@ class S1Panes : AppParts {
             onPage = host::openInPage
             onPageArea = host::placePage
             capturePage = host::capturePage
+            onMoreInfo = host::openMoreInfo
+            onActivity = host::userActivity
             onDoNotDisturb = { on -> panePrefs.notifications.doNotDisturb = on }
         }
+        // The live badges sit below the timers' dock when they would overlap it.
+        timers.onDockBounds = { bounds -> notes.keepClear = bounds }
         val listener: (NotificationsHub.State) -> Unit = { s -> host.post { notes.update(s) } }
         notifications.addListener(listener)
         notifications.onOpenList = { host.post { host.hideMenu(); notes.openList() } }

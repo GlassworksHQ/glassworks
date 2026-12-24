@@ -1,0 +1,118 @@
+{
+ "title": "Sections view: dense_section_placement with section backgrounds and sibling alignment (#3717)",
+ "frames": [
+  "tablet"
+ ],
+ "view_config": {
+  "type": "sections",
+  "max_columns": 3,
+  "dense_section_placement": true,
+  "sections": [
+   {
+    "type": "grid",
+    "column_span": 2,
+    "background": true,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Living Room",
+      "heading_style": "title"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp"
+     },
+     {
+      "type": "tile",
+      "entity": "light.desk_lamp"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Kitchen",
+      "heading_style": "title"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 1,
+    "background": {
+     "color": "indigo",
+     "opacity": 30
+    },
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Backfill",
+      "heading_style": "title"
+     },
+     {
+      "type": "tile",
+      "entity": "light.desk_lamp",
+      "grid_options": {
+       "columns": "full"
+      }
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 1,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Side",
+      "heading_style": "title"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "grid_options": {
+       "columns": "full"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 180,
+     "friendly_name": "Hall lamp",
+     "supported_features": 40
+    }
+   },
+   "light.desk_lamp": {
+    "state": "off",
+    "last_changed": "-90m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": null,
+     "brightness": null,
+     "friendly_name": "Desk lamp",
+     "supported_features": 40
+    }
+   }
+  }
+ }
+}

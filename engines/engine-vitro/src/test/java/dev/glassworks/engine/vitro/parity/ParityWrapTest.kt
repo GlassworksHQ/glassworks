@@ -153,6 +153,16 @@ class ParityWrapTest {
         assertEquals(emptyList<String>(), wraps(measure(2, ha(SENSOR, height(tv, 2), vitro, lh = tv.lineHeight))))
     }
 
+    /** A break only the layout has (an address's, a hyphenated state's) isn't one of the text's characters (#4110). */
+    @Test
+    fun aBreakPutInByTheLayoutIsntReadAsText() {
+        fun at(text: String, shown: String) = ParityViews.withBreaks(text, shown)?.toList()
+        assertEquals(listOf(0, 1, 2, 4, 5), at("a-lam", "a-l\nam"))
+        assertEquals(listOf(0, 1, 3, 4), at("a-la", "a-\u200bla"))
+        assertEquals("a line break of the text's own stays its own", listOf(0, 1, 3), at("a\nb", "a\n\u200bb"))
+        for (other in listOf("a-la", "a-lb\n", "a-\u2026la", "a- la")) assertEquals(other, null, at("a-la", other))
+    }
+
     @Test
     fun aVitroLineStartCountsInTheCollapsedTextAsHaRecordsIt() {
         // Vitro's source has runs of spaces (a template's output): its line starts are offsets into that source, and
@@ -791,6 +801,74 @@ class ParityWrapTest {
         tv.rotationX = 0f
         tv.rotation = 180f
         measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight))
+    }
+
+    @Test
+    fun anUnclippedNumeralRotated30DegreesIsJudgedAtItsRotatedScreenPlace() {
+        // An analog clock's rotated dial numeral fits completely inside its own TextView and every ancestor clip, so no
+        // rotated clip needs to be modelled: it is allowed and measured at its rotated screen bounding box.
+        val dial = FrameLayout(slot.context).apply {
+            clipChildren = false
+            clipToPadding = false
+        }
+        val tv = TextView(slot.context).apply {
+            text = "XII"
+            textSize = 14f
+            includeFontPadding = false
+        }
+        dial.addView(tv, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT).apply {
+            leftMargin = 160
+            topMargin = 120
+        })
+        slot.addView(dial, FrameLayout.LayoutParams(360, 360))
+        layout()
+        tv.pivotX = tv.width / 2f
+        tv.pivotY = tv.height / 2f
+        tv.rotation = 30f
+
+        val bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        try {
+            val render = VitroRender(bitmap, 1f, listOf(CssRect(0.0, 0.0, 480.0, 600.0)), listOf(slot), slot, emptyList(), emptyList(), emptyList())
+            val vt = render.texts(0).single()
+            val (rx, rCenter, rSize) = render.rangeMetrics(vt, vt.offsets.first(), vt.offsets.last())
+            val fm = vt.paint.fontMetrics
+            val unrotatedLeft = 160f + vt.originX + vt.layout!!.getLineLeft(0)
+            val unrotatedRight = 160f + vt.originX + vt.layout.getLineRight(0)
+            val unrotatedTop = 120f + vt.originY + vt.layout.getLineBaseline(0) + fm.ascent
+            val unrotatedBottom = 120f + vt.originY + vt.layout.getLineBaseline(0) + fm.descent
+            val expected = android.graphics.RectF(unrotatedLeft, unrotatedTop, unrotatedRight, unrotatedBottom).also { rect ->
+                android.graphics.Matrix().apply { setRotate(30f, 160f + tv.width / 2f, 120f + tv.height / 2f) }.mapRect(rect)
+            }
+            assertEquals("rotated left edge in screen px", expected.left.toDouble(), rx, 0.2)
+            assertEquals("rotated vertical center in screen px", ((expected.top + expected.bottom) / 2f).toDouble(), rCenter, 0.2)
+            assertTrue("30° rotation shifts the bounding box left edge", unrotatedLeft - rx > 1.0)
+            assertEquals(14.0, rSize, 0.1)
+
+            val h = (expected.bottom - expected.top).toDouble()
+            val haNum = ha("XII", h, lh = tv.lineHeight)
+                .put("x", expected.left.toDouble())
+                .put("y", expected.top.toDouble())
+                .put("w", (expected.right - expected.left).toDouble())
+            val m = measure(3, haNum)
+            assertEquals(emptyList<String>(), m.over(Threshold()))
+            val check = m.texts.single()
+            assertTrue("horizontal offset within 0.5 px: ${check.dx}", kotlin.math.abs(check.dx ?: 99.0) <= 0.5)
+            assertTrue("vertical offset within 0.5 px: ${check.dy}", kotlin.math.abs(check.dy ?: 99.0) <= 0.5)
+
+            // As soon as a parent clip cuts into the 30°-rotated bounding box, the harness must throw again.
+            slot.removeAllViews()
+            val tightBox = FrameLayout(slot.context).apply { clipChildren = false }
+            val outer = FrameLayout(slot.context) // clipChildren = true
+            (tv.parent as? android.view.ViewGroup)?.removeView(tv)
+            tightBox.addView(tv, FrameLayout.LayoutParams(tv.width, tv.height))
+            outer.addView(tightBox, FrameLayout.LayoutParams(tv.width, tv.height).apply { leftMargin = 160; topMargin = 120 })
+            slot.addView(outer, FrameLayout.LayoutParams(360, 360))
+            layout()
+            val clipped = assertThrows(IllegalStateException::class.java) { measure(3, haNum) }
+            assertTrue(clipped.message, "rotated clip not modelled" in clipped.message.orEmpty())
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     /**

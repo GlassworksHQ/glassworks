@@ -11,12 +11,21 @@ boot_timeout=${EMULATOR_BOOT_TIMEOUT:-600}
 
 image='system-images;android-29;default;x86_64'
 image_dir="$ANDROID_HOME/${image//;//}"
-if [[ -f "$ANDROID_HOME/emulator/package.xml" && -f "$image_dir/package.xml" ]]; then
-  echo "Emulator and $image restored from cache."
+# Whether each package sdk-pins.txt lists is on the machine at its revision: a runner's own copy may not be (#4113).
+pinned() {
+  local pkg revision
+  while read -r pkg revision _; do
+    if [[ -z "$pkg" || "$pkg" == '#'* ]]; then continue; fi
+    grep -qE "^Pkg\.Revision *= *${revision//./\\.} *$" "$ANDROID_HOME/${pkg//;//}/source.properties" || return 1
+  done < "${SDK_PINS:-tools/vitro-parity/sdk-pins.txt}"
+}
+if [[ -f "$ANDROID_HOME/emulator/package.xml" && -f "$image_dir/package.xml" ]] && pinned; then
+  echo "Emulator and $image are already here, at their pinned revisions."
 else
   # A truncated download is tried again, a bounded number of times; nothing after it is (#2836).
   bash tools/vitro-parity/sdk-install.sh emulator "$image"
 fi
+sed -s -n 's/^Pkg\.Revision/Installed revision of the emulator, then its image/p' "$ANDROID_HOME/emulator/source.properties" "$image_dir/source.properties" || true
 ANDROID_AVD_HOME=$(mktemp -d "$RUNNER_TEMP/parity-avd.XXXXXXXX")
 export ANDROID_AVD_HOME
 echo "Creating AVD. Cold boot, no AVD cache, snapshots disabled."
@@ -81,6 +90,8 @@ if [[ -n "${DEVICE_CASES_FILE:-}" ]]; then
 fi
 if [[ -n "${WEB_CACHE_DIR:-}" ]]; then
   args+=(--web-cache "$WEB_CACHE_DIR" --web-cache-mode "${WEB_CACHE_MODE:-read}")
+  # The run that stored the set.
+  if [[ "${WEB_CACHE_FROM:-}" =~ ^[0-9]+$ ]]; then args+=(--web-cache-from "$WEB_CACHE_FROM"); fi
 fi
 node tools/vitro-parity/device.mjs \
   --apk engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk \

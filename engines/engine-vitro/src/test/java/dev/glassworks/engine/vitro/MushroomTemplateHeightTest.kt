@@ -100,4 +100,29 @@ class MushroomTemplateHeightTest {
         assertEquals(189, card.measuredHeight)
         assertEquals(18, card.mushroom!!.row.top)
     }
+
+    /**
+     * Device parity run, `x-census-mushroom-template-cardmod-nav-vertical` (density 1.5): two grid rows with 8 px of card_mod
+     * padding leave the content 2 px short. The icon keeps its place, centered 52 px down, and the name at 117.
+     */
+    @Test
+    fun aTightVerticalCardInAGridKeepsItsIconUp() {
+        val cfg = LovelaceParser.parseCard(JSONObject("""{"type": "custom:mushroom-template-card", "layout": "vertical", "icon": "mdi:floor-plan", "primary": "Rooms",
+            "card_mod": {"style": "ha-card { border: none !important; padding: 8px 2px !important; }"}}"""))
+        val page = ctx()
+        val c = TileCardView(VitroCardContext(page.session, page.scope.forChild(emptyMap(), "grid")), cfg)
+        activity.setContentView(c)
+        c.applyCardMod(cfg)
+        ShadowLooper.idleMainLooper()
+        repeat(2) {
+            c.measure(View.MeasureSpec.makeMeasureSpec(747, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(180, View.MeasureSpec.EXACTLY))
+            c.layout(0, 0, 747, 180)
+        }
+        fun middle(v: View): Float {
+            val r = android.graphics.Rect().also { v.getDrawingRect(it); c.offsetDescendantRectToMyCoords(v, it) }
+            return r.exactCenterY() + v.translationY + ((v.parent as View).parent as View).translationY
+        }
+        assertEquals("the icon", 52f, middle(c.mushroom!!.avatar), 2.5f)
+        assertEquals("the name", 117f, middle(c.mushroom!!.primary), 2.5f)
+    }
 }

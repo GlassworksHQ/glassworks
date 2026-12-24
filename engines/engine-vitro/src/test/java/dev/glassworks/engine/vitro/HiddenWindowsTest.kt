@@ -14,6 +14,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CameraSnapshotMenu
+import dev.glassworks.engine.vitro.cards.ChartTip
+import dev.glassworks.engine.vitro.cards.ChartTips
+import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.DatePickerDialog
 import dev.glassworks.engine.vitro.cards.DateRangePicker
 import dev.glassworks.engine.vitro.cards.DateTimeFields
@@ -21,6 +24,9 @@ import dev.glassworks.engine.vitro.cards.EnergyTip
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.HaCodeDialog
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
+import dev.glassworks.engine.vitro.cards.HaLogbook
+import dev.glassworks.engine.vitro.cards.LogbookDetailDialog
+import dev.glassworks.engine.vitro.cards.LogbookEntry
 import dev.glassworks.engine.vitro.cards.PickerPlacement
 import dev.glassworks.engine.vitro.cards.StateTimesTip
 import dev.glassworks.engine.vitro.cards.TileCardView
@@ -224,6 +230,30 @@ class HiddenWindowsTest {
             val time = TextView(activity).apply { text = "Now" }
             (one<TileCardView>().parent as ViewGroup).addView(time)
             StateTimesTip(ctx, time).bind(store["light.lamp"]); idle(); time.performClick(); idle(); popup()
+        }
+    }
+
+    @Test fun aLogbookEntrysDetailClosesEveryWayAndOpensOverNothingElse() {
+        val entry = LogbookEntry("light.lamp", "Lamp", null, "on", 1_795_543_680.0)
+        fun detail() = LogbookDetailDialog(ctx, entry, HaLogbook.Users.NONE).also { it.show(); idle(600) }
+        check("logbook detail", closes) { detail(); ShadowDialog.getLatestDialog().let { Open(it, it.window!!.decorView) } }
+        vv.cover.set(true)
+        assertFalse("under the photos", detail().isOpen)
+    }
+
+    /** New data draws a history chart in a new view, and its box goes with it (`ChartTaps`). */
+    @Test fun aChartsBoxClosesEveryWayAlsoOnceItMovedToANewChart() {
+        val tip = ChartTip(listOf(ChartTip.Part("Lamp", emptyList())))
+        val row = one<TileCardView>().parent as ViewGroup
+        fun chart() = ChartView(activity, 1f).also { row.addView(it, 200, 100); idle() }
+        fun box(chart: ChartView, again: Boolean) = ChartTips.show(ctx, chart, tip, 20f, 20f, again = again).also { idle() }
+        check("chart box", closes) { box(chart(), again = false); popup() }
+        check("moved chart box", closes) {
+            val old = chart().also { box(it, again = false) }
+            ChartTips.keep()
+            row.removeView(old)
+            box(chart(), again = true)
+            popup().also { OpenWindows.follow(vv); assertTrue("the chart it was on is gone, and it stays", it.showing()) }
         }
     }
 

@@ -1475,7 +1475,7 @@ class BorderlineGateTest(unittest.TestCase):
 
     def test_listed_card_flapping_to_another_check_links_by_card_key_without_filing_duplicate(self):
         # A listed card whose failing check flaps from shape to ink still links to its card-type issue (#2201),
-        # never filing a duplicate issue.
+        # never filing a duplicate issue. The entry doesn't name ink, so that's news there (#4070).
         fx = Fixture(self.tmp.name,
                      issues=[
                          {"number": 2201, "title": "Vitro parity (device): Tile card differs from HA's", "body": "hand-filed", "comments": []},
@@ -1491,10 +1491,11 @@ class BorderlineGateTest(unittest.TestCase):
         ])
         _, md = fx.run(rd, "--apply")
         self.assertEqual(fx.calls("create"), [])
-        self.assertIn("#2201 (open.json)", md)
-        [c] = fx.calls("comment")
-        self.assertEqual(c["args"][2], "2202")
-        self.assertIn("worse than recorded", c["body"])
+        self.assertIn("1 worse (#2201)", md)
+        comments = {c["args"][2]: c["body"] for c in fx.calls("comment")}
+        self.assertEqual(sorted(comments), ["2201", "2202"])
+        for body in comments.values():
+            self.assertIn("worse than recorded", body)
 
     def test_escalated_borderline_reports_newly_failing_check_even_after_prior_state_comment(self):
         # Even after #2201 already carries a state comment recording shape, a newly failing check (ink) on a
@@ -1671,6 +1672,36 @@ class ScopedEntryTest(unittest.TestCase):
             fx2.run(rd2, "--apply")
             [c2] = fx2.calls("comment")
             self.assertEqual(c2["args"][2], "2338")
+
+    def test_an_entry_without_a_level_covers_only_its_checks(self):
+        known = {"w320/tile-a": {"shape": "#1306"}, "w320/tile-b": {"ink": "#1306"}}
+        fx = Fixture(self.tmp.name, device_known=known)
+        rd = fx.device_report([device_card("tile-a", ink=0.3), device_card("tile-b", ink=0.3)])
+        findings, _ = R.load([rd], fx.corpus)
+        entries = R.device_entries(known, findings)
+        self.assertEqual({k: e.get("escalated") for k, e in entries.items()}, {"w320/tile-a": True, "w320/tile-b": None})
+
+    def test_entries_whose_issue_is_closed_are_a_note_on_main_and_never_on_a_pull_request(self):
+        known = {
+            "w320/tile-a": {"ink": "#1", "level": "scoped"}, "w224/tile-a": {"ink": "#1", "shape": "#2"},
+            "w320/tile-b": {"ink": "#2"}, "w320/glance-a": {"ink": "pending"}, "w224/glance-a": {"ink": "#3"},
+        }
+        issues = [{"number": 1, "title": "Toasts differ", "body": "", "comments": [], "state": "CLOSED"},
+                  {"number": 2, "title": "Vitro parity (device): Tile", "body": "", "comments": [], "state": "OPEN"},
+                  {"number": 3, "title": "Accepted", "body": "", "comments": [], "state": "CLOSED", "stateReason": "NOT_PLANNED"}]
+        fx = Fixture(self.tmp.name, issues=issues, device_known=known)
+        rd = fx.device_report([device_card("tile-far", status="match")])
+        code, out = fx.run(rd, "--apply")
+        self.assertEqual(code, 0)
+        self.assertIn("Known differences whose issue is closed", out)
+        self.assertIn("| #1 | `w224/tile-a`, `w320/tile-a` |", out)
+        self.assertNotIn("| #2 |", out)
+        self.assertNotIn("| #3 |", out)
+        self.assertNotIn("whose issue is closed", fx.run(rd)[1])
+
+    def test_an_issue_that_cannot_be_read_is_not_called_closed(self):
+        self.assertEqual(R.closed_known({"w320/tile-a": {"ink": "#7"}}, {}, lambda n: None), {})
+        self.assertEqual(R.closed_known_markdown({}), "")
 
     def test_write_device_known_marks_new_entries_scoped_and_keeps_legacy_and_borderline_levels(self):
         fx = Fixture(

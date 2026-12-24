@@ -1,0 +1,125 @@
+{
+ "title": "Tile: a lawn mower's commands, a vacuum's fan speed and an open door in the light theme",
+ "frames": [
+  "s1"
+ ],
+ "dark": false,
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "lawn_mower.meadow",
+    "features": [
+     {
+      "type": "lawn-mower-commands",
+      "commands": [
+       "dock",
+       "start_pause"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "vacuum.robo",
+    "features": [
+     {
+      "type": "vacuum-fan-speed"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "lock.back_door",
+    "features": [
+     {
+      "type": "lock-open-door"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "sensor.rain_barrel",
+    "features": [
+     {
+      "type": "bar-gauge",
+      "min": 5,
+      "max": 20,
+      "severity": {
+       "green": 0,
+       "yellow": 10,
+       "red": 15
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "lawn_mower.meadow": {
+    "state": "docked",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Meadow",
+     "supported_features": 7
+    }
+   },
+   "vacuum.robo": {
+    "state": "cleaning",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Robo",
+     "fan_speed": "medium",
+     "fan_speed_list": [
+      "min",
+      "medium",
+      "high",
+      "max"
+     ],
+     "supported_features": 16316
+    }
+   },
+   "lock.back_door": {
+    "state": "open",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Back Door",
+     "supported_features": 1
+    }
+   },
+   "sensor.rain_barrel": {
+    "state": "12.5",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Rain Barrel",
+     "state_class": "measurement",
+     "unit_of_measurement": "L"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "lawn_mower.meadow",
+    "pl": "demo",
+    "en": "Meadow"
+   },
+   {
+    "ei": "vacuum.robo",
+    "pl": "demo",
+    "en": "Robo"
+   },
+   {
+    "ei": "lock.back_door",
+    "pl": "demo",
+    "en": "Back Door"
+   },
+   {
+    "ei": "sensor.rain_barrel",
+    "pl": "demo",
+    "en": "Rain Barrel"
+   }
+  ]
+ }
+}

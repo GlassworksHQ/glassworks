@@ -1,0 +1,80 @@
+{
+ "title": "Entities rows that are Mushroom template cards: the card itself as the row, between plain rows and in a conditional row",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entities",
+  "title": "Tanks",
+  "entities": [
+   "light.hall",
+   {
+    "type": "custom:mushroom-template-card",
+    "primary": "Tank 1",
+    "icon": "mdi:barrel",
+    "icon_color": "blue",
+    "layout": "horizontal",
+    "tap_action": {
+     "action": "none"
+    }
+   },
+   {
+    "type": "custom:mushroom-template-card",
+    "primary": "Schedule",
+    "secondary": "Every day at 08:00",
+    "icon": "mdi:calendar-clock",
+    "icon_color": "grey",
+    "entity": "input_boolean.reset",
+    "tap_action": {
+     "action": "toggle"
+    },
+    "layout": "horizontal"
+   },
+   {
+    "type": "conditional",
+    "conditions": [
+     {
+      "entity": "light.hall",
+      "state": "on"
+     }
+    ],
+    "row": {
+     "type": "custom:mushroom-template-card",
+     "primary": "Only while the hall light is on",
+     "icon": "mdi:lightbulb"
+    }
+   },
+   "sensor.level"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall": {
+    "state": "on",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Hall",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   },
+   "input_boolean.reset": {
+    "state": "on",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Reset"
+    }
+   },
+   "sensor.level": {
+    "state": "42",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Level",
+     "unit_of_measurement": "%"
+    }
+   }
+  }
+ }
+}

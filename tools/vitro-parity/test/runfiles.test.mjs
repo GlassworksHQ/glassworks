@@ -18,15 +18,15 @@ test('a starting shard drops its own earlier summary and plan, keeps its count\'
     writeFileSync(join(out, f), '{"screenMs":{"b001":1}}');
   }
   mkdirSync(join(out, 'b001'));
-  startRunFiles(out, 2, 2, ['b001', 'b002']);
+  startRunFiles(out, 2, 2, ['b001', 'b002'], ['tile']);
   assert.deepEqual(readdirSync(out).sort(), ['b001', 'logcat-2-of-2.txt', 'plan-1-of-2.json', 'plan-2-of-2.json', 'run-1-of-2.json']);
-  assert.deepEqual(JSON.parse(readFileSync(join(out, 'plan-2-of-2.json'), 'utf8')), { shard: '2/2', screens: ['b001', 'b002'] });
+  assert.deepEqual(JSON.parse(readFileSync(join(out, 'plan-2-of-2.json'), 'utf8')), { shard: '2/2', screens: ['b001', 'b002'], cases: ['tile'] });
 });
 
 test('a shard with nothing to draw still writes its plan, with no screens', (t) => {
   const out = join(folder(t), 'new');
   startRunFiles(out, 0, 1, []);
-  assert.deepEqual(JSON.parse(readFileSync(join(out, planName(0, 1)), 'utf8')), { shard: '0/1', screens: [] });
+  assert.deepEqual(JSON.parse(readFileSync(join(out, planName(0, 1)), 'utf8')), { shard: '0/1', screens: [], cases: [] });
   assert.equal(summaryName(0, 1), 'run-0-of-1.json');
 });
 

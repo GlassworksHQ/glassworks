@@ -15,12 +15,16 @@ import dev.glassworks.engine.vitro.model.EntityFilterConfig
 import dev.glassworks.engine.vitro.model.NATIVE_VIEW_TYPES
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.actionOf
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.model.truthyText
+import dev.glassworks.engine.vitro.theme.CssBackground
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.i18n.Catalog
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 
 private val T = Catalog("vitro")
 
@@ -101,6 +105,12 @@ object WebFallback {
         CardRouter.viewRoots(view).firstOrNull { BubblePopUps.hasStrayLink(it.card.raw, hashes) }?.let {
             return Decision(T("vitro.handoff.pop_up_missing"), it.card.type, CompatChecker.position(it))
         }
+        // Static `custom:mod-card` wrapper setting an unsupported face background on an analog clock.
+        if (analogClockCards(view).any { (_, card, inherited) ->
+                inherited.isNotEmpty() && hasUnsupportedAnalogFaceBackground(card, emptyMap(), inherited, deferUnresolvedVar = true)
+            }) {
+            return Decision(T("vitro.fallback.analogFaceBackground"), "clock")
+        }
         return null
     }
 
@@ -110,14 +120,20 @@ object WebFallback {
      */
     fun cardReason(card: CardConfig, learned: ((CardConfig) -> String?)? = null): String? = cardDecision(card, learned, true)?.reason
 
+    /** A built-in card Vitro has no renderer for. */
+    internal fun unsupportedCard(type: String, position: String? = null) =
+        Decision("the built-in `$type` card", type, position, Rule.UNSUPPORTED_CARD)
+
     /**
      * [cardReason]; [options]: false for a config Vitro made itself (entity-filter's and auto-entities' inner card),
      * whose keys aren't all the user's.
      */
     private fun ownDecision(card: CardConfig, learned: ((CardConfig) -> String?)?, options: Boolean): Decision? {
         val type = card.type
+        // Drawn as HA draws it: its error card ([HaConfigErrors]).
+        if (VitroSupport.isUnknownBuiltIn(type)) return null
         if (!type.startsWith("custom:") && type !in VitroSupport.CORE_CARD_TYPES) {
-            return Decision("the built-in `$type` card", type, rule = Rule.UNSUPPORTED_CARD)
+            return unsupportedCard(type)
         }
         learned?.invoke(card)?.let { return Decision(it, type) }
         if (type.startsWith("custom:") && type !in VitroSupport.HACS_CARD_TYPES) {
@@ -143,6 +159,10 @@ object WebFallback {
             if (type == "custom:mod-card") CardCompat.cardModReasons(card).firstOrNull()?.let { return Decision(it, type) }
         }
         if (type == "markdown") CardCompat.markdownReasons(card.raw.optString("content", "")).firstOrNull()?.let { return Decision(it, type) }
+        if (type == "clock" && card.raw.text("clock_style") == "analog" &&
+            hasUnsupportedAnalogFaceBackground(card, deferUnresolvedVar = true)) {
+            return Decision(T("vitro.fallback.analogFaceBackground"), type)
+        }
         if (type == "entity-filter" && EntityFilterConfig.hasUnsafeRegex(card.raw)) return Decision(T("vitro.fallback.nestedRegex"), type)
         if (type == AUTO_ENTITIES && AutoEntitiesConfig.hasUnsafeRegex(card.raw)) return Decision(T("vitro.fallback.autoEntitiesNestedRegex"), type)
         if (type == AUTO_ENTITIES && AutoEntitiesConfig.hasDynamicOptions(card.raw)) return Decision(T("vitro.fallback.autoEntitiesDynamicOptions"), type)
@@ -220,6 +240,70 @@ object WebFallback {
     }
 
     internal const val AUTO_ENTITIES = "custom:auto-entities"
+
+    /**
+     * True when `--ha-clock-card-analog-face-background` is an image or unsupported gradient (`url()`, `image-set()`,
+     * `conic-gradient()`, `repeating-*`, or a layered/gradient background [CssBackground.parse] cannot draw completely).
+     * Solid colors and fully supported `linear-gradient()` / `radial-gradient()` values are drawn natively by
+     * [dev.glassworks.engine.vitro.ui.CssBackgroundDrawable].
+     */
+    internal fun isUnsupportedAnalogFaceBackground(value: String?): Boolean {
+        val raw = value?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        val v = raw.lowercase(Locale.ROOT)
+        if ("url(" in v || "image-set(" in v || "conic-gradient" in v || "repeating-" in v) return true
+        return "gradient(" in v && CssBackground.parse(raw, strict = true) == null
+    }
+
+    private val CSS_VAR_REF = Regex("""var\(\s*--([a-zA-Z0-9_-]+)""")
+    private val FACE_BG_DECL = Regex("""--ha-clock-card-analog-face-background\s*:\s*([^;{}]+)""", RegexOption.IGNORE_CASE)
+
+    private fun hasUnresolvedVar(raw: String, vars: Map<String, String>): Boolean =
+        CSS_VAR_REF.findAll(raw).any { m -> m.groupValues[1] !in vars }
+
+    /**
+     * Analog `clock` cards in [view] with their inherited theme name and inherited static `custom:mod-card` CSS
+     * blocks, for theme- and wrapper-dependent face-background checks.
+     */
+    internal fun analogClockCards(view: ViewConfig): List<Triple<String?, CardConfig, List<String>>> {
+        val out = ArrayList<Triple<String?, CardConfig, List<String>>>()
+        fun walk(card: CardConfig, inheritedTheme: String?, inheritedCss: List<String>) {
+            val t = card.theme ?: inheritedTheme
+            val nextCss = if (card.type == "custom:mod-card") {
+                val css = ThemeResolver.cardStyle(card.raw, emptyMap())?.takeIf { "{{" !in it && "{%" !in it }
+                if (css != null) inheritedCss + css else inheritedCss
+            } else {
+                inheritedCss
+            }
+            if (card.type == "clock" && card.raw.text("clock_style") == "analog") out += Triple(t, card, nextCss)
+            CardRouter.producedCards(card, perEntity = false).forEach { walk(it.value, t, nextCss) }
+        }
+        CardRouter.viewRoots(view).forEach { walk(it.card, view.theme, emptyList()) }
+        return out
+    }
+
+    internal fun hasUnsupportedAnalogFaceBackground(
+        card: CardConfig,
+        themeVars: Map<String, String> = emptyMap(),
+        inheritedCss: List<String> = emptyList(),
+        deferUnresolvedVar: Boolean = false,
+    ): Boolean {
+        var vars = themeVars
+        var rawFaceDecl: String? = null
+        for (css in inheritedCss) {
+            FACE_BG_DECL.findAll(css).lastOrNull()?.let { rawFaceDecl = it.groupValues[1].trim() }
+            val modVars = ThemeResolver.parseCardMod(css, vars).customProperties
+            if (modVars.isNotEmpty()) vars = vars + modVars
+        }
+        val css = ThemeResolver.cardStyle(card.raw, vars)?.takeIf { "{{" !in it && "{%" !in it }
+        if (css != null) {
+            FACE_BG_DECL.findAll(css).lastOrNull()?.let { rawFaceDecl = it.groupValues[1].trim() }
+            val modVars = ThemeResolver.parseCardMod(css, vars).customProperties
+            if (modVars.isNotEmpty()) vars = vars + modVars
+        }
+        val resolvedBg = vars["ha-clock-card-analog-face-background"] ?: return false
+        if (deferUnresolvedVar && rawFaceDecl?.let { hasUnresolvedVar(it, vars) } == true) return false
+        return isUnsupportedAnalogFaceBackground(ThemeResolver.resolveValue(resolvedBg, vars, 0))
+    }
 
     private const val MAX_WRAP_DEPTH = 32
 
@@ -348,26 +432,30 @@ object WebFallback {
  * named by that page, which [navigation] doesn't know (null): such a card goes to HA's frontend ([WebFallback]).
  */
 object ShortcutDefaults {
-    /** A default: [label] is literal, or the id of an area or device (a [kind] of `area` or `device`) to look up. */
-    data class Default(val label: String, val icon: String, val kind: String = "text")
+    /**
+     * A default: [label] is literal (`"text"`), an HA frontend translation key (`"key"`, falling back to [fallback]
+     * when untranslated — only `/config/<subPath>` sets a non-empty fallback, matching `compute-navigation-path-info.ts`),
+     * or the id of an area or device (`"area"` or `"device"`) to look up.
+     */
+    data class Default(val label: String, val icon: String, val kind: String = "text", val fallback: String = "")
 
     /** `none` and any action without a default of its own: no label, the link icon. */
     val NONE = Default("", "mdi:link")
 
     private val CONFIG_ROUTES = mapOf(
-        "automation" to ("Automations" to "mdi:robot"),
-        "scene" to ("Scenes" to "mdi:palette"),
-        "script" to ("Scripts" to "mdi:script-text"),
-        "tools" to ("Tools" to "mdi:hammer"),
-        "integrations" to ("Integrations" to "mdi:puzzle"),
-        "devices" to ("Devices" to "mdi:devices"),
-        "entities" to ("Entities" to "mdi:shape"),
+        "automation" to ("ui.components.navigation-picker.route.automations" to "mdi:robot"),
+        "scene" to ("ui.components.navigation-picker.route.scenes" to "mdi:palette"),
+        "script" to ("ui.components.navigation-picker.route.scripts" to "mdi:script-text"),
+        "tools" to ("ui.components.navigation-picker.route.tools" to "mdi:hammer"),
+        "integrations" to ("ui.components.navigation-picker.route.integrations" to "mdi:puzzle"),
+        "devices" to ("ui.components.navigation-picker.route.devices" to "mdi:devices"),
+        "entities" to ("ui.components.navigation-picker.route.entities" to "mdi:shape"),
     )
 
     /** The default for [tap] (the card's `tap_action`), or null when only HA's frontend knows it. */
     fun of(tap: org.json.JSONObject?): Default? = when (tap?.optString("action", "none") ?: "none") {
         "navigate" -> navigation(tap?.optString("navigation_path", "").orEmpty())
-        "assist" -> Default("Assist", "mdi:microphone")
+        "assist" -> Default("ui.panel.lovelace.editor.action-editor.actions.assist", "mdi:microphone", kind = "key")
         "url" -> Default(tap?.optString("url_path", "").orEmpty(), "mdi:open-in-new")
         "perform-action", "call-service" -> null
         else -> NONE
@@ -389,7 +477,7 @@ object ShortcutDefaults {
         if (panel == "config" && sub == "devices" && segments.getOrNull(2) == "device" && !segments.getOrNull(3).isNullOrEmpty()) {
             return Default(segments[3], "mdi:devices", kind = "device")
         }
-        if (panel == "config" && sub != null) CONFIG_ROUTES[sub]?.let { (label, icon) -> return Default(label, icon) }
+        if (panel == "config" && sub != null) CONFIG_ROUTES[sub]?.let { (key, icon) -> return Default(key, icon, kind = "key", fallback = sub) }
         if (sub != null && sub.startsWith("areas-")) return Default(sub.removePrefix("areas-"), "mdi:texture-box", kind = "area")
         return null
     }

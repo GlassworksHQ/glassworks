@@ -54,7 +54,7 @@ import dev.glassworks.engine.vitro.model.truthyText
  */
 class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), LaysOutFromOriginY {
     /** How far inside the card's painted border its container starts, less than 0 past it: its margin is the CSS border's. */
-    internal val containerOverPx: Float get() = drawnBorderPx - ctx.theme.cardBorderWidthDp * ctx.dp
+    internal val containerOverPx: Float get() = laidBorderPx - cardTheme.cardBorderWidthDp * ctx.dp
 
     private val raw = config.raw
     private val areaId = raw.optString("area", "")
@@ -71,12 +71,12 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private val tileColor: Int = raw.truthyText("color")?.let { c ->
         HaStateColor.cssColor(ctx, c)
     } ?: ctx.theme.stateIconColor
-    private val ratio = PictureCardView.parseAspectRatio(raw.opt("aspect_ratio")?.toString())
+    private val ratio = PictureAspect.parse(raw.opt("aspect_ratio") as? String)
 
     private val header = FrameLayout(ctx.context)
     private val headerIcon = MdiIconView(ctx.context)
     private val picture = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; visibility = GONE }
-    private val cameraView = if (displayType == "camera") AreaCamera(ctx, this, raw.text("camera_view") == "live") else null
+    private val cameraView = if (displayType == "camera") AreaCamera(ctx, this, !ctx.scope.lookOnly && raw.text("camera_view") == "live") else null
     private val alerts = LinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         setPadding(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f))
@@ -88,8 +88,9 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     }
     private val badgeIcon = MdiIconView(ctx.context)
     // ha-tile-info's lines: `text-overflow: ellipsis; overflow: hidden; white-space: nowrap` (ha-tile-info.ts:130-138).
-    private val nameView = extLabel(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM, cut = true)
-    private val secondaryView = extLabel(ctx, 12f, ctx.theme.primaryTextColor, cut = true)
+    private val style = TileInfoStyle(ctx)
+    private val nameView = style.primary.let { extLabel(ctx, ctx.scaledSp(it.size), it.color, it.weight, cut = true) }
+    private val secondaryView = style.secondary.let { extLabel(ctx, ctx.scaledSp(it.size), it.color, it.weight, cut = true) }
 
     /** The area's entities the card reads (sensors, alerts, its camera), for the state changes it follows. */
     private var watched: Set<String> = emptySet()
@@ -173,7 +174,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             // ha-tile-container subtracts the CSS border variable from both ends of its row,
             // not the painted border. At 1.5x the two margins total 3 device px. Snap the row
             // and header ends separately so the row overlaps the bottom of the picture.
-            val margin = ctx.theme.cardBorderWidthDp * ctx.dp
+            val margin = cardTheme.cardBorderWidthDp * ctx.dp
             val over = margin.roundToInt()
             (col.layoutParams as LayoutParams).bottomMargin = -over
             (tileRowView.layoutParams as LinearLayout.LayoutParams).topMargin = over - (2 * margin).roundToInt()
@@ -269,11 +270,11 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
                 // ha-tile-info.twoline > [slot="primary"]: white-space: normal; overflow-wrap: anywhere.
                 nameView.cssWrap()
             }
-            nameView.setCssLetterSpacing(0.1f / 14f)
-            secondaryView.setCssLetterSpacing(0.4f / 12f)
+            nameView.setCssLetterSpacing(style.primary.spacingEm)
+            secondaryView.setCssLetterSpacing(style.secondary.spacingEm)
             val w = if (vertical) WRAP_CONTENT else MATCH_PARENT
-            addView(nameView, LinearLayout.LayoutParams(w, if (fixedInfo) ctx.px(32f) else (22.4f * ctx.dp).roundToInt()))
-            addView(secondaryView, LinearLayout.LayoutParams(w, (14.4f * ctx.dp).roundToInt()).apply {
+            addView(nameView, LinearLayout.LayoutParams(w, if (fixedInfo) ctx.px(32f) else (ctx.scaledSp(style.primary.line) * ctx.dp).roundToInt()))
+            addView(secondaryView, LinearLayout.LayoutParams(w, (ctx.scaledSp(style.secondary.line) * ctx.dp).roundToInt()).apply {
                 if (fixedInfo) topMargin = ctx.px(2f)
             })
         }
@@ -302,7 +303,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             // ha-tile-info still keeps an empty secondary slot in its 2 px gap when sensors is empty, keeping the
             // 32 px primary centered 7 px into the 48 px info block (same as TileCard's emptySecondary).
             val lp = secondaryView.layoutParams as LinearLayout.LayoutParams
-            val wantH = if (sensors.isEmpty()) 0 else (14.4f * ctx.dp).roundToInt()
+            val wantH = if (sensors.isEmpty()) 0 else (ctx.scaledSp(style.secondary.line) * ctx.dp).roundToInt()
             if (lp.height != wantH) { lp.height = wantH; secondaryView.requestLayout() }
             secondaryView.visibility = VISIBLE
         } else {

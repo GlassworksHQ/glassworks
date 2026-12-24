@@ -10,6 +10,7 @@ import {
   GLOBAL_INPUTS,
   GLOBAL_INPUT_DIRS,
   canonicalJson,
+  changedInputs,
   isCacheableWebResult,
   isWebCacheEligible,
   readWebCache,
@@ -71,6 +72,13 @@ test('webCacheGlobalHash follows every input file, and every file of an input di
   }
 });
 
+test('changedInputs names the files a pull request empties the stored pictures with', () => {
+  const dir = GLOBAL_INPUT_DIRS[0];
+  assert.deepEqual(changedInputs(['tools/vitro-parity/README.md', 'tools/vitro-parity/device.mjs', `${dir}/a.js`, `${dir}-more/a.js`, '']), ['tools/vitro-parity/device.mjs', `${dir}/a.js`]);
+  const cli = spawnSync(process.execPath, [join(ROOT, 'tools/vitro-parity/lib/webcache.mjs'), '--changed-inputs'], { input: 'docs/ci.md\ntools/vitro-parity/device.mjs\n', encoding: 'utf8' });
+  assert.deepEqual([cli.status, cli.stdout], [0, 'tools/vitro-parity/device.mjs\n']);
+});
+
 test('webWholeTopsFromDump says which slots were at a whole pixel, in order', () => {
   assert.deepEqual(webWholeTopsFromDump({ slots: [{ wholeTop: true }, {}, { wholeTop: false }, { wholeTop: true }] }), [true, false, false, true]);
   assert.deepEqual([webWholeTopsFromDump({}), webWholeTopsFromDump(null)], [[], []]);
@@ -97,6 +105,10 @@ test('webScreenKey ignores batch.id but changes on render inputs', () => {
   // Changing release or fakeApp changes key
   assert.notEqual(k1, webScreenKey({ ...base, release: '2026.11.3', batch: baseBatch() }));
   assert.notEqual(k1, webScreenKey({ ...base, fakeApp: 'app.456.js', batch: baseBatch() }));
+  // Another system image on the emulator, or another value in a case's own theme, whose name the view keeps
+  assert.notEqual(webScreenKey({ ...base, emulatorImage: 'build 1', batch: baseBatch() }), webScreenKey({ ...base, emulatorImage: 'build 2', batch: baseBatch() }));
+  const themed = (color) => webScreenKey({ ...base, casesById: new Map([['tile-light', { id: 'tile-light', dark: true, theme_vars: { 'primary-color': color } }]]), batch: baseBatch() });
+  assert.notEqual(themed('red'), themed('blue'));
   // Changing unrelated button-card templates does NOT invalidate a tile batch
   assert.equal(k1, webScreenKey({ ...base, dashboardTemplates: { t1: { name: 'b' } }, batch: baseBatch() }));
   // ... but DOES invalidate a button-card batch
@@ -238,13 +250,5 @@ test('webcache-merge.sh gathers every shard\'s screens in one directory, and say
     assert.match(merge('nothing here').stdout, /^Merged 0 /);
   } finally {
     rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('both workflows that save the web cache merge it with webcache-merge.sh, under the key pull requests read', () => {
-  for (const name of ['pr.yml', 'vitro-web-cache.yml']) {
-    const yml = readFileSync(join(ROOT, '.github/workflows', name), 'utf8');
-    assert.ok(yml.includes('bash tools/vitro-parity/webcache-merge.sh "$RUNNER_TEMP/web-cache-parts" "$RUNNER_TEMP/web-cache"'), name);
-    assert.match(yml, /key: vitro-parity-web-\$\{\{ [a-z.-]+(?:outputs\.web_cache_key|outputs\.key) \}\}-\$\{\{/, name);
   }
 });

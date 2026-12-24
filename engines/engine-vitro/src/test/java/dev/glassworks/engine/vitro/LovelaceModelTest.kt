@@ -290,7 +290,8 @@ class LovelaceModelTest {
     fun tierThreeIsAnyOtherCardAndGoesToAWebIsland() {
         assertEquals(CardTier.WEB_ISLAND, CardRouter.tier(card("""{"type": "custom:acme-floorplan-card"}""")))
         assertEquals(CardTier.WEB_ISLAND, CardRouter.tier(card("""{"type": "custom:mushroom-unknown-card"}""")))
-        assertEquals(CardTier.WEB_ISLAND, CardRouter.tier(card("""{"type": "some-core-card-we-lack"}""")))
+        assertEquals("one HA has and Vitro doesn't", CardTier.WEB_ISLAND, CardRouter.tier(card("""{"type": "map"}""")))
+        assertEquals("one HA doesn't have is its error card", CardTier.NATIVE_CORE, CardRouter.tier(card("""{"type": "some-core-card-we-lack"}""")))
     }
 
     @Test
@@ -352,6 +353,19 @@ class LovelaceModelTest {
             ),
             CardRouter.referencedEntities(v),
         )
+    }
+
+    /** A helper only a heading badge's `visibility` names: unasked for, it would read as gone and hide the badge for good (#3748). */
+    @Test
+    fun referencedEntitiesIncludeWhatAHeadingBadgesVisibilityNames() {
+        fun badge(entity: String, visibility: String) = """{"type": "entity", "entity": "$entity", "visibility": $visibility}"""
+        val v = view(
+            """{"type": "sections", "sections": [{"cards": [{"type": "heading", "heading": "Hall",
+                 "badges": [${badge("light.a", """[{"condition": "state", "entity": "input_boolean.quiet", "state_not": "on"}]""")},
+                            ${badge("light.b", """{"condition": "or", "conditions": [{"condition": "numeric_state", "entity": "sensor.lux", "below": 5}]}""")}, "light.c"],
+                 "entities": [${badge("light.d", """[{"condition": "state", "entity": "input_boolean.guests", "state": "on"}]""")}]}]}]}""",
+        )
+        assertEquals(setOf("light.a", "input_boolean.quiet", "light.b", "sensor.lux", "light.c", "light.d", "input_boolean.guests"), CardRouter.referencedEntities(v))
     }
 
     @Test
@@ -476,8 +490,8 @@ class LovelaceModelTest {
         assertFalse(notOff.evaluate(states("light.lounge_lamp" to "off")))
         assertTrue(notOff.evaluate(states())) // missing is "not off"
 
-        // Neither `state` nor `state_not`: nothing to compare, so it shows.
-        assertTrue(VisibilityCondition.State("light.lounge_lamp").evaluate(states()))
+        // Neither `state` nor `state_not`: nothing to compare, so it never holds.
+        assertFalse(VisibilityCondition.State("light.lounge_lamp").evaluate(states()))
     }
 
     @Test
@@ -499,8 +513,8 @@ class LovelaceModelTest {
         // A replay's captured 08:30 decides, not the wall clock (the card context's `now`).
         val c = VisibilityCondition.Time(after = 8 * 3600, before = 9 * 3600, weekdays = null)
         val at = { h: Int, m: Int -> java.util.Calendar.getInstance().apply { set(2026, 0, 14, h, m, 0) }.timeInMillis }
-        assertTrue(VisibilityCondition.evaluateAt(c, at(8, 30), states(), 1024, null))
-        assertFalse(VisibilityCondition.evaluateAt(c, at(10, 0), states(), 1024, null))
+        assertTrue(VisibilityCondition.allHold(listOf(c), at(8, 30), states(), 1024, 600, null))
+        assertFalse(VisibilityCondition.allHold(listOf(c), at(10, 0), states(), 1024, 600, null))
     }
 
     @Test
@@ -535,10 +549,10 @@ class LovelaceModelTest {
         assertTrue(VisibilityCondition.Screen("screen and (max-width: 767.5px)").evaluate(states(), widthDp = 600))
         // HA's `media_query ? matchMedia(…).matches : false`: an empty query hides.
         assertFalse(VisibilityCondition.Screen("").evaluate(states(), widthDp = 320))
-        // A query Vitro can't evaluate whole (other features, a list) hides the card rather than ignoring the rest.
+        // A query Vitro can't evaluate whole (other features, an unknown height) hides the card rather than ignoring the rest.
         assertFalse(VisibilityCondition.Screen("(prefers-color-scheme: dark)").evaluate(states(), widthDp = 320))
         assertFalse(VisibilityCondition.Screen("(min-width: 100px) and (orientation: portrait)").evaluate(states(), widthDp = 1024))
-        assertFalse(VisibilityCondition.Screen("(max-width: 100px), (min-width: 200px)").evaluate(states(), widthDp = 1024))
+        assertTrue(VisibilityCondition.Screen("(max-width: 100px), (min-width: 200px)").evaluate(states(), widthDp = 1024))
         // ...also under `not`: not knowing is never permission to show.
         assertFalse(VisibilityCondition.Not(listOf(VisibilityCondition.Screen("(orientation: portrait)"))).evaluate(states(), widthDp = 1024))
     }
@@ -609,13 +623,13 @@ class LovelaceModelTest {
                 VisibilityCondition.Or(emptyList()),
                 VisibilityCondition.Not(listOf(VisibilityCondition.Screen("(max-width: 400px)"))),
                 VisibilityCondition.User(listOf("abc")),
-                VisibilityCondition.Unknown("state"), // no entity, nor a card or badge to take one from: kept, and it hides the card
-                VisibilityCondition.Unknown("junk"), // not an object
+                VisibilityCondition.Never(cores = true), // no entity, nor a card or badge to take one from
+                VisibilityCondition.Stray("junk"), // not an object
             ),
             parsed,
         )
         assertTrue(VisibilityCondition.parseList(null).isEmpty())
-        assertEquals(VisibilityCondition.Unknown("user"), VisibilityCondition.parse(JSONObject("""{"condition": "user"}""")))
+        assertEquals(VisibilityCondition.User(emptyList()), VisibilityCondition.parse(JSONObject("""{"condition": "user"}""")))
         assertNotNull(VisibilityCondition.parse(JSONObject("""{"condition": "screen"}""")))
     }
 
@@ -1115,11 +1129,7 @@ class LovelaceModelTest {
             """{"condition": "sun", "after": "sunset"}""",
             """{"condition": "template", "value_template": "{{ true }}"}""",
             """{"condition": "made_up_by_a_hacs_card"}""",
-            """{"condition": "state", "state": "on"}""", // no entity, and on nothing that has one
-            """{"condition": "state", "entity": "light.a"}""", // malformed: nothing to compare
-            """{"condition": "numeric_state", "above": 3}""", // the same
-            """{"condition": "time", "after": "25:99"}""", // malformed time
-            """{"condition": "time", "weekdays": ["mon", "funday"]}""", // malformed weekday
+            """{"condition": "time", "after": "input_datetime.wake"}""", // a time from an entity
         )) {
             val c = VisibilityCondition.parse(JSONObject(json))
             assertTrue("$json should be Unknown, was $c", c is VisibilityCondition.Unknown)
@@ -1201,13 +1211,13 @@ class LovelaceModelTest {
     @Test
     fun conditionsReadHaCoreEntityIdAndEntityBounds() {
         val byEntityId = VisibilityCondition.parse(JSONObject("""{"condition": "state", "entity_id": "light.desk", "state": "on"}"""))
-        assertEquals(VisibilityCondition.State("light.desk", "on", null), byEntityId)
+        assertEquals(VisibilityCondition.State("light.desk", listOf("on")), byEntityId)
         assertTrue(byEntityId.evaluate(states("light.desk" to "on")))
 
         val bounded = VisibilityCondition.parse(
             JSONObject("""{"condition": "numeric_state", "entity_id": "sensor.room", "above": "input_number.minimum", "below": "30"}"""),
         )
-        assertEquals(VisibilityCondition.NumericState("sensor.room", null, 30.0, aboveEntity = "input_number.minimum"), bounded)
+        assertEquals(VisibilityCondition.NumericState("sensor.room", null, 30.0, aboveEntity = "input_number.minimum", pages = false), bounded)
         assertFalse(bounded.evaluate(states("sensor.room" to "19", "input_number.minimum" to "21")))
         assertTrue(bounded.evaluate(states("sensor.room" to "22", "input_number.minimum" to "21")))
         // A bound entity with no number is ignored, as HA does with NaN.
@@ -1234,7 +1244,8 @@ class LovelaceModelTest {
         val c = VisibilityCondition.parse(JSONObject("""{"condition": "time", "after": "08:00:30"}"""))
         assertFalse(c.evaluate(states(), nowSeconds = 8 * 3_600 + 10))
         assertTrue(c.evaluate(states(), nowSeconds = 8 * 3_600 + 30))
-        assertTrue(VisibilityCondition.parse(JSONObject("""{"condition": "time", "after": "08:00:60"}""")) is VisibilityCondition.Unknown)
+        // `parseTimeString` lets JavaScript's Date carry what's too much: 08:00:60 is 08:01.
+        assertEquals(VisibilityCondition.Time(8 * 3_600 + 60, null, null), VisibilityCondition.parse(JSONObject("""{"condition": "time", "after": "08:00:60"}""")))
     }
 
     @Test
@@ -1348,7 +1359,7 @@ class LovelaceModelTest {
         assertTrue(c.dependsOnUser())
         assertTrue(VisibilityCondition.Not(listOf(c)).dependsOnUser())
         assertFalse(VisibilityCondition.Screen("").dependsOnUser())
-        assertTrue(VisibilityCondition.parse(JSONObject("""{"condition": "user", "users": []}""")) is VisibilityCondition.Unknown)
+        assertEquals("nobody is in an empty list", VisibilityCondition.User(emptyList()), VisibilityCondition.parse(JSONObject("""{"condition": "user", "users": []}""")))
     }
 
     @Test
@@ -1394,7 +1405,7 @@ class LovelaceModelTest {
         assertTrue(VisibilityCondition.And(listOf(VisibilityCondition.Or(listOf(night)))).dependsOnTime())
         assertFalse(VisibilityCondition.State("light.a", "on", null).dependsOnTime())
         assertEquals(t(7, 5), VisibilityCondition.parseTimeOfDay("7:05"))
-        assertNull(VisibilityCondition.parseTimeOfDay("24:00"))
+        assertEquals("tomorrow's midnight, as in HA", t(24), VisibilityCondition.parseTimeOfDay("24:00"))
         assertNull(VisibilityCondition.parseTimeOfDay("noon"))
     }
 

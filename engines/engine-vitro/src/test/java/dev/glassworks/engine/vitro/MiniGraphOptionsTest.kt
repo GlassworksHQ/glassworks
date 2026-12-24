@@ -152,7 +152,7 @@ class MiniGraphOptionsTest {
 
     /** The page draws the color; Vitro can't read it, and black could vanish on a dark card. */
     @Test fun aThemeColorVitroCantReadIsTheAccentColor() {
-        val vars = mapOf("mix" to "color-mix(in srgb, red 40%, blue)", "via" to "var(--mix)", "from" to "rgb(from red r g b / 50%)", "ok" to "oklch(0.7 0.1 200)", "size" to "12px")
+        val vars = mapOf("mix" to "light-dark(red, blue)", "via" to "var(--mix)", "from" to "rgb(from red r g b / 50%)", "ok" to "oklch(0.7 0.1 200)", "size" to "12px")
         val card = card("""${entities(5, """, "show_indicator": true, "state_adaptive_color": true""")}, "line_color": ["var(--mix)", "var(--via)", "var(--from)", "var(--ok)", "var(--size)"]""", 498, vars)
         val l = layout(card)
         assertEquals(List(4) { theme.accentColor } + Color.BLACK, (listOf(l.primary!!) + l.secondary).map { it.indicator!!.color })

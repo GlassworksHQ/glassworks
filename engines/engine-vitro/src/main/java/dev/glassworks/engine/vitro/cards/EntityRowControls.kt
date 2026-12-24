@@ -29,7 +29,6 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.mirrorChildren
@@ -163,7 +162,7 @@ internal object EntityRowControls {
         themeColor(ctx, "ha-slider-track-color") ?: ctx.theme.color("disabled-color")
 
     /** A one-line text: a [GeckoCutText] when [cut], for an HA element that's `nowrap` and cut with an ellipsis. */
-    private fun text(
+    internal fun text(
         ctx: VitroCardContext,
         cssPx: Float,
         color: Int,
@@ -401,48 +400,12 @@ internal object EntityRowControls {
     private fun runScript(ctx: VitroCardContext, row: EntityRowConfig) {
         val name = row.entity.substringAfter('.')
         val home = HaConfirmDialog.home
-        scriptServices(ctx, name) { services ->
-            if (home != HaConfirmDialog.home) return@scriptServices
-            if (services == null || hasFields(action(services, name))) ctx.openMoreInfo(row.entity)
+        ScriptServices.read(ctx, name) { services ->
+            if (home != HaConfirmDialog.home) return@read
+            if (services == null || ScriptServices.hasFields(ScriptServices.action(services, name))) ctx.openMoreInfo(row.entity)
             else confirmed(ctx, row, row.actionName ?: HaText.ui("ui.card.script.run")) {
                 ctx.callService("script", "turn_on", JSONObject().put("entity_id", row.entity), null)
             }
-        }
-    }
-
-    internal fun hasFields(service: JSONObject?): Boolean = (service?.optJSONObject("fields")?.length() ?: 0) > 0
-
-    private fun action(services: JSONObject?, name: String) = services?.optJSONObject("script")?.optJSONObject(name)
-
-    /**
-     * `get_services` answers by entity store (one per page), kept a minute. Only a "has fields" answer is taken from
-     * it: a script reload can add fields, so "no fields", which runs the script directly, is always asked afresh.
-     */
-    private val servicesCache = java.util.WeakHashMap<dev.glassworks.engine.vitro.data.EntityStore, Pair<Long, JSONObject>>()
-    private const val SERVICES_TTL_MS = 60_000L
-
-    /** more-info-script uses the registry's unique_id for both the form and Run, even after an entity rename. */
-    internal fun scriptService(ctx: VitroCardContext, entityId: String, answer: (String, JSONObject?) -> Unit) {
-        ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", entityId)) { ok, entry, error ->
-            ctx.main.post {
-                val name = (entry as? JSONObject)?.text("unique_id") ?: entityId.substringAfter('.')
-                // Only a missing entry lets us use the object id. A failed lookup could target another script.
-                if (!ok && error?.text("code") != "not_found") answer(name, null)
-                else scriptServices(ctx, name) { answer(name, action(it, name)) }
-            }
-        }
-    }
-
-    private fun scriptServices(ctx: VitroCardContext, name: String, answer: (JSONObject?) -> Unit) {
-        val cached = synchronized(servicesCache) { servicesCache[ctx.store] }
-        if (cached != null && System.currentTimeMillis() - cached.first < SERVICES_TTL_MS && hasFields(action(cached.second, name))) {
-            answer(cached.second)
-            return
-        }
-        ctx.callWs(JSONObject().put("type", "get_services")) { ok, result, _ ->
-            val services = (result as? JSONObject)?.takeIf { ok }
-            if (services != null) synchronized(servicesCache) { servicesCache[ctx.store] = System.currentTimeMillis() to services }
-            ctx.main.post { answer(services) }
         }
     }
 
@@ -454,7 +417,9 @@ internal object EntityRowControls {
     private fun lockControl(ctx: VitroCardContext, row: EntityRowConfig, name: () -> String, rowContentWidth: () -> Int): Control =
         singleButton(ctx, row, name, rowContentWidth, { s -> lockLabel(if (s?.state == "locked") "unlock" else "lock") }, guardTap = true) { s ->
             val service = if (s.state == "locked") "unlock" else "lock"
-            val send = { code: String? ->
+            val request = LockRequests.next(ctx.store, row.entity)
+            fun send(code: String?) {
+                if (!request.last) return
                 val data = JSONObject().put("entity_id", row.entity)
                 if (code != null) data.put("code", code)
                 ctx.callService("lock", service, data, null)
@@ -469,7 +434,8 @@ internal object EntityRowControls {
                         ?.optString("default_code", "")?.takeIf { it.isNotEmpty() } else null
                     ctx.main.post {
                         // Another Home Assistant or sign-in since: the press was for the last one's lock.
-                        if (home == HaConfirmDialog.home) { if (defaultCode != null) send(null) else askCode(ctx, service, over) { send(it) } }
+                        if (home != HaConfirmDialog.home || !request.last) return@post
+                        if (defaultCode != null) send(null) else HaCodeDialog.ask(ctx, "text", lockLabel(service), lockLabel(service), over = over) { send(it) }
                     }
                 }
             }
@@ -478,10 +444,6 @@ internal object EntityRowControls {
     /** `ui.card.lock.lock` / `ui.card.lock.unlock`: the button, and the code dialog's title and confirm button. */
     private fun lockLabel(service: String): String =
         if (service == "unlock") HaText.ui("ui.card.lock.unlock") else HaText.ui("ui.card.lock.lock")
-
-    /** HA's `callProtectedLockService`: the code dialog's text version, titled and confirmed with the action. */
-    private fun askCode(ctx: VitroCardContext, service: String, over: Any?, onCode: (String) -> Unit) =
-        HaCodeDialog.ask(ctx, "text", lockLabel(service), lockLabel(service), over = over) { onCode(it) }
 
     // ---- input_select / select: ha-select ----
 
@@ -612,16 +574,19 @@ internal object EntityRowControls {
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             val start = ctx.px(16f)
-            // HA's label line (13 px) starts 9.55 px down, the value's (16 px) 27.64 px: centered on 16.05 and 35.64.
-            // A label on two lines grows the centered block by one 16.1 px line: its lines center on 8 and 24.1, the
-            // value on 43.69 (entities-select at 150 px against 324).
-            val extra = (label.lineCount.coerceAtLeast(1) - 1) * LABEL_LINE / 2f
-            fun place(v: View, top: Int) = v.layout(start, top, start + v.measuredWidth, top + v.measuredHeight)
-            // The label by its first line's middle (the line spacing below a last line differs by Android version).
-            val fm = label.paint.fontMetrics
-            val firstMiddle = label.paddingTop + (label.layout?.getLineBaseline(0) ?: -fm.ascent.roundToInt()) + (fm.ascent + fm.descent) / 2f
-            place(label, ((16.05f - extra) * ctx.dp - firstMiddle).roundToInt())
-            place(value, ((35.64f + extra) * ctx.dp - value.measuredHeight / 2f).roundToInt())
+            // ha-combo-box-item's `.content`: the label's 16.1 px lines over the value's 22.4 px one, centered together in
+            // the field, each baseline snapped to a device px (#4005).
+            val dp = ctx.dp
+            val line = GeckoSnap.au(LABEL_LINE * dp, dp)
+            val labelH = if (label.text.isNullOrEmpty()) 0 else line * label.lineCount.coerceAtLeast(1)
+            val valueH = GeckoSnap.lineAu(value.paint, dp)
+            val from = (GeckoSnap.au(height.toFloat(), dp) - labelH - valueH) / 2
+            fun place(v: TextView, lineTop: Int, lineAu: Int) {
+                val top = GeckoSnap.snap(lineTop + GeckoSnap.baselineInLine(v.paint, lineAu, dp), dp) - v.baseline.coerceAtLeast(0)
+                v.layout(start, top, start + v.measuredWidth, top + v.measuredHeight)
+            }
+            place(label, from, line)
+            place(value, from + labelH, valueH)
             val iconSize = arrow.measuredWidth
             val boxEnd = width - ctx.px(8f)
             val left = boxEnd - ctx.px(32f) + (ctx.px(32f) - iconSize) / 2
@@ -675,7 +640,8 @@ internal object EntityRowControls {
         rowContentWidth: () -> Int,
         stateCardFlex: (() -> Float)? = null,
     ): Control {
-        val slider = SliderRow(ctx, row.entity, name, rowContentWidth, stateCardFlex)
+        val track = HaRowSlider(ctx) { v -> setValue(ctx, row.entity, v) }
+        val slider = SliderAndState(ctx, track, rowContentWidth, stateCardFlex)
         val box = NumberBox(ctx, row.entity, name, if (stateCardFlex == null) rowContentWidth else null)
         // A number's field can run out of its box's start, an input_number's out of its end ([NumberBox]); the row clips
         // at its end only.
@@ -692,7 +658,15 @@ internal object EntityRowControls {
                 val want = if (asSlider) ViewGroup.LayoutParams.WRAP_CONTENT else ctx.px(64f)
                 if (lp.height != want) { lp.height = want; holder.layoutParams = lp }
             }
-            if (asSlider) slider.bind(s) else box.bind(s)
+            if (!asSlider) return@Control box.bind(s)
+            val noValue = s == null || s.state == "unavailable" || s.state == "unknown"
+            track.bind(s, name())
+            slider.show(when {
+                s == null -> ""
+                // hui-number-entity-row shows a dash for no value; hui-input-number-entity-row and the state card HA's text.
+                s.domain == "number" && noValue && stateCardFlex == null -> "—"
+                else -> s.formattedState()
+            })
         })
         return control
     }
@@ -707,7 +681,7 @@ internal object EntityRowControls {
      * `hui-entities-card.ts`, frontend 20261125.1). A FrameLayout would cut it to the width its parent offers, so the
      * slider was squeezed into the row and the box started 5 px early.
      */
-    private class NumberHolder(context: android.content.Context) : MirrorFrameLayout(context) {
+    internal class NumberHolder(context: android.content.Context) : MirrorFrameLayout(context) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             val shown = (0 until childCount).map(::getChildAt).firstOrNull { it.visibility != View.GONE } ?: return
@@ -721,7 +695,7 @@ internal object EntityRowControls {
         ((s?.attributes?.get(key) as? Number)?.toDouble() ?: (s?.attributes?.get(key) as? String)?.toDoubleOrNull())?.takeIf { it.isFinite() }
 
     /** The value HA's `setValue` sends: a whole number without a fraction. */
-    private fun jsonNumber(v: Double): Any = if (v == Math.floor(v) && abs(v) < 1e15) v.roundToLong() else v
+    internal fun jsonNumber(v: Double): Any = if (v == Math.floor(v) && abs(v) < 1e15) v.roundToLong() else v
 
     private fun setValue(ctx: VitroCardContext, entityId: String, value: Double) {
         val s = ctx.store[entityId]
@@ -737,97 +711,6 @@ internal object EntityRowControls {
         v == 0.0 -> "0"
         abs(v) >= 1e21 || abs(v) < 1e-6 -> v.toString()
         else -> BigDecimal(v.toString()).stripTrailingZeros().toPlainString()
-    }
-
-    /**
-     * The slider and the state (`.flex`: `flex-grow: 2`) after the name (`.info`: `flex: 1 1 30%`, 16 + 8 px padding),
-     * laid out as Chrome lays out that flex row: the slider's basis is its 100 px `min-width` plus its 8 px margins, the
-     * state's its width (at least 45 px), and the space left over goes one third to the name and two thirds here. The
-     * slider takes what the state leaves, up to 200 px, at the end. HA hides the state when the row is 300 px or
-     * narrower.
-     */
-    @SuppressLint("ViewConstructor")
-    private class SliderRow(
-        private val ctx: VitroCardContext,
-        private val entityId: String,
-        private val name: () -> String,
-        private val rowContentWidth: () -> Int,
-        private val stateCardFlex: (() -> Float)? = null,
-    ) : ViewGroup(ctx.context) {
-        // `text-align: end`: the left of its box in a right-to-left page ([pageRtl]), which Android's END doesn't know.
-        val state = text(ctx, 14f, ctx.theme.primaryTextColor).apply {
-            gravity = if (rtlByHand(this)) Gravity.LEFT else Gravity.END
-            // `.state` takes the page's paragraph: "C° 21.5" in a right-to-left page.
-            if (this is GeckoCutText) pageParagraph = true else transformationMethod = PageParagraph
-        }
-        val slider = HaRowSlider(ctx) { v -> setValue(ctx, entityId, v) }
-
-        init {
-            addView(slider.also { if (stateCardFlex != null) SliderAccess.lockSheet(it) })
-            addView(state)
-        }
-
-        fun bind(s: EntityState?) {
-            val noValue = s == null || s.state == "unavailable" || s.state == "unknown"
-            // hui-number-entity-row shows a dash for no value; hui-input-number-entity-row HA's state text.
-            state.text = when {
-                s == null -> ""
-                // The state card writes HA's state text for every value.
-                s.domain == "number" && noValue && stateCardFlex == null -> "—"
-                else -> s.formattedState()
-            }
-            slider.bind(s, name())
-            requestLayout()
-        }
-
-        private fun widthCss(): Float = rowContentWidth() / ctx.dp
-
-        private fun stateShown(): Boolean = widthCss() > 300f
-
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-            state.measure(unspecified, unspecified)
-            val w = widthCss()
-            val stateW = if (stateShown()) max(45f, state.measuredWidth / ctx.dp) else 0f
-            val basis = 100f + 16f + stateW
-            val info = 0.3f * w + 24f
-            val free = w - 40f - info - basis
-            // The state card's `.flex` takes what `state-info` leaves; the slider's 100 px minimum still holds.
-            val flexW = stateCardFlex?.invoke()?.coerceAtLeast(basis) ?: if (free > 0f) basis + free * 2f / 3f else basis
-            // The state's box is at least 45 px, its text at the end of it (`text-align: end`).
-            if (stateW > 0f) state.measure(MeasureSpec.makeMeasureSpec((stateW * ctx.dp).roundToInt(), MeasureSpec.EXACTLY), unspecified)
-            slider.measure(
-                MeasureSpec.makeMeasureSpec(sliderWidthPx(flexW, stateW), MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(ctx.px(32f), MeasureSpec.EXACTLY),
-            )
-            setMeasuredDimension((flexW * ctx.dp).roundToInt(), max(ctx.px(32f), state.measuredHeight))
-        }
-
-        /** The slider view: the track (flex width less the state and the margins, at most 200 px) and 8 px each side for the thumb. */
-        private fun sliderWidthPx(flexW: Float, stateW: Float): Int {
-            // The state card's slider has no side margins: its track takes the `.flex` up to the state.
-            val margins = if (stateCardFlex != null) 0f else 16f
-            return ((min(200f, max(0f, flexW - margins - stateW)) + 16f) * ctx.dp).roundToInt()
-        }
-
-        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            val w = r - l
-            val h = b - t
-            val shown = stateShown()
-            state.visibility = if (shown) View.VISIBLE else View.GONE
-            val stateW = if (shown) state.measuredWidth else 0
-            if (shown) {
-                val top = (h - state.measuredHeight) / 2
-                state.layout(w - stateW, top, w, top + state.measuredHeight)
-            }
-            val sw = slider.measuredWidth
-            val sTop = (h - slider.measuredHeight) / 2
-            // The view reaches 8 px past the track for the thumb; in the state card the track ends at the state.
-            val shift = if (stateCardFlex != null) ctx.px(8f) else 0
-            slider.layout(w - stateW - sw + shift, sTop, w - stateW + shift, sTop + slider.measuredHeight)
-            // `.flex` runs from the right in a right-to-left page: the state on the left, the slider to its right.
-            mirrorChildren(this)
-        }
     }
 
     /**

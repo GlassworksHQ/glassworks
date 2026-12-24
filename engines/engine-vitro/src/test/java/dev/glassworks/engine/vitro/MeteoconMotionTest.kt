@@ -27,6 +27,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -43,6 +44,9 @@ import java.time.Duration
 class MeteoconMotionTest {
     private val scale = AnimatorScale.reader
     private val panel = MeteoconView.panel
+
+    /** An earlier test's last touch stands on a clock that starts over for each test: ahead of this one's, nobody goes away in time (#4082). */
+    @Before fun somebodyIsThere() = Attention.here()
 
     @After fun restore() {
         AnimatorScale.reader = scale

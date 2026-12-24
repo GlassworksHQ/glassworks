@@ -10,9 +10,11 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.EntityTogglePair
+import dev.glassworks.engine.vitro.cards.HaRowSlider
 import dev.glassworks.engine.vitro.cards.HaSwitchView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -320,5 +322,138 @@ class ToggleCommandsTest {
         assertTrue("waits for a state", sw.isOn)
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(600))
         assertTrue("no state came: back to closed", !sw.isOn)
+    }
+
+    /** `hui-fan-entity-row`: a switch only for a fan that turns on or off, else a slider past 6 speeds, else its state. */
+    @Test
+    fun aFanWithoutOnAndOffHasASliderOrItsStateInPlaceOfASwitch() {
+        fun shows(card: View) = all(card).filter { it.isShown }.mapNotNull { v ->
+            when (v) { is HaSwitchView -> "switch"; is HaRowSlider -> "slider"; else -> (v as? TextView)?.text?.toString()?.takeIf { it == "On" } }
+        } + listOfNotNull(all(card).filterIsInstance<EntityRowView>().singleOrNull()?.stateText?.toString()?.takeIf { it == "On" })
+        for (form in listOf(forms.first(), """{"entity": "ID", "secondary_info": "entity-id"}""")) {
+            fun row(features: Int, step: Any?) = put("fan.a", "on", "supported_features" to features, "percentage_step" to step, "percentage" to 40)
+                .let { card(form.replace("ID", "fan.a")) }
+            assertEquals("$form on and off", listOf("switch"), shows(row(1 or 16 or 32, 1)))
+            assertEquals("$form off alone", listOf("switch"), shows(row(16, 1)))
+            assertEquals("$form 4 speeds", listOf("On"), shows(row(1, 100.0 / 3)))
+            assertEquals("$form none", listOf("On"), shows(row(0, null)))
+            val card = row(1, 10)
+            // This row is 292 px wide, and HA hides the state beside a slider in one of 300 px or less.
+            assertEquals("$form 11 speeds", listOf("slider"), shows(card))
+            val slider = all(card).filterIsInstance<HaRowSlider>().single()
+            assertEquals(40.0, slider.value, 0.0)
+            calls.clear()
+            assertTrue(slider.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null))
+            idle()
+            assertEquals(listOf("fan.set_percentage fan.a"), calls)
+            assertEquals(50, (store["fan.a"]!!.attributes["percentage"] as Number).toInt())
+            put("fan.a", "unavailable", "supported_features" to 1)
+            assertTrue("$form unavailable", !slider.isEnabled)
+            // A fan the page has no state for as the card is built: the row follows what it turns out to be.
+            for ((features, expected) in listOf(1 to listOf("slider"), 49 to listOf("switch"), 0 to listOf("On"))) {
+                val late = "fan.late$features"
+                val lateCard = card(form.replace("ID", late))
+                put(late, "on", "supported_features" to features, "percentage_step" to 1, "percentage" to 40)
+                assertEquals("$form late, $features", expected, shows(lateCard))
+            }
+            // What it supports changes while the card is open.
+            val changing = row(49, 1)
+            for ((features, expected) in listOf(1 to listOf("slider"), 0 to listOf("On"), 1 to listOf("slider"), 49 to listOf("switch"))) {
+                put("fan.a", "on", "supported_features" to features, "percentage_step" to 1, "percentage" to 40)
+                assertEquals("$form then $features", expected, shows(changing))
+            }
+        }
+    }
+
+    /** #3755: ha-entity-toggle lights up the On button for 2 s after a press while state is unknown, then reverts. */
+    @Test
+    fun pressingOnWhileUnknownLightsUpOnButtonForTwoSecondsAndConfirmationCancelDoesNot() {
+        val (active, plain) = ctx.theme.primaryColor to ctx.theme.primaryTextColor
+        fun colors(card: View): List<Int?> =
+            all(card).filterIsInstance<EntityTogglePair>().single().let(::all).filterIsInstance<MdiIconView>().map { it.tintColor }
+
+        put("switch.rf", "unknown")
+        val card = card("\"switch.rf\"")
+        assertEquals("unknown starts with neither button lit", listOf(plain, plain), colors(card))
+
+        calls.clear()
+        press(card, "Turn It on")
+        assertEquals(listOf("switch.turn_on switch.rf"), calls)
+        assertEquals("on button lights up right after press", listOf(plain, active), colors(card))
+
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1_500))
+        assertEquals("stays lit before 2 s elapse", listOf(plain, active), colors(card))
+
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(600))
+        assertEquals("reverts after 2 s when no state came", listOf(plain, plain), colors(card))
+
+        // Pressing Off while optimistically lit clears On immediately without lighting Off (state is still unknown).
+        press(card, "Turn It on")
+        assertEquals(listOf(plain, active), colors(card))
+        press(card, "Turn It off")
+        assertEquals("off clears optimistic on and stays unlit while unknown", listOf(plain, plain), colors(card))
+
+        // Assumed state (valve: no local state flip in callOptimistic): pressing On switches highlight from Off to On, then reverts after 2 s.
+        put("valve.rf", "closed", "assumed_state" to true)
+        val valveCard = card("\"valve.rf\"")
+        assertEquals(listOf(active, plain), colors(valveCard))
+        press(valveCard, "Turn It on")
+        assertEquals("assumed_state closed -> open lights On optimistically", listOf(plain, active), colors(valveCard))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1_500))
+        assertEquals("assumed_state stays lit before 2 s", listOf(plain, active), colors(valveCard))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(600))
+        assertEquals("assumed_state reverts to Off after 2 s without a new state", listOf(active, plain), colors(valveCard))
+
+        // Row with tap_action confirmation: cancelling confirmation must not send a call or light the On button,
+        // and the 250 ms early-touch guard on the confirmation dialog still blocks premature touches on OK.
+        put("switch.rf", "unknown")
+        val confirmedCard = card("""{"entity": "switch.rf", "tap_action": {"action": "toggle", "confirmation": true}}""")
+        calls.clear()
+        val row = all(confirmedCard).filterIsInstance<EntityRowView>().single()
+        row.performClick()
+        idle()
+        val confirmDialog = dev.glassworks.engine.vitro.cards.HaConfirmDialog.lastShown!!
+        val confirmView = dev.glassworks.engine.vitro.cards.HaConfirmDialog.lastView!!
+        assertTrue("confirmation dialog opened", confirmDialog.isShowing)
+        val now = android.os.SystemClock.uptimeMillis()
+        val down = android.view.MotionEvent.obtain(now, now, android.view.MotionEvent.ACTION_DOWN, 10f, 10f, 0)
+        val up = android.view.MotionEvent.obtain(now, now + 10, android.view.MotionEvent.ACTION_UP, 10f, 10f, 0)
+        confirmView.confirmButton.dispatchTouchEvent(down)
+        confirmView.confirmButton.dispatchTouchEvent(up)
+        down.recycle()
+        up.recycle()
+        idle()
+        assertTrue("early touch (< 250 ms) on confirmation OK leaves dialog open", confirmDialog.isShowing)
+        assertEquals("early touch (< 250 ms) on confirmation OK sends nothing", emptyList<String>(), calls)
+        assertEquals("early touch on confirmation OK does not light On button", listOf(plain, plain), colors(confirmedCard))
+        confirmView.dismissButton.performClick()
+        idle()
+        assertEquals("cancelled confirmation sends nothing", emptyList<String>(), calls)
+        assertEquals("cancelled confirmation does not light On button", listOf(plain, plain), colors(confirmedCard))
+
+        // Row with double_tap_action (250 ms double-tap wait): a double tap within 250 ms runs double_tap_action
+        // instead of tap_action toggle and does not light the On button.
+        put("switch.rf", "unknown")
+        val doubleTapCard = card("""{"entity": "switch.rf", "tap_action": {"action": "toggle"}, "double_tap_action": {"action": "more-info"}}""")
+        calls.clear()
+        opened.clear()
+        val dtRow = all(doubleTapCard).filterIsInstance<EntityRowView>().single()
+        val t0 = android.os.SystemClock.uptimeMillis()
+        fun tapRow(at: Long) {
+            val d = android.view.MotionEvent.obtain(at, at, android.view.MotionEvent.ACTION_DOWN, 20f, 20f, 0)
+            val u = android.view.MotionEvent.obtain(at, at + 10, android.view.MotionEvent.ACTION_UP, 20f, 20f, 0)
+            dtRow.dispatchTouchEvent(d)
+            dtRow.dispatchTouchEvent(u)
+            d.recycle()
+            u.recycle()
+            idle()
+        }
+        tapRow(t0)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+        tapRow(t0 + 100)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300))
+        assertEquals("double tap opened more-info", listOf("switch.rf"), opened)
+        assertEquals("double tap suppressed toggle tap_action", emptyList<String>(), calls)
+        assertEquals("double tap did not light On button", listOf(plain, plain), colors(doubleTapCard))
     }
 }

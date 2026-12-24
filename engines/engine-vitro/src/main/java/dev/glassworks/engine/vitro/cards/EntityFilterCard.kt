@@ -10,6 +10,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityFilterConfig
+import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.ViewportCull
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -38,7 +39,10 @@ class EntityFilterCardView(
 ) : FrameLayout(ctx.context) {
     private val watched = EntityFilterConfig.watchedEntities(config.raw)
     private val entries = EntityFilterConfig.prepareEntries(config.raw)
-    private val plainEntitiesCard: Boolean = config.raw.optJSONObject("card")?.text("type").let { it == null || it == "entities" }
+
+    /** An entities card of entity rows alone, which it can show and hide itself; a button or another special row has it built again. */
+    private val plainEntitiesCard: Boolean = config.raw.optJSONObject("card")?.text("type").let { it == null || it == "entities" } &&
+        entries.all { EntityRowConfig.parse(it.stripped)?.isEntity == true }
     private val unsubs = ArrayList<() -> Unit>()
     private var subscribed = false
     private val pending = AtomicBoolean(false)

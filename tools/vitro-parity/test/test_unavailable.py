@@ -43,7 +43,7 @@ DOMAINS = {
     "weather": ["precipitation_unit", "pressure_unit", "temperature_unit", "visibility_unit", "wind_speed_unit"],
 }
 # Entity domains the corpus uses whose entity class in HA core has no capability attributes.
-NONE = {"alarm_control_panel", "alert", "assist_satellite", "binary_sensor", "button", "calendar", "camera", "date",
+NONE = {"alarm_control_panel", "alert", "assist_satellite", "binary_sensor", "button", "calendar", "camera", "counter", "date",
         "datetime", "group", "image", "input_boolean", "input_button", "input_number", "input_select", "input_text",
         "lawn_mower", "lock", "notify", "person", "plant", "remote", "scene", "script", "sun", "switch", "time",
         "timer", "todo", "update", "valve", "zone"}
@@ -69,6 +69,8 @@ class CoreTableTest(unittest.TestCase):
         for f in glob.glob(os.path.join(T.CORPUS, "*.json")):
             with open(f, encoding="utf-8") as fh:
                 used |= {e.split(".", 1)[0] for e in (json.load(fh).get("fixture") or {}).get("states") or {}}
+        # A made-up integration's domain (entities-unlisted-domain), which HA core has nothing of.
+        used.discard("brand_new")
         self.assertEqual(sorted(used - set(DOMAINS) - NONE), [], "say what HA core keeps for these domains")
 
     def test_every_release_table_is_the_wheel_s(self):

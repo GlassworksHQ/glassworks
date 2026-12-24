@@ -38,17 +38,27 @@ internal class BubbleColors(
     private fun v(name: String): String? = (own[name] ?: ctx.cardVars[name] ?: ctx.theme.vars[name])?.trim()?.takeIf { it.isNotEmpty() }
     private fun color(name: String): Int? = ThemeResolver.parseColor(v(name))
     private fun firstColor(vararg names: String): Int? = names.firstNotNullOfOrNull { color(it) }
+
+    /**
+     * What a `background-color` of `var(--a, var(--b, …))` paints: the first of [names] that has a value, and nothing where
+     * that's no color (a gradient, an image). The next name is only for one without a value (#3676). A color Vitro can't
+     * read (`oklch()`) is passed over. Null when none is left.
+     */
+    private fun paint(vararg names: String): Int? = names.firstNotNullOfOrNull { n -> v(n)?.let { ThemeResolver.parseColor(it) ?: if (UNREAD.containsMatchIn(it)) null else NONE } }
+
+    /** The same for a `color`: what's no color leaves the text's. */
+    private fun textPaint(vararg names: String): Int? = paint(*names)?.let { if (it == NONE) primaryText else it }
     private fun px(name: String): Float? = v(name)?.removeSuffix("px")?.trim()?.toFloatOrNull()
 
     private val primaryText: Int get() = ctx.theme.primaryTextColor
     private val textLight: Boolean get() = luminance(primaryText) > 0.5
 
     /** `--bubble-button-main-background-color`, `--bubble-main-background-color`, `--background-color-2`, `--secondary-background-color`. */
-    fun mainBackground(): Int = firstColor(mine("main-background-color"), "bubble-main-background-color", "background-color-2")
+    fun mainBackground(): Int = paint(mine("main-background-color"), "bubble-main-background-color", "background-color-2")
         ?: ctx.theme.secondaryBackgroundColor
 
     /** `--bubble-button-icon-background-color` … `--card-background-color`, `--ha-card-background`. */
-    fun iconBackground(): Int = firstColor(
+    fun iconBackground(): Int = paint(
         mine("icon-background-color"), "bubble-icon-background-color", "bubble-secondary-background-color",
         "card-background-color", "ha-card-background",
     ) ?: ctx.theme.cardBackgroundColor
@@ -58,16 +68,16 @@ internal class BubbleColors(
     /** Its buttons' corners, and its own (the slider's too). */
     fun mediaButtonRadius(rowHeight: Float): Float = px("bubble-media-player-buttons-border-radius") ?: px("bubble-border-radius") ?: rowHeight / 2f
     fun mediaRadius(rowHeight: Float): Float = buttonRadius(rowHeight)
-    fun mediaButtonBackground(): Int = color("bubble-media-player-button-background-color") ?: 0
-    fun mediaSliderBackground(): Int = color("bubble-media-player-slider-background-color") ?: firstColor(
-        "bubble-icon-background-color", "bubble-secondary-background-color", "card-background-color", "ha-card-background",
+    fun mediaButtonBackground(): Int = paint("bubble-media-player-button-background-color") ?: NONE
+    fun mediaSliderBackground(): Int = paint(
+        "bubble-media-player-slider-background-color", "bubble-icon-background-color", "bubble-secondary-background-color", "card-background-color", "ha-card-background",
     ) ?: ctx.theme.cardBackgroundColor
 
     /** `var(--bubble-accent-color, var(--bubble-default-color))`. */
     fun accentColor(): Int = accent(false)
 
     /** The separator's line: `--bubble-line-background-color`, `--ha-card-background-color`, `--secondary-background-color`. */
-    fun lineColor(): Int = firstColor("bubble-line-background-color", "ha-card-background-color") ?: ctx.theme.secondaryBackgroundColor
+    fun lineColor(): Int = paint("bubble-line-background-color", "ha-card-background-color") ?: ctx.theme.secondaryBackgroundColor
 
     fun buttonRadius(rowHeight: Float): Float = px(mine("border-radius")) ?: px("bubble-border-radius") ?: rowHeight / 2f
 
@@ -76,7 +86,7 @@ internal class BubbleColors(
 
     /** `var(--bubble-accent-color, var(--bubble-default-color))` (with the button's own first on its background). */
     private fun accent(button: Boolean): Int =
-        (if (button) color("bubble-button-accent-color") else null) ?: color("bubble-accent-color") ?: defaultColor(ctx.theme)
+        (if (button) paint("bubble-button-accent-color", "bubble-accent-color") else paint("bubble-accent-color")) ?: defaultColor(ctx.theme)
 
     /** `isStateOn`. */
     fun isStateOn(s: EntityState): Boolean {
@@ -95,8 +105,8 @@ internal class BubbleColors(
      */
     fun iconColor(s: EntityState, raw: JSONObject): Int {
         if (s.domain == "climate") return climateColor(s, raw) ?: primaryText
-        color("bubble-icon-color")?.let { return it }
-        return baseIconColor(s, raw) ?: primaryText
+        textPaint("bubble-icon-color")?.let { return it }
+        return baseIconColor(s, raw)?.takeIf { it != NONE } ?: primaryText
     }
 
     /**
@@ -123,7 +133,7 @@ internal class BubbleColors(
     }
 
     /** `var(--bubble-icon-color)`, or null. */
-    private fun iconVariable(): Int? = color("bubble-icon-color")
+    private fun iconVariable(): Int? = paint("bubble-icon-color")
 
     /** A degree unit or a digit in the state: `getIconColor` gives the card's own entity only `var(--bubble-icon-color)`. */
     private fun isPlain(s: EntityState): Boolean = s.unit?.contains('°') == true || DIGIT.containsMatchIn(s.state)
@@ -141,9 +151,9 @@ internal class BubbleColors(
         val themeLight = luminance(page.iconBackground()) > 0.5
         val brightness = if (themeLight) 0.8 else 1.0
         val white = adjust(rgb(225, 225, 210), brightness)
-        val lightWhite = color("bubble-light-color") ?: color("bubble-light-white-color") ?: white
+        val lightWhite = paint("bubble-light-color", "bubble-light-white-color") ?: white
         val rgb = rgbColor(s) ?: return lightWhite
-        return if (closeToWhite(rgb)) lightWhite else (color("bubble-light-color") ?: adjust(rgb, brightness))
+        return if (closeToWhite(rgb)) lightWhite else (paint("bubble-light-color") ?: adjust(rgb, brightness))
     }
 
     /** `changeButton`: the background's color and opacity. Only a `switch` that is on is colored. */
@@ -156,8 +166,8 @@ internal class BubbleColors(
         val useAccent = raw.optBoolean("use_accent_color", false)
         if (s.domain == "light" && !useAccent) {
             // `getStateSurfaceColor`: the light's color, a step darker under a light text (lighter under a dark one).
-            val base = page.baseIconColor(s, raw) ?: page.accent(false)
-            return adjust(base, if (textLight) 0.84 else 1.16) to 0.7f
+            val base = page.baseIconColor(s, raw)?.takeIf { it != NONE } ?: page.accent(false)
+            return step(base, if (textLight) 0.84 else 1.16) to 0.7f
         }
         return accent(true) to 1f
     }
@@ -165,7 +175,7 @@ internal class BubbleColors(
     /** `updateSliderStyle`: a slider's fill and its opacity, a light's own color or the accent color. */
     fun sliderFill(s: EntityState?, card: JSONObject): Pair<Int, Float> = when {
         // A number has no color of its own (`getIconColor`): the icon's, or what the fill's own rule falls back to.
-        s != null && own.isNotEmpty() && isStateOn(s) && isPlain(s) -> (iconVariable() ?: accent(true)) to 1f
+        s != null && isStateOn(s) && isPlain(s) -> (iconVariable() ?: accent(true)) to 1f
         s == null || s.domain != "light" || card.optBoolean("use_accent_color", false) -> accent(false) to 1f
         !isStateOn(s) -> lightColor(s) to 0.7f
         // Compared with the card's own background, which a slider button keeps a transparent black.
@@ -182,10 +192,10 @@ internal class BubbleColors(
     /** A sub-button's menu (components/dropdown/styles.css). */
     fun menu(): HaDropdown.Placement.Styled {
         val round = px("bubble-select-list-border-radius") ?: px("bubble-border-radius")
-        val background = firstColor(
+        val background = paint(
             "bubble-select-list-background-color", "bubble-select-main-background-color", "bubble-main-background-color", "card-background-color",
         ) ?: ctx.theme.cardBackgroundColor
-        val accent = firstColor("bubble-select-list-item-accent-color", "bubble-list-item-accent-color") ?: accent(false)
+        val accent = paint("bubble-select-list-item-accent-color", "bubble-list-item-accent-color") ?: accent(false)
         return HaDropdown.Placement.Styled(px("bubble-select-list-width") ?: 200f, round ?: 32f, round ?: 24f, background, accent)
     }
 
@@ -207,31 +217,31 @@ internal class BubbleColors(
     fun subButton(s: EntityState?, raw: JSONObject, card: JSONObject, ownEntity: Boolean, cardColor: Int?, menu: Boolean = false): SubLook {
         if (!raw.optBoolean("show_background", true)) return SubLook(null, primaryText)
         if (s == null || !isStateOn(s) || !raw.optBoolean("state_background", true)) {
-            return SubLook(color("bubble-sub-button-background-color") ?: plainBackground(), primaryText)
+            return SubLook(paint("bubble-sub-button-background-color") ?: plainBackground(), primaryText)
         }
         val on = if (s.state.lowercase() == "unlocked" || s.state.lowercase() == "error") color("red-color") ?: ctx.theme.color("red-color") else surface(s, raw, card, ownEntity, cardColor)
         // `.is-select.background-on`.
-        return SubLook(if (menu) color("bubble-select-arrow-background-color") ?: plainBackground() else on, tone(on))
+        return SubLook(if (menu) paint("bubble-select-arrow-background-color") ?: plainBackground() else on, tone(on))
     }
 
     private fun plainBackground(): Int =
-        firstColor("bubble-icon-background-color", "bubble-secondary-background-color", "card-background-color", "ha-card-background") ?: ctx.theme.cardBackgroundColor
+        paint("bubble-icon-background-color", "bubble-secondary-background-color", "card-background-color", "ha-card-background") ?: ctx.theme.cardBackgroundColor
 
     private fun surface(s: EntityState, raw: JSONObject, card: JSONObject, ownEntity: Boolean, behind: Int?): Int {
         val light = s.domain == "light" && raw.optBoolean("light_background", true) && !card.optBoolean("use_accent_color", false)
-        // `getIconColor` gives the card's own temperature or number no color of its own, which paints the accent.
-        val plain = ownEntity && isPlain(s)
-        // A theme's own icon color isn't read here on a card without `styles` (#3677).
-        val number = plain && own.isNotEmpty()
-        val base = if (light && !plain) page.lightColor(s) else page.iconVariable().takeIf { number } ?: page.accent(false)
-        val painted = if (light) adjust(base, if (textLight) 0.84 else 1.16) else base
-        val blends = behind != null && abs(r(painted) - r(behind)) + abs(g(painted) - g(behind)) + abs(b(painted) - b(behind)) <= 15
+        // `getIconColor` gives the card's own temperature or number no color but the theme's for icons, else the accent paints.
+        val number = ownEntity && isPlain(s)
+        // What it's compared by (`resolveSurfaceRgb`): the accent color where that one is no color.
+        val base = (if (light && !number) page.lightColor(s) else page.iconVariable().takeIf { number })?.takeIf { it != NONE } ?: page.accent(false)
+        val painted = if (light) step(base, if (textLight) 0.84 else 1.16) else base
+        val blends = painted != NONE && behind != null && abs(r(painted) - r(behind)) + abs(g(painted) - g(behind)) + abs(b(painted) - b(behind)) <= 15
         // The accent color that needs no step stays a `var()`, which the card's own then answers.
         return if (blends) adjust(painted, if (textLight) 0.92 else 1.08) else if (light) painted else iconVariable().takeIf { number } ?: accent(false)
     }
 
     /** `getSurfaceIconTone` and `setToneClasses`: the theme's text color, or the other tone where that reads better by contrast. */
     private fun tone(surface: Int): Int {
+        if (surface == NONE) return primaryText
         val on = relativeLuminance(surface)
         val light = relativeLuminance(if (textLight) primaryText else -1)
         val dark = relativeLuminance(if (textLight) rgb((r(surface) * 0.35).roundToInt(), (g(surface) * 0.35).roundToInt(), (b(surface) * 0.35).roundToInt()) else primaryText)
@@ -266,7 +276,16 @@ internal class BubbleColors(
     /** The color behind a switch as its sub-buttons compare theirs with it. */
     fun behindSubButtons(buttonType: String, s: EntityState?, raw: JSONObject): Int = page.buttonBackground(buttonType, s, raw).first
 
+    /** [adjust], of what paints something. */
+    private fun step(c: Int, k: Double): Int = if (c == NONE) NONE else adjust(c, k)
+
     companion object {
+        /** No background at all. */
+        const val NONE = 0
+
+        /** A color in a form [ThemeResolver.parseColor] doesn't know. */
+        val UNREAD = Regex("""^(?:color-mix|color|light-dark|lab|lch|oklab|oklch|hwb|rgba?|hsla?)\(""", RegexOption.IGNORE_CASE)
+
         /** `createBubbleDefaultColor`: Bubble's blue (0, 145, 255) mixed 70/30 with `--primary-background-color`. */
         fun defaultColor(theme: ResolvedTheme): Int {
             val bg = ThemeResolver.parseColor(theme.vars["primary-background-color"]) ?: theme.backgroundColor

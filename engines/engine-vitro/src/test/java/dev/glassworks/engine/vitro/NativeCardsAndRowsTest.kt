@@ -533,8 +533,8 @@ class NativeCardsAndRowsTest {
         assertNull(WebFallback.cardReason(c))
         c.raw.put("entities", JSONArray().put("cover.new"))
         assertNull(WebFallback.cardReason(c))
-        c.raw.put("entities", JSONArray().put("weather.new"))
-        assertTrue(WebFallback.cardReason(c).orEmpty().contains("weather"))
+        c.raw.put("entities", JSONArray().put(JSONObject().put("type", "cast")))
+        assertTrue(WebFallback.cardReason(c).orEmpty().contains("cast"))
         // Unlike built-ins, custom cards keep arbitrary keys. Only the generated field may be dropped.
         val custom = card("""{"type":"custom:auto-entities","card_param":null,"entities":["light.desk"],
             "card":{"type":"custom:row-list","null":"kept"}}""")
@@ -713,13 +713,13 @@ class NativeCardsAndRowsTest {
         return ws.single { it.getString("type") == "recorder/statistics_during_period" }
     }
 
-    // HA sends null and "" unchanged. Core rejects both (#2440). The hourly fallback needs a patched reference (#2441).
-    @Test fun aNullStatisticsGraphPeriodIsSentAsHaSendsIt() {
-        assertTrue(graphRequest(period = JSONObject.NULL).get("period") === JSONObject.NULL)
+    // Core rejects null and "", which HA's card sent until home-assistant/frontend#57214 (#2440, #2441).
+    @Test fun aBlankStatisticsGraphPeriodIsAskedByTheHour() {
+        assertEquals("hour", graphRequest(period = JSONObject.NULL).get("period"))
         assertEquals("hour", graphRequest().get("period"))
         assertEquals("hour", graphRequest(period = "auto").get("period"))
         assertEquals("day", graphRequest(period = "day").get("period"))
-        assertEquals("", graphRequest(period = "").get("period"))
+        assertEquals("hour", graphRequest(period = "").get("period"))
     }
 
     @Test fun aNullStatisticsGraphUnitDoesNotSelectTheLiteralStringNull() {

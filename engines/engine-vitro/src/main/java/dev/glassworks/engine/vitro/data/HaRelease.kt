@@ -33,6 +33,13 @@ object HaRelease {
     /** HA 2026.12's frontend (20261125.x) or later: see the engine README's "HA 2026.12" section for what changed. */
     fun is202612(haConfig: JSONObject?): Boolean = atLeast(haConfig, 2026, 12)
 
+    /**
+     * True when the HA is newer than the releases Vitro's lists of HA's card types were made from (2026.12 the newest):
+     * a type missing from them may be a card that release added. Never for a config that doesn't say.
+     */
+    fun isPastLists(haConfig: JSONObject?): Boolean =
+        haConfig?.optString("version", "").orEmpty().let { v -> v.split('.').firstOrNull()?.toIntOrNull() != null && atLeast(v, 2027, 1) }
+
     /** Does the HA at [version] (or an unknown one: the newest) draw [change]? */
     fun has(change: HaChange, version: String?): Boolean = atLeast(version, change.year, change.month)
 
@@ -58,11 +65,23 @@ enum class HaChange(val year: Int, val month: Int) {
     /** An entity's picture in a `state-badge` has the theme's picture corners (12 px), not a circle's. */
     STATE_BADGE_PICTURE_CORNERS(2026, 11),
 
+    /** The History panel's charts zoom with a bar under them, and one finger no longer moves a zoomed chart; before, a Reset zoom button. */
+    HISTORY_ZOOM_BAR(2026, 11),
+
+    /** A tapped timeline has a line at the time that was tapped, as the line charts have; before, only its box. */
+    TIMELINE_TAP_LINE(2026, 11),
+
     /**
      * `formatEntityName` with no name builds one from the registries: the device and the entity's own name, or the own
      * name alone where the entity has an area of its own. Before, the friendly name.
      */
     DEFAULT_NAME_FROM_REGISTRY(2026, 11),
+
+    /** An empty entry in a list of visibility conditions is left out; before, the page broke on it and never showed the card. */
+    CONDITION_LIST_LEFTOVERS(2026, 11),
+
+    /** A section inside a sections view's sidebar draws its `background` (`hui-view-sidebar.ts` uses `renderSectionContainer`). */
+    SECTION_SIDEBAR_BACKGROUND(2026, 11),
 
     /** Line charts' down-sampling keeps a frame's last value, and the sensor card's graph holds a quiet stretch flat. */
     GRAPH_DOWN_SAMPLING(2026, 12),
@@ -128,9 +147,21 @@ enum class HaChange(val year: Int, val month: Int) {
      */
     CAMERA_STREAM_STATE(2026, 12),
 
+    /** The History panel's zoom bar is seen only while the charts are zoomed or it's held; before, always. */
+    HISTORY_ZOOM_BAR_HIDES(2026, 12),
+
     /** An unavailable camera's picture is HA's camera placeholder, and no picture is asked for until it's back. */
     CAMERA_PLACEHOLDER(2026, 12),
 
     /** A camera's More Info in the bottom sheet fills the sheet with its player, the picture fitted inside. */
     CAMERA_MORE_INFO_FILL(2026, 12),
+
+    /** A visibility condition core answers with an error leaves the card to an `or`'s other branch; before, it hid the card. */
+    CONDITION_ERROR_SIBLINGS(2026, 12),
+
+    /** The clock and date cards accept `date_format` presets (`short`, `medium`, `long`, `full`, `iso`) and `separator-comma`. */
+    CLOCK_DATE_PRESETS(2026, 12),
+
+    /** The logbook gives the cloud's user a link icon and knows it as "Home Assistant Link"; before, a cloud. */
+    LINK_USER_ICON(2026, 12),
 }

@@ -109,22 +109,23 @@ private fun TileCardView.tileContentCssAndLaid(
     if (container.childCount > 1) {
         val featH = ctx.px(FEATURE_HEIGHT_CSS)
         val featGap = ctx.px(FEATURE_GAP_CSS)
-        var shown = 0
+        // One that draws nothing leaves its gap, over the next one or at the end ([FeatureColumn.syncRows]).
+        var gaps = 0
         for (i in 1 until container.childCount) {
             val c = container.getChildAt(i)
-            if (c.visibility == View.GONE) continue
             val lp = c.layoutParams as? ViewGroup.MarginLayoutParams ?: return null
-            if (c.measuredHeight != featH || lp.topMargin != 0 || lp.bottomMargin != featGap) return null
-            laidPx += c.measuredHeight + lp.bottomMargin
-            shown++
+            featuresCss += FEATURE_GAP_CSS
+            if (c.visibility == View.GONE) {
+                gaps += featGap
+                continue
+            }
+            if (c.measuredHeight != featH || lp.topMargin != gaps || lp.bottomMargin != featGap) return null
+            laidPx += lp.topMargin + c.measuredHeight + lp.bottomMargin
+            featuresCss += FEATURE_HEIGHT_CSS
+            gaps = 0
         }
-        if (shown > 0) {
-            featuresCss = shown * (FEATURE_HEIGHT_CSS + FEATURE_GAP_CSS)
-        } else {
-            if (container.paddingBottom != featGap) return null
-            laidPx += container.paddingBottom
-            featuresCss = FEATURE_GAP_CSS
-        }
+        if (container.paddingBottom != gaps) return null
+        laidPx += gaps
     }
     return (infoCss + featuresCss) to laidPx
 }
@@ -166,7 +167,7 @@ internal fun TileCardView.tileExactHeightPx(
     // CSS height: snapped top + bottom borders less ha-tile-container's `-1 * var(--ha-card-border-width, 1px)`
     // margins on both ends, plus vertical padding and content (153.2 at 1.5x, 178.4 at 1.75x, 230.8 at 2.25x,
     // 268.6 at 2.625x; 54 * dp when borderless inside vertical-stack-in-card).
-    val borderNet = containerMarginPx + (drawnBorderBottomPx - ctx.theme.cardBorderWidthDp * dp)
+    val borderNet = containerMarginPx + (laidBorderBottomPx - cardTheme.cardBorderWidthDp * dp)
     return borderNet + (padCss + contentCss) * dp
 }
 
@@ -210,15 +211,14 @@ internal fun TileCardView.tileExactCardHeightPx(): Double {
 /**
  * ha-tile-info's two line boxes, exact device px: the primary's font (`--ha-font-size-m`, 14 px) on
  * `--ha-line-height-normal` (1.6), and the secondary's (`--ha-font-size-s`, 12 px) on `--ha-line-height-condensed`
- * (1.2), both in the theme's font scale: 22.4 and 14.4 CSS px by default. ha-tile-info sets those sizes itself, so
+ * (1.2), both in the theme's font scale: 22.4 and 14.4 CSS px by default, or as [style] has them. ha-tile-info sets those sizes itself, so
  * card-mod's `ha-card { font-size }` doesn't reach a tile's lines; a card drawn here that isn't a tile takes it
  * ([modSp]: the primary at it, the secondary at three quarters of it, at least 12). The view lays its lines out at
  * these, rounded ([TileCardView.onCardModApplied]).
  */
-internal fun tileLinePx(ctx: VitroCardContext, modSp: Float?): Pair<Float, Float> {
-    val primary = ctx.scaledSp(modSp ?: 14f)
-    val secondary = ctx.scaledSp(modSp?.let { (it * 0.75f).coerceAtLeast(12f) } ?: 12f)
-    return primary * 1.6f * ctx.dp to secondary * 1.2f * ctx.dp
+internal fun tileLinePx(ctx: VitroCardContext, style: TileInfoStyle, modSp: Float?): Pair<Float, Float> {
+    if (modSp == null) return ctx.scaledSp(style.primary.line) * ctx.dp to ctx.scaledSp(style.secondary.line) * ctx.dp
+    return ctx.scaledSp(modSp) * 1.6f * ctx.dp to ctx.scaledSp((modSp * 0.75f).coerceAtLeast(12f)) * 1.2f * ctx.dp
 }
 
 /**
@@ -226,8 +226,8 @@ internal fun tileLinePx(ctx: VitroCardContext, modSp: Float?): Pair<Float, Float
  * together: 33.6 and 21.6 px at 1.5x are 55.2, 55 and not 34 + 22. The tile over them is 153.2 px in a stack, where 154
  * put both lines a px low (#3502). In a fixed info height each line is centred in a box of its own.
  */
-internal fun tileSecondaryBoxPx(ctx: VitroCardContext, underPrimary: Boolean): Int {
-    val (first, second) = tileLinePx(ctx, null)
+internal fun tileSecondaryBoxPx(ctx: VitroCardContext, style: TileInfoStyle, underPrimary: Boolean): Int {
+    val (first, second) = tileLinePx(ctx, style, null)
     return if (underPrimary) (first + second).roundToInt() - first.roundToInt() else second.roundToInt()
 }
 
@@ -235,7 +235,7 @@ internal fun tileSecondaryBoxPx(ctx: VitroCardContext, underPrimary: Boolean): I
 internal fun TileCardView.fitStateLine() {
     if (!isTile || !verticalInfo || fixedInfoTitle) return
     val lp = stateView.layoutParams ?: return
-    val px = tileSecondaryBoxPx(cardContext, underPrimary = titleView.visibility != View.GONE)
+    val px = tileSecondaryBoxPx(cardContext, infoStyle, underPrimary = titleView.visibility != View.GONE)
     if (lp.height == px) return
     lp.height = px
     stateView.layoutParams = lp
@@ -257,7 +257,7 @@ internal fun tilePrimaryBoxPx(ctx: VitroCardContext, primary: Float, fixedInfo: 
  */
 internal fun TileCardView.tileLinesExactPx(ctx: VitroCardContext, vertical: Boolean, fixedInfo: Boolean, title: View, state: View): Float {
     if (!vertical) return 0f
-    val (primary, secondary) = tileLinePx(ctx, null)
+    val (primary, secondary) = tileLinePx(ctx, infoStyle, null)
     if (!fixedInfo) return (if (title.visibility == View.GONE) 0f else primary) + (if (state.visibility == View.GONE) 0f else secondary)
     val dp = ctx.dp
     val box = if (title.visibility == View.VISIBLE) maxOf(32f * dp, primary) else 32f * dp
@@ -281,6 +281,6 @@ internal fun TileCardView.alignTileOriginY(
     ExactOrigin.alignTileY(
         this, iconFrame, iconBadge, title, state, ctx, shift,
         vertical = vertical, fixedInfo = fixedInfo,
-        lines = tileLinePx(ctx, null), linesExactPx = tileLinesExactPx(ctx, vertical, fixedInfo, title, state),
+        lines = tileLinePx(ctx, infoStyle, null), linesExactPx = tileLinesExactPx(ctx, vertical, fixedInfo, title, state),
     )
 }

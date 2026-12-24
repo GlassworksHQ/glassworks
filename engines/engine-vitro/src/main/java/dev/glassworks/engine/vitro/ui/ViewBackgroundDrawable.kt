@@ -77,42 +77,13 @@ internal class ViewBackgroundDrawable(
         }
         val natW = (if (naturalWidth > 0) naturalWidth.toFloat() else bw) * dp
         val natH = (if (naturalHeight > 0) naturalHeight.toFloat() else bh) * dp
-        val aspect = natW / natH
-
-        val (drawW, drawH) = when (val s = style.size) {
-            ViewImageBackground.Size.Cover -> {
-                val scale = max(w / natW, h / natH)
-                natW * scale to natH * scale
-            }
-            ViewImageBackground.Size.Contain -> {
-                val scale = min(w / natW, h / natH)
-                natW * scale to natH * scale
-            }
-            ViewImageBackground.Size.Auto -> natW to natH
-            is ViewImageBackground.Size.Explicit -> {
-                val rw = resolveLength(s.width, w)
-                val rh = resolveLength(s.height, h)
-                when {
-                    rw != null && rh != null -> rw to rh
-                    rw != null -> rw to (rw / aspect)
-                    rh != null -> (rh * aspect) to rh
-                    else -> natW to natH
-                }
-            }
-        }
-        if (drawW <= 0f || drawH <= 0f) {
+        val box = style.place(w, h, natW, natH, dp)
+        if (box == null) {
             hasDrawRect = false
             drawnRectForTests.setEmpty()
             return
         }
-        val ox = when (val ax = style.alignX) {
-            is ViewImageBackground.Align.Fraction -> (w - drawW) * ax.fraction
-            is ViewImageBackground.Align.Px -> ax.cssPx * dp
-        }
-        val oy = when (val ay = style.alignY) {
-            is ViewImageBackground.Align.Fraction -> (h - drawH) * ay.fraction
-            is ViewImageBackground.Align.Px -> ay.cssPx * dp
-        }
+        val (ox, oy, drawW, drawH) = box
 
         val left = bounds.left + ox
         val top = bounds.top + oy
@@ -128,12 +99,6 @@ internal class ViewBackgroundDrawable(
         val clipB = if (style.repeatY) bounds.bottom.toFloat() else min(bounds.bottom.toFloat(), top + drawH)
         drawClip.set(clipL, clipT, clipR, clipB)
         hasDrawRect = clipR > clipL && clipB > clipT
-    }
-
-    private fun resolveLength(len: ViewImageBackground.Length?, totalPx: Float): Float? = when (len) {
-        is ViewImageBackground.Length.Px -> len.cssPx * dp
-        is ViewImageBackground.Length.Percent -> totalPx * len.fraction
-        null -> null
     }
 
     override fun draw(canvas: Canvas) {

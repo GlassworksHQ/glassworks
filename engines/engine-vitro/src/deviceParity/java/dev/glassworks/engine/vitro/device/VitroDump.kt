@@ -16,11 +16,14 @@ import android.widget.EditText
 import android.widget.Space
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CalendarCardView
+import dev.glassworks.engine.vitro.cards.ChartTips
 import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.DrawnTextSource
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.InputValueText
 import dev.glassworks.engine.vitro.cards.LayoutCardView
+import dev.glassworks.engine.vitro.cards.LogbookDetailDialog
+import dev.glassworks.engine.vitro.cards.LogbookRow
 import dev.glassworks.engine.vitro.cards.MoreInfoHistoryView
 import dev.glassworks.engine.vitro.cards.StatisticsGraphCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
@@ -52,6 +55,7 @@ object VitroDump {
     internal fun actionDialogRoot(kind: String?): View? = when (kind) {
         "confirm" -> dev.glassworks.engine.vitro.cards.HaConfirmDialog.lastShown
         "code-number", "code-text" -> dev.glassworks.engine.vitro.cards.HaCodeDialog.lastShown
+        "logbook-detail" -> return LogbookDetailDialog.open?.window?.decorView
         else -> null
     }?.takeIf { it.isShowing }?.window?.decorView
 
@@ -498,7 +502,15 @@ object VitroDump {
         appendTextsAndDescribed(surface, 0, density, texts, described)
         all(surface).filter { it is ChartView && it.width > 0 && it.height > 0 && shown(it, surface) }.forEach { c ->
             val ca = screen(c)
-            charts.put(JSONObject().put("section", -1).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height))
+            charts.put(JSONObject().put("section", -1).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height).put("texts", chartTexts(c, ca)))
+        }
+    }
+
+    /** [chart]'s own texts at [at] on the screen, px, next to the web dump's of ECharts' display list (#3528). */
+    private fun chartTexts(chart: View, at: IntArray): JSONArray = JSONArray().also { out ->
+        (chart as? ChartView)?.labels()?.forEach { l ->
+            out.put(JSONObject().put("text", l.text).put("x", (at[0] + l.left).toDouble()).put("w", l.width.toDouble()).put("cy", (at[1] + l.cy).toDouble())
+                .put("size", l.size.toDouble()).put("bold", l.bold).put("color", String.format("#%08x", l.color)))
         }
     }
 
@@ -520,7 +532,7 @@ object VitroDump {
     /**
      * The whole dump: {slots: [{x, y, w, h, type, section, island, column?}], texts: [...], regions: [...], px: true},
      * screen px. With [dialog] (a More Info screen once its sheet was asked for, or an action dialog screen with
-     * [dialogKind] `"confirm"`, `"code-number"`, or `"code-text"`, #2212), the one slot is the open dialog surface;
+     * [dialogKind] `"confirm"`, `"code-number"`, `"code-text"`, #2212, or `"logbook-detail"`, #3989), the one slot is the open dialog surface;
      * with [panel] (a native panel screen, #2122), the one slot is the native panel (or the whole VitroView while the
      * Add target picker is open over it). [handedOff]: HA's frontend has the screen ([HandoffScreen]), so none of it is
      * Vitro's, whether or not the native view still covers HA's page: `native` is false, and there are no slots.
@@ -562,7 +574,7 @@ object VitroDump {
             val spinners = all(sheet).count { it.javaClass.simpleName == "HaSpinner" && DialogPending.loading(it) && it.width > 0 && it.height > 0 && it.alpha > 0f && shown(it, sheet) }
             all(sheet).filter { it is ChartView && it.width > 0 && it.height > 0 && shown(it, sheet) }.forEach { c ->
                 val ca = screen(c)
-                charts.put(JSONObject().put("section", -1).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height))
+                charts.put(JSONObject().put("section", -1).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height).put("texts", chartTexts(c, ca)))
             }
             // A More Info History tab stays pending while "Loading history…" is showing (before ChartView draws or
             // MoreInfoHistoryView settles on an empty-history message, #2226).
@@ -618,6 +630,19 @@ object VitroDump {
                 emitSurfaceContent(p, density, texts, charts, described)
             }
         }
+        LogbookDetailDialog.open?.takeIf { dialog && dialogKind == "logbook-detail" }?.let { detail ->
+            val view = detail.view?.takeIf { it.panel.isShown && it.panel.width > 0 && it.panel.height > 0 } ?: return@let
+            val at = screen(view.panel)
+            slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", view.panel.width).put("h", view.panel.height)
+                .put("type", "LogbookDetailDialog").put("mode", if (view.wide) "dialog" else "bottom-sheet").put("section", -1)
+                .put("island", false).put("islandIds", JSONArray()))
+            view.panel.handleBounds()?.let { hb ->
+                addRegion(regions, "handle", Rect(at[0] + hb.left, at[1] + hb.top, at[0] + hb.right, at[1] + hb.bottom), color = true)
+            }
+            addViewRegion(regions, "header", view.headerChromeView, false)
+            emitSurfaceContent(view.panel, density, texts, charts, described)
+            if (detail.isReading) dialogPending = 1
+        }
         if (panel && vv != null) {
             val nativePanel = (0 until vv.childCount).map { vv.getChildAt(it) }
                 .filterIsInstance<dev.glassworks.engine.vitro.panels.RecorderPanelView>().lastOrNull()
@@ -663,7 +688,7 @@ object VitroDump {
                 appendTextsAndDescribed(slotView, 0, density, texts, described, picker, pickerRect)
                 all(slotView).filter { it is ChartView && it.width > 0 && it.height > 0 && shown(it, slotView) }.forEach { c ->
                     val ca = screen(c)
-                    charts.put(JSONObject().put("section", -1).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height))
+                    charts.put(JSONObject().put("section", -1).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height).put("texts", chartTexts(c, ca)))
                 }
             }
         }
@@ -764,7 +789,7 @@ object VitroDump {
                 // Each chart's box, next to the web dump's ECharts canvases (#1306).
                 all(v).filterIsInstance<ChartView>().filter { it.width > 0 && it.height > 0 && shown(it, v) }.forEach { c ->
                     val ca = screen(c)
-                    val box = JSONObject().put("section", section).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height)
+                    val box = JSONObject().put("section", section).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height).put("texts", chartTexts(c, ca))
                     if (captureStatistics && v is StatisticsGraphCardView) box.put("axis", statisticsAxis(c))
                     charts.put(box)
                 }
@@ -816,6 +841,10 @@ object VitroDump {
         // with nothing to measure, as the host harness reads it (ParityViews.describedViews).
         all(root).filter { it !is TextView && it !is ViewGroup && !it.contentDescription.isNullOrBlank() && it.width > 0 && it.height > 0 && shown(it, root) }
             .forEach { d -> described.put(JSONObject().put("slot", slotIndex).put("text", d.contentDescription.toString().replace(Regex("[\\s\\u00A0]+"), " ").trim())) }
+        // A tapped chart's box is in a window of its own.
+        ChartTips.owner?.takeIf { isDescendantOf(it, root) }?.let {
+            described.put(JSONObject().put("slot", slotIndex).put("text", ChartTips.showing?.words.orEmpty().replace(Regex("[\\s\\u00A0]+"), " ").trim()))
+        }
     }
 
     /** Stable toast id the device parity runner assigns to its configured notification (#2213). */
@@ -833,8 +862,8 @@ object VitroDump {
     }
 
     /**
-     * Locates the clickable view inside [card] that triggers an action dialog (`confirm`, `code-number`, or
-     * `code-text`, #2212). For feature-backed code dialogs, returns `null` until the requested feature view is
+     * Locates the clickable view inside [card] that triggers an action dialog (`confirm`, `code-number`,
+     * `code-text`, #2212, or `logbook-detail`). For feature-backed code dialogs, returns `null` until the requested feature view is
      * attached and shown rather than falling back to an unrelated clickable control on the card.
      */
     fun findActionDialogTarget(card: View, kind: String): View? = when (kind) {
@@ -850,6 +879,8 @@ object VitroDump {
             val feat = all(card).firstOrNull { it.tag == "tile-feature:lock-commands" && it.isShown } ?: return null
             all(feat).firstOrNull { it.isShown && it.isClickable && it.isEnabled }
         }
+        // The newest entry's row, once the logbook has answered (#3989).
+        "logbook-detail" -> all(card).firstOrNull { it is LogbookRow && it.isShown && it.hasOnClickListeners() }
         else -> null
     }
 

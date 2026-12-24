@@ -9,7 +9,9 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
+import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.MiniGraphChart
+import dev.glassworks.engine.vitro.cards.plotted
 import org.json.JSONObject
 
 /**
@@ -70,18 +72,20 @@ class CardTapStep(private val x: Float, private val y: Float?, private val up: F
                     (here != null && here == before).also { before = here }
                 }
                 if (!aimed) return Outcome(n - 1, "web: no bar or point came under the tap, but ${seen?.optString("on")}")
+                // A second tap on Home Assistant's own chart zooms it, so it never gets one, whatever the page says after.
+                val once = seen?.optBoolean("once") == true
                 tap(before!!)
                 val (after, answered) = wait(ANSWER_MS) { it.optBoolean("touched") || it.optBoolean("dialog") }
                 if (after?.optBoolean("dialog") == true) return Outcome(n, "web: the tap opened a dialog")
                 if (answered) return Outcome(n, null)
+                if (once) return Outcome(n, "web: the page didn't answer the tap")
             }
             return Outcome(2, "web: the page didn't answer the tap")
         }
 
         /**
-         * Waits until Vitro's card has its graph, before its one tap: the card has its height from the start, so the tap's
-         * place is right, but a graph without its history takes no tap. False when none came: it's tapped and compared all
-         * the same, as a graph that never comes has to show.
+         * Waits until Vitro's card has its graph, before its one tap: a graph without its history takes no tap. False when
+         * none came: it's tapped and compared all the same, as a graph that never comes has to show.
          */
         fun awaitGraph(drawn: () -> Boolean, now: () -> Long = SystemClock::elapsedRealtime, sleep: (Long) -> Unit = SystemClock::sleep): Boolean {
             val until = now() + TARGET_MS
@@ -92,9 +96,26 @@ class CardTapStep(private val x: Float, private val y: Float?, private val up: F
             return true
         }
 
+        /**
+         * Where the tap goes once the graph is there, the same twice in a row: a history graph's card is shorter until then,
+         * and a place worked out before is above its chart. Null without a card.
+         */
+        fun settledPlace(place: () -> PointF?, now: () -> Long = SystemClock::elapsedRealtime, sleep: (Long) -> Unit = SystemClock::sleep): PointF? {
+            val until = now() + ANSWER_MS
+            var before = place()
+            while (now() < until) {
+                sleep(POLL_MS)
+                val here = place()
+                if (here != null && here == before) break
+                before = here
+            }
+            return before
+        }
+
         /** Whether every graph under [root] that's on the screen is drawn, and there is one. */
         fun graphDrawn(root: View): Boolean =
-            VitroDump.all(root).filterIsInstance<MiniGraphChart>().filter { it.isShown }.toList().let { all -> all.isNotEmpty() && all.all { it.drawn } }
+            VitroDump.all(root).mapNotNull { v -> (v as? MiniGraphChart)?.takeIf { it.isShown }?.drawn ?: (v as? ChartView)?.takeIf { it.isShown }?.let { it.plotted } }
+                .toList().let { all -> all.isNotEmpty() && all.all { it } }
 
         /** A page's answer to a tap: its hover, its script and what they draw. */
         const val SETTLE_MS = 700L

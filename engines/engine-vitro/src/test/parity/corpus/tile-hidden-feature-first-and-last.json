@@ -1,0 +1,85 @@
+{
+ "title": "Tile: a feature the light doesn't have, first, last, in the middle and twice",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.desk",
+    "features": [
+     {
+      "type": "light-color-temp"
+     },
+     {
+      "type": "light-brightness"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk",
+    "features": [
+     {
+      "type": "light-brightness"
+     },
+     {
+      "type": "light-color-temp"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk",
+    "features": [
+     {
+      "type": "light-brightness"
+     },
+     {
+      "type": "light-color-temp"
+     },
+     {
+      "type": "toggle"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk",
+    "features": [
+     {
+      "type": "light-color-temp"
+     },
+     {
+      "type": "light-color-temp"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Desk",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 128
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.desk",
+    "pl": "demo",
+    "en": "Desk"
+   }
+  ]
+ }
+}

@@ -17823,13 +17823,14 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
+     "src/common/datetime/format_date.ts:159",
+     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
-    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-energy-devices-detail-graph-card.ts:128 => config",
     "src/panels/lovelace/cards/energy/hui-energy-devices-detail-graph-card.ts:334 {config}"
@@ -18210,13 +18211,14 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
+     "src/common/datetime/format_date.ts:159",
+     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
-    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-energy-gas-graph-card.ts:148 => config"
    ]
@@ -18759,13 +18761,14 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
+     "src/common/datetime/format_date.ts:159",
+     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
-    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-energy-solar-graph-card.ts:121 => config"
    ]
@@ -19096,13 +19099,14 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
+     "src/common/datetime/format_date.ts:159",
+     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
-    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-energy-usage-graph-card.ts:162 => config"
    ]
@@ -19206,13 +19210,14 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
+     "src/common/datetime/format_date.ts:159",
+     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
-    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-energy-water-graph-card.ts:128 => config"
    ]
@@ -25360,13 +25365,14 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
+     "src/common/datetime/format_date.ts:159",
+     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
-    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-power-sources-graph-card.ts:106 => config"
    ]
@@ -30530,6 +30536,213 @@
     }
    }
   },
+  "feature:area-controls": {
+   "source": "frontend",
+   "type": "AreaControlsCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-area-controls-card-feature.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "controls": {
+     "kind": "array",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-area-controls-card-feature.ts:154",
+      "src/panels/lovelace/card-features/hui-area-controls-card-feature.ts:306"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-area-controls-card-feature.ts:154 default",
+        "src/panels/lovelace/card-features/hui-area-controls-card-feature.ts:306 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-area-controls-card-feature.ts:154 default",
+        "src/panels/lovelace/card-features/hui-area-controls-card-feature.ts:306 truthiness"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "feature:bar-gauge": {
+   "source": "frontend",
+   "type": "BarGaugeCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-bar-gauge-card-feature.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "max": {
+     "kind": "number",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-bar-gauge-card-feature.ts:106"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-bar-gauge-card-feature.ts:106 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-bar-gauge-card-feature.ts:106 default"
+       ]
+      },
+      {
+       "value": 100,
+       "from": [
+        "src/panels/lovelace/card-features/hui-bar-gauge-card-feature.ts:106 default",
+        "src/panels/lovelace/editor/config-elements/hui-bar-gauge-card-feature-editor.ts:47 editor-default"
+       ]
+      }
+     ]
+    },
+    "min": {
+     "kind": "number",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-bar-gauge-card-feature.ts:105"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-bar-gauge-card-feature.ts:105 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-bar-gauge-card-feature.ts:105 default"
+       ]
+      },
+      {
+       "value": 0,
+       "from": [
+        "src/panels/lovelace/card-features/hui-bar-gauge-card-feature.ts:105 default",
+        "src/panels/lovelace/editor/config-elements/hui-bar-gauge-card-feature-editor.ts:42 editor-default"
+       ]
+      }
+     ]
+    },
+    "segments": {
+     "kind": "array",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-bar-gauge-card-feature.ts:117",
+      "src/panels/lovelace/card-features/hui-bar-gauge-card-feature.ts:118"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-bar-gauge-card-feature.ts:117 truthiness",
+        "src/panels/lovelace/card-features/hui-bar-gauge-card-feature.ts:118 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-bar-gauge-card-feature.ts:117 truthiness",
+        "src/panels/lovelace/card-features/hui-bar-gauge-card-feature.ts:118 read"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/panels/lovelace/card-features/hui-bar-gauge-card-feature.ts:118 read"
+       ]
+      }
+     ]
+    },
+    "severity": {
+     "kind": "object",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-bar-gauge-card-feature.ts:119"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-bar-gauge-card-feature.ts:119 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-bar-gauge-card-feature.ts:119 read"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "feature:button": {
+   "source": "frontend",
+   "type": "ButtonCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-button-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-button-card-feature.ts:135 disabled"
+   ],
+   "fields": {
+    "action_name": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-button-card-feature.ts:140"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-button-card-feature.ts:140 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-button-card-feature.ts:140 default"
+       ]
+      }
+     ]
+    },
+    "data": {
+     "kind": "object",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-button-card-feature.ts:84",
+      "src/panels/lovelace/card-features/hui-button-card-feature.ts:89",
+      "src/panels/lovelace/card-features/hui-button-card-feature.ts:97",
+      "src/panels/lovelace/card-features/hui-button-card-feature.ts:99"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-button-card-feature.ts:84 read",
+        "src/panels/lovelace/card-features/hui-button-card-feature.ts:89 read",
+        "src/panels/lovelace/card-features/hui-button-card-feature.ts:97 truthiness",
+        "src/panels/lovelace/card-features/hui-button-card-feature.ts:99 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-button-card-feature.ts:84 read",
+        "src/panels/lovelace/card-features/hui-button-card-feature.ts:89 read",
+        "src/panels/lovelace/card-features/hui-button-card-feature.ts:97 truthiness",
+        "src/panels/lovelace/card-features/hui-button-card-feature.ts:99 read"
+       ]
+      }
+     ]
+    }
+   }
+  },
   "feature:climate-fan-modes": {
    "source": "frontend",
    "type": "TConfig",
@@ -30797,6 +31010,39 @@
     }
    }
   },
+  "feature:counter-actions": {
+   "source": "frontend",
+   "type": "CounterActionsCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-counter-actions-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-counter-actions-card-feature.ts:139 disabled",
+    "src/panels/lovelace/card-features/hui-counter-actions-card-feature.ts:140 UNAVAILABLE"
+   ],
+   "fields": {
+    "actions": {
+     "kind": "array",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-counter-actions-card-feature.ts:123"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-counter-actions-card-feature.ts:123 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-counter-actions-card-feature.ts:123 default"
+       ]
+      }
+     ]
+    }
+   }
+  },
   "feature:cover-open-close": {
    "source": "frontend",
    "type": "CoverOpenCloseCardFeatureConfig",
@@ -30862,6 +31108,17 @@
    "availability": [
     "src/panels/lovelace/card-features/hui-cover-tilt-position-card-feature.ts:179 disabled",
     "src/panels/lovelace/card-features/hui-cover-tilt-position-card-feature.ts:179 UNAVAILABLE"
+   ],
+   "fields": {}
+  },
+  "feature:date-set": {
+   "source": "frontend",
+   "type": "DateSetCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-date-set-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-date-set-card-feature.ts:155 disabled"
    ],
    "fields": {}
   },
@@ -31093,6 +31350,39 @@
    ],
    "fields": {}
   },
+  "feature:lawn-mower-commands": {
+   "source": "frontend",
+   "type": "LawnMowerCommandsCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-lawn-mower-commands-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-lawn-mower-commands-card-feature.ts:196 disabled",
+    "src/panels/lovelace/card-features/hui-lawn-mower-commands-card-feature.ts:196 UNAVAILABLE"
+   ],
+   "fields": {
+    "commands": {
+     "kind": "array",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-lawn-mower-commands-card-feature.ts:180"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-lawn-mower-commands-card-feature.ts:180 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-lawn-mower-commands-card-feature.ts:180 default"
+       ]
+      }
+     ]
+    }
+   }
+  },
   "feature:light-brightness": {
    "source": "frontend",
    "type": "LightBrightnessCardFeatureConfig",
@@ -31158,6 +31448,19 @@
     }
    }
   },
+  "feature:light-color-favorites": {
+   "source": "frontend",
+   "type": "LightColorFavoritesCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-light-color-favorites-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-light-color-favorites-card-feature.ts:203 disabled",
+    "src/panels/lovelace/card-features/hui-light-color-favorites-card-feature.ts:203 UNAVAILABLE",
+    "src/panels/lovelace/card-features/hui-light-color-favorites-card-feature.ts:207 UNAVAILABLE"
+   ],
+   "fields": {}
+  },
   "feature:light-color-temp": {
    "source": "frontend",
    "type": "LightColorTempCardFeatureConfig",
@@ -31170,6 +31473,73 @@
    ],
    "fields": {}
   },
+  "feature:light-effect": {
+   "source": "frontend",
+   "type": "TConfig",
+   "fieldsFrom": "configReads",
+   "files": [
+    "src/panels/lovelace/card-features/hui-light-effect-card-feature.ts",
+    "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:163 disabled",
+    "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:163 UNAVAILABLE",
+    "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:175 disabled",
+    "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:175 UNAVAILABLE"
+   ],
+   "fields": {
+    "effects": {
+     "kind": "any",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-light-effect-card-feature.ts:51",
+      "src/panels/lovelace/card-features/hui-light-effect-card-feature.ts:52"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-light-effect-card-feature.ts:51 read",
+        "src/panels/lovelace/card-features/hui-light-effect-card-feature.ts:52 length",
+        "src/panels/lovelace/card-features/hui-light-effect-card-feature.ts:52 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-light-effect-card-feature.ts:51 read",
+        "src/panels/lovelace/card-features/hui-light-effect-card-feature.ts:52 read"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/panels/lovelace/card-features/hui-light-effect-card-feature.ts:52 length"
+       ]
+      }
+     ]
+    },
+    "style": {
+     "kind": "any",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:146"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:146 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:146 default"
+       ]
+      }
+     ]
+    }
+   }
+  },
   "feature:lock-commands": {
    "source": "frontend",
    "type": "LockCommandsCardFeatureConfig",
@@ -31179,6 +31549,17 @@
    "availability": [
     "src/panels/lovelace/card-features/hui-lock-commands-card-feature.ts:112 disabled",
     "src/panels/lovelace/card-features/hui-lock-commands-card-feature.ts:120 disabled"
+   ],
+   "fields": {}
+  },
+  "feature:lock-open-door": {
+   "source": "frontend",
+   "type": "LockOpenDoorCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-lock-open-door-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-lock-open-door-card-feature.ts:142 disabled"
    ],
    "fields": {}
   },
@@ -31236,6 +31617,154 @@
        "from": [
         "src/panels/lovelace/card-features/hui-media-player-playback-card-feature.ts:154 truthiness",
         "src/panels/lovelace/editor/config-elements/hui-media-player-playback-card-feature-editor.ts:53 editor-option"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "feature:media-player-sound-mode": {
+   "source": "frontend",
+   "type": null,
+   "fieldsFrom": "configReads",
+   "files": [
+    "src/panels/lovelace/card-features/hui-media-player-sound-mode-card-feature.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "sound_modes": {
+     "kind": "any",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-media-player-sound-mode-card-feature.ts:81",
+      "src/panels/lovelace/card-features/hui-media-player-sound-mode-card-feature.ts:82"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-media-player-sound-mode-card-feature.ts:81 read",
+        "src/panels/lovelace/card-features/hui-media-player-sound-mode-card-feature.ts:82 length",
+        "src/panels/lovelace/card-features/hui-media-player-sound-mode-card-feature.ts:82 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-media-player-sound-mode-card-feature.ts:81 read",
+        "src/panels/lovelace/card-features/hui-media-player-sound-mode-card-feature.ts:82 read"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/panels/lovelace/card-features/hui-media-player-sound-mode-card-feature.ts:82 length"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "feature:media-player-source": {
+   "source": "frontend",
+   "type": null,
+   "fieldsFrom": "configReads",
+   "files": [
+    "src/panels/lovelace/card-features/hui-media-player-source-card-feature.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "sources": {
+     "kind": "any",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-media-player-source-card-feature.ts:53",
+      "src/panels/lovelace/card-features/hui-media-player-source-card-feature.ts:54"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-media-player-source-card-feature.ts:53 read",
+        "src/panels/lovelace/card-features/hui-media-player-source-card-feature.ts:54 length",
+        "src/panels/lovelace/card-features/hui-media-player-source-card-feature.ts:54 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-media-player-source-card-feature.ts:53 read",
+        "src/panels/lovelace/card-features/hui-media-player-source-card-feature.ts:54 read"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/panels/lovelace/card-features/hui-media-player-source-card-feature.ts:54 length"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "feature:media-player-volume-buttons": {
+   "source": "frontend",
+   "type": "MediaPlayerVolumeButtonsCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-media-player-volume-buttons-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-media-player-volume-buttons-card-feature.ts:128 UNAVAILABLE",
+    "src/panels/lovelace/card-features/hui-media-player-volume-buttons-card-feature.ts:141 disabled"
+   ],
+   "fields": {
+    "show_mute_button": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-media-player-volume-buttons-card-feature.ts:153"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-media-player-volume-buttons-card-feature.ts:153 read"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/editor/config-elements/hui-media-player-volume-buttons-card-feature-editor.ts:46 editor-option"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/card-features/hui-media-player-volume-buttons-card-feature.ts:153 read",
+        "src/panels/lovelace/editor/config-elements/hui-media-player-volume-buttons-card-feature-editor.ts:46 editor-option"
+       ]
+      }
+     ]
+    },
+    "step": {
+     "kind": "number",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-media-player-volume-buttons-card-feature.ts:145"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-media-player-volume-buttons-card-feature.ts:145 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-media-player-volume-buttons-card-feature.ts:145 default"
+       ]
+      },
+      {
+       "value": 5,
+       "from": [
+        "src/panels/lovelace/card-features/hui-media-player-volume-buttons-card-feature.ts:145 default"
        ]
       }
      ]
@@ -31318,6 +31847,196 @@
        "value": "slider",
        "from": [
         "NumericInputCardFeatureConfig.style: type"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "feature:precipitation-forecast": {
+   "source": "frontend",
+   "type": "PrecipitationForecastCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "color": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:251",
+      "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:252"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:251 truthiness",
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:252 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:251 truthiness",
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:252 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:251 truthiness",
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:252 read"
+       ]
+      }
+     ]
+    },
+    "days_to_show": {
+     "kind": "number",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:287"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:287 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:287 default"
+       ]
+      }
+     ]
+    },
+    "forecast_type": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:217"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:217 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:217 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:217 read"
+       ]
+      },
+      {
+       "value": "daily",
+       "from": [
+        "PrecipitationForecastCardFeatureConfig.forecast_type: type"
+       ]
+      },
+      {
+       "value": "hourly",
+       "from": [
+        "PrecipitationForecastCardFeatureConfig.forecast_type: type"
+       ]
+      },
+      {
+       "value": "twice_daily",
+       "from": [
+        "PrecipitationForecastCardFeatureConfig.forecast_type: type"
+       ]
+      }
+     ]
+    },
+    "hours_to_show": {
+     "kind": "number",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:274",
+      "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:396"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:274 default",
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:396 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:274 default",
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:396 default"
+       ]
+      }
+     ]
+    },
+    "precipitation_type": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:250"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:250 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:250 default"
+       ]
+      },
+      {
+       "value": "amount",
+       "from": [
+        "PrecipitationForecastCardFeatureConfig.precipitation_type: type",
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:250 default",
+        "src/panels/lovelace/editor/config-elements/hui-precipitation-forecast-card-feature-editor.ts:81 editor-option"
+       ]
+      },
+      {
+       "value": "probability",
+       "from": [
+        "PrecipitationForecastCardFeatureConfig.precipitation_type: type",
+        "src/panels/lovelace/editor/config-elements/hui-precipitation-forecast-card-feature-editor.ts:81 editor-option"
+       ]
+      }
+     ]
+    },
+    "show_labels": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:222"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:222 compare"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/card-features/hui-precipitation-forecast-card-feature.ts:222 compare",
+        "src/panels/lovelace/editor/config-elements/hui-precipitation-forecast-card-feature-editor.ts:113 editor-option"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/editor/config-elements/hui-precipitation-forecast-card-feature-editor.ts:113 editor-default",
+        "src/panels/lovelace/editor/config-elements/hui-precipitation-forecast-card-feature-editor.ts:113 editor-option"
        ]
       }
      ]
@@ -31459,6 +32178,236 @@
     }
    }
   },
+  "feature:temperature-forecast": {
+   "source": "frontend",
+   "type": "TemperatureForecastCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "color": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:236",
+      "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:237"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:236 truthiness",
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:237 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:236 truthiness",
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:237 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:236 truthiness",
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:237 read"
+       ]
+      }
+     ]
+    },
+    "days_to_show": {
+     "kind": "number",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:281"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:281 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:281 default"
+       ]
+      }
+     ]
+    },
+    "forecast_type": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:191"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:191 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:191 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:191 read"
+       ]
+      },
+      {
+       "value": "daily",
+       "from": [
+        "TemperatureForecastCardFeatureConfig.forecast_type: type"
+       ]
+      },
+      {
+       "value": "hourly",
+       "from": [
+        "TemperatureForecastCardFeatureConfig.forecast_type: type"
+       ]
+      },
+      {
+       "value": "twice_daily",
+       "from": [
+        "TemperatureForecastCardFeatureConfig.forecast_type: type"
+       ]
+      }
+     ]
+    },
+    "hours_to_show": {
+     "kind": "number",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:261",
+      "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:409"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:261 default",
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:409 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:261 default",
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:409 default"
+       ]
+      }
+     ]
+    },
+    "show_labels": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:196"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:196 compare"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/card-features/hui-temperature-forecast-card-feature.ts:196 compare",
+        "src/panels/lovelace/editor/config-elements/hui-temperature-forecast-card-feature-editor.ts:90 editor-option"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/editor/config-elements/hui-temperature-forecast-card-feature-editor.ts:90 editor-default",
+        "src/panels/lovelace/editor/config-elements/hui-temperature-forecast-card-feature-editor.ts:90 editor-option"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "feature:timer-actions": {
+   "source": "frontend",
+   "type": "TimerActionsCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-timer-actions-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-timer-actions-card-feature.ts:164 disabled",
+    "src/panels/lovelace/card-features/hui-timer-actions-card-feature.ts:165 UNAVAILABLE"
+   ],
+   "fields": {
+    "actions": {
+     "kind": "array",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-timer-actions-card-feature.ts:148"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-timer-actions-card-feature.ts:148 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-timer-actions-card-feature.ts:148 default"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "feature:timer-presets": {
+   "source": "frontend",
+   "type": "TimerPresetsCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-timer-presets-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-timer-presets-card-feature.ts:194 disabled",
+    "src/panels/lovelace/card-features/hui-timer-presets-card-feature.ts:194 UNAVAILABLE",
+    "src/panels/lovelace/card-features/hui-timer-presets-card-feature.ts:213 disabled",
+    "src/panels/lovelace/card-features/hui-timer-presets-card-feature.ts:213 UNAVAILABLE"
+   ],
+   "fields": {
+    "style": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-timer-presets-card-feature.ts:185"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-timer-presets-card-feature.ts:185 compare"
+       ]
+      },
+      {
+       "value": "buttons",
+       "from": [
+        "TimerPresetsCardFeatureConfig.style: type"
+       ]
+      },
+      {
+       "value": "dropdown",
+       "from": [
+        "src/panels/lovelace/card-features/hui-timer-presets-card-feature.ts:185 compare",
+        "TimerPresetsCardFeatureConfig.style: type"
+       ]
+      }
+     ]
+    }
+   }
+  },
   "feature:toggle": {
    "source": "frontend",
    "type": "ToggleCardFeatureConfig",
@@ -31474,6 +32423,57 @@
     "src/panels/lovelace/card-features/hui-toggle-card-feature.ts:202 UNAVAILABLE"
    ],
    "fields": {}
+  },
+  "feature:update-actions": {
+   "source": "frontend",
+   "type": "UpdateActionsCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-update-actions-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-update-actions-card-feature.ts:93 UNAVAILABLE",
+    "src/panels/lovelace/card-features/hui-update-actions-card-feature.ts:108 UNAVAILABLE",
+    "src/panels/lovelace/card-features/hui-update-actions-card-feature.ts:159 disabled",
+    "src/panels/lovelace/card-features/hui-update-actions-card-feature.ts:168 disabled"
+   ],
+   "fields": {
+    "backup": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-update-actions-card-feature.ts:124",
+      "src/panels/lovelace/card-features/hui-update-actions-card-feature.ts:126"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-update-actions-card-feature.ts:124 compare",
+        "src/panels/lovelace/card-features/hui-update-actions-card-feature.ts:126 compare"
+       ]
+      },
+      {
+       "value": "ask",
+       "from": [
+        "src/panels/lovelace/card-features/hui-update-actions-card-feature.ts:126 compare",
+        "UpdateActionsCardFeatureConfig.backup: type"
+       ]
+      },
+      {
+       "value": "no",
+       "from": [
+        "UpdateActionsCardFeatureConfig.backup: type"
+       ]
+      },
+      {
+       "value": "yes",
+       "from": [
+        "src/panels/lovelace/card-features/hui-update-actions-card-feature.ts:124 compare",
+        "UpdateActionsCardFeatureConfig.backup: type"
+       ]
+      }
+     ]
+    }
+   }
   },
   "feature:vacuum-commands": {
    "source": "frontend",
@@ -31502,6 +32502,63 @@
        "value": "$unset",
        "from": [
         "src/panels/lovelace/card-features/hui-vacuum-commands-card-feature.ts:213 default"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "feature:vacuum-fan-speed": {
+   "source": "frontend",
+   "type": "TConfig",
+   "fieldsFrom": "configReads",
+   "files": [
+    "src/panels/lovelace/card-features/hui-vacuum-fan-speed-card-feature.ts",
+    "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:163 disabled",
+    "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:163 UNAVAILABLE",
+    "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:175 disabled",
+    "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:175 UNAVAILABLE"
+   ],
+   "fields": {
+    "fan_speeds": {
+     "kind": "any",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-vacuum-fan-speed-card-feature.ts:48"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-vacuum-fan-speed-card-feature.ts:48 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-vacuum-fan-speed-card-feature.ts:48 read"
+       ]
+      }
+     ]
+    },
+    "style": {
+     "kind": "any",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:146"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:146 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:146 default"
        ]
       }
      ]

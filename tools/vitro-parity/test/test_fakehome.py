@@ -421,6 +421,11 @@ class Home(unittest.TestCase):
         self.assertEqual(he["component.light.entity_component._.state.off"], "כבוי")
         self.assertEqual(he["component.climate.entity_component._.state_attributes.fan_mode.name"], "מצב מאורר")
 
+    def test_translations_in_spanish(self):
+        # The language of a 12-hour time whose "p. m." hangs below its line (#4003's case).
+        es = H.translations_for("entity_component", ["light"], "es")
+        self.assertEqual(es["component.light.entity_component._.state.off"], "Apagado")
+
     def test_the_users_profile_is_the_cases(self):
         self.assertIsNone(H.user_data("language"))
         self.case({"user_data": {"language": {"language": "fr", "number_format": "space_comma"}}})
@@ -480,6 +485,26 @@ class Home(unittest.TestCase):
         self.assertEqual([e["entity_id"] for e in log[1]["event"]["events"]], ["light.a"])
         self.assertTrue(log[1]["event"]["partial"])
         self.assertEqual(log[2]["event"]["events"], [])
+
+    def test_an_opened_logbook_entry_reads_its_context_and_its_trigger(self):
+        self.case({"logbook": [{"entity_id": "binary_sensor.m", "state": "on", "when": "-61m"},
+                               {"entity_id": "automation.a", "context_id": "c1", "when": "-60m"},
+                               {"entity_id": "light.a", "state": "on", "context_id": "c1", "when": "-59m"},
+                               {"name": "Backup", "message": "finished", "when": "-10m"}],
+                   "traces": {"c1": {"domain": "automation", "item_id": "17", "run_id": "r1"}}})
+        ask = {"type": "logbook/get_events", "start_time": H.iso(H.NOW - 7200)}
+        ids = lambda **m: [e.get("entity_id") for e in call(dict(ask, **m))[0]["result"]]
+        self.assertEqual(ids(context_id="c1"), ["automation.a", "light.a"])
+        self.assertEqual(ids(entity_ids=["binary_sensor.m"], end_time=H.iso(H.NOW - 3600)), ["binary_sensor.m"])
+        self.assertEqual(ids(entity_ids=["light.a"], end_time=H.iso(H.NOW - 3600)), [])
+        self.assertEqual(call({"type": "trace/contexts"})[0]["result"]["c1"]["run_id"], "r1")
+        self.case({})
+        self.assertEqual(call({"type": "trace/contexts"})[0]["result"], {})
+
+    def test_a_card_gets_an_entry_without_an_entity_too(self):
+        self.case({"logbook": [{"entity_id": "light.b", "state": "on", "when": "-20m"}, {"name": "Backup", "message": "finished", "when": "-10m"}]})
+        log = call({"type": "logbook/event_stream", "start_time": H.iso(H.NOW - 7200), "entity_ids": ["light.a"]})
+        self.assertEqual([e.get("name") for e in log[1]["event"]["events"]], ["Backup"])
 
     def test_registries_and_users(self):
         self.case({"entities": [{"ei": "light.a", "pl": "zha", "di": "dev-a", "hn": True}], "devices": [{"id": "dev-a", "name": "A"}],

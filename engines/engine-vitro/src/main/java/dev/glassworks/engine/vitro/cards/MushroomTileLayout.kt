@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.drawnBorderPx
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
@@ -20,6 +21,8 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoWrapText
+import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.HaWeatherSvg
@@ -39,7 +42,6 @@ import android.view.View.VISIBLE
 import android.view.View.TEXT_ALIGNMENT_CENTER
 import android.widget.FrameLayout.LayoutParams
 import dev.glassworks.engine.vitro.ui.CardSurface.Companion.withAlpha
-import dev.glassworks.engine.vitro.ui.CardSurface.Companion.borderPx
 import dev.glassworks.engine.vitro.cards.TileCardView.Companion.mushroomIconDefault
 import dev.glassworks.engine.vitro.data.HaChange
 
@@ -93,7 +95,7 @@ internal fun TileCardView.buildMushroomTemplate() {
     val interactiveIcon = iconAction.action != "none" || iconHold.action != "none" || iconDoubleTap != null
     // With nothing to show (no icon, picture or text: the row is GONE) the `ha-card` is still there, as tall as its
     // top and bottom border, and holds its grid slot.
-    minimumHeight = 2 * borderPx(ctx.theme.cardBorderWidthDp, ctx.dp)
+    minimumHeight = 2 * ctx.theme.drawnBorderPx(ctx.dp)
 
     val avatarBg = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
@@ -136,7 +138,7 @@ internal fun TileCardView.buildMushroomTemplate() {
         addView(badgeIcon, LayoutParams(ctx.px(12f), ctx.px(12f), Gravity.CENTER))
         addView(badgeText, LayoutParams(WRAP_CONTENT, ctx.px(16f), Gravity.CENTER))
     }
-    val avatarFrame = FrameLayout(ctx.context).apply {
+    val avatarFrame = MirrorFrameLayout(ctx.context).apply {
         clipChildren = false
         clipToPadding = false
         addView(avatar, LayoutParams(shapeSize, shapeSize, Gravity.CENTER))
@@ -179,6 +181,9 @@ internal fun TileCardView.buildMushroomTemplate() {
         orientation = LinearLayout.VERTICAL
         gravity = if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START
         if (fixedInfo) {
+            // `--ha-tile-info-min-height: 48px`, the lines centered in it: a name alone keeps the height of two.
+            gravity = Gravity.CENTER
+            minimumHeight = ctx.px(48f)
             addView(FrameLayout(ctx.context).apply {
                 addView(primary, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
             }, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(32f)).apply { bottomMargin = ctx.px(2f) })
@@ -190,7 +195,7 @@ internal fun TileCardView.buildMushroomTemplate() {
     val gap = ctx.px(4f)
     // `.content:has(.multiline)`: 10 px above and below, which one line's 56 px have room for.
     val linesPad = if (multiline) ctx.px(10f) else 0
-    val row = LinearLayout(ctx.context).apply {
+    val row = MirrorLinearLayout(ctx.context).apply {
         orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         gravity = if (vertical) Gravity.CENTER_HORIZONTAL or Gravity.TOP else Gravity.CENTER_VERTICAL
         clipChildren = false
@@ -200,10 +205,9 @@ internal fun TileCardView.buildMushroomTemplate() {
         minimumHeight = ctx.px(56f)
         addView(avatarFrame, LinearLayout.LayoutParams(shapeBox, shapeBox).apply {
             when {
-                fixedInfo -> bottomMargin = ctx.px(2f)
                 // ha-tile-icon's 6 px padding is taken back by a -6 px margin: the column lays out the 36 px
-                // shape, then the content's 10 px gap.
-                vertical -> { topMargin = -ctx.px(6f); bottomMargin = ctx.px(10f - 6f) }
+                // shape, then the content's 10 px gap, or 2 px in a fixed info height.
+                vertical -> { topMargin = -ctx.px(6f); bottomMargin = ctx.px((if (fixedInfo) 2f else 10f) - 6f) }
                 else -> {
                     marginEnd = gap
                     // The same -6 px above and below: with [linesPad], a 36 px icon still fits the 56 px of one line.
@@ -212,9 +216,6 @@ internal fun TileCardView.buildMushroomTemplate() {
             }
         })
         addView(labels, LinearLayout.LayoutParams(if (vertical) MATCH_PARENT else 0, WRAP_CONTENT, if (vertical) 0f else 1f))
-        // HA's vertical tile draws its info 6 px into the icon's 48 px box (measured in HA's DOM: the info
-        // starts 44 px under the icon box's top while the column is centered as if it didn't).
-        if (fixedInfo) labels.translationY = -6f * ctx.dp
     }
     // `features`: HA's own card features under the content (or the first beside it, `features_position: inline`,
     // never on a vertical card), for the card's `entity`, in its color ([buildFeatures], [featureColor]).
@@ -290,8 +291,7 @@ internal fun TileCardView.buildMushroomTemplate() {
     var badgeColorValue: Int? = null
     /**
      * template-card.ts's render: the row only with an icon, a picture or text (`icon || picture || primary ||
-     * secondary`), and, on a vertical card in a fixed info height, the info's 6 px pull into the icon's box only
-     * when there is one. Unnamed text (no primary or secondary) leaves a clickable card nothing to read: it's
+     * secondary`). Unnamed text (no primary or secondary) leaves a clickable card nothing to read: it's
      * named after its entity, or what a tap does, for TalkBack.
      */
     fun refreshContent() {
@@ -304,7 +304,6 @@ internal fun TileCardView.buildMushroomTemplate() {
             features.rootCol.gravity = if (noIcon && noText) Gravity.BOTTOM else Gravity.NO_GRAVITY
             features.rootCol.setPadding(0, if (noIcon && noText) ctx.px(12f) else 0, 0, features.rootCol.paddingBottom)
         }
-        if (fixedInfo) labels.translationY = if (noIcon) 0f else -6f * ctx.dp
         contentDescription = if (!noText || !isClickable) null
             else config.entity?.let { ctx.store[it]?.displayName ?: it } ?: tapActionLabel
     }

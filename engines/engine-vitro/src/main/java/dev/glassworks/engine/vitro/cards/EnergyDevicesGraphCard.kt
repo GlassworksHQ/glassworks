@@ -83,7 +83,8 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), 0)
-            addView(if (title == null) View(ctx.context) else cssBlockText(ctx, 24f, ctx.theme.primaryTextColor).apply {
+            addView(if (title == null) View(ctx.context) else cssBlockText(ctx.headerText(), 24f, ctx.theme.primaryTextColor).apply {
+                tag = CARD_TITLE
                 text = title
                 setCssLetterSpacing(HEADER_SPACING)
                 lineBox(ctx, this, 24f, 1.2f, gecko = true)

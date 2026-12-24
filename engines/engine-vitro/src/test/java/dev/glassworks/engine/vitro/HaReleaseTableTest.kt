@@ -88,15 +88,21 @@ class HaReleaseTableTest {
     @Test
     fun eachChangeKeepsItsRelease() {
         val table = HaChange.values().associate { it.name to "${it.year}.${it.month}" }
-        val expected = mapOf(
+        val older = mapOf(
             "TILE_VERTICAL_ZERO_SIDE_PADDING" to "2026.6",
             "TILE_FIXED_INFO_HEIGHT" to "2026.8",
             "LIGHT_GROUP_MEMBER_COLOR" to "2026.11",
             "STATE_BADGE_PICTURE_CORNERS" to "2026.11",
+            "HISTORY_ZOOM_BAR" to "2026.11",
+            "TIMELINE_TAP_LINE" to "2026.11",
             "DEFAULT_NAME_FROM_REGISTRY" to "2026.11",
-        ).let { older -> HaChange.values().associate { it.name to (older[it.name] ?: "2026.12") } }
+            "CONDITION_LIST_LEFTOVERS" to "2026.11",
+            "SECTION_SIDEBAR_BACKGROUND" to "2026.11",
+        )
+        val expected = HaChange.values().associate { it.name to (older[it.name] ?: "2026.12") }
         assertEquals(expected, table)
-        assertEquals(26, table.size)
+        // No count of the rows: two branches that each add one merge without a conflict, and the sum is wrong.
+        assertEquals("listed here, but no longer in the table", emptySet<String>(), older.keys - table.keys)
     }
 
     @Test
@@ -106,6 +112,8 @@ class HaReleaseTableTest {
         assertFalse(HaRelease.has(HaChange.TILE_VERTICAL_ZERO_SIDE_PADDING, cfg("2026.5.4")))
         assertTrue(HaRelease.has(HaChange.TILE_FIXED_INFO_HEIGHT, cfg("2026.8.0")))
         assertFalse(HaRelease.has(HaChange.TILE_FIXED_INFO_HEIGHT, cfg("2026.7.3")))
+        assertTrue(HaRelease.has(HaChange.SECTION_SIDEBAR_BACKGROUND, cfg("2026.11.0")))
+        assertFalse(HaRelease.has(HaChange.SECTION_SIDEBAR_BACKGROUND, cfg("2026.10.5")))
         assertTrue(HaRelease.has(HaChange.COVER_BUTTONS, cfg("2026.12.0b2")))
         assertFalse(HaRelease.has(HaChange.COVER_BUTTONS, cfg("2026.11.3")))
         // Unknown: the newest.

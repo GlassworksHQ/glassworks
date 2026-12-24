@@ -44,14 +44,31 @@ internal class HaRowSlider(
     private var hi = 100.0
     private var step = 1.0
     private var bound = 0.0
+    /** The entity has no number (`Number("unavailable")`): the thumb has no place on the track, and stands inside its start. */
+    private var noValue = false
     /** The value shown: HA's, or the one being dragged or keyed in. */
     var value = 0.0
         private set
     private var dragging = false
     private var disabled = false
 
+    /** The number over the thumb while it's dragged, or has a keyboard's focus. */
+    internal val tip = ThumbLabel(ctx, this)
+
     init {
         SliderAccess.install(this)
+    }
+
+    /** Something is over the page: a finger still down under it brings no number back. */
+    private var covered = false
+
+    private fun showTip() {
+        if (!covered && isShown) tip.show(value, thumbX())
+    }
+
+    /** A new number, or a new place for it, while the label is up. */
+    private fun renewTip() {
+        if (tip.showing != null) showTip()
     }
 
     fun bind(s: EntityState?, label: String) {
@@ -59,7 +76,9 @@ internal class HaRowSlider(
         hi = EntityRowControls.numberAttr(s, "max") ?: 100.0
         step = EntityRowControls.numberAttr(s, "step")?.takeIf { it > 0.0 } ?: 1.0
         disabled = s == null || s.state == "unavailable"
-        bound = s?.state?.toDoubleOrNull()?.takeIf { it.isFinite() } ?: lo
+        val number = s?.state?.toDoubleOrNull()?.takeIf { it.isFinite() }
+        noValue = number == null
+        bound = number ?: lo
         contentDescription = label
         isEnabled = !disabled
         alpha = if (disabled) 0.5f else 1f
@@ -67,6 +86,7 @@ internal class HaRowSlider(
         if (!dragging && !access.editing) {
             value = bound
             invalidate()
+            renewTip()
         }
     }
 
@@ -80,11 +100,13 @@ internal class HaRowSlider(
         bound = next
         if (news && !dragging && !access.editing) value = next
         invalidate()
+        renewTip()
     }
     private var words: ((Double) -> String)? = null
 
     /** The edit in hand is over, and sends nothing. */
     fun stop() {
+        tip.hide()
         stopKeys()
         if (finger < 0) return
         finger = -1
@@ -134,6 +156,9 @@ internal class HaRowSlider(
 
     private val fraction: Float get() = if (hi > lo) ((value - lo) / (hi - lo)).toFloat().coerceIn(0f, 1f) else 0f
 
+    /** `#thumb`'s color: `--ha-slider-thumb-color`, else the primary color. */
+    private val thumb = ctx.cssVarColor("ha-slider-thumb-color") ?: ctx.theme.primaryColor
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val inset = 8f * ctx.dp
@@ -154,10 +179,18 @@ internal class HaRowSlider(
         canvas.drawRoundRect(rect, radius, radius, trackPaint)
         // Web Awesome's indicator runs from the inline start: from the right in a right-to-left page.
         val rtl = pageRtl(this)
-        val x = if (rtl) right - (right - left) * fraction else left + (right - left) * fraction
+        val x = thumbX()
         if (rtl) rect.set(x, cy - track / 2f, right, cy + track / 2f) else rect.set(left, cy - track / 2f, x, cy + track / 2f)
         if (colors == null) canvas.drawRoundRect(rect, radius, radius, fillPaint)
+        fillPaint.color = thumb
         canvas.drawCircle(x, cy, 8f * ctx.dp, fillPaint)
+    }
+
+    /** The thumb's middle, px from the view's left. */
+    private fun thumbX(): Float {
+        val inset = 8f * ctx.dp
+        val along = if (noValue && value == bound && !dragging) inset else (width - 2 * inset) * fraction
+        return if (pageRtl(this)) width - inset - along else inset + along
     }
 
     private fun dragTo(x: Float) {
@@ -166,6 +199,7 @@ internal class HaRowSlider(
         val f = ((along - inset) / max(1f, width - 2 * inset)).coerceIn(0f, 1f)
         value = nearest(lo + f * (hi - lo))
         invalidate()
+        if (dragging) showTip()
     }
 
     /** The finger that moves it, or may, by its pointer id; -1 with none. */
@@ -180,10 +214,11 @@ internal class HaRowSlider(
 
     private fun letGo(x: Float) {
         dragTo(x)
+        tip.hide()
         dragging = false
         finger = -1
         parent?.requestDisallowInterceptTouchEvent(false)
-        if (value != bound) onCommit(value)
+        if (value != bound || noValue) onCommit(value)
         VitroAccess.valueChanged(this)
     }
 
@@ -217,9 +252,9 @@ internal class HaRowSlider(
     private val access = AdjustableAccess(
         min = { 0 }, max = { steps }, step = { 1 },
         value = { index(value) },
-        preview = { i -> value = at(i); invalidate(); VitroAccess.valueChanged(this) },
-        commit = { i -> if (at(i) != bound) onCommit(at(i)) },
-        restore = { value = bound; invalidate() },
+        preview = { i -> value = at(i); invalidate(); renewTip(); VitroAccess.valueChanged(this) },
+        commit = { i -> if (at(i) != bound || noValue) onCommit(at(i)) },
+        restore = { value = bound; invalidate(); renewTip() },
         valueText = { i -> words?.invoke(at(i)) ?: HaFormat.formatNumber(at(i)) },
         // Drawn from the right in a right-to-left page, so its arrow keys swap too, as Web Awesome's do there.
         mirrored = { pageRtl(this) },
@@ -242,6 +277,37 @@ internal class HaRowSlider(
     override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: android.graphics.Rect?) {
         super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
         if (!gainFocus) access.cancel()
+        // A finger's touch takes no focus here; a keyboard's shows the number, as `:focus` does in HA.
+        if (gainFocus && !isInTouchMode && !disabled) showTip() else if (!gainFocus) tip.hide()
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        renewTip()
+    }
+
+    /** A dialog, or another app, came over the page. */
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        covered = !hasWindowFocus
+        if (covered) tip.hide()
+    }
+
+    /** Its view was hidden and kept, for another one: no detach and no cancelled touch says so. */
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (!isShown) tip.remove()
+    }
+
+    /** The screen went off, or the page is no longer shown. */
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility != VISIBLE) tip.remove()
+    }
+
+    override fun onDetachedFromWindow() {
+        tip.remove()
+        super.onDetachedFromWindow()
     }
 
     private companion object {

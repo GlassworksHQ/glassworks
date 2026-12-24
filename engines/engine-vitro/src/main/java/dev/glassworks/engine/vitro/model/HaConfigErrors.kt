@@ -4,9 +4,13 @@
 
 package dev.glassworks.engine.vitro.model
 
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.engine.vitro.cards.CardSpecs
+import dev.glassworks.engine.vitro.compat.VitroSupport
 import org.json.JSONArray
 import org.json.JSONObject
+
+private val T = Catalog("vitro")
 
 /**
  * The configs a card's own `setConfig` refuses, with the message it throws: HA then draws `hui-error-card` in the card's
@@ -47,7 +51,8 @@ object HaConfigErrors {
     private val cache = java.util.WeakHashMap<JSONObject, Pair<String, String?>>()
 
     /** What [type]'s `setConfig` throws for [raw], or null: its spec's check (CardSpec.configError). */
-    fun of(type: String, raw: JSONObject): String? = CardSpecs[type]?.configError?.invoke(ConfigProbe(type, raw))
+    fun of(type: String, raw: JSONObject): String? =
+        if (VitroSupport.isUnknownBuiltIn(type)) T("vitro.error.unknown_type", "type" to type) else CardSpecs[type]?.configError?.invoke(ConfigProbe(type, raw))
 
     /** What a card spec's `configError` reads: [of]'s parameters, the checks every card's shares, and this object's helpers. */
     internal class ConfigProbe(val type: String, val raw: JSONObject) {
@@ -71,7 +76,7 @@ object HaConfigErrors {
         val BUBBLE_ENTITY_TYPES: Set<String> get() = HaConfigErrors.BUBBLE_ENTITY_TYPES
         fun hasImage(raw: JSONObject, truthy: (String) -> Boolean): Boolean = HaConfigErrors.hasImage(raw, truthy)
         fun lengthOf(v: Any?): Int? = HaConfigErrors.lengthOf(v)
-        fun conditionsError(raw: JSONObject): String? = HaConfigErrors.conditionsError(raw)
+        fun conditionsError(raw: JSONObject): String? = ConditionsError.of(raw)
         fun processConfigEntities(entities: JSONArray, checkEntityId: Boolean = true): String? =
             HaConfigErrors.processConfigEntities(entities, checkEntityId)
         fun entityFilterError(raw: JSONObject): String? = HaConfigErrors.entityFilterError(raw)
@@ -88,16 +93,6 @@ object HaConfigErrors {
         is JSONArray -> v.length()
         is String -> v.length
         else -> null
-    }
-
-    /** hui-conditional-base's validateConfig (`validateConditionalConfig` aside). */
-    internal fun conditionsError(raw: JSONObject): String? {
-        val c = raw.opt("conditions")
-        return when {
-            c == null || c == JSONObject.NULL || c == false || c == "" -> "No conditions configured"
-            c !is JSONArray -> "Conditions need to be an array"
-            else -> null
-        }
     }
 
     /** `processConfigEntities` (with its entity id check unless [checkEntityId] is off): what it throws for the first entry it refuses. */

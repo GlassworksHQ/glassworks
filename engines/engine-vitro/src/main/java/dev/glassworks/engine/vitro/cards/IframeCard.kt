@@ -134,10 +134,11 @@ class IframeCardView(
         }
         val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
         raw.text("title")?.let { title ->
-            col.addView(TextView(ctx.context).apply {
+            col.addView(TextView(ctx.headerText().context).apply {
+                tag = CARD_TITLE
                 val sp = ctx.scaledSp(24f)
                 textSize = sp
-                cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sp)
+                cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, sp)
                 setTextColor(ctx.theme.primaryTextColor)
                 includeFontPadding = false
                 maxLines = 1

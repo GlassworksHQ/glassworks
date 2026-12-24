@@ -624,7 +624,15 @@ NATIVE_SINCE = {
     "mini-graph-card-week-line-no-icon", "mini-graph-card-thresholds-24h", "mini-graph-card-two-axes-labels",
     "mini-graph-card-bounds-small", "mini-graph-card-weekly-bars", "bar-card-split-inside-severity",
     "mini-media-player-bare", "mini-media-player-cover", "mini-media-player-full-cover-progress-source",
+    "mini-media-player-speaker-group",
     "bubble-separator-large-sub-buttons", "mini-graph-card-thresholds-extrema-style",
+    "mushroom-entity-cardmod-horizontal-stripe", "mushroom-template-cardmod-horizontal-stripe",
+    "vertical-stack-markdown-mushroom-cardmod",
+    "horizontal-stack-cardmod-mushroom-nav", "mushroom-template-cardmod-alert-inner",
+    "mushroom-template-cardmod-nav-vertical", "mushroom-template-cardmod-stat", "mushroom-title-cardmod-subtitle",
+    "mushroom-title-cardmod",
+    "button-card-picture-background", "button-card-picture-background-no-name",
+    "horizontal-stack-button-card-picture-background",
 }
 
 

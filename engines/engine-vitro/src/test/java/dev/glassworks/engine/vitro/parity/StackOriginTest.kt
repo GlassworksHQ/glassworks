@@ -55,14 +55,25 @@ class StackOriginTest {
 
     /**
      * [tile]'s height in GeckoView: 54 CSS px and as many for each feature (a 42 px row 12 px under the last), 100.8 when
-     * it's vertical, in a border of 1 device px. A `vertical-stack-in-card` takes the border off its own cards ([bare]),
-     * as `border: none` does. An entity HA doesn't have shows its warning, 84.25 px.
+     * it's vertical, in a border of 1 device px. With `features_position: inline` the first feature is beside the info, and
+     * the others are under it two to a row. A `vertical-stack-in-card` takes the border off its own cards ([bare]),
+     * as `border: none` does. An entity HA doesn't have shows its warning, 84.25 px. A row whose features draw nothing
+     * ([lacking]) is its 12 px gap alone.
      */
     private fun tileHeight(tile: JSONObject, bare: Boolean, warned: Boolean): Double = when {
         warned -> 84.25
-        else -> (if (tile.optBoolean("vertical")) 151.2 else 81.0 * (1 + (tile.optJSONArray("features")?.length() ?: 0))) +
+        else -> (if (tile.optBoolean("vertical")) 151.2 else 81.0 * (1 + featureRows(tile).size) - 63.0 * featureRows(tile).count { row -> row.all { it in lacking } }) +
             if (bare || "border: none" in tile.optString("card_mod")) 0 else 2
     }
+
+    /** The rows of features under the info, by type. */
+    private fun featureRows(tile: JSONObject): List<List<String>> {
+        val features = tile.optJSONArray("features")?.let { all -> (0 until all.length()).map { all.getJSONObject(it).getString("type") } }.orEmpty()
+        return if (tile.optString("features_position") == "inline") features.drop(1).chunked(2) else features.map(::listOf)
+    }
+
+    /** The features the current case's entity doesn't have. */
+    private var lacking = emptySet<String>()
 
     /**
      * Where GeckoView starts each tile and draws each title's baseline, px from the stack's exact top, and where the stack
@@ -112,7 +123,10 @@ class StackOriginTest {
         val seen = ArrayList<String>()
         for (case in ParityCase.loadAll(root)) {
             val config = case.card?.takeIf { case.moreInfo == null && follows(it) } ?: continue
+            // Its theme sizes the tiles' lines, and [tileHeight] is HA's own sizes. The pictures check it.
+            if (case.id == "theme-tile-info") continue
             seen += case.id
+            lacking = if (case.id.startsWith("tile-hidden-feature")) setOf("light-color-temp") else emptySet()
             val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
             val card = ParityRenderer(activity, frame, root, ParityShared.load(root)).render(case, ParityReference.find(root, frame, case), drawBitmap = false).slotViews.first()
             for (tenth in 0..9) {

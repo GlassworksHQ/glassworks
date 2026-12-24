@@ -51,7 +51,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     // The h1 is slotted into ha-card, whose `::slotted(.card-header)` sets `letter-spacing: -0.012em` (ha-card.ts). The
     // chip's label sits in a `<button>`, which resets it. Without it "House" measured 2.4 device px wider than in
     // GeckoView, and the chip beside it sat that much further along (w150/m-alarm-panel-alarm-control-panel-unavailable).
-    private val titleView = extLabel(ctx, 24f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { setCssLetterSpacing(-0.012f) }
+    private val titleView = extLabel(ctx.headerText(), 24f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { tag = CARD_TITLE; setCssLetterSpacing(-0.012f) }
     private val chipIcon = MdiIconView(ctx.context)
     // ha-assist-chip's `.label`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` (ha-chip-base.ts:403-407).
     private val chipLabel = extLabel(ctx, 12.25f, 0xFFFFFFFF.toInt(), Inter.REGULAR, cut = true).apply {
@@ -72,7 +72,12 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     private val actionsRow = CenteredWrapRow(ctx.context, this)
     private val codeLabel = extLabel(ctx, 14f, ctx.theme.secondaryTextColor).apply { text = HaText.ui("ui.card.alarm_control_panel.code") }
     private val codeView = extLabel(ctx, 14f, ctx.theme.primaryTextColor).apply { maxLines = 1 }
-    private val codeField = MirrorFrameLayout(ctx.context).apply {
+    private val codeField = object : MirrorFrameLayout(ctx.context) {
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            if (code.isEmpty()) codeLabel.baselineAt(restingLabelBaseline(codeLabel))
+        }
+    }.apply {
         // ha-input: a filled field, 4 px top corners, a 1 px indicator line along the bottom.
         background = android.graphics.drawable.LayerDrawable(arrayOf(
             GradientDrawable().apply {
@@ -92,11 +97,13 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
      */
     private val restingLabelTop = restingLabelTop(codeLabel)
 
-    private fun restingLabelTop(label: TextView): Int {
+    private fun restingLabelTop(label: TextView): Int = restingLabelBaseline(label) + label.paint.fontMetricsInt.ascent
+
+    /** The same for a word in a taller fallback font (Hebrew), whose line reaches higher over the baseline than [label]'s own. */
+    private fun restingLabelBaseline(label: TextView): Int {
         val p = label.paint
         val fm = p.fontMetrics
-        val baseline = kotlin.math.floor(20f * ctx.dp + CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, p.textSize, 1.2f * p.textSize) + 0.5f).toInt()
-        return baseline + p.fontMetricsInt.ascent
+        return kotlin.math.floor(20f * ctx.dp + CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, p.textSize, 1.2f * p.textSize) + 0.5f).toInt()
     }
 
     private val keypad = LinearLayout(ctx.context).apply {
@@ -108,6 +115,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     private val textCode = EditText(ctx.context).apply {
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         setSingleLine(true)
+        takesOneLine()
         hint = HaText.ui("ui.card.alarm_control_panel.code")
         setTextColor(ctx.theme.primaryTextColor)
         setHintTextColor(ctx.theme.secondaryTextColor)

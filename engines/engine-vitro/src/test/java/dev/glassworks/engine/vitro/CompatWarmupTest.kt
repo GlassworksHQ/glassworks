@@ -32,7 +32,7 @@ class CompatWarmupTest {
         listOf(
             """{"type": "custom:button-card", "entity": "light.lamp"}""",
             """{"type": "custom:mushroom-template-card", "primary": "A", "card_mod": {"style": "ha-card { animation: spin 1s; }"}}""",
-            """{"type": "custom:mushroom-template-card", "primary": "B", "card_mod": {"style": {"mushroom-shape-icon$": ".shape { --x: 1; }"}}}""",
+            """{"type": "custom:mushroom-template-card", "primary": "B", "card_mod": {"style": {"ha-tile-icon$": ".shape { --x: 1; }"}}}""",
             """{"type": "custom:stack-in-card", "cards": [{"type": "custom:mushroom-chips-card", "chips": []}, {"type": "tile", "entity": "light.lamp"}]}""",
             """{"type": "conditional", "conditions": [], "card": {"type": "custom:mini-media-player", "entity": "media_player.x"}}""",
             """{"type": "custom:auto-entities", "card": {"type": "entities"}, "filter": {"include": [{"domain": "light"}]}}""",

@@ -286,6 +286,8 @@ export async function pageProbe(opts, topLevelViewCards) {
       : all.some((e) => (LAYOUTS.includes(e.localName) || (e.parentElement && e.parentElement.localName === 'hui-view' && /-(view|layout)$/.test(e.localName)))
         && !!e.shadowRoot && e.hasUpdated !== false);
   const panelPending = panelMode ? (opts.panelInfo ? opts.panelInfo.pending : 1) : 0;
+  // The run never takes such a page, however long it waited (DeviceParityRun).
+  const panelZoomPending = panelMode && opts.panelAction === 'zoom' && opts.panelInfo?.zoomPending !== false;
   const chromePending = chromeMode ? (opts.chromeInfo ? opts.chromeInfo.pending : 1) : 0;
   // Whether the page has settled: HA's icons load from lazy chunks after their card renders (an `ha-icon` with an
   // `icon` and no path drawn yet), and a Lit element can still have an update queued. A page waiting on a chunk can
@@ -1104,13 +1106,14 @@ export async function pageProbe(opts, topLevelViewCards) {
     let clamp = 0;
     let clampEll = null;
     let block = null;
+    let clampBlocked = false;
     const topLayer = (el) => { try { return el.matches(':popover-open') || el.matches(':modal'); } catch { return false; } };
     for (let e = box; e && e.nodeType === 1; e = up(e)) {
       const es = getComputedStyle(e);
       const lc = parseInt(es.webkitLineClamp || es.getPropertyValue('-webkit-line-clamp'), 10);
       const own = !block && es.display !== 'inline' && es.display !== 'contents';
       if (own) block = e;
-      if (lc > 0 && !clamp) {
+      if (lc > 0 && !clamp && !clampBlocked) {
         clamp = lc;
         // A clamped block draws its ellipsis whatever its text-overflow says: at its own content edge.
         const cr = e.getBoundingClientRect();
@@ -1119,6 +1122,9 @@ export async function pageProbe(opts, topLevelViewCards) {
           width: ellipsisWidth(es), slack: 0, rtl: es.direction === 'rtl',
         };
       }
+      // CSS -webkit-line-clamp only clamps lines in the same block formatting context; it does not descend across
+      // flex, grid, table, or inline-block containers (such as <ha-alert>'s shadow .issue-type/.content inside .description).
+      if (/(flex|grid|table|inline-block)/.test(es.display)) clampBlocked = true;
       // `overflow` doesn't apply to a non-replaced inline box, nor to one with no box (`display: contents`): HA's
       // `#states > div > * { overflow: clip visible }` clips a block row host (the number rows') at its padding box,
       // and clips nothing on an inline one (`hui-sensor-entity-row`, the script, scene, lock and select rows, which
@@ -1512,9 +1518,37 @@ export async function pageProbe(opts, topLevelViewCards) {
       if (formatLocale) formatLocale.polyfilled = !!Intl.NumberFormat.polyfilled;
     }
   } catch (e) { /* no formatters yet: HA isn't up */ }
+  // `waiting`: HA holds back a chart's changes while it's off the screen (ha-chart-base's `_deferUpdate`), so it stands as
+  // nobody will see it: once scrolled to, it's drawn anew ([chartsInView]).
+  // A chart's own texts (axis numbers, "No data"), which no DOM node holds (#3528): zrender's display list has every text
+  // ECharts draws, one element a line, and leaves out the labels it hides. Boxes in CSS px in the viewport.
+  const chartTexts = (chart, at) => {
+    if (typeof chart?.getZr !== 'function' || chart.isDisposed?.()) return null;
+    const out = [];
+    const pen = document.createElement('canvas').getContext('2d');
+    for (const el of chart.getZr().storage.getDisplayList(false)) {
+      const s = el.style;
+      // A halo is the same text again, only its border.
+      if (el.type !== 'tspan' || el.ignore || el.invisible || !s?.text || !s.fill || s.fill === 'none' || s.opacity === 0) continue;
+      // Its own anchor and words: the element's box is its whole block's for a wrapped line, and holds the outline.
+      pen.font = s.font;
+      const w = pen.measureText(s.text).width;
+      const align = s.textAlign === 'center' || s.textAlign === 'middle' ? 'center' : s.textAlign === 'right' || s.textAlign === 'end' ? 'right' : 'left';
+      const left = align === 'center' ? s.x - w / 2 : align === 'right' ? s.x - w : s.x;
+      const b = el.getBoundingRect();
+      const m = el.transform || [1, 0, 0, 1, 0, 0];
+      const turned = Math.abs(m[1]) > 1e-3 || Math.abs(m[2]) > 1e-3;
+      out.push({
+        text: String(s.text), x: at.x + m[0] * left + m[4], w: m[0] * w, cy: at.y + m[3] * (s.textBaseline === 'middle' ? s.y : b.y + b.height / 2) + m[5],
+        align, font: s.font, baseline: s.textBaseline, color: String(s.fill), ...(turned ? { turned } : {}),
+      });
+    }
+    return out;
+  };
   // Each ECharts canvas: its box (CSS px in the viewport), the bitmap zrender gave it (`canvas.width`/`height`, device
   // px) and the section it is in, so a chart's own placement and scale can be read next to Vitro's (#1306).
   const charts = [];
+  const chartElements = [];
   for (const e of all) {
     if (e.localName !== 'ha-chart-base' || !e.shadowRoot) continue;
     let si = -1;
@@ -1524,9 +1558,12 @@ export async function pageProbe(opts, topLevelViewCards) {
     for (const c of e.shadowRoot.querySelectorAll('canvas')) {
       const r = c.getBoundingClientRect();
       if (r.width < 1 || r.height < 1) continue;
-      charts.push({ section: si, x: r.x, y: r.y, w: r.width, h: r.height, bw: c.width, bh: c.height });
+      const waiting = !!(e._pendingUpdate || e._pendingSetup);
+      charts.push({ section: si, x: r.x, y: r.y, w: r.width, h: r.height, bw: c.width, bh: c.height, texts: chartTexts(e.chart, r), ...(waiting ? { waiting } : {}) });
+      chartElements.push(e);
     }
   }
+  if (typeof window !== 'undefined') window.__gwCharts = { elements: chartElements, texts: chartTexts };
   // Each calendar card's month grid (HA's FullCalendar, whose own class names are hashed: HA names its parts with
   // `dayRowClass`, `dayCellTopClass` and `moreLinkClass`), so where its weeks and "+N" links land can be read next to
   // Vitro's: each week row's box and the bottom of its tallest day top (CSS px in the viewport), each day's events box,
@@ -1817,7 +1854,7 @@ export async function pageProbe(opts, topLevelViewCards) {
   }).filter((i) => i && i.slot >= 0) : [];
   return {
     ...(lockPulse ? { lockPulse } : {}),
-    loaded, codeFocusPending, slots, icons, switches, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, buttonsPending, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, cameraPending: !!cameraWait, cameraWait, cameraBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, overflowTap: opts?.chromeInfo?.overflowTap, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, codeFocusPending, slots, icons, switches, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, buttonsPending, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, cameraPending: !!cameraWait, cameraWait, cameraBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, panelZoomPending, chromePending, overflowTap: opts?.chromeInfo?.overflowTap, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
     // What the parity extension noted at each More Info dialog connect (content.js recordDialogMounts, #2884), a copy.
     dialogMounts: Array.isArray(window.__gwDialogMounts) ? window.__gwDialogMounts.map((m) => ({ ...m })) : [],
@@ -2059,9 +2096,9 @@ export function moreInfoDialog(opts) {
 }
 
 /**
- * HA's confirmation (`dialog-box`) or code-entry (`dialog-enter-code`) dialog for `opts.dialogKind` (#2212):
+ * HA's confirmation (`dialog-box`), code-entry (`dialog-enter-code`) or logbook detail (`dialog-logbook-detail`, #3989) dialog for `opts.dialogKind` (#2212):
  * returns `{el, mode, host}` once the dialog surface is drawn, else clicks the card's real trigger (tile tap for
- * `confirm`, or an entities row's button, unselected `alarm-modes` option for `code-number`, enabled `lock-commands` button for `code-text`), once
+ * `confirm`, or an entities row's button, a logbook card's newest entry for `logbook-detail`, unselected `alarm-modes` option for `code-number`, enabled `lock-commands` button for `code-text`), once
  * every 5 s until open. When `opts.freeze` is set and the dialog has a focused text input, hides its blinking caret
  * (`caretColor = 'transparent'`) without blurring focus so the focused label/border state stays intact across captures.
  * Runs inside HA's page: self-contained, as [pageProbe].
@@ -2085,7 +2122,7 @@ export function actionDialog(opts) {
     }
     return out;
   };
-  const hostTag = kind === 'confirm' ? 'dialog-box' : 'dialog-enter-code';
+  const hostTag = { confirm: 'dialog-box', 'logbook-detail': 'dialog-logbook-detail' }[kind] || 'dialog-enter-code';
   const hostEl = find(document, hostTag);
   if (hostEl && hostEl.shadowRoot) {
     for (const wrapper of ['wa-dialog', 'wa-drawer']) {
@@ -2124,6 +2161,9 @@ export function actionDialog(opts) {
       const sel = feat && feat.shadowRoot && find(feat.shadowRoot, 'ha-control-select');
       const optsEls = sel && sel.shadowRoot ? [...sel.shadowRoot.querySelectorAll('.option, button')] : [];
       target = optsEls.find((o) => !o.selected && !(o.classList && o.classList.contains('selected')) && o.getAttribute('aria-checked') !== 'true') || optsEls[0] || null;
+    } else if (kind === 'logbook-detail') {
+      const entry = find(document, 'ha-logbook-entry');
+      target = (entry && entry.shadowRoot && entry.shadowRoot.querySelector('[role="button"]')) || null;
     } else if (kind === 'code-text') {
       const feat = find(document, 'hui-lock-commands-card-feature');
       const btns = feat && feat.shadowRoot ? findAll(feat.shadowRoot, 'ha-control-button') : [];
@@ -2563,6 +2603,7 @@ export function panelState(opts) {
   }
   let pickerOpen = false;
   let pickerEl = null;
+  let zoomPending = false;
   const action = opts.panelAction;
   const filterTag = {
     filter_integrations: 'ha-filter-integrations',
@@ -2601,6 +2642,19 @@ export function panelState(opts) {
         pending++;
       }
     }
+  }
+  if (action === 'zoom') {
+    // The part of the charts their zoom bar shows (#3783), once they're there; then their animation to it. Charts made
+    // since don't have it, so what counts is the window each one says it shows.
+    const bases = inside.filter((e) => e.localName === 'ha-chart-base');
+    const applied = bases.length > 0 && bases.every((b) => b._zoomRange?.[0] === 40 && b._zoomRange?.[1] === 60);
+    const since = window.__gwZoomed ? performance.now() - window.__gwZoomed : Infinity;
+    if (!pending && bases.length && !applied && since > 3000) {
+      el._zoomSliderChanged({ detail: { start: 40, end: 60 } });
+      window.__gwZoomed = performance.now();
+    }
+    zoomPending = !applied || since < 1500;
+    if (zoomPending) pending++;
   }
   if (opts.panelAction === 'add_target') {
     const findAll = (root, name, out = []) => {
@@ -2693,7 +2747,7 @@ export function panelState(opts) {
       }
     }
   }
-  return { el, pending, pickerOpen, pickerEl };
+  return { el, pending, pickerOpen, pickerEl, zoomPending };
 }
 
 /**
@@ -3355,6 +3409,7 @@ export function probeSource(topLevelViewCards) {
       };
     }
     if (opts?.cardTap) r.cardTap = (${cardTapState})(opts.cardTap);
+    if (opts?.chartsInView) return (${chartsInView})(r);
     r.configHold = window.__gwConfigHold || null;
     r.frameMark = (${frameMark})(opts, r.slots[0]);
     if (opts?.popup) r.popUpCover = extra.popUpInfo?.cover ?? null;
@@ -3372,9 +3427,38 @@ export function probeSource(topLevelViewCards) {
 }
 
 /**
+ * [r], a probe's answer, with `chartsInView`: the texts of each of its charts HA's page was holding changes back for (#3528),
+ * by its place in `charts`, from the chart's own corner. Each is scrolled into view, as a person would, until HA has drawn it
+ * anew; one that takes longer than [LIMIT] is left out and stays `waiting`. It moves the page, so it's asked for only after the
+ * picture. Runs inside HA's page: self-contained, as [pageProbe], whose list of the charts' elements it reads.
+ */
+export async function chartsInView(r) {
+  const LIMIT = 1500;
+  const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });
+  const { elements, texts } = window.__gwCharts;
+  r.chartsInView = [];
+  for (const [at, e] of elements.entries()) {
+    if (!r.charts[at].waiting) continue;
+    e.scrollIntoView({ block: 'center', behavior: 'instant' });
+    const until = Date.now() + LIMIT;
+    while ((e._pendingUpdate || e._pendingSetup) && Date.now() < until) await pause(50);
+    if (e._pendingUpdate || e._pendingSetup) continue;
+    // ECharts draws what it was given on its next frame.
+    await pause(50);
+    e.chart?.getZr?.().flush?.();
+    r.chartsInView.push({ at, texts: texts(e.chart, { x: 0, y: 0 }) });
+  }
+  return r;
+}
+
+/**
  * A tapped card on Home Assistant's page (`card_tap`, lib/cardtap.mjs), as it is now (#3950). [tap] is measured from the card's
  * bottom, and mini-graph-card is shorter while its spinner stands where the graph will: a point worked out then is on a
  * legend's name or the state once the graph is there. So the page says where the tap goes, and when.
+ *
+ * HA's sections view also lays its section out in one 150 px column until its ResizeObserver first reports ([apexSettle]).
+ * A tap before that is lost: the chart is laid out again under it. So nothing is aimed at until the section is [tap]'s
+ * `width`, the one the screen draws (device.mjs; capture.mjs gives none).
  *
  * `at`: the point, CSS px. `aimed`: a bar or a point of the graph is there (or within `REACH`, less than a finger's).
  * `on`: what is there. `touched`: the card shows a bar's or a point's times, not its state and not a legend name's "Current".
@@ -3391,6 +3475,36 @@ export function cardTapState(tap) {
     return null;
   };
   const dialog = !!find(document, 'ha-more-info-dialog');
+  const section = tap.width && find(document, 'hui-grid-section');
+  const drawn = section ? section.getBoundingClientRect().width : tap.width;
+  if (tap.width && Math.abs(drawn - tap.width) > 1) {
+    return { at: null, aimed: false, on: `a section ${Math.round(drawn)} px wide, not ${tap.width}`, touched: false, dialog };
+  }
+  // Home Assistant's own charts: ECharts' canvas under the tap, and its tooltip once it's taken (#3790), told by a
+  // dot in it: the element round its words has no box (`display: contents`). A second tap zooms the chart, so there's only `once`.
+  const own = find(document, 'hui-history-graph-card') || find(document, 'hui-statistics-graph-card');
+  if (own) {
+    const box = own.getBoundingClientRect();
+    const at = { x: box.x + box.width * tap.x, y: tap.up == null ? box.y + box.height * tap.y : box.y + box.height - box.width * tap.up };
+    let aimed = false;
+    let touched = false;
+    const walk = (root) => {
+      for (const e of root.querySelectorAll('*')) {
+        if (e.localName === 'ha-chart-base') {
+          const c = e.shadowRoot?.querySelector('canvas')?.getBoundingClientRect();
+          if (c && c.width > 0 && at.x >= c.x && at.x <= c.right && at.y >= c.y && at.y <= c.bottom) aimed = true;
+          for (const m of e.shadowRoot?.querySelectorAll('ha-chart-tooltip-marker') || []) {
+            let shown = m.getBoundingClientRect().width > 0 && getComputedStyle(m).visibility !== 'hidden';
+            for (let p = m; p && shown; p = p.parentElement) shown = getComputedStyle(p).opacity === '1';
+            if (shown) touched = true;
+          }
+        }
+        if (e.shadowRoot) walk(e.shadowRoot);
+      }
+    };
+    walk(own.shadowRoot || own);
+    return { at, aimed, dialog, on: aimed ? 'canvas' : null, touched, once: true };
+  }
   const card = find(document, 'mini-graph-card');
   const root = card?.shadowRoot;
   if (!root) return { at: null, aimed: false, on: null, touched: false, dialog };

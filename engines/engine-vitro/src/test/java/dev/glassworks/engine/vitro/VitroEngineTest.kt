@@ -1079,6 +1079,48 @@ class VitroEngineTest {
         assertEquals(listOf(msg), fp.posted.toList())
     }
 
+    /** A live activity's badge asks for More Info: the native sheet opens, and HA's hidden page is not asked to open a dialog too. */
+    @Test
+    fun moreInfoFromTheHostOpensTheNativeSheetAndIsNotForwarded() {
+        val page = readyPage()
+        awaitMain("entity subscription") { server.commands("subscribe_entities").any { it.has("entity_ids") } }
+        val follows = server.commands("subscribe_entities").size
+        page.post(JSONObject().put("type", "moreInfo").put("entityId", "update.hallway_display_firmware"))
+        awaitMain("the entity asked for, by the sheet") { server.commands("subscribe_entities").size == follows + 1 }
+        assertEquals("""["update.hallway_display_firmware"]""", server.commands("subscribe_entities").last().getJSONArray("entity_ids").toString())
+        assertTrue(fallback.pages.all { it.posted.isEmpty() })
+    }
+
+    @Test
+    fun moreInfoFromTheHostGoesToHomeAssistantsPageWhileItIsInFront() {
+        val page = readyPage()
+        awaitMain("entity subscription") { server.commands("subscribe_entities").any { it.has("entity_ids") } }
+        page.load("$base/config/dashboard")
+        val fp = fallback.pages.single()
+        idle()
+        val follows = server.commands("subscribe_entities").size
+        val msg = JSONObject().put("type", "moreInfo").put("entityId", "update.hallway_display_firmware")
+        page.post(msg)
+        idle()
+        assertEquals(listOf(msg), fp.posted.toList())
+        assertEquals("no second sheet over it", follows, server.commands("subscribe_entities").size)
+    }
+
+    /** Asked while the native dashboard still shows, with the change to Home Assistant's page already queued. */
+    @Test
+    fun moreInfoFromTheHostGoesToThePageInFrontAsItOpens() {
+        val page = readyPage()
+        awaitMain("entity subscription") { server.commands("subscribe_entities").any { it.has("entity_ids") } }
+        idle()
+        val follows = server.commands("subscribe_entities").size
+        val msg = JSONObject().put("type", "moreInfo").put("entityId", "update.hallway_display_firmware")
+        page.post(JSONObject().put("type", "navigate").put("url", "$base/config/dashboard"))
+        page.post(msg)
+        idle()
+        assertEquals(1, fallback.pages.single().posted.count { it === msg })
+        assertEquals("no native sheet over it", follows, server.commands("subscribe_entities").size)
+    }
+
     @Test
     fun anAddressTheHostRedirectsIsLoadedInsteadAndAboutBlankIsDropped() {
         val page = openPage(vitro())

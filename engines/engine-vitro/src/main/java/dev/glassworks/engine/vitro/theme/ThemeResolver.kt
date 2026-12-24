@@ -199,11 +199,45 @@ data class ResolvedTheme(
      * resolve them, as HA's page does.
      */
     val themeDeclared: Map<String, String> = emptyMap(),
+    /**
+     * The variables a card_mod sets on the card this is for, or on one around it, that shape its surface (`--ha-card-background`
+     * and its kin, [dev.glassworks.engine.vitro.ui.CardShape]); empty in the page's theme. The next four are what only they give.
+     */
+    val cardShape: Map<String, String> = emptyMap(),
+    /** The gradients over [cardBackgroundColor]. */
+    val cardBackgroundLayers: CssBackground? = null,
+    /** The border as drawn, where [cardBorderWidthDp] is what the variable gives a `calc()` (nothing, for `thick`). */
+    val cardBorderDrawnDp: Float? = null,
+    /** That border is what an invalid width comes to, `border-width`'s own first value, which GeckoView doesn't floor to device px. */
+    val cardBorderInitial: Boolean = false,
+    /** The `box-shadow` itself. */
+    val cardShadowCss: String? = null,
 ) {
+    /** This theme with each shape its cards asked for ([cardShape]), the last 32: a template can go through any number of them. */
+    internal val shapes: LinkedHashMap<Map<String, String>, ResolvedTheme> by lazy {
+        object : LinkedHashMap<Map<String, String>, ResolvedTheme>(8, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Map<String, String>, ResolvedTheme>?) = size > 32
+        }
+    }
+
     private fun themeVar(key: String): String? =
         vars[key]?.takeIf { themeVarNames == null || key in themeVarNames }
 
     private val colors = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    private val inherited = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /**
+     * Home Assistant's own `--<name>` ([HaRootVars]) as its page has it under this theme, for this mode, or null when it
+     * has none: what a card inherits for a name that neither a card_mod nor the theme sets. Its value is worked out on the
+     * page, so it follows the theme (`var(--primary-color)`) and never a card's own properties. A name the theme declares
+     * and gets wrong (a loop) is invalid there, and hides Home Assistant's.
+     */
+    internal fun pageVar(name: String): String? = inherited.getOrPut(name) {
+        val ha = HaRootVars.of(dark)
+        val declared = ha[name]?.takeIf { name !in themeDeclared && name !in vars } ?: return null
+        ThemeResolver.resolveValue(declared, Over(vars, ha), 0)
+    }.ifEmpty { null }
 
     /**
      * The theme's `--<name>` as a color: the theme's own value, else HA's declaration of it ([HaRootVars]) through the
@@ -880,7 +914,7 @@ object ThemeResolver {
         return out.toString()
     }
 
-    /** Parses CSS colors (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`, `hsl()`, `hsla()`, `hwb()`, named) to Android ARGB. */
+    /** Parses CSS colors (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`, `hsl()`, `hsla()`, `hwb()`, `color-mix()`, named) to Android ARGB. */
     fun parseColor(raw: String?): Int? {
         val s = raw?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
         NAMED_COLORS[s]?.let { return it }
@@ -1078,14 +1112,27 @@ object ThemeResolver {
     /**
      * Parses one card's `card_mod.style` CSS (already rendered if it was a template). Takes declarations inside
      * `ha-card { }` / `:host { }` blocks and bare top-level declarations; rules for other selectors only set
-     * [CardModStyle.hasComplexSelectors]. `var(--x)` resolves against [vars] (theme variables, no `--` prefix).
+     * [CardModStyle.hasComplexSelectors]. `var(--x)` resolves against [vars] (theme variables, no `--` prefix), then
+     * against what Home Assistant's page declares itself under [theme] ([ResolvedTheme.pageVar]).
      */
-    fun parseCardMod(css: String, vars: Map<String, String> = emptyMap()): CardModStyle {
-        val key = CardModKey(css, vars)
+    fun parseCardMod(css: String, vars: Map<String, String> = emptyMap(), theme: ResolvedTheme? = null): CardModStyle {
+        val key = CardModKey(css, vars, theme)
         synchronized(cardModCache) { cardModCache[key] }?.let { return it }
-        val parsed = parseCardModUncached(css, vars)
+        val parsed = parseCardModUncached(css, theme?.let { withPageVars(css, vars, it) } ?: vars)
         synchronized(cardModCache) { cardModCache[key] = parsed }
         return parsed
+    }
+
+    /** [vars] and, only for a [css] that names one they lack, Home Assistant's own of those names under [theme]. */
+    internal fun withPageVars(css: String, vars: Map<String, String>, theme: ResolvedTheme): Map<String, String> {
+        if ("var(" !in css) return vars
+        var own: HashMap<String, String>? = null
+        for (m in VAR_NAME.findAll(css)) {
+            val name = m.groupValues[1]
+            if (name in vars) continue
+            theme.pageVar(name)?.let { (own ?: HashMap<String, String>().also { map -> own = map })[name] = it }
+        }
+        return own?.let { vars + it } ?: vars
     }
 
     /**
@@ -1093,8 +1140,8 @@ object ThemeResolver {
      * variables) and often across cards, against the same theme. [CardModStyle] is an immutable value, so the result is
      * kept per text and theme variable map (by identity: a theme resolves to one map), at most [CARD_MOD_CACHE] of them.
      */
-    private class CardModKey(val css: String, val vars: Map<String, String>) {
-        override fun equals(other: Any?) = other is CardModKey && other.vars === vars && other.css == css
+    private class CardModKey(val css: String, val vars: Map<String, String>, val theme: ResolvedTheme?) {
+        override fun equals(other: Any?) = other is CardModKey && other.vars === vars && other.theme === theme && other.css == css
         override fun hashCode() = css.hashCode() * 31 + System.identityHashCode(vars)
     }
 
@@ -1288,6 +1335,7 @@ object ThemeResolver {
             borderSides = parseBorderSides(
                 declList,
                 resolve = { resolveValue(it, scope, 0) },
+                exists = { "var(" !in it || invalidNames(mapOf("" to it), scope.keys).isEmpty() },
                 currentColor = prop("color")?.let(CssColors::parse) ?: parseColor(resolveValue("var(--primary-text-color)", scope, 0)),
             ),
         )
@@ -1333,9 +1381,9 @@ object ThemeResolver {
      * declaration beats a normal one, then the later one wins. A shorthand sets every part it doesn't name to its
      * initial value (`border-left: 4px red` has no style: none, so no border on that side; a missing width is
      * `medium`, a missing color `currentcolor`, the card's text color [currentColor]). Declarations CSS would drop as
-     * invalid are left out ([borderDeclValid]).
+     * invalid are left out ([borderDeclValid]); one that names a variable that doesn't exist ([exists]) isn't.
      */
-    private fun parseBorderSides(decls: List<Pair<String, String>>, resolve: (String) -> String, currentColor: Int?): CardModBorderSides? {
+    private fun parseBorderSides(decls: List<Pair<String, String>>, resolve: (String) -> String, exists: (String) -> Boolean, currentColor: Int?): CardModBorderSides? {
         fun valueOf(raw: String) = resolve(raw.replace(IMPORTANT, "").trim())
         fun tokens(v: String) = splitTopLevelSpaces(v.lowercase(Locale.ROOT))
         val engaged = decls.any { (name, raw) ->
@@ -1359,10 +1407,17 @@ object ThemeResolver {
             val k = IMPORTANT.containsMatchIn(raw) to index
             val value = valueOf(raw)
             val lower = value.lowercase(Locale.ROOT)
-            // A value still holding a var() (one the theme doesn't define) can't be read: it sets nothing here.
-            if (value.isEmpty() || "var(" in lower) continue
-            val t = tokens(value)
             val side = BORDER_SIDES.indexOfFirst { name == "border-$it" || name.startsWith("border-$it-") }
+            // A variable that doesn't exist: the declaration still wins, and its parts are `unset`, so a side has no style.
+            if (value.isEmpty() || !exists(raw)) {
+                if ("var(" !in raw) continue
+                val only = listOf("-width", "-style", "-color").indexOfFirst(name::endsWith)
+                for (s in if (side >= 0) listOf(side) else (0..3).toList()) for (part in if (only >= 0) listOf(only) else listOf(0, 1, 2)) {
+                    put(part, s, when (part) { 0 -> 3f; 1 -> "none"; else -> currentColor }, k)
+                }
+                continue
+            }
+            val t = tokens(value)
             when {
                 name == "border" || side >= 0 && name == "border-${BORDER_SIDES[side]}" -> {
                     if (!borderDeclValid("border", value)) continue
@@ -1490,8 +1545,8 @@ object ThemeResolver {
     }
 
     /** Static parse of a card's `card_mod` (templates stripped), for layout decisions such as pinning. */
-    fun parseCardMod(cardMod: JSONObject?, vars: Map<String, String>): CardModStyle =
-        selectedStyle(cardMod, null, vars, cardModStyleString(cardMod))?.let { parseCardMod(it, vars) } ?: CardModStyle()
+    fun parseCardMod(cardMod: JSONObject?, vars: Map<String, String>, theme: ResolvedTheme? = null): CardModStyle =
+        selectedStyle(cardMod, null, vars, cardModStyleString(cardMod))?.let { parseCardMod(it, vars, theme) } ?: CardModStyle()
 
     fun cardStyle(raw: JSONObject, vars: Map<String, String>, css: String? = cardModStyleString(raw.optJSONObject("card_mod"))): String? =
         selectedStyle(raw.optJSONObject("card_mod"), raw, vars, css)
@@ -1500,8 +1555,8 @@ object ThemeResolver {
         return CardModClasses.select(vars["card-mod-card"], css, mod, raw)
     }
 
-    fun cardStyleForLayout(raw: JSONObject, vars: Map<String, String>): CardModStyle =
-        cardStyle(raw, vars)?.let { parseCardMod(it, vars) } ?: CardModStyle()
+    fun cardStyleForLayout(raw: JSONObject, vars: Map<String, String>, theme: ResolvedTheme? = null): CardModStyle =
+        cardStyle(raw, vars)?.let { parseCardMod(it, vars, theme) } ?: CardModStyle()
 
     internal fun selectorList(selector: String) = CssSelector.splitTopLevel(selector, ',')
 

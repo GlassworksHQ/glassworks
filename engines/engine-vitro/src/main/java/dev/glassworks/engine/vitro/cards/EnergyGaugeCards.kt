@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.plainCardColor
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -44,7 +45,7 @@ class EnergyGaugeCardView internal constructor(ctx: VitroCardContext, config: Ca
         CARBON("carbon_consumed_gauge"),
     }
 
-    private val dial = GaugeCanvasView(ctx.context, ctx.theme.backgroundColor, ctx.theme.primaryTextColor, ctx.theme.cardBackgroundColor)
+    private val dial = GaugeCanvasView(ctx.context, ctx.theme.backgroundColor, ctx.theme.primaryTextColor, ctx.theme.plainCardColor)
     private val name = energyMessage(ctx, "").apply { centerLines = true; gravity = Gravity.CENTER_HORIZONTAL }
     private val message = energyMessage(ctx, HaText.ui("ui.panel.lovelace.cards.energy.loading"))
     private val column = LinearLayout(ctx.context).apply {
@@ -57,7 +58,8 @@ class EnergyGaugeCardView internal constructor(ctx: VitroCardContext, config: Ca
     /** The CO2 signal the carbon gauge follows, for as long as it's there (read on any thread). */
     @Volatile private var signal: String? = null
     private var data: EnergyData? = null
-    private val nameLine: Float
+    /** `.name`'s own line height, `normal`, and how much of it is over the baseline, device px. */
+    private val nameLine: FloatArray
 
     /** HA's card renders nothing at all for a home without what it measures. */
     private var nothing = false
@@ -67,7 +69,7 @@ class EnergyGaugeCardView internal constructor(ctx: VitroCardContext, config: Ca
     init {
         // `.name`: 14 px on the font's own line height, 8 px under the gauge.
         val fm = name.paint.fontMetrics
-        nameLine = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, name.textSize)[0] / name.textSize
+        nameLine = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, name.textSize)
         column.addView(dial, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         column.addView(name, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(8f) })
         column.addView(message, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
@@ -166,7 +168,7 @@ class EnergyGaugeCardView internal constructor(ctx: VitroCardContext, config: Ca
         for (v in listOf(dial, name, info)) v.visibility = View.VISIBLE
         message.visibility = View.GONE
         name.text = word(named)
-        lineBox(ctx, name, 14f, nameLine, gecko = true)
+        normalLines(name, nameLine[0], nameLine[1])
         dial.update(value, text, color, null)
     }
 

@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.plainCardColor
 import android.annotation.SuppressLint
 import android.app.Dialog
 import android.content.res.Configuration
@@ -138,7 +139,7 @@ internal class DateRangePicker(
         private val theme = ctx.theme
         private val line = CardSurface.borderPx(1f, ctx.dp)
         private val radius = (if (sheet) 20f else 24f) * ctx.dp
-        private val shadow = if (sheet) null else DialogShadow(theme.dark, ctx.dp, radius, theme.cardBackgroundColor, medium = true)
+        private val shadow = if (sheet) null else DialogShadow(theme.dark, ctx.dp, radius, theme.plainCardColor, medium = true)
         private val month = MonthGrid(ctx) { days.tap(it); render() }
         private val heading = pageText(14f, theme.primaryTextColor, Inter.MEDIUM)
         private val surface: LinearLayout = LinearLayout(ctx.context)
@@ -157,7 +158,7 @@ internal class DateRangePicker(
             surface.isClickable = true
             VitroAccess.notAControl(surface)
             surface.background = GradientDrawable().apply {
-                setColor(theme.cardBackgroundColor)
+                setColor(theme.plainCardColor)
                 if (sheet) cornerRadii = FloatArray(8) { if (it < 4) radius else 0f }
                 else {
                     cornerRadius = radius

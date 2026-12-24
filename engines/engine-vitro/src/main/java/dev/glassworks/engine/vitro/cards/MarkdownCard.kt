@@ -36,6 +36,7 @@ import kotlin.math.roundToInt
 class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx), ExactHeight, MeasuresFromOriginY {
     private val column: LinearLayout
     private val header: TextView?
+    private val titleText = config.title
     private var hostInsetsPx = 0f
 
     /**
@@ -86,7 +87,8 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             // baseline 33 down, put the title a px high and everything under it 1.2 px high
             // (x-census-markdown-titled-sections-full-width, #1437). As the glance card's, a word wider than the card
             // stays whole ([CssBlockText], #1440).
-            header = cssBlockText(ctx, 24f, ctx.theme.primaryTextColor).apply {
+            header = cssBlockText(ctx.headerText(), 24f, ctx.theme.primaryTextColor).apply {
+                tag = CARD_TITLE
                 text = config.title
                 setCssLetterSpacing(-0.012f)
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))

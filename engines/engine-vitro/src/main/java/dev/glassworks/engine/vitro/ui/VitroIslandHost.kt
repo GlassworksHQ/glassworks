@@ -13,8 +13,10 @@ import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.IslandCard
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
+import dev.glassworks.engine.vitro.compat.AttributeValues
 import dev.glassworks.engine.vitro.compat.IslandFrontend
 import dev.glassworks.engine.vitro.compat.IslandScripts
+import dev.glassworks.engine.vitro.compat.NewerCards
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
@@ -50,15 +52,19 @@ private fun VitroView.learnedDecision(view: ViewConfig, resources: List<Lovelace
  * this Home Assistant at its full address ([haOrigin]), or more island pages than this device runs in one view
  * ([IslandCoordinator.islandBudget]). Null: Vitro draws it.
  */
-internal fun VitroView.fallbackReason(view: ViewConfig): String? = fallbackDecision(view)?.reason
+internal fun VitroView.fallbackReason(view: ViewConfig, opening: Boolean = true): String? = fallbackDecision(view, opening)?.reason
 
-internal fun VitroView.fallbackDecision(view: ViewConfig): WebFallback.Decision? =
+/** [opening]: false for a view that's built already, which what an attribute holds now doesn't send away ([AttributeValues]). */
+internal fun VitroView.fallbackDecision(view: ViewConfig, opening: Boolean = true): WebFallback.Decision? =
     panelFrontendReason?.invoke(view)?.let { WebFallback.Decision(it) }
         ?: view.webFallback
+        ?: NewerCards.decision(view, session?.haConfig?.invoke())
         ?: iconThemeDecision(view)
+        ?: analogFaceThemeDecision(view)
         ?: entityReason(view)?.let { WebFallback.Decision(it) }
         ?: islands.gaveUpDecision(view)
         ?: learnedDecision(view, resourcesList)
+        ?: (if (opening) AttributeValues.reason(view, store::get) else null)?.let { WebFallback.Decision(it) }
         ?: WebFallback.matchedRowsReason(view, IslandScripts.of(resourcesList), store.ordered(), store::get)
             ?.let { WebFallback.Decision(it, WebFallback.AUTO_ENTITIES) }
         ?: WebFallback.haIframeDecision(view, haOrigin())
@@ -66,6 +72,9 @@ internal fun VitroView.fallbackDecision(view: ViewConfig): WebFallback.Decision?
             webCardReason(v.islands, bubbleWebCards(view, v.bubbles).size, v.scripts)
                 ?: v.bubble?.let { WebFallback.Decision(it, "custom:bubble-card") }
         }
+
+/** [NewerCards], for a view that isn't open yet. */
+internal fun VitroView.newerCardReason(view: ViewConfig): String? = NewerCards.decision(view, session?.haConfig?.invoke())?.reason
 
 /** Check theme-dependent options here, outside the view's cached config verdict. */
 private fun VitroView.iconThemeDecision(view: ViewConfig): WebFallback.Decision? {
@@ -76,6 +85,23 @@ private fun VitroView.iconThemeDecision(view: ViewConfig): WebFallback.Decision?
         val theme = ThemeResolver.resolve(themeCatalog, darkMode, name)
         colors.entries.firstOrNull { HaStateColor.badgeColor(theme, it.key) == null }?.let {
             return WebFallback.Decision(T("vitro.fallback.iconColor"), it.value)
+        }
+    }
+    return null
+}
+
+/**
+ * Sends the view to HA's frontend when an analog clock's effective theme or ancestor `custom:mod-card` paints the
+ * face with an unsupported background (including `var(--x, url(...))` whose fallback wins on the effective theme).
+ */
+private fun VitroView.analogFaceThemeDecision(view: ViewConfig): WebFallback.Decision? {
+    val clocks = WebFallback.analogClockCards(view)
+    if (clocks.isEmpty()) return null
+    for ((override, card, inheritedCss) in clocks) {
+        val name = ThemeResolver.pickedName(themeCatalog, darkMode, override ?: userThemeName)
+        val theme = ThemeResolver.resolve(themeCatalog, darkMode, name)
+        if (WebFallback.hasUnsupportedAnalogFaceBackground(card, theme.vars, inheritedCss, deferUnresolvedVar = false)) {
+            return WebFallback.Decision(T("vitro.fallback.analogFaceBackground"), "clock")
         }
     }
     return null
@@ -109,10 +135,10 @@ internal fun VitroView.leaveForFrontend() {
     if (onWebView == null) return
     for (index in viewCache.keys.toList()) {
         val view = cfg.views.getOrNull(index) ?: continue
-        if (fallbackReason(view) != null) dropView(index, keepIslands = false)
+        if (fallbackReason(view, opening = false) != null) dropView(index, keepIslands = false)
     }
     cfg.views.getOrNull(currentViewIndex)?.let { view ->
-        if (fallbackReason(view) != null) renderView(currentViewIndex, forceRebuild = false, pushHistory = false)
+        if (fallbackReason(view, opening = false) != null) renderView(currentViewIndex, forceRebuild = false, pushHistory = false)
     }
 }
 
@@ -148,16 +174,23 @@ internal fun VitroView.retireIslands(root: View, keepIslands: Boolean) {
 }
 
 /** Drops built view [index] and its pinned cards. */
-internal fun VitroView.dropView(index: Int, keepIslands: Boolean) {
+internal fun VitroView.dropView(index: Int, keepIslands: Boolean) = forgetView(index, keepIslands).forEach {
+    // A tree built while the page was out of the window was never attached: what it listens to ends here.
+    (it.parent as? android.view.ViewGroup)?.removeView(it)
+    releaseBuildListeners(it)
+}
+
+/** Built view [index] is no longer one: its web cards end, and its trees, still on the page, are the caller's to take off. */
+internal fun VitroView.forgetView(index: Int, keepIslands: Boolean): List<View> {
     // A view still adding its cards adds none once it's dropped.
     if (scheduler.building?.index == index) scheduler.cancelBuild(dropPartial = false)
     viewCache.staleViews -= index
-    // A tree built while the page was out of the window was never attached: what it listens to ends here.
-    viewCache.remove(index)?.let { retireIslands(it, keepIslands); contentHost.removeView(it); releaseBuildListeners(it) }
-    viewCache.overlayFrames.remove(index)?.let { retireIslands(it, keepIslands); overlayLayer.removeView(it); releaseBuildListeners(it) }
+    val trees = listOfNotNull(viewCache.remove(index), viewCache.overlayFrames.remove(index))
+    trees.forEach { retireIslands(it, keepIslands) }
     viewCache.builtScripts.remove(index)
     viewCache.builtReports.remove(index)
     clarity?.keepCards(viewCache.keys)
+    return trees
 }
 
 /** Drops every built view and the pinned cards. */
@@ -277,7 +310,7 @@ internal fun VitroView.islandPagesGone(pages: Set<Page>) {
     // A card given up for sends its views to HA's frontend, the one on screen included: nothing reopens for it.
     if (gaveUp && onWebView != null) {
         val current = dashboard?.views?.getOrNull(currentViewIndex)
-        val currentLeaves = current != null && fallbackReason(current) != null
+        val currentLeaves = current != null && fallbackReason(current, opening = false) != null
         leaveForFrontend()
         hit.retainAll(viewCache.keys)
         if (currentLeaves) hit -= currentViewIndex

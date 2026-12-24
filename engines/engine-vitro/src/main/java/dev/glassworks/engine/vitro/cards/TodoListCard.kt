@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.Draft
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
@@ -39,7 +40,7 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 
 /** Native HA `todo-list` card (`hui-todo-list-card`): live items, checkboxes, completed section and add row. */
-class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
+class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight, Draft {
     /** The list's `supported_features` ([TodoFeature]): what HA offers on it. */
     private var features = 0
 
@@ -54,7 +55,8 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
      * lines) in an 8 px-padded `mwc-list`. Measured on HA's own render (the parity corpus' `todo-list`).
      */
     private val modern = HaRelease.has(HaChange.TODO_LIST_ROWS, ctx.haConfig())
-    private val titleView = cssBlockText(ctx, 24f, ctx.theme.primaryTextColor).apply {
+    private val titleView = cssBlockText(ctx.headerText(), 24f, ctx.theme.primaryTextColor).apply {
+        tag = CARD_TITLE
         if (!modern) textSize = 24f
     }
     private val activeMenu = HaDropdownPopup()
@@ -80,6 +82,10 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     }
     private val completedBox = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private val input = EditText(ctx.context)
+    override var draft: String
+        get() = input.text?.toString().orEmpty()
+        set(v) = input.setText(v)
+    override val draftKey: String = config.raw.toString()
     private var items: List<TodoItem> = emptyList()
     private var fetchGeneration = 0
     private val hideCompleted = config.raw.optBoolean("hide_completed", false)
@@ -138,6 +144,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             setHintTextColor(ctx.theme.secondaryTextColor)
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            takesOneLine()
             imeOptions = EditorInfo.IME_ACTION_DONE
             setPadding(ctx.px(16f), 0, ctx.px(56f), 0)
             background = null

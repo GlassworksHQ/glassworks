@@ -105,8 +105,9 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     // same in a vertical tile; Mushroom's state-info the same, src/shared/state-info.ts:43-61): cut where GeckoView cuts
     // them, and at their box, not ellipsized, where not even the first letter fits before the ellipsis ([CutNameText]).
     internal val verticalInfo = config.raw.optBoolean("vertical", false) || config.raw.optString("layout") == "vertical"
-    internal val titleView = cutTextView(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM)
-    internal val stateView = cutTextView(ctx, 12f, ctx.theme.primaryTextColor, Inter.REGULAR)
+    internal val infoStyle = TileInfoStyle(ctx, own = config.type == "tile")
+    internal val titleView = infoStyle.primary.let { cutTextView(ctx, it.size, it.color, it.weight) }
+    internal val stateView = infoStyle.secondary.let { cutTextView(ctx, it.size, it.color, it.weight) }
 
     /** The 20% oval behind the badge icon, kept so its tint can cross-fade instead of being replaced. */
     private val badgeOval = GradientDrawable().apply { shape = GradientDrawable.OVAL }
@@ -189,7 +190,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     /** HA's tile's `ha-tile-container` (its info row and features), placed against the card's edge in [measureCard]. */
     internal var tileContainer: LinearLayout? = null
     internal var featureTracks: TileFeatureViews? = null
-    internal val containerMarginPx: Float get() = drawnBorderPx - ctx.theme.cardBorderWidthDp * ctx.dp
+    internal val containerMarginPx: Float get() = laidBorderPx - cardTheme.cardBorderWidthDp * ctx.dp
 
     /** A Mushroom card's content column, where mushroom-card's host is ([exactInfoBoxes]); null for a tile. */
     private var mushroomColumn: View? = null
@@ -244,8 +245,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
         if (!verticalInfo) tileContainer?.let {
-            dev.glassworks.engine.vitro.ui.ExactOrigin.alignTile(this, it, ctx.theme.cardBorderWidthDp, 10f)
-            dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileText(this, ctx.theme.cardBorderWidthDp, 10f, titleView, stateView)
+            dev.glassworks.engine.vitro.ui.ExactOrigin.alignTile(this, it, cardTheme.cardBorderWidthDp, 10f)
+            dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileText(this, cardTheme.cardBorderWidthDp, 10f, titleView, stateView)
         }
         layOutFromOriginY()
         spillIcon()
@@ -272,8 +273,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         val below = container.height - row.height
         val box = GeckoSnap.au((height - paddingTop - paddingBottom - below).toFloat(), dp)
         val start = (paddingTop - GeckoSnap.topIn(labels, this)) * GeckoSnap.perPx(dp)
-        val primary = GeckoSnap.lineAu(titleView.paint, dp)
-        val secondary = GeckoSnap.au(1.2f * stateView.textSize, dp)
+        val primary = infoStyle.primary.boxAu(titleView, 1.6f, dp)
+        val secondary = infoStyle.secondary.boxAu(stateView, 1.2f, dp)
         val top = start + (box - primary - secondary) / 2 + primary
         stateView.baselineAt(GeckoSnap.snap(top + GeckoSnap.baselineInLine(stateView.paint, secondary, dp), dp))
     }
@@ -292,27 +293,29 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
      * a tile whose icon fits keeps its clip, as every tile wider than about 50 px does.
      */
     private fun spillIcon() {
-        if (!isTile || mushroom != null) return
+        mushroom?.let { return spillTemplate(it) }
+        if (!isTile) return
         val frame = iconFrame ?: return
         val spills = reachesPastEdge(frame) || unavailableBadge?.let { reachesPastEdge(it) } == true
         if (spills == iconSpills) return
         iconSpills = spills
-        if (spills) clipToPaddingBeforeIconSpill = clipToPadding
-        contentSpills = spills
-        if (!spills) {
-            clipChildren = true
-            // As unspillContent puts it back: the setter above took the padding box's clip off with the spill.
-            clipToPadding = clipToPaddingBeforeIconSpill
-        }
-        // The tile's column (its features' and the info row's) clips nothing then either: the row is its child.
-        tileContainer?.clipChildren = !spills
-        // The view's layer budget: a card that spills has no hardware layer, one that doesn't any more may have one.
-        layerHostSpillChanged()
+        // A row of the tile's buttons may run past the card too ([RowSpill]): what's round both clips again once neither does.
+        val spill = iconSpill ?: dev.glassworks.engine.vitro.ui.CardSpill(frame).also { iconSpill = it }
+        if (spills) spill.spill() else spill.unspill()
+    }
+
+    private var iconSpill: dev.glassworks.engine.vitro.ui.CardSpill? = null
+    private var templateSpill: dev.glassworks.engine.vitro.ui.CardSpill? = null
+
+    /** Mushroom's template card clips nothing either: in a row's 56 px, card_mod padding pushes its texts past the card's end. */
+    private fun spillTemplate(m: MushroomTemplateViews) {
+        val spills = m.primary.text.isNotBlank() && reachesPastEdge(m.primary) || m.secondary.text.isNotBlank() && reachesPastEdge(m.secondary) ||
+            reachesPastEdge(m.avatar)
+        if (spills) (templateSpill ?: dev.glassworks.engine.vitro.ui.CardSpill(m.row).also { templateSpill = it }).spill() else templateSpill?.unspill()
     }
 
     /** What [spillIcon] measures each layout, kept: the card's layout runs for every card on every pass. */
     private val spillRect = Rect()
-    private var clipToPaddingBeforeIconSpill = true
 
     /** Whether the visible [v] (the icon, its badge) reaches past the card's edges. */
     private fun reachesPastEdge(v: View): Boolean {
@@ -339,10 +342,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             val over = containerMarginPx
             val near = kotlin.math.floor(over + 0.5f).toInt()
             val far = -kotlin.math.floor(-over + 0.5f).toInt()
-            val lp = container.layoutParams as MarginLayoutParams
-            if (lp.topMargin != near || lp.leftMargin != near || lp.bottomMargin != far || lp.rightMargin != far) {
-                lp.setMargins(near, near, far, far)
-            }
+            placeInBorder(container, over)
             tileContainer?.let { column ->
                 // Keep the whole text run at the CSS start edge. The feature track snaps to the
                 // view, but the handle inside it snaps independently from the original edges.
@@ -359,18 +359,21 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 }
             }
         }
+        mushroomColumn?.let { placeColumnInSides(it, containerMarginPx, MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) }
         inlineFeatures?.let { slot ->
             if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
                 // ha-tile-container `.container.inline ::slotted([slot=features-inline])`:
-                // width: calc(50% - var(--column-gap, 0px) / 2 - 12px); --column-gap is 8px in a sections grid, 0px outside.
-                val colGap = if (ctx.cardLayout == "grid") 8f else 0f
+                // width: calc(50% - var(--column-gap, 0px) / 2 - 12px); --column-gap is 8px in a sections view, 0px outside.
+                val colGap = ctx.featureColumnGapCss
                 // Snap the two edges separately. The negative margins extend equally past the card
                 // before snapping, so the 50% line still passes through the card's true midpoint.
                 val cardW = MeasureSpec.getSize(widthMeasureSpec)
-                val far = cardW - ((tileContainer?.layoutParams as? MarginLayoutParams)?.rightMargin ?: 0)
-                val start = Math.round(cardW / 2f + (colGap / 2f + 12f) * ctx.dp)
+                val outer = tileContainer?.layoutParams as? MarginLayoutParams
+                val far = cardW - (outer?.rightMargin ?: borderEndsPastTopPx.second)
+                val start = Math.round((cardW + borderEndsPastTopPx.first - borderEndsPastTopPx.second) / 2f + (colGap / 2f + 12f) * ctx.dp)
                 val w = (far - start).coerceAtLeast(0)
                 if (slot.layoutParams.width != w) slot.layoutParams.width = w
+                keepAtRowEnd(slot, start - (outer?.leftMargin ?: borderEndsPastTopPx.first))
             }
         }
         super.measureCard(widthMeasureSpec, tileHeightSpec(heightMeasureSpec))
@@ -405,7 +408,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         val card = GridCardLayout.exactWidth(this)?.takeIf { kotlin.math.abs(it - w) < 1f } ?: w.toFloat()
         // Inside the card's padding (a card-mod `padding` on ha-card: the container sits in it, `padding: 8px 14px`
         // on `mushroom-template-picture`).
-        val delta = card - paddingLeft - paddingRight - 2 * containerMarginPx - container.measuredWidth
+        val delta = card - paddingLeft - paddingRight - 2 * containerMarginPx - borderAcrossPastTopPx() - container.measuredWidth
         var changed = false
         for (t in texts) {
             if (t !is GeckoCutText) continue
@@ -466,7 +469,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         titleView.cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, scaled)
         stateView.textSize = sub
         stateView.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sub)
-        val (primary, secondary) = tileLinePx(ctx, sp)
+        val (primary, secondary) = tileLinePx(ctx, infoStyle, sp)
         titleView.layoutParams?.let { it.height = tilePrimaryBoxPx(ctx, primary, fixedInfoTitle); titleView.layoutParams = it }
         stateView.layoutParams?.let { it.height = secondary.roundToInt(); stateView.layoutParams = it }
     }
@@ -516,7 +519,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             // The content's `gap`: 10 px, or 2 px with a fixed info height.
             when {
                 tileVertical -> bottomMargin = ctx.px(if (fixedInfo) 2f else 10f)
-                vertical -> bottomMargin = ctx.px(8f)
+                vertical -> bottomMargin = pad // mushroom-state-item's `gap: var(--spacing)`
                 else -> marginEnd = ctx.px(10f)
             }
         })
@@ -531,8 +534,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             // ha-tile-info: 14 px / 500 on a 22.4 px line over 12 px on a 14.4 px line, both centered in their box.
             titleView.gravity = Gravity.CENTER_VERTICAL or (if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START)
             stateView.gravity = titleView.gravity
-            titleView.setCssLetterSpacing(0.1f / 14f)
-            stateView.setCssLetterSpacing(0.4f / 12f)
+            titleView.setCssLetterSpacing(infoStyle.primary.spacingEm)
+            stateView.setCssLetterSpacing(infoStyle.secondary.spacingEm)
             // ha-tile-info's fixed-height cell: the primary centred in its 32 px box, 2 px over the secondary, the
             // block at least 48 px tall and centred (`justify-content: center`), so a hidden state keeps the height.
             if (fixedInfo) {
@@ -540,13 +543,13 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 minimumHeight = ctx.px(48f)
             }
             addView(titleView, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else MATCH_PARENT,
-                tilePrimaryBoxPx(ctx, tileLinePx(ctx, null).first, fixedInfo)))
+                tilePrimaryBoxPx(ctx, tileLinePx(ctx, infoStyle, null).first, fixedInfo)))
             // With hide_state, hui-tile-card still renders an empty `<span slot="secondary">` (lit's `nothing` is
             // truthy): in a fixed info height it keeps its 2 px gap at 0 px, so the 32 px primary sits 7 px down the
             // 48 px block, not 8.
             val emptySecondary = fixedInfo && config.raw.optBoolean("hide_state", false)
             addView(stateView, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else MATCH_PARENT,
-                if (emptySecondary) 0 else tileSecondaryBoxPx(ctx, tileVertical && !fixedInfo)).apply {
+                if (emptySecondary) 0 else tileSecondaryBoxPx(ctx, infoStyle, tileVertical && !fixedInfo)).apply {
                 if (fixedInfo) topMargin = ctx.px(2f)
             })
         }

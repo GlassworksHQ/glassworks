@@ -13,18 +13,31 @@ import org.json.JSONObject
 /**
  * The names of the external statistics picked in the sources pane (`ha-target-picker-item-row`, frontend 20261125.5,
  * #3782). They have no state, only what the recorder keeps of them: the row shows that name over its integration's. One
- * HA doesn't know, or a refusal, is a target not found. Main thread; [onChange] once there's something new to show.
+ * HA doesn't know, or a refusal, is a target not found. One lost with HA's connection is neither: it's asked for again
+ * once HA is back. Main thread; [onChange] once there's something new to show.
  */
 internal class ExternalStatistics(private val ctx: VitroCardContext, private val ids: List<String>, private val onChange: () -> Unit) {
     private var known: Map<String, JSONObject>? = null
     private var titles: JSONObject? = null
     private var asked = false
+    private var running = false
 
-    /** Asks once, for all of them. */
+    private val retry = AskWhenBack(ctx)
+
+    /** The pane is on screen. Asks until HA answered, for all of them. */
     fun load() {
+        running = true
         if (asked || ids.isEmpty()) return
         asked = true
-        ctx.callWs(JSONObject().put("type", "recorder/get_statistics_metadata").put("statistic_ids", JSONArray(ids))) { ok, result, _ ->
+        val epoch = ctx.haConnectionEpoch()
+        ctx.callWs(JSONObject().put("type", "recorder/get_statistics_metadata").put("statistic_ids", JSONArray(ids))) { ok, result, error ->
+            if (!ok && AskWhenBack.isLost(error)) {
+                ctx.main.post {
+                    asked = false
+                    if (running) retry.begin(epoch, ::load)
+                }
+                return@callWs
+            }
             val rows = (result as? JSONArray)?.takeIf { ok }
             val found = (0 until (rows?.length() ?: 0)).mapNotNull { rows?.optJSONObject(it) }.associateBy { it.optString("statistic_id") }
             ctx.main.post {
@@ -33,6 +46,12 @@ internal class ExternalStatistics(private val ctx: VitroCardContext, private val
                 loadTitles(found.values.mapNotNull { it.text("source") }.distinct())
             }
         }
+    }
+
+    /** The pane is gone from the screen. */
+    fun stop() {
+        running = false
+        retry.cancel()
     }
 
     private fun loadTitles(domains: List<String>) {

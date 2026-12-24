@@ -1,0 +1,123 @@
+{
+ "title": "Tile: a counter's, a button's and a scene's features",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "counter.visits",
+    "features": [
+     {
+      "type": "counter-actions"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "counter.laps",
+    "features": [
+     {
+      "type": "counter-actions",
+      "actions": [
+       "increment",
+       "decrement"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "input_button.ring_doorbell",
+    "features": [
+     {
+      "type": "button"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "scene.movie_night",
+    "features": [
+     {
+      "type": "button",
+      "action_name": "Dim the lights and close the blinds in the whole living room and kitchen"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "counter.visits": {
+    "state": "3",
+    "last_changed": "-10m",
+    "attributes": {
+     "editable": true,
+     "initial": 0,
+     "step": 1,
+     "minimum": 0,
+     "maximum": 10,
+     "friendly_name": "Visits"
+    }
+   },
+   "counter.laps": {
+    "state": "10",
+    "last_changed": "-10m",
+    "attributes": {
+     "editable": true,
+     "initial": 0,
+     "step": 1,
+     "minimum": 0,
+     "maximum": 10,
+     "friendly_name": "Laps"
+    }
+   },
+   "input_button.ring_doorbell": {
+    "state": "unknown",
+    "last_changed": "-10m",
+    "attributes": {
+     "editable": true,
+     "icon": "mdi:doorbell",
+     "friendly_name": "Ring doorbell"
+    }
+   },
+   "scene.movie_night": {
+    "state": "unknown",
+    "last_changed": "-10m",
+    "attributes": {
+     "entity_id": [
+      "light.hallway"
+     ],
+     "id": "movie_night",
+     "icon": "mdi:movie",
+     "friendly_name": "Movie night"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "counter.visits",
+    "pl": "demo",
+    "en": "Visits"
+   },
+   {
+    "ei": "counter.laps",
+    "pl": "demo",
+    "en": "Laps"
+   },
+   {
+    "ei": "input_button.ring_doorbell",
+    "pl": "demo",
+    "en": "Ring doorbell"
+   },
+   {
+    "ei": "scene.movie_night",
+    "pl": "demo",
+    "en": "Movie night"
+   }
+  ]
+ }
+}

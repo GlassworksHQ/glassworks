@@ -317,9 +317,10 @@ To undo anything: there is nothing to undo, because nothing was written.
 
 ## Open questions
 
-- **Wall switch (`event5`) polarity.** Confirm with a wired SW switch whether `KEY_F11` or `KEY_F12`
-  corresponds to closed vs. open (relay click on `/sys/class/strelay/relay1` `0`/`1`, radar `KEY_F5`/`KEY_F6`,
-  and button LEDs `gpio147`–`150` active-high top-to-bottom are all verified live 2026-11-30).
+- **Wall switch (`event5`) polarity: answered.** Normal polarity, `KEY_F11` closed and `KEY_F12` open, as read
+  from Stargate. Confirmed by the maintainer (reported 2026-12-24). The relay click on
+  `/sys/class/strelay/relay1` `0`/`1`, radar `KEY_F5`/`KEY_F6`, and button LEDs `gpio147`–`150` active-high
+  top-to-bottom were verified live 2026-11-30.
 - **A clean blank.** Whether `echo 1 > /sys/class/graphics/fb0/blank` or `bl_power` blanks the
   panel and wakes it again, without Stargate's black overlay.
 - **The amplifiers' `reg` write.** What `0x04 0x6467` sets, and whether the second write (to

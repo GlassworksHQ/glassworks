@@ -196,7 +196,7 @@ class HaLocaleTest {
         assertEquals("1,234,567.891", HaFormat.formatNumber(n, locale("de", "comma_decimal")))
         assertEquals("1.234.567,891", HaFormat.formatNumber(n, locale("en", "decimal_comma")))
         assertEquals("1 234 567,891", HaFormat.formatNumber(n, locale("en", "space_comma")))
-        assertEquals("1’234’567.891", HaFormat.formatNumber(n, locale("en", "quote_decimal")))
+        assertEquals("1'234'567.891", HaFormat.formatNumber(n, locale("en", "quote_decimal")))
         assertEquals("1234567.891", HaFormat.formatNumber(n, locale("de", "none")))
         assertEquals("1.234.567,891", HaFormat.formatNumber(n, locale("de")))
         // "system" is the browser's: the panel's locale.
@@ -426,7 +426,7 @@ class HaLocaleTest {
         fun time(tag: String) = HaIntl.of(tag).dateFormat("time.h12")!!
         assertEquals("3:08 PM", time("en").format(at, utc))
         assertEquals("3:08 p.m.", time("es-419").format(at, utc).replace('\u00A0', ' '))
-        assertTrue(time("en").parts(at, utc).any { it.first == "literal" && '\u202F' in it.second })
+        assertTrue("GeckoView's parts have a plain one too", time("en").parts(at, utc).none { '\u202F' in it.second })
         assertEquals("November 12, 2026 at 3:08 PM", HaFormat.formatDateTime(at, locale()))
     }
 
@@ -489,5 +489,23 @@ class HaLocaleTest {
     private companion object {
         const val FA_NOWRUZ = "۱ فروردین ۱۴۰۵"
         const val FA_EVENING = "۱۵ دی ۱۴۰۱"
+    }
+
+    /** `formatTimeWithMilliseconds`, for the logbook's detail (#3989): three digits always, with the language's own mark and digits. */
+    @Test
+    fun aTimeWithMilliseconds() {
+        // 09:07:03.045 UTC, in the locale's own zone.
+        val at = 1_672_909_623_045L
+        val zone = java.util.TimeZone.getTimeZone("UTC")
+        fun said(language: String, clock: String) = HaIntl.of(language).dateFormat("timeMillis.$clock")!!.format(at, zone)
+        assertEquals("9:07:03.045 AM", said("en", "h12"))
+        assertEquals("09:07:03.045", said("en", "h23"))
+        assertEquals("09:07:03,045", said("de", "h23"))
+        assertEquals("\u06f0\u06f9:\u06f0\u06f7:\u06f0\u06f3\u066b\u06f0\u06f4\u06f5", said("fa", "h23"))
+        assertEquals("\u5348\u524d9:07:03.045", said("ja", "h12"))
+        // The user's clock: 9:07 in the evening.
+        val seconds = HaFormat.formatTimeWithSeconds(evening, locale(time = "24"))
+        assertTrue(seconds, seconds.startsWith("21:07:"))
+        assertEquals("$seconds.045", HaFormat.formatTimeWithMilliseconds(evening - evening % 1000 + 45, locale(time = "24")))
     }
 }

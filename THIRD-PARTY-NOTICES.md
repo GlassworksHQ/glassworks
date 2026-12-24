@@ -219,6 +219,11 @@ carry it.
   `ClockWeatherCardParts.kt`, `ClockWeatherListGrid.kt` and `ClockWeatherCardModel.kt`, which stay under MIT; its
   translations, flattened, in
   `dev/glassworks/engine/vitro/cwc/locales.json` (Java resources).
+- **mini-media-player** (its config, state and commands, its stylesheets' layout, and its own words in `src/translations.ts`,
+  for Vitro's native `custom:mini-media-player`). MIT, Copyright (c) 2018-2019 Karl Kihlström. Ported from
+  https://github.com/kalkih/mini-media-player at tag `v1.16.12` to Kotlin in
+  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/MiniMediaPlayer*.kt` and `Mmp*.kt`; its words for the
+  text field and the speaker list are in `dev/glassworks/engine/vitro/mini-media/words.json` (Java resources).
 - **culori** (the OKLCH, OKLab and linear-sRGB conversions, `formatHex` and WCAG luminance, for the primary palette
   HA 2026.12 generates for a custom theme). MIT, Copyright (c) 2018 Dan Burzo. Ported from culori 4.0.2 (the version
   Home Assistant's frontend 20261125.1 bundles; `src/oklab/`, `src/lrgb/`, `src/lch/`, `src/formatter.js`,
@@ -411,15 +416,8 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
 - `dev/glassworks/engine/vitro/locale/*.json` (Java resources, in APKs that carry the Vitro engine): Vitro's
   **locale tables**, the number marks, plural rules, relative-time patterns, narrow unit amounts and lists, month,
   weekday and day-period names and week data it formats numbers, dates, times and durations with. They are **Unicode CLDR** data, captured by
-  `tools/vitro-parity/locale-data.mjs` from the `Intl` of Chromium 141.0.7390.37, as `languages.json` records (ICU 74
-  data with CLDR 44.1, read from that build's `icudtl.dat`), with `dateShortRange.*` (and any month names those ranges
-  need), `currency` (how money is written) and the formats `lib/localeformats.mjs` lists captured from Firefox 159.0
-  (`--ranges-firefox`, `--currency-firefox` and `--formats-firefox`, matching our GeckoView 159 pin and recorded as
-  `rangesFirefox`, `currencyFirefox` and `formatsFirefox`),
-  and, for the 16 languages whose tables say
-  `"source":"node"`, from Node.js's ICU, whose version `languages.json` records (ICU 78.3 with CLDR 48.0 since the
-  2026-12-18 capture; a `locale-data.mjs --duration-only` run records the Node.js ICU of their narrow unit amounts
-  and list as `durationNode`).
+  `tools/vitro-parity/locale-data.mjs` from the `Intl` of Firefox 159.0, the major version of our GeckoView pin, as
+  `languages.json` records.
   - Licence: Unicode-3.0 (`LICENSES/Unicode-3.0.txt`)
   - Copyright: © 1991-2025 Unicode, Inc.
   - Upstream: https://cldr.unicode.org
@@ -924,8 +922,8 @@ Android's own `libz`, `libaaudio`, `libOpenSLES`, `liblog` and `libc` are linked
   (this project's, MIT).
 - **Home Assistant core's entity texts and icons** (`tools/vitro-parity/hacore-2026.12.2.json`, and for the cases
   that keep HA 2026.11's references `hacore-2026.11.3.json`, test data in the repo): the `entity_component`, `entity`
-  and `title` parts of each integration's `translations/en.json`, and of its German, French, Hebrew, Persian and Russian
-  translations, and the `entity_component`/`entity` parts of its `icons.json`, unmodified, cut by
+  and `title` parts of each integration's `translations/en.json`, and of its German, French, Hebrew, Persian, Russian and
+  Spanish translations, and the `entity_component`/`entity` parts of its `icons.json`, unmodified, cut by
   `tools/vitro-parity/hacore.py` from the `homeassistant` 2026.12.2 wheel on PyPI (SHA-256 `ba1da4da…870ef6e6`) and
   the 2026.11.3 wheel (SHA-256 `1812e29d…fd97348d`).
   Apache-2.0 ([`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt)), Copyright Home Assistant contributors,

@@ -22,9 +22,11 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.holds
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -63,6 +65,24 @@ class HaReleaseGatesTest {
         accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
     )
+
+    /** `condition-evaluator-controller.ts`: an error hid the card before 2026.12, even beside a condition that holds. */
+    @Test
+    fun aConditionCoreAnswersWithAnErrorLeavesTheOthersToDecideFrom202612() {
+        val or = VisibilityCondition.parseList(JSONArray("""[{"condition": "or", "conditions": [
+            {"condition": "view_columns", "min": 1}, {"condition": "state", "entity": "light.gone", "state": "on"}]}]"""))
+        assertEquals(listOf(false, false, true), listOf("2026.10.4", "2026.11.3", "2026.12.2").map { ctx(it, EntityStore()).holds(or) })
+    }
+
+    /** `sanitize.ts`: 2026.11 leaves out what isn't a condition; before, the page broke on it, and the card never showed. */
+    @Test
+    fun anEmptyEntryAmongTheConditionsIsLeftOutFrom202611() {
+        val store = EntityStore().apply { putLocal(EntityState("light.a", "on", emptyMap())) }
+        for (entry in listOf("[null, {on}]", """[{"condition": "not", "conditions": [null, {"entity": "light.a", "state": "off"}]}]""")) {
+            val conditions = VisibilityCondition.parseList(JSONArray(entry.replace("{on}", """{"entity": "light.a", "state": "on"}""")))
+            assertEquals(entry, listOf(false, true, true), listOf("2026.10.4", "2026.11.3", "2026.12.2").map { ctx(it, store).holds(conditions) })
+        }
+    }
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 

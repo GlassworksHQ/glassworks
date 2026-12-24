@@ -8,8 +8,9 @@
 //
 // CLI:
 //   node tools/vitro-parity/lib/webcache.mjs --global-hash     # prints the global render-environment hash
+//   git diff --name-only --no-renames <base> | node tools/vitro-parity/lib/webcache.mjs --changed-inputs   # which of these files change it
 //
-// Touches: reads repo files to compute --global-hash; reads/writes only the cache dir passed by the caller.
+// Touches: reads repo files to compute --global-hash, and stdin for --changed-inputs; reads/writes only the cache dir passed by the caller.
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -17,7 +18,8 @@ import { fileURLToPath } from 'node:url';
 import { CANVAS, fixtureForEngine, profileLanguage } from './batches.mjs';
 import { textsMissing } from './confighold.mjs';
 
-export const WEB_CACHE_SCHEMA = 1;
+/** 2: a screen's key names the emulator's image and its cases' own theme variables. */
+export const WEB_CACHE_SCHEMA = 2;
 
 /**
  * Repo files whose contents can change what GeckoView draws on the `web` side.
@@ -38,6 +40,8 @@ export const GLOBAL_INPUTS = [
   'tools/vitro-parity/cards.json',
   'tools/vitro-parity/oracle_patches.py',
   'tools/vitro-parity/draw-ci.sh',
+  'tools/vitro-parity/sdk-pins.txt',
+  'tools/vitro-parity/device.mjs',
   'tools/vitro-parity/lib/batches.mjs',
   'tools/vitro-parity/lib/localestrings.mjs',
   'tools/vitro-parity/lib/devicepage.mjs',
@@ -54,8 +58,13 @@ export const GLOBAL_INPUTS = [
   'engines/engine-vitro/src/test/parity/home.json',
 ];
 
-/** Directories whose every file is an input too: the oracle patches, and the pictures, fonts and sheets cases load. */
-export const GLOBAL_INPUT_DIRS = ['tools/vitro-parity/oracle-patches', 'engines/engine-vitro/src/test/parity/fixtures'];
+/** Directories whose every file is an input too: the oracle patches, the pictures, fonts and sheets cases load, and what DeviceParityRun.kt draws a screen with. */
+export const GLOBAL_INPUT_DIRS = ['tools/vitro-parity/oracle-patches', 'engines/engine-vitro/src/test/parity/fixtures', 'engines/engine-vitro/src/deviceParity'];
+
+/** Those of [files] (repo paths) that are part of the key: a pull request that changes one leaves no stored picture valid. */
+export function changedInputs(files) {
+  return files.filter((f) => GLOBAL_INPUTS.includes(f) || GLOBAL_INPUT_DIRS.some((d) => f.startsWith(`${d}/`)));
+}
 
 /** Deterministic JSON stringifier with recursively sorted object keys. */
 export function canonicalJson(value) {
@@ -167,15 +176,18 @@ function normalizedChromeDashboard(batch) {
 }
 
 /** Content-addressed key for one screen's `web` render. Never includes `batch.id`. */
-export function webScreenKey({ batch, casesById, release, fakeApp, dashboardTemplates, home, globalHash }) {
+export function webScreenKey({ batch, casesById, release, fakeApp, dashboardTemplates, home, globalHash, emulatorImage }) {
   const c0 = batch.cases?.length ? casesById.get(batch.cases[0]) : null;
   const view = normalizedView(batch);
   const payload = {
     schema: WEB_CACHE_SCHEMA,
     globalHash,
+    emulatorImage: emulatorImage ?? null,
     release: release ?? null,
     fakeApp: fakeApp ?? null,
     view,
+    // The view only names a case's theme; its variables are the case's (caseTheme, lib/batches.mjs).
+    theme_vars: (batch.cases ?? []).map((id) => casesById.get(id)?.theme_vars ?? null),
     warmup_card: c0?.warmup_card ?? null,
     fixture: fixtureForEngine(batch, 'web') ?? null,
     resources: batch.resources || [],
@@ -275,8 +287,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
   if (process.argv[2] === '--global-hash') {
     process.stdout.write(webCacheGlobalHash(root) + '\n');
+  } else if (process.argv[2] === '--changed-inputs') {
+    for (const f of changedInputs(readFileSync(0, 'utf8').split('\n'))) console.log(f);
   } else {
-    console.error('usage: webcache.mjs --global-hash');
+    console.error('usage: webcache.mjs --global-hash | --changed-inputs');
     process.exit(2);
   }
 }

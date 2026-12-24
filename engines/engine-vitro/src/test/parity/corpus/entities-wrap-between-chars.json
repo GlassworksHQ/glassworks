@@ -1,0 +1,63 @@
+{
+ "title": "Entities: Chinese, Japanese, Korean and Thai states wrap between their characters, and a hyphenated one after its hyphen",
+ "card": {
+  "type": "entities",
+  "entities": [
+   "sensor.zh",
+   {
+    "entity": "sensor.zh_two",
+    "secondary_info": "entity-id"
+   },
+   "sensor.ja",
+   "sensor.ko",
+   "sensor.th",
+   "sensor.hyphen"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.zh": {
+    "state": "2026年11月9日 凌晨1:05",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "時間"
+    }
+   },
+   "sensor.zh_two": {
+    "state": "2026年11月9日 凌晨1:05",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Stamp"
+    }
+   },
+   "sensor.ja": {
+    "state": "リビングの照明がついています",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "状態"
+    }
+   },
+   "sensor.ko": {
+    "state": "거실 조명이 켜져 있습니다",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "상태"
+    }
+   },
+   "sensor.th": {
+    "state": "ไฟห้องนั่งเล่นเปิดอยู่",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "สถานะ"
+    }
+   },
+   "sensor.hyphen": {
+    "state": "Semi-automatic cleaning",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Mode"
+    }
+   }
+  }
+ }
+}

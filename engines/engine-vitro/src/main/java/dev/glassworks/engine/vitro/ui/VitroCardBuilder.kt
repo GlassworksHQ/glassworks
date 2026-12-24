@@ -32,10 +32,12 @@ import dev.glassworks.engine.vitro.cards.lineBox
 import dev.glassworks.engine.vitro.cards.MdCascade
 import dev.glassworks.engine.vitro.cards.SwipeCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
+import dev.glassworks.engine.vitro.cards.headerText
 import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.clarity.BuildSplit
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaConfigErrors
 import dev.glassworks.engine.vitro.model.VisibilityCondition
@@ -138,7 +140,7 @@ internal fun VitroView.buildCard(
     // A closed pop-up: no place in the layout, whatever its conditions say ([wrapVisibility]).
     if (card.drawsNothing) return View(context).apply { visibility = GONE }
     // While Clarity opens a view, each card type's own build time ([BuildSplit]).
-    val split = buildSplit ?: return makeCard(card, parentCtx, fillViewport, layout, islandGrid, ignoreStackCardMod)
+    val split = buildSplit ?: return makeCard(card, parentCtx, fillViewport, layout, islandGrid, ignoreStackCardMod).also { scheduler.made?.add(it) }
     split.cardStart()
     try {
         return makeCard(card, parentCtx, fillViewport, layout, islandGrid, ignoreStackCardMod)
@@ -146,10 +148,6 @@ internal fun VitroView.buildCard(
         split.cardEnd(card.type)
     }
 }
-
-private const val CARD_BORDER_WIDTH_VAR = "ha-card-border-width"
-private const val CARD_RADIUS_VAR = "ha-card-border-radius"
-private const val CARD_SHADOW_VAR = "ha-card-box-shadow"
 
 /**
  * hui-panel-view sets these properties on its one hui-card. Only that card gets layout="panel":
@@ -159,14 +157,13 @@ private const val CARD_SHADOW_VAR = "ha-card-box-shadow"
  * stacks and grids do not accept, so HA's frontend still handles an entity-filter wrapping one.
  */
 internal fun VitroCardContext.forPanel(rootType: String): VitroCardContext {
-    if (rootType == "horizontal-stack" || rootType == "vertical-stack" || rootType == "grid") return this
-    val properties = mapOf(
-        CARD_BORDER_WIDTH_VAR to "0",
-        CARD_RADIUS_VAR to theme.panelRadius(),
-        CARD_SHADOW_VAR to "none",
-    ) + cardVars
-    return VitroCardContext(session, scope.copy(theme = theme.withPanelShape(properties), cardVars = properties))
+    if (rootType == "horizontal-stack" || rootType == "vertical-stack" || rootType == "grid") return VitroCardContext(session, scope.copy(cardLayout = PANEL_LAYOUT))
+    val shape = mapOf(CardShape.WIDTH to "0", CardShape.RADIUS to theme.panelRadius(), CardShape.SHADOW to "none")
+    return VitroCardContext(session, scope.copy(theme = theme.withCardShape(shape), cardVars = shape + cardVars))
 }
+
+/** HA's `layout` of a panel view's one card, here only round a stack ([forPanel]), whose own cards get none. */
+private const val PANEL_LAYOUT = "panel"
 
 // ThemeResolver already substituted var() into vars. Fold a fixed calc() once for the native
 // surface and the island alike: parseDimensionDp alone would take just the first term.
@@ -183,40 +180,23 @@ private fun ResolvedTheme.panelRadius(): String {
 
 private val FIXED_PANEL_TERMS = Regex("""(?:[0-9.()\s+*/-]|px|em|rem|pt)++""", RegexOption.IGNORE_CASE)
 
-// Native surfaces use the resolved dimensions for both their stroke and their content insets.
-// Keep theme.vars as the page's values: native CSS readers overlay cardVars (e.g. BarCard).
-// Islands get the same properties through cardVars, including a nearer card-mod declaration.
-private fun ResolvedTheme.withPanelShape(properties: Map<String, String>): ResolvedTheme {
-    val width = properties[CARD_BORDER_WIDTH_VAR]
-    val radius = properties[CARD_RADIUS_VAR]
-    val shadow = properties[CARD_SHADOW_VAR]
-    if (width == null && radius == null && shadow == null) return this
-    return copy(
-        cardBorderWidthDp = cardMod.borderWidthDp ?: ThemeResolver.parseDimensionDp(width, cardBorderWidthDp),
-        cardBorderRadiusDp = cardMod.borderRadiusDp ?: ThemeResolver.parseDimensionDp(radius, cardBorderRadiusDp),
-        cardElevationDp = shadow?.let(ThemeResolver::parseBoxShadowElevationDp) ?: cardElevationDp,
-    )
-}
-
-/** Keep inherited panel properties when a card picks a theme that only changes colors. */
+/** Keep the shape the cards around it give a card that picks a theme of its own, but for what that theme sets. */
 private fun CardScope.withCardTheme(override: ResolvedTheme): CardScope {
-    if (viewType != "panel") return withTheme(override)
-    val inherited = cardVars.filterKeys { key ->
-        val shape = key == CARD_BORDER_WIDTH_VAR || key == CARD_RADIUS_VAR || key == CARD_SHADOW_VAR
-        !shape || key !in override.themeDeclared
-    }
-    return copy(theme = override.withPanelShape(inherited), cardVars = inherited)
+    if (theme.cardShape.isEmpty() && cardVars.keys.none { it in CardShape.NAMES }) return withTheme(override)
+    fun stays(name: String) = name !in CardShape.NAMES || name !in override.themeDeclared
+    return copy(theme = override.withCardShape(theme.cardShape.filterKeys(::stays)), cardVars = cardVars.filterKeys(::stays))
 }
 
 private fun VitroView.effectiveTheme(card: CardConfig, ctx: VitroCardContext) =
-    if (card.theme != null && card.theme != ctx.theme.name) ThemeResolver.resolve(themeCatalog, darkMode, card.theme)
-    else ctx.theme
+    if (card.theme != null && card.theme != ctx.theme.name) {
+        ThemeResolver.resolve(themeCatalog, darkMode, card.theme).let { if (ctx.scope.idle?.clearCards == true) it.withoutCardSurface() else it }
+    } else ctx.theme
 
 internal fun VitroCardContext.styleVars(vars: Map<String, String> = theme.vars) =
     if (cardVars.isEmpty()) vars else vars + cardVars
 
 internal fun VitroView.layoutStyle(card: CardConfig, ctx: VitroCardContext): CardModStyle =
-    if (cardModStyles(card)) ThemeResolver.cardStyleForLayout(card.raw, ctx.styleVars(effectiveTheme(card, ctx).vars)) else CardModStyle()
+    if (cardModStyles(card)) effectiveTheme(card, ctx).let { ThemeResolver.cardStyleForLayout(card.raw, ctx.styleVars(it.vars), it) } else CardModStyle()
 
 @Suppress("TooGenericExceptionCaught") // contains StackOverflowError only: VitroFailures.containOrThrow rethrows any other Error
 internal fun VitroView.makeCard(
@@ -242,17 +222,19 @@ internal fun VitroView.makeCard(
     // inside it, as they do through the browser's shadow roots; `var()` in them sees the inherited ones.
     val outerVars = themedCtx.cardVars
     // With nothing inherited, the theme's own map: the same scope, and the parse is shared with the card's surface.
-    val stackMod = cardModAround(card, themedCtx.styleVars(), ignoreStackCardMod)
+    val stackMod = cardModAround(card, themedCtx.theme, themedCtx.styleVars(), ignoreStackCardMod)
     // `font-family` on the card: every text inside it, the cards it stacks included, inherits it (as from ha-card).
     val fontCtx = stackMod.fontFamily?.let(themedCtx::withFontFamily) ?: themedCtx
-    val scope = if (stackMod.customProperties.isEmpty()) outerVars else outerVars + stackMod.customProperties
+    // A stack that is a panel view's one card gives its cards the view's shape back, whatever it sets itself.
+    val own = if (parentCtx.cardLayout == PANEL_LAYOUT && stackMod.customProperties.isNotEmpty()) stackMod.customProperties - CardShape.RESTORED else stackMod.customProperties
+    val scope = if (own.isEmpty()) outerVars else outerVars + own
     // The card's own scope: the custom properties in force for it and its `layout`, fixed for as long as the card
     // lives (a getter that reads them after the build sees what the build did). Shared when nothing changes.
     val ctx = if (fontCtx.scope.cardVars === scope && fontCtx.scope.cardLayout == layout) {
         fontCtx
     } else {
         val child = fontCtx.scope.forChild(scope, layout)
-        val theme = if (child.viewType == "panel") child.theme.withPanelShape(stackMod.customProperties) else child.theme
+        val theme = child.theme.withCardShape(CardShape.settled(own) { ThemeResolver.cardStyle(card.raw, themedCtx.styleVars()) })
         VitroCardContext(fontCtx.session, if (theme === child.theme) child else child.withTheme(theme))
     }
     // Children built later (a refresh, a filter that changes) are built in this card's scope.
@@ -305,7 +287,7 @@ internal fun VitroView.stackHost(card: CardConfig, ctx: VitroCardContext, pad: (
 /**
  * The stacks' `h1.card-header`: `--ha-card-header-font-size` (24 px) in the normal weight, `line-height:
  * var(--ha-line-height-condensed)` (1.2), `letter-spacing: -0.012em`, `padding: 24px 16px 16px`, in
- * `--ha-card-header-color` (the primary text color), aligned by `--ha-stack-title-text-align` (start). It wraps between
+ * `--ha-card-header-color` (the primary text color), aligned by `--ha-stack-title-text-align` (start), in `--ha-card-header-font-family`. It wraps between
  * words, and a word wider than the stack runs on past it ([dev.glassworks.engine.vitro.cards.CssBlockText]).
  */
 internal fun VitroView.stackTitle(ctx: VitroCardContext, title: String): TextView {
@@ -313,7 +295,7 @@ internal fun VitroView.stackTitle(ctx: VitroCardContext, title: String): TextVie
     fun v(name: String) = vars[name]?.let { ThemeResolver.resolveValue(it, vars, 0).trim() }?.takeIf { it.isNotEmpty() }
     val size = v("ha-card-header-font-size")?.let { ThemeResolver.parseDimensionDp(it, 24f) } ?: 24f
     val color = v("ha-card-header-color")?.let(ThemeResolver::parseColor) ?: ctx.theme.primaryTextColor
-    return cssBlockText(ctx, size, color).apply {
+    return cssBlockText(ctx.headerText(), size, color).apply {
         text = title
         setCssLetterSpacing(-0.012f)
         // By gravity: a `textAlignment` does nothing in an app without `supportsRtl`, as none of ours has it. Start and end are
@@ -373,11 +355,7 @@ internal fun VitroView.buildCardWithVars(
     val verticalGap = cardGap(ctx, "vertical-stack-card-gap", "stack-card-gap")
     val horizontalGap = cardGap(ctx, "horizontal-stack-card-gap", "stack-card-gap")
     val gridGap = cardGap(ctx, "grid-card-gap")
-    fun applyStackPadding(v: View) {
-        stackMod.paddingInsets?.let { p ->
-            v.setPadding(ctx.px(p.left), ctx.px(p.top), ctx.px(p.right), ctx.px(p.bottom))
-        }
-    }
+    fun applyStackPadding(v: View) = applyStackBox(v, stackMod, ctx)
     val spec = CardSpecs[card.type]
     // Anything outside Vitro's supported set goes to an island on purpose (CardCompat), decided once per card.
     val built: View = testCards?.invoke(card, ctx) ?: if (card.inIsland(IslandScripts.of(ctx.resources))) {
@@ -457,14 +435,11 @@ internal fun VitroView.buildCardWithVars(
     // `margin` on the card insets it inside its slot, as an outer margin does in the browser.
     // Not around an island that applies card-mod: its `margin` is drawn there, and twice would double the inset.
     val margin = stackMod.marginInsets?.takeUnless { islandStyles } ?: return contained
-    return MarginCardFrame(context, contained).apply {
+    return marginFrame(context, card, contained, stackMod, ctx).apply {
         setPadding(px(margin.left), px(margin.top), px(margin.right), px(margin.bottom))
         addView(contained, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 }
-
-/** Outer wrapper holding a card's `card_mod` `margin` inset while exposing [inner] for panel/island routing. */
-internal class MarginCardFrame(context: android.content.Context, val inner: View) : FrameLayout(context)
 
 /** Unwraps any outer [MarginCardFrame] wrappers to reach the card view inside. */
 internal fun View.unwrapMarginFrame(): View {
@@ -487,25 +462,11 @@ internal fun VitroView.contain(card: CardConfig, built: View, ctx: VitroCardCont
 
 /**
  * Whether [card] shows now: the conditions [wrapVisibility] gives its view (its `visibility`, a conditional's
- * `conditions`) hold for the store's states, the time, the screen's width and the signed-in user, as its view
+ * `conditions`) hold for the store's states, the time, the window's size and the signed-in user, as its view
  * decides when it's built.
  */
 internal fun VitroView.shownNow(card: CardConfig, ctx: VitroCardContext): Boolean =
-    conditionsHoldNow(card.visibility + card.conditionalConditions(), ctx)
-
-/** HA's screen query follows the window, even when the card occupies just one narrow column. */
-internal fun VitroCardContext.windowWidthDp(): Int = with(context.resources) {
-    configuration.screenWidthDp.takeIf { it > 0 } ?: (displayMetrics.widthPixels / displayMetrics.density).toInt()
-}
-
-/** Whether every one of [conds] holds now, as [wrapConditions] checks them as it's built ([shownNow]). */
-internal fun VitroView.conditionsHoldNow(conds: List<VisibilityCondition>, ctx: VitroCardContext): Boolean {
-    if (conds.isEmpty()) return true
-    val widthDp = ctx.windowWidthDp()
-    val userId = ctx.haUser().optString("id", "").ifEmpty { null }
-    val nowMs = ctx.now()
-    return conds.all { VisibilityCondition.evaluateAt(it, nowMs, store::get, widthDp, userId, ctx.scope.viewColumns) }
-}
+    ctx.holds(card.visibility + card.conditionalConditions())
 
 internal fun VitroView.wrapVisibility(
     card: CardConfig,
@@ -591,7 +552,7 @@ internal fun VitroView.wrapConditions(
     // [snap]: no fade (the first attach's catch-up, which would otherwise keep a hidden card's room for the fade).
     fun check(snap: Boolean) {
         val contentMet = contentShown?.invoke() ?: true
-        val visible = contentMet && conditionsHoldNow(conds, ctx)
+        val visible = contentMet && ctx.holds(conds)
         if (visible != shown) {
             shown = visible
             // HA hides a section whose cards are all hidden with no fade of its own.
@@ -781,7 +742,8 @@ internal fun VitroView.scheduleTick() {
     val now = VitroClock.now()
     var delay = PERIODIC_CHECK_MS - now % PERIODIC_CHECK_MS + 250L
     if (checkBoundaries.isNotEmpty()) {
-        val cal = java.util.Calendar.getInstance().apply { timeInMillis = now }
+        // In the zone the conditions are read in: the profile's, which can be another one than the panel's.
+        val cal = java.util.Calendar.getInstance(HaLocale.timeZone()).apply { timeInMillis = now }
         // All from one clock sample: a second read could cross the boundary and push it to tomorrow.
         val nowSec = cal.get(java.util.Calendar.HOUR_OF_DAY) * 3_600 + cal.get(java.util.Calendar.MINUTE) * 60 +
             cal.get(java.util.Calendar.SECOND)

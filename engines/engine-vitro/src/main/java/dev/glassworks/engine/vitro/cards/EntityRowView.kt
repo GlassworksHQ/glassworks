@@ -187,7 +187,7 @@ internal class EntityRowView(
     }
 
     /** How wide the name is drawn: a squeezed name keeps its 8 px, as the TextView was laid out that wide from where it starts. */
-    private val nameShown: Int get() = if (squeezed) nameWidth + nameMarginEnd else nameWidth
+    private val nameShown: Int get() = if (squeezed) nameWidth + nameMarginEnd else max(nameWidth, ceil(name.cutBox).toInt())
 
     fun setIcon(name: String, color: Int) {
         val mayBeStandIn = MdiIcons.isLoading
@@ -374,7 +374,18 @@ internal class EntityRowView(
         st.layOut(width, dir, ellipsize = false)
         // Lines that break at blanks. A word longer than the row is cut in the layout (the row clips it) and stays one line.
         stateWraps = st.lineCount > 1 && width >= widest
+        // The width rounds up, and a line that needs the last fraction of a px wraps earlier in GeckoView (#4010).
+        // So does one that only just fits on its own (#4110).
+        if (!rtl && width - 1 >= widest && EntityRowSupport.tight(content, ctx.dp, full) && RowTextWidth.overruns(st.laidOut(), st.paint, ctx.dp, exactEnd(w))) {
+            endWidth = width - 1
+            st.layOut(endWidth, dir, ellipsize = false)
+            stateWraps = st.lineCount > 1
+        }
     }
+
+    /** The state's width in a row [w] px wide before it's rounded up to whole px, by GeckoView's advances. */
+    private fun exactEnd(w: Int): Float =
+        RowTextWidth.exactEnd((w - padStart - padEnd).coerceAtLeast(0), ctx.dp, state!!.text, state.paint)
 
     /** The state wraps at its blanks over more than one line ([fitState]). */
     private var stateWraps = false
@@ -432,6 +443,9 @@ internal class EntityRowView(
         fitState(w)
         val used = padStart + padEnd + iconMarginStart + iconSize + iconMarginEnd + nameMarginEnd + endWidth
         nameWidth = (w - used).coerceAtLeast(0)
+        // What the state's exact width leaves the name: "T…" fits where whole px are a fraction short (#4010).
+        val whole = rtl || showingSwitch || state == null || nameWidth <= 0 || name.desiredWidth(dir) <= nameWidth
+        name.cutBox = if (whole) 0f else nameWidth + endWidth - exactEnd(w)
         // [squeezes], with the name's cut made once for its width and kept for its layout ([RowText.cutKeep]).
         val byHand = rtl && dev.glassworks.engine.vitro.ui.rtlByHand(this)
         squeezed = when {
@@ -592,6 +606,10 @@ internal class EntityRowView(
             return true
         }
 
+        /** The exact width the text is cut to, px, where that's more than the whole px it's laid out in. */
+        var cutBox = 0f
+            set(v) { if (field != v) { field = v; keptFor = -1; laidWidth = -1 } }
+
         /** The width [kept] was found for, or -1. */
         private var keptFor = -1
         private var kept = GeckoTextCut.WHOLE
@@ -620,7 +638,7 @@ internal class EntityRowView(
          */
         fun cutKeep(width: Int): Int {
             if (keptFor == width) return kept
-            kept = NativeCut.keep(text, paint, width.toFloat(), plainWidth())
+            kept = NativeCut.keep(text, paint, max(width.toFloat(), cutBox), plainWidth())
             keptFor = width
             prefixRtl = null
             return kept
@@ -639,28 +657,12 @@ internal class EntityRowView(
          * The width of the widest unbreakable run, what `min-width: auto` gives a flex item that wraps (the state's
          * `div`): the text broken at its blanks, never at a no-break space, and after a slash where GeckoView's line
          * breaker breaks too ([breaksAfterSlash]). So "27.6 Mbit/s", its blank a no-break space, wraps as "27.6 Mbit/"
-         * over "s" in a narrow row, as HA's does, and "6.5 L/100km" as "6.5 L/" over "100km", where "1/2" stays whole.
+         * over "s" in a narrow row, as HA's does, where "6.5 L/100km" and "1/2" stay whole.
          * Measured once per text: every measure of the row asks for it ([fitState]).
          */
         fun minContentWidth(): Int {
-            if (minContent < 0) minContent = widestRun()
+            if (minContent < 0) minContent = ceil(RowTextWidth.widestRun(text) { from, to -> Layout.getDesiredWidth(text, from, to, paint) }.toDouble()).toInt()
             return minContent
-        }
-
-        private fun widestRun(): Int {
-            val t = text
-            var widest = 0f
-            var start = 0
-            for (i in 0..t.length) {
-                if (i == t.length || Character.isWhitespace(t[i])) {
-                    if (i > start) widest = max(widest, Layout.getDesiredWidth(t, start, i, paint))
-                    start = i + 1
-                } else if (breaksAfterSlash(t, i)) {
-                    widest = max(widest, Layout.getDesiredWidth(t, start, i + 1, paint))
-                    start = i + 1
-                }
-            }
-            return ceil(widest.toDouble()).toInt()
         }
 
         /** How many lines the laid-out text has (1 before a layout). */
@@ -735,7 +737,8 @@ internal class EntityRowView(
                     }
                 }
             }
-            val b = StaticLayout.Builder.obtain(text, 0, text.length, paint, w)
+            val laid = if (ellipsize) text else RowTextWidth.breakable(text)
+            val b = StaticLayout.Builder.obtain(laid, 0, laid.length, paint, w)
                 .setAlignment(alignment)
                 .setTextDirection(dir)
                 .setLineSpacing(0f, 1f)
@@ -795,13 +798,15 @@ internal class EntityRowView(
         }
 
         /**
-         * How far [drawLines] draws each line below its place in the layout, px, for lines [pitch] px apart: each line's
-         * box grows to the pitch, half the growth above it.
+         * How far [drawLines] draws each line below its place in the layout, px, for lines [pitch] px apart: the text's own
+         * font is centered in each line box, as CSS places a baseline whatever face draws the glyphs. Android makes a
+         * line taller for a Thai or Chinese face, and only the lines that have one (#4086).
          */
         fun lineShift(pitch: Float): (Int) -> Float {
             val l = layout ?: return { 0f }
-            val extra = pitch - (l.getLineBottom(0) - l.getLineTop(0))
-            return { i -> (i + 0.5f) * extra }
+            val fm = primaryMetrics ?: primary.fontMetricsInt.also { primaryMetrics = it }
+            val first = (pitch - (fm.descent - fm.ascent)) / 2f - fm.ascent
+            return { i -> i * pitch + first - l.getLineBaseline(i) }
         }
     }
 
@@ -829,25 +834,15 @@ internal class EntityRowView(
         }
 
         /**
-         * A line may break after [t]'s char [i], a slash (`SY`), as UAX #14 rev. 53 has it ([RowText.minContentWidth]):
-         * - before a letter, as nothing holds a letter to the `SY` before it, but a Hebrew one (LB21b, `SY × HL`);
-         * - before a digit only when no number comes before the slash: LB25 holds `NU (SY | IS)* × NU`, so "1/2" and
-         *   "1.5/2" stay whole, where "L/100km" and "kWh/100km" break after the slash. (Older revisions held every
-         *   `SY × NU`; Android 6's ICU may still hold "L/100km", but the line Vitro must match is GeckoView's.)
+         * A line may break after [t]'s char [i], a slash (`SY`), as GeckoView's line breaker has it (ICU4X 2.1, UAX #14
+         * revision 49): before a letter, but not a Hebrew one (LB21b, `SY × HL`), and never before a digit (LB25,
+         * `SY × NU`): "L/100km" and "example.org/2026" stay whole (#4116). Later revisions break those two.
          */
         internal fun breaksAfterSlash(t: CharSequence, i: Int): Boolean {
             if (t[i] != '/' || i + 1 >= t.length) return false
             val next = Character.codePointAt(t, i + 1)
-            if (Character.isDigit(next)) return !numberBefore(t, i)
             // Hebrew's letters by their blocks (Character.UnicodeScript is API 24: the engine runs from 23).
             return Character.isLetter(next) && next !in 0x0590..0x05FF && next !in 0xFB1D..0xFB4F
-        }
-
-        /** Whether a digit comes before [t]'s char [i] with only slashes (`SY`) and `IS` punctuation between them. */
-        private fun numberBefore(t: CharSequence, i: Int): Boolean {
-            var j = i
-            while (j > 0 && t[j - 1] in "/.,:;") j--
-            return j > 0 && Character.isDigit(Character.codePointBefore(t, j))
         }
 
         /** The line height `.state` has in an entities row, CSS px (the card's 1.6 × 14 px). */

@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.HaCardDrawable
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -270,7 +271,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
             if (caps.colorTemp) {
                 val minK = (s.attributes["min_color_temp_kelvin"] as? Number)?.toInt() ?: ColorTempSliderView.DEFAULT_MIN_K
                 val maxK = (s.attributes["max_color_temp_kelvin"] as? Number)?.toInt() ?: ColorTempSliderView.DEFAULT_MAX_K
-                temp = ColorTempSliderView(ctx.context, minK, maxK).apply {
+                temp = ColorTempSliderView(ctx.context, minK, maxK, ctx.theme.secondaryTextColor).apply {
                     contentDescription = HaText.ui("ui.card.light.color_temperature")
                     bubble = SliderBubble(ctx, this)
                     onPreview = { k -> setColor(LightColor.kelvinToArgb(k), k, preview = true) }
@@ -626,13 +627,13 @@ internal class FavoriteColorsView(private val ctx: VitroCardContext) : ViewGroup
             colors = favorites
             removeAllViews()
             favorites.forEachIndexed { i, f ->
-                val rgb = rgbOf(f)
+                val rgb = favoriteRgb(f)
                 addView(View(ctx.context).apply {
-                    val light = luminosity(rgb) > 0.8
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
+                    // The color goes on under its border, see-through on a light one and there without a color on the others.
+                    background = HaCardDrawable().apply {
+                        cornerRadius = size / 2f
                         setColor(rgb)
-                        setStroke(ctx.px(1f).coerceAtLeast(1), if (light) ctx.theme.dividerColor else Color.TRANSPARENT)
+                        if (luminosity(rgb) > 0.8) setStroke(ctx.px(1f).coerceAtLeast(1), ctx.theme.dividerColor)
                     }
                     contentDescription = HaText.ui("ui.dialogs.more_info_control.light.favorite_color.set", "number" to (i + 1))
                     isClickable = true
@@ -677,30 +678,6 @@ internal class FavoriteColorsView(private val ctx: VitroCardContext) : ViewGroup
             val x = x0 + col * (size + gap)
             val y = row * (size + gap)
             getChildAt(i).layout(x, y, x + size, y + size)
-        }
-    }
-
-    private companion object {
-        /** `ha-favorite-color-button`'s color: a temperature through `temperature2rgb`, else its RGB (or HS). */
-        fun rgbOf(f: JSONObject): Int {
-            f.optJSONArray("rgb_color")?.let { return Color.rgb(it.optInt(0), it.optInt(1), it.optInt(2)) }
-            f.optJSONArray("rgbw_color")?.let { return Color.rgb(it.optInt(0), it.optInt(1), it.optInt(2)) }
-            f.optJSONArray("rgbww_color")?.let { return Color.rgb(it.optInt(0), it.optInt(1), it.optInt(2)) }
-            f.optJSONArray("hs_color")?.let { return LightColor.hsvToArgb(it.optDouble(0).toFloat(), (it.optDouble(1) / 100).toFloat(), 1f) }
-            if (f.has("color_temp_kelvin")) {
-                val (r, g, b) = HaColorTempBarView.temperatureToRgb(f.optDouble("color_temp_kelvin"))
-                return Color.rgb(r, g, b)
-            }
-            return Color.WHITE
-        }
-
-        /** HA's `luminosity` (relative luminance, sRGB). */
-        fun luminosity(c: Int): Double {
-            fun ch(v: Int): Double {
-                val x = v / 255.0
-                return if (x <= 0.03928) x / 12.92 else Math.pow((x + 0.055) / 1.055, 2.4)
-            }
-            return 0.2126 * ch(Color.red(c)) + 0.7152 * ch(Color.green(c)) + 0.0722 * ch(Color.blue(c))
         }
     }
 }

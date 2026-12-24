@@ -39,6 +39,16 @@ object VitroSupport {
     // Card types
     // ---------------------------------------------------------------------------------------------------------
 
+    /**
+     * HA's card types Vitro has no renderer for (`create-card-element.ts`, 2026.10 to 2026.12). Any other type without
+     * `custom:` is unknown to HA too, which draws its error card ([isUnknownBuiltIn]).
+     */
+    val HA_ONLY_CARD_TYPES: Set<String> = setOf("distribution", "error", "map", "recovery-mode", "timer-list")
+
+    /** Whether HA has no card of [type]: "Unknown type encountered: divider" (`create-element-base.ts`). */
+    fun isUnknownBuiltIn(type: String): Boolean =
+        type.isNotEmpty() && !type.startsWith("custom:") && type !in CORE_CARD_TYPES && type !in HA_ONLY_CARD_TYPES
+
     /** Built-in Home Assistant cards with a native renderer (Tier 1). */
     val CORE_CARD_TYPES: Set<String> = setOf(
         "tile", "entities", "glance", "button", "heading", "clock", "sensor", "history-graph", "gauge", "thermostat",
@@ -124,7 +134,7 @@ object VitroSupport {
      */
     val ENTITIES_ROW_TYPES: Set<String> = setOf(
         "divider", "section", "button", "call-service", "perform-action", "text", "weblink", "buttons", "conditional",
-        "attribute", "simple-entity", "toggle-entity", "custom:slider-entity-row",
+        "attribute", "simple-entity", "toggle-entity", "custom:slider-entity-row", "custom:mushroom-template-card",
     )
 
     // ---------------------------------------------------------------------------------------------------------
@@ -193,8 +203,8 @@ object VitroSupport {
     /** The properties Vitro draws in each button-card style part (values are checked in `ButtonCardCompat`). */
     val BUTTON_CARD_STYLE_PROPERTIES: Map<String, Set<String>> = mapOf(
         "card" to setOf(
-            "background", "background-color", "background-image", "border", "border-width", "border-style",
-            "border-color", "border-radius", "box-shadow", "opacity", "color", "font-size", "font-weight",
+            "background", "background-color", "background-image", "background-size", "background-repeat", "border", "border-width",
+            "border-style", "border-color", "border-radius", "box-shadow", "opacity", "color", "font-size", "font-weight",
             "font-family", "font-style", "text-transform", "letter-spacing", "line-height", "height", "min-height",
             "padding", "padding-top", "padding-right", "padding-bottom", "padding-left", "transform", "animation",
             "display", "overflow", "text-align", "box-sizing",
@@ -253,6 +263,33 @@ object VitroSupport {
         "clock" -> setOf(".", "hui-clock-card-digital$")
         else -> setOf(".")
     }
+
+    /**
+     * The tags and classes in the shadow roots of Mushroom 5.3.0's cards ([MushroomParts]), read in each card's `render`:
+     * the cards of one entity share a list, whatever controls each has.
+     */
+    val MUSHROOM_CARD_PARTS: Set<String> = setOf(
+        "ha-card", "ha-icon", "ha-state-icon", "div", "mushroom-badge-icon", "mushroom-card", "mushroom-shape-avatar", "mushroom-shape-icon",
+        "mushroom-state-info", "mushroom-state-item", "mushroom-button", "mushroom-button-group", "mushroom-climate-hvac-modes-control",
+        "mushroom-climate-temperature-control", "mushroom-cover-buttons-control", "mushroom-cover-position-control",
+        "mushroom-cover-tilt-position-control", "mushroom-fan-direction-control", "mushroom-fan-oscillate-control",
+        "mushroom-fan-percentage-control", "mushroom-humidifier-humidity-control", "mushroom-light-brightness-control",
+        "mushroom-light-color-control", "mushroom-light-color-temp-control", "mushroom-lock-buttons-control",
+        "mushroom-media-player-media-control", "mushroom-media-player-volume-control", "mushroom-number-value-control",
+        "mushroom-select-option-control", "mushroom-vacuum-commands-control",
+        ".actions", ".cleaning", ".fill-container", ".not-found", ".pulse", ".returning", ".spin", ".unavailable",
+    )
+    val MUSHROOM_TEMPLATE_PARTS: Set<String> = setOf(
+        "ha-card", "ha-icon", "ha-ripple", "ha-state-icon", "ha-tile-badge", "ha-tile-icon", "ha-tile-info", "hui-card-features", "div", "span",
+        "svg", "g", "path", "circle", "#info",
+        ".background", ".container", ".content", ".row", ".horizontal", ".vertical", ".multiline", ".feature-only", ".features-below",
+        ".features-inline", ".fixed-height", ".fixed-info-height", ".has-features-below", ".weather",
+        ".cloud-back", ".cloud-front", ".moon", ".rain", ".snow", ".sun",
+    )
+    val MUSHROOM_TITLE_PARTS: Set<String> = setOf(
+        "ha-card", "ha-icon", "div", "h1", "h2", ".actionable", ".header", ".subtitle", ".title",
+        ".align-center", ".align-end", ".align-justify", ".align-start",
+    )
 
     /** `card_mod` keys other than `style`, and what Vitro does with them. None of them changes the look. */
     val CARD_MOD_OTHER_KEYS: Map<String, String> = mapOf(
@@ -321,18 +358,18 @@ object VitroSupport {
      * its content out inside the card's border as HA's does, so a wider side moves it. HA's tile (and the toggle group,
      * shortcut and alert cards Vitro draws as its kin) fill the card with a container that runs a
      * `--ha-card-border-width` past each edge (`margin: calc(-1 * var(--ha-card-border-width, 1px))`) whatever the
-     * sides' own widths, as Mushroom's cards do, which Vitro doesn't model; the iframe card's page is an island of its
-     * own. No custom card draws them either: on those a side border is still a reason to fall back, so a Mushroom card
-     * with a stripe keeps its island.
+     * sides' own widths, which Vitro doesn't model there; the iframe card's page is an island of its own. Mushroom's cards
+     * have the same container, and draw them (#4013). On any other custom card a side border is a reason to fall back.
      */
     val NO_SIDE_BORDER_TYPES: Set<String> = setOf("tile", "toggle-group", "shortcut", "alert", "home-summary", "updates", "repairs", "discovered-devices", "iframe")
 
     /** Whether a card of [type] draws [CARD_SIDE_BORDER_PROPERTIES] natively. */
     fun drawsSideBorders(type: String): Boolean =
-        (type in CORE_CARD_TYPES && type !in NO_SIDE_BORDER_TYPES) || type == "custom:mod-card"
+        (type in CORE_CARD_TYPES && type !in NO_SIDE_BORDER_TYPES) || type == "custom:mod-card" || MushroomParts.isCard(type)
 
     /** A stack's `:host { }`: what Vitro applies around its children. */
     val STACK_PROPERTIES: Set<String> = setOf(
+        "background", "background-color", "border", "border-width", "border-color", "border-radius", "display",
         "padding", "padding-top", "padding-right", "padding-bottom", "padding-left",
         "margin", "margin-top", "margin-right", "margin-bottom", "margin-left",
         "transition",
@@ -344,6 +381,38 @@ object VitroSupport {
      */
     val CARD_VARIABLES: Set<String> = setOf(
         "vertical-stack-card-gap", "horizontal-stack-card-gap", "stack-card-gap", "grid-card-gap",
+        // The card's own surface (#3992).
+        "ha-card-background", "ha-card-border-radius", "ha-card-border-width", "ha-card-border-color", "ha-card-box-shadow",
+        // Card titles, switches and sliders in rows, heading titles and a tile's two lines (#3878).
+        "ha-card-header-font-family", "ha-switch-background-color", "ha-switch-border-color",
+        "ha-switch-thumb-background-color", "ha-switch-thumb-border-color",
+        "ha-switch-checked-background-color", "ha-switch-checked-border-color",
+        "ha-switch-checked-thumb-background-color", "ha-switch-checked-thumb-border-color",
+        "ha-slider-thumb-color", "ha-heading-card-title-font-size", "ha-heading-card-title-color",
+        "ha-tile-info-primary-font-size", "ha-tile-info-primary-font-weight", "ha-tile-info-primary-line-height",
+        "ha-tile-info-primary-letter-spacing", "ha-tile-info-primary-color",
+        "ha-tile-info-secondary-font-size", "ha-tile-info-secondary-font-weight", "ha-tile-info-secondary-line-height",
+        "ha-tile-info-secondary-letter-spacing", "ha-tile-info-secondary-color",
+    )
+
+    /**
+     * The card types that read a variable of [CARD_VARIABLES], by how its name starts: on any other one it does nothing,
+     * in Home Assistant either, unless the card holds cards, which it reaches. The rest are read by any card.
+     */
+    val CARD_VARIABLE_READERS = mapOf(
+        "ha-card-header-font-family" to setOf(
+            "alarm-panel", "entities", "glance", "history-graph", "iframe", "logbook", "markdown", "shopping-list", "statistics-graph", "todo-list",
+            "energy-usage-graph", "energy-solar-graph", "energy-gas-graph", "energy-water-graph", "energy-devices-detail-graph",
+            "energy-devices-graph", "power-sources-graph", "energy-distribution", "energy-sources-table",
+            "energy-sankey", "power-sankey", "water-sankey", "gas-sankey", "water-flow-sankey", "gas-flow-sankey",
+            "custom:bar-card", "custom:clock-weather-card",
+        ),
+        "ha-switch-" to setOf("entities"),
+        "ha-slider-thumb-color" to setOf("entities"),
+        "ha-heading-card-title-" to setOf("heading"),
+        "ha-tile-info-" to setOf(
+            "tile", "area", "toggle-group", "shortcut", "alert", "home-summary", "updates", "repairs", "discovered-devices",
+        ),
     )
 
     // ---------------------------------------------------------------------------------------------------------

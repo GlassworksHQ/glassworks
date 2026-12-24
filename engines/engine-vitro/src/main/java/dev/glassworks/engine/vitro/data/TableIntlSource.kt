@@ -12,12 +12,12 @@ import java.util.Calendar
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * [HaIntl]'s bundled source: what Chromium's `Intl` answers for every language HA's frontend ships, captured by
+ * [HaIntl]'s bundled source: what Firefox's `Intl` (GeckoView's) answers for every language HA's frontend ships, captured by
  * `tools/vitro-parity/locale-data.mjs` into `resources/dev/glassworks/engine/vitro/locale/<tag>.json` (number marks
  * and grouping, plural categories of 0-199, long relative-time phrases and unit amounts, narrow unit amounts and the
  * narrow unit list (HA's formatDuration, [HaDuration]), and a template per
  * `Intl.DateTimeFormat` option set HA's datetime functions use, with the month, weekday and day-period names they
- * take, and how money is written, from the panel's own browser). `languages.json` lists the tags. A tag with no table falls back the way `Intl` does: to a shorter tag, then
+ * take, and how money is written). `languages.json` lists the tags. A tag with no table falls back the way `Intl` does: to a shorter tag, then
  * to English.
  */
 object TableIntlSource : HaIntl.Source {
@@ -249,6 +249,7 @@ object TableIntlSource : HaIntl.Source {
                 "K" -> num(hour % 12, 1)
                 "mm" -> num(c.get(Calendar.MINUTE), 2)
                 "ss" -> num(c.get(Calendar.SECOND), 2)
+                "SSS" -> num(c.get(Calendar.MILLISECOND), 3)
                 "a" -> dayPeriods.getOrElse(if (hour < 12) 0 else 1) { "" }
                 else -> ""
             }
