@@ -43,12 +43,13 @@ Pass extra options inside `data` as a JSON string:
 | `tag` | Identifier for updating or clearing a notification. Sending a new notification with the same `tag` replaces the existing one, and `clear_notification` dismisses it. |
 | `priority` | `low`, `normal` (default), `high`, or `critical`. See [Priorities](#priorities). |
 | `image` | Snapshot or image path hosted on your Home Assistant instance, such as `/api/camera_proxy/camera.porch`, `/local/…`, or `/media/…`. |
-| `entity_id` | A Home Assistant camera entity (such as `camera.porch`) used to fetch a snapshot when `image` is omitted. |
+| `entity_id` | A Home Assistant camera entity (such as `camera.porch`) used to fetch a snapshot when `image` is omitted. On a [live activity](#live-activities), any entity, opened in More Info. |
 | `actions` | Up to 3 buttons in the form `[{"action": "open_gate", "title": "Open gate"}]`. Add `"uri": "/lovelace/garage"` to also open a dashboard view when tapped. |
-| `sound` | `chime`, `doorbell`, `alert`, or `none`. Defaults to `none` for `low`, `chime` for `normal` and `high`, and `alert` for `critical`. |
-| `timeout` | Number of seconds before the notification closes automatically (1 second to 24 hours). |
-| `url` | A dashboard view path on your Home Assistant instance (such as `/dashboard-door/0`). Opens immediately—or queues behind an already open view. See [Open a view](#open-a-view). |
+| `sound` | `chime`, `doorbell`, `alert`, or `none`. Defaults to `none` for `low` and for live activities, `chime` for `normal` and `high`, and `alert` for `critical`. |
+| `timeout` | Number of seconds before the notification closes automatically (1 second to 24 hours). A live activity counts them from its last update. |
+| `url` | A dashboard view path on your Home Assistant instance (such as `/dashboard-door/0`). Opens immediately—or queues behind an already open view. See [Open a view](#open-a-view). On a live activity, it opens only when someone taps the expanded card. |
 | `sticky` | Set to `true` to keep the notification open after a button is tapped. |
+| `live_update` | Set to `true`, along with a `tag`, to show a [live activity](#live-activities) instead of a card. |
 | `size` | `full` (default) or `half`. Displays the `url` view (and any button `uri` views) either full screen or as a half-screen overlay. |
 
 A YAML folded block string (`>`) makes JSON options easy to read:
@@ -86,7 +87,7 @@ Home Assistant rejects the call (with the exact reason shown in your automation 
 - `url`, `image`, or an action `uri` points outside your Home Assistant instance
 - `timeout` is not a number between 1 and 86400 seconds
 
-One behavioral difference to keep in mind: on a phone, `url` opens only after you tap the notification. On a wall panel, `url` opens right away so doorbell and security views appear automatically (except on `critical` alerts—see below). If you want a view to open only when tapped, put it in a button's `uri` field instead.
+One behavioral difference to keep in mind: on a phone, `url` opens only after you tap the notification. On a wall panel, `url` opens right away so doorbell and security views appear automatically (except on `critical` alerts and [live activities](#live-activities)). If you want a view to open only when tapped, put it in a button's `uri` field instead.
 
 ### Clear one
 
@@ -99,6 +100,71 @@ data:
   title: ""
   data: '{"tag": "parcel"}'
 ```
+
+## Live activities
+
+Some things are worth keeping an eye on for a while: a wash cycle, a delivery on its way, a car that is charging. Send those as a live activity, and the panel keeps them as a small badge at the top of the screen that updates in place, over your dashboard and over the screensaver. The keys are the same ones the Companion app uses for [its live activities](https://companion.home-assistant.io/docs/notifications/live-activities), so an automation you wrote for your phone carries over.
+
+> [!NOTE]
+> Live activities are new. They have been tested in the app's own test suite, but not yet on a wall panel.
+
+Start one when the washing machine starts. The countdown runs on the panel, so there is no need to send an update every minute:
+
+```yaml
+action: esphome.aqara_s1_plus_a1b2c3_notify
+data:
+  title: Washing machine
+  message: Cottons 40°
+  data: >
+    {"live_update": true, "tag": "washer", "entity_id": "sensor.washer_state",
+     "chronometer": true, "when": 5400, "when_relative": true}
+```
+
+Send the same `tag` again whenever something changes, with everything the badge should show. When the cycle ends, leave out `live_update`, and an ordinary notification takes the badge's place:
+
+```yaml
+action: esphome.aqara_s1_plus_a1b2c3_notify
+data:
+  title: Washing machine
+  message: The cycle is finished.
+  data: '{"tag": "washer"}'
+```
+
+| Key | Description |
+|---|---|
+| `live_update` | `true` starts a live activity, or updates the one with the same `tag`. The `tag` is required. |
+| `progress`, `progress_max` | How far along it is, for example `45` and `90`. Send both to get a progress bar on the badge and on the expanded card. |
+| `chronometer`, `when`, `when_relative` | Set `chronometer` to `true` to show a clock. `when` is a Unix timestamp in seconds or, with `"when_relative": true`, a number of seconds from now. A time in the future counts down and stops at 0:00, and a time in the past counts up. |
+| `critical_text` | A short text for the badge, up to 20 characters. The badge shows the clock if there is one, then this text, then the progress as a percentage. |
+| `entity_id` | The entity whose More Info opens from the badge. A camera also provides the picture when there is no `image`. |
+
+`image`, `actions`, `url`, `sound`, and `timeout` work here too, and numbers can be strings, which is what templates produce. A live activity is silent unless you name a `sound`, and it never wakes the screen, whatever its `priority`. The exception is `critical`: it always shows as a full alert, because an alarm should never shrink to a badge.
+
+Update your panels before you send them live activities. An older Glassworks version shows every update as an ordinary notification, and opens a `url` by itself instead of waiting for a tap.
+
+Badges look like [voice timers](voice-and-timers.md#voice-timers): the same glass in your **Theme** from the **Appearance** page, with the title in small capitals, a large value, and the progress along the bottom. A badge with nothing but a title shows it larger.
+
+### What you can do with a badge
+
+| Gesture | On a badge | On the expanded card |
+|---|---|---|
+| Tap | Expands it into a card with the message, progress, picture, and buttons | Opens its `url`, or else More Info for its `entity_id` |
+| Hold | Opens More Info for its `entity_id`, or expands it if there is none | – |
+| Swipe up or sideways | Hides the badge | Collapses it back to the badge |
+
+The card also collapses 15 seconds after you last touched it. Up to three badges fit at once, and a **+2** badge opens the list with the rest. If a notification card leaves too little room, as on a portrait screen, the badges wait until the card is gone. They also wait when a long list of timers fills the screen.
+
+A badge you hide stays hidden through later updates. It stays in the notification list for as long as the activity runs, and tapping it there brings it back as the first badge. That is also how you bring one out from behind the **+2**. **Clear all**, which appears when the list also has ordinary notifications, hides the badges in the same way.
+
+- **Screensaver:** Badges stay visible over it, and tapping one doesn't close it. Neither does touching a running [timer](voice-and-timers.md#voice-timers). Touching anywhere else brings the dashboard back as usual.
+- **Do not disturb:** Badges are hidden and make no sound while it is on. They keep updating in the list and return by themselves when you turn it off. If you tap one in the list, that one stays on screen in the meantime.
+- **Screens without touch:** Badges show their title and value, and nothing can be tapped.
+
+### When one ends
+
+Home Assistant ends a live activity by sending an ordinary notification with the same `tag`, or by [clearing the tag](#clear-one). Tapping one of its buttons sends the usual event but doesn't end it.
+
+In case Home Assistant never gets around to it, the panel removes a live activity on its own once its `timeout` has passed since the last update. Without a `timeout`, a countdown goes away 10 minutes after it reaches zero, and anything else 8 hours after its last update. The panel holds up to 20 live activities, and one more pushes out the oldest.
 
 ## Open a view
 
@@ -149,6 +215,8 @@ This is a standard Home Assistant bus event rather than a fixed event entity, so
 All notification tones are synthesized cleanly inside the app from sine waves ([`NotificationSounds.kt`](../panes/notifications/src/main/java/dev/glassworks/notifications/NotificationSounds.kt)), so no external audio files are required.
 
 High and critical notifications keep the screen awake for up to 10 minutes while unanswered, ensuring an alert does not leave a room lit all night. Playing a notification sound briefly pauses active music just like Assist voice runs do. The critical alert tone plays at full volume, even when the panel's volume is low or muted, and the volume goes back to where it was after each tone.
+
+Cards, badges, and the list take the **Theme** you pick on the **Appearance** page, light or dark. So does the critical alert, which stays rose in every theme.
 
 ## Do not disturb
 

@@ -1,0 +1,125 @@
+{
+ "title": "Entities rows whose card_mod hides the state box: a state, two lines and a vacuum's text go, a toggle stays",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   "sensor.power",
+   {
+    "entity": "sensor.power",
+    "card_mod": {
+     "style": {
+      "hui-generic-entity-row": {
+       "$": ".text-content:not(.info) {\n  display: none\n}\n"
+      }
+     }
+    },
+    "name": "A long name that takes the room of its state"
+   },
+   {
+    "entity": "climate.hall",
+    "card_mod": {
+     "style": {
+      "hui-generic-entity-row": {
+       "$": ".text-content:not(.info) {\n  display: none\n}\n"
+      }
+     }
+    }
+   },
+   {
+    "entity": "siren.attic",
+    "card_mod": {
+     "style": {
+      "hui-generic-entity-row": {
+       "$": ".text-content:not(.info) {\n  display: none\n}\n"
+      }
+     }
+    }
+   },
+   {
+    "entity": "vacuum.robot",
+    "card_mod": {
+     "style": {
+      "hui-generic-entity-row": {
+       "$": ".text-content:not(.info) {\n  display: none\n}\n"
+      }
+     }
+    }
+   },
+   {
+    "entity": "light.lamp",
+    "card_mod": {
+     "style": {
+      "hui-generic-entity-row": {
+       "$": ".text-content:not(.info) {\n  display: none\n}\n"
+      }
+     }
+    }
+   },
+   {
+    "entity": "sensor.power",
+    "card_mod": {
+     "style": {
+      "hui-generic-entity-row": {
+       "$": ".text-content:not(.info) {\n  display: none\n}\n"
+      }
+     }
+    },
+    "secondary_info": "entity-id"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.power": {
+    "state": "42",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Power",
+     "unit_of_measurement": "W"
+    }
+   },
+   "climate.hall": {
+    "state": "heat",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Hall",
+     "current_temperature": 20.5,
+     "temperature": 21,
+     "hvac_modes": [
+      "heat",
+      "off"
+     ],
+     "supported_features": 1
+    }
+   },
+   "siren.attic": {
+    "state": "on",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Attic"
+    }
+   },
+   "light.lamp": {
+    "state": "on",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Lamp",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   },
+   "vacuum.robot": {
+    "state": "docked",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Robot"
+    }
+   }
+  }
+ }
+}

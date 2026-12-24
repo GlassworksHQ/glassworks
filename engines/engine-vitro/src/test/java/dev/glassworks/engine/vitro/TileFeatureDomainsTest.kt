@@ -47,7 +47,7 @@ class TileFeatureDomainsTest {
     /** Every attribute a feature asks of its entity, so that only its domain can be what's missing. */
     private val attributes = mapOf(
         "supported_features" to 0x1FFFF, "supported_color_modes" to listOf("color_temp", "hs"), "options" to listOf("a", "b"),
-        "source_list" to listOf("HDMI 1", "Spotify"), "sound_mode_list" to listOf("Music", "Movie"),
+        "source_list" to listOf("HDMI 1", "Spotify"), "sound_mode_list" to listOf("Music", "Movie"), "effect_list" to listOf("a", "b"),
         "hvac_modes" to listOf("off", "heat"), "fan_modes" to listOf("a", "b"), "preset_modes" to listOf("a", "b"),
         "swing_modes" to listOf("a", "b"), "swing_horizontal_modes" to listOf("a", "b"), "temperature" to 20, "min_temp" to 7, "max_temp" to 35,
         "min" to 0, "max" to 10, "step" to 1,
@@ -58,6 +58,7 @@ class TileFeatureDomainsTest {
         val drawn = mapOf(
             "toggle" to setOf("switch", "input_boolean", "light", "fan", "siren", "automation"),
             "light-brightness" to setOf("light"), "light-color" to setOf("light"), "light-color-temp" to setOf("light"),
+            "light-color-favorites" to setOf("light"), "light-effect" to setOf("light"),
             "cover-open-close" to setOf("cover"), "cover-position" to setOf("cover"), "cover-tilt" to setOf("cover"),
             "cover-tilt-position" to setOf("cover"), "cover-position-favorite" to setOf("cover"), "cover-tilt-favorite" to setOf("cover"),
             "valve-open-close" to setOf("valve"), "valve-position" to setOf("valve"), "valve-position-favorite" to setOf("valve"),

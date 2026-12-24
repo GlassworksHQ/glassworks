@@ -1271,6 +1271,10 @@ class VitroEngine(
         }
 
         override fun post(message: JSONObject) {
+            if (message.optString("type") == "moreInfo") {
+                main.post { openMoreInfoInFront(message) }
+                return
+            }
             handleFromHost(message)
             fallbackPage?.post(message)
         }
@@ -1290,11 +1294,16 @@ class VitroEngine(
                     val cfg = m.optJSONObject("config") ?: return
                     main.post { vitroView.applyKiosk(cfg) }
                 }
-                "navigate" -> {
-                    val u = m.optString("url", "").ifEmpty { return }
+                "navigate" -> m.optString("url").takeIf { it.isNotEmpty() }?.let { u ->
                     main.post { loadPage(u, if (m.optBoolean("replace", false)) PageVisit.REPLACE else PageVisit.PUSH) }
                 }
             }
+        }
+
+        /** In the page in front as it opens, which a change queued before it may have made the other one. A hidden page opens no dialog. */
+        private fun openMoreInfoInFront(m: JSONObject) {
+            if (fallbackInFront()) fallbackPage?.post(m)
+            else m.optString("entityId").takeIf { it.isNotEmpty() }?.let(vitroView::openMoreInfo)
         }
 
         /**

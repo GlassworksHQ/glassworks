@@ -140,7 +140,7 @@ const TILE_FEATURES = [
   "climate-swing-modes", "cover-open-close", "cover-position", "cover-position-favorite", "cover-tilt",
   "cover-tilt-favorite", "cover-tilt-position", "fan-direction", "fan-oscillate", "fan-preset-modes", "fan-speed",
   "humidifier-modes", "humidifier-toggle",
-  "light-brightness", "light-color", "light-color-temp", "lock-commands", "media-player-playback",
+  "light-brightness", "light-color", "light-color-favorites", "light-color-temp", "light-effect", "lock-commands", "media-player-playback",
   "media-player-sound-mode", "media-player-source", "media-player-volume-buttons",
   "media-player-volume-slider", "numeric-input", "precipitation-forecast", "select-options",
   "target-humidity", "target-temperature", "temperature-forecast", "toggle", "vacuum-commands",
@@ -152,7 +152,7 @@ const TILE_FEATURES = [
  */
 const MODE_SELECT_FEATURES = new Set([
   "climate-fan-modes", "climate-preset-modes", "climate-swing-modes", "climate-swing-horizontal-modes",
-  "fan-direction", "fan-preset-modes", "humidifier-modes",
+  "fan-direction", "fan-preset-modes", "humidifier-modes", "light-effect",
 ]);
 /** Mushroom chips extracted from piitaya/lovelace-mushroom. */
 const MUSHROOM_CHIPS = ["action", "alarm-control-panel", "back", "entity", "light", "menu", "spacer", "template", "weather"];
@@ -172,6 +172,7 @@ export const UNSWEPT = {
   "card:custom:weather-card": "cards.json pins no source for it, so the harness can't load it in HA either",
   "feature:trend-graph": "hand-written tile-trend-graph-* cases cover its options with a sensor's history, which a sweep case has no fixture for (#1933; sweeping it is #1935)",
   "feature:water-heater-operation-modes": "hand-written tile-water-heater* cases cover its options (the sweep's home has no water heater)",
+  "row:custom:mushroom-template-card": "the row is the card itself, whose options card:custom:mushroom-template-card sweeps; hand-written entities-mushroom-template-* cases cover it as a row",
 };
 /**
  * Config fields for untyped targets that can't be derived from configReads(root, files) alone:

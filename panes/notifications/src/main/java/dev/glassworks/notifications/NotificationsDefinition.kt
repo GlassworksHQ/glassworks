@@ -86,7 +86,7 @@ class NotificationsDefinition(
             val line = listOfNotNull(
                 n.message.takeIf { n.title.isNotEmpty() && it.isNotEmpty() },
                 notificationText("notifications.critical").takeIf { n.priority == Priority.CRITICAL },
-                (if (s.doNotDisturb) notificationText("notifications.heldDnd") else notificationText("notifications.held")).takeIf { e.held && n.url == null },
+                (if (s.doNotDisturb) notificationText("notifications.heldDnd") else notificationText("notifications.held")).takeIf { e.held && (n.url == null || e.isLive) },
                 ago(now() - e.postedAt),
             ).joinToString(" · ")
             SettingsItem.Info({ n.title.ifEmpty { n.message } }, { line })

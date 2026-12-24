@@ -22,4 +22,16 @@ class IdleInterruptionTest {
         layer.update(NotificationsHub.State())
         assertFalse(layer.interruptsIdle)
     }
+
+    @Test fun aLiveBadgeLetsTheScreensaverRun() {
+        val hub = NotificationsHub()
+        val layer = NotificationOverlay(RuntimeEnvironment.getApplication(), hub, null).also { hub.addListener(it::update) }
+        val washer = NotificationStore({ 0L }).post(Notification("Washer", "Rinsing", tag = "washer", live = Live()), false).entry
+        hub.publish(NotificationsHub.State(list = listOf(washer)))
+        assertFalse(layer.interruptsIdle)
+        val badge = ArrayList<android.view.View>().also { layer.findViewsWithText(it, "Washer", android.view.View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION) }.single()
+        badge.performClick()
+        assertTrue("expanded", ArrayList<android.view.View>().also { layer.findViewsWithText(it, "Rinsing", android.view.View.FIND_VIEWS_WITH_TEXT) }.isNotEmpty())
+        assertFalse(layer.interruptsIdle)
+    }
 }
