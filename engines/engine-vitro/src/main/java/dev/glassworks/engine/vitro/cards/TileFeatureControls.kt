@@ -78,11 +78,12 @@ internal class ButtonGroup(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val gaps = ctx.px(12f) * (childCount - 1).coerceAtLeast(0)
-        val least = ctx.px(20f).let { if (noStretch) it else minOf(it, width) }
+        val exact = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY
+        val least = ctx.px(20f).let { if (noStretch || !exact) it else minOf(it, width) }
         val minimum = least * childCount + gaps
         // An icon shrinks with a button narrower than it.
         for ((_, icon) in views) icon.layoutParams.apply { this.width = least; height = least }
-        val overflows = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY && width < minimum
+        val overflows = exact && width < minimum
         if (noStretch) {
             setPaddingRelative((width - ctx.px(48f) * childCount - gaps).coerceAtLeast(0), 0, 0, 0)
             clipToPadding = false
