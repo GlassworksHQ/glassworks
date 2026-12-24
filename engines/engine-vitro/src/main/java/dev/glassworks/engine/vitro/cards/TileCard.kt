@@ -655,7 +655,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         isClickable = cardInteractive
         if (cardInteractive) {
             setGuardedClickListener { ctx.performAction(tapAction, entityId) }
-            applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
+            applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark) { cardRipple(tileColor(entityId?.let { ctx.store[it] })) }
         }
         bindHoldAction(holdAction, entityId)
         bindDoubleTapAction(if (cardInteractive) actions.doubleTap else null, entityId)

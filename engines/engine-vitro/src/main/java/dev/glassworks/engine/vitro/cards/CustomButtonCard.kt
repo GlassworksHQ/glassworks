@@ -98,6 +98,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private var cardAnimator: ValueAnimator? = null
     private var iconAnimator: ValueAnimator? = null
     private var lastRender: EntityState? = null
+    private var drawnVars: Map<String, String> = emptyMap() // the card's own, as last drawn: what a press reads
     private val animKeys = HashMap<ValueAnimator, String?>()
     private var rendered = false
 
@@ -197,6 +198,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             cardCss.append("background-color: ${cssColor(colorInt)};")
         }
         cardVars["button-card-color"] = if (fontColor != null) cssColor(fontColor) else color
+        if (fontColor == null) cardVars.getOrPut(PRESS_COLOR) { color } // `inherit`, so none, in a card filled with it
+        drawnVars = cardVars
         val surfaceProps = setOf("background", "background-color", "background-image", "border", "border-width", "border-style",
             "border-color", "border-radius", "box-shadow", "opacity")
         for (d in cardDecls.values) {
@@ -627,7 +630,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         val double = actionFor("double_tap_action", null)
         val clickable = tap != null || hold != null || double != null
         val ripple = raw.opt("show_ripple").let { if (it is Boolean) it else clickable }
-        if (ripple) applyHaRipple(surface, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
+        if (ripple) applyHaRipple(surface, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark) { buttonCardPress(drawnVars, ctx.theme.secondaryTextColor, { c, v -> resolveColor(c, v) }) }
         if (!clickable) return
         // The tap runs through the view's click, so an accessibility or keyboard activation (`performClick`) runs it
         // too. The hold and the double tap are timed by the action handler every native card shares (HA's timing: a

@@ -10,6 +10,7 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.view.View
+import dev.glassworks.engine.vitro.ui.CardSurface
 
 /**
  * HA's `mwc-ripple` / `ha-ripple`: a Material ripple clipped to [cornerRadiusPx] (999 for pills and circles), set
@@ -20,14 +21,37 @@ internal fun applyHaRipple(view: View, cornerRadiusPx: Float, isDark: Boolean) {
 }
 
 /**
+ * [applyHaRipple] in a card's own color (`--ha-ripple-color`), at `--ha-ripple-pressed-opacity`: [color] is asked as a
+ * finger lands, never before, so it's the color the card has then and costs nothing until then. [cardRipple] gives one.
+ */
+internal fun applyHaRipple(view: View, cornerRadiusPx: Float, isDark: Boolean, color: () -> Int) {
+    view.foreground = HaRipple(cornerRadiusPx, isDark, color)
+}
+
+/** A press in [color] at [opacity] (HA's cards: 0.12). */
+internal fun cardRipple(color: Int, opacity: Float = 0.12f): Int = CardSurface.withAlpha(color, opacity * Color.alpha(color) / 255f)
+
+/**
  * [applyHaRipple]'s foreground: the same [RippleDrawable], made the first time the view is touched, focused or hovered
  * (its hotspot set, or a state the ripple shows), so a dashboard's hundreds of tiles and rows don't each build one
  * they may never show. At rest neither draws anything; once made, it's the ripple itself that draws and animates.
  */
-internal class HaRipple(internal val cornerRadiusPx: Float, private val isDark: Boolean) : android.graphics.drawable.DrawableWrapper(null) {
+internal class HaRipple(
+    internal val cornerRadiusPx: Float,
+    private val isDark: Boolean,
+    private val pressColor: (() -> Int)? = null,
+) : android.graphics.drawable.DrawableWrapper(null) {
+    private var pressed = false
+
+    /** The color of the last press (tests); null before one. */
+    internal var lastColor: Int? = null
+        private set
+
+    private fun color(): Int = (pressColor?.invoke() ?: if (isDark) 0x22FFFFFF else 0x1A000000).also { lastColor = it }
+
     /** The ripple, made now if it isn't yet ([DrawableWrapper.setDrawable] hands it this drawable's bounds and state). */
     internal fun ripple(): android.graphics.drawable.Drawable = drawable ?: RippleDrawable(
-        ColorStateList.valueOf(if (isDark) 0x22FFFFFF else 0x1A000000),
+        ColorStateList.valueOf(color()),
         null,
         GradientDrawable().apply {
             cornerRadius = cornerRadiusPx
@@ -38,6 +62,9 @@ internal class HaRipple(internal val cornerRadiusPx: Float, private val isDark: 
     override fun isStateful(): Boolean = true
 
     override fun onStateChange(state: IntArray): Boolean {
+        val was = pressed
+        pressed = state.any { it == android.R.attr.state_pressed }
+        if (pressed && !was && pressColor != null) (drawable as? RippleDrawable)?.setColor(ColorStateList.valueOf(color()))
         if (drawable == null) {
             if (state.none { it == android.R.attr.state_pressed || it == android.R.attr.state_focused || it == android.R.attr.state_hovered }) return false
             ripple()

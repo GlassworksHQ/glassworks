@@ -14,6 +14,8 @@ import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.cards.HaStateActive
 import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.HaStateDisplay
+import dev.glassworks.engine.vitro.cards.applyHaRipple
+import dev.glassworks.engine.vitro.cards.cardRipple
 import dev.glassworks.engine.vitro.cards.cssText
 import dev.glassworks.engine.vitro.cards.lineBox
 import dev.glassworks.engine.vitro.data.EntityState
@@ -151,9 +153,15 @@ internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext): Vie
     var renderedMissing = store.isMissing(eid)
     render(rendered)
     val tap = ActionConfig.parse(badge.raw.actionOf("tap_action"), "more-info")
+    val hold = ActionConfig.parse(badge.raw.actionOf("hold_action"), "none")
+    val doubleTap = ActionConfig.doubleTap(badge.raw)
     pill.setGuardedClickListener { ctx.performAction(tap, eid) }
-    pill.bindHoldAction(ctx, ActionConfig.parse(badge.raw.actionOf("hold_action"), "none"), eid)
-    pill.bindDoubleTapAction(ctx, ActionConfig.doubleTap(badge.raw), eid)
+    pill.bindHoldAction(ctx, hold, eid)
+    pill.bindDoubleTapAction(ctx, doubleTap, eid)
+    // `<ha-ripple .disabled=${this.type !== "button"}>`: a badge that does nothing shows no press.
+    if (tap.action != "none" || hold.action != "none" || doubleTap != null) {
+        applyHaRipple(pill, 18f * ctx.dp, theme.dark) { cardRipple(store[eid]?.let { ViewBadge.iconColor(ctx, it, color) } ?: theme.stateInactiveColor) }
+    }
     fun redraw() {
         rendered = store[eid]
         renderedDisplay = store.displayGeneration

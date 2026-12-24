@@ -129,7 +129,7 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         bindHoldAction(hold, eid)
         bindDoubleTapAction(doubleTap, eid)
         // `ha-ripple` draws only on a press, a hover or a keyboard focus, never at rest.
-        applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
+        applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark) { cardRipple(pressColor(eid?.let { ctx.store[it] })) }
         if (eid != null) {
             observe(eid) { s ->
                 // hui-button-card: `entity && !stateObj` renders hui-warning instead of the button.
@@ -202,7 +202,7 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
      * state's own color, `rgb_color` before `hvac_action`. `iconColorCSS`'s `[data-state="unavailable"]` rule
      * outranks all of them, and `stateColorBrightness`'s filter dims the result by the light's brightness.
      */
-    private fun iconColor(s: EntityState?): Int {
+    private fun iconColor(s: EntityState?, dimmed: Boolean = true): Int {
         val c = colorOption
         val base = when {
             s?.state == "unavailable" -> HaStateColor.of(ctx, s) ?: ctx.theme.stateIconColor
@@ -216,7 +216,14 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 }
             else -> HaStateColor.icon(ctx, s, hvacOverRgb = false)
         }
-        return if (s != null) stateColorBrightness(s, base) else base
+        return if (s != null && dimmed) stateColorBrightness(s, base) else base
+    }
+
+    /** `--ha-ripple-color: var(--state-color)`: `_computeColor`'s color, or `ha-ripple`'s own where it gives none. */
+    private fun pressColor(s: EntityState?): Int {
+        val c = colorOption
+        val none = if (c.isNullOrEmpty()) s == null else c == "none" || s != null && !HaStateActive.of(s)
+        return if (none) ctx.theme.secondaryTextColor else iconColor(s, dimmed = false)
     }
 
     /**
