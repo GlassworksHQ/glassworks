@@ -34,6 +34,7 @@ import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.GridCardLayout
 import dev.glassworks.engine.vitro.ui.haWarningColor
 import dev.glassworks.engine.vitro.ui.LaysOutInDefiniteHeight
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -539,7 +540,8 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     /** The picture's shape in the cell's exact width, not its whole one (#3469); NaN in a slot, or with no exact width. */
     override val exactHeightPx: Float
         get() {
-            val width = ExactOrigin.exactWidthOf(this)
+            // A grid card's column (#4104): its track is known to the grid, not to ExactOrigin, as ButtonCard's is.
+            val width = ExactOrigin.exactWidthOf(this) ?: GridCardLayout.knownWidth(this)?.takeIf { kotlin.math.abs(it - measuredWidth) < 1f }
             if (fixedRowsSlot || width == null) return Float.NaN
             val picture = (width - paddingLeft - paddingRight) / (imageAspect ?: aspect)
             return maxOf(picture + paddingTop + paddingBottom, minHeightCss * ctx.dp)

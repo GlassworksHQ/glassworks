@@ -230,6 +230,19 @@ class CardExactHeightsTest {
         assertEquals(74.75, exact(card), 0.001)
     }
 
+    @Test fun aPictureInATwoColumnGridIsAsTallAsItsExactColumn() {
+        // Two 367.5 px columns in a 498 px cell at 1.5x, with a 12 px gap: each square picture is 367.5 px tall, and the
+        // two rows with their gap come to 747 px, not two whole-px rows and 748.
+        val activity = screen()
+        val pictures = List(4) { dev.glassworks.engine.vitro.cards.PictureCardView(context(activity), config("""{"type":"picture","image":"/local/none.png","aspect_ratio":"1:1"}""")) }
+        val grid = dev.glassworks.engine.vitro.ui.GridCardLayout(activity, 2, 12, false).apply { for (v in pictures) addView(v) }.at(activity, 747)
+        for (picture in pictures) {
+            val expected = 367.5 - picture.paddingLeft - picture.paddingRight + picture.paddingTop + picture.paddingBottom
+            assertEquals("a picture in a grid's column", expected, exact(picture), 0.01)
+        }
+        assertEquals("the rows and the gap between them", 747.0, grid.exactHeightPx.toDouble(), 0.01)
+    }
+
     @Test fun aClockWeatherCardsErrorIsAsTallWhetherItDrewBeforeOrNot() {
         // In a cell 225.33 px wide its header's height follows the fraction; the error in its place doesn't.
         fun View.inAThird() = also { (it.parent as? ViewGroup)?.removeView(it) }.at(screen(), 676, cols = 3)
