@@ -98,7 +98,7 @@ internal object HaLogbook {
     private val SYSTEM_USER_ICONS = mapOf("Home Assistant Cloud" to "mdi:cloud", "Home Assistant Cast" to "mdi:cast")
 
     /** `triggerPhrases`, in HA's order ("time pattern" before "time"), with what they parse to. */
-    private val TRIGGER_PHRASES = listOf(
+    val TRIGGER_PHRASES = listOf(
         "numeric state of" to "numeric_state", "state of" to "state", "event" to "event", "time pattern" to "time_pattern",
         "time" to "time", "Home Assistant stopping" to "homeassistant", "Home Assistant starting" to "homeassistant",
     )
