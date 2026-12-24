@@ -1,0 +1,22 @@
+{
+  "nowplaying.players": "Media players",
+  "nowplaying.playersHint": "Shows the one that plays",
+  "nowplaying.auto": "Open when music starts",
+  "nowplaying.wake": "Keep the screen on while music plays",
+  "nowplaying.lyrics": "Show lyrics",
+  "nowplaying.lyricsHint": "Looks each song up on lrclib.net, which gets its title, artist, album and length",
+  "nowplaying.controlsHint": "To use the playback buttons, open this panel under ESPHome in Home Assistant, choose Configure, and allow the device to perform Home Assistant actions.",
+  "nowplaying.show": "Show Now Playing",
+  "nowplaying.chooseFirst": "Choose a media player",
+  "nowplaying.waiting": "Waiting for Home Assistant",
+  "nowplaying.ready": "Opens when music starts",
+  "nowplaying.showing": "Showing {player}",
+  "nowplaying.play": "Play",
+  "nowplaying.pause": "Pause",
+  "nowplaying.previous": "Previous",
+  "nowplaying.next": "Next",
+  "nowplaying.close": "Close",
+  "nowplaying.position": "Position",
+  "nowplaying.notAllowed": "Home Assistant didn’t respond. In this panel’s ESPHome options, allow the device to perform Home Assistant actions.",
+  "nowplaying.failed": "That didn’t work. Try again."
+}

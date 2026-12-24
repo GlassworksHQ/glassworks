@@ -36,6 +36,8 @@ What the trust model means in practice:
 | Add ESPHome entities, events and actions, namespaced `shard_<id>_` | Use the frame agent or root |
 | Show an overlay, and add a settings section on the panel and on Manage | Change another pane's settings or entities |
 | Claim the speaker or the microphone through Core, the way voice does | Open the microphone while voice holds it, without claiming it |
+| Fill the screen above the dashboard, one shard at a time | Control anything in Home Assistant but the media players it follows |
+| Follow Home Assistant's media players over ESPHome, and play, pause, skip and seek them when a person asks | Read any other entity's state, but for its own on other panels |
 | Use the network (it declares that it does) | Start at boot when it's turned off |
 | Ship its own words in each language | Draw over voice, timers or the setup screens |
 
@@ -105,6 +107,8 @@ interface ShardContext {
     val microphone: Claim              // new: voice's wake word lets go while a shard holds it
     val theme: ShardTheme              // panel type, colors, dimensions and ready-made views
     val overlays: OverlayHost          // below voice, timers and setup
+    val fullScreen: FullScreenHost     // apiVersion 2: over the dashboard and the screensaver, below everything else
+    val mediaPlayers: MediaPlayers     // apiVersion 2: what Home Assistant's media players play, and play, pause, skip, seek
     val volume: PanelVolume            // the panel's master volume: level, set, stepUp, stepDown (for everyone)
     val settings: SettingsHost         // a SettingsSection on the panel and on Manage
 }
@@ -202,7 +206,11 @@ Glassworks publishes some shards itself, starting with the [first shards](#the-f
 
 1. **SIP intercom**, on [baresip](https://github.com/baresip/baresip) (BSD-3-Clause). It answers and places calls with a door station or another panel, and shows a call overlay. Audio only so far ([`shards/intercom`](../../../shards/intercom)); the caller's video comes later. It claims the microphone and the speaker from voice while a call is on. HA starts and ends calls with ESPHome actions. This is the shard that proves the native path: baresip, re and a TLS library are built for both ABIs. We pick codecs with licenses we can ship (no GPL builds of FFmpeg).
 2. **Photo screensaver** ([`shards/photos`](../../../shards/photos)), showing a clock over a folder in Home Assistant’s My media or an Immich album. A shard registers a view factory. Core chooses one, places its view below overlays, and calls the shard when it goes away. The screen policy still owns sleep. Core alone handles the panel’s sign-in for read-only photo access.
-3. **Hello shard**, the template for authors: one entity, one setting, one overlay, words in two languages.
+3. **Now Playing** ([`shards/nowplaying`](../../../shards/nowplaying)), what a Home Assistant media player plays, full screen, while
+   music plays. It brought `apiVersion` 2: a full screen, and media players over the panel's ESPHome connection
+   ([how](../../research/ha-esphome-media-players.md)). A dashboard card can show the same song, but can't take over the
+   screen when music starts and give it back after, which is why it's a shard.
+4. **Hello shard**, the template for authors: one entity, one setting, one overlay, words in two languages.
 
 ## How it gets built
 

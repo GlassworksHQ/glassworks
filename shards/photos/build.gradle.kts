@@ -22,6 +22,7 @@ android {
 
 shard {
     id = "photos"
+    apiVersion = 1  // it uses nothing newer, so Glassworks 1.2 runs it too
     name = "Photos"
     uses = listOf("network")
     version = "1.1.0"

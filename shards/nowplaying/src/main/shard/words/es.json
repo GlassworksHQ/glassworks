@@ -1,0 +1,22 @@
+{
+  "nowplaying.players": "Reproductores multimedia",
+  "nowplaying.playersHint": "Muestra el que está sonando",
+  "nowplaying.auto": "Abrir cuando empiece la música",
+  "nowplaying.wake": "Mantener la pantalla encendida mientras suena música",
+  "nowplaying.lyrics": "Mostrar la letra",
+  "nowplaying.lyricsHint": "Busca cada canción en lrclib.net, que recibe el título, el artista, el álbum y la duración",
+  "nowplaying.controlsHint": "Para usar los botones de reproducción, abre este panel en ESPHome dentro de Home Assistant, elige Configurar y permite que el dispositivo realice acciones de Home Assistant.",
+  "nowplaying.show": "Mostrar Now Playing",
+  "nowplaying.chooseFirst": "Elige un reproductor multimedia",
+  "nowplaying.waiting": "Esperando a Home Assistant",
+  "nowplaying.ready": "Se abre cuando empieza la música",
+  "nowplaying.showing": "Mostrando {player}",
+  "nowplaying.play": "Reproducir",
+  "nowplaying.pause": "Pausar",
+  "nowplaying.previous": "Anterior",
+  "nowplaying.next": "Siguiente",
+  "nowplaying.close": "Cerrar",
+  "nowplaying.position": "Posición",
+  "nowplaying.notAllowed": "Home Assistant no ha respondido. En las opciones de ESPHome de este panel, permite que el dispositivo realice acciones de Home Assistant.",
+  "nowplaying.failed": "No ha funcionado. Inténtalo de nuevo."
+}
