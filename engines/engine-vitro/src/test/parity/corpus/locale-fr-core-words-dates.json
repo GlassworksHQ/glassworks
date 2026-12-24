@@ -1,0 +1,55 @@
+{
+ "title": "Core cards in French: error title, shortcut defaults, date time_zone, and alert plain state (#3864, #3863, #3862, #3865)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "alert"
+   },
+   {
+    "type": "shortcut",
+    "tap_action": {
+     "action": "navigate",
+     "navigation_path": "/config/devices"
+    }
+   },
+   {
+    "type": "shortcut",
+    "tap_action": {
+     "action": "navigate",
+     "navigation_path": "/config/scene"
+    }
+   },
+   {
+    "type": "date",
+    "time_zone": "Pacific/Auckland"
+   },
+   {
+    "type": "alert",
+    "entity": "cover.volets"
+   }
+  ]
+ },
+ "fixture": {
+  "user_data": {
+   "language": {
+    "language": "fr",
+    "number_format": "space_comma",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "cover.volets": {
+    "state": "open",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Volets",
+     "current_position": 65
+    }
+   }
+  }
+ }
+}
