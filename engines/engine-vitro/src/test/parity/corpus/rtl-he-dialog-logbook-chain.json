@@ -1,0 +1,139 @@
+{
+ "title": "A tapped logbook entry's detail in Hebrew: the steps, their carets and the state's arrow from the right (#3989)",
+ "frames": [],
+ "dark": true,
+ "dialog": "logbook-detail",
+ "device_viewports": [
+  "narrow"
+ ],
+ "card": {
+  "type": "logbook",
+  "target": {
+   "entity_id": [
+    "light.ceiling"
+   ]
+  },
+  "hours_to_show": 24
+ },
+ "fixture": {
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "light.ceiling": {
+    "state": "on",
+    "last_changed": "-80m",
+    "attributes": {
+     "friendly_name": "תקרה",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   },
+   "automation.lights_on": {
+    "state": "on",
+    "last_changed": "-80m",
+    "attributes": {
+     "friendly_name": "אור כשמישהו נכנס"
+    }
+   },
+   "binary_sensor.hall_motion": {
+    "state": "on",
+    "last_changed": "-80m",
+    "attributes": {
+     "friendly_name": "תנועה במסדרון",
+     "device_class": "motion"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.ceiling",
+    "en": "תקרה",
+    "ai": "lounge"
+   },
+   {
+    "ei": "automation.lights_on",
+    "en": "אור כשמישהו נכנס",
+    "ai": "bedroom"
+   },
+   {
+    "ei": "binary_sensor.hall_motion",
+    "en": "תנועה במסדרון",
+    "ai": "hall"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "מסדרון",
+    "floor_id": null
+   },
+   {
+    "area_id": "lounge",
+    "name": "סלון",
+    "floor_id": null
+   },
+   {
+    "area_id": "bedroom",
+    "name": "חדר שינה",
+    "floor_id": null
+   }
+  ],
+  "history": {
+   "light.ceiling": {
+    "steps": [
+     [
+      "-1d",
+      "off"
+     ],
+     [
+      "-80m",
+      "on"
+     ]
+    ]
+   }
+  },
+  "traces": {
+   "ctx-1": {
+    "domain": "automation",
+    "item_id": "lights_on",
+    "run_id": "run-1"
+   }
+  },
+  "logbook": [
+   {
+    "when": "-81m",
+    "entity_id": "binary_sensor.hall_motion",
+    "state": "on"
+   },
+   {
+    "when": "-4800.6",
+    "entity_id": "automation.lights_on",
+    "domain": "automation",
+    "name": "אור כשמישהו נכנס",
+    "message": "triggered by state of binary_sensor.hall_motion",
+    "source": "state of binary_sensor.hall_motion",
+    "context_id": "ctx-1"
+   },
+   {
+    "when": "-4800",
+    "entity_id": "light.ceiling",
+    "state": "on",
+    "context_id": "ctx-1",
+    "context_event_type": "automation_triggered",
+    "context_domain": "automation",
+    "context_name": "אור כשמישהו נכנס",
+    "context_entity_id": "automation.lights_on",
+    "context_source": "state of binary_sensor.hall_motion",
+    "context_message": "triggered by state of binary_sensor.hall_motion"
+   }
+  ]
+ }
+}

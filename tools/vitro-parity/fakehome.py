@@ -1002,11 +1002,26 @@ def _logbook(c, m):
     events = []
     for e in fixture().get("logbook") or []:
         when = at(e["when"])
-        if t0 <= when <= min(t1, NOW) and (not want or e.get("entity_id") in want):
+        # HA sends an entry without an entity (a finished backup) only to who follows the whole home. Here a card gets it
+        # too, so a case can open its detail (`dialog`: "logbook-detail").
+        if t0 <= when <= min(t1, NOW) and (not want or e.get("entity_id") in want | {None}):
             events.append(dict(resolve({k: v for k, v in e.items() if k != "when"}), when=when))
     events.sort(key=lambda e: e["when"])
     _sub(c, m, {"events": events, "start_time": t0, "end_time": NOW, "partial": True},
          {"events": [], "start_time": t0, "end_time": NOW})
+
+
+def _logbook_events(c, m):
+    """logbook/get_events, what an opened entry's detail reads: the fixture's entries of a time, by entity or by context."""
+    t0 = parse_time(m.get("start_time")) or NOW - 86400
+    t1 = parse_time(m.get("end_time")) or NOW
+    want, context = m.get("entity_ids"), m.get("context_id")
+    events = []
+    for e in fixture().get("logbook") or []:
+        when = at(e["when"])
+        if t0 <= when <= t1 and (not want or e.get("entity_id") in want) and (not context or e.get("context_id") == context):
+            events.append(dict(resolve({k: v for k, v in e.items() if k != "when"}), when=when))
+    c.result(m["id"], sorted(events, key=lambda e: e["when"]))
 
 
 def _todo(c, m):
@@ -1195,8 +1210,8 @@ HANDLERS = {
     "render_template": _render_template,
     "subscribe_condition": _subscribe_condition,
     "unsubscribe_events": _unsubscribe,
-    # The logbook asks which automation runs it has traces for: none in a made-up home.
-    "trace/contexts": _const(lambda: {}),
+    # The logbook asks which runs it has traces for: the case's `traces`, by context id; none by default.
+    "trace/contexts": _const(lambda: fixture().get("traces") or {}),
     # Bubble Card asks for its optional companion integration's modules: not installed, so HA's unknown-command error.
     "bubble_card_tools/list_modules": lambda c, m: c.result(m["id"], None, success=False, error={
         "code": "unknown_command", "message": "Unknown command."}),
@@ -1214,6 +1229,7 @@ HANDLERS = {
     "recorder/statistics_during_period": lambda c, m: c.result(m["id"], statistics(
         m.get("statistic_ids"), m.get("start_time"), m.get("end_time"), m.get("period"), m.get("types"))),
     "logbook/event_stream": _logbook,
+    "logbook/get_events": _logbook_events,
     # An update entity's release notes (`update/release_notes`): the fixture's Markdown (or null), and from HA 2026.12
     # in its new shape with the entity's messages (none in the corpus).
     "update/release_notes": lambda c, m: c.result(m["id"], _release_notes(m)),

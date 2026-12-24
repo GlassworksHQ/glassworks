@@ -8,9 +8,11 @@ import android.app.Dialog
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.Window
 import android.view.WindowManager
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import java.lang.ref.WeakReference
 
 /**
  * What HA shows when a logbook entry is tapped (`dialog-logbook-detail`, frontend 20261125.5, the same in 2026.10 and
@@ -38,6 +40,12 @@ internal class LogbookDetailDialog(
 
     val isOpen: Boolean get() = dialog != null
 
+    /** The dialog's own window while it's open (parity captures). */
+    internal val window: Window? get() = dialog?.window
+
+    /** Whether something it shows is still read (parity captures wait for it). */
+    internal val isReading: Boolean get() = load.chain == null || !load.stateSettled
+
     fun show() {
         val shown = runCatching {
             val d = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
@@ -52,6 +60,7 @@ internal class LogbookDetailDialog(
             }
             view = v
             dialog = d
+            shown = WeakReference(this)
             load.start()
             render()
             d.show()
@@ -119,6 +128,13 @@ internal class LogbookDetailDialog(
     }
 
     private val asked = HashSet<String>()
+
+    companion object {
+        private var shown: WeakReference<LogbookDetailDialog>? = null
+
+        /** The detail that is open now (parity captures). */
+        internal val open: LogbookDetailDialog? get() = shown?.get()?.takeIf { it.isOpen }
+    }
 }
 
 /** The one detail a list of logbook rows has open. Whoever draws the rows [close]s it when they go. */

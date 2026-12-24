@@ -59,7 +59,7 @@ internal class LogbookDetailView(
     private val onTrace: (String) -> Unit,
 ) : FrameLayout(ctx.context) {
     private val theme = ctx.theme
-    private val wide = resources.configuration.let { it.screenWidthDp > 870 && it.screenHeightDp > 500 }
+    internal val wide = resources.configuration.let { it.screenWidthDp > 870 && it.screenHeightDp > 500 }
     private val scrim = MoreInfoScrim(theme.vars, wide)
     private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, 24f * ctx.dp, dialogSurface(theme)) else null
     private var fade: ValueAnimator? = null
@@ -67,6 +67,9 @@ internal class LogbookDetailView(
     private val content = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private val drag = if (wide) null else SheetDrag(this, panel, ctx.dp, onClose)
     private var ago: TextView? = null
+
+    /** The header bar (`ha-dialog-header`), for device-parity chrome checks. */
+    internal val headerChromeView: View = header()
     private val tick = object : Runnable {
         override fun run() {
             ago?.let(::sayAgo)
@@ -91,7 +94,7 @@ internal class LogbookDetailView(
             clipToOutline = true
             contentDescription = HaText.ui("ui.dialogs.logbook_detail.title")
             if (!wide) handle = GradientDrawable().apply { cornerRadius = 8f * ctx.dp; setColor(theme.dividerColor) }
-            addView(header(), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(headerChromeView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(ScrollView(ctx.context).apply {
                 isVerticalScrollBarEnabled = false
                 content.setPadding(ctx.px(24f), 0, ctx.px(24f), ctx.px(24f))
