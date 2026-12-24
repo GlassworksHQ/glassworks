@@ -30,10 +30,13 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowNetworkCapabilities
 import org.robolectric.shadows.ShadowSettings
 import org.robolectric.shadows.ShadowWifiInfo
+import org.robolectric.shadows.ShadowWifiManager
 
 /**
  * The provisioner's way back for a Wi-Fi change after setup (#660): it can tell when it may switch networks
@@ -176,6 +179,14 @@ class WifiProvisionerGoBackTest {
         idle(1_000)
         assertTrue(p.settle(known("Garden Shed", "PSK"), stays = false))
         assertTrue("the person's own again", enabled(shed))
+        assertEquals(listOf("Brightside Home", "Garden Shed"), saved().sorted())
+    }
+
+    /** Android 8 and 9 without device owner: another app's network can't be switched off, nor on, and that ends the change all the same. */
+    @Config(shadows = [OthersNetworks::class])
+    @Test fun aNetworkAndroidWontSwitchOnDoesntKeepTheChangeOpen() {
+        on("Brightside Home", home)
+        assertTrue(p.settle(known("Garden Shed", "PSK"), stays = false))
         assertEquals(listOf("Brightside Home", "Garden Shed"), saved().sorted())
     }
 
@@ -333,4 +344,14 @@ class WifiProvisionerGoBackTest {
         assertTrue(enabled(attic))
         assertFalse("it was off before", enabled(cellar))
     }
+}
+
+/** Networks another app saved: Android lets this one select them, not switch them on or off. */
+@Implements(WifiManager::class)
+class OthersNetworks : ShadowWifiManager() {
+    @Implementation
+    override fun enableNetwork(netId: Int, attemptConnect: Boolean): Boolean = attemptConnect && super.enableNetwork(netId, attemptConnect)
+
+    @Implementation
+    override fun disableNetwork(netId: Int): Boolean = false
 }

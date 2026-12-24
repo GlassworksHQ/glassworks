@@ -273,7 +273,7 @@ public class WifiProvisioner(
      * The device is where it stays after a join that [before] was read for. [stays]: on [before]'s network; otherwise
      * what the join saved is forgotten, and an entry that was saved before is switched on again. On Android 7 and
      * earlier, where selecting one network switches the others off, those that were on are switched on again, and all of
-     * it is saved for the next restart. False when Wi-Fi is off or Android refused some of it: call it again later.
+     * it is saved for the next restart. False when Wi-Fi is off, or Android refused to forget or to save: call it again later.
      */
     @Suppress("DEPRECATION")
     public fun settle(before: Before, stays: Boolean): Boolean {
@@ -281,9 +281,9 @@ public class WifiProvisioner(
         if (!isWifiOn || saved.isNullOrEmpty()) return false
         var ok = true
         if (!stays) {
-            val old = split(before, saved).second
             ok = forgetNew(before, saved)
-            if (before.name !in before.off) for (id in old) ok = runCatching { wm.enableNetwork(id, false) }.getOrDefault(false) && ok
+            // Not counted: Android refuses this for a network another app saved, and then it refused to switch it off too.
+            if (before.name !in before.off) for (id in split(before, saved).second) runCatching { wm.enableNetwork(id, false) }
         } else {
             // A way back that ended on this network after all had switched it off.
             for (c in saved) if (named(c, before.name)) runCatching { wm.enableNetwork(c.networkId, false) }

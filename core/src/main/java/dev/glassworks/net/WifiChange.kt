@@ -183,6 +183,9 @@ class WifiChange(
 
         /** The target didn't work: going back, or watched until the panel is settled. */
         RETURNING,
+
+        /** The change is over, off its target. Only what it did to the saved networks isn't undone yet ([Radio.settle]). */
+        OVER,
     }
 
     /** A change that isn't settled, as saved before the panel leaves its network: never its password. */
@@ -195,6 +198,8 @@ class WifiChange(
         val why: Why? = null,
         /** The network of the newer join, while [step] is [Step.OTHER]. */
         val other: String? = null,
+        /** The boot it was over in ([Radio.boot]), once [step] is [Step.OVER]. */
+        val boot: String? = null,
     ) {
         /** The target stays saved: a newer join asked for it too. */
         val otherIsTarget: Boolean get() = step == Step.OTHER && other == target
@@ -288,9 +293,11 @@ class WifiChange(
         if (state !is State.Idle) return Refusal.Busy
         val prev = radio.current() ?: return Refusal.NotOnWifi
         if (prev.name == name) return Refusal.Same
-        var before = radio.before(name) ?: return Refusal.SavedUnknown
-        // An earlier change that isn't settled: undo it first, or it never would be.
-        pending?.let { old -> if (old.target == name) before = old.before else radio.settle(old, stays = prev.name == old.target) }
+        // An earlier change that isn't settled: undo it first, or it never would be, and what it switched off would count
+        // as off before this one. If Android won't, its network stays saved, but off.
+        val old = pending
+        if (old != null && old.target != name) radio.settle(old, stays = prev.name == old.target)
+        val before = old?.takeIf { it.target == name }?.before ?: radio.before(name) ?: return Refusal.SavedUnknown
         dropChoice = false
         val p = Pending(name, prev, before)
         if (!store.save(p)) return Refusal.NotSaved
@@ -322,15 +329,66 @@ class WifiChange(
         if (state !is State.Idle || pending != null) return
         val p = store.load() ?: return prefer()
         val mine = begin(p)
+        if (p.step == Step.OVER) return overBefore(mine, clock() + PREFER_MS)
         state = when (p.step) {
             Step.TRYING -> State.Joining(p.target, p.previous, clock() + resumeMs)
             Step.OTHER -> State.Waiting(p.target, p.previous)
-            Step.RETURNING -> State.GoingBack(p.target, p.previous, p.why ?: Why.INTERRUPTED)
+            Step.RETURNING, Step.OVER -> State.GoingBack(p.target, p.previous, p.why ?: Why.INTERRUPTED)
         }
         log("Wi-Fi change: picked up after a restart ($p); back on ${p.previous} unless it works within ${resumeMs / 1000} s of Wi-Fi being on")
         resumed(mine, clock() + offMs)
         onChange()
     }
+
+    /**
+     * After a restart, for a change that was over: only the cleanup is left. But for one case: on Android 6 and 7 a save
+     * that was held leaves the new network on for the next boot, and the old one off. A panel that comes up there goes
+     * back as it did before the reboot, unless Home Assistant answers.
+     */
+    private fun overBefore(mine: Int, until: Long) {
+        val p = pending ?: return
+        val boot = radio.boot()
+        if (boot != null && boot == p.boot) return cleanUp(mine, WATCH_MS)
+        val now = if (radio.on()) radio.current() else null
+        when {
+            now == null && clock() < until -> later(mine, checkEveryMs) { overBefore(mine, until) }
+            now?.name == p.target -> {
+                val back = p.copy(step = Step.RETURNING, boot = null)
+                val m = begin(back)
+                store.save(back)
+                state = State.GoingBack(p.target, p.previous, p.why ?: Why.INTERRUPTED)
+                resumed(m, clock() + offMs)
+                onChange()
+            }
+            else -> cleanUp(mine, WATCH_MS, atStart = true)
+        }
+    }
+
+    /**
+     * What a change that is over still owes: its network forgotten, and that saved. Tried again after [wait], twice as
+     * long each time, and no more after [WATCH_MAX_MS]: a held save only goes through after a reboot, and the next start
+     * tries again. Nothing else: the panel isn't moved, and the hotspot isn't touched. Not while the panel is on that
+     * network: somebody put it there.
+     */
+    private fun cleanUp(mine: Int, wait: Long, atStart: Boolean = false) {
+        val p = pending ?: return
+        val done = radio.on() && radio.current().let { it != null && it.name != p.target } && radio.settle(p, stays = false)
+        when {
+            done -> { clear(mine); if (atStart) prefer() }
+            wait <= WATCH_MAX_MS -> later(mine, wait) { cleanUp(mine, wait * 2, atStart) }
+        }
+    }
+
+    /** Nothing is left of the change. Saved again until it is, or a restart would take the change up again. */
+    private fun clear(mine: Int) {
+        pending = null
+        uncleared = !store.save(null)
+        if (!uncleared) return
+        log("Wi-Fi change: couldn't clear the saved change; trying again")
+        later(mine, WATCH_MS) { clear(mine) }
+    }
+
+    private var uncleared = false
 
     /** After a restart: wait for Wi-Fi, which can take its time after a reboot, and only then count [resumeMs]. */
     private fun resumed(mine: Int, offUntil: Long) {
@@ -433,13 +491,15 @@ class WifiChange(
         dropChoice = false
         val before = state
         state = State.Idle(if (last is Last.Joined) last.copy(saved = settled) else last)
-        if (settled || last is Last.Joined) {
-            pending = null
-            if (!store.save(null)) log("Wi-Fi change: couldn't clear the saved change; the next start checks it again")
+        if (settled || stays) {
             if (!settled) log("Wi-Fi change: Android couldn't save the new network for the next restart")
+            clear(mine)
         } else {
             log("Wi-Fi change: over, but not all of it is undone yet; trying again")
-            watch(mine, clock())
+            val over = p.copy(step = Step.OVER, other = null, boot = radio.boot())
+            pending = over
+            if (!store.save(over)) log("Wi-Fi change: couldn't save that it is over")
+            later(mine, WATCH_MS) { cleanUp(mine, WATCH_MS) }
         }
         if (state != before) onChange()
     }
@@ -551,8 +611,14 @@ class WifiChange(
      * so a restart meanwhile knows the newer network too.
      */
     fun otherJoinStarted(name: String) {
-        val p = pending?.copy(step = Step.OTHER, other = name)
-        if (p == null) { run++; cancelTimers(); return } // [prefer] waits no more either
+        val p = pending?.takeIf { it.step != Step.OVER }?.copy(step = Step.OTHER, other = name)
+        if (p == null) {
+            // Nothing to take over: [prefer] and [cleanUp] only keep out of its way. Its own network isn't forgotten any more.
+            run++
+            cancelTimers()
+            if (pending?.target == name) clear(run)
+            return
+        }
         dropChoice = false
         begin(p)
         if (!store.save(p)) log("Wi-Fi change: couldn't save that another join took over")
@@ -564,14 +630,15 @@ class WifiChange(
     /** That join ended: it is the panel's network now when it [worked], else the panel goes back to the one it was on. */
     fun otherJoinEnded(worked: Boolean) {
         val s = state
-        when {
-            s is State.Waiting -> if (worked) ended(run, null) else back(run, Why.REPLACED)
+        if (s is State.Waiting) return if (worked) ended(run, null) else back(run, Why.REPLACED)
+        val over = pending?.step == Step.OVER
+        if (pending != null && !over) return // a change that took over from that join
+        if (worked) {
             // What an earlier change chose, and how it ended, says nothing about the network the panel is on now.
-            worked && pending == null -> {
-                store.choose(null)
-                if (s is State.Idle && s.last != null) { state = State.Idle(); onChange() }
-            }
+            store.choose(null)
+            if (s is State.Idle && s.last != null) { state = State.Idle(); onChange() }
         }
+        if (over) cleanUp(run, WATCH_MS) else if (uncleared) clear(run)
     }
 
     private fun cancelTimers() {

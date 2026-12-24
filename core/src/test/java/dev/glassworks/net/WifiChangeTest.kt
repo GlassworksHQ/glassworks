@@ -50,12 +50,15 @@ class WifiChangeTest {
         override fun inRange(name: String) = name in near
         var boot: String? = "count:1"
         override fun boot() = boot
-        override fun before(name: String) = if (savedReadable) WifiChange.Before(if (name in saved) setOf("PSK") else emptySet()) else null
+        /** Networks that are off until [settle] switches them on. */
+        var offUntilSettled = emptySet<String>()
+        override fun before(name: String) = if (savedReadable) WifiChange.Before(if (name in saved) setOf("PSK") else emptySet(), offUntilSettled) else null
         /** What each [settle] was asked, and whether it can be done now. */
         val settles = ArrayList<Pair<String, Boolean>>()
         var settleOk = true
         override fun settle(p: WifiChange.Pending, stays: Boolean): Boolean {
             settles += p.target to stays
+            if (settleOk) offUntilSettled = emptySet()
             if (settleOk && !stays && p.before.kept.isEmpty()) saved -= p.target
             return settleOk
         }
@@ -338,19 +341,118 @@ class WifiChangeTest {
         assertNull(store.saved)
     }
 
-    /** Finding 1: when Android won't undo it now, the change isn't dropped: it is asked again. */
-    @Test fun whatCantBeUndoneNowIsTriedAgain() {
+    /** The first change left the panel where it was, and Android wouldn't undo all of it. */
+    private fun overButNotUndone() {
         radio.settleOk = false
         startAndJoin()
         radio.joinDone!!(Joined.Failed(Why.PASSWORD))
         assertEquals("the row already says how it ended", State.Idle(Last.Back("Garden Shed", home.name, Why.PASSWORD)), c.state)
-        assertEquals(WifiChange.Step.RETURNING, store.saved?.step)
-        advance(5 * 60_000)
-        assertEquals("on the old network: nothing to go back to", 1, radio.backs.size)
-        radio.settleOk = true
+        assertEquals(WifiChange.Step.OVER, store.saved?.step)
+    }
+
+    @Test fun whatCantBeUndoneNowIsTriedAgain() {
+        overButNotUndone()
         advance(60_000)
+        assertEquals(WifiChange.Step.OVER, store.saved?.step)
+        radio.settleOk = true
+        advance(5 * 60_000)
         assertNull(store.saved)
         assertEquals(setOf(home.name), radio.saved)
+        assertTrue(timers.isEmpty())
+    }
+
+    /** Weeks later, on another network, offline or without Home Assistant: a change that is over moves nothing. */
+    @Test fun aChangeThatIsOverNeverMovesThePanelNorTheHotspot() {
+        overButNotUndone()
+        val backs = radio.backs.size
+        val arms = radio.hotspotArms
+        radio.on = Network("Attic", 5) // the person's choice, in Android's settings
+        advance(10 * 60_000)
+        radio.on = null
+        advance(60 * 60_000)
+        radio.on = Network("Attic", 5)
+        advance(10 * 60_000)
+        assertEquals(backs, radio.backs.size)
+        assertEquals(arms, radio.hotspotArms)
+        assertTrue(radio.savedUsed.isEmpty())
+        assertEquals("on the network it may still owe forgetting: left alone", State.Idle(Last.Back("Garden Shed", home.name, Why.PASSWORD)), c.state)
+        assertTrue("and it stops asking: only a reboot can help now", timers.isEmpty() && radio.settles.size in 3..8)
+        c.close()
+        val again = change()
+        again.resume()
+        assertEquals("the row doesn't come back with the app", State.Idle(null), again.state)
+        advance(60 * 60_000)
+        radio.boot = "count:2"
+        radio.settleOk = true
+        again.close()
+        change().resume()
+        assertNull("done after the reboot", store.saved)
+        assertEquals(backs to arms, radio.backs.size to radio.hotspotArms)
+        assertEquals("Attic", radio.on?.name)
+    }
+
+    /** On Android 6 a held save is lost with the reboot, and the panel comes up on the network it had left. */
+    @Test fun aHeldSaveThatPutsTheNewNetworkBackIsStillTakenBack() {
+        overButNotUndone()
+        c.close()
+        radio.boot = "count:2"
+        radio.settleOk = true
+        radio.on = null
+        val again = change()
+        again.resume()
+        advance(30_000)
+        radio.on = Network("Garden Shed", 7)
+        advance(5_000)
+        assertEquals(home, radio.on)
+        assertNull(store.saved)
+        assertEquals(setOf(home.name), radio.saved)
+    }
+
+    /** What a change that is over still owes keeps out of a newer join's way, also when both are about one network. */
+    @Test fun aNewerJoinToTheNetworkOfAChangeThatIsOverKeepsIt() {
+        overButNotUndone()
+        c.otherJoinStarted("Studio")
+        assertTrue("nothing to take over", c.state is State.Idle)
+        val settles = radio.settles.size
+        advance(20 * 60_000)
+        assertEquals("nothing touched while it joins", settles, radio.settles.size)
+        c.otherJoinEnded(worked = false)
+        assertTrue("and it isn't the change's to undo", radio.backs.size == 1)
+        assertEquals("then the cleanup goes on", settles + 1, radio.settles.size)
+        radio.settleOk = true
+        c.otherJoinStarted("Garden Shed")
+        c.otherJoinEnded(worked = true)
+        advance(20 * 60_000)
+        assertNull(store.saved)
+        assertTrue("asked for by name now", "Garden Shed" in radio.saved)
+    }
+
+    /** A change that stayed must not be taken up again after a power cut because the disk was full for a moment. */
+    @Test fun aRecordThatCantBeClearedIsClearedLater() {
+        startAndJoin()
+        radio.on = Network("Garden Shed", 7)
+        radio.reach = true
+        store.writable = false
+        radio.joinDone!!(Joined.Ok)
+        assertEquals("Garden Shed", store.saved?.target)
+        c.otherJoinStarted("Studio") // a join meanwhile doesn't end the tries
+        c.otherJoinEnded(worked = false)
+        advance(5 * 60_000)
+        store.writable = true
+        advance(60_000)
+        assertNull(store.saved)
+        assertTrue(timers.isEmpty())
+    }
+
+    /** What the last change switched off for its way back wasn't off before the next one. */
+    @Test fun aNewChangeReadsWhatIsSavedAfterUndoingTheLast() {
+        startAndJoin()
+        radio.backOk = false
+        radio.joinDone!!(Joined.Failed(Why.NO_CONNECTION))
+        radio.on = Network("Attic", 5)
+        radio.offUntilSettled = setOf("Garden Shed")
+        assertNull(c.start("Studio", "x"))
+        assertEquals(emptySet<String>(), store.saved?.before?.off)
     }
 
     /** Finding 2: the app ended while a newer join was under way, and comes up on that network. */
