@@ -1423,9 +1423,10 @@ object ThemeResolver {
                 name == "border" || side >= 0 && name == "border-${BORDER_SIDES[side]}" -> {
                     if (!borderDeclValid("border", value)) continue
                     // `border: none` and `border: 0` are a style or a width, the other parts at their initial values.
-                    val width = t.firstNotNullOfOrNull(::borderWidthTokenDp) ?: 3f
+                    // A `calc()` a variable held, which the checker couldn't see, is no width Vitro reads: Home Assistant's own then.
+                    val width = t.firstNotNullOfOrNull(::borderWidthTokenDp) ?: if (t.any { it.startsWith("calc(") }) null else 3f
                     val style = t.firstOrNull { it in BORDER_STYLES } ?: "none"
-                    val c = t.firstOrNull { borderWidthTokenDp(it) == null && it !in BORDER_STYLES }
+                    val c = t.firstOrNull { borderWidthTokenDp(it) == null && it !in BORDER_STYLES && !it.startsWith("calc(") }
                     val col = if (c == null) currentColor else color(c)
                     for (s in if (side >= 0) listOf(side) else (0..3).toList()) {
                         put(0, s, width, k)

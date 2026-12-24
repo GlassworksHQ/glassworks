@@ -193,6 +193,14 @@ class MushroomSideBorderTest {
         }
     }
 
+    /** A variable that holds a `calc()`, which no checker sees: Home Assistant's own width, in the side's color. */
+    @Test fun aWidthVitroCantReadIsHomeAssistantsOwn() {
+        val c = card("entity", "ha-card { --w: calc(2px + 2px); border-left: var(--w) solid red; border-radius: 0; }")
+        assertEquals(listOf(1, 1, 1, 1), c.drawnBorderSides.toList())
+        val b = Bitmap.createBitmap(c.width, c.height, Bitmap.Config.ARGB_8888).also { c.draw(Canvas(it)) }
+        assertEquals(Color.RED, b.getPixel(0, c.height / 2))
+    }
+
     /** On a border that is one all round too, on every card. */
     @Test fun aBorderWithAVariableThatDoesntExistIsNone() {
         for (type in listOf("template", "entity", "light")) {
