@@ -7,7 +7,7 @@ export const WRITE_PATTERNS = [
   /\b(?:rm|mv|cp)\s+/i,
   /\bsetprop\s+persist\./i,
   /\bcmd\s+package\s+(?:install|uninstall|grant|revoke)\b/i,
-  /\b(?:mke2fs|mkfs|wipefs|eraseall)\b/i,
+  /\b(?:mke2fs|mkfs|wipefs|eraseall|blkdiscard|sgdisk|parted|make_f2fs)\b/i,
   /(?:>|\btee\s+)[\s>"']*\/(?:dev|data|system)\//i,
   /\bpush-blob\b/i,
   /\bsaveenv\b/i,

@@ -48,7 +48,7 @@ export function admitKiln(room, key, connection, sockets) {
   if (room.device) return false;
   const back = room.kiln?.resume === key;
   if (room.connection && !back) return false;
-  for (const old of sockets) old.close(4001, 'Continued elsewhere');
+  for (const old of sockets) if (old.readyState === 1) old.close(4001, 'Continued elsewhere');
   room.connection = connection;
   delete room.keys.kiln;
   if (!back) delete room.kiln;

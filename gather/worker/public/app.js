@@ -11,6 +11,7 @@ const el = (id) => document.getElementById(id);
 // Only the current tab may resume a participant. Never include credentials in the request URL.
 const fileView = location.search === '?files';
 let key = location.hash.slice(1);
+const invited = !!key && !location.search;
 try {
   // Signing in again returns a maintainer to the room they were in.
   const back = location.pathname === '/' && !location.search && sessionStorage.getItem('gather.return');
@@ -937,7 +938,7 @@ function deviceRPC(action, body = {}) {
     const ack = crypto.randomUUID();
     const timer = setTimeout(() => {
       receipts.delete(ack);
-      reject(Error('No confirmation'));
+      reject(Object.assign(Error('No confirmation arrived. Check the session before trying again.'), { lost: true }));
     }, 15000);
     const finish = (ok, reason) => {
       clearTimeout(timer);
@@ -965,7 +966,7 @@ const downloadBinary = (id) =>
     key,
     room.files.find((f) => f.id === id),
   );
-async function attachDevice() {
+async function attachDevice(take) {
   const root = el('deviceMount');
   el('attach').disabled = true;
   try {
@@ -983,7 +984,7 @@ async function attachDevice() {
       shadow.append(css, template.content.cloneNode(true));
     }
     deviceModule ??= await import('/bench/device.js');
-    await deviceRPC('attach');
+    await deviceRPC('attach', take === true ? { take: true } : {});
     hardware = deviceModule.attachGather({
       get diagnosticsOnly() {
         return room?.benchMode !== 'full';
@@ -993,8 +994,9 @@ async function attachDevice() {
       upload: (bytes, sha, id) => uploadBinary(id, bytes, sha),
     });
     renderThread();
-  } catch {
-    el('feedback').textContent = 'Device controls unavailable. Close other connections and try again.';
+  } catch (error) {
+    el('feedback').textContent =
+      error?.message || 'Device controls are unavailable. Close other connections and try again.';
     if (room.device?.attached) void deviceRPC('release').catch(() => {});
   } finally {
     el('attach').disabled = false;
@@ -1120,6 +1122,7 @@ function renderDevice() {
         'notice',
       ),
     );
+  if (owner && d && !d.attached) el('deviceState').append(button('Use this tab instead', () => attachDevice(true)));
   el('askDevice').hidden = !manager || !!d || !!room.progress;
   el('askDevice').disabled = room.pending;
   if (hardware && d?.attached) hardware.receive(p || undefined);
@@ -1467,7 +1470,9 @@ function takePage({ events, more }) {
   for (const done of [...pageWaiters]) done();
 }
 async function loadAll() {
-  while (!complete) {
+  for (let pages = 0; !complete; pages++) {
+    // Stay well under the room's message limit in a very long session.
+    if (pages) await new Promise((resolve) => setTimeout(resolve, 500));
     if (!send({ op: 'history', before: ordered[0]?.seq })) throw Error('offline');
     await new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -1560,7 +1565,9 @@ let retry,
 // This browser may already hold a seat in the room. Prefer it over an old
 // invitation link, which people naturally open again.
 {
-  const seat = seats.list().find((s) => s.key.slice(0, 24) === key.slice(0, 24));
+  // Only for an invitation. A maintainer who also tried the owner link in this
+  // browser must come back as a maintainer.
+  const seat = invited && seats.list().find((s) => s.key.slice(0, 24) === key.slice(0, 24));
   if (seat && seat.key !== key && /^[a-f0-9]{64}$/.test(key)) [fallback, key] = [key, seat.key];
 }
 function setKey(next) {
@@ -2404,6 +2411,8 @@ function manageObservers() {
   const write = document.createElement('input');
   write.type = 'checkbox';
   write.checked = !!room.observers?.chat;
+  // Widening what observers can do is the owner's call.
+  write.disabled = room.role !== 'owner' && !write.checked;
   write.onchange = () => send({ op: 'observers', chat: write.checked });
   const choice = piece('label', '', 'choice');
   choice.append(write, 'Observers can write in Everyone');

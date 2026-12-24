@@ -24,6 +24,14 @@ export function redact(text) {
       /((?:androidboot\.)?(?:serial(?:no|number|#)?|btmacaddr|vbmeta\.(?:device|digest)|(?:b?ssid|password|psk|token|api[_-]?key|authorization|panid|eui64|dataset))["'\]\s]*[:=]\s*).*$/gim,
       '$1[redacted]',
     )
+    // What Wi-Fi, Thread and app logs print without a tidy key=value.
+    .replace(/\b((?:b?ssid|essid|wpa_passphrase|network name)\b\s*[:=]?\s*)(["'])(?:(?!\2).)*\2/gi, '$1$2[redacted]$2')
+    .replace(/\b((?:wpa_passphrase|passphrase|ext(?:ended)?[ _]?pan[ _]?id|network[ _]?key|pskc)\b["'\]\s]*[:=]\s*)\S.*$/gim, '$1[redacted]')
+    .replace(/\b((?:ext(?:ended)?[ _]?pan[ _]?id|network[ _]?key|pskc|(?:mac|ether|hwaddr)(?:[ _]?addr(?:ess)?)?)\s+)[\da-f]{12,}\b/gi, '$1[redacted]')
+    .replace(/\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*/g, '[token-redacted]')
+    .replace(/\b(Bearer\s+)[\w.~+/=-]{8,}/gi, '$1[redacted]')
+    .replace(/(?<![\w:.])(?:[\da-f]{1,4}:){7}[\da-f]{1,4}(?![\w:])/gi, '[address]')
+    .replace(/(?<![\w:.])(?=(?:[\da-f]{0,4}:){2,7}[\da-f]{0,4}(?![\w:]))(?=[\da-f:]*::)(?=[\da-f:]*[\da-f]{1,4}:[\da-f:]*[\da-f])[\da-f:]{6,39}/gi, '[address]')
     .replace(/(?<!blob:)\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/gi, '[GUID-redacted]')
     .replace(/\b(?:[\da-f]{2}[:-]){5,7}[\da-f]{2}\b/gi, '[MAC-redacted]')
     .replace(/(?<!sha256:)\b[\da-f]{32,}\b/gi, '[redacted]')

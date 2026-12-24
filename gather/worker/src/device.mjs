@@ -442,7 +442,10 @@ export async function deviceMessage(room, role, connection, b, bucket, record, m
       for (const file of room.files ?? []) {
         const b = file.backup;
         if (b?.connection !== epoch || !b.verified) continue;
-        if (p.unknownEffect || b.transport !== p.transport) {
+        // Two ADB paths can name one partition, so a write to either spends both.
+        const aliased =
+          p.transport === 'adb' && b.target?.startsWith('/dev/') && p.backups?.[0]?.target.startsWith('/dev/');
+        if (p.unknownEffect || b.transport !== p.transport || aliased) {
           // A partition on a different interface may alias these sectors.
           b.verified = false;
           continue;

@@ -107,7 +107,10 @@ export class Login extends DurableObject {
         await this.clear();
         return null;
       }
-      if (user !== current.user) await this.ctx.storage.put('session', { ...current, checked: now });
+      // Somebody may have signed out during the check. Never write a session back.
+      const still = await this.ctx.storage.get('session');
+      if (still?.token !== current.token) return null;
+      if (user !== current.user) await this.ctx.storage.put('session', { ...still, checked: now });
     }
     return {
       ...user,

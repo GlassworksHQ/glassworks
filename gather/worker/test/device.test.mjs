@@ -503,3 +503,42 @@ test('only commands that can do nothing but read are presented as read only', as
   assert.equal(readsOnly('adb', []), false);
   assert.equal(readsOnly('adb', ['id', 'reboot']), false);
 });
+
+test('a write cannot hide in a variable, and Wi-Fi names, tokens and IPv6 stay out of shared text', async () => {
+  const { prohibited } = await import('../../../tools/remote-bench/device-policy.mjs');
+  const { redact } = await import('../../../tools/remote-bench/policy.mjs');
+  for (const [transport, commands] of [
+    ['serial', ['setenv x mmc wri 40000000 0 10', 'run x']],
+    ['serial', ['setenv x mmc era 0 10']],
+    ['serial', ['env set x mmc write 40000000 0 10; run x']],
+    ['serial', ['setenv x version', 'run other x']],
+    ['fastboot', ['oem run setenv x mmc wri 40000000 0 10', 'oem run run x']],
+  ])
+    assert.equal(prohibited(transport, commands), true, commands.join('; '));
+  for (const commands of [
+    ['setenv bootargs console=ttyS0,115200 root=/dev/mmcblk0p2 rootwait', 'booti 40080000 - 43000000'],
+    ['mmc read 40080000 8000 10000', 'run bootcmd'],
+    ['setenv loadaddr 40080000'],
+  ])
+    assert.equal(prohibited('serial', commands), false, commands.join('; '));
+  for (const [line, secret] of [
+    ["wlan0: Trying to associate with SSID 'ExampleNet'", 'ExampleNet'],
+    ['CTRL-EVENT-SSID-TEMP-DISABLED id=0 ssid="ExampleNet"', 'ExampleNet'],
+    ['inet6 fe80::0211:22ff:fe33:4455/64 scope link', '4455'],
+    ['inet6 2001:db8:1:2:0211:22ff:fe33:4455/64 scope global', '4455'],
+    ['connecting with eyJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJleGFtcGxlIn0.c2lnbmF0dXJlLWV4YW1wbGU', 'eyJpc3Mi'],
+    ['wpa_passphrase: examplepass', 'examplepass'],
+    ['sent Bearer abcdefgh.ijkl', 'abcdefgh'],
+    ['Extended PAN ID: 1122334455667788', '1122334455667788'],
+    ['extpanid 1122334455667788', '1122334455667788'],
+    ['mac 001122334455', '001122334455'],
+  ])
+    assert.ok(!redact(line).includes(secret), redact(line));
+  for (const line of [
+    '12-24 01:02:03.456  1234  5678 I ActivityManager: Start proc 99:com.example/u0a1',
+    'mmc0 at addr 0x4000 0x2000 [    1.234567] a::b c::operator()',
+    '40000000: 27 05 19 56 aa bb cc dd ee ff 00 11 22 33 44 55  ..V',
+    'The SSID is hidden on purpose',
+  ])
+    assert.equal(redact(line), line);
+});

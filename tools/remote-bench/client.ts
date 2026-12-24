@@ -1,6 +1,7 @@
 /// <reference types="w3c-web-usb" preserve="true" />
 import { MemoryKeyStorage, Panel, loadOrCreateAdbKey } from '@glassworks/adb';
 import { WebUsbBulk } from '@glassworks/fel/transport';
+import { adbTarget } from './adb-target';
 import { readSpec, flashRange, rawScript, prohibited, canArm, armKey } from './device-policy.mjs';
 import { readMmc, writeMmc, serialState, originalBlocks } from './uart';
 import { backupName, chooseDestination, downloadCopy, fastbootChunks, saveTwice, memoryLimit } from './local-save';
@@ -547,9 +548,12 @@ async function runAdbProposal(p: Proposal, sig: AbortSignal): Promise<string> {
         const check = await adbPanel.run('test ! -e ' + remotePath + ' && test ! -L ' + remotePath, sig);
         if (check.code !== 0) throw Error('Choose a new temporary filename.');
       }
-      await adbPanel.push(remotePath, bytes, 0o644, transfer('Sending'));
+      const node = await adbTarget(adbPanel, remotePath, sig);
+      await adbPanel.push(node, bytes, 0o644, transfer('Sending'));
       if (embedded) {
-        const back = await adbPanel.pull(remotePath, { signal: AbortSignal.timeout(120000), maxBytes: bytes.length });
+        // The path must still lead to the same device, not to a file left in its place.
+        if ((await adbTarget(adbPanel, remotePath, AbortSignal.timeout(20000))) !== node) throw Error('The partition path changed.');
+        const back = await adbPanel.pull(node, { signal: AbortSignal.timeout(120000), maxBytes: bytes.length });
         if (back.length !== bytes.length || !back.every((v, i) => v === bytes[i])) throw Error('ADB read-back failed.');
       }
       const line = `$ push-blob ${remotePath} (${bytes.length} bytes, sha256 verified) -> OK\n`;
@@ -564,7 +568,7 @@ async function runAdbProposal(p: Proposal, sig: AbortSignal): Promise<string> {
       if (maxBytes !== undefined && (!Number.isSafeInteger(maxBytes) || maxBytes <= 0))
         throw Error('Invalid byte limit');
       appendTerm(`[adb] pulling ${remotePath}...\n`);
-      const bytes = await adbPanel.pull(remotePath, {
+      const bytes = await adbPanel.pull(await adbTarget(adbPanel, remotePath, sig), {
         onProgress: done => transfer('Reading')(done, 0),
         signal: AbortSignal.any([sig, AbortSignal.timeout(p.timeoutMs ?? 120000)]),
         ...(maxBytes && Number.isFinite(maxBytes) ? { maxBytes } : {}),
@@ -901,7 +905,9 @@ const keys = new MemoryKeyStorage();
 let opening = false;
 let relayReady = false;
 
-class RelayRefusal extends Error {}
+class RelayRefusal extends Error {
+  lost = false;
+}
 async function post(path: string, body: unknown) {
   if (embedded) {
     if (!bridge) throw new RelayRefusal('Gather disconnected.');
@@ -911,9 +917,11 @@ async function post(path: string, body: unknown) {
         throw new RelayRefusal('Gather declined this step.');
       return reply;
     } catch (e) {
-      throw new RelayRefusal(
+      const refusal = new RelayRefusal(
         e instanceof Error ? e.message : 'Gather could not confirm the request. Do not retry an uncertain operation.',
       );
+      refusal.lost = (e as { lost?: boolean } | undefined)?.lost === true;
+      throw refusal;
     }
   }
   const res = await fetch(endpoint(path), {
@@ -1316,13 +1324,15 @@ async function execute(p: Proposal, automatic = false, backupConfirmed = false, 
       durationMs: Date.now() - start,
     };
     // Retry only delivery of the outcome. Never replay a command after losing a reply.
+    let unanswered = 0;
     for (;;) {
       try {
         if (embedded && bridge !== link) throw new RelayRefusal('The room disconnected.');
         await post('decision', final);
         break;
       } catch (e) {
-        if (e instanceof RelayRefusal) throw e;
+        // A lost confirmation is retried. The room ignores a result it already has.
+        if (e instanceof RelayRefusal && !(e.lost && ++unanswered < 10)) throw e;
         notice('Step finished. Waiting to deliver the result to the relay…');
         await sleep(3000);
       }

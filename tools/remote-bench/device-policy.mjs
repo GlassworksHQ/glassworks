@@ -104,7 +104,13 @@ export function overlaps(a, b) {
   return a.device === b.device && a.start < b.start + b.count && b.start < a.start + a.count;
 }
 
+const variables = s => [...s.matchAll(/(?:^|;|&&)\s*(?:oem run )?(?:env +set(?: +-\w+)*|setenv(?: +-f)?) +([\w.-]+)/g)].map(m => m[1]);
 export function prohibited(transport, commands) {
+  // Setting a variable and running it in one approval hides what will run.
+  const text = commands.join(';');
+  const assigned = new Set(variables(text));
+  for (const [, names] of text.matchAll(/(?:^|;|&&)\s*(?:oem run )?run +([^;&]+)/g))
+    if (names.trim().split(/\s+/).some(name => assigned.has(name))) return true;
   return commands.some(command => {
     const s = command.replace(/['"\\]/g, '');
     if (
@@ -120,6 +126,9 @@ export function prohibited(transport, commands) {
     // storage subcommands to hush. A raw write has its own closed grammar.
     if (/[^ -~]|['"\x60\\$|<>]|&(?!&)(?<!&&)/.test(command) && command !== '\x03') return true;
     if (command === '\x03') return false;
+    // A write tucked into a variable is still a write once something runs it.
+    if (/\b(?:setenv|env +set)\b.*\b(?:mm\w*|nand|sf|mtd|ubi|usb|scsi|nvme|sata|ide|gpt)\s+(?:w|e(?!xt)|sav|flash|part?c|rpmb|hw|boot[bp]|rst)/i.test(s))
+      return true;
     for (const part of s.split(/;|&&/)) {
       const cmd = part.trim().replace(/^oem run /, '');
       // Only accept complete command names. In particular U-Boot accepts

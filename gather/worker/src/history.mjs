@@ -22,7 +22,7 @@ export function append(sql, room) {
   room.logged = room.seq;
   if (room.seq > keep) sql.exec('DELETE FROM events WHERE seq <= ?', room.seq - keep);
 }
-export function page(sql, role, before, count = 100, bytes = 400000) {
+export function page(sql, role, before, count = 250, bytes = 400000) {
   const allowed = channels[role] ?? [];
   sql.exec(table);
   const marks = allowed.map(() => '?').join(',');
