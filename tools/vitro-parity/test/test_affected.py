@@ -254,6 +254,8 @@ class KotlinTest(unittest.TestCase):
                                                "TileCardModeFeatures.kt:buildAlarmModesFeature",
                                                "TileCardModeFeatures.kt:buildLockCommandsFeature", "VitroEngine.kt:VitroEngine"},
         ("HaConfirmDialog.kt", "HaConfirmDialog"): {"EntityRowControls.kt:EntityRowControls",
+                                                     # Its ServiceNames alone, for a tapped entry's "Action used".
+                                                     "LogbookDetailDialog.kt:LogbookDetailDialog",
                                                      "MushroomAlarmControlPanelCard.kt:MushroomAlarmControlPanelCardView",
                                                      "TodoItemEditDialog.kt:TodoItemEditDialog",
                                                      "TodoListCard.kt:TodoListCardView",
