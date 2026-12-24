@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.SectionConfig
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssMedia
 import org.json.JSONArray
 import org.json.JSONObject
@@ -62,7 +63,7 @@ internal class ViewMedia(private val viewport: HostViewport) {
 
     /** A web card that a container makes from its config (auto-entities' `options`): its page answers its own, and is found again by the config it has. */
     private fun isWebCard(config: JSONObject): Boolean =
-        config.optString("type").startsWith("custom:") && LovelaceParser.parseCard(config).inIsland()
+        config.text("type")?.startsWith("custom:") == true && LovelaceParser.parseCard(config).inIsland()
 
     private companion object {
         const val SHEET = "card_mod.style"
