@@ -19,10 +19,10 @@
     }
    },
    {
-    "type": "custom:mushroom-light-card",
+    "type": "tile",
     "entity": "light.desk",
     "card_mod": {
-     "style": "ha-card { font-size: 150%; padding: 1em; }"
+     "style": "ha-card { font-size: 1rem; padding: 1em; }"
     }
    },
    {
@@ -42,7 +42,7 @@
     }
    },
    {
-    "type": "tile",
+    "type": "custom:mushroom-light-card",
     "entity": "light.desk",
     "card_mod": {
      "style": "ha-card { font-size: 150%; padding: 1em; }"
