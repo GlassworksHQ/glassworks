@@ -203,6 +203,7 @@ open class KioskService : Service() {
             clock = SystemClock::elapsedRealtime,
             schedule = { delay, run -> val r = Runnable(run); main.postDelayed(r, delay); { main.removeCallbacks(r) } },
             log = { Log.i(WIFI_TAG, it) },
+            reading = dev.glassworks.platform.MainRead(main)::run,
         )
         glassworks.wifiChange = c
         c.resume()

@@ -26,7 +26,8 @@ package dev.glassworks.net
  * A network counts as settled when it is the one the panel was on, the one a newer join asked for, or one where Home
  * Assistant answers. On any other the panel goes back again. Offline, the setup hotspot opens after its few minutes.
  *
- * Plain Kotlin on one thread (the main one on the panel); [Radio]'s answers come back on it. [clock] is monotonic, in ms.
+ * Plain Kotlin on one thread (the main one on the panel); [Radio]'s answers come back on it. Only [state], [block],
+ * [current] and [nearby] may be read from any thread, as the Manage page does. [clock] is monotonic, in ms.
  */
 class WifiChange(
     private val radio: Radio,
@@ -35,6 +36,11 @@ class WifiChange(
     private val schedule: (delayMs: Long, run: () -> Unit) -> () -> Unit,
     private val onChange: () -> Unit = {},
     private val log: (String) -> Unit = {},
+    /**
+     * Runs a read of [Radio] on this class's thread, for a page made on another, and waits for it a moment: false when
+     * it didn't run in time, and then what it reads may still come.
+     */
+    private val reading: (() -> Unit) -> Boolean = { it(); true },
     /** From accepting a change to being on the new network with Home Assistant in reach; past it, the panel goes back. */
     private val tryMs: Long = BUDGET_MS - GO_BACK_MS,
     /** Between accepting a change and leaving the network: the answer to the page that sent it gets out first. */
@@ -249,9 +255,28 @@ class WifiChange(
     private var cancelDeadline: (() -> Unit)? = null
     private var cancelLater: (() -> Unit)? = null
 
-    fun block(): Block? = radio.block()
-    fun current(): Network? = radio.current()
-    fun nearby(): List<String> = runCatching { radio.nearby() }.getOrDefault(emptyList())
+    private class Seen(val block: Block?, val current: Network?)
+
+    /** What the last read found, for a page while the thread is busy. */
+    @Volatile private var seen: Seen? = null
+    @Volatile private var near: List<String> = emptyList()
+
+    private fun read(): Seen? {
+        reading { seen = Seen(runCatching { radio.block() }.getOrNull(), runCatching { radio.current() }.getOrNull()) }
+        return seen
+    }
+
+    /** Why the device can't change networks from the app now, or null when it can; as last read while the thread is busy. */
+    fun block(): Block? = read().let { if (it == null) Block.NOT_READY else it.block }
+
+    /** The network the panel is on, or null when it is on none or can't tell; as last read while the thread is busy. */
+    fun current(): Network? = read()?.current
+
+    /** Networks nearby; as last read while the thread is busy. */
+    fun nearby(): List<String> {
+        reading { near = runCatching { radio.nearby() }.getOrDefault(emptyList()) }
+        return near
+    }
 
     /**
      * Starts a change to [name] with [password] (empty for an open network, or to use the password a saved one has; a

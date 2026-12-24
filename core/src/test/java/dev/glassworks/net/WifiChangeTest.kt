@@ -640,6 +640,20 @@ class WifiChangeTest {
         assertNull("another network was chosen since", store.chosen)
     }
 
+    /** Manage's threads read through [WifiChange.reading]: while the panel is busy they get what was read last. */
+    @Test fun aPageMadeWhileThePanelIsBusyShowsWhatWasReadLast() {
+        var busy = true
+        val page = WifiChange(radio, store, clock = { now }, schedule = { _, _ -> {} }, reading = { if (busy) false else { it(); true } })
+        assertEquals("nothing read yet", WifiChange.Block.NOT_READY, page.block())
+        assertNull(page.current())
+        busy = false
+        assertNull(page.block())
+        assertEquals(home, page.current())
+        busy = true
+        radio.on = null
+        assertEquals("the radio isn't touched from another thread", home, page.current())
+    }
+
     @Test fun refusalsChangeNothing() {
         radio.block = WifiChange.Block.SUGGESTIONS_ONLY
         assertEquals(Refusal.Blocked(WifiChange.Block.SUGGESTIONS_ONLY), c.start("Garden Shed", "x"))
