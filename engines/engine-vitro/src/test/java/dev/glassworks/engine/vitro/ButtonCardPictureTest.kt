@@ -53,6 +53,10 @@ class ButtonCardPictureTest {
     private fun png(vararg c: Int, side: Int = 20): String {
         val b = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
         for (y in 0 until side) for (x in 0 until side) b.setPixel(x, y, c[(if (y < side / 2) 0 else 2) + (if (x < side / 2) 0 else 1)])
+        return url(b)
+    }
+
+    private fun url(b: Bitmap): String {
         b.setHasAlpha(false) // As a photo: one with an alpha channel is always decoded in full color.
         val out = ByteArrayOutputStream()
         b.compress(Bitmap.CompressFormat.PNG, 100, out)
@@ -191,6 +195,15 @@ class ButtonCardPictureTest {
     @Test fun itKeepsEveryColor() {
         val c = Color.rgb(35, 29, 91)
         assertEquals(Integer.toHexString(c), Integer.toHexString(shot(card("background" to png(c, c, c, c), "background-size" to "100% 100%")).getPixel(100, 50)))
+    }
+
+    /** Device parity run, `button-card-picture-tiled`: a picture shrunk to a quarter had ragged edges. */
+    @Test fun aPictureShrunkALotIsAveraged() {
+        // Every eighth pixel is the middle of a stripe of the same color: taken alone, they make the card one color.
+        val stripes = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888)
+        for (y in 0 until 200) for (x in 0 until 200) stripes.setPixel(x, y, if ((x + 2) / 4 % 2 == 0) Color.BLACK else Color.WHITE)
+        val b = shot(card("background" to url(stripes), "background-size" to "25px 25px"))
+        for (x in 5..15) assertEquals("the pixel at $x", 128f, Color.red(b.getPixel(x, 10)).toFloat(), 40f)
     }
 
     /** stack-in-card takes the card's surface: `background: transparent` on its `ha-card`. */

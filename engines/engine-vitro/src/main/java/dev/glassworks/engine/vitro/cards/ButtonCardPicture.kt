@@ -4,7 +4,6 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.LayerDrawable
@@ -94,7 +93,7 @@ internal object ButtonCardPicture {
         private val restyle: () -> Unit,
     ) {
         private var style: ViewImageBackground? = null
-        private var bitmap: Bitmap? = null
+        private var bitmap: CardPictureDrawable.Shrunk? = null
         private var loading = false
         private var failures = 0
 
@@ -117,7 +116,7 @@ internal object ButtonCardPicture {
                 if (style?.image != url || bitmap != null) return@loadImage
                 loading = false
                 if (got == null) failures++ else {
-                    bitmap = got
+                    bitmap = CardPictureDrawable.Shrunk(got)
                     restyle()
                 }
             }
