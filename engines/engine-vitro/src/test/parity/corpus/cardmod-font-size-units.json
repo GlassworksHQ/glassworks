@@ -1,0 +1,44 @@
+{
+ "title": "card-mod ha-card font-size rem and % resolve against HA's 14 px root for em padding on tile and Mushroom cards (#3310, #3311)",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "light.desk": "on"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.desk",
+    "card_mod": {
+     "style": "ha-card { font-size: 1rem; padding: 1em; }"
+    }
+   },
+   {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.desk",
+    "card_mod": {
+     "style": "ha-card { font-size: 150%; padding: 1em; }"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-15m",
+    "attributes": {
+     "friendly_name": "Desk Lamp",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 166
+    }
+   }
+  }
+ }
+}

@@ -26,7 +26,7 @@ What the trust model means in practice:
 - **The SDK hands a shard less than it could reach.** It gets no Home Assistant token, no frame agent (root), no `ApiServer`, and no other pane's settings. That keeps honest shards simple and stable. It isn't a security boundary, and the docs never call it one.
 - **Updates must come from the same key.** A shard is pinned to the key that signed its first install. A different key means a different shard: remove the old one first.
 - **Official shards** are signed with the Glassworks release key, so they're marked as ours.
-- **No index we vouch for in 1.2.** Installs come from a file or a link. A community list on glassworks.dev can come later, with a mark that doesn't imply we reviewed anything.
+- **No index we vouch for.** Installs come from the official catalog, a file or a link. The [community list](../../shards/marketplace.md) on glassworks.dev says who published each shard and that nobody reviewed it.
 
 ## What a shard can and can't do
 
@@ -217,8 +217,20 @@ Glassworks publishes some shards itself, starting with the [first shards](#the-f
 | 6 | Photo screensaver shard | 4, 5 | #2217, #2218; Immich in #2302 |
 | 7 | baresip spike for both ABIs, then the SIP intercom shard; S1 Plus and Shelly runs | 5 | #2191, #2216, #2245 (audio) |
 
+For authors (#941): [Shard Studio](../../shards/studio.md), the [checks](../../shards/checks.md), the command line ([`packages/shard-cli`](../../../packages/shard-cli/README.md)) and the marketplace.
+
 Since then: official shards signed by Glassworks (#2236, #2257), `Setting.Password` (#2279), the Google Play build
 without a shard loader (#2314), and the official shards built into it (#2483). Before 1.2: the libraries' first release on Maven Central (#2366).
+
+## The marketplace
+
+Community shards are entries in [`marketplace/shards`](../../../marketplace/README.md), one JSON file each, and nothing else: their code and releases stay in their authors' repositories.
+
+- **The entry repeats the package, and the package wins.** CI downloads each new or changed one, opens it as a panel does, runs [`shard-check`](../../../libs/shard-check/README.md) and compares every field. It runs none of the shard's code, and the job has no secrets.
+- **A shard belongs to its key.** An update has to be signed by the key and come from the repository the entry already names. Panels pin the key too, so the list is never the only thing that stands between a panel and someone else's update.
+- **The link stays, the version moves.** `glassworks.dev/shards/<id>.gwp` redirects to the release the entry names. A panel that installed from it finds updates with the check it has had since 1.2. That check is of the signature, the pinned key and the version, not the entry's SHA-256. If an author replaces a release's file after it was listed, panels get the new one, and the Monday run is what notices.
+- **No new thing to trust.** The link is HTTPS, the package is signed and its key is pinned at install. What someone who broke into the site could do is offer a different new shard, with another key, on the install screen that shows the key. That's what pasting a link always risks.
+- **Browsing on the panel comes later** (#941). Panels read only the catalog they ship. `glassworks.dev/shards/index.json` is there for it.
 
 ## Decided
 

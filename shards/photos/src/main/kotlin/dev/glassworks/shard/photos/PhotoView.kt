@@ -51,11 +51,13 @@ internal class PhotoView(
         gravity = Gravity.CENTER
     }
     private var source = PhotoKeys.HA
+    private var night = false
 
     init {
         setWillNotDraw(false)
         addView(clock)
         addView(message, LayoutParams(-1, -2, Gravity.CENTER))
+        updateNight()
     }
 
     private var screenWidth = 0
@@ -90,7 +92,16 @@ internal class PhotoView(
         clock.show(alone || shard.prefs.getBoolean(PhotoKeys.CLOCK, true), alone, screenWidth, screenHeight)
     }
 
-    /** The settings or the language changed. */
+    /** Night mode went on or off. Only colors change: the photo stays, and nothing is loaded again. */
+    fun updateNight() {
+        night = shard.prefs.getBoolean(PhotoKeys.NIGHT, false)
+        val color = if (night) NIGHT_TEXT else Color.WHITE
+        clock.color(color)
+        message.setTextColor(color)
+        invalidate()
+    }
+
+    /** Another setting or the language changed. */
     fun refresh() {
         if (width <= 0 || height <= 0 || worker.isShutdown) return
         updateClock()
@@ -180,6 +191,7 @@ internal class PhotoView(
         if (source == PhotoKeys.NONE) return canvas.drawColor(Color.BLACK)
         canvas.drawColor(0xff101823.toInt())
         photo?.let { canvas.drawBitmap(it, transform, paint) }
+        if (night) canvas.drawColor(NIGHT_SHADE)
         if (clock.shown) canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), shade)
     }
 
@@ -195,5 +207,13 @@ internal class PhotoView(
         cancel()
         clock.stop()
         worker.shutdownNow()
+    }
+
+    private companion object {
+        /** Night mode's text: a dim amber, light enough to read across a dark bedroom. */
+        const val NIGHT_TEXT = 0xffa85c2c.toInt()
+
+        /** What night mode puts over a photo: about a sixth of its light is left. */
+        const val NIGHT_SHADE = 0xd4000000.toInt()
     }
 }

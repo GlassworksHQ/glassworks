@@ -256,7 +256,8 @@
     "custom:mushroom-vacuum-card",
     "custom:mushroom-humidifier-card",
     "custom:mushroom-number-card",
-    "custom:mushroom-select-card"
+    "custom:mushroom-select-card",
+    "custom:mushroom-climate-card"
   ],
   "cardProperties": [
     "background",
@@ -11987,6 +11988,45 @@
           "number_of_forecasts": "text",
           "hourly_forecast": "text",
           "hide_precipitation": "text"
+        }
+      }
+    },
+    "viewLayout": {
+      "note": "a view whose own type is one of layout-card's draws only what the layout-card card with that layout_type does (LayoutCardView draws both), checked beside view",
+      "by": "type",
+      "default": "masonry",
+      "cases": {
+        "masonry": "any",
+        "panel": "any",
+        "sidebar": "any",
+        "sections": "any",
+        "custom:grid-layout": {
+          "keys": {
+            "layout": "@layoutCardGrid",
+            "cards": "@layoutCardCells"
+          },
+          "others": "any"
+        },
+        "custom:masonry-layout": {
+          "keys": {
+            "layout": "@layoutCardColumns",
+            "cards": "@layoutCardShown"
+          },
+          "others": "any"
+        },
+        "custom:horizontal-layout": {
+          "keys": {
+            "layout": "@layoutCardColumns",
+            "cards": "@layoutCardShown"
+          },
+          "others": "any"
+        },
+        "custom:vertical-layout": {
+          "keys": {
+            "layout": "@layoutCardColumns",
+            "cards": "@layoutCardShown"
+          },
+          "others": "any"
         }
       }
     },

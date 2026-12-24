@@ -61,6 +61,7 @@ import dev.glassworks.setup.LoadingOverlay
 import dev.glassworks.setup.PageHold
 import dev.glassworks.setup.OfflineText
 import dev.glassworks.setup.holdingPanes
+import dev.glassworks.pocket.PocketMode
 import dev.glassworks.setup.PaneStepFacts
 import dev.glassworks.setup.SetupFlow
 import dev.glassworks.setup.SetupInputs
@@ -282,9 +283,20 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         loadDashboard()
     }
 
+    /** The app is Glassworks Pocket: this activity only opened that one ([onCreate]), and nothing of it was made. */
+    private var handedOver = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = KioskPrefs(this)
+        val front = PocketMode.activity(this, runtime)
+        if (front != runtime.components.mainActivity) {
+            // Its launcher entry is off, so only adb and the app itself still start it: what adb asked goes along.
+            handedOver = true
+            startActivity(Intent(this, front).apply { intent?.takeIf(runtime.app::trustsExtras)?.extras?.let(::putExtras) })
+            finish()
+            return
+        }
         val restarted = prefs.takeSetupUpAtRestart()
         if (restarted) Log.i(TAG, "Setup screen: up again after the app's restart")
         // Recreated (a new language, `set_locale`): the first activity read the restart's mark, so it carries on here.
@@ -1107,6 +1119,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     // ---- intents (see app/README.md):
     //   --es url <url>          set + persist the dashboard URL
+    //   --es mode pocket|panel  Glassworks Pocket (#1878, generic Android only) or the wall panel; restarts the process
     //   --es open <url>         navigate once, without persisting
     //   --ez test_hold true [--ei test_hold_s 1800] [--es test_dashboard http://127.0.0.1:<port>/… or a LAN IP]
     //                           a test's hold (ScreenPolicy.testHold), and its own dashboard while it lasts
@@ -1156,6 +1169,16 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             prefs.urlSetting = it // a URL, or "auto"
             needsRestart = needsRestart || prefs.engineStart() != oldStart // hosts, or the dashboard's origin (#198)
             if (fromNewIntent) loadDashboard()
+        }
+        intent.getStringExtra("mode")?.let { mode ->
+            intent.removeExtra("mode")
+            if (PocketMode.choose(this, runtime, pocket = mode == "pocket")) {
+                // Posted: only an activity in front may start the app again, and a cold start isn't there yet. No
+                // permission dialog on the way: it would take the front.
+                askingPermissions = true
+                handler.post(::restartProcess)
+                return
+            }
         }
         intent.getStringExtra("ha_discovered")?.let { if (fromNewIntent) onHaFound(it) }
         if (intent.getBooleanExtra("open_settings", false)) glassworks.frame.openSystemSettings(this)
@@ -1535,7 +1558,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         VitroSentinel.restarting() // the app's own restart isn't a failed start: a start that stayed up clears its strikes
         // the setup screen comes back first in the new process, so the dashboard never shows in between
         prefs.markSetupUpAtRestart(::setupOverlay.isInitialized && setupOverlay.isShowing && !setupPreview)
-        val main = glassworks.components.mainActivity
+        val main = PocketMode.activity(this, runtime)
         val onScreen = resumed && RestartActivity.start(this, main)
         Log.i(TAG, "restarting: ${if (onScreen) "reopened by RestartActivity" else "reopened by an alarm"}")
         if (!onScreen) {
@@ -1867,6 +1890,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     override fun onDestroy() {
+        if (handedOver) return super.onDestroy()
         HaAuth.removeListener(authListener)
         Language.removeListener(languageListener)
         extensionLayer?.detach()

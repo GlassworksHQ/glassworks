@@ -172,6 +172,13 @@ class LogbookPanelViewTest {
         assertTrue("2 px of it", bmp.getPixel(at.left + 2, at.centerY()) != primary)
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
         assertFalse(v.highlight.shown)
+        // Closed before the time is up, it would stand over the results.
+        changeSources(v).performClick()
+        assertTrue(v.highlight.shown)
+        // The chip in its header.
+        all(v.sourcesPaneView!!).first { it.hasOnClickListeners() }.performClick()
+        assertTrue(v.sourcesPaneView == null)
+        assertFalse(v.highlight.shown)
     }
 
     @Test

@@ -148,6 +148,11 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
             // state-card-display.ts sets direction:ltr only on .state.has-unit_of_measurement.
             val unit = s != null && "unit_of_measurement" in s.attributes
             if (value is GeckoCutText) value.pageParagraph = !unit
+            // With it, the state's `margin-inline-start` is on its left, the row's end once it is mirrored.
+            if (pageRtl(value)) (value.layoutParams as LinearLayout.LayoutParams).let { lp ->
+                val side = if (unit) ctx.px(16f) else 0
+                if (lp.marginEnd != side) { lp.marginEnd = side; value.requestLayout() }
+            }
             val text = s?.let { MoreInfoStateHeader.stateCardDisplay(it, ctx.now()) } ?: HaText.ui("state.default.unknown")
             val mark = if (unit && pageRtl(value)) directionMark(value, rtl = false, text = text) else null
             value.text = if (mark == null) text else mark + text
