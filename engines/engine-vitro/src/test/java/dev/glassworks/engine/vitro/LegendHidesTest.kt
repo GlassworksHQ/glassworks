@@ -45,7 +45,7 @@ class LegendHidesTest {
     private var stream: ((JSONObject, Boolean) -> Unit)? = null
     private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val ctx by lazy {
-        testContext(activity, store, session = testSession(store = store, now = { now }, haConfig = { JSONObject().put("version", "2026.12.1") },
+        testContext(activity, store, session = testSession(store = store, now = { now }, haConfig = { JSONObject().put("version", "2026.12.1").put("unit_system", JSONObject().put("temperature", "°C")) },
             openMoreInfo = { opened += it }, subscribeWsFresh = { _, onEvent, _ -> stream = onEvent; { } }, callWs = { _, done -> done(false, null, null) }), viewIndex = -1)
     }
 
