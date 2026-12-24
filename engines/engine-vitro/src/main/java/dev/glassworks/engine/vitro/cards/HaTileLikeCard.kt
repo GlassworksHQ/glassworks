@@ -89,7 +89,7 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
      * GeckoView floors that (1.5 to 1 at 1.5x), so the container runs half a px past each edge, and the card is 83 px tall
      * around its 84, as a tile is ([TileCardView]). At 84 every such card in a stack pushed the next one a px down (#4141).
      */
-    private val containerOver: Float get() = drawnBorderPx - ctx.theme.cardBorderWidthDp * ctx.dp
+    private val containerOver: Float get() = laidBorderPx - cardTheme.cardBorderWidthDp * ctx.dp
 
     /** Where that container starts, px from the row's own top: half a px over it at 1.5x. For a text placed by the container's middle. */
     protected val containerStart: Float get() = if (containerLinesExact) containerOver - (row.layoutParams as MarginLayoutParams).topMargin else 0f
