@@ -13,11 +13,16 @@ import dev.glassworks.engine.vitro.cards.ChartZoom
 import dev.glassworks.engine.vitro.cards.HaLineChart
 import dev.glassworks.engine.vitro.cards.HaTimelineChart
 import dev.glassworks.engine.vitro.cards.LineChartSpec
+import dev.glassworks.engine.vitro.cards.TimeAxis
 import dev.glassworks.engine.vitro.cards.TimelineRow
 import dev.glassworks.engine.vitro.cards.TimelineState
 import dev.glassworks.engine.vitro.cards.inWindow
+import dev.glassworks.engine.vitro.data.HaLocale
+import java.util.TimeZone
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -33,6 +38,17 @@ class ZoomedChartTest {
     private val ctx by lazy { testContext(Robolectric.buildActivity(Activity::class.java).setup().get()) }
     private val hour = 3_600_000L
     private val start = 1_794_412_800_000L // 2026-11-11T16:00:00Z
+
+    private val zone = TimeZone.getDefault()
+
+    /** The machine's own zone would move the marks. */
+    private fun inZone(id: String) {
+        TimeZone.setDefault(TimeZone.getTimeZone(id))
+        HaLocale.deviceZoneChanged(null)
+    }
+
+    @Before fun chicago() = inZone("America/Chicago")
+    @After fun restore() = inZone(zone.id)
 
     private fun line(vararg points: Pair<Int, Double>) =
         ChartLine(DoubleArray(points.size) { (start + points[it].first * hour).toDouble() }, DoubleArray(points.size) { points[it].second }, 0, 1.5f, step = true)
@@ -67,9 +83,15 @@ class ZoomedChartTest {
         val day = marks(scene(1, ChartZoom(40.0, 60.0)))
         assertTrue("$day", day.size >= 4 && day.all { ":" in it || "Nov" in it })
         // Over two days a mark is a day at least (`minInterval`), and stays that when it's zoomed to a few hours.
-        val week = marks(scene(7, ChartZoom(50.0, 53.0)))
-        assertTrue("$week", week.size <= 1)
+        val part = ChartZoom(50.0, 53.0)
+        assertEquals("10 PM to 3 AM", 1, marks(scene(7, part)).size)
         assertTrue(marks(scene(7, ChartZoom.WHOLE)).size >= 6)
+        // Where no midnight is in the part, 4 to 9 AM here, ECharts goes on to hours: these are what 6.1.0 gives for it.
+        inZone("UTC")
+        val (from, to) = part.axis(start, start + 7 * 24 * hour)
+        val ticks = TimeAxis.timeTicks(from, to, minInterval = 24 * hour).filterNot { it.notNice }
+        assertEquals((0..10).map { from + it * hour / 2 }, ticks.map { it.value })
+        assertTrue(marks(scene(7, part)).size >= 5)
     }
 
     @Test fun aTimelinesBarIsCutAtTheEndsWithItsWordInside() {

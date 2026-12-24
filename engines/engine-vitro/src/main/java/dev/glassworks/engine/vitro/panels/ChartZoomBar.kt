@@ -326,7 +326,7 @@ internal class ChartZoomSlider(
             info.rangeInfo = AccessibilityNodeInfo.RangeInfo.obtain(AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_FLOAT, least.toFloat(), most.toFloat(), value.toFloat())
             if (value < most) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
             if (value > least) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
-            if (Platform.hasSetProgressAction) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS)
+            VitroAccess.offerSetProgress(info)
             if (Platform.hasStateDescription) VitroAccess.Api30.setStateDescription(info, if (part == Part.RANGE) percent(zoom.start) + " – " + percent(zoom.end) else percent(value))
         }
 
