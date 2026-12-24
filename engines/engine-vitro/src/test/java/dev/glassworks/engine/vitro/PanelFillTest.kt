@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.ui.PanelScrollView
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -204,13 +205,36 @@ class PanelFillTest {
         }
     }
 
-    /** The view's height changes (the header shows, a keyboard): the card follows, shorter too. */
+    /**
+     * The view changes its size (the header shows, a keyboard, a sidebar): the card follows, also narrower alone, where its text takes
+     * more lines and makes it taller than the view, and back.
+     */
     @Test
-    fun theCardFollowsTheViewsHeight() = panel("""{"type":"entities","entities":["light.a"]}""") { scroll ->
-        for (h in listOf(300, 420)) {
-            scroll.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
-            assertEquals(h, cards(scroll).single().measuredHeight)
+    fun theCardFollowsTheViewsSize() {
+        val text = List(60) { "word" }.joinToString(" ")
+        panel("""{"type":"markdown","content":"$text"}""") { scroll ->
+            fun at(w: Int, h: Int): Pair<Int, Int> {
+                scroll.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+                scroll.layout(0, 0, w, h)
+                return cards(scroll).single().let { it.width to it.height }
+            }
+            assertEquals(960 to 300, at(960, 300))
+            assertEquals(960 to 420, at(960, 420))
+            assertEquals(480 to 420, at(480, 420))
+            val narrow = at(100, 420)
+            assertTrue("taller than the view: $narrow", narrow.first == 100 && narrow.second > 420)
+            assertEquals(960 to 420, at(960, 420))
         }
+    }
+
+    /** `--view-container-inset-bottom` is padding of the view's container: the card ends above it, and nothing scrolls. */
+    @Test
+    fun theCardEndsAboveTheBottomInset() = panel("""{"type":"entities","entities":["light.a"]}""") { scroll ->
+        scroll.applyBottomInset(40)
+        scroll.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(480, MeasureSpec.EXACTLY))
+        scroll.layout(0, 0, 960, 480)
+        assertEquals(440, cards(scroll).single().height)
+        assertFalse(scroll.canScrollVertically(1))
     }
 
     private fun assertEquals(what: String, want: Int, got: Int, within: Int) = assertTrue("$what: $got, not $want", kotlin.math.abs(want - got) <= within)
