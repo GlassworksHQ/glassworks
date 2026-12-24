@@ -39,6 +39,8 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.fonts.WebFonts
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.GeckoTextCentre
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.ImageLoads
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -425,6 +427,15 @@ class VitroRender(
         return Triple(x, center, first.third)
     }
 
+    /** How far a line [GeckoCutText.centreExactly] centers is drawn from where its [layout] says, px: the layout doesn't know. */
+    private fun centreShift(vt: VitroText, layout: Layout): Float {
+        val view = vt.view as? GeckoCutText ?: return 0f
+        if (!view.centreExactly || view.layout !== layout || layout.lineCount != 1 || layout.getEllipsisCount(0) > 0) return 0f
+        if (!GeckoTextCentre.isHorizontallyCentred(view.gravity, view.layoutDirection)) return 0f
+        val box = view.width - view.compoundPaddingLeft - view.compoundPaddingRight
+        return GeckoTextCentre.androidCentredLeft(layout, box, view.paint) + view.textOriginPx - layout.getLineLeft(0)
+    }
+
     /** Where offset [o] of [vt]'s text sits (left, vertical center, CSS px, in the page) and its font size (CSS px). */
     fun textMetrics(vt: VitroText, o: Int): Triple<Double, Double, Double> {
         val (vx, vy) = ParityViews.contentOrigin(root, vt.view)
@@ -435,7 +446,7 @@ class VitroRender(
         }
         val layout = vt.layout ?: return Triple(vx / density.toDouble(), vy / density.toDouble(), size.toDouble())
         val line = layout.getLineForOffset(o)
-        val x = vx + vt.originX + layout.getPrimaryHorizontal(o)
+        val x = vx + vt.originX + layout.getPrimaryHorizontal(o) + centreShift(vt, layout)
         val fm = vt.paint.fontMetrics
         val ratio = size * density / vt.paint.textSize
         val center = vy + vt.originY + layout.getLineBaseline(line) + (fm.ascent + fm.descent) / 2f * ratio

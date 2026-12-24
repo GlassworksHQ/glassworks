@@ -476,16 +476,16 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
          * half going down (in the device run's 116 button names every start at .5 drew a px left and every one from
          * .55 drew right). [android.text.Layout] centers a line on whole px of its own
          * (`(width - (lineMax & ~1)) >> 1`), which lands a px right of that
-         * in most cards (25 of 29 names at 324 and 672 px). Outside a grid cell the card's width is what its column says
-         * it is ([ExactOrigin.exactWidthOf]), else its view's. 0 for a span of several lines (each one centers on its own width: [lineShifts]).
+         * in most cards (25 of 29 names at 324 and 672 px). 0 outside a grid cell (a masonry column's own fraction isn't
+         * carried) and for a span of several lines (each one centers on its own width: [lineShifts]).
          */
         private fun snapShift(tv: TextView, viewLeft: Int, width: Int): Int {
             val layout = tv.layout ?: return 0
             if (layout.lineCount != 1 || tv.gravity and Gravity.HORIZONTAL_GRAVITY_MASK != Gravity.CENTER_HORIZONTAL) return 0
             val card = this@ButtonCardView
-            val exact = (card.layoutParams as? dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams)?.exactWidthCss
-                ?.takeIf { !it.isNaN() }?.let { it * ctx.dp } ?: ExactOrigin.exactWidthOf(card) ?: card.width.toFloat()
-            return lineShift(tv, layout, 0, viewLeft, width + (exact - card.width))
+            val exactCss = (card.layoutParams as? dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams)?.exactWidthCss
+                ?.takeIf { !it.isNaN() } ?: return 0
+            return lineShift(tv, layout, 0, viewLeft, width + (exactCss * ctx.dp - card.width))
         }
 
         /**

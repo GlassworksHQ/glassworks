@@ -297,7 +297,11 @@ internal class ForecastLabelsRow(private val ctx: VitroCardContext) : ViewGroup(
         placeLabels()
     }
 
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = placeLabels()
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        // Another width than the box was given for: the view's own until the next one comes.
+        if (abs(track - width) >= 2f) { start = 0f; track = Float.NaN }
+        placeLabels()
+    }
 
     private fun placeLabels() {
         val n = childCount
