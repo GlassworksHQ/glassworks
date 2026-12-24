@@ -78,6 +78,9 @@ internal class ViewCache private constructor(private val trees: LinkedHashMap<In
     /** Where each view that was dropped was scrolled, for when it's built again ([KeptViews]). */
     val droppedScrolls = HashMap<String, Int>()
 
+    /** The text somebody had typed in a dropped view's cards and not sent, by the card ([Draft.draftKey]). */
+    val droppedDrafts = HashMap<String, Map<String, String>>()
+
     /**
      * The key [sidebarTabs] and [sidebarScrolls] keep [view] under: its `path`, else its title and place. A refresh
      * of the dashboard that moves its views doesn't hand one view's tab to another.
@@ -90,6 +93,7 @@ internal class ViewCache private constructor(private val trees: LinkedHashMap<In
         sidebarTabs.clear()
         sidebarScrolls.clear()
         droppedScrolls.clear()
+        droppedDrafts.clear()
     }
 
     /** For each cached view, the scripts its islands could load when it was built ([IslandScripts]). */
@@ -115,10 +119,10 @@ internal class ViewCache private constructor(private val trees: LinkedHashMap<In
     }
 
     /**
-     * The view to drop next to keep at most [MAX_CACHED_VIEWS] built: the one shown longest ago that is not [keep], or
-     * null when the cache is within it (or holds nothing else).
+     * The view to drop next to keep at most [MAX_CACHED_VIEWS] built: the one shown longest ago that is neither [keep] nor
+     * the [home] view ([KeptViews.home]), or null when the cache is within it (or holds nothing else).
      */
-    fun nextToEvict(keep: Int): Int? = if (size > MAX_CACHED_VIEWS) keys.firstOrNull { it != keep } else null
+    fun nextToEvict(keep: Int, home: Int? = null): Int? = if (size > MAX_CACHED_VIEWS) keys.firstOrNull { it != keep && it != home } else null
 
     companion object {
         /** How many built views stay alive at most ([nextToEvict]). */

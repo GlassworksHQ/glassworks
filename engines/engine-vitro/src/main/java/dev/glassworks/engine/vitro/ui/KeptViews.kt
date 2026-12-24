@@ -12,9 +12,13 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.ScrollView
 
-/** A card with text somebody typed and hasn't sent: its view isn't dropped by time ([KeptViews]). */
+/** A card somebody types in: its view isn't dropped by time while it has text that wasn't sent ([KeptViews]). */
 internal interface Draft {
-    val hasDraft: Boolean
+    /** The text, empty without any. */
+    var draft: String
+
+    /** Which card it is, as the view is built again: its config. */
+    val draftKey: String
 }
 
 /**
@@ -27,9 +31,9 @@ internal interface Draft {
  * - When Android runs low on memory ([lowMemory]) they all go at once, the last visited too. Only then do views with web
  *   cards go: their pages load anew. Android 14 and later tell no app in front, so there it's time alone.
  *
- * One view at a time while the main thread is idle, and never under a finger, a sheet, the keyboard or a build. Its cards
+ * One view at a time while the main thread is idle, and never under a finger, a sheet or a build, nor by time while somebody types. Its cards
  * leave the page a few at a time ([takeApart]): a heavy view's in one go took 137 ms on the Shelly XL. A dropped view is
- * built again as it opens, scrolled to where it was. What a card remembers by itself (a swipe-card's page, a
+ * built again as it opens, scrolled to where it was, with the text that wasn't sent. What a card remembers by itself (a swipe-card's page, a
  * hidden legend entry) starts over, as it does after a change of theme. Main thread.
  */
 internal class KeptViews(private val owner: VitroView) {
@@ -49,6 +53,12 @@ internal class KeptViews(private val owner: VitroView) {
     private val apart = ArrayDeque<View>()
     private val takeApart = Runnable { takeApart() }
 
+    /** The time a slice goes by (tests). */
+    internal var clock: () -> Long = SystemClock::uptimeMillis
+
+    /** What the focused field said at the last [look]: while it changes, somebody is typing. */
+    private var typed: String? = null
+
     /** View [index] is the one on screen from now on. */
     fun shown(index: Int) {
         if (index == current) return
@@ -59,10 +69,14 @@ internal class KeptViews(private val owner: VitroView) {
         look()
     }
 
-    /** Android's [level] of memory pressure ([ComponentCallbacks2.onTrimMemory]). */
+    /**
+     * Android's [level] of memory pressure ([ComponentCallbacks2.onTrimMemory]). Two of them only say that the app isn't in
+     * front, `UI_HIDDEN` and `BACKGROUND`, the ones Android 14 and later still sends.
+     */
     @Suppress("DEPRECATION")
     fun lowMemory(level: Int) {
-        if (level < ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW || level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) return
+        val runningLow = level in ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW until ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
+        if (!runningLow && level < ComponentCallbacks2.TRIM_MEMORY_MODERATE) return
         low = true
         look()
     }
@@ -72,17 +86,22 @@ internal class KeptViews(private val owner: VitroView) {
         stopped = true
         owner.mainHandler.removeCallbacks(look)
         owner.mainHandler.removeCallbacks(takeApart)
-        apart.forEach(::releaseBuildListeners)
         apart.clear()
     }
 
-    /** Drops built view [index], which opens again where it's scrolled to now. */
+    /** Drops built view [index], which opens again as it is now: scrolled to the same place, with the same text typed. */
     fun drop(index: Int) {
-        val view = owner.dashboard?.views?.getOrNull(index)
-        val y = scrollOf(owner.viewCache[index])?.scrollY ?: 0
-        if (view != null && y > 0) owner.viewCache.droppedScrolls[owner.viewCache.viewKey(view)] = y
+        val cache = owner.viewCache
+        owner.dashboard?.views?.getOrNull(index)?.let(cache::viewKey)?.let { key ->
+            scrollOf(cache[index])?.scrollY?.takeIf { it > 0 }?.let { cache.droppedScrolls[key] = it }
+            val drafts = drafts(index).filter { it.draft.isNotBlank() }.associate { it.draftKey to it.draft }
+            if (drafts.isNotEmpty()) cache.droppedDrafts[key] = drafts
+        }
         left -= index
-        apart += owner.forgetView(index, keepIslands = false)
+        val trees = owner.forgetView(index, keepIslands = false)
+        // All of it stops listening now: a card still on the page could make new ones for a change that comes meanwhile.
+        trees.forEach(::releaseBuildListeners)
+        apart += trees
         owner.mainHandler.removeCallbacks(takeApart)
         owner.mainHandler.post(takeApart)
     }
@@ -93,11 +112,10 @@ internal class KeptViews(private val owner: VitroView) {
             if (apart.isNotEmpty()) owner.mainHandler.postDelayed(takeApart, SOON_MS)
             return
         }
-        val end = SystemClock.uptimeMillis() + SLICE_MS
-        while (apart.isNotEmpty() && SystemClock.uptimeMillis() < end) {
+        val end = clock() + SLICE_MS
+        while (apart.isNotEmpty() && clock() < end) {
             val tree = apart.first()
             val card = lastCard(tree)
-            releaseBuildListeners(card)
             (card.parent as? ViewGroup)?.removeView(card)
             if (card === tree) apart.removeFirst()
         }
@@ -108,11 +126,24 @@ internal class KeptViews(private val owner: VitroView) {
     private fun lastCard(v: View): View =
         if (v is ViewGroup && v !is CardSurface && v.childCount > 0) lastCard(v.getChildAt(v.childCount - 1)) else v
 
-    /** View [index] was built: it goes back to where it was scrolled as it was dropped. */
+    /** View [index] is being built: it goes back to where it was scrolled as it was dropped, as soon as it's tall enough. */
     fun built(index: Int) {
-        val y = owner.dashboard?.views?.getOrNull(index)?.let { owner.viewCache.droppedScrolls.remove(owner.viewCache.viewKey(it)) } ?: return
+        val y = owner.dashboard?.views?.getOrNull(index)?.let { owner.viewCache.droppedScrolls[owner.viewCache.viewKey(it)] } ?: return
         scrollOf(owner.viewCache[index])?.let { owner.scrollOnLayout(it, y) }
     }
+
+    /** All of view [index] is built: the text comes back, and nothing is kept for it. Until then somebody may leave again. */
+    fun finished(index: Int) {
+        val key = owner.dashboard?.views?.getOrNull(index)?.let(owner.viewCache::viewKey) ?: return
+        owner.viewCache.droppedScrolls -= key
+        val texts = owner.viewCache.droppedDrafts.remove(key) ?: return
+        for (d in drafts(index)) if (d.draft.isEmpty()) texts[d.draftKey]?.let { d.draft = it }
+    }
+
+    private fun drafts(index: Int) = drafts(owner.viewCache[index]) + drafts(owner.viewCache.overlayFrames[index])
+
+    private fun drafts(v: View?): List<Draft> =
+        if (v is Draft) listOf(v) else (v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { drafts(g.getChildAt(it)) } }.orEmpty()
 
     private fun look() {
         owner.mainHandler.removeCallbacks(look)
@@ -146,11 +177,18 @@ internal class KeptViews(private val owner: VitroView) {
     }
 
     private fun holds(v: View): Boolean =
-        v is dev.glassworks.engine.vitro.cards.IslandCard || (v as? Draft)?.hasDraft == true ||
+        v is dev.glassworks.engine.vitro.cards.IslandCard || (v as? Draft)?.draft?.isNotBlank() == true ||
             v is ViewGroup && (0 until v.childCount).any { holds(v.getChildAt(it)) }
 
     private fun busy(): Boolean = owner.session?.stateDraws?.fingerOn == true || owner.sheetOpen ||
-        owner.scheduler.building != null || owner.findFocus() is EditText
+        owner.scheduler.building != null || !low && typing()
+
+    /** Whether the focused field changed since the last time. A field can keep the focus for days with nobody there. */
+    private fun typing(): Boolean {
+        val before = typed
+        typed = (owner.findFocus() as? EditText)?.text?.toString()
+        return typed != null && typed != before
+    }
 
     private fun scrollOf(tree: View?): ScrollView? = when (tree) {
         is ScrollView -> tree

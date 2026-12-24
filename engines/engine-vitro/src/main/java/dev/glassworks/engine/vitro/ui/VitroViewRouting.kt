@@ -338,7 +338,10 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
  * ([SlicedBuild]), and the longest of them.
  */
 internal fun VitroView.finishBuild(index: Int, viewCfg: ViewConfig, t0: Long, cached: Boolean, slices: Int = 1, longestSliceMs: Long = -1) {
-    if (!cached) scheduler.rebuildWhenStatesLand(index, guessedStates.toSet())
+    if (!cached) {
+        scheduler.rebuildWhenStatesLand(index, guessedStates.toSet())
+        keptViews.finished(index)
+    }
     // Islands the build didn't take back (their card is gone or changed) close; only this view's islands run.
     closePooledIslands()
     updateIslandsShown()
@@ -406,7 +409,7 @@ internal class BuiltViewReport(val view: ViewConfig, val scripts: IslandScripts,
  */
 internal fun VitroView.trimViewCache(keep: Int) {
     while (true) {
-        val oldest = viewCache.nextToEvict(keep) ?: return
+        val oldest = viewCache.nextToEvict(keep, keptViews.home()) ?: return
         keptViews.drop(oldest)
     }
 }
