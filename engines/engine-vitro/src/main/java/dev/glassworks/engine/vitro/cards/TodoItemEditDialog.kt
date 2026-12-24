@@ -137,7 +137,7 @@ internal class TodoItemEditDialog(
         dialog = d
         view = v
         v.playEnter()
-        OpenWindows.add(OpenWindows.Window(ctx.context, input = true, unsaved = ::isDirty, dialog = d) { close(now = true) })
+        OpenWindows.add(OpenWindows.Window(ctx.context, input = true, unsaved = ::hasChanges, dialog = d) { close(now = true) })
     }.isSuccess
 
     /** Closes the editor and any picker or delete confirmation it opened, without sending unsaved edits. */
