@@ -39,8 +39,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * One logbook row (`logbook/event_stream`). [whenSec] is epoch seconds; the `context*` fields are what HA tells its
- * cause from (the user and run ids aren't kept).
+ * One logbook row (`logbook/event_stream`, `logbook/get_events`). [whenSec] is epoch seconds; the `context*` fields are
+ * what HA tells its cause from.
  */
 data class LogbookEntry(
     val entityId: String?,
@@ -63,6 +63,11 @@ data class LogbookEntry(
     val icon: String? = null,
     /** An event entity's `attributes.event_type`: what its row says (`localizeStateMessage`). */
     val eventType: String? = null,
+    /** What the rows of one run share (`context_id`). Core sends it on the automation's or script's own row only. */
+    val contextId: String? = null,
+    /** The automation or script of a run row and its run (`item_id`, `run_id`, from 2026.12), for its trace. */
+    val itemId: String? = null,
+    val runId: String? = null,
 )
 
 /**
@@ -416,6 +421,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                     contextName = str("context_name"), contextState = str("context_state"), contextMessage = str("context_message"),
                     contextUserId = str("context_user_id"), icon = str("icon"),
                     eventType = o.optJSONObject("attributes")?.let { a -> if (a.has("event_type") && !a.isNull("event_type")) a.opt("event_type")?.toString() else null },
+                    contextId = str("context_id"), itemId = str("item_id"), runId = str("run_id"),
                 )
             }
             return out
