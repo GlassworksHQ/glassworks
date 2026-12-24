@@ -216,6 +216,7 @@ class PhotoViewTest {
         val view = show(PhotoKeys.HA)
         val until = System.nanoTime() + 10_000_000_000L
         while (Color.red(draw(view).getPixel(720, 5)) !in 30..60 && System.nanoTime() < until) { main.idle(); Thread.sleep(20) }
+        assertTrue("the white photo is there", Color.red(draw(view).getPixel(720, 5)) in 30..60)
         val text = texts(view)[0].currentTextColor
         // Large text wants 3 to 1. Beside the clock, not under it.
         val behind = draw(view).getPixel(1400, clock(view).top + 10)
