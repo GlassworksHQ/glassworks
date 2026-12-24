@@ -420,20 +420,27 @@ internal object EntityRowControls {
     private const val SERVICES_TTL_MS = 60_000L
 
     /** more-info-script uses the registry's unique_id for both the form and Run, even after an entity rename. */
-    internal fun scriptService(ctx: VitroCardContext, entityId: String, answer: (String, JSONObject?) -> Unit) {
+    internal fun scriptService(ctx: VitroCardContext, entityId: String, answer: (String, JSONObject?) -> Unit) =
+        scriptServiceRead(ctx, entityId, fresh = false) { name, service, _ -> answer(name, service) }
+
+    /**
+     * [scriptService], and whether it could be read: a script Home Assistant doesn't list has none, which is another answer than
+     * no answer. [fresh]: never from what's kept, for a caller that runs the script by what its fields are now.
+     */
+    internal fun scriptServiceRead(ctx: VitroCardContext, entityId: String, fresh: Boolean, answer: (String, JSONObject?, Boolean) -> Unit) {
         ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", entityId)) { ok, entry, error ->
             ctx.main.post {
                 val name = (entry as? JSONObject)?.text("unique_id") ?: entityId.substringAfter('.')
                 // Only a missing entry lets us use the object id. A failed lookup could target another script.
-                if (!ok && error?.text("code") != "not_found") answer(name, null)
-                else scriptServices(ctx, name) { answer(name, action(it, name)) }
+                if (!ok && error?.text("code") != "not_found") answer(name, null, false)
+                else scriptServices(ctx, name, fresh) { answer(name, action(it, name), it != null) }
             }
         }
     }
 
-    internal fun scriptServices(ctx: VitroCardContext, name: String, answer: (JSONObject?) -> Unit) {
+    internal fun scriptServices(ctx: VitroCardContext, name: String, fresh: Boolean = false, answer: (JSONObject?) -> Unit) {
         val cached = synchronized(servicesCache) { servicesCache[ctx.store] }
-        if (cached != null && System.currentTimeMillis() - cached.first < SERVICES_TTL_MS && hasFields(action(cached.second, name))) {
+        if (!fresh && cached != null && System.currentTimeMillis() - cached.first < SERVICES_TTL_MS && hasFields(action(cached.second, name))) {
             answer(cached.second)
             return
         }
@@ -452,7 +459,9 @@ internal object EntityRowControls {
     private fun lockControl(ctx: VitroCardContext, row: EntityRowConfig, name: () -> String, rowContentWidth: () -> Int): Control =
         singleButton(ctx, row, name, rowContentWidth, { s -> lockLabel(if (s?.state == "locked") "unlock" else "lock") }, guardTap = true) { s ->
             val service = if (s.state == "locked") "unlock" else "lock"
-            val send = { code: String? ->
+            val request = LockRequests.next(ctx.store, row.entity)
+            fun send(code: String?) {
+                if (!request.last) return
                 val data = JSONObject().put("entity_id", row.entity)
                 if (code != null) data.put("code", code)
                 ctx.callService("lock", service, data, null)
@@ -466,7 +475,7 @@ internal object EntityRowControls {
                         ?.optString("default_code", "")?.takeIf { it.isNotEmpty() } else null
                     ctx.main.post {
                         // Another Home Assistant or sign-in since: the press was for the last one's lock.
-                        if (home == HaConfirmDialog.home) { if (defaultCode != null) send(null) else askCode(ctx, service) { send(it) } }
+                        if (home == HaConfirmDialog.home && request.last) { if (defaultCode != null) send(null) else askCode(ctx, service) { send(it) } }
                     }
                 }
             }

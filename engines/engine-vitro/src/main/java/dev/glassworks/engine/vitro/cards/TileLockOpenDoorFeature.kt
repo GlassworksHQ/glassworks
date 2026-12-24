@@ -87,6 +87,8 @@ internal fun TileCardView.buildLockOpenDoorFeature(entityId: String): View {
             at = OpenDoor.NORMAL
         }
     }
+    // Another view, the screen off, the screensaver, or scrolled away: the tile stays where it is, and asks again.
+    featurePausers += { paused -> if (paused && at != OpenDoor.NORMAL) go(OpenDoor.NORMAL) }
     featureBinders += show
     return holder
 }

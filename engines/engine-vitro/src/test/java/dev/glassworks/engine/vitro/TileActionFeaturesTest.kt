@@ -222,6 +222,8 @@ class TileActionFeaturesTest {
         opened.clear()
         state("script.$name", "off")
         (mount("script.$name", """{"type":"button"$more}""") as TextButtonGroup).at(0).press()
+        registry!!(true, JSONObject().put("unique_id", name), null)
+        ShadowLooper.idleMainLooper()
         assertTrue("nothing runs before its fields are known", calls.isEmpty() && opened.isEmpty())
         val list = fields?.let { JSONObject("""{"script":{"$name":{"fields":$it}}}""") }
         services!!(list != null, list, null)
@@ -231,7 +233,6 @@ class TileActionFeaturesTest {
 
     @Test
     fun aScriptThatNeedsAFieldOpensItsMoreInfo() {
-        // A script each: fields that were read are kept for a minute.
         assertEquals(listOf("""script.turn_on {"entity_id":"script.a"}"""), script("a", "", "{}"))
         assertEquals(listOf("""script.turn_on {"entity_id":"script.b"}"""), script("b", "", """{"room":{"required":false}}"""))
         assertEquals(listOf("more info script.c"), script("c", "", """{"room":{"required":true}}"""))

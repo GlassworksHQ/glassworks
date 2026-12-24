@@ -64,7 +64,6 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
     // ha-state-control-lock-toggle's `ha-control-switch`, `_isOn` its local state until the next state.
     private val toggle = HaControlSwitchView(ctx, "mdi:lock", "mdi:lock-open-variant")
     private var isOn = false
-    private var action = 0L
 
     // Its two buttons while the state is `unknown`.
     private val unknownButtons = LinearLayout(ctx.context).apply {
@@ -217,18 +216,19 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
         val s = ctx.store[entityId] ?: return
         if (released || s.state == "unavailable") return
         // Already sent services can overlap as in HA. A delayed lookup or prompt must never send an older
-        // action after a later tap or after this sheet has been replaced.
-        val request = ++action
-        fun current() = !released && request == action && ctx.store[entityId]?.let { it.state != "unavailable" } == true
+        // action after a later tap, here or on a card ([LockRequests]), or after this sheet has been replaced.
+        val request = LockRequests.next(ctx.store, entityId)
+        fun current() = !released && request.last && ctx.store[entityId]?.let { it.state != "unavailable" } == true
         fun cancel() { if (current()) onCancel() }
         fun send(code: String?) {
             if (!current()) return
             val data = JSONObject().put("entity_id", entityId)
             if (code != null) data.put("code", code)
+            val connected = ctx.haConnected()
             ctx.callServiceWithOutcome("lock", service, data, null) { outcome ->
                 if (outcome == ServiceCallOutcome.REFUSED) cancel()
             }
-            onSent()
+            if (connected) onSent()
         }
         if ((s.attributes["code_format"] as? String).isNullOrEmpty()) {
             send(null)

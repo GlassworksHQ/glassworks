@@ -47,15 +47,16 @@ internal fun TileCardView.buildButtonFeature(cfg: JSONObject, entityId: String):
         if (domain != "script") return run()
         asking = true
         val home = HaConfirmDialog.home
-        val name = entityId.substringAfter('.')
-        EntityRowControls.scriptServices(ctx, name) { services ->
+        // By its registry name, which a renamed script keeps, and as Home Assistant has it now: a script reloaded since the
+        // last press may need a field more. One that HA doesn't list runs, as there; without an answer it doesn't.
+        EntityRowControls.scriptServiceRead(ctx, entityId, fresh = true) { _, service, read ->
             asking = false
-            val fields = EntityRowControls.action(services, name)?.optJSONObject("fields")
+            val fields = service?.optJSONObject("fields")
             fun missing(field: String) = fields?.optJSONObject(field)?.opt("required") == true && (data as? JSONObject)?.has(field) != true
             when {
                 // Another Home Assistant or sign-in since, or the script went: the press was for the last one's.
                 home != HaConfirmDialog.home || !isAttachedToWindow || !ready() -> Unit
-                services == null || fields?.keys()?.asSequence()?.any(::missing) == true -> ctx.openMoreInfo(entityId)
+                !read || fields?.keys()?.asSequence()?.any(::missing) == true -> ctx.openMoreInfo(entityId)
                 else -> run()
             }
         }
@@ -140,6 +141,7 @@ internal fun TileCardView.buildDateSetFeature(entityId: String): View {
         val now = ctx.store[entityId]
         if (dialog != null || !usable(now)) return
         val day = Regex("""^\d{4}-\d{2}-\d{2}""").find(now?.state.orEmpty())?.value?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        // On the screen: the dialog's window needn't start where this one does.
         val at = IntArray(2).also(group::getLocationOnScreen)
         val box = Rect(at[0], at[1], at[0] + group.width, at[1] + group.height)
         dialog = DatePickerDialog(ctx, day, ::set, anchor = box) { dialog = null }.takeIf { it.show() }
