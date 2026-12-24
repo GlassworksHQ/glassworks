@@ -106,7 +106,8 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
             pending = if (dock == "auto") "docked" else "auto"
             val base = owner.session?.haBase
             if (!base.isNullOrBlank()) {
-                val items = owner.session?.pageStorage?.invoke() ?: JSONObject()
+                // A copy: the storage's own is read by others.
+                val items = JSONObject(owner.session?.pageStorage?.invoke()?.toString() ?: "{}")
                 items.put("dockedSidebar", JSONObject.quote(pending))
                 HaPageStorage.putLater(context, base, items.toString())
             }

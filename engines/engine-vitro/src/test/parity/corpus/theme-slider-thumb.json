@@ -1,0 +1,31 @@
+{
+ "title": "A theme with its own color for the slider thumb (#3878)",
+ "frames": [
+  "s1"
+ ],
+ "theme_vars": {
+  "ha-slider-thumb-color": "#ff9800"
+ },
+ "card": {
+  "type": "entities",
+  "entities": [
+   "input_number.level"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "input_number.level": {
+    "state": "60",
+    "last_changed": "-20m",
+    "attributes": {
+     "min": 0,
+     "max": 100,
+     "step": 1,
+     "mode": "slider",
+     "friendly_name": "Fan level",
+     "editable": true
+    }
+   }
+  }
+ }
+}

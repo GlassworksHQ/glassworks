@@ -165,6 +165,8 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
 
     private val modeRow = GapRow(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
+        // A squeezed button's icon reaches over the row's end, toward the button that switches controls (as in [controlRow]).
+        clipChildren = false
         // mushroom-button-group uses justify-content: flex-end (button-group.ts:35): right in LTR, mirrored to left in RTL (#3198).
         // Use GapRow so addCell registers flexBasis/gapBefore and horizontal mode buttons shrink at w150 instead of clipping;
         // keep CENTER_VERTICAL so buttons don't shift up inside a taller row.

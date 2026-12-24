@@ -5,7 +5,6 @@
   "s1"
  ],
  "islands": true,
- "route": "island",
  "card": {
   "type": "horizontal-stack",
   "card_mod": {

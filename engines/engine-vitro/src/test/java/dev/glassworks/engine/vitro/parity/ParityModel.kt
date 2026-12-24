@@ -276,7 +276,7 @@ data class ParityCase(
     /**
      * `panel_action` (#1736): a step after the panel's page settles, as a user takes it. `add_target`: the History
      * panel's sources pane opens its add-target picker. Type, Integrations and Activity Causes open lists.
-     * filter_types_scrolled also scrolls Type to the bottom. [panelSearch] (`panel_search`) is then typed into its search.
+     * filter_types_scrolled also scrolls Type to the bottom. `zoom` shows 40 to 60 % of the History panel's charts. [panelSearch] (`panel_search`) is then typed into its search.
      */
     val panelAction: String? = null,
     val panelSearch: String? = null,
@@ -439,7 +439,8 @@ data class ParityCase(
                 },
                 panelAction = o.optString("panel_action").ifBlank { null }?.also { a ->
                     require(o.has("panel")) { "$id: `panel_action` is a step on a panel's page: the case needs `panel`" }
-                    require(a in setOf("add_target", "filter_types", "filter_types_scrolled", "filter_integrations", "filter_causes")) { "$id: unknown panel action $a" }
+                    require(a in setOf("add_target", "filter_types", "filter_types_scrolled", "filter_integrations", "filter_causes", "zoom")) { "$id: unknown panel action $a" }
+                    if (a == "zoom") require(o.getString("panel").substringBefore('?') == "/history") { "$id: only History's charts zoom" }
                     if (a == "filter_causes") require(o.getString("panel").substringBefore('?') == "/logbook") {
                         "$id: only Activity has a Causes list"
                     }

@@ -10,7 +10,8 @@
 //
 //     node tools/vitro-parity/branches.mjs fetch     clone each source at its pin (once per pin)
 //     node tools/vitro-parity/branches.mjs           write branches.json, ha-reads.json, and site/public/vitro-compat.json's haReads
-//     node tools/vitro-parity/branches.mjs --check   exit 1 when the committed outputs differ from the sources
+//     node tools/vitro-parity/branches.mjs --check   exit 1 when the committed outputs differ from the sources, or HA has a
+//                                                    card type or a row domain that Vitro's lists don't
 //
 // The pins are the harness's own: HA's frontend is the build tools/vitro-parity/frontend_pin.py pins (its git tag in
 // home-assistant/frontend), and each community card is the release tools/vitro-parity/cards.json pins. When a pin moves,
@@ -37,6 +38,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import ts from "typescript";
+import { unknownToVitro } from "./lib/typelists.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..", "..");
@@ -134,11 +136,12 @@ const MUSHROOM_CARDS = [
 ];
 /** Tile features extracted from home-assistant/frontend. */
 const TILE_FEATURES = [
-  "alarm-modes", "climate-fan-modes", "climate-hvac-modes", "climate-preset-modes", "climate-swing-horizontal-modes",
+  "alarm-modes", "area-controls", "climate-fan-modes", "climate-hvac-modes", "climate-preset-modes", "climate-swing-horizontal-modes",
   "climate-swing-modes", "cover-open-close", "cover-position", "cover-position-favorite", "cover-tilt",
   "cover-tilt-favorite", "cover-tilt-position", "fan-direction", "fan-oscillate", "fan-preset-modes", "fan-speed",
   "humidifier-modes", "humidifier-toggle",
   "light-brightness", "light-color", "light-color-temp", "lock-commands", "media-player-playback",
+  "media-player-sound-mode", "media-player-source", "media-player-volume-buttons",
   "media-player-volume-slider", "numeric-input", "select-options", "target-humidity", "target-temperature",
   "toggle", "vacuum-commands", "valve-open-close", "valve-position", "valve-position-favorite",
 ];
@@ -1708,6 +1711,13 @@ function main(argv) {
   const haveSite = fs.existsSync(SITE_COMPAT) ? fs.readFileSync(SITE_COMPAT, "utf8") : "";
   const wantSite = haveSite ? withSiteHaReads(haveSite, readsObj) : "";
   if (argv.includes("--check")) {
+    // A new frontend's card types and row domains, which Vitro takes for HA's error card and simple row.
+    const create = path.join(srcDir(sources().frontend), FE, "create-element");
+    const unknown = unknownToVitro(parse(`${create}/create-card-element.ts`).text, parse(`${create}/create-row-element.ts`).text, JSON.parse(haveSite));
+    if (unknown.length) {
+      console.error(`branches.mjs: Home Assistant's frontend has what Vitro's lists don't:\n  ${unknown.join("\n  ")}`);
+      return 1;
+    }
     const have = fs.existsSync(OUT) ? fs.readFileSync(OUT, "utf8") : "";
     const haveReads = fs.existsSync(HA_READS) ? fs.readFileSync(HA_READS, "utf8") : "";
     if (have !== out || haveReads !== reads || !haveSite || haveSite !== wantSite) {

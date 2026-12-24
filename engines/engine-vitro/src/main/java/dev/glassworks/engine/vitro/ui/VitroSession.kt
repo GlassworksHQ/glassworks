@@ -272,10 +272,11 @@ class VitroSession(
     /**
      * The energy collection [key], made on first use: every card that reads it shares its fetches, as HA's do. Its
      * dates follow the user's `time_zone` setting, Home Assistant's zone (`get_config`) and the panel's. [savedPreset]
-     * gives the period a new one starts from, today without one, and [savedCombine] whether it combines its sources: one that
-     * a card without them made (the home summary) takes that choice from the first that knows it. Main thread.
+     * gives the period a new one starts from, today without one, and [savedCombine] whether it combines its sources. One there
+     * already follows a choice made in HA's page since ([EnergyCollection.follow]); a card without them (the home summary, which
+     * sets its own period) leaves it as it is. Main thread.
      */
-    fun energyCollection(key: String, savedPreset: () -> String? = { null }, savedCombine: () -> Boolean? = { null }): EnergyCollection = energyCollections[key]?.also { made -> if (made.combineSources == null) savedCombine()?.let(made::setDefaultCombineSources) } ?:
+    fun energyCollection(key: String, savedPreset: (() -> String?)? = null, savedCombine: () -> Boolean? = { null }): EnergyCollection = energyCollections[key]?.also { made -> if (savedPreset != null) made.follow(savedPreset(), savedCombine()) } ?:
         EnergyCollection(
             key, callWs, watchConnection,
             zones = {
@@ -297,7 +298,8 @@ class VitroSession(
             co2Entities = { HaDisplay.registry.filterValues { it.platform == "co2signal" }.keys.toList() },
             // HA counts from Sunday, java.time from Monday.
             firstWeekday = { java.time.DayOfWeek.of((HaFormat.firstWeekdayIndex() + 6) % 7 + 1) },
-            savedPreset = savedPreset(),
+            savedPreset = savedPreset?.invoke(),
+            knowsSaved = savedPreset != null,
             savedCombine = savedCombine(),
         ).also { energyCollections[key] = it }
 

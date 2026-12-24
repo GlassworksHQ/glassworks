@@ -203,7 +203,7 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
     /** ha-card's `h1.card-header`: 24 px on 28.8 px lines, 20 / 16 / 24 px around it. A blank title has no line. */
     private fun header(title: String): View {
         if (title.isEmpty()) return View(ctx.context).apply { minimumHeight = ((20f + 24f) * ctx.dp).roundToInt() }
-        return cssBlockText(ctx, 24f, textColor).apply {
+        return cssBlockText(ctx.headerText(), 24f, textColor).apply {
             text = title
             setCssLetterSpacing(-0.012f)
             setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
@@ -299,6 +299,8 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
             // `double_tap` (its actionHandler checks `options.hasDoubleTap`, while the card passes `hasDoubleClick`),
             // so `double_tap_action` is ignored and every tap runs `tap_action` immediately.
             fun action(key: String) = bar.optJSONObject(key)?.let { ActionConfig.parse(it) } ?: ActionConfig("more-info")
+            // Not as bar-card does: its own old table sends `valve.turn_on` or `button.turn_off`, which do nothing. Whoever puts
+            // `toggle` on a valve or a button wants it to work, so it sends HA's current commands (#3758).
             setGuardedClickListener { ctx.performAction(action("tap_action"), entity) }
             // bar-card's action handler fires `hold` whenever the press is held (its `hasHold` is never read), and
             // handleAction runs `hold_action`, else more-info: a held switch bar opens More Info, never its tap.

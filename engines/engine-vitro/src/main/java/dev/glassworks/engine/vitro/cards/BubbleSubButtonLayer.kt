@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.BubbleConditions
 import dev.glassworks.engine.vitro.model.BubbleMenu
 import dev.glassworks.engine.vitro.model.BubbleSubButtons
+import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -25,7 +26,7 @@ import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.SpillTouch
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.windowWidthDp
+import dev.glassworks.engine.vitro.ui.holds
 import org.json.JSONObject
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -251,7 +252,7 @@ internal class BubbleSubButtonView(
     fun check() {
         val shows = when {
             hidesWithCard && cardEntity?.let { ctx.store[it] }?.state == "unavailable" -> false
-            conditions.any -> conditions.hold(ctx.now(), { ctx.store[it] }, ctx.windowWidthDp(), ctx.haUser().optString("id", "").ifEmpty { null })
+            conditions.any -> conditions.hold { ctx.holds(it, VisibilityCondition.By.BUBBLE) }
             else -> line.wholeText.isNotEmpty() || showsIcon || menu != null
         }
         if (!shows) menu?.close()

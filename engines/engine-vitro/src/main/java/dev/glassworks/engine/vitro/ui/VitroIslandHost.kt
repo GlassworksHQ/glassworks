@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.IslandFrontend
 import dev.glassworks.engine.vitro.compat.IslandScripts
+import dev.glassworks.engine.vitro.compat.NewerCards
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
@@ -55,7 +56,9 @@ internal fun VitroView.fallbackReason(view: ViewConfig): String? = fallbackDecis
 internal fun VitroView.fallbackDecision(view: ViewConfig): WebFallback.Decision? =
     panelFrontendReason?.invoke(view)?.let { WebFallback.Decision(it) }
         ?: view.webFallback
+        ?: NewerCards.decision(view, session?.haConfig?.invoke())
         ?: iconThemeDecision(view)
+        ?: analogFaceThemeDecision(view)
         ?: entityReason(view)?.let { WebFallback.Decision(it) }
         ?: islands.gaveUpDecision(view)
         ?: learnedDecision(view, resourcesList)
@@ -67,6 +70,9 @@ internal fun VitroView.fallbackDecision(view: ViewConfig): WebFallback.Decision?
                 ?: v.bubble?.let { WebFallback.Decision(it, "custom:bubble-card") }
         }
 
+/** [NewerCards], for a view that isn't open yet. */
+internal fun VitroView.newerCardReason(view: ViewConfig): String? = NewerCards.decision(view, session?.haConfig?.invoke())?.reason
+
 /** Check theme-dependent options here, outside the view's cached config verdict. */
 private fun VitroView.iconThemeDecision(view: ViewConfig): WebFallback.Decision? {
     if (themeCatalog.themes.isEmpty()) return null
@@ -76,6 +82,23 @@ private fun VitroView.iconThemeDecision(view: ViewConfig): WebFallback.Decision?
         val theme = ThemeResolver.resolve(themeCatalog, darkMode, name)
         colors.entries.firstOrNull { HaStateColor.badgeColor(theme, it.key) == null }?.let {
             return WebFallback.Decision(T("vitro.fallback.iconColor"), it.value)
+        }
+    }
+    return null
+}
+
+/**
+ * Sends the view to HA's frontend when an analog clock's effective theme or ancestor `custom:mod-card` paints the
+ * face with an unsupported background (including `var(--x, url(...))` whose fallback wins on the effective theme).
+ */
+private fun VitroView.analogFaceThemeDecision(view: ViewConfig): WebFallback.Decision? {
+    val clocks = WebFallback.analogClockCards(view)
+    if (clocks.isEmpty()) return null
+    for ((override, card, inheritedCss) in clocks) {
+        val name = ThemeResolver.pickedName(themeCatalog, darkMode, override ?: userThemeName)
+        val theme = ThemeResolver.resolve(themeCatalog, darkMode, name)
+        if (WebFallback.hasUnsupportedAnalogFaceBackground(card, theme.vars, inheritedCss, deferUnresolvedVar = false)) {
+            return WebFallback.Decision(T("vitro.fallback.analogFaceBackground"), "clock")
         }
     }
     return null

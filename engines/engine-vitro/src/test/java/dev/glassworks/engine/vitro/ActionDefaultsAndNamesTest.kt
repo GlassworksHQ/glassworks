@@ -395,7 +395,12 @@ class ActionDefaultsAndNamesTest {
         assertTrue(texts(glance).toString(), "Porch Porch lantern" in texts(glance))
         val badge = badge("""{"type": "entity", "entity": "light.porch", "name": {"type": "entity"}, "show_name": true, "show_state": false}""")
         assertEquals("Light" to null, ViewBadge.lines(badge, store["light.porch"]))
-        for (v in listOf(entities, glance)) assertFalse(texts(v).toString(), texts(v).any { "\"type\"" in it })
+        // `formatEntityName(stateObj, config.name)` in a heading's badge too, as its text and what TalkBack reads (#3754).
+        val heading = dev.glassworks.engine.vitro.cards.HeadingCardView(ctx(), card("""{"type": "heading", "heading": "Hall", "badges": [
+            {"type": "entity", "entity": "light.porch", "state_content": "name", "name": [{"type": "area"}, {"type": "device"}]}]}"""))
+        assertTrue(texts(heading).toString(), "Porch Porch lantern" in texts(heading))
+        assertTrue(all(heading).any { it.contentDescription == "Porch Porch lantern" })
+        for (v in listOf(entities, glance, heading)) assertFalse(texts(v).toString(), texts(v).any { "\"type\"" in it })
     }
 
     @Test
