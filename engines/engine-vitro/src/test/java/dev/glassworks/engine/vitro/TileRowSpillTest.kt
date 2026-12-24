@@ -179,11 +179,16 @@ class TileRowSpillTest {
         )
         for (rtl in listOf(false, true)) for ((name, layout) in layouts) {
             HaLocale.set(FrontendLocale(language = if (rtl) "he" else "en"), notify = false)
+            // First: only the page put on the screen last takes taps.
+            val (_, bare) = dashboard(lock(""), layout)
             val (vitro, drawn) = dashboard(lock("""{"type":"lock-commands"}"""), layout)
             val own = all(vitro).filterIsInstance<TileCardView>().first { t -> all(t).any { it is ButtonGroup } }
+            // Its place on that page too: the last of two 14.25 px buttons, 12 px apart, from 50.25 px.
+            val from = all(own).filterIsInstance<ButtonGroup>().single().let { boxOf(it, vitro) }
+            val card = boxOf(own, vitro)
+            assertEquals("$name, rtl $rtl: the row in the tile", 50.25, (if (rtl) card.right - from.right else from.left - card.left).toDouble(), 1.0)
             val unlock = boxOf(all(own).filterIsInstance<ButtonGroup>().single().getChildAt(1), vitro)
             val tiles = all(vitro).filterIsInstance<TileCardView>().filter { it !== own }.map { boxOf(it, vitro) }
-            val (_, bare) = dashboard(lock(""), layout)
             var over = 0
             var past = 0
             for (y in unlock.top + 1 until unlock.bottom step 3) for (x in unlock.left until unlock.right) {
