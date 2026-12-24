@@ -214,6 +214,8 @@ internal object CssColorMix {
     private const val NO_CHROMA = 4e-5
     private const val DEEPEST = 4
     private const val NUMBER = """\+?(?:[0-9]{1,6}(?:\.[0-9]{1,6})?|\.[0-9]{1,6})"""
-    private val LAST = Regex("^(.*(?:[ \t\n\r\u000c]|\\)))($NUMBER)%$")
-    private val FIRST = Regex("^($NUMBER)%[ \t\n\r\u000c]+(.*)$")
+
+    // A theme can write a mix over several lines.
+    private val LAST = Regex("^(.*(?:[ \t\n\r\u000c]|\\)))($NUMBER)%$", RegexOption.DOT_MATCHES_ALL)
+    private val FIRST = Regex("^($NUMBER)%[ \t\n\r\u000c]+(.*)$", RegexOption.DOT_MATCHES_ALL)
 }
