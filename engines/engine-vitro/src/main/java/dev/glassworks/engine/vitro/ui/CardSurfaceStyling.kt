@@ -103,9 +103,9 @@ internal fun buildSeamlessSurface(
 }
 
 /**
- * Outer wrapper holding a card's `card_mod` `margin` inset while exposing [inner] for panel/island routing. In a cell with a
- * height, a stack of a section keeps all of it (`:host { height: 100% }`) with its padding and border, [chrome] px, on top:
- * the margin moves it down, and it runs past the cell. Null for any other card, which the margin makes smaller.
+ * Outer wrapper holding a card's `card_mod` `margin` inset while exposing [inner] for panel/island routing. A
+ * stack in a section is as tall as its cell, margin included (`:host { height: 100% }`), with its padding and border,
+ * [chrome] px, on top: the margin moves it down, and it runs past the cell. Null for any other card, which the margin makes smaller.
  */
 internal class MarginCardFrame(context: android.content.Context, val inner: View, private val chrome: Int? = null) : FrameLayout(context) {
     init {
@@ -114,7 +114,7 @@ internal class MarginCardFrame(context: android.content.Context, val inner: View
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        if (chrome == null || MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY || childCount == 0) return
+        if (chrome == null || childCount == 0) return
         val width = (measuredWidth - paddingLeft - paddingRight).coerceAtLeast(0)
         getChildAt(0).measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(measuredHeight + chrome, MeasureSpec.EXACTLY))
     }

@@ -75,6 +75,11 @@ class StackBoxTest {
         assertEquals(128, f.height)
         assertEquals(listOf(16, 16 + 138), listOf(stack.top, stack.bottom))
         assertEquals("nothing cuts it", false, f.clipChildren || f.clipToPadding)
+        // A row that fits its cards: 60 px of content and the margin make the cell.
+        val tall = View(activity).apply { minimumHeight = 60 }
+        val auto = MarginCardFrame(activity, tall, 10).apply { setPadding(0, 16, 0, 0); addView(tall, android.widget.FrameLayout.LayoutParams(-1, -1)) }
+        auto.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        assertEquals(listOf(76, 86), listOf(auto.measuredHeight, tall.measuredHeight))
         assertEquals("another card gets what the margin leaves", listOf(16, 128), frame(null).second.let { listOf(it.top, it.bottom) })
     }
 }
