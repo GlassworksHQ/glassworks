@@ -33,6 +33,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.energy.CompareMode
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -91,10 +92,12 @@ class EnergyChartsTest {
             "energy/info" -> done(true, JSONObject().put("cost_sensors", JSONObject()).put("solar_forecast_domains", JSONArray()), null)
             "energy/solar_forecast" -> done(forecast != null, forecast, null)
             "recorder/get_statistics_metadata" -> done(true, JSONArray(growth.keys.map { JSONObject().put("statistic_id", it).put("statistics_unit_of_measurement", units[it] ?: "kWh") }), null)
-            "recorder/statistics_during_period" -> done(true, statistics(msg), null)
+            "recorder/statistics_during_period" -> if (refuse(msg)) done(false, null, JSONObject().put("code", "unknown_error")) else done(true, statistics(msg), null)
             else -> done(false, null, JSONObject().put("code", "unknown_command"))
         }
     }
+
+    private var refuse: (JSONObject) -> Boolean = { false }
 
     private fun statistics(msg: JSONObject) = JSONObject().apply {
         val ids = msg.getJSONArray("statistic_ids").let { a -> (0 until a.length()).map(a::getString) }
@@ -190,6 +193,42 @@ class EnergyChartsTest {
     private fun entry(card: View, name: String) = (all(card).filterIsInstance<TextView>().first { it.isShown && it.text.toString() == name }.parent as View)
 
     // ------------------------------------------------------------------ what a tap says
+
+    /** #3635: a chart whose comparison was refused shows today's bars and says so; one about nothing but what's missing says only that. */
+    @Test
+    fun aChartSaysWhatHomeAssistantRefused() {
+        val failed = HaText.ui("ui.components.data-table.load_error")
+        assertTrue(failed.isNotEmpty())
+        val before = "2026-11-12T00"
+        refuse = { it.getString("start_time") < before }
+        val usage = show(card("energy-usage-graph")) as EnergyGraphCardView
+        assertFalse("nothing is compared", failed in texts(usage))
+        usage.collection!!.run { setCompare(dev.glassworks.engine.vitro.energy.CompareMode.PREVIOUS); refresh() }
+        idle()
+        assertTrue(texts(usage).toString(), failed in texts(usage))
+        assertEquals("the chart stays", 1f, chart(usage).alphaIn(usage))
+        refuse = { false }
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(31))
+        idle()
+        assertFalse("and it's gone once the rest is here", failed in texts(usage))
+        usage.collection!!.run { setCompare(dev.glassworks.engine.vitro.energy.CompareMode.NONE); refresh() }
+        // The power chart, a new one.
+        sources = JSONArray().put(JSONObject().put("type", "grid").put("stat_energy_from", "sensor.in").put("stat_energy_to", "sensor.out").put("stat_rate", "sensor.watts"))
+        growth = growth + ("sensor.watts" to listOf(1.0, 2.0))
+        refuse = { it.getJSONArray("types").getString(0) == "mean" }
+        val power = card("power-sources-graph", ",collection_key:'energy_power'")
+        show(power)
+        assertTrue(failed in texts(power))
+        assertEquals("no empty day", 0f, chart(power).alphaIn(power))
+        refuse = { false }
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(31))
+        idle()
+        assertFalse(failed in texts(power))
+        assertEquals(1f, chart(power).alphaIn(power))
+    }
+
+    /** What's left of a view's own alpha under every one it's in, up to [card]. */
+    private fun View.alphaIn(card: View): Float = generateSequence(this) { v -> (v.parent as? View)?.takeIf { it !== card } }.fold(1f) { a, v -> a * v.alpha }
 
     @Test
     fun aTapSaysWhatEachSourceGaveInThatHour() {
