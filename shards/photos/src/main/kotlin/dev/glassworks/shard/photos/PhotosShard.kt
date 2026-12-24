@@ -16,7 +16,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
- * Photos from Home Assistant's My media or an Immich album, under a clock, while the panel is idle. Loading the shard
+ * Photos from Home Assistant's My media or an Immich album under a clock, or a large clock alone, while the panel is idle. Loading the shard
  * lists no pictures and starts no clock. With Immich chosen it connects in the background to fill the album choice,
  * again when the address or the key changes, and at most every [ImmichSource.LIST_EVERY_MS] after that. A failed
  * connection is tried again after a minute, then less often, up to the same quarter hour.

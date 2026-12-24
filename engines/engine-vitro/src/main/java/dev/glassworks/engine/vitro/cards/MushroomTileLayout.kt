@@ -418,11 +418,12 @@ internal fun TileCardView.buildMushroomTemplate() {
         // One not fetched now ([PictureFallback]: one that failed within the minute).
         if (PictureFallback.skip(v)) { pictureUrl = ""; later(); return }
         val gen = PictureFallback.started()
-        // A request the card left before it showed was never sent: its return asks again (the attach listener below).
-        ctx.loadImage(v, this, dropped = { if (pictureUrl == v) pictureUrl = "" }) { bmp ->
+        ctx.loadImage(v, this) { bmp ->
             PictureFallback.ended(v, gen, bmp)
-            if (pictureUrl != v) return@loadImage
+            if (pictureValue != v) return@loadImage
             if (bmp != null) {
+                cancelPictureRetry()
+                pictureUrl = v
                 picture.setImageDrawable(CircleCropDrawable(bmp))
                 pictureLoaded = true
                 refreshAvatar()

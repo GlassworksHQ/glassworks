@@ -806,7 +806,7 @@ class VitroView(
 
     /**
      * HA's own More Info dialog for [entityId], on its view [moreInfoView] (null: its default), in HA's frontend over the
-     * view on screen ([onMoreInfoInFrontend]), for what only it has ([reason]: a logbook card entry's detail). Closes
+     * view on screen ([onMoreInfoInFrontend]), for what only it has ([reason]: editing a light's favorite colors). Closes
      * an open sheet first. False when there's no page for it (no [onMoreInfoInFrontend], no view): nothing happens.
      */
     internal fun moreInfoInFrontend(entityId: String, moreInfoView: String?, reason: String): Boolean {
@@ -882,7 +882,7 @@ class VitroView(
                 backToParents = parents.dropLast(1)
                 openMoreInfo(parents.last(), null)
             }
-            // What only HA's dialog has (an integration's picture in the Activity section): its dialog, on the same view, over this one.
+            // What only HA's dialog has (editing a light's favorite colors, say): its dialog, on the same view, over this one.
             if (onMoreInfoInFrontend != null) sheet.inFrontend = { id, moreInfoView, reason ->
                 val shown = dashboard?.views?.getOrNull(currentViewIndex)
                 val inFrontend = onMoreInfoInFrontend
