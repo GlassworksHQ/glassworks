@@ -29,6 +29,7 @@ class ManageBackupTest {
     private var idle = 120
     private var level = 0.4f
     private var zoom = "100"
+    private var sound = "https://media.example.com/chime.wav"
     private var role = "zigbee"
     private var voiceOn = true
     private var word = "nabu"
@@ -47,6 +48,7 @@ class ManageBackupTest {
                 SettingsItem.Duration("Turn off when idle", { idle }, listOf(60, 120, 300, 0), { if (it == 0) "Never" else "After ${it / 60} min" }) { v, d -> saves++; idle = v; d(null) },
                 SettingsItem.Slider("Brightness", { level }, 0f, 1f, 0.1f, { "${(it * 100).toInt()} %" }) { v, d -> saves++; level = v; d(null) },
                 SettingsItem.Text("Zoom", "", SettingsItem.TextKind.NUMBER, { zoom }, restartsApp = true) { v, d -> saves++; if (v == "13") d("Not <that> zoom.") else { zoom = v; d(null) } },
+                SettingsItem.Text("Sound", "", SettingsItem.TextKind.ADDRESS, { sound }) { v, d -> saves++; sound = v; d(null) },
             ))
             // As paneSections: a pane that's off has only its on/off.
             val voice = SettingsSection("assist", "Voice", if (!voiceOn) emptyList() else listOf(
@@ -105,6 +107,22 @@ class ManageBackupTest {
         assertFalse(s.keys.any { "Relay" in it || "Reset" in it })
     }
 
+    /** An address someone typed can carry a token: the file only says there was one, and a restore says to type it again. */
+    @Test fun anAddressThatCanHoldATokenStaysOutOfTheFile() {
+        val plain = sound
+        assertEquals(plain, settings(download())["screen/Sound"]!!.getString("value"))
+        for (secret in listOf("https://media.example.com/chime.wav?token=EXAMPLE", "https://EXAMPLE@media.example.com/chime.wav", " HTTPS://media.example.com/chime.wav#EXAMPLE")) {
+            sound = secret
+            val file = download()
+            assertFalse(secret, "EXAMPLE" in file || settings(file)["screen/Sound"]!!.has("value"))
+            sound = plain
+            assertEquals(303, upload(file).status)
+            assertNull("not offered", box(page(), "Screen › Sound"))
+            assertTrue("Type it again on its page." in page())
+            assertEquals(plain, sound)
+        }
+    }
+
     @Test fun aRestoreShowsTheChangesAndMakesOnlyThePickedOnes() {
         val file = download()
         follow = false; idle = 60; level = 0.9f; dashboard = "Tablet"
@@ -121,7 +139,7 @@ class ManageBackupTest {
         assertEquals("Tablet", dashboard)
         val after = page()
         assertTrue("2 settings restored." in after)
-        assertTrue("7 settings are the same already." in after)
+        assertTrue("8 settings are the same already." in after)
         assertFalse("every slot is filled", Regex("\\{[a-z]+\\}").containsMatchIn(after.substringAfter("<main")))
         assertTrue("the rest is still offered", box(after, "Screen › Brightness")!!.second)
         assertTrue(f.events.any { "changed Screen › Turn off when idle from a backup" in it })

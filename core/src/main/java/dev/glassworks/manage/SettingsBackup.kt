@@ -20,14 +20,15 @@ import kotlin.math.roundToInt
  * A panel's settings as a file, for the Manage page's Backup ([ManageBackup]): what [ManageApi] reads for copying
  * between panels, by the same keys, so a file fits any panel, version and language that has the setting.
  *
- * Never in it: a sign-in's user name or password (only that one was set, so a restore can say to set it again), the
+ * Never in it: a sign-in's user name or password (only that one was set, so a restore can say to set it again), a web
+ * address that can hold a token ([keepsToItself]: only that there was one), the
  * panel's Home Assistant address (restoring one would sign the panel out), and what a relay is switched to ([carried]).
  * What is read back is a file from outside: [read] caps it, and [plan] offers only what this panel's own controls take.
  */
 class SettingsBackup(val name: String, val version: String, val savedMs: Long?, val entries: List<Entry>) {
 
-    /** One setting: its section and copy key ([ManageApi.copyItems]), its kind and value as [ManageApi.item] says them. */
-    class Entry(val section: String, val key: String, val kind: String, val value: String, val label: String)
+    /** One setting: its section and copy key ([ManageApi.copyItems]), its kind and value as [ManageApi.item] says them. [left]: its value was left out. */
+    class Entry(val section: String, val key: String, val kind: String, val value: String, val label: String, val left: Boolean = false)
 
     enum class State {
         /** Another value than now, which this panel takes. */
@@ -42,6 +43,8 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
         CANT,
         /** A sign-in that was set, and isn't here. */
         SIGN_IN,
+        /** An address that can hold a token, and isn't here. */
+        ADDRESS,
     }
 
     /** What restoring [entry] would do: [id] is its place in the file. [item] is set for what can be restored now. */
@@ -74,6 +77,7 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
             when {
                 now == null || now.getString(KIND) != e.kind || !carried(item) -> rows += Row(id, e, State.MISSING, label)
                 item is SettingsItem.SignIn -> if (runCatching { item.isSet() }.getOrDefault(false)) same++ else rows += Row(id, e, State.SIGN_IN, label)
+                e.left -> if (keepsToItself(now.getString(VALUE))) same++ else rows += Row(id, e, State.ADDRESS, label)
                 now.getString(VALUE) == e.value -> same++
                 !accepts(item, e.value) -> rows += Row(id, e, State.CANT, label)
                 else -> rows += Row(
@@ -92,7 +96,7 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
         .put("panel", JSONObject().put("name", name).put("version", version))
         .put(SETTINGS, JSONArray(entries.map { e ->
             JSONObject().put("section", e.section).put("key", e.key).put(KIND, e.kind).put("label", e.label)
-                .also { if (e.kind != SIGN_IN) it.put(VALUE, e.value) }
+                .also { if (e.left) it.put(LEFT, true) else if (e.kind != SIGN_IN) it.put(VALUE, e.value) }
         }))
 
     fun write(): String = json().toString(2)
@@ -119,6 +123,7 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
         private const val SETTINGS = "settings"
         private const val KIND = "kind"
         private const val VALUE = "value"
+        private const val LEFT = "left"
         private const val SIGN_IN = "sign-in"
         private const val ON = "on"
 
@@ -129,7 +134,9 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
                     if (!carried(row.item)) return@mapNotNull null
                     val o = ManageApi.item(row.key, row.item) ?: return@mapNotNull null
                     if (row.item is SettingsItem.SignIn && !o.optBoolean("set")) return@mapNotNull null
-                    Entry(s.id, row.key, o.getString(KIND), o.optString(VALUE), label(s, row))
+                    val value = o.optString(VALUE)
+                    val left = row.item is SettingsItem.Text && keepsToItself(value)
+                    Entry(s.id, row.key, o.getString(KIND), if (left) "" else value, label(s, row), left)
                 }
             })
 
@@ -146,8 +153,9 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
                 fun text(k: String) = (e.opt(k) as? String)?.takeIf { it.length <= MAX_TEXT }
                 val kind = text(KIND) ?: return@mapNotNull null
                 val key = text("key") ?: return@mapNotNull null
-                val value = if (kind == SIGN_IN) "" else text(VALUE) ?: return@mapNotNull null
-                Entry(text("section") ?: return@mapNotNull null, key, kind, value, text("label")?.ifBlank { null } ?: key)
+                val left = e.opt(LEFT) == true
+                val value = if (kind == SIGN_IN || left) "" else text(VALUE) ?: return@mapNotNull null
+                Entry(text("section") ?: return@mapNotNull null, key, kind, value, text("label")?.ifBlank { null } ?: key, left)
             }.distinctBy { it.section to it.key }
             val panel = o.optJSONObject("panel")
             return Read.Ok(SettingsBackup(
@@ -155,6 +163,10 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
                 runCatching { utc().parse(o.optString("saved"))?.time }.getOrNull(), entries,
             ))
         }
+
+        /** Whether [v] is a web address with room for a token or a password: anything before an `@`, or after a `?` or `#`. */
+        private fun keepsToItself(v: String) = WEB.containsMatchIn(v) && v.any { it == '@' || it == '?' || it == '#' }
+        private val WEB = Regex("^\\s*https?://", RegexOption.IGNORE_CASE)
 
         /** A setting that belongs to the panel it is on ([ManageApi] never copies one to another panel). */
         private fun perPanel(i: SettingsItem) = when (i) {
