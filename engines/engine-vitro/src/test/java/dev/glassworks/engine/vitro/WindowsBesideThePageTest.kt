@@ -12,12 +12,15 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
+import android.widget.TextView
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.ViewBlock
 import dev.glassworks.engine.vitro.cards.BubbleSubButtonView
 import dev.glassworks.engine.vitro.cards.DateTimeFields
 import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.cards.HaCodeDialog
+import dev.glassworks.engine.vitro.cards.EnterCodeView
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
 import dev.glassworks.engine.vitro.cards.TodoItem
 import dev.glassworks.engine.vitro.cards.TodoItemRow
@@ -41,16 +44,20 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 
-/** The dashboard's windows (#3981) while one of its views shows over the photos (#3923): none opens or stays from either. */
+/**
+ * The dashboard's windows (#3981) with a view of it beside the page: over the photos (#3923) none opens or stays from either,
+ * and in a notification (#4134) people use the view, so it has windows of its own.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w720dp-h1280dp-port-mdpi")
-class WindowsOverPhotosTest {
+class WindowsBesideThePageTest {
     private val server = FakeHaServer()
     private lateinit var activity: Activity
     private lateinit var engine: VitroEngine
     private lateinit var page: Page
     private lateinit var root: FrameLayout
     private val host = RecordingHost()
+    private val frontend = RecordingEngine()
 
     /** Each opens a window of its own on a dashboard. */
     private val cards = """
@@ -64,17 +71,18 @@ class WindowsOverPhotosTest {
     fun setUp() {
         HaConfirmDialog.forget()
         activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        server.dashboardConfigs = mapOf("idle" to view("idle"), "wall-test" to view("living"))
-        server.dashboards = JSONArray("""[{"url_path": "wall-test", "title": "Wall", "require_admin": false}, {"url_path": "idle", "title": "Idle", "require_admin": false}]""")
+        server.dashboardConfigs = mapOf("idle" to view("idle"), "wall-test" to view("living"), "web" to JSONObject("""{"strategy": {"type": "areas"}}"""))
+        server.dashboards = JSONArray("""[{"url_path": "wall-test", "title": "Wall", "require_admin": false}, {"url_path": "idle", "title": "Idle", "require_admin": false}, {"url_path": "web", "title": "Web", "require_admin": false}]""")
         server.currentUser = JSONObject("""{"id": "wall-user", "name": "Wall Panel", "is_owner": false, "is_admin": false}""")
         server.initialEntities.put("light.desk", JSONObject("""{"s": "off", "a": {"friendly_name": "Desk", "supported_color_modes": ["onoff"]}}"""))
         server.initialEntities.put("input_select.mode", JSONObject("""{"s": "day", "a": {"friendly_name": "Mode", "options": ["day", "night"]}}"""))
         server.initialEntities.put("input_datetime.day", JSONObject("""{"s": "2026-12-24", "a": {"friendly_name": "Day", "has_date": true, "has_time": false}}"""))
         server.initialEntities.put("lock.door", JSONObject("""{"s": "locked", "a": {"friendly_name": "Door", "code_format": "^\\d{4}${'$'}"}}"""))
+        server.initialEntities.put("lock.gate", JSONObject("""{"s": "locked", "a": {"friendly_name": "Gate", "code_format": "^\\d{4}${'$'}"}}"""))
         server.initialEntities.put("todo.home", JSONObject("""{"s": "1", "a": {"friendly_name": "Home", "supported_features": 127}}"""))
         val settings = EngineSettings(listOf("192.0.2.10"), 1f, false, "${FakeHaServer.BASE}/wall-test/living")
         engine = VitroEngine(
-            fallback = RecordingEngine(), settings = { settings }, enabled = { true },
+            fallback = frontend, settings = { settings }, enabled = { true },
             tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) }, socketFactory = server::connect,
         )
         page = engine.open(activity, host, Color.BLACK)
@@ -102,16 +110,18 @@ class WindowsOverPhotosTest {
     private fun items(on: View) { all(on).filterIsInstance<TodoListCardView>().single().setItemsForTest(listOf(TodoItem("a", "Milk", false))); later(300) }
     private fun sent() = server.commands("call_service").map { it.getString("domain") + "." + it.getString("service") }
 
-    /** The view over the photos as Core keeps it, on top of the page. */
-    private inner class Over {
+    /** The view as Core keeps it over the photos, on top of the page; with [use] as a notification does. */
+    private inner class Over(use: ViewBlock.Use? = null) {
         var shown: View? = null
         var times = 0
-        val handle = page.openBlock(ViewBlock("idle", "idle", 360, true)) { v, _ ->
+        val handle = page.openBlock(ViewBlock("idle", "idle", 360, true, use = use)) { v, _ ->
             shown?.let(root::removeView)
             shown = v
             times++
             v?.let { root.addView(it, FrameLayout.LayoutParams(420, ViewGroup.LayoutParams.WRAP_CONTENT)) }
         }!!
+
+        fun close() { handle.close(); shown?.let(root::removeView); later(700) }
 
         init { wait("the view") { shown != null }; later(500); items(shown!!) }
 
@@ -235,5 +245,100 @@ class WindowsOverPhotosTest {
         over.handle.close(); root.removeView(over.shown); page.setCovered(false); later(700)
         assertEquals("nor does it come back", 0, dialogs().size)
         assertEquals(emptyList<String>(), sent())
+    }
+
+    private fun notification() = Over(ViewBlock.Use(onSheet = {}) {})
+
+    /** Unlock in the lock's row on [v], up to its code's dialog. */
+    private fun askCode(v: View) = all(v).filterIsInstance<TextView>().last { it.text == "Unlock" }.performClick()
+    private fun code(): EnterCodeView { wait("the code's dialog") { dialogs().isNotEmpty() }; return HaCodeDialog.lastView!! }
+    private fun EnterCodeView.enter() { codeInput.setText("1234"); later(100); submitButton!!.performClick(); later(700) }
+
+    @Test
+    fun aNotificationsViewOpensAllTheDashboardDoes() {
+        val normally = opened(dashboard)
+        later(1_000)
+        val over = notification()
+        assertEquals("from the notification", normally, opened(over.shown!!))
+        assertEquals("from the dashboard beside it", normally, opened(dashboard))
+        over.edit(""", {"type": "entities", "entities": ["input_select.mode"]}""")
+        assertEquals("from its new version", normally, opened(over.shown!!))
+        over.close()
+    }
+
+    /** Gone with the notification, drawn anew, or the panel asleep: what was open is cancelled, and an OK pressed after sends nothing. */
+    @Test
+    fun aNotificationsQuestionGoesWithItAndSendsNothing() {
+        var edits = 0
+        val goes = mapOf<String, (Over) -> Unit>(
+            "closed" to { it.close() }, "drawn anew" to { it.edit(""", {"type": "entities", "title": "Edit ${edits++}", "entities": ["light.desk"]}""") },
+            "photos" to { page.setCovered(true) }, "asleep under black" to { page.setDark(true) },
+        )
+        for ((how, go) in goes) {
+            val code = notification()
+            askCode(code.shown!!)
+            val lock = code()
+            go(code)
+            assertEquals("$how: the code", 0, dialogs().size)
+            runCatching { lock.enter() }
+            code.close(); page.setCovered(false); page.setDark(false)
+            HaConfirmDialog.forget()
+            val sure = notification()
+            all(sure.shown!!).filterIsInstance<TileCardView>().first().performClick(); later(700)
+            assertEquals("$how: asked", 1, dialogs().size)
+            val ok = HaConfirmDialog.lastView!!.confirmButton
+            go(sure)
+            assertEquals("$how: the question", 0, dialogs().size)
+            runCatching { ok.performClick() }; later(700)
+            sure.close(); page.setCovered(false); page.setDark(false); later(700)
+            assertEquals("$how: not back", 0, dialogs().size)
+            assertEquals(how, emptyList<String>(), sent())
+            HaConfirmDialog.forget()
+        }
+    }
+
+    /** Whether the lock has a code of its own is asked first, and the notification may be gone by the answer. */
+    @Test
+    fun aCodeStillLookedUpAsTheNotificationClosesNeverOpens() {
+        val over = notification()
+        server.holdTypes += "config/entity_registry/get"
+        askCode(over.shown!!); later(300)
+        over.close()
+        server.release("config/entity_registry/get")
+        later(2_000)
+        assertEquals(0, dialogs().size)
+        assertEquals(emptyList<String>(), sent())
+    }
+
+    /** The dashboard is out of sight, and nothing opens from it. The notification is over Home Assistant's page, and its lock is the one that opens. */
+    @Test
+    fun overHomeAssistantsOwnPageANotificationsCodeActsOnItsOwnLock() {
+        server.dashboardConfigs += "idle" to JSONObject(view("idle").toString().replace("lock.door", "lock.gate"))
+        page.load("${FakeHaServer.BASE}/web")
+        wait("handed over") { frontend.pages.any { p -> p.loads.any { "/web" in it } } }
+        later(2_000)
+        assertFalse(dashboard.dashboardShown)
+        val over = notification()
+        askCode(dashboard); later(1_000)
+        assertEquals("from the dashboard behind it", 0, dialogs().size)
+        askCode(over.shown!!)
+        code().enter()
+        assertEquals(listOf("lock.unlock"), sent())
+        val call = server.commands("call_service").single().toString()
+        assertTrue(call, "lock.gate" in call && "1234" in call && "lock.door" !in call)
+        over.close()
+    }
+
+    /** Someone typed on the dashboard: a notification that comes and goes leaves that alone. */
+    @Test
+    fun aNotificationLeavesTheDashboardsWindowsAlone() {
+        all(dashboard).filterIsInstance<TodoItemRow>().first().performClick(); later(700)
+        val editor = all(dashboard).filterIsInstance<TodoListCardView>().single().editDialog!!
+        editor.view!!.summaryField.editor.setText("Bread")
+        val over = notification()
+        over.edit(""", {"type": "entities", "entities": ["light.desk"]}""")
+        over.close()
+        assertEquals(1, dialogs().size)
+        assertEquals("Bread", editor.view!!.summaryField.editor.text.toString())
     }
 }

@@ -23,7 +23,11 @@ import java.util.WeakHashMap
  * | One somebody chooses or writes in ([Window.input]) | closes | closes | is hidden | stays |
  * | One with something [Window.unsaved] | closes | is hidden | is hidden | stays |
  *
- * To close is to cancel. None opens while its dashboard is out of sight ([canOpen]). Main thread.
+ * To close is to cancel. None opens while its dashboard is out of sight ([canOpen]).
+ *
+ * A dashboard view beside the page ([IdleBlock]) has windows of its own when people use it, in a notification ([use]):
+ * they close as it goes or is drawn anew ([letGo]), and whatever the page under it shows is nothing to them. The photos, the
+ * black and the screen are as above. None opens from a view that's only looked at. Main thread.
  */
 internal object OpenWindows {
     /**
@@ -56,6 +60,8 @@ internal object OpenWindows {
     /** Each activity's page ([page]). */
     private val pages = WeakHashMap<Activity, WeakReference<VitroView>>()
     private val visits = WeakHashMap<VitroView, Int>()
+    /** The views in use beside a page, with that page. */
+    private val inUse = WeakHashMap<VitroView, WeakReference<VitroView>>()
 
     fun add(window: Window) {
         open.removeAll { it.gone }
@@ -63,30 +69,46 @@ internal object OpenWindows {
         open += window
     }
 
-    /** [owner]'s dashboard came into sight or went out of it, or shows another view. */
-    fun follow(owner: VitroView) {
-        if (!isPage(owner)) return
-        for (w in mine(owner)) when {
-            !owner.dashboardShown || w.over != spotOf(owner) || w.anchor?.isShown == false -> w.end()
-            owner.cover.dark -> if (w.input) w.hide(true) else w.end()
-            owner.cover.covered -> if (w.input && w.unsaved()) w.hide(true) else w.end()
-            !owner.activityShown -> if (!w.input) w.end()
+    /** [page]'s dashboard came into sight or went out of it, or shows another view. */
+    fun follow(page: VitroView) {
+        if (!isPage(page)) return
+        for (owner in listOf(page) + beside(page)) for (w in mine(owner)) when {
+            !inSight(owner) || w.over != spotOf(owner) || w.anchor?.isShown == false -> w.end()
+            page.cover.dark -> if (w.input) w.hide(true) else w.end()
+            page.cover.covered -> if (w.input && w.unsaved()) w.hide(true) else w.end()
+            !page.activityShown -> if (!w.input) w.end()
             else -> w.hide(false)
         }
     }
 
-    /** [owner] goes to another page, or its page goes: no window outlives it, and none asked for on it opens later. */
-    fun leave(owner: VitroView) {
+    /** [page] goes to another page, or goes: no window outlives it, nor one of a view beside it, and none asked for there opens later. */
+    fun leave(page: VitroView) = (listOf(page) + beside(page)).forEach(::endAll)
+
+    private fun endAll(owner: VitroView) {
         visits[owner] = (visits[owner] ?: 0) + 1
         mine(owner).forEach { it.end() }
+    }
+
+    /** People use [view], beside [page] and made on a [BesideContext], until [letGo]. */
+    fun use(view: VitroView, page: VitroView) { inUse[view] = WeakReference(page) }
+
+    /** [view], beside a page, goes: its windows do too, and one that was still looking something up never opens. */
+    fun letGo(view: VitroView) {
+        endAll(view)
+        inUse.remove(view)
     }
 
     /** Whether somebody can see the dashboard one for [context] would open over, and [anchor] on it. */
     fun canOpen(context: Context, anchor: View? = null): Boolean {
         if (anchor != null && !(anchor.isAttachedToWindow && anchor.isShown)) return false
         val owner = ownerOf(context, anchor) ?: return true
-        return isPage(owner) && owner.dashboardShown && owner.activityShown && !owner.cover.covered && !owner.cover.dark
+        val page = if (isPage(owner)) owner else inUse[owner]?.get() ?: return false
+        return inSight(owner) && page.activityShown && !page.cover.covered && !page.cover.dark
     }
+
+    /** The page's dashboard can be behind Home Assistant's own page; a view beside it is there while it's on the screen. */
+    private fun inSight(owner: VitroView): Boolean = if (isPage(owner)) owner.dashboardShown else owner.isAttachedToWindow && owner.isShown
+    private fun beside(page: VitroView): List<VitroView> = inUse.filterValues { it.get() === page }.keys.toList()
 
     /** The view on screen and the visit to its dashboard, for one that opens later: it doesn't, over another. */
     fun spot(context: Context, anchor: View? = null): Any? = ownerOf(context, anchor)?.let(::spotOf)
@@ -94,7 +116,7 @@ internal object OpenWindows {
 
     /**
      * [owner] is its activity's page: the engine has one at a time, and ends the one before first (`VitroEngine.open`).
-     * Another dashboard view beside it is only looked at, over the photos say: none opens from that one.
+     * Another dashboard view beside it opens windows only when people [use] it.
      */
     fun page(owner: VitroView) { activityOf(owner.context)?.let { pages[it] = WeakReference(owner) } }
     private fun isPage(owner: VitroView): Boolean = activityOf(owner.context)?.let { pages[it]?.get() }.let { it == null || it === owner }
@@ -105,14 +127,19 @@ internal object OpenWindows {
         return open.filter { ownerOf(it.context, it.anchor) === owner }
     }
 
-    /** What's in a dialog of its own (a time's menu in the to-do editor) belongs to the dashboard of its activity. */
+    /** What's in a dialog of its own (a time's menu in the to-do editor) belongs to the view it was made for, by its [context]. */
     private fun ownerOf(context: Context, anchor: View?): VitroView? =
-        anchor?.let { a -> generateSequence(a.parent) { it.parent }.firstOrNull { it is VitroView } as VitroView? } ?: activityOf(context)?.let { pages[it]?.get() }
+        anchor?.let { a -> generateSequence(a.parent) { it.parent }.firstOrNull { it is VitroView } as VitroView? }
+            ?: wraps(context).firstNotNullOfOrNull { (it as? BesideContext)?.view?.get() } ?: activityOf(context)?.let { pages[it]?.get() }
 
     /** The activity [context] is, or wraps (a card's font context wraps the page's). */
-    fun activityOf(context: Context): Activity? {
-        var c: Context? = context
-        while (c != null && c !is Activity) c = (c as? ContextWrapper)?.baseContext
-        return c as? Activity
-    }
+    fun activityOf(context: Context): Activity? = wraps(context).firstNotNullOfOrNull { it as? Activity }
+
+    /** [context] and those it wraps. */
+    private fun wraps(context: Context): Sequence<Context> = generateSequence(context) { (it as? ContextWrapper)?.baseContext }
+}
+
+/** What a dashboard view beside the page is made on, so that a dialog one of its cards opens knows it isn't the page's ([OpenWindows]). */
+internal class BesideContext(base: Context) : ContextWrapper(base) {
+    var view: WeakReference<VitroView>? = null
 }
