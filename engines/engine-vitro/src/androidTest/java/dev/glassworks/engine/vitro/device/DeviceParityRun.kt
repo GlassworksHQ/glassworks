@@ -884,7 +884,8 @@ class DeviceParityRun {
                     SystemClock.sleep(CardTapStep.SETTLE_MS)
                 } else {
                     if (!CardTapStep.awaitGraph({ onMain { CardTapStep.graphDrawn(page.view) } })) Log.w(TAG, "$id vitro: tapped without a graph")
-                    CardTapStep.send(cardTap.onScreen(last!!, slot), instrumentation::sendPointerSync)
+                    val at = CardTapStep.settledPlace({ dump(freeze = false)?.let { d -> d.optJSONArray("slots")?.optJSONObject(0)?.let { cardTap.onScreen(d, it) } } })
+                    CardTapStep.send(at ?: cardTap.onScreen(last!!, slot), instrumentation::sendPointerSync)
                     SystemClock.sleep(CardTapStep.SETTLE_MS)
                 }
                 since = SystemClock.elapsedRealtime()

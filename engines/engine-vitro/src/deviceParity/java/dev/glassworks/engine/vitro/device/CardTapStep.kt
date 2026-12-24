@@ -83,9 +83,8 @@ class CardTapStep(private val x: Float, private val y: Float?, private val up: F
         }
 
         /**
-         * Waits until Vitro's card has its graph, before its one tap: the card has its height from the start, so the tap's
-         * place is right, but a graph without its history takes no tap. False when none came: it's tapped and compared all
-         * the same, as a graph that never comes has to show.
+         * Waits until Vitro's card has its graph, before its one tap: a graph without its history takes no tap. False when
+         * none came: it's tapped and compared all the same, as a graph that never comes has to show.
          */
         fun awaitGraph(drawn: () -> Boolean, now: () -> Long = SystemClock::elapsedRealtime, sleep: (Long) -> Unit = SystemClock::sleep): Boolean {
             val until = now() + TARGET_MS
@@ -94,6 +93,22 @@ class CardTapStep(private val x: Float, private val y: Float?, private val up: F
                 sleep(POLL_MS)
             }
             return true
+        }
+
+        /**
+         * Where the tap goes once the graph is there, the same twice in a row: a history graph's card is shorter until then,
+         * and a place worked out before is above its chart. Null without a card.
+         */
+        fun settledPlace(place: () -> PointF?, now: () -> Long = SystemClock::elapsedRealtime, sleep: (Long) -> Unit = SystemClock::sleep): PointF? {
+            val until = now() + ANSWER_MS
+            var before = place()
+            while (now() < until) {
+                sleep(POLL_MS)
+                val here = place()
+                if (here != null && here == before) break
+                before = here
+            }
+            return before
         }
 
         /** Whether every graph under [root] that's on the screen is drawn, and there is one. */

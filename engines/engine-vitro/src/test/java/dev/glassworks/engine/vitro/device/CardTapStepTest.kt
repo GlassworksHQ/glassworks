@@ -98,6 +98,16 @@ class CardTapStepTest {
     }
 
     @Test
+    fun vitrosPlaceIsTheCardsOnceItHasItsHeight() {
+        var now = 0L
+        // Its history made the card taller after 250 ms: 47 px down was above the chart (a run on the emulator).
+        val at = CardTapStep.settledPlace({ android.graphics.PointF(799f, if (now < 250) 47f + now / 100 else 109f) }, { now }, { now += it })!!
+        assertEquals(109f, at.y, 0f)
+        now = 0
+        assertEquals("no card", null, CardTapStep.settledPlace({ null }, { now }, { now += it }))
+    }
+
+    @Test
     fun aTapIsAFingerDownAndUpThere() {
         val sent = ArrayList<List<Any>>()
         CardTapStep.send(tap("""{"x": 0, "y": 0}""").point(3f, 4f, 10f, 10f)) { sent += listOf(it.actionMasked, it.x, it.y, it.source) }
