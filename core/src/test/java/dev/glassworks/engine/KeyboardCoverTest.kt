@@ -1,0 +1,93 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Insets
+import android.view.View
+import android.view.WindowInsets
+import android.widget.FrameLayout
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+
+/** What a view hears of the on-screen keyboard (#4204). With a real one: the engine conformance's KeyboardRoomTest. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w480dp-h320dp-mdpi")
+class KeyboardCoverTest {
+    private val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+    private val root = activity.window.decorView
+    private val told = mutableListOf<Int>()
+
+    /** A view in the window: all of it, or all but [under] px at its bottom. */
+    private fun view(under: Int = 0) = FrameLayout(activity).apply {
+        onKeyboardCovers { told += it }
+        activity.addContentView(this, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        ShadowLooper.idleMainLooper()
+        // From the window's top, behind the bars, wherever Robolectric's content starts.
+        val at = IntArray(2).also { (parent as View).getLocationInWindow(it) }
+        layout(0, -at[1], root.width, root.height - at[1] - under)
+        ShadowLooper.idleMainLooper()
+        told.clear()
+    }
+
+    private fun View.hears(keyboard: Int, bars: Int = 0) = dispatchApplyWindowInsets(
+        WindowInsets.Builder().setInsets(WindowInsets.Type.ime(), Insets.of(0, 0, 0, keyboard)).setInsets(WindowInsets.Type.systemBars(), Insets.of(0, 0, 0, bars)).build(),
+    )
+
+    /** Before Android 11 a full-screen window's insets have no keyboard: only its visible part gets lower. */
+    private fun View.shows(keyboard: Int) {
+        shadowOf(display).setHeight(root.height - keyboard)
+        viewTreeObserver.dispatchOnGlobalLayout()
+    }
+
+    @Test fun aViewHearsEachChangeOfTheKeyboardOnce() {
+        val view = view()
+        for (keyboard in listOf(200, 200, 140, 0)) view.hears(keyboard)
+        view.hears(keyboard = 0, bars = 48)
+        assertEquals("the bars alone are no keyboard", listOf(200, 140, 0), told)
+    }
+
+    /** Something of the panel's under the view, or a frame that ends above the keyboard already. */
+    @Test fun onlyWhatTheKeyboardCoversOfTheViewCounts() {
+        view(under = 60).hears(keyboard = 200)
+        assertEquals(listOf(140), told)
+        view(under = 200).hears(keyboard = 200)
+        assertEquals(listOf<Int>(), told)
+    }
+
+    @Test @Config(sdk = [29])
+    fun beforeAndroid11AViewHearsEachChangeOnce() {
+        val view = view()
+        for (keyboard in listOf(200, 200, 140, 0)) view.shows(keyboard)
+        assertEquals(listOf(200, 140, 0), told)
+    }
+
+    @Test @Config(sdk = [29])
+    fun beforeAndroid11OnlyWhatTheKeyboardCoversOfTheViewCounts() {
+        view(under = 60).shows(keyboard = 200)
+        assertEquals(listOf(140), told)
+    }
+
+    /** A page under the dashboard asks the system nothing, and what opened before it was hidden still ends. */
+    @Test @Config(sdk = [29])
+    fun beforeAndroid11AHiddenViewHearsOnlyTheEnd() {
+        val view = view()
+        view.visibility = View.GONE
+        view.shows(keyboard = 200)
+        assertEquals(listOf<Int>(), told)
+        view.visibility = View.VISIBLE
+        view.shows(keyboard = 200)
+        view.visibility = View.GONE
+        view.shows(keyboard = 0)
+        assertEquals(listOf(200, 0), told)
+    }
+}

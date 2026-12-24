@@ -19,6 +19,7 @@ import android.view.View
 import android.view.Window
 import android.view.WindowManager
 import android.widget.LinearLayout
+import dev.glassworks.engine.onKeyboardCovers
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaFormat
@@ -134,28 +135,7 @@ internal fun Window.keepPanelFullscreen(context: Context): Boolean {
  * Keeps a fullscreen dialog's content above the soft keyboard when [Window.keepPanelFullscreen] returned true
  * (fullscreen windows ignore `adjustResize` and may pan the focused field while leaving actions behind the keyboard).
  */
-internal fun View.avoidKeyboard() {
-    if (dev.glassworks.platform.Platform.hasWindowInsetsController) {
-        setOnApplyWindowInsetsListener { _, insets ->
-            setPadding(0, 0, 0, dev.glassworks.platform.Platform.imeBottom(insets))
-            insets
-        }
-    } else {
-        val visible = android.graphics.Rect()
-        val listener = android.view.ViewTreeObserver.OnGlobalLayoutListener {
-            getWindowVisibleDisplayFrame(visible)
-            if (!visible.isEmpty) {
-                val overlap = (height - visible.height()).coerceAtLeast(0)
-                if (paddingBottom != overlap) setPadding(0, 0, 0, overlap)
-            }
-        }
-        if (isAttachedToWindow) viewTreeObserver.addOnGlobalLayoutListener(listener)
-        addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) = viewTreeObserver.addOnGlobalLayoutListener(listener)
-            override fun onViewDetachedFromWindow(v: View) = viewTreeObserver.removeOnGlobalLayoutListener(listener)
-        })
-    }
-}
+internal fun View.avoidKeyboard() = onKeyboardCovers { setPadding(0, 0, 0, it) }
 
 /**
  * HA's dialog surface: `--ha-dialog-surface-background`, else `--card-background-color` (never `--ha-card-background`).
