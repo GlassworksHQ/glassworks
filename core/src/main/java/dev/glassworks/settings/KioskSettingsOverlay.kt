@@ -122,6 +122,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     var lock: PinLock? = null
     /** Open at the keypad: nothing of the menu is drawn yet. */
     private var locked = false
+    /** When someone last touched it, on the clock that runs while the panel sleeps too: a menu left open is locked by the time it wakes. */
     private var touchedAt = 0L
 
     private val g = Glass(context)
@@ -256,7 +257,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
      */
     fun show(m: Model) {
         val opens = !isShowing
-        if (opens) { locked = lock?.isSet == true; touchedAt = SystemClock.uptimeMillis() }
+        if (opens) { locked = lock?.isSet == true; touchedAt = SystemClock.elapsedRealtime() }
         if (locked) askPin(m) else draw(m, opens)
         if (opens) {
             isShowing = true
@@ -350,7 +351,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     /** While the menu is open (MainActivity, every couple of seconds): native views, live rows and the rail read their state again. */
     fun refresh() {
         if (!isShowing) return
-        if (lock?.isSet == true && SystemClock.uptimeMillis() - touchedAt >= (if (locked) LOCKED_IDLE_MS else IDLE_MS)) return hide()
+        if (lock?.isSet == true && SystemClock.elapsedRealtime() - touchedAt >= (if (locked) LOCKED_IDLE_MS else IDLE_MS)) return hide()
         if (locked) return
         if (!sheet.isOpen && !masterBusy) reload?.invoke()?.let { next ->
             model = next
@@ -377,12 +378,12 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        touchedAt = SystemClock.uptimeMillis()
+        touchedAt = SystemClock.elapsedRealtime()
         return super.dispatchTouchEvent(ev)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        touchedAt = SystemClock.uptimeMillis()
+        touchedAt = SystemClock.elapsedRealtime()
         return super.dispatchKeyEvent(event)
     }
 
