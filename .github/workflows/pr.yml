@@ -6,10 +6,10 @@
 #   app-tests  every module's JVM unit tests, in shards on runners of their own (kiosk; engine-vitro-parity, the
 #            Vitro parity harness; engine-vitro-transitions, Vitro's updates against fresh binds; engine-vitro-0 and
 #            engine-vitro-1, Vitro's other tests split by class hash; others, every other module)
-#   app-apk  an unsigned release build and tools/release/check-update-compat.sh (the APK still updates panels
-#            in place), beside the tests. When the libraries change, also the ESPHome tests against the real
-#            aioesphomeapi client
-#   app      the required check: passes only when every app-tests shard and app-apk passed (app-apk may skip)
+#   app-apk  when the libraries change: the ESPHome tests against the real aioesphomeapi client, and AirPlay, FCast
+#            and DLNA against real senders
+#   app      the required check: passes only when every app-tests shard, app-apk and size passed (each may
+#            skip; a size report that couldn't be made doesn't count, an app over its budget does)
 #   libs-api23  the libraries' lint (NewApi at minSdk 23, #151). Their androidTest checks on an API 23 emulator
 #            run in core-emulators.yml, on main and nightly only, like every emulator test (docs/ci.md)
 #   api23    the legacy build's floor (#198): lint's NewApi over the core, the pane API, the panes and the
@@ -43,7 +43,8 @@
 #            relay (the peer, the relay, Chrome and Firefox) and dialogs (HA's more-info dialogs)
 #   root     the root side (radio helper, bundle checks, s1kiosk_verify) in a 32-bit ARM container, on an
 #            Arm runner (under QEMU only when its CPU can't run 32-bit ARM)
-#   size     builds the release APKs (one per frame ABI) of this branch and of its base, splits them into the
+#   size     builds the release APKs (one per frame ABI) of this branch, checks that they still update panels in place
+#            (tools/release/check-update-compat.sh), builds a pull request's base, splits the APKs into the
 #            engine, the core, each pane and the shared libraries (tools/size/apksize.py), shows the
 #            change and fails over the frame's size budget (frames/<id>/budgets.json). The report is
 #            the job summary, and size-comment.yml posts it on the PR (docs/size.md)
@@ -126,7 +127,6 @@ jobs:
       app_others: ${{ steps.pick.outputs.app_others }}
       app_kiosk: ${{ steps.pick.outputs.app_kiosk }}
       app_vitro: ${{ steps.pick.outputs.app_vitro }}
-      app_apk: ${{ steps.pick.outputs.app_apk }}
       esphome: ${{ steps.pick.outputs.esphome }}
       raop: ${{ steps.pick.outputs.raop }}
       urlcast: ${{ steps.pick.outputs.urlcast }}
@@ -569,7 +569,7 @@ jobs:
   # beside the unit tests rather than after them, plus each library's interop check gated on its own library.
   app-apk:
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app_apk != 'false' || needs.changes.outputs.esphome != 'false' || needs.changes.outputs.raop != 'false' || needs.changes.outputs.urlcast != 'false' || needs.changes.outputs.avtransport != 'false') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.esphome != 'false' || needs.changes.outputs.raop != 'false' || needs.changes.outputs.urlcast != 'false' || needs.changes.outputs.avtransport != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -597,15 +597,6 @@ jobs:
 
       - name: Android SDK platform
         run: sdkmanager --install "platforms;android-37.2"
-
-      - name: Release build (unsigned)
-        if: needs.changes.result != 'success' || needs.changes.outputs.app_apk != 'false'
-        run: ./gradlew --stacktrace :kiosk:assembleRelease
-
-      - name: Still updates panels in place
-        if: needs.changes.result != 'success' || needs.changes.outputs.app_apk != 'false'
-        run: |
-          tools/release/check-update-compat.sh frames/aqara-s1-plus/android/build/outputs/apk/release/kiosk-release-unsigned.apk
 
       # Interop tests against real external clients: each gated on its own library so a change in one library doesn't
       # build Rust or install Python venvs for the others. Pip wheels and Cargo artifacts are cached.
@@ -694,9 +685,11 @@ jobs:
         run: rm -rf ~/.gradle/caches/modules-2/metadata-*
 
   # The check branch protection requires (its name stays `app`). It runs when any Android test or APK check does,
-  # and passes only when every non-skipped child passed; a failed or cancelled child fails it.
+  # and passes only when every non-skipped child passed; a failed or cancelled child fails it. Except `size`: what counts
+  # is what it says about this branch's own APKs (they build, update panels in place and keep to the budget), so a base or
+  # a report it couldn't make doesn't stop a merge.
   app:
-    needs: [changes, app-tests-kiosk, app-tests-others, app-tests-vitro, vitro-parity-generated, app-apk]
+    needs: [changes, app-tests-kiosk, app-tests-others, app-tests-vitro, vitro-parity-generated, app-apk, size]
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -708,8 +701,10 @@ jobs:
           # Every job under `app` must have passed or been skipped by its own scoped rule; any failure or cancellation
           # fails this required check. "Gate: " marks this as a gate for tools/ci/rerun_flakes.py.
           jq -r 'del(.changes) | to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
-          jq -e 'del(.changes) | [.[].result] | all(IN("success", "skipped"))' <<< "$NEEDS" > /dev/null \
-            || { echo "::error::Gate: a unit test shard, a generated parity shard or the release build didn't pass."; exit 1; }
+          over=$(jq -r '.size.outputs.over // ""' <<< "$NEEDS")
+          [ -z "$over" ] || { echo "::error::Gate: $over"; exit 1; }
+          jq -e 'del(.changes) | to_entries | all((.value.result | IN("success", "skipped")) or (.key == "size" and .value.outputs.own == "ok"))' <<< "$NEEDS" > /dev/null \
+            || { echo "::error::Gate: a unit test shard, a generated parity shard, an interop test or the release build didn't pass."; exit 1; }
 
   # The parity harness's generated cases (tools/vitro-parity: the branch sweep s-*, the combinations x-*, the
   # transitions t-*), beside app-tests-vitro, in VITRO_GENERATED_SHARDS shards side by side, one runner each (#1188).
@@ -2245,6 +2240,9 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.size != 'false') }}
     runs-on: ubuntu-24.04
+    outputs:
+      own: ${{ steps.own.outputs.own }}    # ok: this branch's APKs are all right, whatever comes after
+      over: ${{ steps.own.outputs.over }}  # by how much they are over the budget, in words
     timeout-minutes: 90   # two ABIs on two commits, plus the radio bundle's sisdk build on a cache miss
     env:
       # Each JVM's garbage collections, for tools/ci/gradle-failure-facts.sh (#3623).
@@ -2282,11 +2280,15 @@ jobs:
           path: ~/sisdk-cache
           key: sisdk-${{ hashFiles('frames/aqara-s1-plus/tools/radio/build-sisdk-runtime.sh', 'frames/aqara-s1-plus/tools/radio/sisdk-runtime.sha256', 'frames/aqara-s1-plus/tools/radio/sisdk/**') }}
 
+      # Without it (a download that failed) the APK is measured without its bundle, and the job ends red, but `app` goes on.
       - name: Radio bundle, as the release builds it
+        id: bundle
+        continue-on-error: true
         run: SISDK_DIR="$HOME/sisdk-cache" tools/size/radio-bundle.sh "$GITHUB_WORKSPACE" "$RUNNER_TEMP/bundle-head"
 
       # The S1's setup hotspot name (#197): the overlay in that bundle names the hotspot Glassworks, statically.
       - name: Hotspot name overlay in the bundle
+        if: steps.bundle.outcome == 'success'
         run: |
           apk="$RUNNER_TEMP/bundle-head/radio-bundle/hotspot-name.apk"
           aapt2="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/aapt2"
@@ -2302,14 +2304,35 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/apk" "$RUNNER_TEMP/size"
           for abi in $ABIS; do
-            bundle="$RUNNER_TEMP/bundle-head"; [ "$abi" = armeabi-v7a ] || bundle=""   # as release.yml
+            bundle="$RUNNER_TEMP/bundle-head"; { [ "$abi" = armeabi-v7a ] && [ -d "$bundle/radio-bundle" ]; } || bundle=""   # as release.yml
             S1_RADIO_BUNDLE_ASSETS="$bundle" ./gradlew --stacktrace :kiosk:assembleRelease -Ps1Abi="$abi"
             cp frames/aqara-s1-plus/android/build/outputs/apk/release/kiosk-release-unsigned.apk "$RUNNER_TEMP/apk/head-$abi.apk"
           done
 
+      - name: Still updates panels in place
+        run: for abi in $ABIS; do tools/release/check-update-compat.sh "$RUNNER_TEMP/apk/head-$abi.apk"; done
+
+      # From this branch's APKs alone, before anything that can fail for a reason of its own. Over the budget, the job goes on
+      # to the change column, which says where it grew, and fails at its end.
+      - name: This branch's APKs against the budget
+        id: own
+        run: |
+          args=""; for abi in $ABIS; do args="$args --apk $abi=$RUNNER_TEMP/apk/head-$abi.apk"; done
+          rc=0
+          # shellcheck disable=SC2086 # $args is a list of options
+          python3 tools/size/apksize.py report --frame aqara-s1-plus $args \
+            --json "$RUNNER_TEMP/size/size.json" --md "$RUNNER_TEMP/size/size.md" || rc=$?
+          case "$rc" in
+            0) echo "own=ok" >> "$GITHUB_OUTPUT" ;;
+            1) echo "over=$(python3 tools/size/apksize.py why "$RUNNER_TEMP/size/size.json")" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$rc" ;;
+          esac
+
       # The base: the commit a pull request merges into, which the changes job compares with too. Elsewhere nobody reads
       # the change column, so there is none, and the budget is checked all the same.
       - name: Release APKs of the base
+        id: base
+        continue-on-error: true
         env:
           EVENT: ${{ github.event_name }}
         run: |
@@ -2343,7 +2366,7 @@ jobs:
             fi
           done
 
-      - name: Size, change and budget
+      - name: Size and change
         run: |
           args=""
           for abi in $ABIS; do
@@ -2355,7 +2378,7 @@ jobs:
           [ -f "$base_budgets" ] && args="$args --base-budgets $base_budgets"
           # shellcheck disable=SC2086 # $args is a list of options
           python3 tools/size/apksize.py report --frame aqara-s1-plus $args \
-            --json "$RUNNER_TEMP/size/size.json" --md "$RUNNER_TEMP/size/size.md"
+            --json "$RUNNER_TEMP/size/size.json" --md "$RUNNER_TEMP/size/size.md" || [ $? = 1 ]   # 1: over, said below
 
       - name: Job summary
         if: always()
@@ -2381,6 +2404,18 @@ jobs:
             ${{ runner.temp }}/size/pr.json
           retention-days: 7
           if-no-files-found: ignore
+
+      - name: Within the budget, and everything measured
+        if: ${{ !cancelled() && steps.own.outcome == 'success' }}
+        env:
+          OVER: ${{ steps.own.outputs.over }}
+          BUNDLE: ${{ steps.bundle.outcome }}
+          BASE: ${{ steps.base.outcome }}
+        run: |
+          [ -z "$OVER" ] || echo "::error::$OVER"
+          [ "$BUNDLE" = success ] || echo "::error::The radio bundle couldn't be made, so the armeabi-v7a APK is measured without it. This alone doesn't stop a merge."
+          [ "$BASE" = success ] || echo "::error::The base couldn't be measured, so there may be no change column. This alone doesn't stop a merge."
+          [ -z "$OVER" ] && [ "$BUNDLE" = success ] && [ "$BASE" = success ]
 
       - name: The machine after a failed build
         if: failure()

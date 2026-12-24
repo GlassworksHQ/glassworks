@@ -31,6 +31,8 @@ MARKER = "<!-- glassworks-apk-size -->"
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
 ABI_RE = re.compile(r"^(armeabi-v7a|arm64-v8a|x86|x86_64)$")
 KINDS = ("dex", "native", "assets", "other")
+OVER = "over its budget"   # how a finding about a size reads, after the amount
+ONLY_THE_MAINTAINER = "The app has to get smaller by that much. Only the maintainer raises the budget."
 # Why a base APK is missing (the size job's --base-missing): fixed words, so the comment only says these.
 BASE_MISSING = {"no-base-commit": "there is no base commit", "base-build-failed": "the base didn't build",
                 "not-built": "this check builds no base"}
@@ -255,7 +257,7 @@ def check(report, budgets, base_budgets=None):
         if cap is None:
             notes.append(f"{abi}: no APK budget")
         elif a["bytes"] > cap:
-            fails.append(f"{abi}: the APK is {mb(a['bytes'])}, over its budget of {mb(cap)}")
+            fails.append(f"{abi}: the APK is {mb(a['bytes'])}, {amount(a['bytes'] - cap)} {OVER} of {mb(cap)}")
         change(f"{abi} APK", (base_size.get("apk_max_bytes") or {}).get(abi), cap)
         panes = (budgets or {}).get("panes") or {}
         # The base's panes too, so a pane budget this PR drops (or a pane it drops) is a change.
@@ -263,7 +265,7 @@ def check(report, budgets, base_budgets=None):
             pcap = (panes.get(pid) or {}).get("size_max_bytes")
             row = a["rows"].get(f"pane:{pid}")
             if pcap is not None and row and row["total"] > pcap:
-                fails.append(f"{abi}: {pid} is {mb(row['total'])}, over its budget of {mb(pcap)}")
+                fails.append(f"{abi}: {pid} is {mb(row['total'])}, {amount(row['total'] - pcap)} {OVER} of {mb(pcap)}")
             if abi == sorted(report["abis"])[0]:
                 change(f"pane {pid}", (((base_budgets or {}).get("panes") or {}).get(pid) or {}).get("size_max_bytes"), pcap)
         for f in a["lint"]:
@@ -311,6 +313,17 @@ def build_report(frame, apks, base_apks, parts, budgets, base_budgets, analyzer=
 
 def mb(n):
     return f"{n / 1e6:.2f} MB"
+
+
+def amount(n):
+    """How much too big, so that it never reads as nothing."""
+    return mb(n) if n >= 1e6 else f"{n / 1e3:,.1f} kB" if n >= 1000 else f"{n} byte{'s' if n > 1 else ''}"
+
+
+def why(rep):
+    """Why this app can't merge as it is, on one line: for the check's own message."""
+    fails = [clean(x) for x in rep["budget"]["fails"]]
+    return ". ".join(fails + ([ONLY_THE_MAINTAINER] if any(OVER in x for x in fails) else ["Fix this first."]))
 
 
 def signed(n):
@@ -409,6 +422,8 @@ def section(rep, compact=False):
         out.append("")
     out.append("**Over budget or failing the assets lint:**" if not ok else "Within budget.")
     out += findings(b.get("fails"))
+    if any(OVER in str(x) for x in b.get("fails") or []):
+        out += ["", ONLY_THE_MAINTAINER, ""]
     out += findings(b.get("notes"))
     for abi, a in sorted(rep["abis"].items()):
         if a.get("base_missing"):
@@ -475,7 +490,12 @@ def main():
     v = sub.add_parser("render")
     v.add_argument("--compact", action="store_true", help="hide unchanged and < 1 kB rows (PR comments)")
     v.add_argument("json", nargs="+", help="one report per frame; a section each, in this order")
+    w = sub.add_parser("why")
+    w.add_argument("json", help="a report that is over budget or fails the assets lint")
     a = ap.parse_args()
+    if a.cmd == "why":
+        print(why(read_json(a.json)))
+        return
     if a.cmd == "render":
         try:
             sys.stdout.write(markdown(*(read_json(p) for p in a.json), compact=a.compact))

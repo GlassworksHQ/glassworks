@@ -266,6 +266,17 @@ class Budgets(unittest.TestCase):
         self.assertFalse(rep["budget"]["ok"])
         self.assertIn("assist is", rep["budget"]["fails"][0])
 
+    def test_over_budget_says_by_how_much_and_who_raises_it(self):
+        rep = self.report({"size": {"apk_max_bytes": {"armeabi-v7a": 600_000}}}, xul=700_000)
+        by = A.amount(rep["abis"]["armeabi-v7a"]["bytes"] - 600_000)
+        want = f"{by} over its budget of 0.60 MB. The app has to get smaller by that much. Only the maintainer raises the budget."
+        self.assertIn(want, A.why(rep))
+        self.assertNotIn("\n", A.why(rep))
+        self.assertIn("\nThe app has to get smaller by that much. Only the maintainer raises the budget.\n", A.markdown(rep))
+        self.assertEqual([A.amount(n) for n in (1, 1_500, 1_500_000)], ["1 byte", "1.5 kB", "1.50 MB"])
+        lint = {"budget": {"fails": ["arm64-v8a: assets lint: x is in the APK twice"]}}
+        self.assertNotIn("maintainer", A.why(lint))
+
     def test_raising_the_budget_in_the_same_pr_passes_and_leads_the_comment(self):
         base = {"size": {"apk_max_bytes": {"armeabi-v7a": 600_000}}}
         head = {"size": {"apk_max_bytes": {"armeabi-v7a": 900_000}}}
