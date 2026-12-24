@@ -22,10 +22,11 @@ data class ViewBlock(
 ) {
     /**
      * What the cards do goes where it goes from the dashboard: their actions to Home Assistant, a link to the page. More
-     * Info and pop-ups open on the page too, under the block: [onSheet] says when one opens (true) and when the page has
-     * none any more (false), so that the block can step aside. Main thread.
+     * Info and pop-ups open on the page too, under the block: [onSheet] says when one of its cards opened one (true) and
+     * when the page has none any more (false), so that the block can step aside. [onDialog]: a card opened a dialog of
+     * Home Assistant's own page, or Assist, and nobody hears when that closes. Main thread.
      */
-    class Use(val onSheet: (open: Boolean) -> Unit)
+    class Use(val onSheet: (open: Boolean) -> Unit, val onDialog: () -> Unit)
 }
 
 /** Why a [ViewBlock] can't be drawn. */

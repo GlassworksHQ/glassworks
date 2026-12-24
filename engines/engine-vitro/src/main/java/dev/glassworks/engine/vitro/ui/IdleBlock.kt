@@ -6,7 +6,6 @@ package dev.glassworks.engine.vitro.ui
 
 import android.graphics.Color
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -49,6 +48,8 @@ internal class IdleBlock(
      * while Home Assistant hasn't said who that is and what they may open.
      */
     private val mayOpen: (dashboard: String?) -> Boolean?,
+    /** [BlockOpens]' question. */
+    private val inFrontend: (CardScope.Opens) -> Boolean,
     private val done: (View?, ViewProblem?) -> Unit,
 ) : AutoCloseable {
     /** What's on screen: the view it was made from, the bare [VitroView] that holds its cards, and all it made. */
@@ -70,18 +71,20 @@ internal class IdleBlock(
     private val readAgain = Runnable { read() }
     private val away = Runnable { gone(ViewProblem.OFFLINE) }
 
-    /** Whether a sheet was open over the page when [ViewBlock.use] last heard. */
-    private var sheet = false
+    /** For a view people use: what its cards open on the page. */
+    private val opens = block.use?.let { BlockOpens(page, it, inFrontend) }
+
+    /** The page's theme or language changed: what shows is built again, though the view is the same. */
+    private var stale = false
 
     /** The connection is down, and [away] counts from the moment it went: each failed try to come back says so again. */
     private var down = false
 
     fun open() {
-        if (block.use != null) {
-            // Every sheet is a layer of the page. It leaves before the page knows it closed, so this looks a turn later.
-            sheet = page.sheetOpen
-            page.setOnHierarchyChangeListener(sheets)
-            endings += { page.setOnHierarchyChangeListener(null) }
+        if (opens != null) {
+            endings += opens::close
+            page.onRestyled = { stale = true; soon() }
+            endings += { page.onRestyled = null }
         }
         page.session?.let { session ->
             endings += session.watchConnection { up -> page.mainHandler.post { if (!closed) connection(up) } }
@@ -89,19 +92,6 @@ internal class IdleBlock(
             listen(session, "panels_updated") { true }
         }
         read()
-    }
-
-    private val sheets = object : ViewGroup.OnHierarchyChangeListener {
-        override fun onChildViewAdded(parent: View?, child: View?) = look()
-        override fun onChildViewRemoved(parent: View?, child: View?) = look()
-        private fun look() {
-            page.mainHandler.post {
-                val now = page.sheetOpen
-                if (closed || now == sheet) return@post
-                sheet = now
-                block.use?.onSheet?.invoke(now)
-            }
-        }
     }
 
     /** Reads the view again each time Home Assistant tells of an [event] that [concerns] it. */
@@ -171,7 +161,7 @@ internal class IdleBlock(
         }?.let(::drawn) ?: return gone(ViewProblem.MISSING)
         problem(view)?.let { return gone(it) }
         // As it is already: a newer version that was still waiting was taken back.
-        if (shown?.from == view.raw.toString()) dropComing() else follow(view)
+        if (shown?.from == view.raw.toString() && !stale) dropComing() else follow(view)
     }
 
     /** [view] with only what the block draws of it, so that what's checked and followed is what's built. */
@@ -224,6 +214,7 @@ internal class IdleBlock(
 
     private fun build(view: ViewConfig): View? {
         val session = page.session ?: return null
+        stale = false
         val h = VitroView(page.context, page.store, Color.TRANSPARENT)
         h.removeAllViews() // the header, sidebar and toasts: only the cards go in
         h.session = session
@@ -244,7 +235,7 @@ internal class IdleBlock(
             val resolved = ThemeResolver.resolve(h.themeCatalog, h.darkMode, view.theme ?: h.userThemeName)
             val theme = if (block.clearCards) resolved.withoutCardSurface() else resolved
             val ctx = h.cardContext(theme, viewIndex = -1, viewType = view.type)!!
-                .let { VitroCardContext(it.session, it.scope.copy(lookOnly = block.use == null)) }.withFontFamily(VitroFonts.familyFor(theme))
+                .let { VitroCardContext(it.session, it.scope.copy(lookOnly = block.use == null, opens = opens?.let { o -> o::opens })) }.withFontFamily(VitroFonts.familyFor(theme))
             val cards = h.layOut(view, ctx)
             cards.layoutDirection = page.layoutDirection
             h.addView(cards, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))

@@ -633,10 +633,14 @@ class VitroView(
         if (dashboard == null && themeBackdropOnly) showThemeBackdrop()
         if (before != null && before == themeInputs(themeCatalog, darkMode, userThemeName)) return
         rebuildForTheme()
+        onRestyled?.invoke()
     }
 
     private fun androidDark() =
         (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+    /** The theme or the language changed: a view in use beside this one is built again too ([IdleBlock]). */
+    internal var onRestyled: (() -> Unit)? = null
 
     /** The language, formats and time zone the built views were drawn with. */
     private var drawnLocale: Triple<FrontendLocale, String, Long>? = null
@@ -656,6 +660,7 @@ class VitroView(
         val next = Triple(locale, timeZone, strings)
         if (next == drawnLocale) return
         drawnLocale = next
+        onRestyled?.invoke()
         if (dashboard == null) return
         localeRebuilds++
         // An open More Info sheet built its words once: it opens again in the new language.

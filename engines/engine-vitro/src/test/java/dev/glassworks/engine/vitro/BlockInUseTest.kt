@@ -52,6 +52,8 @@ class BlockInUseTest {
     private lateinit var root: FrameLayout
     private val host = RecordingHost()
     private val sheets = ArrayList<Boolean>()
+    private var dialogs = 0
+    private val frontend = RecordingEngine()
 
     @Before
     fun setUp() {
@@ -59,15 +61,20 @@ class BlockInUseTest {
         server.dashboardConfigs = mapOf(
             "cards" to JSONObject("""{"views": [{"title": "Lamp", "path": "lamp", "cards": [
                 {"type": "tile", "entity": "light.desk", "tap_action": {"action": "toggle"}, "icon_tap_action": {"action": "toggle"}},
-                {"type": "picture-entity", "entity": "camera.gate", "camera_view": "live"}]}]}"""),
+                {"type": "picture-entity", "entity": "camera.gate", "camera_view": "live"}]},
+                {"path": "info", "cards": [
+                {"type": "tile", "entity": "light.desk", "tap_action": {"action": "more-info"}},
+                {"type": "tile", "entity": "person.ana", "tap_action": {"action": "more-info"}}]}]}"""),
+            "web" to JSONObject("""{"strategy": {"type": "areas"}}"""),
             "wall-test" to JSONObject("""{"views": [{"title": "Living", "path": "living", "cards": [{"type": "entities", "entities": ["light.desk"]}]}]}"""),
         )
-        server.dashboards = JSONArray("""[{"url_path": "wall-test", "title": "Wall", "require_admin": false}, {"url_path": "cards", "title": "Cards", "require_admin": false}]""")
+        server.dashboards = JSONArray("""[{"url_path": "wall-test", "title": "Wall", "require_admin": false}, {"url_path": "cards", "title": "Cards", "require_admin": false}, {"url_path": "web", "title": "Web", "require_admin": false}]""")
         server.initialEntities.put("light.desk", JSONObject("""{"s": "off", "a": {"friendly_name": "Desk", "supported_color_modes": ["onoff"]}}"""))
+        server.initialEntities.put("person.ana", JSONObject("""{"s": "home", "a": {"friendly_name": "Ana"}}"""))
         server.initialEntities.put("camera.gate", JSONObject("""{"s": "idle", "a": {"friendly_name": "Gate", "supported_features": 2}}"""))
         val settings = EngineSettings(listOf("192.0.2.10"), 1f, false, "${FakeHaServer.BASE}/wall-test/living")
         engine = VitroEngine(
-            fallback = RecordingEngine(), settings = { settings }, enabled = { true },
+            fallback = frontend, settings = { settings }, enabled = { true },
             tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) }, socketFactory = server::connect,
         )
         page = engine.open(activity, host, Color.BLACK)
@@ -90,10 +97,13 @@ class BlockInUseTest {
 
     private lateinit var handle: AutoCloseable
 
-    private fun open(): View {
+    /** The last view the block drew. */
+    private var drawn: View? = null
+
+    private fun open(path: String = "lamp"): View {
         var shown: View? = null
         var problem: ViewProblem? = null
-        handle = page.openBlock(ViewBlock("cards", "lamp", 360, clearCards = false, use = ViewBlock.Use { sheets += it })) { v, p -> shown = v; problem = p }!!
+        handle = page.openBlock(ViewBlock("cards", path, 360, clearCards = false, use = ViewBlock.Use({ sheets += it }) { dialogs++ })) { v, p -> shown = v; drawn = v; problem = p }!!
         awaitCondition("the view", tick = { later(50) }) { shown != null || problem != null }
         assertNull(problem)
         return shown!!.also {
@@ -133,9 +143,8 @@ class BlockInUseTest {
     /** More Info belongs to the page, under the card: whoever placed the view hears it open and close. */
     @Test
     fun moreInfoOpensOnThePageAndIsTold() {
-        open()
-        main.openMoreInfo("light.desk")
-        later(1_000)
+        open("info")
+        tap(all(drawn!!).filterIsInstance<TileCardView>()[0])
         assertNotNull(main.openSheet)
         assertEquals(listOf(true), sheets)
         main.closeMoreInfo()
@@ -146,6 +155,57 @@ class BlockInUseTest {
         main.openMoreInfo("light.desk")
         later(1_000)
         assertEquals("closed, it hears nothing", listOf(true, false), sheets)
+        assertEquals(0, dialogs)
+    }
+
+    /** The dashboard's own More Info is no reason to step aside, until a card here opens one in its place. */
+    @Test
+    fun aSheetOpenedFromTheDashboardIsntItsOwn() {
+        open("info")
+        main.openMoreInfo("light.desk")
+        later(4_000)
+        assertNotNull(main.openSheet)
+        assertTrue(sheets.isEmpty())
+        tap(all(drawn!!).filterIsInstance<TileCardView>()[0])
+        assertEquals(listOf(true), sheets)
+        handle.close()
+    }
+
+    /** A person's More Info is Home Assistant's own dialog, in its page: nobody hears that close. */
+    @Test
+    fun homeAssistantsOwnDialogIsTold() {
+        open("info")
+        tap(all(drawn!!).filterIsInstance<TileCardView>()[1])
+        assertTrue(frontend.pages.flatMap { it.loads }.any { "more-info-entity-id=person.ana" in it })
+        assertEquals(1, dialogs)
+        assertTrue(sheets.isEmpty())
+        handle.close()
+    }
+
+    /** Home Assistant's page is in front: More Info opens there, not on the dashboard hidden behind it. */
+    @Test
+    fun moreInfoOpensOnThePageInFront() {
+        open("info")
+        page.load("${FakeHaServer.BASE}/web")
+        awaitCondition("handed over", tick = { later(50) }) { frontend.pages.any { p -> p.loads.any { "/web" in it } } }
+        later(1_000)
+        tap(all(drawn!!).filterIsInstance<TileCardView>()[0])
+        assertNull(main.openSheet)
+        assertEquals("light.desk", frontend.pages.flatMap { it.posted }.single { it.optString("type") == "moreInfo" }.optString("entityId"))
+        assertEquals(1, dialogs)
+        assertTrue(sheets.isEmpty())
+        handle.close()
+    }
+
+    /** The dashboard goes dark at sunset, and the card in the notification with it. */
+    @Test
+    fun itFollowsTheDashboardsTheme() {
+        main.setUserTheme("default", true)
+        val before = open()
+        main.setUserTheme("default", false)
+        awaitCondition("drawn again", tick = { later(50) }) { drawn !== before }
+        assertEquals(false, all(drawn!!).filterIsInstance<VitroView>().first().darkMode)
+        handle.close()
     }
 
     /** A card in the notification looks as it does on the dashboard beside it. */

@@ -171,10 +171,10 @@ class NotificationOverlay(
     private val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END; clipChildren = false }
     private val stack = FrameLayout(context).apply { clipChildren = false; clipToPadding = false }
     private var pill = pill()
-    /** The view in the front card ([ViewSize.CARD]), and that card as it was built, for whom and in which look. */
+    /** The view in the front card ([ViewSize.CARD]), that card, and whose it is. */
     private var inCard: ViewInCard? = null
-    private var viewCard: View? = null
-    private var viewCardOf: Pair<Entry, OverlayLook>? = null
+    private var viewCard: LinearLayout? = null
+    private var viewCardOf: Entry? = null
     private val pageBar = FrameLayout(context)
     private val dialog = HalfDialog(context)
     private val footer = FrameLayout(context)
@@ -398,38 +398,52 @@ class NotificationOverlay(
     }
 
     /**
-     * The view for [e]'s card. The same one through an update that names the same view: what it shows stays, and so does
-     * where the person was in it. The card waits for it a moment, so that it doesn't grow on the screen, and never
-     * shows at all when the view opens as half the screen instead.
+     * The card that holds [e]'s view already: [e]'s own, or the one of the notification it updates. It's drawn again round
+     * the view, which stays where it is: taken out and put back, it would lose the finger that is on it, and the place the
+     * person had scrolled to.
      */
-    private fun viewFor(e: Entry, url: String, card: View): ViewInCard {
-        val before = viewCardOf?.first
-        val same = before != null && (before.id == e.id || (before.notification.tag != null && before.notification.tag == e.notification.tag))
-        val v = inCard?.takeIf { same && it.url == url }
-            ?: ViewInCard(this, url, onCannot = { viewCardOf?.first?.let { hub.openLarger(it.id) } }, onSheet = { open -> column.visibility = if (open) View.INVISIBLE else View.VISIBLE })
-                .also { dropView(); inCard = it }
-        (v.parent as? ViewGroup)?.removeView(v)
-        if (v.used) folds.pin(e.id)
+    private fun holds(e: Entry?): LinearLayout? {
+        val before = viewCardOf ?: return null
+        val same = e != null && (before.id == e.id || (before.notification.tag != null && before.notification.tag == e.notification.tag))
+        return viewCard?.takeIf { same && e?.notification?.size == ViewSize.CARD && inCard?.url == e.notification.url }
+    }
+
+    /**
+     * A view for the new [card]. The card waits for it a moment, so that it doesn't grow on the screen, and never shows at
+     * all when the view opens as half the screen instead.
+     */
+    private fun viewFor(url: String, card: LinearLayout): ViewInCard {
+        dropView()
+        fun mine(act: (id: Long) -> Unit) { if (viewCard === card) viewCardOf?.let { act(it.id) } }
+        val v = ViewInCard(
+            this, url, onCannot = { mine(hub::openLarger) },
+            onSheet = { open -> column.visibility = if (open) View.INVISIBLE else View.VISIBLE },
+            // Nobody says when that closes: the card goes to the list, where the person finds it again.
+            onDialog = { mine { folds.fold(it); render() } },
+        )
         // Someone is using it: it stays until they close it, or its timeout does.
-        v.onUsed = { folds.pin(e.id); post { if (!detached) render() } }
-        if (!v.settled) {
-            card.alpha = 0f
-            val show = Runnable { card.alpha = 1f }
-            v.onSettled = { show.run() }
-            main.postDelayed(show, VIEW_WAIT_MS)
-        }
+        v.onUsed = { mine { folds.pin(it); post { if (!detached) render() } } }
+        card.alpha = 0f
+        val show = Runnable { card.alpha = 1f }
+        v.onSettled = { show.run() }
+        main.postDelayed(show, VIEW_WAIT_MS)
+        inCard = v
+        viewCard = card
         return v
     }
 
     private fun renderStack(cards: List<Entry>) {
         val first = cards.firstOrNull()
-        val kept = viewCard?.takeIf { first != null && viewCardOf == first to look }
-        // Taken out and put back, it would lose the finger that is on it.
+        val kept = holds(first)
         for (i in stack.childCount - 1 downTo 0) if (stack.getChildAt(i) !== kept) stack.removeViewAt(i)
         if (first == null || first.notification.url == null || first.notification.size != ViewSize.CARD) dropView()
         if (first == null) { stack.visibility = View.GONE; return }
         stack.visibility = View.VISIBLE
-        val front = kept ?: card(first)
+        val front = card(first, kept = kept)
+        if (inCard != null) {
+            viewCardOf = first
+            if (inCard?.used == true) folds.pin(first.id)
+        }
         // Two behind, peeking out below the front card, smaller and fainter.
         for ((i, e) in cards.drop(1).withIndex().reversed()) {
             val k = if (i == 0) 0.94f else 0.88f
@@ -443,7 +457,6 @@ class NotificationOverlay(
             stack.addView(back, stack.childCount - if (kept != null) 1 else 0, LayoutParams(-1, -2, Gravity.BOTTOM))
         }
         if (kept == null) stack.addView(front, LayoutParams(-1, -2))
-        if (inCard != null && kept == null) { viewCard = front; viewCardOf = first to look }
         followView()
     }
 
@@ -804,8 +817,12 @@ class NotificationOverlay(
 
     // ------------------------------------------------------------------ the card
 
-    private fun card(e: Entry, compact: Boolean = false): LinearLayout = LinearLayout(context).apply card@{
+    /** [kept]: the card that [holds] its view, to draw the rest of again. */
+    private fun card(e: Entry, compact: Boolean = false, kept: LinearLayout? = null): LinearLayout = (kept ?: LinearLayout(context)).apply card@{
         val n = e.notification
+        val held = inCard?.takeIf { kept != null }
+        val scroll = held?.parent?.parent as? ScrollView
+        for (i in childCount - 1 downTo 0) if (getChildAt(i) !== scroll) removeViewAt(i)
         orientation = LinearLayout.VERTICAL
         background = glassBg(24f)
         elevation = 12 * dp
@@ -825,22 +842,25 @@ class NotificationOverlay(
                 setPadding(px(10f), 0, 0, 0)
                 setOnClickListener { hub.dismiss(e.id) }
             })
-        })
+        }, 0)
         // A tall picture and wrapped actions can exceed the S1's height. Only the body scrolls.
         // Compact cards and panels without touch have no actions to reserve space for.
         val hasActions = n.actions.isNotEmpty() && !compact && touch
         val view = n.url?.takeIf { n.size == ViewSize.CARD && !compact }
         val scrolls = hasActions || view != null
-        val body = if (scrolls) LinearLayout(context).apply { orientation = LinearLayout.VERTICAL } else this
-        body.apply {
-            if (n.title.isNotEmpty()) addView(g.text(19f, g.colors.tx, Inter.MEDIUM).apply { text = n.title; maxLines = 2; ellipsize = TextUtils.TruncateAt.END },
-                LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8f) })
-            if (n.message.isNotEmpty()) addView(g.text(15.5f, g.colors.mu).apply { text = n.message; setLineSpacing(0f, 1.2f); maxLines = 3; ellipsize = TextUtils.TruncateAt.END },
-                LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(5f) })
-            if (n.image != null && !compact) addView(picture(e), LinearLayout.LayoutParams(-1, px(190f)).apply { topMargin = px(12f) })
-            if (view != null) addView(viewFor(e, view, this@card), LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12f) })
+        val body = held?.parent as? LinearLayout ?: if (scrolls) LinearLayout(context).apply { orientation = LinearLayout.VERTICAL } else this
+        if (held != null) {
+            held.restyle()
+            for (i in body.childCount - 1 downTo 0) if (body.getChildAt(i) !== held) body.removeViewAt(i)
         }
-        if (scrolls) {
+        // Above the view, which is the last of them.
+        fun part(v: View, top: Float, height: Int = -2) =
+            body.addView(v, held?.let(body::indexOfChild) ?: -1, LinearLayout.LayoutParams(-1, height).apply { topMargin = px(top) })
+        if (n.title.isNotEmpty()) part(g.text(19f, g.colors.tx, Inter.MEDIUM).apply { text = n.title; maxLines = 2; ellipsize = TextUtils.TruncateAt.END }, 8f)
+        if (n.message.isNotEmpty()) part(g.text(15.5f, g.colors.mu).apply { text = n.message; setLineSpacing(0f, 1.2f); maxLines = 3; ellipsize = TextUtils.TruncateAt.END }, 5f)
+        if (n.image != null && !compact) part(picture(e), 12f, px(190f))
+        if (view != null && held == null) part(viewFor(view, this), 12f)
+        if (scrolls && held == null) {
             addView(ScrollView(context).apply {
                 // A view is often taller than the card: its edge fades where there is more.
                 isVerticalFadingEdgeEnabled = view != null

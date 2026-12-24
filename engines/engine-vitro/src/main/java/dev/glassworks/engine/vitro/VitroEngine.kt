@@ -60,6 +60,7 @@ import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.theme.hostThemeMessage
 import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.ui.CardScope
 import dev.glassworks.engine.vitro.ui.HeaderAction
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -769,7 +770,7 @@ class VitroEngine(
             callWs = requests::call,
             navigate = { path -> navigateInPlace(path) },
             navigateReplace = { path -> navigateInPlace(path, replace = true) },
-            openMoreInfo = { entityId -> vitroView.openMoreInfo(entityId) },
+            openMoreInfo = { entityId -> openMoreInfoInFront(JSONObject().put("type", "moreInfo").put("entityId", entityId)) },
             fetchHistory = { ids, hours, done -> client?.fetchHistory(ids, hours, done) },
             fetchHistoryUntil = { ids, hours, endMs, done -> client?.fetchHistoryUntil(ids, hours, endMs, done) },
             fetchStateHistory = { id, hours, endMs, value, done -> client?.fetchStateHistory(id, hours, endMs, value, done) },
@@ -839,7 +840,8 @@ class VitroEngine(
         }
         override fun setCovered(covered: Boolean) = vitroView.cover.set(covered)
         override fun openBlock(block: ViewBlock, done: (View?, ViewProblem?) -> Unit) =
-            IdleBlock(vitroView, block, mayOpen = { path -> client?.takeIf { it.accessKnown() }?.mayOpen(path) }, done).also { it.open() }
+            IdleBlock(vitroView, block, mayOpen = { path -> client?.takeIf { it.accessKnown() }?.mayOpen(path) },
+                inFrontend = { if (it == CardScope.Opens.ASSIST) assist.showing else fallbackInFront() }, done).also { it.open() }
 
         init {
             // HA's own theme variables, read off the main thread before the first view resolves its theme.

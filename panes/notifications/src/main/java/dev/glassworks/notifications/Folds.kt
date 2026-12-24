@@ -56,6 +56,12 @@ class Folds {
         pinned += id
     }
 
+    /** Out of view at once, into the list. */
+    fun fold(id: Long) {
+        pinned -= id
+        folded += id
+    }
+
     fun isFolded(id: Long) = id in folded
 
     companion object {

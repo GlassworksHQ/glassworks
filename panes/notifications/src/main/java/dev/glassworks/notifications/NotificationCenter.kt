@@ -92,7 +92,7 @@ class NotificationCenter(
         when (val c = NotifyRequest.parse(message, title, data, haBase(), wall())) {
             is NotifyCommand.Clear -> if (store.clear(c.tag) != null) changed()
             is NotifyCommand.Post -> {
-                val n = c.notification
+                val n = store.asOpened(c.notification)
                 val p = store.post(if (!touch() && noTouchTimeout(n)) n.copy(timeoutS = ViewQueue.NO_TOUCH_VIEW_S) else n, doNotDisturb())
                 val d = p.entry.delivery
                 // Dropped at once to stay under the store's limit: it isn't on the panel, so it makes no noise.

@@ -94,6 +94,8 @@ class NotificationStore(private val now: () -> Long, val max: Int = 20) {
         val opened: Boolean = false,
         /** Which activity it is: its first entry's id. An update keeps it; one that starts after it ended, with the same tag, has its own. */
         val activity: Long = id,
+        /** Its view had to leave the card and open as half the screen ([enlarge]); so do its updates ([asOpened]). */
+        val enlarged: Boolean = false,
     ) {
         /** The request's `timeout`; a live activity without one ends by [Live.defaultTimeoutMs]. */
         val expiresAt: Long? get() = notification.timeoutS?.let { postedAt + it * 1000L }
@@ -139,6 +141,7 @@ class NotificationStore(private val now: () -> Long, val max: Int = 20) {
             hidden = before?.hidden == true,
             opened = before?.opened == true,
             activity = before?.activity ?: id,
+            enlarged = replaced?.enlarged == true && replaced.notification.url == n.url && n.size == ViewSize.HALF,
         )
         entries.add(place, e)
         if (e.queued) {
@@ -198,12 +201,20 @@ class NotificationStore(private val now: () -> Long, val max: Int = 20) {
         val i = entries.indexOfFirst { it.id == id && it.notification.size == ViewSize.CARD && it.notification.url != null }.takeIf { it >= 0 } ?: return null
         val old = entries[i]
         val n = old.notification
-        val e = if (n.timeoutS == null && timeoutS != null) old.copy(postedAt = now(), notification = n.copy(size = ViewSize.HALF, timeoutS = timeoutS))
-        else old.copy(notification = n.copy(size = ViewSize.HALF))
+        val e = if (n.timeoutS == null && timeoutS != null) old.copy(postedAt = now(), notification = n.copy(size = ViewSize.HALF, timeoutS = timeoutS), enlarged = true)
+        else old.copy(notification = n.copy(size = ViewSize.HALF), enlarged = true)
         entries[i] = e
         if (e.queued) views = views.arrive(id)
         return e
     }
+
+    /**
+     * [n], as half the screen when it updates a view that had to open that way ([enlarge]): tried in a card again, the open
+     * view would close under the person who uses it, and come back at the end of the line.
+     */
+    @Synchronized
+    fun asOpened(n: Notification): Notification =
+        if (n.size == ViewSize.CARD && n.tag != null && entries.any { it.enlarged && it.notification.tag == n.tag && it.notification.url == n.url }) n.copy(size = ViewSize.HALF) else n
 
     private fun remove(e: Entry) {
         entries.remove(e)
@@ -252,14 +263,15 @@ class NotificationStore(private val now: () -> Long, val max: Int = 20) {
 
     /**
      * Shows an entry tapped in the list: a held one gets its card back, and a view opens at once, in front. A live
-     * activity comes first of all, because only the first few badges fit.
+     * activity comes first of all, because only the first few badges fit, and so does a card with a view in it, which only
+     * the front card shows.
      */
     @Synchronized
     fun show(id: Long): Entry? {
         val i = entries.indexOfFirst { it.id == id }.takeIf { it >= 0 } ?: return null
         val old = entries[i]
         val e = old.copy(held = false, hidden = false, opened = old.isLive && (old.held || old.opened))
-        if (e.isLive) {
+        if (e.isLive || e.notification.url != null && e.notification.size == ViewSize.CARD) {
             entries.removeAt(i)
             entries.add(0, e)
         } else {

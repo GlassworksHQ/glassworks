@@ -50,10 +50,13 @@ class ViewInCardTest {
     private var drawsViews = true
     private val touches = ArrayList<Int>()
 
+    /** A picture comes once the test says so. */
+    private val fetched = java.util.concurrent.CountDownLatch(1)
+
     private val root = FrameLayout(Robolectric.buildActivity(Activity::class.java).setup().get()).also { (it.context as Activity).setContentView(it) }
 
     private val overlay = root.let {
-        NotificationOverlay(root.context, hub, images = null, now = { t }).also {
+        NotificationOverlay(root.context, hub, images = { fetched.await(5, java.util.concurrent.TimeUnit.SECONDS); ImageFetch.Failed("no camera") }, now = { t }).also {
             root.addView(it, FrameLayout.LayoutParams(-1, -1))
             it.dispatchWindowVisibilityChanged(View.VISIBLE)
             it.screenOn = { screenOn }
@@ -93,6 +96,13 @@ class ViewInCardTest {
 
     /** Whether a person sees [v]. */
     private fun seen(v: View?): Boolean = v != null && v.isShown && generateSequence(v) { it.parent as? View }.all { it.alpha > 0f }
+
+    private fun touch(v: View, action: Int, dy: Float = 0f) {
+        val at = android.graphics.Rect(0, 0, v.width, v.height).also { overlay.offsetDescendantRectToMyCoords(v, it) }
+        val e = MotionEvent.obtain(0, 10, action, at.exactCenterX(), at.exactCenterY() + dy, 0)
+        overlay.dispatchTouchEvent(e)
+        e.recycle()
+    }
 
     private fun tap(v: View) {
         val at = android.graphics.Rect(0, 0, v.width, v.height).also { overlay.offsetDescendantRectToMyCoords(v, it) }
@@ -198,6 +208,100 @@ class ViewInCardTest {
         assertTrue(asks[0].closed)
     }
 
+    /** An automation sends the temperature again while someone turns the thermostat. */
+    @Test
+    fun anUpdateLeavesTheFingerAndThePlaceAlone() {
+        post(""","tag":"heating"""")
+        val view = thermostat(1_000)
+        asks.single().answer(view, null)
+        later(10)
+        val scroll = views(overlay).filterIsInstance<android.widget.ScrollView>().first { it.canScrollVertically(1) }
+        scroll.scrollTo(0, 150)
+        touch(view, MotionEvent.ACTION_DOWN)
+        post(""","tag":"heating","timeout":300,"actions":[{"action":"boost","title":"Boost"}]""", title = "Warmer now")
+        assertTrue(seen(text("Warmer now")) && seen(text("Boost")))
+        assertEquals(150, scroll.scrollY)
+        touch(view, MotionEvent.ACTION_MOVE, 3f)
+        touch(view, MotionEvent.ACTION_UP, 3f)
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP), touches)
+        assertEquals(1, asks.size)
+    }
+
+    @Test
+    fun itsPictureComesInLater() {
+        post(""","image":"/api/camera_proxy/camera.porch"""")
+        val view = thermostat()
+        asks.single().answer(view, null)
+        later(10)
+        val card = holder()
+        fetched.countDown()
+        val until = System.currentTimeMillis() + 5_000
+        fun said() = views(overlay).filterIsInstance<TextView>().any { "no camera" in it.text }
+        while (!said() && System.currentTimeMillis() < until) { Thread.sleep(10); later(10) }
+        assertTrue(said())
+        assertSame(card, holder())
+        assertTrue(seen(view))
+    }
+
+    /** Home Assistant's own dialog or Assist is up, and nobody hears it close: the card waits in the list, to open again. */
+    @Test
+    fun aDialogItCantFollowSendsItToTheList() {
+        post(""","priority":"high"""")
+        val view = thermostat()
+        asks.single().answer(view, null)
+        later(10)
+        tap(view)
+        asks.single().block.use!!.onDialog()
+        later(10)
+        assertNull(holder())
+        assertTrue(asks[0].closed)
+        assertTrue("found again", seen(text("1 notification")) && seen(text("Show all")))
+    }
+
+    /** TalkBack presses a card without a touch. */
+    @Test
+    fun talkBackUsesItToo() {
+        post()
+        val view = thermostat()
+        asks.single().answer(view, null)
+        later(10)
+        holder()!!.requestSendAccessibilityEvent(view, android.view.accessibility.AccessibilityEvent.obtain(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_CLICKED))
+        later(60_000)
+        assertTrue(seen(view))
+    }
+
+    /** The view had to open as half the screen: an update doesn't try the card again and close it under the person. */
+    @Test
+    fun anUpdateOfAHalfViewStaysOpen() {
+        val opened = ArrayList<String?>()
+        overlay.onPage = { opened += it }
+        post(""","tag":"heating"""")
+        asks.single().answer(null, ViewProblem.NEEDS_WEB)
+        later(10)
+        center.handle("", "Next", """{"url":"/next/0","size":"half"}""")
+        post(""","tag":"heating"""", title = "Warmer now")
+        assertEquals("Warmer now", hub.state.page?.notification?.title)
+        assertEquals(ViewSize.HALF, hub.state.page?.notification?.size)
+        assertEquals(1, asks.size)
+        assertFalse("never back to the dashboard: $opened", null in opened)
+        // Another view has its own try.
+        post(""","tag":"heating"""", url = "/panel-cards/other")
+        assertEquals(2, asks.size)
+    }
+
+    @Test
+    fun openedFromTheListItIsInFront() {
+        post(title = "First")
+        asks.single().answer(thermostat(), null)
+        val first = hub.state.list.single().id
+        center.handle("On the porch", "Parcel", "")
+        later(10)
+        assertNull(holder())
+        hub.show(first)
+        later(10)
+        assertNotNull(holder())
+    }
+
     /** Two notifications that show the same view, without a tag, are two: using one doesn't keep the other. */
     @Test
     fun anotherNotificationOfTheSameViewStartsAnew() {
@@ -258,10 +362,6 @@ class ViewInCardTest {
         asks.single().answer(view, null)
         later(10)
         val use = asks.single().block.use!!
-        use.onSheet(true)
-        assertTrue("opened from elsewhere, the card stays to be seen", seen(view))
-        use.onSheet(false)
-        tap(view)
         use.onSheet(true)
         assertFalse(seen(view))
         use.onSheet(false)
