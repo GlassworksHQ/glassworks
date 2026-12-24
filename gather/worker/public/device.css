@@ -468,3 +468,17 @@ details:has(#note) {
     margin-left: 0;
   }
 }
+#queue .handoff {
+  overflow-wrap: anywhere;
+}
+#queue .handoff button {
+  justify-self: start;
+  margin-top: 6px;
+}
+#localCopies {
+  margin: 0 16px 16px;
+  overflow-wrap: anywhere;
+}
+#localCopies button {
+  justify-self: start;
+}

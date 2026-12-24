@@ -284,3 +284,380 @@ test('Rockchip MaskROM sends two checked RAM stages with a short final packet an
     /Incomplete/,
   );
 });
+
+async function virtualConsole(t) {
+  const { window: w } = new JSDOM('<div id="deviceMount"></div>', {
+    runScripts: 'outside-only',
+    url: 'https://example.test/',
+  });
+  t.after(() => w.close());
+  const root = w.document.querySelector('div').attachShadow({ mode: 'open' });
+  root.innerHTML = read('owner.txt');
+  const serial = new w.EventTarget(),
+    decisions = [],
+    messages = [],
+    commands = [],
+    downloads = [],
+    uploads = new Map();
+  const ram = Buffer.alloc(8192),
+    storage = Buffer.alloc(64 * 512, 0x71);
+  const { crc32 } = await import('node:zlib');
+  const base = 0x42000000;
+  const fault = { drop: true, mismatch: false, crc: false, corrupt: false, shortEcho: false };
+  let controller,
+    line = '',
+    reads = 0;
+  const send = (text) => controller.enqueue(new TextEncoder().encode(text));
+  function run(cmd) {
+    commands.push(cmd);
+    const [verb, a, b, c, d] = cmd.split(' ');
+    const hex = (s) => parseInt(s, 16);
+    if (verb === 'printenv') return 'kernel_addr_r=0x42000000';
+    if (cmd === 'mmc dev 2 1') return 'switch to partitions #1, OK\nmmc2(part 1) is current device';
+    if (cmd === 'mmc info') return 'Erase Group Size: 1 KiB';
+    if (verb === 'mmc') {
+      if (a === 'erase') {
+        storage.fill(255, hex(b) * 512, (hex(b) + hex(c)) * 512);
+        return hex(c) + ' blocks erased: OK';
+      }
+      const at = hex(b) - base,
+        start = hex(c) * 512,
+        len = hex(d) * 512;
+      if (a === 'read') {
+        storage.copy(ram, at, start, start + len);
+        if (fault.mismatch && ++reads === 2) ram[at] ^= 1;
+        return hex(d) + ' blocks read: OK';
+      }
+      if (a === 'write') {
+        ram.copy(storage, start, at, at + len);
+        if (fault.corrupt) storage[start] ^= 1;
+        return hex(d) + ' blocks written: OK';
+      }
+    }
+    const at = hex(a) - base;
+    if (verb === 'md.b') {
+      const rows = [];
+      for (let off = 0; off < hex(b); off += 16) {
+        const row = ram.subarray(at + off, at + off + 16);
+        rows.push(
+          (hex(a) + off).toString(16) +
+            ': ' +
+            [...row].map((x) => x.toString(16).padStart(2, '0')).join(' ') +
+            '  PRIVATE-DUMP',
+        );
+      }
+      if (fault.drop) {
+        rows.splice(4, 1);
+        fault.drop = false;
+      }
+      return rows.join('\r\n');
+    }
+    if (verb === 'crc32') {
+      const sum = crc32(ram.subarray(at, at + hex(b)));
+      return (
+        'CRC32 for ' +
+        a +
+        ' ... ' +
+        (hex(a) + hex(b) - 1).toString(16) +
+        ' ==> ' +
+        (fault.crc ? '00000000' : sum.toString(16).padStart(8, '0'))
+      );
+    }
+    if (verb === 'mw.l') {
+      ram.writeUInt32LE(hex(b), at);
+      return '';
+    }
+    if (verb === 'cmp.b') return 'Total of ' + hex(c) + ' byte(s) were the same';
+    if (verb === 'version') return 'sample';
+    return 'Unknown command';
+  }
+  const port = {
+    open: async () => {},
+    close: async () => {},
+    readable: new ReadableStream({
+      start(c) {
+        controller = c;
+      },
+    }),
+    writable: new WritableStream({
+      write(data) {
+        const ch = new TextDecoder().decode(data);
+        if (ch === '\r') {
+          const out = run(line);
+          if (fault.overrun && line.startsWith('md.b ')) {
+            fault.overrun = false;
+            controller.error(new Error('BufferOverrunError'));
+            port.readable = new ReadableStream({
+              start(c) {
+                controller = c;
+              },
+            });
+          }
+          line = '';
+          send('\r\n' + out + '\r\n=>=> ');
+        } else {
+          line += ch;
+          if (!fault.shortEcho || line !== 'mmc write 4') send(ch);
+        }
+      },
+    }),
+  };
+  let ports = [port];
+  serial.getPorts = async () => ports;
+  serial.requestPort = async () => port;
+  Object.defineProperty(w.navigator, 'serial', { value: serial });
+  Object.assign(w, {
+    TextEncoder,
+    TextDecoder,
+    AbortController,
+    AbortSignal,
+    ReadableStream,
+    WritableStream,
+    TransformStream,
+    Blob,
+  });
+  Object.defineProperty(w.crypto, 'subtle', { value: crypto.subtle });
+  w.URL.createObjectURL = () => 'blob:sample';
+  w.HTMLAnchorElement.prototype.click = function () {
+    downloads.push(this.download);
+  };
+  w.eval(read('device.js').replace(/export\s*\{\s*(\w+) as attachGather\s*\};?/, 'window.attachGather=$1;'));
+  const link = {
+    diagnosticsOnly: false,
+    async send(action, body) {
+      messages.push({ action, body });
+      if (action === 'decision') decisions.push(body);
+    },
+    async upload(bytes, sha256, id) {
+      uploads.set(id, bytes);
+      return Response.json({ id, sha256, size: bytes.length });
+    },
+    async download(id) {
+      return new Response(uploads.get(id));
+    },
+  };
+  const hardware = w.attachGather(link);
+  const el = (sel) => root.querySelector(sel);
+  const until = async (fn) => {
+    for (let i = 0; i < 500; i++) {
+      if (fn()) return;
+      await delay(5);
+    }
+    assert.fail('Timeout: ' + el('#notice').textContent);
+  };
+  const connect = async () => {
+    el('[aria-label="Connect Serial"]').click();
+    await until(() => el('[aria-label="Release Serial"]'));
+  };
+  const ask = (commands, extra = {}) => {
+    const p = {
+      id: crypto.randomUUID(),
+      requestedBy: 'agent',
+      frame: 'test-frame',
+      status: 'pending',
+      kind: 'command',
+      impact: 'read-only',
+      title: 'Check',
+      explanation: 'Check device',
+      transport: 'serial',
+      waitPrompt: '=>',
+      paceMs: 0,
+      timeoutMs: 1000,
+      commands,
+      ...extra,
+    };
+    hardware.receive(p);
+    return p;
+  };
+  const result = async (p) => {
+    const done = () => decisions.find((x) => x.id === p.id && ['completed', 'error'].includes(x.decision));
+    await until(done);
+    await delay(5);
+    return done();
+  };
+  return {
+    w,
+    fault,
+    el,
+    send,
+    connect,
+    ask,
+    result,
+    commands,
+    downloads,
+    uploads,
+    storage,
+    messages,
+    until,
+    hardware,
+    unplug() {
+      ports = [];
+      serial.dispatchEvent(Object.assign(new w.Event('disconnect'), { device: port }));
+    },
+  };
+}
+
+test('private UART backup retries one bad chunk, confirms local copies and verifies a write in different RAM', async (t) => {
+  const b = await virtualConsole(t);
+  await b.connect();
+  b.el('#shareTerm').click();
+  b.send('Hit any key to stop autoboot\r\n');
+  await b.until(() => b.messages.some((m) => m.body.board === 'autoboot'));
+  b.send('=>\r\n[    1.234] Linux started\r\n');
+  await b.until(() => b.messages.some((m) => m.body.board === 'linux'));
+  const ids = [crypto.randomUUID(), crypto.randomUUID()];
+  const read = b.ask(['read-blob mmc 2.1 16 4', 'read-blob mmc 2.1 24 1 42000000'], {
+    id: ids[0],
+    readIds: ids,
+    binaryRead: true,
+  });
+  assert.match(b.el('#queue').textContent, /running Linux.*time out/);
+  assert.match(b.el('#queue').textContent, /about .* min/);
+  b.el('#queue .primary').click();
+  const done = await b.result(read);
+  assert.equal(done.decision, 'completed', done.error);
+  assert.deepEqual([...b.uploads.keys()], ids);
+  assert.equal(b.commands.filter((c) => c === 'mmc read 42000000 10 2').length, 3);
+  assert.equal(b.commands.filter((c) => c === 'mmc read 42000400 12 2').length, 2);
+  assert.equal(b.downloads.length, 2);
+  assert.match(b.downloads[0], /test-frame.*mmc-2.1-16-4.*\d{4}-\d\d-\d\d/);
+  assert.ok(b.messages.some((m) => m.action === 'progress' && m.body.index === 1));
+  assert.doesNotMatch(JSON.stringify(b.messages) + b.el('#term').textContent, /PRIVATE-DUMP|71 71 71|md\.b/);
+  const bytes = Buffer.alloc(512, 0x34);
+  const sha = Buffer.from(await crypto.subtle.digest('SHA-256', bytes)).toString('hex');
+  const staged = crypto.randomUUID();
+  b.uploads.set(staged, bytes);
+  const p = b.ask(['flash-blob mmc 2.1 16 ' + staged + ' ' + sha], {
+    impact: 'write',
+    sizes: [512],
+    backups: [{ id: read.id, target: 'mmc 2.1 16 4', size: 2048, sha256: done.results[0].blob.sha256 }],
+  });
+  assert.ok(b.el('#queue').textContent.includes(b.downloads[0]));
+  assert.ok(b.el('#queue').textContent.includes(done.results[0].blob.sha256));
+  b.el('#queue .handoff button').click();
+  await b.until(() => b.downloads.length === 3);
+  assert.equal(b.downloads[0], b.downloads[2]);
+  b.el('#queue input[type=checkbox]').click();
+  b.el('#queue .primary').click();
+  const end = await b.result(p);
+  assert.equal(end.decision, 'completed', end.error);
+  assert.deepEqual(b.storage.subarray(16 * 512, 17 * 512), bytes);
+  assert.ok(b.commands.includes('cmp.b 42000000 42000200 200'));
+  assert.doesNotMatch(JSON.stringify(b.messages), /mw\.l|PRIVATE-DUMP/);
+  await b.hardware.close();
+});
+
+test('UART refuses damaged CRCs and differing independent reads without uploading or sharing raw data', async (t) => {
+  for (const field of ['crc', 'mismatch']) {
+    const b = await virtualConsole(t);
+    await b.connect();
+    b.fault.drop = false;
+    b.fault[field] = true;
+    const p = b.ask(['read-blob mmc 2.1 16 1'], { binaryRead: true });
+    b.el('#queue .primary').click();
+    assert.equal((await b.result(p)).decision, 'error');
+    assert.equal(b.uploads.size, 0);
+    assert.doesNotMatch(JSON.stringify(b.messages) + b.el('#term').textContent, /PRIVATE-DUMP|71 71 71/);
+    await b.hardware.close();
+  }
+});
+
+test('owner can cancel or arm a specific read once on a permitted port, with no picker', async (t) => {
+  const b = await virtualConsole(t);
+  b.unplug();
+  b.ask(['version']);
+  const button = (text) => [...b.el('#queue').querySelectorAll('button')].find((x) => x.textContent === text);
+  button('Run when it connects').click();
+  await b.until(() => button('Cancel'));
+  button('Cancel').click();
+  await delay(30);
+  assert.equal(b.commands.length, 0);
+  assert.ok(b.messages.some((m) => m.action === 'arm' && !m.body.enabled));
+  await b.hardware.close();
+  const c = await virtualConsole(t);
+  const next = c.ask(['version']);
+  [...c.el('#queue').querySelectorAll('button')].find((x) => x.textContent === 'Run when it connects').click();
+  assert.equal((await c.result(next)).decision, 'completed');
+  assert.equal(c.commands.length, 1);
+  assert.ok(c.messages.some((m) => m.body.armed === true));
+  await c.hardware.close();
+});
+
+test('save-blob writes to the selected file only after comparison and sends no file bytes', async (t) => {
+  const b = await virtualConsole(t);
+  await b.connect();
+  const parts = [];
+  let closed = false;
+  b.w.showSaveFilePicker = async () => ({
+    async createWritable() {
+      return {
+        write: async (data) => parts.push(data),
+        close: async () => {
+          closed = true;
+        },
+        abort: async () => {},
+      };
+    },
+  });
+  const p = b.ask(['save-blob mmc 2.1 16 1'], { localSave: true });
+  b.el('#queue .primary').click();
+  const done = await b.result(p);
+  assert.equal(done.decision, 'completed', done.error);
+  assert.ok(closed);
+  assert.equal(parts.length, 1);
+  assert.equal(done.results[0].saved.size, 512);
+  assert.equal(b.uploads.size, 0);
+  assert.doesNotMatch(JSON.stringify(b.messages), /PRIVATE-DUMP|71 71 71/);
+  await b.hardware.close();
+});
+
+test('UART detects changed storage, a dropped command digit and a damaged read-back without replaying a write', async (t) => {
+  for (const fault of ['swapped', 'shortEcho', 'corrupt', 'disconnect']) {
+    const b = await virtualConsole(t);
+    await b.connect();
+    b.fault.drop = false;
+    const backup = b.ask(['read-blob mmc 2.1 16 1'], { binaryRead: true });
+    b.el('#queue .primary').click();
+    assert.equal((await b.result(backup)).decision, 'completed');
+    if (fault === 'swapped') b.storage[16 * 512] ^= 1;
+    else b.fault[fault] = true;
+    const p = b.ask(['mmc dev 2 1; mmc write 42000000 10 1'], {
+      impact: 'write',
+      timeoutMs: 100,
+      backups: [{ id: backup.id, target: 'mmc 2.1 16 1', size: 512 }],
+    });
+    b.el('#queue input[type=checkbox]').click();
+    b.el('#queue .primary').click();
+    if (fault === 'disconnect') b.unplug();
+    const result = await b.result(p);
+    assert.equal(result.decision, 'error', fault);
+    assert.equal(b.commands.filter((c) => c.startsWith('mmc write')).length, fault === 'corrupt' ? 1 : 0, fault);
+    assert.doesNotMatch(JSON.stringify(b.messages), /PRIVATE-DUMP|71 71 71/);
+    await b.hardware.close();
+  }
+});
+
+test('UART resumes after a Web Serial overrun and only erases complete, backed-up groups', async (t) => {
+  for (const count of [1, 2]) {
+    const b = await virtualConsole(t);
+    await b.connect();
+    b.fault.drop = false;
+    b.fault.overrun = true;
+    const backup = b.ask(['read-blob mmc 2.1 16 2'], { binaryRead: true });
+    b.el('#queue .primary').click();
+    assert.equal((await b.result(backup)).decision, 'completed');
+    assert.equal(b.commands.filter((c) => c.startsWith('md.b ')).length, 3);
+    const p = b.ask(['mmc dev 2 1 && mmc erase 10 ' + count], {
+      impact: 'write',
+      backups: [{ id: backup.id, target: 'mmc 2.1 16 2', size: 1024 }],
+    });
+    b.el('#queue input[type=checkbox]').click();
+    b.el('#queue .primary').click();
+    const done = await b.result(p);
+    assert.equal(done.decision, count === 1 ? 'error' : 'completed', done.error);
+    assert.equal(b.commands.filter((c) => c.startsWith('mmc erase')).length, count === 1 ? 0 : 1);
+    assert.equal(b.storage[16 * 512], count === 1 ? 0x71 : 255);
+    assert.equal(b.storage[18 * 512], 0x71);
+    await b.hardware.close();
+  }
+});

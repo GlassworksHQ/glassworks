@@ -9,6 +9,11 @@ export interface Proposal {
   kind: 'action' | 'command';
   requestedBy?: 'maintainer' | 'agent';
   binaryRead?: boolean;
+  localSave?: boolean;
+  readIds?: string[];
+  frame?: string;
+  armedUntil?: number;
+  unknownEffect?: boolean;
   target?: 'kiln';
   path?: string;
   attachment?: import('./attachment').Attachment;
@@ -22,7 +27,7 @@ export interface Proposal {
   paceMs?: number;
   sizes?: number[];
   stale?: boolean;
-  backups?: { id?: string; target: string; size: number }[];
+  backups?: { id?: string; target: string; size: number; sha256?: string }[];
   progress?: Progress;
   status: string;
 }
@@ -187,6 +192,15 @@ export function step(p: Proposal | undefined, count: number) {
           'warn',
         ),
       );
+    if (p.unknownEffect)
+      card.append(el('p', 'Gather cannot tell what this code will do. It may change or erase storage.', 'warn'));
+    if (p.localSave)
+      card.append(
+        el(
+          'p',
+          'Two reads will be compared. The file stays on this computer. Only the target, size and SHA-256 are shared.',
+        ),
+      );
     if (p.transport === 'serial')
       card.append(
         el(
@@ -206,7 +220,7 @@ export function step(p: Proposal | undefined, count: number) {
       card.append(
         el(
           'p',
-          'Approval uploads the unredacted bytes to this session for the maintainer and any paired AI. Keep your own backup.',
+          'Approval uploads the unredacted bytes to this session for the maintainer and any paired AI. Check Downloads for each backup. Allow multiple downloads if asked.',
           'warn',
         ),
       );
