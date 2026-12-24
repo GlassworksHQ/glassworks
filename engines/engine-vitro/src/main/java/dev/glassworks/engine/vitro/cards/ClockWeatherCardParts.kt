@@ -13,6 +13,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.OnScreenWatch
 import dev.glassworks.engine.vitro.ui.SlowTicker
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.cssTypeface
 import kotlin.math.min
 import kotlin.math.roundToInt
 import android.content.Context
@@ -328,3 +329,22 @@ internal fun iconLine(ctx: VitroCardContext, probe: android.widget.TextView, nam
 }
 
 internal class IconLine(context: android.content.Context, val lineHeight: Float) : android.widget.FrameLayout(context)
+
+/** The header's segments, `overflow: hidden` on `padding-block: 0.2em`: how far past the line their letters show, em. */
+internal const val HEADER_INK = 0.2f
+
+/**
+ * A run the card never cuts (`.label`, `.temperature-low`, the list's temperatures: no `overflow` or `text-overflow` of
+ * their own): one line, its own width, never ellipsized. The card's other texts are cut where GeckoView would cut them,
+ * which dropped the "C" of a strip's "12°C" on the device (its advances there are wider than Android's by a fraction of
+ * a pixel).
+ */
+internal fun wholeText(ctx: VitroCardContext, size: Float, color: Int, weight: Int): android.widget.TextView =
+    dev.glassworks.engine.vitro.ui.InkText(ctx.context).apply {
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size * ctx.theme.fontScale)
+        setTextColor(color)
+        cssTypeface = dev.glassworks.engine.vitro.ui.VitroFonts.typeface(ctx.context, weight, size)
+        includeFontPadding = false
+        maxLines = 1
+        setHorizontallyScrolling(true)
+    }
