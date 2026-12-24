@@ -202,7 +202,8 @@ class LayoutCardView(
     private fun cellParams(fixedDp: Float, weight: Float, height: Int, first: Boolean, gap: Float): LayoutParams =
         LayoutParams(ctx.px((fixedDp - marginX).coerceAtLeast(0f)), height, weight).apply {
             setMargins(ctx.px(cardMargin[3]), ctx.px(cardMargin[0]), ctx.px(cardMargin[1]), ctx.px(cardMargin[2]))
-            if (!first) marginStart = ctx.px(cardMargin[3] + gap)
+            // Both sides: with only a start margin Android takes the right one as 0.
+            if (!first) { marginStart = ctx.px(cardMargin[3] + gap); marginEnd = ctx.px(cardMargin[1]) }
         }
 
     init {
