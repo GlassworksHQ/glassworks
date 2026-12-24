@@ -156,7 +156,7 @@ jobs:
       # A push compares with the newest commit on its branch whose push run finished (passed or failed), not with the
       # push before it: a newer push takes the place of a waiting one on main and cancels a running one elsewhere
       # (concurrency, above), and those changes must still be tested here. With no such run (or it can't be read or
-      # fetched), the push before it; then every job.
+      # fetched): every job on main, where the push before it may be the one whose run never started; elsewhere that push.
       - name: Pick the jobs
         id: pick
         env:
@@ -171,7 +171,9 @@ jobs:
           if [ "$EVENT" = push ]; then
             base=$(gh api "repos/$REPO/actions/workflows/pr.yml/runs?branch=$BRANCH&event=push&status=completed&per_page=30" \
               -q '[.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure")][0].head_sha // ""' 2>/dev/null || true)
-            if [ -z "$base" ] || ! git fetch -q --depth=1 origin "$base" 2>/dev/null; then base="$BEFORE"; fi
+            if [ -z "$base" ] || ! git fetch -q --depth=1 origin "$base" 2>/dev/null; then
+              if [ "$BRANCH" = main ]; then base=""; else base="$BEFORE"; fi
+            fi
           fi
           if [ "$EVENT" = workflow_dispatch ] && [ -n "$DISPATCH_BASE" ]; then
             EVENT=dispatch-base
@@ -203,9 +205,11 @@ jobs:
         env:
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # The generic app's size job still runs: without its report, an earlier comment stays as it is.
+          GENERIC: ${{ steps.pick.outputs.size_generic != 'false' }}
         run: |
           mkdir -p "$RUNNER_TEMP/size"
-          printf '{"pr": %d, "head_sha": "%s", "skipped": true}\n' "$PR" "$HEAD_SHA" > "$RUNNER_TEMP/size/pr.json"
+          printf '{"pr": %d, "head_sha": "%s", "skipped": true, "generic": %s}\n' "$PR" "$HEAD_SHA" "$GENERIC" > "$RUNNER_TEMP/size/pr.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: github.event_name == 'pull_request' && steps.pick.outputs.size == 'false'
         with:

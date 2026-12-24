@@ -3,6 +3,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import time
@@ -378,6 +379,102 @@ class AWorkflowChange(unittest.TestCase):
         self.assertEqual(self.runs(self.edited('root'), site)[0], {'root', 'app', 'app_others'} | running(site))
         self.assertEqual(self.runs(self.edited('root'), 'gradle.properties')[0], set(changes.RULES))
 
+    def would_run(self, jobs, on, big):
+        """The jobs of [jobs] a ready pull request runs with the switches [on], by each one's own `if` and `needs`. [big]:
+        whether the case selection asks for 10 shards or more, which decides between the two picture jobs."""
+        results = {}
+
+        def value(name):
+            if name in ('true', 'false'):
+                return name == 'true'
+            fixed = {'github.event_name': 'pull_request', 'github.ref': 'refs/pull/1/merge', 'github.event.pull_request.draft': False, 'inputs.base': ''}
+            if name in fixed:
+                return fixed[name]
+            job, what = re.fullmatch(r'needs\.([a-z0-9-]+)\.(.+)', name).groups()
+            if what == 'result':
+                return result(job)
+            if result(job) != 'success':
+                return ''
+            if job == 'changes':
+                return 'true' if what.removeprefix('outputs.') in on else 'false'
+            return {'outputs.mode': 'selected', 'outputs.big': 'true' if big else 'false', 'outputs.web_cache_key': 'k'}[what]
+
+        def judge(text):
+            """GitHub's expression, of what the jobs' conditions use: names, 'strings', ==, !=, &&, ||, ! and brackets."""
+            tokens = re.findall(r"!cancelled\(\)|&&|\|\||[!=]=|[()]|'[^']*'|[A-Za-z][\w.-]*", text)
+            self.assertEqual(re.sub(r'\s', '', text), ''.join(tokens), 'an expression this test cannot read')
+
+            def either():
+                out = both()
+                while tokens and tokens[0] == '||':
+                    tokens.pop(0)
+                    out = both() or out
+                return out
+
+            def both():
+                out = one()
+                while tokens and tokens[0] == '&&':
+                    tokens.pop(0)
+                    out = one() and out
+                return out
+
+            def one():
+                t = tokens.pop(0)
+                if t == '(':
+                    out = either()
+                    self.assertEqual(tokens.pop(0), ')')
+                    return out
+                if t == '!cancelled()':
+                    return True
+                left = t[1:-1] if t[0] == "'" else value(t)
+                if tokens and tokens[0] in ('==', '!='):
+                    same = tokens.pop(0) == '=='
+                    t = tokens.pop(0)
+                    return (left == (t[1:-1] if t[0] == "'" else value(t))) is same
+                return left
+
+            out = either()
+            self.assertEqual(tokens, [])
+            return bool(out)
+
+        def result(job):
+            if job == 'changes':
+                return 'success'
+            if job not in results:
+                condition = re.search(r'(?m)^    if: \$\{\{ (.*) \}\}$', jobs[job])[1]
+                results[job] = 'success' if judge(condition) else 'skipped'
+            return results[job]
+
+        return {job for job in jobs if result(job) == 'success'}
+
+    def test_an_edited_job_really_runs(self):
+        """By its own `if` and `needs`, with the switches its edit turns on: whatever a pull request can run at all."""
+        _, jobs = changes.split_workflow(self.yml)
+        possible = {big: self.would_run(jobs, set(changes.RULES), big) for big in (True, False)}
+        never = set(jobs) - possible[True] - possible[False]
+        self.assertEqual(never, {'vitro-parity-issues', 'vitro-parity-web-cache'})  # main, the nightly and manual runs
+        self.assertIn('vitro-parity-big', possible[True] - possible[False])
+        self.assertIn('scripts', self.would_run(jobs, set(), False))
+        self.assertNotIn('root', self.would_run(jobs, set(), False))
+        for job in set(jobs) - {'changes'}:
+            ran, _ = self.runs(self.edited(job))
+            for big in (True, False):
+                self.assertEqual(job in self.would_run(jobs, ran, big), job in possible[big], (job, big, sorted(ran)))
+
+    def test_a_touched_job_no_switch_starts_runs_everything(self):
+        gated = "    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.refract != 'false') }}\n"
+        self.assertIn(gated, self.yml)
+        alone = self.yml.replace(gated, "    if: ${{ !cancelled() && github.event_name == 'pull_request' }}\n")
+        self.everything(alone.replace('\n  refract:\n', '\n  refract:\n    # edited\n'), 'no switch starts refract', before=alone)
+        odd = self.yml.replace(gated, gated.replace('refract', 'nobody'))
+        self.everything(odd.replace('\n  refract:\n', '\n  refract:\n    # edited\n'), 'a switch this selector does not have', before=odd)
+
+    def test_a_blank_line_inside_a_command_is_a_change(self):
+        for job in ('root', 'vitro-parity-generated'):
+            text = changes.split_workflow(self.yml)[1][job]
+            line = re.search(r'\n        run: [|>]-?\n( {10}.*\n)', text)[1]
+            self.assertIn(job, changes.workflow_jobs(self.yml, self.yml.replace(text, text.replace(line, line + '\n', 1))))
+
     def test_every_job_runs_with_all_that_depend_on_it(self):
         _, jobs = changes.split_workflow(self.yml)
         needs = {job: changes.needs_of(job, text) for job, text in jobs.items()}
@@ -428,7 +525,10 @@ class AWorkflowChange(unittest.TestCase):
         files = ['docs/ci.md', 'tools/vitro-parity/device.mjs', 'tools/vitro-parity/select-ci.sh', 'tools/vitro-parity/test/test_affected.py',
                  'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/DeviceParityReportTest.kt']
         ran, _ = self.runs(self.edited('vitro-parity-select', 'vitro-parity', 'vitro-parity-big'), *files)
-        self.assertEqual(ran, {'app', 'app_others', 'app_vitro', 'vitro_parity', 'web', 'site', 'parity_ffmpeg'})
+        # The big draw waits for the app check, so the app's switches are on too; root, sizes, lint and the rest aren't.
+        self.assertLessEqual({'app', 'app_others', 'app_vitro', 'vitro_parity', 'web', 'site', 'parity_ffmpeg'}, ran)
+        self.assertFalse(ran & {'root', 'size', 'size_generic', 'api23', 'libs_api23', 'libs_publish', 'branding', 'intercom', 'perf_webrtc',
+                                'immich_contract', 'nspanel_radio', 'refract', 'wake_word', 'perf'})
 
     def test_only_a_pull_request_is_narrowed(self):
         # What git answers: the changed files, then pr.yml before and after.
@@ -510,6 +610,8 @@ class PrYmlFollowsTheTable(unittest.TestCase):
         # A pull request's number, else a push's branch, else the run's own id (the nightly, a manual run); a rerun apart.
         self.assertEqual(group, "pr-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.run_id }}"
                                 "${{ github.run_attempt != '1' && format('-rerun-{0}', github.run_id) || '' }}")
+        # No finished run to compare with: the push before may be the one whose own run never started.
+        self.assertIn('if [ "$BRANCH" = main ]; then base=""; else base="$BEFORE"; fi', self.jobs['changes'])
         # What a skipped merge changed is tested in the next run: it compares with the last one that finished.
         self.assertIn('select(.conclusion == "success" or .conclusion == "failure")][0].head_sha', self.jobs['changes'])
 
@@ -600,6 +702,55 @@ class PrYmlFollowsTheTable(unittest.TestCase):
         for head, code in (('abc', 0), ('def', 1)):
             self.assertEqual(go('', head=head, args=('head',))[0], code)
         self.assertEqual(go('', gh=1, args=('head',))[0], 0)
+
+
+@unittest.skipUnless(shutil.which('bash') and os.name == 'posix', "runs the step's own script")
+class WhatAPushIsComparedWith(unittest.TestCase):
+    step = re.search(r"      - name: Pick the jobs\n(?:        .*\n)*?        run: \|\n((?:          .*\n)+)",
+                     (ROOT / '.github/workflows/pr.yml').read_text(encoding='utf-8')).group(1)
+
+    def picked(self, event, branch='main', finished='', fetches=()):
+        """The arguments changes.py gets. [finished]: the last finished push run's commit, '' for none; [fetches]: what git can fetch."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / 'gh').write_text('#!/usr/bin/env bash\necho "$FINISHED"\n')
+            (tmp / 'git').write_text('#!/usr/bin/env bash\nfor f in $FETCHES; do [ "${@: -1}" = "$f" ] && exit 0; done; exit 1\n')
+            (tmp / 'python3').write_text('#!/usr/bin/env bash\nshift; echo "$@"\n')
+            for f in ('gh', 'git', 'python3'):
+                (tmp / f).chmod(0o755)
+            (tmp / 'step.sh').write_text(re.sub('(?m)^ {10}', '', self.step))
+            subprocess.run(['bash', '-e', 'step.sh'], cwd=tmp, check=True, timeout=30, env=dict(
+                os.environ, PATH=f'{tmp}:{os.environ["PATH"]}', EVENT=event, BRANCH=branch, BEFORE='before', REPO='o/r', DISPATCH_BASE='',
+                FINISHED=finished, FETCHES=' '.join(fetches), GITHUB_OUTPUT=str(tmp / 'out'), GITHUB_STEP_SUMMARY=str(tmp / 'md')))
+            return (tmp / 'out').read_text().split(' --summary')[0]
+
+    def test_main_compares_with_its_last_finished_run_or_runs_everything(self):
+        self.assertEqual(self.picked('push', finished='done', fetches=('done', 'before')), '--base done')
+        # The push before may be a merge whose own run never started, so it's no base on main.
+        self.assertEqual(self.picked('push', finished='', fetches=('before',)), '--all')
+        self.assertEqual(self.picked('push', finished='gone', fetches=('before',)), '--all')
+
+    def test_another_branch_falls_back_to_the_push_before(self):
+        self.assertEqual(self.picked('push', 'exp/vitro', '', ('before',)), '--base before')
+        self.assertEqual(self.picked('push', 'exp/vitro', '', ()), '--all')
+
+    def test_the_nightly_and_a_manual_run_check_everything_and_a_pull_request_its_own_change(self):
+        for event in ('schedule', 'workflow_dispatch'):
+            self.assertEqual(self.picked(event, finished='done', fetches=('done',)), '--all')
+        self.assertEqual(self.picked('pull_request', finished='done', fetches=('done',)), '--base HEAD^1 --pull-request')
+
+    def test_a_size_comment_isnt_called_stale_while_the_generic_size_was_due(self):
+        yml = (ROOT / '.github/workflows/pr.yml').read_text(encoding='utf-8')
+        self.assertIn("GENERIC: ${{ steps.pick.outputs.size_generic != 'false' }}", yml)
+        comment = (ROOT / '.github/workflows/size-comment.yml').read_text(encoding='utf-8')
+        read = re.search(r"skipped=\$\((python3 -c '.*') \"\$in/pr\.json\"\)", comment)[1]
+        for generic, skipped in ((True, 'False'), (False, 'True')):
+            with tempfile.TemporaryDirectory() as tmp:
+                pr = Path(tmp) / 'pr.json'
+                pr.write_text(json.dumps({'pr': 1, 'head_sha': 'x', 'skipped': True, 'generic': generic}))
+                (Path(tmp) / 'read.sh').write_text(f'{read} pr.json\n')
+                out = subprocess.run(['bash', 'read.sh'], cwd=tmp, check=True, capture_output=True, text=True)
+                self.assertEqual(out.stdout.strip(), skipped)
 
 
 class GeneratedParityShards(unittest.TestCase):

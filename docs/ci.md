@@ -22,7 +22,7 @@ of that was jobs waiting for a runner (run 44246997798: 14 jobs queued at 05:50,
 It fails closed. Without a base commit, when `git diff` fails, or when `changes` itself fails, every job
 runs. A change to `pr.yml`, to `.github/actions`, to this selector or to a file every Gradle module or npm workspace builds
 with runs every job. One exception, on pull requests only: a `pr.yml` change that stays inside the text of jobs runs
-those jobs, every job that needs one of them or uses its YAML anchors, the `core` tests that read the file, and what the
+those jobs, every job that needs one of them or uses its YAML anchors, the jobs all of these wait for, the `core` tests that read the file, and what the
 pull request's other files need. A change above the jobs or to `changes`, a job added, removed, renamed or moved, and
 anything the selector can't read still run every job. Edits to `release.yml` and `test-build.yml` run the `core` unit tests (`app`, `app-tests-others`),
 and edits to other workflows only run `scripts`. The nightly run (and a manual run, `workflow_dispatch`) runs every job too, to catch
@@ -177,6 +177,7 @@ On `main` a push run that has started finishes. Merges that come meanwhile wait,
 one waiting run per group and cancels the one before it. Before this, 91 of `main`'s last 100 runs were cancelled halfway
 by the next merge (2026-12-24). A push run picks its jobs by comparing with the newest commit on its branch whose push run
 finished (passed or failed), not with the push just before it, so it also tests the merges whose own run never started.
+When that run can't be found or fetched, it runs every job.
 
 `core-emulators.yml` still cancels its older push run on `main`.
 The nightly run and a manual run each get a group of their own (`github.run_id`), so nothing cancels or holds
