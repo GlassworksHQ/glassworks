@@ -31,7 +31,7 @@ internal object LockRequests {
         if (domain != "lock") return
         for (from in arrayOf(data, target)) when (val ids = from?.opt("entity_id")) {
             is String -> ids.split(',').forEach { next(store, it.trim()) }
-            is JSONArray -> for (i in 0 until ids.length()) next(store, ids.optString(i))
+            is JSONArray -> for (i in 0 until ids.length()) (ids.opt(i) as? String)?.let { next(store, it.trim()) }
         }
     }
 }
