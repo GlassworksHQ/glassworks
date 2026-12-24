@@ -41,6 +41,7 @@ public class ShardPlugin : Plugin<Project> {
         ext.minApp.convention(DEFAULT_MIN_APP)
         ext.uses.convention(emptyList())
         ext.requires.convention(emptyList())
+        ext.accept.convention(emptyList())
         ext.icon.convention(project.layout.projectDirectory.file("src/main/shard/icon.svg"))
         ext.words.convention(project.layout.projectDirectory.dir("src/main/shard/words"))
         ext.assets.convention(project.layout.projectDirectory.dir("src/main/shard/assets"))
@@ -149,6 +150,7 @@ public class ShardPlugin : Plugin<Project> {
                 t.description = "Checks the package: what it uses against what it declares, and which panels it runs on."
                 t.shard.set(task.flatMap { it.output })
                 t.requires.set(ext.requires)
+                t.accept.set(ext.accept)
                 t.report.set(project.layout.buildDirectory.dir("reports/shard/${if (plain) "" else variant.name + "-"}check"))
             }
             project.tasks.named("check") { it.dependsOn(check) }

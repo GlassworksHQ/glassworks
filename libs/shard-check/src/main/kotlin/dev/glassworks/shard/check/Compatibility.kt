@@ -12,13 +12,13 @@ import dev.glassworks.shard.format.ShardManifest
  * @property verdict Whether it runs there.
  * @property reason Why not, or what it depends on; empty when it runs.
  */
-public class Compatibility(public val frame: String, public val name: String, public val verdict: Verdict, public val reason: String) {
+public class Compatibility internal constructor(public val frame: String, public val name: String, public val verdict: Verdict, public val reason: String) {
     /** Whether a shard runs on a frame. */
     public enum class Verdict {
         /** It installs and has everything it needs. */
         RUNS,
 
-        /** It installs, and part of it needs hardware the frame doesn't have or doesn't say. */
+        /** It installs, and part of it needs hardware the frame doesn't have. Or the frame doesn't say whether it has what the shard needs. */
         DEPENDS,
 
         /** The frame's Glassworks refuses it, or it can't do its job there. */
@@ -32,19 +32,29 @@ public class Compatibility(public val frame: String, public val name: String, pu
         /**
          * [manifest] against every frame. [requires] is the hardware the shard is useless without (`microphone`,
          * `speaker`, `camera`), as its catalog entry says; what it only [ShardManifest.uses] makes a frame without it
-         * [Verdict.DEPENDS].
+         * [Verdict.DEPENDS]. Throws [IllegalArgumentException] when [requires] names anything else.
          */
-        public fun of(manifest: ShardManifest, requires: List<String> = emptyList()): List<Compatibility> =
-            checkNotNull(resource("frames.tsv")) { "shard-check was built without the frames" }
+        public fun of(manifest: ShardManifest, requires: List<String> = emptyList()): List<Compatibility> {
+            val unknown = requires - HARDWARE.toSet()
+            require(unknown.isEmpty()) { "requires is any of ${HARDWARE.joinToString()}, not ${unknown.joinToString()}" }
+            return checkNotNull(resource("frames.tsv")) { "shard-check was built without the frames" }
                 .lines().filter { it.isNotBlank() }.map { row ->
                     val (id, name, api, abis, provides) = row.trimEnd('\r').split('\t')
                     val (verdict, reason) = judge(manifest, requires, api, abis, provides)
                     Compatibility(id, name, verdict, reason)
                 }
+        }
 
         private fun judge(m: ShardManifest, requires: List<String>, api: String, abis: String, provides: String): Pair<Verdict, String> {
             val sdk = api.toIntOrNull()
             if (sdk != null && sdk < m.minSdk) return Verdict.NO to "needs Android API ${m.minSdk}; it has $sdk"
+            val (verdict, reason) = judgeHardware(m, requires, abis, provides)
+            // A frame that's many devices, or one with more than one Android: no shard needs less than MIN_SDK.
+            if (sdk != null || m.minSdk <= ShardManifest.MIN_SDK || verdict == Verdict.NO) return verdict to reason
+            return Verdict.DEPENDS to listOf("needs Android API ${m.minSdk}", reason).filter { it.isNotEmpty() }.joinToString("; ")
+        }
+
+        private fun judgeHardware(m: ShardManifest, requires: List<String>, abis: String, provides: String): Pair<Verdict, String> {
             if (m.abis.isNotEmpty() && abis != UNKNOWN) {
                 val offered = abis.split(',')
                 if (offered.none { it in m.abis }) return Verdict.NO to "no native libraries for ${offered.joinToString()}"

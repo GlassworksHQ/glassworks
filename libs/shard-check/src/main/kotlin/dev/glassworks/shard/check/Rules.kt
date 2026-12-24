@@ -12,7 +12,8 @@ internal class Rules(shard: ShardPackage, private val code: Code) {
     private val manifest = shard.manifest
     private val out = ArrayList<Finding>()
 
-    fun run(): List<Finding> {
+    /** What was found. A rule the author [accepted] stays in the report, as something to look at. */
+    fun run(accepted: Collection<String> = emptyList()): List<Finding> {
         mainClass()
         providedClasses()
         sdkSurface()
@@ -24,10 +25,13 @@ internal class Rules(shard: ShardPackage, private val code: Code) {
         secrets()
         homeAddresses()
         capabilities()
-        return out
+        for (rule in accepted.distinct()) if (out.none { it.rule == rule }) {
+            add(WARNING, "unused-accept", "It accepts \"$rule\", and no check found that.", "Remove \"$rule\" from shard { accept }.")
+        }
+        return out.map { if (it.rule in accepted && it.level != REVIEW) Finding(REVIEW, it.rule, "Accepted by its author: ${it.message}", it.fix) else it }
     }
 
-    private fun add(level: Finding.Level, rule: String, message: String, fix: String = "") { out += Finding(level, rule, message, fix) }
+    private fun add(level: Finding.Level, rule: String, message: String, fix: String = "") { out += Finding(level, rule, plain(message), plain(fix)) }
 
     /** Whether the code calls [method] of [owner], or any of its methods. */
     private fun calls(owner: String, vararg method: String) = code.calls.any { it.owner == owner && (method.isEmpty() || it.name in method) }
@@ -40,19 +44,27 @@ internal class Rules(shard: ShardPackage, private val code: Code) {
             add(ERROR, "main-class", "The manifest's main, ${manifest.main}, isn't in the package.", "Set shard { main } to your Shard class.")
             return
         }
-        if (!main.publicNoArgConstructor) {
-            add(ERROR, "main-constructor", "${manifest.main} has no public constructor without arguments, so a panel can't make it.",
-                "Give it one, and do the setup in start().")
+        if (!main.canBeMade) {
+            add(ERROR, "main-constructor", "A panel can't make ${manifest.main}: that takes a public class that isn't abstract, with a public constructor without arguments.",
+                "Give it both, and do the setup in start().")
         }
-        if (!isShard(main, HashSet())) add(ERROR, "main-class", "${manifest.main} doesn't implement $SHARD.", "Implement Shard in it.")
+        if (!isShard(main)) add(ERROR, "main-class", "${manifest.main} doesn't implement $SHARD.", "Implement Shard in it.")
     }
 
-    private fun isShard(c: DexClass, seen: MutableSet<String>): Boolean = SHARD_TYPE in c.interfaces ||
-        (c.interfaces + listOfNotNull(c.superclass)).any { t -> seen.add(t) && code.defined[t]?.let { isShard(it, seen) } == true }
+    private fun isShard(main: DexClass): Boolean {
+        val seen = HashSet<String>()
+        val todo = ArrayDeque(listOf(main))
+        while (todo.isNotEmpty()) {
+            val c = todo.removeLast()
+            if (SHARD_TYPE in c.interfaces) return true
+            for (t in c.interfaces + listOfNotNull(c.superclass)) if (seen.add(t)) code.defined[t]?.let(todo::add)
+        }
+        return false
+    }
 
     private fun providedClasses() {
         val api = SdkApi.of(manifest.apiVersion)
-        val packed = code.defined.keys.filter { it.startsWith("Lkotlin/") || api?.has(it) == true }
+        val packed = code.defined.keys.filter { it in STDLIB || api?.has(it) == true }
         if (packed.isEmpty()) return
         add(ERROR, "packs-provided", "It packs ${count(packed.size, "class")} the panel provides, like ${readable(packed.min())}.",
             "Depend on shard-sdk with compileOnly, and build with the dev.glassworks.shard plugin.")
@@ -149,15 +161,15 @@ internal class Rules(shard: ShardPackage, private val code: Code) {
     }
 
     private fun secrets() {
-        fun look(where: String, text: String) {
-            for ((what, pattern) in SECRETS) if (pattern.containsMatchIn(text)) {
+        fun look(where: String, texts: List<String>) {
+            for ((what, pattern) in SECRETS) if (texts.any(pattern::containsMatchIn)) {
                 add(ERROR, "secret", "There's what looks like $what in $where. Anyone who downloads the shard can read it.",
                     "Remove it and revoke it. Ask the owner for theirs with Setting.Password or Setting.SignIn.")
             }
         }
         // Never quoted: a report ends up in a log.
-        look("its code", code.dexes.joinToString("\n") { it.strings.joinToString("\n") })
-        code.texts.forEach(::look)
+        look("its code", code.dexes.flatMap { it.strings })
+        for ((path, text) in code.texts) look(path, listOf(text))
     }
 
     private fun homeAddresses() {
@@ -256,7 +268,8 @@ internal class Rules(shard: ShardPackage, private val code: Code) {
         )
 
         val SECRETS = mapOf(
-            "a private key" to Regex("-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+            // With the key itself after it, on its own line or after a few headers. Code that reads keys has the first line alone.
+            "a private key" to Regex("-----BEGIN [A-Z ]*PRIVATE KEY-----(?:\\s|\\\\[rn]|[A-Za-z-]+: [^\\n]*\\n)*[A-Za-z0-9+/=]{40}"),
             "a Glassworks shard signing key" to Regex("GLASSWORKS-SHARD-KEY 1\\s"),
             "a Home Assistant token" to Regex("eyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{20,}"),
             "a GitHub token" to Regex("\\bgh[pousr]_[A-Za-z0-9]{36,}"),
@@ -265,7 +278,8 @@ internal class Rules(shard: ShardPackage, private val code: Code) {
         )
         val HOME_ADDRESS = Regex("(?<![0-9.])(?:192\\.168|10\\.\\d{1,3}|172\\.(?:1[6-9]|2\\d|3[01]))\\.\\d{1,3}\\.\\d{1,3}(?![0-9.])")
 
-        fun readable(type: String) = type.removePrefix("L").removeSuffix(";").replace('/', '.').replace('$', '.')
+        fun readable(type: String) = type.removePrefix("L").removeSuffix(";").replace('/', '.').replace('$', '.').let { if (it.length > MAX_NAME) it.take(MAX_NAME) + "…" else it }
+        const val MAX_NAME = 120
         fun count(n: Int, what: String) = if (n == 1) "one $what" else "$n $what" + if (what.endsWith("s")) "es" else "s"
 
         /** The first few of [names], sorted, and how many more. */

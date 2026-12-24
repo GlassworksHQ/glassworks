@@ -1,6 +1,7 @@
 public abstract class dev/glassworks/shard/gradle/CheckShard : org/gradle/api/DefaultTask {
 	public fun <init> ()V
 	public final fun check ()V
+	public abstract fun getAccept ()Lorg/gradle/api/provider/ListProperty;
 	public abstract fun getReport ()Lorg/gradle/api/file/DirectoryProperty;
 	public abstract fun getRequires ()Lorg/gradle/api/provider/ListProperty;
 	public abstract fun getShard ()Lorg/gradle/api/file/RegularFileProperty;
@@ -39,6 +40,7 @@ public abstract class dev/glassworks/shard/gradle/PackageShard : org/gradle/api/
 
 public abstract class dev/glassworks/shard/gradle/ShardExtension {
 	public fun <init> ()V
+	public abstract fun getAccept ()Lorg/gradle/api/provider/ListProperty;
 	public abstract fun getApiVersion ()Lorg/gradle/api/provider/Property;
 	public abstract fun getAssets ()Lorg/gradle/api/file/DirectoryProperty;
 	public abstract fun getIcon ()Lorg/gradle/api/file/RegularFileProperty;
