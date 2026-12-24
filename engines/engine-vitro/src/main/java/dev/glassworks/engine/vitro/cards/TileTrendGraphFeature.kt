@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.drawnBorderDp
+import dev.glassworks.engine.vitro.ui.drawnBorderPx
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -18,6 +20,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.whileShown
 import org.json.JSONObject
 
 /** Has every feature in this view that draws from the tile's exact top read it ([ReadsTileOriginY]), as the tile lays out. */
@@ -186,7 +189,7 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
         val s = HaGraph.Stream(hoursToShow)
         stream = s
         val blind = components == null
-        unsubscribe = ctx.subscribeWsFresh({
+        unsubscribe = ctx.whileShown.subscribeWsFresh({
             HaGraph.historyStreamMessage(listOf(entityId), hoursToShow, ctx.now()) { ctx.store[it] != null }
         }, { ev, first ->
             ctx.main.post {
@@ -334,10 +337,11 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
         val surface = card as? CardSurface
         val mod = surface?.activeCardMod
         val border = surface?.drawnBorderBottomPx ?: 0
+        val theme = surface?.cardTheme ?: ctx.theme
         val modBorder = mod?.borderWidthDp
         val borderCss = when {
             modBorder != null && CardSurface.borderPx(modBorder, dp) == border -> modBorder
-            CardSurface.borderPx(ctx.theme.cardBorderWidthDp, dp) == border -> ctx.theme.cardBorderWidthDp
+            theme.drawnBorderPx(dp) == border -> theme.drawnBorderDp
             else -> border / dp
         }
         return height - exactPaddingBottomPx(card, ctx) - (borderCss + rows * (FEATURE_HEIGHT_CSS + FEATURE_GAP_CSS)) * dp.toDouble()

@@ -82,7 +82,7 @@ test('toast cases plan and cost every viewport screen (#2213)', () => {
 
 test('action dialog cases plan and cost every viewport screen (#2212)', () => {
   const corpus = fileURLToPath(new URL('../../../engines/engine-vitro/src/test/parity/', import.meta.url));
-  for (const id of ['dialog-confirm-dark', 'dialog-code-number-dark', 'dialog-code-text-light']) {
+  for (const id of ['dialog-confirm-dark', 'dialog-code-number-dark', 'dialog-code-text-light', 'dialog-logbook-chain-dark']) {
     const { sizes, seconds } = deviceMatrix(corpus, { mode: 'selected', cases: [id] });
     assert.deepEqual(sizes, [2], id);
     assert.deepEqual(seconds, [2 * 32], id);

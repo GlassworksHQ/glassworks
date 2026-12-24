@@ -49,14 +49,14 @@ internal class PictureImageElement(
     private val entity: String? = raw.text("entity")
     private val imageEntity: String? = raw.text("image_entity")
     private val cameraImage: String? = raw.text("camera_image")
-    private val stream: Boolean = cameraImage != null && raw.text("camera_view") == "live"
+    private val stream: Boolean = !ctx.scope.lookOnly && cameraImage != null && raw.text("camera_view") == "live"
     private val staticImage: String? = MediaSourceResolver.extractImageUrl(raw.opt("image"))
     private val darkModeImage: String? = MediaSourceResolver.extractImageUrl(raw.opt("dark_mode_image"))
     private val stateImage: JSONObject? = raw.optJSONObject("state_image")
     private val filterCss: String? = raw.text("filter")
     private val darkModeFilterCss: String? = raw.text("dark_mode_filter")
     private val stateFilter: JSONObject? = raw.optJSONObject("state_filter")
-    private val aspectRatio: Float? = PictureCardView.parseAspectRatioOrNull(raw.opt("aspect_ratio"))
+    private val aspectRatio: Float? = PictureAspect.parseOrNull(raw.opt("aspect_ratio"))
 
     private val clickable: Boolean = if (raw.has("tap_action") && raw.isNull("tap_action")) {
         false
@@ -242,7 +242,7 @@ internal class PictureImageElement(
             return
         }
         loadingUrl = url
-        ctx.loadImage(url, this, dropped = { if (loadingUrl == url) loadingUrl = null }) { bmp ->
+        ctx.loadImage(url, this) { bmp ->
             if (request != imageRequest) return@loadImage
             loadingUrl = null
             if (bmp == null) {

@@ -1,0 +1,44 @@
+{
+ "title": "Plain Mushroom entity cards in a stack, whose heights are their own (#4107)",
+ "frames": [
+  "s1"
+ ],
+ "text_rows": true,
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:mushroom-entity-card",
+    "entity": "switch.pump",
+    "name": "First"
+   },
+   {
+    "type": "custom:mushroom-entity-card",
+    "entity": "switch.pump",
+    "name": "Second",
+    "layout": "vertical"
+   },
+   {
+    "type": "custom:mushroom-entity-card",
+    "entity": "switch.pump",
+    "name": "Third"
+   },
+   {
+    "type": "custom:mushroom-entity-card",
+    "entity": "switch.pump",
+    "name": "Fourth"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.pump": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Pond pump"
+    }
+   }
+  }
+ }
+}

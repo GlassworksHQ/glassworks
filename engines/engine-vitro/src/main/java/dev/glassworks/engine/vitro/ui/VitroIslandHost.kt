@@ -13,6 +13,7 @@ import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.IslandCard
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
+import dev.glassworks.engine.vitro.compat.AttributeValues
 import dev.glassworks.engine.vitro.compat.IslandFrontend
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.NewerCards
@@ -51,9 +52,10 @@ private fun VitroView.learnedDecision(view: ViewConfig, resources: List<Lovelace
  * this Home Assistant at its full address ([haOrigin]), or more island pages than this device runs in one view
  * ([IslandCoordinator.islandBudget]). Null: Vitro draws it.
  */
-internal fun VitroView.fallbackReason(view: ViewConfig): String? = fallbackDecision(view)?.reason
+internal fun VitroView.fallbackReason(view: ViewConfig, opening: Boolean = true): String? = fallbackDecision(view, opening)?.reason
 
-internal fun VitroView.fallbackDecision(view: ViewConfig): WebFallback.Decision? =
+/** [opening]: false for a view that's built already, which what an attribute holds now doesn't send away ([AttributeValues]). */
+internal fun VitroView.fallbackDecision(view: ViewConfig, opening: Boolean = true): WebFallback.Decision? =
     panelFrontendReason?.invoke(view)?.let { WebFallback.Decision(it) }
         ?: view.webFallback
         ?: NewerCards.decision(view, session?.haConfig?.invoke())
@@ -62,6 +64,7 @@ internal fun VitroView.fallbackDecision(view: ViewConfig): WebFallback.Decision?
         ?: entityReason(view)?.let { WebFallback.Decision(it) }
         ?: islands.gaveUpDecision(view)
         ?: learnedDecision(view, resourcesList)
+        ?: (if (opening) AttributeValues.reason(view, store::get) else null)?.let { WebFallback.Decision(it) }
         ?: WebFallback.matchedRowsReason(view, IslandScripts.of(resourcesList), store.ordered(), store::get)
             ?.let { WebFallback.Decision(it, WebFallback.AUTO_ENTITIES) }
         ?: WebFallback.haIframeDecision(view, haOrigin())
@@ -132,10 +135,10 @@ internal fun VitroView.leaveForFrontend() {
     if (onWebView == null) return
     for (index in viewCache.keys.toList()) {
         val view = cfg.views.getOrNull(index) ?: continue
-        if (fallbackReason(view) != null) dropView(index, keepIslands = false)
+        if (fallbackReason(view, opening = false) != null) dropView(index, keepIslands = false)
     }
     cfg.views.getOrNull(currentViewIndex)?.let { view ->
-        if (fallbackReason(view) != null) renderView(currentViewIndex, forceRebuild = false, pushHistory = false)
+        if (fallbackReason(view, opening = false) != null) renderView(currentViewIndex, forceRebuild = false, pushHistory = false)
     }
 }
 
@@ -232,7 +235,8 @@ internal fun VitroView.updateIslandsShown() {
 
 /**
  * The cards of a cached view that isn't shown stop rendering live changes, as HA renders only the view on screen,
- * and catch up as it shows again, before it draws ([CardSurface.setViewHidden]). Its pinned cards follow it. No view
+ * and catch up as it shows again, before it draws ([CardSurface.setViewHidden]). A panel view's layers go
+ * meanwhile ([LayerPool.follow]). Its pinned cards follow it. No view
  * is shown while HA's frontend has the page ([dashboardShown]), the activity is behind (the screen off all night,
  * [activityShown]) or the screensaver covers it ([DashboardCover]): every tree's cards wait then. Only a tree whose state changed is walked.
  */
@@ -243,6 +247,7 @@ internal fun VitroView.updateCardsHidden() {
         if ((viewCache.cardsHidden[root] ?: false) == hidden) return
         viewCache.cardsHidden[root] = hidden
         forEachCard(root) { it.setViewHidden(hidden) }
+        layerPool.follow(root, hidden)
     }
     viewCache.values.forEach(::follow)
     viewCache.overlayFrames.values.forEach(::follow)
@@ -307,7 +312,7 @@ internal fun VitroView.islandPagesGone(pages: Set<Page>) {
     // A card given up for sends its views to HA's frontend, the one on screen included: nothing reopens for it.
     if (gaveUp && onWebView != null) {
         val current = dashboard?.views?.getOrNull(currentViewIndex)
-        val currentLeaves = current != null && fallbackReason(current) != null
+        val currentLeaves = current != null && fallbackReason(current, opening = false) != null
         leaveForFrontend()
         hit.retainAll(viewCache.keys)
         if (currentLeaves) hit -= currentViewIndex

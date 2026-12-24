@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.model.HaConfigErrors
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.After
@@ -126,6 +127,20 @@ class MiniGraphOptionsTest {
         assertNull(l.secondary.single().indicator)
     }
 
+    /** #4059: TalkBack read the card, then "21.4", then "°C", all three the same sensor's button. */
+    @Test fun theMainStateIsReadWithTheCardAndNotAgainInPieces() {
+        val card = card(entities(3), 324)
+        VitroAccess.applyDefaults(card)
+        val main = layout(card).primary!!
+        for (tv in listOf(main.value, main.uom)) {
+            assertFalse(tv.text.toString(), VitroAccess.isControl(tv))
+            assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, tv.importantForAccessibility)
+            assertTrue("a finger still opens it", tv.performClick())
+        }
+        assertEquals(listOf("sensor.s0", "sensor.s0"), opened)
+        assertTrue(card.contentDescription.toString(), "°C" in card.contentDescription)
+    }
+
     @Test fun eachStateOpensItsOwnEntity() {
         val card = card(entities(3), 324)
         val hits = layout(card).secondary.map { it.hit!! }
@@ -152,7 +167,7 @@ class MiniGraphOptionsTest {
 
     /** The page draws the color; Vitro can't read it, and black could vanish on a dark card. */
     @Test fun aThemeColorVitroCantReadIsTheAccentColor() {
-        val vars = mapOf("mix" to "color-mix(in srgb, red 40%, blue)", "via" to "var(--mix)", "from" to "rgb(from red r g b / 50%)", "ok" to "oklch(0.7 0.1 200)", "size" to "12px")
+        val vars = mapOf("mix" to "light-dark(red, blue)", "via" to "var(--mix)", "from" to "rgb(from red r g b / 50%)", "ok" to "oklch(0.7 0.1 200)", "size" to "12px")
         val card = card("""${entities(5, """, "show_indicator": true, "state_adaptive_color": true""")}, "line_color": ["var(--mix)", "var(--via)", "var(--from)", "var(--ok)", "var(--size)"]""", 498, vars)
         val l = layout(card)
         assertEquals(List(4) { theme.accentColor } + Color.BLACK, (listOf(l.primary!!) + l.secondary).map { it.indicator!!.color })

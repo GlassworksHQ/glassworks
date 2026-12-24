@@ -233,4 +233,31 @@ class NotificationStoreTest {
         assertEquals(listOf("fire"), store.cards().map { it.notification.title })
         assertFalse("nothing more to hold", store.holdForDoNotDisturb())
     }
+
+    @Test
+    fun aViewInACardIsACardUntilItHasToOpenLarger() {
+        store.post(n("door", url = "http://ha/door"), false)
+        val e = store.post(n("washer", url = "http://ha/cards/washer").copy(size = ViewSize.CARD), false).entry
+        assertEquals(listOf("washer"), store.cards().map { it.notification.title })
+        assertEquals("door", store.page()?.notification?.title)
+        assertNull("only a card", store.enlarge(store.page()!!.id, null))
+        t += 5_000
+        assertEquals(ViewSize.HALF, store.enlarge(e.id, null)!!.notification.size)
+        assertTrue(store.cards().isEmpty())
+        assertEquals("in its turn", "door", store.page()?.notification?.title)
+        store.dismiss(store.page()!!.id)
+        assertEquals("washer", store.page()?.notification?.title)
+        assertNull(store.page()?.expiresAt)
+
+        val mirror = store.post(n("gate", url = "http://ha/cards/gate").copy(size = ViewSize.CARD), false).entry
+        t += 60_000
+        assertEquals("from now", t + 120_000, store.enlarge(mirror.id, 120)!!.expiresAt)
+    }
+
+    @Test
+    fun aCardAskedForDoesntFold() {
+        val asked = store.post(n("look", url = "http://ha/cards/look").copy(size = ViewSize.CARD), false, jump = true).entry
+        assertNull(asked.delivery.foldAfterS)
+        assertEquals(listOf(asked), store.cards())
+    }
 }

@@ -200,6 +200,62 @@ class ShardPaneTest {
         p.stop()
     }
 
+    @Test fun `a finger that lands on the screensaver never reaches the dashboard under it`() {
+        val p = pane(object : TestShard() {
+            override fun start(context: ShardContext) {
+                super.start(context)
+                context.screensaver.register { ctx, _ -> View(ctx) }
+            }
+        })
+        p.start()
+        val root = android.widget.FrameLayout(app)
+        val host = p.screensaver!!
+        host.show(root)
+        // Core takes a gesture that starts there. One that began on the dashboard goes on, and a second finger can join it.
+        val now = android.os.SystemClock.uptimeMillis()
+        assertTrue(root.getChildAt(0).dispatchTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 5f, 5f, 0)))
+        host.hide()
+        p.stop()
+    }
+
+    /** TalkBack's double tap is a click on what it stands on, never a touch: without it a panel couldn't be woken with TalkBack. */
+    @Test fun `TalkBack closes the screensaver, on the photo and on a view over it`() {
+        val p = pane(object : TestShard() {
+            override fun start(context: ShardContext) {
+                super.start(context)
+                context.screensaver.register { ctx, _ -> View(ctx) }
+            }
+        })
+        p.start()
+        val root = android.widget.FrameLayout(app)
+        val prefs = dev.glassworks.KioskPrefs(app).apply { saverDashboard = "panels" }
+        val view = View(app)
+        val page = object : dev.glassworks.PanelExtensions.Page {
+            override val url: String? = null
+            override fun show(url: String) = false
+            override fun startVoice() = false
+            override fun openBlock(block: dev.glassworks.engine.ViewBlock, done: (View?, dev.glassworks.engine.ViewProblem?) -> Unit): AutoCloseable {
+                done(view, null)
+                return AutoCloseable {}
+            }
+        }
+        var clock = 60_000L
+        var woken = 0
+        val display = IdleDisplay(root, { p.screensaver }, 60_000, { false }, { clock }, above = { IdleView(prefs, page).open(it) }, woken = { woken++ })
+        for (on in listOf<(View) -> View>({ it }, { view })) {
+            display.idle(60_000)
+            val layer = root.getChildAt(0)
+            assertEquals("Screensaver", layer.contentDescription)
+            val click = layer.createAccessibilityNodeInfo().actionList.single { it.id == android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK }
+            assertEquals("close", click.label)
+            assertTrue(on(layer).performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null))
+            assertEquals("gone", 0, root.childCount)
+            clock += 60_000
+        }
+        assertEquals("each counts as someone being there", 2, woken)
+        p.stop()
+    }
+
     @Test fun `only the chosen idle view runs and interruptions and stop dispose it once`() {
         var created = 0
         var hidden = 0
@@ -227,9 +283,11 @@ class ShardPaneTest {
         display.idle(clock)
         assertEquals(1, created)
         assertEquals(1, root.childCount)
+        assertTrue(display.showing)
         covered = true
         display.onPreDraw()
         assertEquals(0, root.childCount)
+        assertFalse(display.showing)
         assertEquals(1, hidden)
         covered = false
         display.idle(clock)

@@ -21,7 +21,9 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.mirrorChildren
+import dev.glassworks.engine.vitro.ui.mirrorChildrenNow
+import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.whileShown
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import kotlin.math.abs
@@ -324,7 +326,7 @@ internal class ForecastLabelsRow(private val ctx: VitroCardContext) : ViewGroup(
                 }
             }
         }
-        mirrorChildren(this)
+        if (pageRtl(this)) mirrorChildrenNow(this)
     }
 }
 
@@ -459,7 +461,7 @@ internal abstract class ForecastFeatureView(
             .put("type", "weather/subscribe_forecast")
             .put("entity_id", entityId)
             .put("forecast_type", resolved)
-        unsubscribe = ctx.subscribeWs(
+        unsubscribe = ctx.whileShown.subscribeWs(
             msg,
             { ev ->
                 ctx.main.post {

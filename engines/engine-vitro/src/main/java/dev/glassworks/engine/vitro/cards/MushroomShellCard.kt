@@ -30,12 +30,10 @@ import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
-import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONObject
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.HaGridSize
 
 /**
@@ -309,14 +307,9 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         // (where an ellipsis falls), the icon and the controls of a two-row card a px lower, and a card whose height
         // is its content's (in a stack) a px shorter (device parity run, every Mushroom card at every width). The
         // same rule as the tile's `ha-tile-container`.
-        val over = drawnBorderPx - ctx.theme.cardBorderWidthDp * ctx.dp
+        val over = laidBorderPx - cardTheme.cardBorderWidthDp * ctx.dp
         hostOver = over
-        val near = floor(over + 0.5f).toInt()
-        val far = -floor(-over + 0.5f).toInt()
-        val lp = container.layoutParams as MarginLayoutParams
-        if (lp.topMargin != near || lp.leftMargin != near || lp.bottomMargin != far || lp.rightMargin != far) {
-            lp.setMargins(near, near, far, far)
-        }
+        placeInBorder(container, over)
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }
 
@@ -327,18 +320,12 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         val item = slot.parent as View
         val header = item.parent as View
         val below = container.height - header.height
-        snapMushroomIcon(shapeIcon, badge, ctx.dp, (height - below - item.height) / 2f)
+        snapMushroomIcon(shapeIcon, badge, ctx.dp, (height - borderPastTopPx(BORDER_BOTTOM) - below - item.height) / 2f)
     }
 
-    override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
-        val sp = mod.fontSizeSp ?: return
-        val scaled = ctx.scaledSp(sp)
-        primary.textSize = scaled
-        primary.cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, scaled)
-        val sub = ctx.scaledSp((sp * 0.75f).coerceAtLeast(12f))
-        secondary.textSize = sub
-        secondary.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sub)
-    }
+    // mushroom-state-info sets explicit `--card-primary-font-size` (14 px) and `--card-secondary-font-size` (12 px),
+    // so `ha-card { font-size }` never scales the card's name or state (#3310). Subclasses with controls that inherit
+    // `ha-card`'s font size (`mushroom-input-number`'s `.value`) override `onCardModApplied` themselves.
 
     /** Subscribes to the card's entity (or renders once without one). Call last in the subclass `init`. */
     protected fun start() {

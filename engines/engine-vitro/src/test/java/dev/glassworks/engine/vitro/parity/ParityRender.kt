@@ -192,6 +192,8 @@ class VitroRender(
         val raw = d.text.toString()
         val sb = StringBuilder()
         val map = ArrayList<Int>()
+        // Where each char is in the layout, when that has line breaks of its own in it.
+        val broken = d.layout?.text?.let { ParityViews.withBreaks(raw, it) }
         var lastSpace = true
         raw.forEachIndexed { idx, ch ->
             // A bidi control (the direction mark a layout holds, [ParityViews.laidOutText]) isn't text HA shows: it
@@ -205,7 +207,8 @@ class VitroRender(
             }
             lastSpace = space
         }
-        VitroText(view, d.text, d.layout, d.originX, d.originY, d.paint, sb.toString().trimEnd(), map.toIntArray())
+        VitroText(view, if (broken == null) d.text else d.layout.text, d.layout, d.originX, d.originY, d.paint, sb.toString().trimEnd(),
+            IntArray(map.size) { broken?.get(map[it]) ?: map[it] })
     }
 
     /**
@@ -625,6 +628,25 @@ object ParityViews {
         return if (shown.length == text.length + 1 && (shown[0] == '\u200e' || shown[0] == '\u200f') &&
             shown.subSequence(1, shown.length).toString() == text.toString()) shown else text
     }
+
+    /**
+     * Where each char of [text] is in [shown], the text a layout holds, when that's [text] with nothing but line breaks put
+     * in: a row's address ([dev.glassworks.engine.vitro.cards.AttributeLink]) and a state after a hyphen
+     * ([dev.glassworks.engine.vitro.cards.RowTextWidth.Breakable]) break there, and the view's own text stays whole. Read by
+     * the view's offsets, "living-room-" over "lamp" had its second line start at "amp" (#4110). Null for any other text.
+     */
+    fun withBreaks(text: CharSequence, shown: CharSequence): IntArray? {
+        if (shown.length <= text.length) return null
+        var k = 0
+        val at = IntArray(text.length) { i ->
+            while (k < shown.length && shown[k] != text[i] && shown[k].isPutInBreak()) k++
+            if (k >= shown.length || shown[k] != text[i]) return null
+            k++
+        }
+        return at.takeIf { (k until shown.length).all { shown[it].isPutInBreak() } }
+    }
+
+    private fun Char.isPutInBreak() = this == '\n' || this == '\u200b'
 
     /** The views that draw their own text, described for screen readers: shown leaves that aren't TextViews. */
     fun describedViews(slot: View): List<View> = all(slot)
@@ -1301,6 +1323,13 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 val c = Canvas(b)
                 c.drawColor(Color.BLACK)
                 view.draw(c)
+                // A tapped chart's box is a window over this one.
+                dev.glassworks.engine.vitro.cards.ChartTips.placed?.let { (box, at) ->
+                    val from = IntArray(2).also(view::getLocationInWindow)
+                    layout(box, at.width(), at.height())
+                    c.translate((at.left - from[0]).toFloat(), (at.top - from[1]).toFloat())
+                    box.draw(c)
+                }
                 return b
             }
             case.cardTap?.takeIf { ref != null }?.let { tap ->
@@ -1312,6 +1341,8 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 settle(view, ref, w, h)
             }
             val islandTexts = HashMap<View, String>()
+            // A tapped chart's box is gone when its words are read.
+            dev.glassworks.engine.vitro.cards.ChartTips.run { owner?.let { islandTexts[it] = showing!!.words } }
             val bmp: Bitmap = when {
                 islands -> try {
                     val (shot, why) = ParityIslands.shoot(
@@ -1354,6 +1385,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             }.orEmpty()
             return VitroRender(bmp, frame.density, slots, slotViews, view, asked.toList(), missing.toList(), http.missing.toList(), ws.unmatched.toList(), islandTexts, disabledTaps, needsFrontend.distinct())
             } finally {
+                dev.glassworks.engine.vitro.cards.ChartTips.close()
                 if (!keepServing) stopServing()
             }
         }

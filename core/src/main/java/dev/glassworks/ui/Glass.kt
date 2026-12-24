@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
 package dev.glassworks.ui
 
 import android.content.Context
@@ -19,13 +23,14 @@ import dev.glassworks.brand.Tokens
 /**
  * The panel's own screens on the Glassworks brand (glassworks.dev/brand, #63): always night, sky to
  * violet for "on" and "lit", green, amber and rose for status only, one white primary button per
- * screen. The connecting, setup and settings screens build from these pieces. Main thread.
+ * screen. The connecting, setup and settings screens build from these pieces. Those over the dashboard give
+ * the [colors] of the theme's glass instead ([OverlayLook.colors]). Main thread.
  */
-class Glass(val context: Context) {
+class Glass(val context: Context, val colors: Colors = Colors.NIGHT) {
     val dp = context.resources.displayMetrics.density
     fun px(v: Float) = (v * dp).toInt()
 
-    fun text(sp: Float, color: Int = TX, weight: Int = Inter.REGULAR) = TextView(context).apply {
+    fun text(sp: Float, color: Int = colors.tx, weight: Int = Inter.REGULAR) = TextView(context).apply {
         textSize = sp
         setTextColor(color)
         typeface = Inter.typeface(context, weight, sp)
@@ -33,36 +38,36 @@ class Glass(val context: Context) {
     }
 
     /** The big light heading of a screen or step. */
-    fun heading(sp: Float) = text(sp, TX, Inter.LIGHT).apply { letterSpacing = -0.02f }
+    fun heading(sp: Float) = text(sp, colors.tx, Inter.LIGHT).apply { letterSpacing = -0.02f }
 
     /** "STEP 1 OF 4": small, spaced capitals. */
-    fun label(s: String = "") = text(11f, FA, Inter.MEDIUM).apply { letterSpacing = 0.2f; isAllCaps = true; text = s }
+    fun label(s: String = "") = text(11f, colors.fa, Inter.MEDIUM).apply { letterSpacing = 0.2f; isAllCaps = true; text = s }
 
     /** An address or host name, in the system's monospace face. */
-    fun mono(sp: Float, color: Int = MU) = TextView(context).apply {
+    fun mono(sp: Float, color: Int = colors.mu) = TextView(context).apply {
         textSize = sp
         setTextColor(color)
         typeface = Typeface.MONOSPACE
         includeFontPadding = false
     }
 
-    fun surface(radiusDp: Float, color: Int = S1, stroke: Int = BD) = GradientDrawable().apply {
+    fun surface(radiusDp: Float, color: Int = colors.s1, stroke: Int = colors.bd) = GradientDrawable().apply {
         cornerRadius = radiusDp * dp
         setColor(color)
         if (stroke != Color.TRANSPARENT) setStroke(px(1f).coerceAtLeast(1), stroke)
     }
 
     /** The screen's one white button. */
-    fun primary(label: String) = action(label, PRIMARY)
+    fun primary(label: String) = action(label, colors.primary)
 
     /** A filled action with dark ink, including the coloured accept and decline buttons. */
-    internal fun action(label: String, fill: Int) = pill(label, fill, BG, Color.TRANSPARENT)
+    internal fun action(label: String, fill: Int) = pill(label, fill, colors.bg, Color.TRANSPARENT)
 
     /** A dark pill with a hairline: every other button. */
-    fun ghost(label: String) = pill(label, S2, TX, BD)
+    fun ghost(label: String) = pill(label, colors.s2, colors.tx, colors.bd)
 
     /** A button that is only its words (Not now, Skip). */
-    fun plain(label: String) = text(16f, MU, Inter.MEDIUM).apply {
+    fun plain(label: String) = text(16f, colors.mu, Inter.MEDIUM).apply {
         text = label
         gravity = Gravity.CENTER
         setPadding(px(12f), px(14f), px(12f), px(14f))
@@ -93,22 +98,22 @@ class Glass(val context: Context) {
     fun statusChip(word: String, color: Int) = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        background = surface(999f, S1)
+        background = surface(999f)
         val k = Tokens.Chip
         setPadding(px(k.PAD_START.toFloat()), px(k.PAD_V.toFloat()), px(k.PAD_END.toFloat()), px(k.PAD_V.toFloat()))
         addView(dot(color), LinearLayout.LayoutParams(px(k.DOT.toFloat()), px(k.DOT.toFloat())).apply { marginEnd = px(k.GAP.toFloat()) })
         // A backstop: a word longer than any of today's shortens, so the name beside it keeps its room.
-        addView(text(k.TEXT.toFloat(), MU).apply { text = word; setSingleLine(); ellipsize = TextUtils.TruncateAt.END; maxWidth = px(CHIP_WORD_MAX_DP) })
+        addView(text(k.TEXT.toFloat(), colors.mu).apply { text = word; setSingleLine(); ellipsize = TextUtils.TruncateAt.END; maxWidth = px(CHIP_WORD_MAX_DP) })
         contentDescription = "status $word"
     }
 
     /** A sky-to-violet pill switch. [onChange] runs when it is tapped. */
-    fun toggle(on: Boolean, onChange: (Boolean) -> Unit = {}) = Toggle(context, on, onChange)
+    fun toggle(on: Boolean, onChange: (Boolean) -> Unit = {}) = Toggle(context, on, colors, onChange)
 
     /** One choice in a row of chips: lit (sky to violet) when it is the one chosen. */
     fun chip(label: String) = Chip(context, label)
 
-    class Toggle(context: Context, on: Boolean, private val onChange: (Boolean) -> Unit) : View(context) {
+    class Toggle(context: Context, on: Boolean, private val colors: Colors = Colors.NIGHT, private val onChange: (Boolean) -> Unit) : View(context) {
         private val dp = resources.displayMetrics.density
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val r = RectF()
@@ -127,19 +132,19 @@ class Glass(val context: Context) {
             val w = width.toFloat(); val h = height.toFloat()
             r.set(0f, 0f, w, h)
             if (checked) {
-                paint.shader = LinearGradient(0f, 0f, w, 0f, SKY, VIOLET, Shader.TileMode.CLAMP)
+                paint.shader = LinearGradient(0f, 0f, w, 0f, colors.a, colors.b, Shader.TileMode.CLAMP)
                 paint.style = Paint.Style.FILL
                 c.drawRoundRect(r, h / 2, h / 2, paint)
                 paint.shader = null
             } else {
-                paint.style = Paint.Style.FILL; paint.color = S2
+                paint.style = Paint.Style.FILL; paint.color = colors.s2
                 c.drawRoundRect(r, h / 2, h / 2, paint)
-                paint.style = Paint.Style.STROKE; paint.color = BD; paint.strokeWidth = dp
+                paint.style = Paint.Style.STROKE; paint.color = colors.bd; paint.strokeWidth = dp
                 r.inset(dp / 2, dp / 2)
                 c.drawRoundRect(r, h / 2, h / 2, paint)
             }
             paint.style = Paint.Style.FILL
-            paint.color = if (checked) Color.WHITE else MU
+            paint.color = if (checked) Color.WHITE else colors.mu
             val knob = h / 2 - Tokens.Toggle.KNOB_INSET * dp
             c.drawCircle(if (checked) w - h / 2 else h / 2, h / 2, knob, paint)
         }
@@ -173,6 +178,21 @@ class Glass(val context: Context) {
                 cornerRadius = 999f
                 if (!chosen) setStroke((dp).toInt().coerceAtLeast(1), BD)
             }
+        }
+    }
+
+    /**
+     * What the pieces are drawn in: the ground [bg] (the ink on a filled button), cards [s1], buttons [s2] and hairlines
+     * [bd], the text's three inks, the filled button, and the two lights for "on" and "lit".
+     */
+    class Colors(
+        val bg: Int, val s1: Int, val s2: Int, val bd: Int,
+        val tx: Int, val mu: Int, val fa: Int,
+        val primary: Int, val a: Int, val b: Int,
+    ) {
+        companion object {
+            /** The panel's own screens: always night. */
+            val NIGHT = Colors(bg = BG, s1 = S1, s2 = S2, bd = BD, tx = TX, mu = MU, fa = FA, primary = PRIMARY, a = SKY, b = VIOLET)
         }
     }
 

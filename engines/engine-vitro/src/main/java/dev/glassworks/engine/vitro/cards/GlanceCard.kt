@@ -64,11 +64,16 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
     private val grid: GlanceGrid
     private val titleText = config.title
     private val header: TextView?
-    private val titleBaselineAu: Int
+    private var titleBaselineAu = 0
     private var wrappedOffsetAu = 0
 
     override val exactHeightPx: Float
         get() = paddingTop + grid.rowsEnd + GRID_BOTTOM_CSS * ctx.dp + paddingBottom
+
+    override fun onTitleFont() {
+        val title = header ?: return
+        titleBaselineAu = GeckoSnap.baselineInLine(title.paint, GeckoSnap.au(title.textSize * TITLE_LINE_HEIGHT, ctx.dp), ctx.dp)
+    }
 
     /**
      * hui-glance-card (frontend 20261028.5): ha-card's `.card-header` (20 / 16 / 24 px padding, a 24 px title on
@@ -81,6 +86,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         // A word of the title wider than the card stays whole and runs past the title's box ([CssBlockText]).
         header = titleText?.let {
             cssBlockText(ctx.headerText(), TITLE_SIZE_CSS, ctx.theme.primaryTextColor).apply {
+                tag = CARD_TITLE
                 text = it
                 setCssLetterSpacing(-0.012f)
                 setPadding(ctx.px(16f), ctx.px(TITLE_TOP_CSS), ctx.px(16f), ctx.px(24f))
@@ -88,11 +94,8 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
             }
         }
         if (header != null) {
-            val line = GeckoSnap.au(header.textSize * TITLE_LINE_HEIGHT, ctx.dp)
-            titleBaselineAu = GeckoSnap.baselineInLine(header.paint, line, ctx.dp)
+            onTitleFont()
             root.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        } else {
-            titleBaselineAu = 0
         }
         val showName = config.raw.defaultOn("show_name")
         val showState = config.raw.defaultOn("show_state")
@@ -120,13 +123,9 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         val entities = config.entities().filter { it.isEntity }
         val cols = config.raw.optInt("columns", minOf(entities.size.coerceAtLeast(1), 5)).coerceAtLeast(1)
 
+        grid.columns = cols
         entities.chunked(cols).forEach { chunk ->
-            // `.entities` is a flex row: from the right in a right-to-left page (#3104).
-            val row = MirrorLinearLayout(ctx.context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                weightSum = cols.toFloat()
-                clipChildren = false
-            }
+            val row = grid.addRow()
             for (e in chunk) {
                 val icon = MdiIconView(ctx.context)
                 val cell = GlanceItem(ctx, icon).apply {
@@ -237,7 +236,6 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 }
                 row.addView(cell, cellLp)
             }
-            grid.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         addView(root, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
@@ -342,11 +340,60 @@ internal class GlanceGrid(
         var iconTop = 0f
         var stateTop = 0f
         val showsState: Boolean get() = state != null && (stated || warned)
-        /** The item's share of its row (`calc(100% / columns)`), which [lp] gives up while a warning in the row sets exact widths. */
-        val weight = lp.weight
+        /**
+         * The columns the item takes of its row, which [lp] gives up while a warning in the row sets exact widths: one
+         * (`calc(100% / columns)`), or more where a column is narrower than the item's own padding ([wrapRows]).
+         */
+        var weight = lp.weight
+
+        /** The item's view, null when it shows no line at all. */
+        val view: View? get() = (name ?: icon ?: state)?.parent as? View
     }
 
     val cells = ArrayList<Cell>()
+
+    /** The card's `columns`. */
+    var columns = 1
+
+    /** Another row of `.entities`, a flex row: from the right in a right-to-left page (#3104). */
+    fun addRow(): LinearLayout = MirrorLinearLayout(ctx.context).also { row ->
+        row.orientation = HORIZONTAL
+        row.weightSum = columns.toFloat()
+        row.clipChildren = false
+        addView(row, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+    }
+
+    /**
+     * `.entities { flex-wrap: wrap }`: an `.entity` is `border-box`, so in a very narrow card, where a column is less than its
+     * 4 px of padding on both sides, it's those 8 px wide, and as many go on a line as fit (#3712). A warning's own are 16, and
+     * 2 px of margin on each side.
+     */
+    private fun wrapRows(rowWidth: Int) {
+        val column = maxOf(rowWidth, 1).toFloat() / columns
+        val lines = ArrayList<MutableList<View>>()
+        var free = 0f
+        for (c in cells) {
+            val view = c.view ?: return
+            val width = maxOf(column, (if (c.warned) 20f else 8f) * ctx.dp)
+            val weight = if (width == column) 1f else width / column
+            if (c.weight != weight) {
+                c.weight = weight
+                if (c.lp.weight != 0f) c.lp.weight = weight
+            }
+            if (lines.isEmpty() || width > free + 0.01f) {
+                lines += ArrayList<View>()
+                free = maxOf(rowWidth, 1).toFloat()
+            }
+            lines.last() += view
+            free -= width
+        }
+        if (lines.size == childCount && lines.indices.all { (getChildAt(it) as ViewGroup).childCount == lines[it].size }) return
+        for (r in 0 until childCount) (getChildAt(r) as ViewGroup).removeAllViews()
+        while (childCount > lines.size) removeViewAt(childCount - 1)
+        while (childCount < lines.size) addRow()
+        for ((r, line) in lines.withIndex()) for (view in line) (getChildAt(r) as ViewGroup).addView(view)
+    }
+
     var rowsEnd = Float.NaN
         private set
 
@@ -357,6 +404,7 @@ internal class GlanceGrid(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
             columnPasses++
+            wrapRows(MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight)
             columns(MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight)
         }
         place()

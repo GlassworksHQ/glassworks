@@ -41,7 +41,6 @@ import dev.glassworks.ui.Inter
 import java.lang.ref.WeakReference
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /**
@@ -126,6 +125,8 @@ internal object HaCodeDialog {
                 onSubmit = { settle(it) }, onCancel = { settle(null) })
             view = content
             dialog.setContentView(content)
+            // What TalkBack says it's for, as it opens and with its title gone (`makeRoom`), on every Android version.
+            dialog.setTitle(title)
             // However it goes (an answer, Back, a page that went away), the typed code goes with it.
             dialog.setOnDismissListener { content.forgetCode() }
             dialog.setOnCancelListener { settle(null) }
@@ -203,7 +204,10 @@ internal class EnterCodeView(
         private set
 
     /** The dialog (or sheet) itself, without the scrim. */
-    val panel = CappedColumn()
+    val panel = CappedColumn(ctx)
+
+    /** How much of the window's height the dialog may take, and what it leaves free, px, with no keyboard open. */
+    private var keepsFree = 1f to 0
 
     /** The bottom-sheet drag handle bounds in [panel]'s coordinates, or null in centered dialog mode (#2212). */
     internal fun handleBounds(): Rect? = panel.handleBounds()
@@ -286,16 +290,38 @@ internal class EnterCodeView(
         if (wide) {
             // `min(var(--ha-dialog-width-sm, 320px), 95vw)`, centred; at most the window less 80 px tall.
             val w = min(ctx.px(320f), (ctx.context.resources.displayMetrics.widthPixels * 0.95f).toInt())
-            panel.capBelow = ctx.px(80f)
+            keepsFree = 1f to ctx.px(80f)
             addView(panel, LayoutParams(w, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         } else {
             // ha-bottom-sheet: `min(90vh, 100vh - 48px)`.
-            panel.capFraction = 0.9f
-            panel.capBelow = ctx.px(48f)
+            keepsFree = 0.9f to ctx.px(48f)
             addView(panel, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
         }
         if (autofocus) codeInput.requestFocus() else closeButton.requestFocus()
         updateClear()
+    }
+
+    private val keyboardRoom = KeyboardRoom()
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val room = MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom
+        makeRoom(room, keyboard = keyboardRoom.taken(MeasureSpec.getSize(widthMeasureSpec), room) && !numeric)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /**
+     * With the [keyboard] open the field stays whole, over its buttons: on a low screen the sheet's usual limits left a part of it,
+     * with nothing of what's typed (30 of its 56 px on 960 x 480 with 266 px of keyboard, #4189). So the dialog takes all of the [room] over the
+     * keyboard, and where that isn't enough for its title too, the title goes; Cancel is there to close it.
+     */
+    private fun makeRoom(room: Int, keyboard: Boolean) {
+        panel.capFraction = if (keyboard) 1f else keepsFree.first
+        panel.capBelow = if (keyboard) 0 else keepsFree.second
+        val title = !keyboard || room >= ctx.px(HEADER + FIELD + FOOTER)
+        if (title == (headerChromeView.visibility == VISIBLE)) return
+        headerChromeView.visibility = if (title) VISIBLE else GONE
+        // Under the handle, where the title was.
+        panel.setPadding(0, if (title) 0 else ctx.px(16f), 0, 0)
     }
 
     override fun dispatchDraw(canvas: Canvas) {
@@ -561,50 +587,14 @@ internal class EnterCodeView(
         setTextColor(color)
     }
 
-    /**
-     * A column as tall as its content, at most [capFraction] of what its parent offers and [capBelow] less than it
-     * (the dialog's `100vh - 80px`, the sheet's `min(90vh, 100vh - 48px)`), with the sheet's [handle] drawn on top.
-     */
-    inner class CappedColumn : LinearLayout(ctx.context) {
-        var capFraction = 1f
-        var capBelow = 0
-        var handle: android.graphics.drawable.Drawable? = null
-        private val handleRect = Rect()
-
-        internal fun handleBounds(): Rect? {
-            if (handle == null || width <= 0 || height <= 0) return null
-            val w = ctx.px(40f)
-            val left = (width - w) / 2
-            val top = ctx.px(6f)
-            handleRect.set(left, top, left + w, top + ctx.px(4f))
-            return handleRect
-        }
-
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val offered = MeasureSpec.getSize(heightMeasureSpec)
-            if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED || offered <= 0) {
-                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-                return
-            }
-            val cap = min((offered * capFraction).roundToInt(), offered - capBelow).coerceAtLeast(0)
-            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST))
-        }
-
-        override fun dispatchDraw(canvas: Canvas) {
-            super.dispatchDraw(canvas)
-            // ha-bottom-sheet's handle: 40 × 4 px in the divider color, centred on the sheet's top 16 px.
-            handle?.let { h ->
-                handleBounds()?.let { r ->
-                    h.setBounds(r)
-                    h.draw(canvas)
-                }
-            }
-        }
-    }
-
     private companion object {
         const val SHEET_MAX_WIDTH = 870
         const val SHEET_MAX_HEIGHT = 500
+
+        /** The title bar's, the field's and the button bar's heights, CSS px. */
+        const val HEADER = 68f
+        const val FIELD = 56f
+        const val FOOTER = 68f
     }
 }
 

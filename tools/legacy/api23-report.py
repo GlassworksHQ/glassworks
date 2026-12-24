@@ -25,7 +25,8 @@ import xml.etree.ElementTree as ET
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 INIT = os.path.join("tools", "legacy", "api23-lint.gradle")
-SKIP = {":engine-gecko"}
+# Not in the legacy build. Shard Studio is in no app at all: it runs on a shard author's computer, on Android 14's classes (#941).
+SKIP = {":engine-gecko", ":shard-studio"}
 # The apps' legacy builds: (gradle path, folder, variant). Lint sees only the app's own sources there
 # (checkDependencies off); the libraries it uses are linted above.
 APPS = [(":generic-android", "frames/generic-android/android", "legacy")]

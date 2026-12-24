@@ -345,15 +345,17 @@ class SectionsDenseAndBackgroundTest {
             assertEquals(12, first.left)
             // ExactHeight includes top and bottom section padding.
             val exactH = ExactHeight.of(grid, grid.measuredHeight)
-            assertTrue("exactHeightPx accounts for section padding", exactH.isNaN() || exactH >= grid.paddingTop + grid.paddingBottom)
+            assertTrue("exactHeightPx must be finite, got $exactH", exactH.isFinite())
+            assertEquals("exactHeightPx must match grid.measuredHeight within 1 px", grid.measuredHeight.toDouble(), exactH, 1.0)
             assertEquals(ExactOrigin.ofY(grid), (first.layoutParams as HaGridLayout.LayoutParams).originFractionY, 1e-4f)
             // ViewportCull accounts for padded card positions: first card is drawn, last card far below 300 px viewport is culled.
             val scroller = ParityViews.all(vitro).filterIsInstance<ViewportCull.Scroller>().firstOrNull()
-            if (scroller?.cull != null) {
-                scroller.cull!!.update()
-                assertTrue("first card in padded section is visible", !scroller.cull!!.skips(first))
-                assertTrue("far-below card in padded section is culled", scroller.cull!!.skips(grid.getChildAt(grid.childCount - 1)))
-            }
+            assertNotNull("ViewportCull.Scroller must be present", scroller)
+            val cull = scroller!!.cull
+            assertNotNull("ViewportCull must be installed on the scroller", cull)
+            cull!!.update()
+            assertTrue("first card in padded section is visible", !cull.skips(first))
+            assertTrue("far-below card in padded section is culled", cull.skips(grid.getChildAt(grid.childCount - 1)))
         }
     }
 }

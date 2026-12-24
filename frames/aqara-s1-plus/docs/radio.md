@@ -17,7 +17,7 @@ use the panel's settings menu. The steps on this page assume it is on.
 | Mode (select option) | Needs root helper | State (2026-11-10, reference panel) |
 |---|---|---|
 | `Off` (default) | no | **works**: stops Aqara's radio services, radio idle |
-| `Zigbee coordinator (TCP)` | yes | **works with ZHA (bellows)**: verified with Home Assistant's ZHA on the panel; form, read-back, restart verified from a computer. Forming/restoring from ZHA needs bellows#774 in a Home Assistant release ([below](#bellows-reset-bug-zha-form-and-restore)); "keep the radio's network" works today. **Zigbee2MQTT** (`ember`): with the `Zigbee stack` select on *Silicon Labs 8.2.2* (helper v4; [Zigbee stack](#zigbee-stack-aqara-or-silicon-labs-helper-v4)); form, resume and the joining window verified on the panel; no longer tagged experimental since 2026-12-01 (maintainer's call), though not soak-tested with real devices |
+| `Zigbee coordinator (TCP)` | yes | **works with ZHA (bellows)**: verified with Home Assistant's ZHA on the panel; form, read-back, restart verified from a computer. Forming/restoring from ZHA needs bellows#774, in Home Assistant 2026.12 and later ([below](#bellows-reset-bug-zha-form-and-restore)); "keep the radio's network" works today. **Zigbee2MQTT** (`ember`): with the `Zigbee stack` select on *Silicon Labs 8.2.2* (helper v4; [Zigbee stack](#zigbee-stack-aqara-or-silicon-labs-helper-v4)); form, resume and the joining window verified on the panel; no longer tagged experimental since 2026-12-01 (maintainer's call), though not soak-tested with real devices |
 | `Zigbee router (repeater)` | helper v2 | **works**: joined a real ZHA network as a repeater (2026-11-10, strong link); no longer tagged experimental since 2026-12-01 (maintainer's call), though not soak-tested |
 | `Thread border router` | yes | **works**: border-router build (`PROFILE=br`); Home Assistant's OTBR REST calls verified against a fresh test network; as a second border router on a real network, LAN <-> Thread routing to real Matter devices verified both ways and left running; as the only border router, a Matter bulb commissioned with the HA app and controlled from HA; both across a Wi-Fi off/on and a reboot (2026-11-10). Must be on Home Assistant's network |
 | `Thread router (repeater)` | helper v2 | **works**: joined Home Assistant's real Thread network and was promoted to router (2026-11-10); no longer tagged experimental since 2026-12-01 (maintainer's call), though not soak-tested |
@@ -193,8 +193,9 @@ everything that resets mid-session breaks: `form_network`, `write_network_info` 
 migration). One-line fix in bellows (verified here as a monkeypatch):
 `startup_reset()` must call `self._switch_protocol_version(v4.EZSPv4.VERSION)` instead of only
 creating `v4.EZSPv4(...)`. Submitted as [zigpy/bellows#774](https://github.com/zigpy/bellows/pull/774)
-and merged on 2026-11-10. ZHA gets it with the first Home Assistant release that ships a bellows
-containing it; until then, use "keep the radio's network settings".
+and merged on 2026-11-10. It shipped in bellows 1.3.0, which Home Assistant 2026.12.0 is the first to pin
+(zha 2.5.2; 2026.11.3 still has zha 2.4.3 with bellows 1.2.1; **read** from their manifests, 2026-12-24). Forming
+from ZHA itself on 2026.12 hasn't been run on the panel. On older versions, use "keep the radio's network settings".
 
 ### Who may connect
 
@@ -1025,8 +1026,8 @@ and the **proof build from `build-otbr.sh` already is that profile** (all of tho
   over or intercept HA's address (same segment, the router) still gets in. `ZIGBEE_RANGE`,
   `REST_LISTEN=127.0.0.1` and the VLAN firewall add to it. HA's last IPv4 and IPv6 are both kept; a stale
   one stays allowed until HA connects from a new address of that family.
-- **bellows reset bug** (above): ZHA can't form or restore onto this radio until a Home Assistant
-  release ships bellows with #774 (merged 2026-11-10).
+- **bellows reset bug** (above): ZHA can't form or restore onto this radio on Home Assistant
+  2026.11 and older. 2026.12.0 ships bellows 1.3.0, which has #774.
 - **Zigbee2MQTT on Silicon Labs' zigbeed 8.2.2** (helper v4): an unsupported host/RCP pairing (8.2.2 on
   a 4.3.3 RCP), not soak-tested with real devices yet; its 4.1-4.4 s reset answer vs herdsman's 5 s wait is
   a thin margin. No longer tagged experimental (2026-12-01); Aqara's stack stays the default.

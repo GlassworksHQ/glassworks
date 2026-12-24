@@ -41,7 +41,7 @@ export const BUILT_KEYS = [
     literals: ['"ui.components.climate-control." + when', `"${t}_${d}"`],
   }))),
   // The code prompt uses the service name. Lock and Unlock are also named by the buttons.
-  { key: 'ui.card.lock.open', source: LOCK, literals: ['"ui.card.lock.$service"', 'call("open")'] },
+  { key: 'ui.card.lock.open', source: LOCK, literals: ['"ui.card.lock.$service"', 'call("open"'] },
   // more-info-media_player labels each icon button by its action or the label passed with its icon.
   ...[
     'repeat_set', 'media_previous_track', 'media_pause', 'media_play', 'media_stop', 'media_next_track', 'shuffle_set',

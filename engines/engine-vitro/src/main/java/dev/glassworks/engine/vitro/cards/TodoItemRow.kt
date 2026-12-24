@@ -242,24 +242,26 @@ internal class TodoItemRow(context: Context, completed: Boolean, private val old
     private val bounds = Rect()
     private val strike = if (completed && oldLinePx == null) Paint() else null
 
+    private fun blockHeight(v: View): Float = if (v is TextView) v.lineCount * linePx(v) else v.measuredHeight.toFloat()
+
     // At 1.5x a 33.6 px summary and a 28.8 px due line may round in opposite directions
     // within the same 122.4 px row. Keep the column's exact top until placing each baseline.
-    private inline fun lines(visit: (TextView, Float) -> Unit) {
+    private inline fun lines(visit: (View, Float) -> Unit) {
         val dp = resources.displayMetrics.density
-        val column = ArrayList<Pair<TextView, Float>>(3)
+        val column = ArrayList<Pair<View, Float>>(3)
         column += summary to 0f
         val d = description
         d?.visible?.forEach { column += d.views[it] to d.gapCss(it) * dp }
         val under = (d?.bottomCss ?: 0f) * dp
         due?.let { column += it to under }
         var total = if (due == null) under else 0f
-        for ((text, gap) in column) total += gap + text.lineCount * linePx(text)
+        for ((view, gap) in column) total += gap + blockHeight(view)
         var y = middle - total / 2
-        for ((text, gap) in column) {
+        for ((view, gap) in column) {
             y += gap
             val top = y
-            y += text.lineCount * linePx(text)
-            visit(text, top)
+            y += blockHeight(view)
+            visit(view, top)
         }
     }
 
@@ -267,7 +269,7 @@ internal class TodoItemRow(context: Context, completed: Boolean, private val old
         // wrapRows has just measured the breaks. Give the second measure the fractional
         // first baseline too, so e.g. 640.65 + 28.8 snaps to 669, not 641 + 29.
         if (summary.lineCount == 0) return
-        lines(::snapLines)
+        lines { view, top -> if (view is TextView) snapLines(view, top) }
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -277,12 +279,16 @@ internal class TodoItemRow(context: Context, completed: Boolean, private val old
             box.offsetTopAndBottom(top.roundToInt() - box.top)
             box.topRemainder = top - box.top
         }
-        lines { text, lineTop ->
-            place(text, (lineTop + above(text)).roundToInt() - text.baseline)
-            // Flex centers the clock on the entire time block, including any wrapped lines.
-            if (text === due) clock?.let {
-                val timeHeight = text.lineCount * linePx(text)
-                place(it, (lineTop + (timeHeight - it.height) / 2f).roundToInt())
+        lines { view, lineTop ->
+            if (view is TextView) {
+                place(view, (lineTop + above(view)).roundToInt() - view.baseline)
+                // Flex centers the clock on the entire time block, including any wrapped lines.
+                if (view === due) clock?.let {
+                    val timeHeight = view.lineCount * linePx(view)
+                    place(it, (lineTop + (timeHeight - it.height) / 2f).roundToInt())
+                }
+            } else {
+                place(view, lineTop.roundToInt())
             }
         }
     }

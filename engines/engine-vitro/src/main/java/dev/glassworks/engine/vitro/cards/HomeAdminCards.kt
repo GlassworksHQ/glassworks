@@ -91,7 +91,7 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
         val box = GeckoSnap.au((row.height - row.paddingTop - row.paddingBottom).toFloat(), dp)
         val above = GeckoSnap.au(46f * dp, dp) + style.primary.boxAu(primary, 1.6f, dp)
         val countLine = style.secondary.boxAu(secondary, 1.2f, dp)
-        val start = (row.paddingTop - info.top) * GeckoSnap.perPx(dp)
+        val start = GeckoSnap.au(row.paddingTop - info.top + containerStart, dp)
         secondary.baselineAt(GeckoSnap.centeredBaseline(start + above, box - above, countLine, secondary.paint, dp))
     }
 

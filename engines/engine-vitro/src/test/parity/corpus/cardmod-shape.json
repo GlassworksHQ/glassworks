@@ -1,0 +1,68 @@
+{
+ "title": "card_mod sets ha-card's own variables: background, corners, border and shadow (#3992)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.desk",
+    "card_mod": {
+     "style": "ha-card { --ha-card-background: #223344; --ha-card-border-radius: 28px; --ha-card-border-width: 3px; --ha-card-border-color: #ff9800; }"
+    }
+   },
+   {
+    "type": "entities",
+    "title": "Den",
+    "entities": [
+     "light.desk",
+     "light.shelf"
+    ],
+    "card_mod": {
+     "style": "ha-card { --ha-card-background: #223344; --ha-card-border-radius: 28px; --ha-card-border-width: 3px; --ha-card-border-color: #ff9800; }"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk",
+    "card_mod": {
+     "style": "ha-card { background: #334422; border-radius: 4px; --ha-card-background: #223344; --ha-card-border-radius: 28px; }"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk",
+    "card_mod": {
+     "style": "ha-card { --ha-card-box-shadow: 0 4px 12px rgba(0, 0, 0, 0.8); --ha-card-border-width: 0; }"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   },
+   "light.shelf": {
+    "state": "off",
+    "last_changed": "-50m",
+    "attributes": {
+     "friendly_name": "Shelf",
+     "supported_color_modes": [
+      "onoff"
+     ]
+    }
+   }
+  }
+ }
+}

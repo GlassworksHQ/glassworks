@@ -52,13 +52,16 @@ internal class MoreInfoHistoryView(
 ) : LinearLayout(ctx.context) {
     private val theme = ctx.theme
     private val aggregate: TextView
-    private val charts = LinearLayout(ctx.context).apply { orientation = VERTICAL }
+    private val charts = Charts(ctx.context).apply { orientation = VERTICAL }
+    /** A tap on a chart shows its values (#3790). */
+    private val taps = ChartTaps(ctx)
     private val info = cssText(ctx, 14f, theme.secondaryTextColor).apply { gravity = Gravity.CENTER }
     private var statistics: JSONObject? = null
     private var metadata: JSONObject? = null
     private var stream: HaGraph.Stream? = null
     private var unsubscribe: (() -> Unit)? = null
     private var stateHistory: HistoryResult? = null
+    private val work = HistoryWork(ctx.main)
     private var generation = 0
     private var prepareGeneration = 0
     private var started = false
@@ -111,6 +114,7 @@ internal class MoreInfoHistoryView(
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
         tick.setPaused(!isShown)
+        if (!isShown) taps.close()
     }
 
     init {
@@ -168,10 +172,12 @@ internal class MoreInfoHistoryView(
     /** Stops every request and timer: the dialog closed, or showed something else. */
     fun stop() {
         started = false
+        taps.close()
         settledEmpty = false
         historyMode = false
         generation++
         prepareGeneration++
+        work.drop()
         tick.cancel()
         pendingDeadline?.let(ctx.main::removeCallbacks)
         pendingDeadline = null
@@ -259,16 +265,30 @@ internal class MoreInfoHistoryView(
         historyMode = true
         val s = HaGraph.Stream(HOURS)
         stream = s
+        var apart = false
         // Built again for each connection: a reconnect asks for the window as it is then, and the stream starts over.
         unsubscribe = ctx.subscribeWsFresh({
             HaGraph.historyStreamMessage(listOf(entityId), HOURS, ctx.now()) { ctx.store[it] != null }
         }, { ev, first ->
             ctx.main.post {
                 if (stream !== s) return@post
-                if (first) s.restart()
-                val combined = s.process(ev, ctx.now())
-                stateHistory = HaHistory.compute({ ctx.store[it] }, combined, listOf(entityId), temperatureUnit())
-                render()
+                val state = ctx.store[entityId]
+                val unit = temperatureUnit()
+                val at = ctx.now()
+                val join = {
+                    if (first) s.restart()
+                    HaHistory.compute({ id -> state.takeIf { id == entityId } }, s.process(ev, at), listOf(entityId), unit)
+                }
+                val joined = { history: HistoryResult ->
+                    if (stream === s) {
+                        stateHistory = history
+                        render()
+                    }
+                }
+                // Once a long history is read off the main thread, all that follows is too: each answer joins the last.
+                val news = ev.optJSONObject("states")?.optJSONArray(entityId)?.length() ?: 0
+                apart = apart || !light(HistoryWork.values(stateHistory) + news)
+                if (apart) GraphWork.run(ctx.main, join, joined) else joined(join())
             }
         }, { error ->
             ctx.main.post {
@@ -278,8 +298,10 @@ internal class MoreInfoHistoryView(
                 // The error stays until a new subscription delivers: the minute tick mustn't redraw the old history.
                 stateHistory = null
                 settledEmpty = false
+                work.drop()
                 // HA's alert: "Unable to load history: <message>".
                 val why = error?.optString("message")?.takeIf { it.isNotEmpty() } ?: error?.optString("code").orEmpty()
+                taps.close()
                 charts.removeAllViews()
                 line(info, HaText.ui("ui.components.history_charts.error").let { if (why.isEmpty()) it else "$it: $why" }, 14f, 1.6f)
                 info.visibility = VISIBLE
@@ -336,36 +358,37 @@ internal class MoreInfoHistoryView(
         val gen = ++prepareGeneration
         val dp = ctx.dp
         GraphWork.run(ctx.main, { StatisticsChartData.prepare(input, w, dp, VitroFonts.system(400)) }) { out ->
-            if (gen != prepareGeneration) return@run
-            charts.removeAllViews()
-            if (out.lines.isEmpty()) {
-                settledEmpty = true
-                line(info, HaText.ui("ui.components.statistics_charts.no_statistics_found"), 14f, 1.6f)
-                info.visibility = VISIBLE
-                return@run
-            }
-            settledEmpty = false
-            info.visibility = GONE
-            val spec = out.spec(defaultHistoryChartHeight(w.toDouble()))
-            val chart = ChartView(ctx.context, ctx.dp).apply { heightCss = spec.heightCss }
-            chart.setSizedScene { cw, ch -> HaLineChart.scene(spec, cw, ctx, ch) }
-            charts.addView(chart, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            onGraph(chart)
+            charts.afterTouch { if (gen == prepareGeneration) drawStatistics(out, w) }
         }
     }
 
-    /** `state-history-charts up-to-now`, without names: a timeline for text states, a line chart per unit. */
-    private fun render() {
-        val history = stateHistory ?: return
+    private fun drawStatistics(out: StatisticsChartData.Prepared, w: Float) {
+        taps.begin()
         charts.removeAllViews()
-        if (history.line.isEmpty() && history.timeline.isEmpty()) {
+        if (out.lines.isEmpty()) {
+            taps.close()
             settledEmpty = true
-            line(info, HaText.ui("ui.components.history_charts.no_history_found"), 14f, 1.6f)
+            line(info, HaText.ui("ui.components.statistics_charts.no_statistics_found"), 14f, 1.6f)
             info.visibility = VISIBLE
             return
         }
         settledEmpty = false
         info.visibility = GONE
+        val spec = out.spec(defaultHistoryChartHeight(w.toDouble()))
+        val chart = ChartView(ctx.context, ctx.dp).apply { heightCss = spec.heightCss }
+        chart.setSizedScene { cw, ch -> HaLineChart.scene(spec, cw, ctx, ch) }
+        taps.add(chart, "statistics", StatisticsWords(ctx, out))
+        charts.addView(chart, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        taps.done()
+        onGraph(chart)
+    }
+
+    /** Whether so many [values] are read, or drawn, on the main thread. */
+    private fun light(values: Int) = HistoryWork.light(values, first = charts.childCount == 0)
+
+    /** `state-history-charts up-to-now`, without names: a timeline for text states, a line chart per unit. */
+    private fun render() {
+        val history = stateHistory ?: return
         // up-to-now: the window ends now, or at the newest state when the server is ahead of the clock.
         val newest = max(
             history.timeline.maxOfOrNull { it.data.lastOrNull()?.lastChanged ?: 0.0 } ?: 0.0,
@@ -384,7 +407,37 @@ internal class MoreInfoHistoryView(
         )
         val width = chartWidthCss()
         val tempUnit = temperatureUnit()
-        val specs = history.line.map { u -> stateHistoryLineSpec(ctx, u, start, end, width, emptyMap(), emptyMap(), false, tempUnit, null, null, false).first }
+        // HA's timeline takes its states' colors as its data arrives, before the Activity rows under it draw: a state with no
+        // color of its own (a button's press time) gets the next graph color in the timeline's order, which the Activity's
+        // dots then share (`computeTimeLineGenericColor`'s one map). The chart draws later, so its states claim theirs here.
+        for (r in history.timeline) for (st in r.data) HaTimelineChart.stateColor(ctx, r.entityId, st.state)
+        val states = history.line.flatMap { it.data }.associate { it.entityId to ctx.store[it.entityId] }
+        work.run(light(HistoryWork.values(history)), {
+            history.line.map { u -> stateHistoryLineSpec(ctx, u, start, end, width, emptyMap(), emptyMap(), false, tempUnit, null, null, false, now, states::get).first }
+        }) { specs ->
+            charts.afterTouch {
+                when {
+                    !started || stateHistory == null -> Unit
+                    // Another width meanwhile: these are sampled for the old one, and as high as it asks.
+                    chartWidthCss() != width -> render()
+                    else -> draw(history, specs, start, end)
+                }
+            }
+        }
+    }
+
+    private fun draw(history: HistoryResult, specs: List<LineChartSpec>, start: Long, end: Long) {
+        taps.begin()
+        charts.removeAllViews()
+        if (history.line.isEmpty() && history.timeline.isEmpty()) {
+            taps.close()
+            settledEmpty = true
+            line(info, HaText.ui("ui.components.history_charts.no_history_found"), 14f, 1.6f)
+            info.visibility = VISIBLE
+            return
+        }
+        settledEmpty = false
+        info.visibility = GONE
         val padding = max(
             specs.maxOfOrNull { HaLineChart.yAxis(it).third } ?: 0f,
             if (history.timeline.isNotEmpty()) HaTimelineChart.labelWidth(history.timeline, emptyMap(), false) else 0f,
@@ -393,23 +446,52 @@ internal class MoreInfoHistoryView(
         var drawn: View? = null
         if (history.timeline.isNotEmpty()) {
             val rows = history.timeline
-            // HA's timeline takes its states' colors as its data arrives, before the Activity rows under it draw: a
-            // state with no color of its own (a button's press time) gets the next graph color in the timeline's order,
-            // which the Activity's dots then share (`computeTimeLineGenericColor`'s one map). The chart draws later, at
-            // its first layout, so its states claim theirs here.
-            for (r in rows) for (st in r.data) HaTimelineChart.stateColor(ctx, r.entityId, st.state)
             val chart = ChartView(ctx.context, ctx.dp).apply { heightCss = HaTimelineChart.height(rows.size) }
-            chart.setScene { w -> HaTimelineChart.scene(rows, emptyMap(), start, end, padding, w, ctx, false) }
+            val bars = TimelineBars(ctx, rows, start, end)
+            chart.setScene { w -> HaTimelineChart.scene(rows, emptyMap(), start, end, padding, w, ctx, false, bars = bars) }
+            taps.add(chart, "timeline", TimelineWords(ctx, rows, bars, showNames = false))
             charts.addView(historyEntry(ctx, chart, timeline = true, first = index++ == 0, timelineTopMargin = 0f))
             drawn = chart
         }
-        for (spec in specs) {
+        for ((i, spec) in specs.withIndex()) {
             val padded = LineChartSpec(spec.lines, spec.xMin, spec.xMax, spec.unit, spec.heightCss, false, null, null, padding, windowStart = spec.windowStart)
             val host = LineChartHost(ctx, padded)
+            taps.add(host.chart, history.line[i].unit, HistoryLineWords(ctx, history.line[i], padded, showNames = false))
             charts.addView(historyEntry(ctx, host, timeline = false, first = index++ == 0))
             drawn = drawn ?: host.chart
         }
+        taps.done()
         drawn?.let(onGraph)
+    }
+
+    /** New data makes new charts, so it waits for a finger on one, whose tap would be lost with it. */
+    private class Charts(context: android.content.Context) : LinearLayout(context) {
+        private var finger = false
+        private var waiting: (() -> Unit)? = null
+
+        /** Now, or once the finger is gone and its tap taken; only the last asked for. */
+        fun afterTouch(draw: () -> Unit) {
+            waiting = draw.takeIf { finger }
+            if (waiting == null) draw()
+        }
+
+        override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+            if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) finger = true
+            val taken = super.dispatchTouchEvent(ev)
+            if (ev.actionMasked == android.view.MotionEvent.ACTION_UP || ev.actionMasked == android.view.MotionEvent.ACTION_CANCEL) lift()
+            return taken
+        }
+
+        private fun lift() {
+            finger = false
+            post { if (!finger) waiting?.also { waiting = null }?.invoke() }
+        }
+
+        override fun onDetachedFromWindow() {
+            super.onDetachedFromWindow()
+            finger = false
+            waiting = null
+        }
     }
 
     private fun px(css: Float): Int = Math.round(css * ctx.dp)

@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.ui.GridCardLayout
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.HorizontalStackRow
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.WhileShown
 import dev.glassworks.ui.Inter
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
@@ -68,14 +69,17 @@ data class LogbookEntry(
     /** The automation or script of a run row and its run (`item_id`, `run_id`, from 2026.12), for its trace. */
     val itemId: String? = null,
     val runId: String? = null,
+    /** The action that made the change (`context_service`), and what set off the run that did (`context_source`), for its detail. */
+    val contextService: String? = null,
+    val contextSource: String? = null,
 )
 
 /**
  * Native HA `logbook` card, as HA 2026's `hui-logbook-card` and `ha-logbook` draw it (`narrow`, `no-icon`): 6 grid
  * rows, the card's title if it has one, and its rows newest first under day headers ("Today · November 24, 2026"),
  * scrolling inside the card. One entity's rows are inline (`ha-logbook-entry` with no name: a state dot on a rail,
- * the value, what caused it and the time); several entities' rows name the entity. A row opens the entity's
- * More-Info.
+ * the value, what caused it and the time); several entities' rows name the entity. A row opens its
+ * entry's detail ([LogbookDetailDialog]).
  */
 /**
  * hui-logbook-card's `_showMoreUrl`: the logbook panel from the start of yesterday (local time), back to the dashboard,
@@ -188,11 +192,14 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     /** The users a row's cause names (`ha-logbook`'s `_updateUsers`): a change by a person shows their badge. */
     private val usersFeed: LogbookUsersFeed = LogbookUsersFeed(ctx) { if (isAttachedToWindow) timeline.refresh() }
 
+    /** A tapped row's detail, open as long as the card shows: a new connection or other rows leave it to its reader. */
+    private val details = LogbookDetails(ctx)
+
     /** The list, its rows in HA's list layout or its inline one (`name-detail="none"`). Another one when that changes. */
     private var timeline: LogbookTimeline = newTimeline()
 
     private fun newTimeline(): LogbookTimeline = LogbookTimeline(
-        ctx, LogbookRows(ctx, { usersFeed.users }, if (inline) LogbookRows.Layout.INLINE else LogbookRows.Layout.LIST),
+        ctx, LogbookRows(ctx, { usersFeed.users }, if (inline) LogbookRows.Layout.INLINE else LogbookRows.Layout.LIST, details = details, asks = { rows.running }),
         ::detail, origin = { listOffset() }, onTop = { top ->
             // Posted: the list is in the middle of its layout or its scrolling.
             // The rows may have started over since, at the top.
@@ -237,20 +244,19 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         inStack = generateSequence(parent) { it.parent }.any { it is HorizontalStackRow || it is GridCardLayout }
-        open()
+        rows.follow(isShown)
     }
 
     override fun onDetachedFromWindow() {
-        stop()
+        rows.end()
         super.onDetachedFromWindow()
     }
 
-    /** Showing: its rows are asked for. Android tells a view it's visible right after it's attached, and once is enough. */
-    private var opened = false
+    /** Showing: its rows are asked for. The minute goes by this too, not by `isShown`: it's still counted when the card is back soon. */
+    private val rows = WhileShown(ctx.main, ::open, ::stop)
 
     private fun open() {
-        if (opened || failure != null) return
-        opened = true
+        if (failure != null) return
         targets.start()
         fetch()
     }
@@ -260,7 +266,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
 
     /** The target stands for other entities than before, or for the first ones: their own rows, from the start. */
     private fun found() {
-        if (!opened) return
+        if (!rows.running) return
         val missing = targets.found?.missing ?: 0
         warning.visibility = if (missing > 0) VISIBLE else GONE
         if (missing > 0) warning.bind(HaText.ui("ui.card.logbook.device_not_found", "count" to missing))
@@ -277,7 +283,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     }
 
     private fun stop() {
-        opened = false
+        details.close()
         targets.stop()
         closeStream()
     }
@@ -291,15 +297,17 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         usersFeed.stop()
     }
 
-    override fun onCardFailed() = stop()
+    override fun onCardFailed() = rows.end()
 
     /**
      * A cached view another one hides stays attached: it drops its subscription, and opens it again when it shows.
      */
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
+        // At once: it would stand over the next view.
+        if (!isShown) details.close()
         if (!isAttachedToWindow) return
-        if (isShown) open() else stop()
+        rows.follow(isShown)
     }
 
     /**
@@ -340,7 +348,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private fun today(): Long = dayOf(ctx.now(), HaLocale.timeZone())
 
     private fun tick() {
-        if (!isAttachedToWindow || !isShown || failure != null) return
+        if (!rows.running || failure != null) return
         if (today() != day) {
             day = today()
             timeline.refresh()
@@ -422,6 +430,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                     contextUserId = str("context_user_id"), icon = str("icon"),
                     eventType = o.optJSONObject("attributes")?.let { a -> if (a.has("event_type") && !a.isNull("event_type")) a.opt("event_type")?.toString() else null },
                     contextId = str("context_id"), itemId = str("item_id"), runId = str("run_id"),
+                    contextService = str("context_service"), contextSource = str("context_source"),
                 )
             }
             return out

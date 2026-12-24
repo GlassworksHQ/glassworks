@@ -46,6 +46,9 @@ internal class PopUpHost(private val owner: VitroView) {
 
     val sheet: BubblePopUpSheet? get() = open?.sheet
 
+    /** One is open for [close] to close: not one that's already sliding away. */
+    val showing: Boolean get() = open?.sheet?.dismissed == false
+
     /** The cards of the open pop-up, which follow the screen as the view's do. */
     val content: View? get() = open?.cards?.view
 

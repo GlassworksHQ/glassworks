@@ -9,6 +9,8 @@ import android.app.Application
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.baselineAt
 import dev.glassworks.engine.vitro.cards.MoreInfoSheetHeader
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -103,6 +105,33 @@ class FallbackLineBoxTest {
         text = android.text.SpannableString("מזגן").apply { span?.let { setSpan(it, 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) } }
         measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(36, MeasureSpec.EXACTLY))
         layout(0, 0, 600, 36)
+    }
+
+    /**
+     * [baselineAt] puts the line it's drawn on where it's told, in every script: a face taller than the box is put back on
+     * its line box as it's drawn, and once is enough. Plain views and boxes with room are placed by Android's baseline.
+     */
+    @Test fun aTextIsPlacedByTheBaselineItsDrawnOn() {
+        fun text(view: TextView, words: String, height: Int) = view.apply {
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 20f)
+            includeFontPadding = false
+            maxLines = 1
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            text = words
+            measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+            layout(0, 0, 600, height)
+        }
+        var corrected = 0
+        for (words in listOf("Cloudy", "מעונן", "غائم", "มีเมฆมาก", "多雲")) for (height in listOf(36, 60)) {
+            val cut = text(GeckoCutText(activity), words, height) as GeckoCutText
+            if (cut.lineBoxShiftPx != 0) corrected++
+            cut.baselineAt(50)
+            assertEquals("$words in $height px", 50, cut.top + drawnBaseline(cut))
+            val plain = text(TextView(activity), words, height)
+            plain.baselineAt(50)
+            assertEquals("$words in $height px, a plain view", 50, plain.top + plain.baseline)
+        }
+        assertTrue("some of them correct their own line", corrected > 0)
     }
 
     /**

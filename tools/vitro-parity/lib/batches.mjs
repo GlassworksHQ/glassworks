@@ -702,6 +702,10 @@ export function planBatches(cases, {
  * pop-up card on the view (Bubble Card's), which the run follows as a link once the cards have drawn (#3362).
  */
 export function screenExtras(c) {
+  // The host's page plays no stream in Vitro, so there's no picture to zoom there.
+  if (c.more_info_camera_zoom != null && (c.more_info_camera_zoom !== true || !c.more_info_camera_talk || c.frames?.length !== 0)) {
+    throw new Error(`more_info_camera_zoom is true or nothing, with more_info_camera_talk and \`"frames": []\` (${c.more_info})`);
+  }
   if (c.more_info && c.more_info_handoff === true) {
     const subview = c.more_info_tab ? 'more_info_tab'
       : Array.isArray(c.more_info_clean_areas) ? 'more_info_clean_areas'
@@ -718,6 +722,8 @@ export function screenExtras(c) {
     ...(c.more_info && c.more_info_light_color ? { more_info_light_color: true } : {}),
     ...(c.more_info && Array.isArray(c.more_info_clean_areas) ? { more_info_clean_areas: c.more_info_clean_areas } : {}),
     ...(c.more_info && c.more_info_camera_talk ? { more_info_camera_talk: c.more_info_camera_talk } : {}),
+    // The camera's picture zoomed, with its player's controls up (#2424).
+    ...(c.more_info_camera_zoom ? { more_info_camera_zoom: true } : {}),
     // A two-way camera (its fixture's `camera_capabilities`, #2880): Vitro gets a player that can talk, step or not.
     ...(c.more_info && Object.values(c.fixture?.camera_capabilities || {}).some((cap) => cap?.two_way_audio === true) ? { camera_can_talk: true } : {}),
     ...(c.panel ? { panel: c.panel } : {}),

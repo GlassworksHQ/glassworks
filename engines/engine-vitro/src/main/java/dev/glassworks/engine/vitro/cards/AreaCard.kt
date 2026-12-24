@@ -54,7 +54,7 @@ import dev.glassworks.engine.vitro.model.truthyText
  */
 class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), LaysOutFromOriginY {
     /** How far inside the card's painted border its container starts, less than 0 past it: its margin is the CSS border's. */
-    internal val containerOverPx: Float get() = drawnBorderPx - ctx.theme.cardBorderWidthDp * ctx.dp
+    internal val containerOverPx: Float get() = laidBorderPx - cardTheme.cardBorderWidthDp * ctx.dp
 
     private val raw = config.raw
     private val areaId = raw.optString("area", "")
@@ -71,12 +71,12 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private val tileColor: Int = raw.truthyText("color")?.let { c ->
         HaStateColor.cssColor(ctx, c)
     } ?: ctx.theme.stateIconColor
-    private val ratio = PictureCardView.parseAspectRatio(raw.opt("aspect_ratio") as? String)
+    private val ratio = PictureAspect.parse(raw.opt("aspect_ratio") as? String)
 
     private val header = FrameLayout(ctx.context)
     private val headerIcon = MdiIconView(ctx.context)
     private val picture = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; visibility = GONE }
-    private val cameraView = if (displayType == "camera") AreaCamera(ctx, this, raw.text("camera_view") == "live") else null
+    private val cameraView = if (displayType == "camera") AreaCamera(ctx, this, !ctx.scope.lookOnly && raw.text("camera_view") == "live") else null
     private val alerts = LinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         setPadding(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f))
@@ -174,7 +174,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             // ha-tile-container subtracts the CSS border variable from both ends of its row,
             // not the painted border. At 1.5x the two margins total 3 device px. Snap the row
             // and header ends separately so the row overlaps the bottom of the picture.
-            val margin = ctx.theme.cardBorderWidthDp * ctx.dp
+            val margin = cardTheme.cardBorderWidthDp * ctx.dp
             val over = margin.roundToInt()
             (col.layoutParams as LayoutParams).bottomMargin = -over
             (tileRowView.layoutParams as LinearLayout.LayoutParams).topMargin = over - (2 * margin).roundToInt()
@@ -183,23 +183,29 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         // ha-tile-container's `.container { margin: calc(-1 * var(--ha-card-border-width, 1px)) }`: the row runs over the
         // card's side borders, as Vitro's tile and alert rows do (they lay out from the card's outer edge). Inset by the
         // border, the icon and name sat a device px right of HA's at 1.5 (s-area-display_type-compact).
-        val side = -drawnBorderPx
+        // Inside a border thicker than the variable's, it starts where the container does.
+        val over = containerOverPx
+        val near = kotlin.math.floor(over + 0.5f).toInt()
+        val far = -kotlin.math.floor(-over + 0.5f).toInt()
+        val side = -drawnBorderPx + if (near > 0 || over <= -1f) near else 0
         (tileRowView.layoutParams as LinearLayout.LayoutParams).takeIf { it.leftMargin != side || it.rightMargin != side }?.let {
             it.leftMargin = side; it.rightMargin = side
         }
-        if (displayType == "compact" && controls.hasFeatures) {
+        if (displayType == "compact") {
             // The compact tile's negative margins extend its controls to the outer card edges.
             // They pass the snapped border by a fraction of a px: snapped at each end, as the tile's container is.
-            val over = containerOverPx
             (col.layoutParams as LayoutParams).apply {
-                topMargin = side + kotlin.math.floor(over + 0.5f).toInt()
-                bottomMargin = side - kotlin.math.floor(-over + 0.5f).toInt()
+                val inset = contentInsets
+                topMargin = near - inset[1]
+                bottomMargin = far - inset[3]
             }
             clipToPadding = false
         }
         // The feature's track is a share of `.container`, which card_mod's `ha-card` padding insets.
         controls.measure(MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - 2 * side)
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
+        // Without controls the row is the card's own, not in a [FeatureColumn].
+        if (displayType == "compact") tileRowView.keepMinimumHeight()
     }
 
     override fun layOutFromOriginY() {
@@ -348,7 +354,11 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         }
     }
 
+    /** The picture the card wants, one that failed too: it may still come, once Home Assistant is back. */
+    private var pictureWanted: String? = null
+
     private fun showPicture(url: String?) {
+        pictureWanted = url
         if (url == pictureUrl) return
         pictureUrl = url
         // The look with no picture for one not fetched now ([PictureFallback]): one that failed (or an SVG Vitro doesn't
@@ -363,8 +373,9 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         val gen = PictureFallback.started()
         ctx.loadImage(url, this) { bmp ->
             PictureFallback.ended(url, gen, bmp)
-            if (pictureUrl != url) return@loadImage
+            if (pictureWanted != url) return@loadImage
             if (bmp != null) {
+                pictureUrl = url
                 picture.setImageBitmap(bmp)
                 picture.visibility = VISIBLE
                 headerIcon.visibility = GONE

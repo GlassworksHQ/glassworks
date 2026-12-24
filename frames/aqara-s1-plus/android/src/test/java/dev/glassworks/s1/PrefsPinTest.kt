@@ -113,6 +113,8 @@ class PrefsPinTest {
         kiosk.setHaUrl("http://192.0.2.10:8123", "manual")
         kiosk.updateChannel = dev.glassworks.update.UpdateChannel.BETA // #605
         kiosk.screenRotation = dev.glassworks.screen.ScreenRotation.PORTRAIT // #1420
+        kiosk.saverViewAt = dev.glassworks.screen.SaverView.At.TOP
+        kiosk.saverViewWidth = dev.glassworks.screen.SaverView.Width.LARGE
         kiosk.shownHost("http://192.0.2.10:8123/")
         kiosk.route("http://homeassistant.local:8123/") // a sign-in's exchange, routed as the dashboard is
         kiosk.auth = StoredAuth("http://192.0.2.10:8123", "http://192.0.2.20/", "pin-token")
@@ -135,6 +137,11 @@ class PrefsPinTest {
         kiosk.markVitroStartDrawn()
         kiosk.recordVitroStrikes(1)
         kiosk.recordVitroStrikes(0)
+        // Glassworks Pocket (#1878) keeps its own Vitro setting. PocketMode alone sets the mode, so it's written here.
+        val mode = ctx.getSharedPreferences("kiosk", Context.MODE_PRIVATE)
+        mode.edit().putBoolean("pocket", true).commit()
+        kiosk.vitroEnabled = !kiosk.vitroEnabled
+        mode.edit().putBoolean("pocket", false).commit()
         kiosk.checkCornerHint(setUpBefore = true) // the settings corner's hint, once per install (GlassworksRuntime)
         PanePrefs.PANE_FILES.keys.forEach(panes::paneFile)
         kiosk.remoteDebugging(BuildConfig.DEBUG) // the default the runtime passes (GlassworksRuntime.build)
@@ -275,7 +282,7 @@ class PrefsPinTest {
 
         /** Methods with arguments that [exerciseComposite] calls by hand, by class suffix and name. */
         val COMPOSITE = setOf(
-            "KioskPrefs.setHaUrl", "KioskPrefs.setUpdateChannel", "KioskPrefs.setScreenRotation", "KioskPrefs.shownHost", "KioskPrefs.route", "KioskPrefs.setAuth", "KioskPrefs.remoteDebugging", "PanePrefs.paneFile", "KioskPrefs.registerListener", "KioskPrefs.unregisterListener",
+            "KioskPrefs.setHaUrl", "KioskPrefs.setUpdateChannel", "KioskPrefs.setScreenRotation", "KioskPrefs.setSaverViewAt", "KioskPrefs.setSaverViewWidth", "KioskPrefs.shownHost", "KioskPrefs.route", "KioskPrefs.setAuth", "KioskPrefs.remoteDebugging", "PanePrefs.paneFile", "KioskPrefs.registerListener", "KioskPrefs.unregisterListener",
             ".save", "PrefsSsStore.putRecord", "PrefsSsStore.touchRecord", "PrefsSsStore.removeRecord",
             "CameraPrefs.setUse", "CameraPrefs.setSignIn", "CameraPrefs.onPrivacyChanged", "KioskPrefs.carryOverRefreshToken", "KioskPrefs.carryOverApiKey", "KioskPrefs.markSetupUpAtRestart",
             "KioskPrefs.checkCornerHint",

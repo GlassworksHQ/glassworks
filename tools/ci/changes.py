@@ -164,7 +164,7 @@ RULES = {
         'tools/release/check-lib-artifact.sh', 'tools/release/lib-consumer-check.sh', 'shards')),
     # The intercom shard (#940): its native build (cached on its own inputs) and the shard on the shard libraries.
     'intercom': Rule("intercom: the intercom shard's native build and tests", when=(
-        'shards/intercom', 'libs/shard-sdk', 'libs/shard-sdk-testing', 'libs/shard-format', 'libs/zip-listing', 'libs/shard-gradle-plugin', 'libs/esphome-api',
+        'shards/intercom', 'libs/shard-sdk', 'libs/shard-sdk-testing', 'libs/shard-format', 'libs/shard-check', 'libs/zip-listing', 'libs/shard-gradle-plugin', 'libs/esphome-api',
         '!**/*.md', '!libs/*/src/{test,androidTest}/**')),
     'wake_word': Rule('wake-word', when=(
         'libs/voice', 'libs/esphome-api', 'build-logic', 'tools/voice',
@@ -178,6 +178,11 @@ RULES = {
         f'{MODULES}/**/src/*/res/**', 'engines/engine-vitro/src/main/resources/**',
         '!testing/kotlin/dev/glassworks/testing/RepoFiles.kt', '!core/src/main/res/font/**')),
     'refract': Rule('refract', when=('kiln/workers',)),
+    # Gather's Worker and room, the bench it embeds (which runs Kiln's transports), the rules Kiln shares progress by,
+    # and the frames its catalog reads.
+    'gather': Rule('gather', when=(
+        'gather', 'tools/remote-bench', 'kiln/packages', 'kiln/apps/kiln/src/report',
+        'frames/*/design/{frame.json,render.webp}', '!**/*.md')),
     # test_notes; the camera e2e's off-device tests; Vitro's copy of Clarity's dashboard, which test_vitro_fixture.py guards.
     'perf': Rule('scripts: Clarity tests (ffmpeg, fast and slow sets)', when=PERF + (
         'docs/perf.md', 'tools/vitro-camera-e2e', 'engines/engine-vitro/src/test/resources/clarity')),

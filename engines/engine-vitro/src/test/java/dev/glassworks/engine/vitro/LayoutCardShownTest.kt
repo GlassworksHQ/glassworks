@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.cards.layoutCardConfig
 import dev.glassworks.engine.vitro.cards.MasonryLayoutCard
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.SidebarNow
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -36,7 +37,7 @@ class LayoutCardShownTest {
     private var dock = "docked"
     private val ctx by lazy {
         val page = testContext(RuntimeEnvironment.getApplication())
-        VitroCardContext(page.session, page.scope.copy(sidebarDock = { dock }))
+        VitroCardContext(page.session, page.scope.copy(sidebar = SidebarNow(dock = { dock })))
     }
 
     private class Block(context: android.content.Context) : View(context) {

@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro.cards
 import android.annotation.SuppressLint
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -340,23 +339,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
  */
 @SuppressLint("ClickableViewAccessibility")
 internal fun ChartView.onTapAt(card: CardSurface, onTap: (Float, Float) -> Unit) {
-    val at = FloatArray(2)
-    val dp = resources.displayMetrics.density
-    var touched = false
-    setOnTouchListener { _, e ->
-        when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { at[0] = e.x; at[1] = e.y; touched = true }
-            // Taken over by a scroll: the next click may be TalkBack's.
-            MotionEvent.ACTION_CANCEL -> touched = false
-        }
-        false
-    }
-    setOnClickListener {
-        if (!touched) at.fill(Float.NaN)
-        touched = false
-        card.guardedCallback("energy") { onTap(at[0] / dp, at[1] / dp) }
-    }
-    VitroAccess.role(this, A11yRole.IMAGE)
+    onTapAt { x, y -> card.guardedCallback("energy") { onTap(x, y) } }
 }
 
 /** [ChartView.sizeInMeasure] from [card]'s measure pass, with the views between them measured again when it's another height. */
@@ -399,6 +382,7 @@ private class NoData(private val ctx: VitroCardContext, private val words: TextV
 
 /** `.card-header`: the title and, at the row's end, the [chips]. */
 internal fun energyChartHeader(ctx: VitroCardContext, title: String, chips: Chips): View = ChartHeader(ctx, cssBlockText(ctx.headerText(), 24f, ctx.theme.primaryTextColor).apply {
+    tag = CARD_TITLE
     text = title
     setCssLetterSpacing(HEADER_SPACING)
     lineBox(ctx, this, 24f, 1.2f, gecko = true)

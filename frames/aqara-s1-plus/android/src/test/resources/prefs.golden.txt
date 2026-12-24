@@ -58,6 +58,8 @@ kiosk|overlay_follow_ha_dark|Boolean|false
 kiosk|overlay_ha_colors|String|null
 kiosk|overlay_ha_dark|String|null
 kiosk|overlay_theme|String|null
+kiosk|pocket|Boolean|false
+kiosk|pocket_vitro_enabled|Boolean|true
 kiosk|presence_range_m|Float|0.0
 kiosk|radio_allow|String|""
 kiosk|radio_ha_ipv4|String|null
@@ -70,7 +72,12 @@ kiosk|screen_mode|String|"always"
 kiosk|screen_off_by_request|Boolean|false
 kiosk|screen_rotation|String|null
 kiosk|screensaver|String|""
+kiosk|screensaver_dashboard|String|""
 kiosk|screensaver_sec|Int|60
+kiosk|screensaver_view|String|""
+kiosk|screensaver_view_at|String|null
+kiosk|screensaver_view_clear|Boolean|true
+kiosk|screensaver_view_width|String|null
 kiosk|secure_hosts|String|""
 kiosk|sendspin_enabled|Boolean|true
 kiosk|sendspin_flac|Boolean|true

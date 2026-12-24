@@ -153,6 +153,16 @@ class ParityWrapTest {
         assertEquals(emptyList<String>(), wraps(measure(2, ha(SENSOR, height(tv, 2), vitro, lh = tv.lineHeight))))
     }
 
+    /** A break only the layout has (an address's, a hyphenated state's) isn't one of the text's characters (#4110). */
+    @Test
+    fun aBreakPutInByTheLayoutIsntReadAsText() {
+        fun at(text: String, shown: String) = ParityViews.withBreaks(text, shown)?.toList()
+        assertEquals(listOf(0, 1, 2, 4, 5), at("a-lam", "a-l\nam"))
+        assertEquals(listOf(0, 1, 3, 4), at("a-la", "a-\u200bla"))
+        assertEquals("a line break of the text's own stays its own", listOf(0, 1, 3), at("a\nb", "a\n\u200bb"))
+        for (other in listOf("a-la", "a-lb\n", "a-\u2026la", "a- la")) assertEquals(other, null, at("a-la", other))
+    }
+
     @Test
     fun aVitroLineStartCountsInTheCollapsedTextAsHaRecordsIt() {
         // Vitro's source has runs of spaces (a template's output): its line starts are offsets into that source, and

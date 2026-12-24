@@ -68,11 +68,17 @@ enum class HaChange(val year: Int, val month: Int) {
     /** The History panel's charts zoom with a bar under them, and one finger no longer moves a zoomed chart; before, a Reset zoom button. */
     HISTORY_ZOOM_BAR(2026, 11),
 
+    /** A tapped timeline has a line at the time that was tapped, as the line charts have; before, only its box. */
+    TIMELINE_TAP_LINE(2026, 11),
+
     /**
      * `formatEntityName` with no name builds one from the registries: the device and the entity's own name, or the own
      * name alone where the entity has an area of its own. Before, the friendly name.
      */
     DEFAULT_NAME_FROM_REGISTRY(2026, 11),
+
+    /** An empty entry in a list of visibility conditions is left out; before, the page broke on it and never showed the card. */
+    CONDITION_LIST_LEFTOVERS(2026, 11),
 
     /** A section inside a sections view's sidebar draws its `background` (`hui-view-sidebar.ts` uses `renderSectionContainer`). */
     SECTION_SIDEBAR_BACKGROUND(2026, 11),
@@ -155,4 +161,7 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** The clock and date cards accept `date_format` presets (`short`, `medium`, `long`, `full`, `iso`) and `separator-comma`. */
     CLOCK_DATE_PRESETS(2026, 12),
+
+    /** The logbook gives the cloud's user a link icon and knows it as "Home Assistant Link"; before, a cloud. */
+    LINK_USER_ICON(2026, 12),
 }

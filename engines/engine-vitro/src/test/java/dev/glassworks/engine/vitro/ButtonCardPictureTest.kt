@@ -9,21 +9,26 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.drawable.LayerDrawable
 import android.os.Looper
 import android.util.Base64
 import android.view.View
 import android.view.ViewGroup
+import com.sun.net.httpserver.HttpServer
 import dev.glassworks.engine.vitro.cards.CustomButtonCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardPictureDrawable
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,6 +38,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
+import java.net.InetSocketAddress
 
 /** A picture behind a button-card (#4014), as CSS draws `background-image`. The card is 200 x 100 px at mdpi. */
 @RunWith(RobolectricTestRunner::class)
@@ -65,19 +71,28 @@ class ButtonCardPictureTest {
 
     private fun styles(d: List<Pair<String, String>>) = JSONObject().put("card", JSONArray(d.map { JSONObject().put(it.first, it.second) }))
 
-    private fun card(vararg d: Pair<String, String>, state: JSONArray? = null, loaded: Boolean = true) = card(d.toList(), state, loaded)
+    /** The card's listeners for the connection, and whether the server has the pictures now. */
+    private val connection = ArrayList<(Boolean) -> Unit>()
+    private var up = true
 
-    private fun card(d: List<Pair<String, String>>, state: JSONArray? = null, loaded: Boolean = true): CustomButtonCardView {
+    private fun card(vararg d: Pair<String, String>, state: JSONArray? = null, loaded: Boolean = true, entity: String? = "light.a") = card(d.toList(), state, loaded, entity)
+
+    private fun card(d: List<Pair<String, String>>, state: JSONArray? = null, loaded: Boolean = true, entity: String? = "light.a", css: String = ""): CustomButtonCardView {
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            watchConnection = { heard -> connection += heard; { connection -= heard } },
         )
-        val json = JSONObject().put("type", "custom:button-card").put("entity", "light.a").put("show_icon", false).put("show_name", false)
-            .put("styles", styles(listOf("height" to "100px", "border" to "none", "border-radius" to "0px") + d))
+        val json = JSONObject().put("type", "custom:button-card").putOpt("entity", entity).put("show_icon", false).put("show_name", false)
+            .put("styles", styles(listOf("height" to "100px") + (if (css.isEmpty()) listOf("border" to "none", "border-radius" to "0px") else emptyList()) + d))
         if (state != null) json.put("state", state)
-        val v = CustomButtonCardView(ctx, LovelaceParser.parseCard(json))
+        if (css.isNotEmpty()) json.put("card_mod", JSONObject().put("style", css))
+        val config = LovelaceParser.parseCard(json)
+        val v = CustomButtonCardView(ctx, config)
+        if (css.isNotEmpty()) (v.getChildAt(0) as CardSurface).applyCardMod(config)
         activity.setContentView(v, ViewGroup.LayoutParams(200, ViewGroup.LayoutParams.WRAP_CONTENT))
+        layout(v) // A picture is asked for at the size it's drawn at, once that's known.
         if (loaded) settle()
         layout(v)
         return v
@@ -93,9 +108,11 @@ class ButtonCardPictureTest {
         main.idle()
     }
 
-    private fun layout(v: View) {
-        v.measure(View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-        v.layout(0, 0, 200, v.measuredHeight)
+    private fun layout(v: View, width: Int = 200) {
+        // The window lays it out by this while the test waits for a picture.
+        if (v.layoutParams.width != width) v.layoutParams = v.layoutParams.apply { this.width = width }
+        v.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        v.layout(0, 0, width, v.measuredHeight)
         assertEquals(100, v.height)
     }
 
@@ -200,13 +217,109 @@ class ButtonCardPictureTest {
         assertEquals(Integer.toHexString(c), Integer.toHexString(shot(card("background" to png(c, c, c, c), "background-size" to "100% 100%")).getPixel(100, 50)))
     }
 
-    /** Device parity run, `button-card-picture-tiled`: a picture shrunk to a quarter had ragged edges. */
+    /** Device parity run, `button-card-picture-tiled`: a PNG shrunk to a quarter had ragged edges, as the decoder skips pixels. */
     @Test fun aPictureShrunkALotIsAveraged() {
-        // Every eighth pixel is the middle of a stripe of the same color: taken alone, they make the card one color.
+        // Stripes of 1 px: every pixel the decoder keeps at a half, a quarter, … has the same color.
         val stripes = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888)
-        for (y in 0 until 200) for (x in 0 until 200) stripes.setPixel(x, y, if ((x + 2) / 4 % 2 == 0) Color.BLACK else Color.WHITE)
-        val b = shot(card("background" to url(stripes), "background-size" to "25px 25px"))
-        for (x in 5..15) assertEquals("the pixel at $x", 128f, Color.red(b.getPixel(x, 10)).toFloat(), 40f)
+        for (y in 0 until 200) for (x in 0 until 200) stripes.setPixel(x, y, if (x % 2 == 0) Color.BLACK else Color.WHITE)
+        val b = shot(card("background" to url(stripes), "background-size" to "50px 50px"))
+        for (x in 5..45) assertEquals("the pixel at $x", 128f, Color.red(b.getPixel(x, 10)).toFloat(), 40f)
+    }
+
+    /** The bitmap a card holds. */
+    private fun held(v: CustomButtonCardView): Bitmap? = (v.getChildAt(0).background.let { (it as? LayerDrawable)?.getDrawable(0) ?: it } as? CardPictureDrawable)?.bitmap
+
+    private var asked = 0
+    private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+        createContext("/") { ex ->
+            asked++
+            if (!up) {
+                ex.sendResponseHeaders(503, -1)
+                return@createContext ex.close()
+            }
+            val out = ByteArrayOutputStream()
+            Bitmap.createBitmap(640, 640, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED); setHasAlpha(false) }.compress(Bitmap.CompressFormat.PNG, 100, out)
+            ex.sendResponseHeaders(200, out.size().toLong())
+            ex.responseBody.use { it.write(out.toByteArray()) }
+        }
+        start()
+    }
+
+    @After fun stopServer() = server.stop(0)
+
+    private fun photo(name: String) = "url(http://127.0.0.1:${server.address.port}/$name.png)"
+
+    /** #4081: a card holds its picture at no more than twice the size it draws, and cards with the same one share it. */
+    @Test fun aCardHoldsNoMoreThanItDraws() {
+        val fill = "background-size" to "100% 100%"
+        val v = card("background" to photo("a"), fill)
+        assertEquals(320 to 320, held(v)?.let { it.width to it.height })
+        assertEquals("red", shot(v).at(100 to 50).single())
+        val other = card("background" to photo("a"), fill)
+        assertSame("the same address and size", held(v), held(other))
+        assertEquals("a tile", 40, held(card("background" to photo("b"), "background-size" to "20px"))?.width)
+        assertEquals("each picture is fetched once", 2, asked)
+    }
+
+    /** A card with nothing that renders it again: no entity, so only its picture brings it to ask. */
+    private fun still(name: String): CustomButtonCardView = card("background" to photo(name), "background-size" to "cover", loaded = false, entity = null)
+
+    @Test fun aCardWhoseViewIsDroppedWhileItLoadsGetsItsPictureWhenItsBack() {
+        val v = still("d")
+        settle()
+        val view = v.parent as ViewGroup
+        val page = view.parent as ViewGroup
+        view.visibility = View.GONE
+        layout(v, 600) // It asks for a larger one, which waits until the card shows.
+        shadowOf(Looper.getMainLooper()).idle()
+        page.removeView(view)
+        settle()
+        assertEquals("the wait ended with the view", 320, held(v)?.width)
+        view.visibility = View.VISIBLE
+        page.addView(view)
+        settle()
+        assertEquals("the same size, and the card was laid out before", 600, v.width)
+        assertEquals(640, held(v)?.width)
+    }
+
+    @Test fun aHiddenCardGetsItsPictureWhenItsShown() {
+        val v = still("e")
+        val parent = v.parent as ViewGroup
+        parent.visibility = View.GONE
+        settle()
+        parent.visibility = View.VISIBLE
+        settle()
+        assertEquals(320, held(v)?.width)
+    }
+
+    @Test fun aCardThatGrowsWithoutAConnectionLoadsItLargerLater() {
+        val v = still("f")
+        settle()
+        assertEquals(320, held(v)?.width)
+        up = false
+        repeat(6) { // Layouts while it's away use up no tries for later.
+            layout(v, 600 + it)
+            settle()
+        }
+        assertEquals("the smaller one stays", 320, held(v)?.width)
+        assertEquals("red", shot(v).at(300 to 50).single())
+        up = true
+        connection.toList().forEach { it(true) }
+        settle()
+        assertEquals(640, held(v)?.width)
+    }
+
+    @Test fun aCardThatGrowsLoadsItLarger() {
+        val v = card("background" to photo("c"), "background-size" to "cover")
+        assertEquals(320, held(v)?.width)
+        layout(v, 600)
+        assertEquals("the smaller one shows meanwhile", 320, held(v)?.width)
+        assertEquals("red", shot(v).at(300 to 50).single())
+        settle()
+        assertEquals(640, held(v)?.width)
+        layout(v, 100)
+        settle()
+        assertEquals("and lets the large one go when it shrinks", 160, held(v)?.width)
     }
 
     /** stack-in-card takes the card's surface: `background: transparent` on its `ha-card`. */
@@ -219,5 +332,39 @@ class ButtonCardPictureTest {
         (square.getChildAt(0) as CardSurface).makeSeamless(keepBackground = true)
         assertEquals("kept, with square corners, and no color from the far side", listOf("red"), shot(square).at(0 to 0))
         assertTrue(all == shot(square).at(corners))
+    }
+
+    /** The card's own `--ha-card-…` variables (#3992) reach what is under a picture and round it. */
+    @Test fun aCardsOwnVariablesReachItsPicture() {
+        val small = listOf("background-image" to quarters, "background-size" to "20px", "background-repeat" to "no-repeat")
+        fun styled(css: String) = card(small, css = "ha-card { $css }")
+        val own = shot(styled("--ha-card-background: #0f0; --ha-card-border-width: 10px; --ha-card-border-color: #00f; --ha-card-border-radius: 0px"))
+        assertEquals("the border and its square corner, then the fill", listOf("blue", "blue", "green"), own.at(0 to 0, 5 to 50, 60 to 50))
+        assertEquals("the picture starts inside the border", "red", own.at(12 to 12).single())
+        val gradient = styled("--ha-card-background: linear-gradient(#0f0, #0f0)")
+        assertEquals("a picture takes the place of a gradient", "none", shot(gradient).at(60 to 50).single())
+    }
+
+    /**
+     * An update whose style is the same restyles nothing ([CardSurface.applyStyleCss]), but what changed the surface meanwhile
+     * holds: the picture stays on, and a stack that took the surface, or its border, keeps it.
+     */
+    @Test fun anUpdateWithTheSameStyleKeepsWhatTheSurfaceBecame() {
+        store.putLocal(EntityState("light.a", "off", emptyMap()))
+        fun update(v: CustomButtonCardView, state: String) { store.putLocal(EntityState("light.a", state, emptyMap())); settle(); layout(v) }
+        val full = listOf("background" to quarters, "background-size" to "100% 100%")
+        val plain = card(full)
+        for (state in listOf("on", "off")) { update(plain, state); assertEquals(state, all, shot(plain).at(corners)) }
+
+        // A fill of its own round a small picture: taking the picture off puts that fill back.
+        val seamless = card(listOf("background" to quarters, "background-color" to "#0f0", "background-size" to "20px", "background-repeat" to "no-repeat"))
+        assertEquals("green", shot(seamless).at(40 to 20).single())
+        (seamless.getChildAt(0) as CardSurface).makeSeamless()
+        for (state in listOf("on", "off")) { update(seamless, state); assertEquals("in stack-in-card, $state", listOf("none"), shot(seamless).at(40 to 20)) }
+
+        val bordered = card(full + ("border" to "10px solid #00f"))
+        assertEquals("blue", shot(bordered).at(3 to 50).single())
+        (bordered.getChildAt(0) as CardSurface).makeBorderless()
+        for (state in listOf("on", "off")) { update(bordered, state); assertEquals("in vertical-stack-in-card, $state", listOf("red"), shot(bordered).at(3 to 20)) }
     }
 }

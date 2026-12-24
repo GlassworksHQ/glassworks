@@ -74,7 +74,15 @@ internal fun TileCardView.buildMediaPlayerSoundModeFeature(cfg: JSONObject?, ent
         labelKey = "ui.card.media_player.sound_mode",
     )
 
-private fun TileCardView.buildMediaPlayerDropdownFeature(
+/** A dropdown's own options (value to label) and what a pick of one does, for one that doesn't set an attribute. */
+internal class DropdownOptions(val list: () -> List<Pair<String, String>>, val pick: (String) -> Unit)
+
+/**
+ * `HuiModeSelectCardFeatureBase`'s dropdown with its label shown over the value (`_hideLabel = false`), for an entity of
+ * [domain]. [slotIcon] is the icon slot's (`_dropdownIconPath`), shown while the entity has no value; with one, the value
+ * and each option show their attribute icon too. With [own] options it never has a value: a pick is something it does.
+ */
+internal fun TileCardView.buildMediaPlayerDropdownFeature(
     entityId: String,
     bit: Int,
     requireNonEmptyModes: Boolean,
@@ -82,7 +90,10 @@ private fun TileCardView.buildMediaPlayerDropdownFeature(
     modesAttribute: String,
     configured: List<String>?,
     service: String,
-    labelKey: String,
+    labelKey: String?,
+    domain: String = "media_player",
+    slotIcon: String? = null,
+    own: DropdownOptions? = null,
 ): View {
     val ctx = cardContext
     val popup = HaDropdownPopup()
@@ -93,19 +104,21 @@ private fun TileCardView.buildMediaPlayerDropdownFeature(
         (s.attributes[modesAttribute] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty()
 
     fun supported(s: EntityState?): Boolean =
-        s != null && s.domain == "media_player" && supports(s, bit) && (!requireNonEmptyModes || rawModes(s).isNotEmpty())
+        s != null && s.domain == domain &&
+            if (own != null) own.list().isNotEmpty() else supports(s, bit) && (!requireNonEmptyModes || rawModes(s).isNotEmpty())
 
     fun modeLabel(s: EntityState, mode: String): String =
         HaDisplay.attributeLabel(s, attribute, mode, HaRelease.has(HaChange.GROUP_ATTRIBUTE_VALUES, ctx.haConfig())) ?: mode
 
     fun pick(value: String) {
+        if (own != null) return own.pick(value)
         val cur = ctx.store[entityId] ?: return
         if (cur.state == "unavailable" || !supported(cur) || value !in filterModes(rawModes(cur), configured)) return
         val old = cur.attributes[attribute]?.toString()
         if (value == old || value.isEmpty()) return
         ctx.callOptimistic(
             cur.copy(attributes = cur.attributes + (attribute to value)),
-            "media_player",
+            domain,
             service,
             JSONObject().put("entity_id", entityId).put(attribute, value),
         )
@@ -118,6 +131,7 @@ private fun TileCardView.buildMediaPlayerDropdownFeature(
         gravity = (if (rtlByHand(this)) Gravity.LEFT else Gravity.START) or Gravity.CENTER_VERTICAL
     }
     val valueView = cutTextView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         setCssLetterSpacing(HaSelectMenuBox.VALUE_LETTER_SPACING_EM)
@@ -131,10 +145,15 @@ private fun TileCardView.buildMediaPlayerDropdownFeature(
         addView(valueView, LinearLayout.LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 14f, 1.4f)))
     }
     val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.primaryTextColor) }
+    val leading = slotIcon?.let { MdiIconView(ctx.context) }
+    fun iconOf(mode: String): String? =
+        if (slotIcon == null || own != null) null
+        else ctx.store[entityId]?.let { HaDisplay.attributeIcon(it, attribute, mode, HaRelease.has(HaChange.GROUP_ATTRIBUTE_VALUES, ctx.haConfig())) }
     val box = object : HaSelectMenuBox(ctx.context, featureFill(ctx)), ReadsTileOriginY {
         private val insets = FeatureIconInsets(ctx)
         override fun readOriginY(card: View) {
             insets.place(arrow, card, this)
+            leading?.let { insets.place(it, card, this) }
         }
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             super.onLayout(changed, l, t, r, b)
@@ -149,11 +168,12 @@ private fun TileCardView.buildMediaPlayerDropdownFeature(
         applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
         isClickable = true
         isFocusable = true
+        leading?.let { addView(it, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginEnd = ctx.px(10f) }) }
         addView(content, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         addView(arrow, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginStart = ctx.px(10f) })
         setGuardedClickListener {
             if (!isEnabled || currentOptions.isEmpty()) return@setGuardedClickListener
-            popup.options(this, ctx.theme, currentOptions, currentValue) { v -> pick(v) }
+            popup.options(this, ctx.theme, currentOptions, currentValue, icon = ::iconOf) { v -> pick(v) }
         }
         ActionGestures.guardTap(this)
     }
@@ -167,9 +187,9 @@ private fun TileCardView.buildMediaPlayerDropdownFeature(
         box.visibility = if (show) VISIBLE else GONE
         if (s != null && show) {
             val unavailable = s.state == "unavailable"
-            val labelText = HaText.ui(labelKey)
-            val options = filterModes(rawModes(s), configured).map { it to modeLabel(s, it) }
-            val rawCurrent = s.attributes[attribute]?.toString()
+            val labelText = labelKey?.let { HaText.ui(it) } ?: HaDisplay.attributeName(s, attribute)
+            val options = own?.list?.invoke() ?: filterModes(rawModes(s), configured).map { it to modeLabel(s, it) }
+            val rawCurrent = if (own != null) null else s.attributes[attribute]?.toString()
             val selectedLabel = options.firstOrNull { it.first == rawCurrent }?.second
             currentOptions = options
             currentValue = rawCurrent
@@ -195,6 +215,13 @@ private fun TileCardView.buildMediaPlayerDropdownFeature(
             valueView.setTextColor(fg)
             valueView.visibility = if (hasValue) VISIBLE else GONE
             arrow.setIcon("mdi:menu-down", fg)
+            if (leading != null) {
+                // A value without an icon of its own leaves the icon's box empty, with the 10 px after it.
+                val glyph = if (rawCurrent.isNullOrEmpty()) slotIcon else iconOf(rawCurrent)
+                leading.visibility = if (glyph != null) VISIBLE else GONE
+                glyph?.let { leading.setIcon(it, fg) }
+                box.setPaddingRelative(ctx.px(if (glyph != null) 10f else 20f), box.paddingTop, ctx.px(10f), box.paddingBottom)
+            }
             box.contentDescription = labelText
             box.isEnabled = !unavailable
             box.isClickable = true

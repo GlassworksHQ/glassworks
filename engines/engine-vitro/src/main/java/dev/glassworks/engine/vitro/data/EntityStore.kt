@@ -412,7 +412,8 @@ class EntityStore {
 
     /**
      * The entity ids the current entity subscriptions asked for (empty means every entity), once their first events
-     * have arrived; null before the first. An id it covers that has no state then doesn't exist in HA.
+     * have arrived; null before the first, [NOTHING] when the page follows none. An id it covers that
+     * has no state then doesn't exist in HA.
      */
     private val snapshot = AtomicReference(Snapshot(null, null))
 
@@ -709,6 +710,9 @@ class EntityStore {
     }
 
     companion object {
+        /** [markSnapshot] for a page that follows no entity: its wait is over, and HA has said nothing of any ("" is no entity's id). */
+        val NOTHING: Set<String> = setOf("")
+
         /**
          * Not an entity id (no dot): [subscribe] to it to hear when HA's display data (registries, icons, labels)
          * lands, through [renotifyAll]. For cards that read the registries but follow no entity, like the area card.

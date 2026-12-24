@@ -270,10 +270,13 @@ internal object LocalInk {
         return maxOf(first, second) <= SAME_STRENGTH * SAME_STRENGTH * minOf(first, second)
     }
 
-    /** Use the observed core, even if it is only one pixel wide. Check its direction against the dump. */
+    /**
+     * Use the observed core, even if it is only one pixel wide. Check its direction against the dump. [px] is a crop that starts
+     * at the screen's row [originY]: the profile's top is the screen's, as the [silhouette]'s is already.
+     */
     fun profile(
         px: IntArray, w: Int, color: Int, excluded: BooleanArray?, withColumns: Boolean,
-        silhouette: ParityGates.Profile? = null, sharedCore: Int? = null,
+        silhouette: ParityGates.Profile? = null, sharedCore: Int? = null, originY: Int,
     ): ParityGates.Profile? {
         // Prefer a supported stroke to a lone antialiased pixel near the declared color.
         val strokes = px.indices.filter { i ->
@@ -379,6 +382,6 @@ internal object LocalInk {
         // Without a flat patch the luma mask can count the ramp itself as ink.
         if (supported.isNotEmpty() && silhouette != null) return silhouette.copy(localWeight = mass / width, cores = cores)
         val shares = if (columns == null) emptyList() else (first..last).map { columns[it] / mass }
-        return ParityGates.Profile(mass, last - first + 1, bottom - top + 1, top, shares, localWeight = mass / width, cores = cores)
+        return ParityGates.Profile(mass, last - first + 1, bottom - top + 1, originY + top, shares, localWeight = mass / width, cores = cores)
     }
 }

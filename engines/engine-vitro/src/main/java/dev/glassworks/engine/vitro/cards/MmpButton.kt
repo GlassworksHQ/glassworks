@@ -246,7 +246,7 @@ internal class MmpButton(private val ctx: VitroCardContext, private val unit: Fl
         if (w <= 0 || h <= 0) return
         coverUrl = null
         // Sharp at the button's size, as the card's `background` is.
-        loadCover(ctx, this, url, dropped = { coverUrl = url }) { cover = it; invalidate() }
+        loadCover(ctx, this, url) { cover = it; invalidate() }
     }
 
     override fun draw(canvas: Canvas) {

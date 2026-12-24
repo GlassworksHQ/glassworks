@@ -179,7 +179,8 @@ internal object ExactOrigin {
     /**
      * [view]'s exact width, device px, when it spans a cell whose exact width its placing parent knows: a sections cell's
      * [HaGridLayout.LayoutParams.exactWidthCss], a horizontal stack card's [CarrierParams.exactWidthPx] (#2919: the
-     * stack's `flex: 1 1 0` share, 106.5 px where the card is laid out 107). The whole-px paddings and margins between
+     * stack's `flex: 1 1 0` share, 106.5 px where the card is laid out 107), a grid card's column (#4104: 367.5 px, laid
+     * out 368, which made its square pictures' rows half a px too tall each). The whole-px paddings and margins between
      * them come off, when they add up to that cell's rounded width; null otherwise, and at the dashboard ([VitroView]).
      * Layout only, no allocation: a view that asks as it measures says how wide ([measuring]), before any is laid out.
      */
@@ -191,6 +192,8 @@ internal object ExactOrigin {
             val exact = when (lp) {
                 is HaGridLayout.LayoutParams -> lp.exactWidthCss * v.resources.displayMetrics.density
                 is CarrierParams -> lp.exactWidthPx
+                // A grid card's column, when the grid knows its own width: else as without it.
+                is GridCardLayout.CellParams -> (v.parent as? GridCardLayout)?.exactTrackPx
                 else -> null
             }
             if (exact != null) {
@@ -350,24 +353,13 @@ internal object ExactOrigin {
     private var insetDp = 0f
     private var insetModPx: Float? = null
 
-    /** A length, `px` (or none), `rem`, `em` or `%`. */
-    private val CSS_LENGTH = Regex("""^\s*(\d*\.?\d+)\s*(px|rem|em|%)?\s*$""", RegexOption.IGNORE_CASE)
-
     /**
      * card-mod's `ha-card { font-size }` [css] as ha-icon inherits it, CSS px: a length as written, and `rem`, `em` and
-     * `%` of 14 px. HA's `html { font-size: 14px }` is the root size (frontend 20261125.6), never the theme's
-     * `--ha-font-size-m`, and nothing from it down to ha-card sets a size of its own (hui-root sizes only its toolbar),
-     * so ha-card's parent is 14 px too. Null for none, or one this doesn't read (`larger`, `calc(...)`).
+     * `%` of 14 px ([dev.glassworks.engine.vitro.theme.CssLength.parseFontSizeDp]). HA's `html { font-size: 14px }` is
+     * the root size (`typography.globals.ts`, 2026.10–2026.12), and under the default theme `ha-card`'s parent is
+     * 14 px too. Null for none or an unreadable keyword (`larger`).
      */
-    internal fun strutPx(css: String?): Float? {
-        val m = CSS_LENGTH.matchEntire(css ?: return null) ?: return null
-        val v = m.groupValues[1].toFloatOrNull()?.takeIf { it > 0f } ?: return null
-        return when (m.groupValues[2].lowercase()) {
-            "rem", "em" -> v * 14f
-            "%" -> v * 14f / 100f
-            else -> v
-        }
-    }
+    internal fun strutPx(css: String?): Float? = dev.glassworks.engine.vitro.theme.CssLength.parseFontSizeDp(css)
     private var insetAu = 0
 
     /**

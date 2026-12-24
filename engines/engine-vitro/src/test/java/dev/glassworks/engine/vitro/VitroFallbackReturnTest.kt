@@ -1341,6 +1341,19 @@ class VitroFallbackReturnTest {
         assertNative(page, fp)
     }
 
+    /** An app that leaves when the page has nowhere to go back to (Glassworks Pocket, #1878) must not leave over a dialog. */
+    @Test fun aMoreInfoOnTheFirstViewIsSomewhereToGoBackFrom() {
+        val page = readyPage(RecordingEngine())
+        assertFalse(page.canGoBack)
+        vitroView(page).openMoreInfo("light.lounge_lamp")
+        idle()
+        assertTrue("Back closes it", page.canGoBack)
+        page.goBack()
+        idle()
+        assertEquals(null, vitroView(page).openSheet)
+        assertFalse(page.canGoBack)
+    }
+
     // ---- Home Assistant's own More Info dialog ----
 
     @Test fun homeAssistantsPageWaitsForTheFallbacksSurfaceToHaveASize() {
@@ -2074,12 +2087,12 @@ class VitroFallbackReturnTest {
         return page
     }
 
-    private fun openLounge(fb: RecordingEngine, admin: Boolean = false, withDate: Boolean = false): Page {
+    private fun openLounge(fb: RecordingEngine, admin: Boolean = false, withTime: Boolean = false): Page {
         if (!admin) server.currentUser = wallUser
         val registry = JSONObject("""{"entities":[{"ei":"light.lounge_lamp","ai":"lounge"}],"entity_categories":{}}""")
-        if (withDate) {
-            server.initialEntities.put("date.bin_day", JSONObject("""{"s":"2026-11-17","a":{}}"""))
-            registry.getJSONArray("entities").put(JSONObject("""{"ei":"date.bin_day","ai":"lounge"}"""))
+        if (withTime) {
+            server.initialEntities.put("time.bin_time", JSONObject("""{"s":"06:45:00","a":{}}"""))
+            registry.getJSONArray("entities").put(JSONObject("""{"ei":"time.bin_time","ai":"lounge"}"""))
         }
         server.entityRegistryDisplay = registry
         val page = homePanel(fb, summaryPanels + ("home" to "home"))
@@ -2102,13 +2115,13 @@ class VitroFallbackReturnTest {
         assertTrue(fb.opens.isEmpty())
     }
 
-    @Test fun homeAreaWithAnUnsupportedDateTileOpensTheWholeRoomInHA() {
+    @Test fun homeAreaWithAnUnsupportedTimeTileOpensTheWholeRoomInHA() {
         val fb = RecordingEngine()
-        val page = openLounge(fb, withDate = true)
+        val page = openLounge(fb, withTime = true)
         val room = vitroView(page).dashboard!!.views.single { it.path == "areas-lounge" }
         assertFalse(room.strategy)
         val entities = room.sections.flatMap { it.cards }.mapNotNull { it.raw.opt("entity") }
-        assertTrue(entities.containsAll(listOf("light.lounge_lamp", "date.bin_day")))
+        assertTrue(entities.containsAll(listOf("light.lounge_lamp", "time.bin_time")))
         awaitMain("the whole room in HA") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
         assertEquals(listOf("$base/home/areas-lounge"), fb.fallbackPage().loads.toList())
         assertEquals(View.GONE, vitroView(page).visibility)

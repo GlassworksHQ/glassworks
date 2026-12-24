@@ -54,6 +54,29 @@ class ChartScene {
     /** Where its series are drawn, for a touch on it. */
     var plot: RectF? = null
 
+    /** The time at the plot's left edge and how much of it the plot shows, ms ([timeAt], [xOf]). */
+    var from = 0.0
+    var span = 0.0
+
+    /** Where a value is on a line chart's plot. */
+    var yOf: ((Double) -> Double)? = null
+
+    fun plotted(area: RectF, from: Double, span: Double) { plot = area; this.from = from; this.span = span }
+
+    /** The time at [x] on the [plot] (its start on one with no width left beside its labels), and where [time] is on it. */
+    fun timeAt(x: Float): Double = plot?.let { if (it.width() > 0f) from + (x - it.left) / it.width() * span else from } ?: Double.NaN
+    fun xOf(time: Double): Float = plot?.let { (it.left + (time - from) / span * it.width()).toFloat() } ?: Float.NaN
+
+    /** Over another scene ([ChartView.over]): the lines of these colors are drawn brighter there, as ECharts' touched ones are. */
+    var lit: Set<Int> = emptySet()
+
+    /** [color] as a line of it is drawn under this ([lit]), whatever it's faded to: `liftColor`, a tenth more of each part. */
+    fun lift(color: Int): Int {
+        if (lit.none { it and 0xFFFFFF == color and 0xFFFFFF }) return color
+        fun more(shift: Int) = minOf(255, ((color shr shift and 0xFF) * 1.1).toInt()) shl shift
+        return color and (0xFF shl 24) or more(16) or more(8) or more(0)
+    }
+
     val strokes = ArrayList<Stroke>()
     val fills = ArrayList<Fill>()
     val rects = ArrayList<Rect>()

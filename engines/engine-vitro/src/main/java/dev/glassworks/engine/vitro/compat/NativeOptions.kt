@@ -133,7 +133,10 @@ object NativeOptions {
      * exactly natively.
      */
     fun viewReasons(raw: JSONObject): List<String> =
-        Walk("the view", viewReads).apply { check(raw, schema.get("view"), "", null) }.reasons.toList()
+        Walk("the view", viewReads).apply {
+            check(raw, schema.get("view"), "", null)
+            check(raw, schema.get("viewLayout"), "", null)
+        }.reasons.toList()
 
     /**
      * One check: the reasons it found, worded for [subject] (the card's type, or the view). [read]: the keys HA reads
@@ -267,6 +270,7 @@ object NativeOptions {
             val function = { f: String -> colorFunction.containsMatchIn(f) }
             return when (kind) {
                 "border" -> CssPaint.border(value, function) != null
+                "mix" -> CssPaint.isMix(value, function)
                 else -> kind == "background" && value.cssTrim().lowercase(java.util.Locale.ROOT) == "none" || CssPaint.parse(value, function) != null
             }
         }

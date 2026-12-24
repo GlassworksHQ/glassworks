@@ -135,6 +135,11 @@
     },
     "confirmationText": {"pattern": "^", "why": "the dialog's words are text, and an exemption names a user by its ID"},
     "mediaQuery": {"pattern": "^(\\s*(([sS][cC][rR][eE][eE][nN]|[aA][lL][lL])\\s+[aA][nN][dD]\\s+)?\\(\\s*(([mM][iI][nN]|[mM][aA][xX])-([wW][iI][dD][tT][hH]|[hH][eE][iI][gG][hH][tT])\\s*:\\s*[0-9]+(\\.[0-9]+)?[pP][xX]|[oO][rR][iI][eE][nN][tT][aA][tT][iI][oO][nN]\\s*:\\s*([pP][oO][rR][tT][rR][aA][iI][tT]|[lL][aA][nN][dD][sS][cC][aA][pP][eE]))\\s*\\)(\\s+[aA][nN][dD]\\s+\\(\\s*(([mM][iI][nN]|[mM][aA][xX])-([wW][iI][dD][tT][hH]|[hH][eE][iI][gG][hH][tT])\\s*:\\s*[0-9]+(\\.[0-9]+)?[pP][xX]|[oO][rR][iI][eE][nN][tT][aA][tT][iI][oO][nN]\\s*:\\s*([pP][oO][rR][tT][rR][aA][iI][tT]|[lL][aA][nN][dD][sS][cC][aA][pP][eE]))\\s*\\))*\\s*(,\\s*(([sS][cC][rR][eE][eE][nN]|[aA][lL][lL])\\s+[aA][nN][dD]\\s+)?\\(\\s*(([mM][iI][nN]|[mM][aA][xX])-([wW][iI][dD][tT][hH]|[hH][eE][iI][gG][hH][tT])\\s*:\\s*[0-9]+(\\.[0-9]+)?[pP][xX]|[oO][rR][iI][eE][nN][tT][aA][tT][iI][oO][nN]\\s*:\\s*([pP][oO][rR][tT][rR][aA][iI][tT]|[lL][aA][nN][dD][sS][cC][aA][pP][eE]))\\s*\\)(\\s+[aA][nN][dD]\\s+\\(\\s*(([mM][iI][nN]|[mM][aA][xX])-([wW][iI][dD][tT][hH]|[hH][eE][iI][gG][hH][tT])\\s*:\\s*[0-9]+(\\.[0-9]+)?[pP][xX]|[oO][rR][iI][eE][nN][tT][aA][tT][iI][oO][nN]\\s*:\\s*([pP][oO][rR][tT][rR][aA][iI][tT]|[lL][aA][nN][dD][sS][cC][aA][pP][eE]))\\s*\\))*\\s*)*)?$", "why": "Vitro reads a width or a height in px and the orientation in a media query"},
+    "conditionEntityText": {
+      "pattern": "^(?!([\\s\\S]*,)?\\s*[0-9a-f]{32}\\s*(,|$))",
+      "why": "an entity named by its registry ID is one only Home Assistant can look up"
+    },
+    "conditionEntity": {"anyOf": ["@conditionEntityText", {"range": [null, null], "numberOnly": true}, {"list": {"anyOf": ["@conditionEntityText", {"range": [null, null], "numberOnly": true}]}}]},
     "visibility": {"list": "@condition"},
     "conditions": {"list": "@condition"},
     "condition": {
@@ -144,8 +149,8 @@
         "state": {
           "keys": {
             "condition": "any",
-            "entity": "any",
-            "entity_id": "text",
+            "entity": "@conditionEntity",
+            "entity_id": "@conditionEntityText",
             "state": "any",
             "state_not": "any",
             "attribute": "any"
@@ -154,8 +159,8 @@
         "numeric_state": {
           "keys": {
             "condition": "any",
-            "entity": "any",
-            "entity_id": "text",
+            "entity": "@conditionEntity",
+            "entity_id": "@conditionEntityText",
             "above": "any",
             "below": "any",
             "attribute": "any"
@@ -203,6 +208,7 @@
       "why": "a timestamp format Home Assistant doesn't have"
     },
     "rowTimeFormat": {"anyOf": ["@timeFormat", {"values": [""]}], "why": "a timestamp format Home Assistant doesn't have"},
+    "rowCardMod": {"keys": {"style": {"keys": {"hui-generic-entity-row": {"keys": {"$": {"sheet": {".text-content:not(.info)": {"keys": {"display": {"values": ["none"]}}}}}}}}}}, "why": "a row's card_mod Vitro doesn't draw", "note": "card-mod styles a row on its own (patch/hui-entities-card.ts). Hiding the state box is EntityRowConfig.hidesEnd: hui-generic-entity-row has one for every domain outside DOMAINS_INPUT_ROW but event, and for a toggle or valve row only while it shows text."},
     "plainRow": {
       "keys": {
         "type": "any",
@@ -218,17 +224,19 @@
         "hold_action": "@haAction",
         "double_tap_action": "@haAction",
         "state_color": {"values": [true, false]},
-        "color": "@badgeColor"
+        "color": "@badgeColor",
+        "card_mod": "@rowCardMod"
       }
     },
     "rowConfig": {
       "by": "type",
       "default": "(entity)",
-      "why": "a row type Vitro doesn't draw as HA does (cast, another domain's *-entity type or a custom row)",
+      "why": "a row type Vitro doesn't draw as HA does (cast, another domain's *-entity type or another custom row)",
       "own": {"alert": "toggle", "automation": "toggle", "button": "button", "climate": "climate", "cover": "cover", "date": "date", "datetime": "datetime", "event": "event", "fan": "fan", "group": "group", "humidifier": "humidifier", "input_boolean": "toggle", "input_button": "input-button", "input_datetime": "input-datetime", "input_number": "input-number", "input_select": "input-select", "input_text": "input-text", "light": "toggle", "lock": "lock", "media_player": "media-player", "number": "number", "remote": "toggle", "scene": "scene", "script": "script", "select": "select", "sensor": "sensor", "siren": "toggle", "switch": "toggle", "text": "text", "time": "time", "timer": "timer", "update": "update", "vacuum": "toggle", "valve": "valve", "water_heater": "climate", "weather": "weather"},
       "note": "`own` is HA's DOMAIN_TO_ELEMENT_TYPE (create-row-element.ts): a row whose `type` is the one its entity's domain gets without it (climate-entity on a climate) is the same element, so it's checked as one without a type. Another domain's (sensor-entity on a light) isn't claimed. branches.mjs --check compares the table with each new frontend pin.",
       "cases": {
         "(entity)": "@plainRow",
+        "custom:mushroom-template-card": {"keys": {"type": "any"}, "others": "any", "note": "HA makes the card itself the row, with its config as written (createRowElement; applyDefaultColor leaves a custom type alone). Its own options are checked as any card's: the rows that are cards are among the entities card's children (CardRouter.builtChildren)."},
         "divider": {"keys": {"type": "any"}},
         "section": {"keys": {"type": "any", "label": "text"}},
         "attribute": {
@@ -593,20 +601,46 @@
         "valve-position": {"keys": {"type": "any"}},
         "valve-position-favorite": {"keys": {"type": "any"}},
         "light-color": {"keys": {"type": "any", "controls": {"values": ["hue", "saturation", "hue_saturation"]}}},
+        "light-color-favorites": {"keys": {"type": "any"}},
         "light-color-temp": {"keys": {"type": "any"}},
+        "light-effect": {
+          "keys": {
+            "type": "any",
+            "effects": {"list": "text", "array": true, "why": "HA's filterModes throws on effects that aren't a list"}
+          }
+        },
         "alarm-modes": {
           "keys": {
             "type": "any",
             "modes": {"list": {"values": ["armed_home", "armed_away", "armed_night", "armed_vacation", "armed_custom_bypass", "disarmed"]}}
           }
         },
+        "lawn-mower-commands": {
+          "keys": {
+            "type": "any",
+            "commands": {"list": {"values": ["start_pause", "stop", "dock"]}, "array": true, "why": "HA looks each command up and cannot draw one it doesn't know"}
+          }
+        },
         "lock-commands": {"keys": {"type": "any"}},
+        "lock-open-door": {"keys": {"type": "any"}},
         "area-controls": {
           "keys": {
             "type": "any",
             "controls": {"list": {"anyOf": ["text", {"keys": {"entity_id": "text"}}]}, "array": true, "why": "HA maps the controls array and cannot map a single string or object"}
           }
         },
+        "bar-gauge": {
+          "keys": {
+            "type": "any",
+            "min": {"range": [null, null]},
+            "max": {"range": [null, null]},
+            "severity": {"keys": {"green": {"range": [null, null]}, "yellow": {"range": [null, null]}, "red": {"range": [null, null]}}},
+            "segments": {"list": {"keys": {"from": {"range": [null, null]}, "color": "@cssColor"}}, "array": true, "why": "HA filters its segments as a list and cannot filter anything else"}
+          }
+        },
+        "button": {"keys": {"type": "any", "action_name": "text", "data": "any"}},
+        "counter-actions": {"keys": {"type": "any", "actions": {"list": "text", "array": true, "why": "HA filters its actions as a list and cannot filter anything else"}}},
+        "date-set": {"keys": {"type": "any"}},
         "media-player-source": {
           "keys": {
             "type": "any",
@@ -640,6 +674,12 @@
             },
             "hide_disabled_controls": {"values": [true, false]}
           }
+        },
+        "timer-actions": {"keys": {"type": "any", "actions": {"list": "text", "array": true, "why": "HA filters its actions as a list and cannot filter anything else"}}},
+        "timer-presets": {"keys": {"type": "any", "style": {"values": ["buttons", "dropdown"]}}},
+        "update-actions": {"keys": {"type": "any", "backup": {"values": ["yes", "no"], "why": "HA asks about the backup in a dialog of its own"}}},
+        "vacuum-fan-speed": {
+          "keys": {"type": "any", "fan_speeds": {"list": "text", "array": true, "why": "HA's filterModes throws on fan_speeds that aren't a list"}}
         },
         "vacuum-commands": {
           "keys": {"type": "any", "commands": {"list": {"values": ["start_pause", "stop", "clean_spot", "locate", "return_home"]}}}
@@ -860,6 +900,7 @@
       "pattern": "^[ \\t\\n\\r\\f]*(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)(?:[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?)?[ \\t\\n\\r\\f]*\\)|[rR][gG][bB][aA]?\\([ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%(?:[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?)?[ \\t\\n\\r\\f]*\\)|[rR][gG][bB][aA]?\\([ \\t\\n\\r\\f]*(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])[ \\t\\n\\r\\f]+(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])[ \\t\\n\\r\\f]+(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])(?:[ \\t\\n\\r\\f]*/[ \\t\\n\\r\\f]*(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE]))?[ \\t\\n\\r\\f]*\\)|[hH][sS][lL][aA]?\\([ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)(?:[dD][eE][gG]|[rR][aA][dD]|[gG][rR][aA][dD]|[tT][uU][rR][nN])?[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%(?:[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?)?[ \\t\\n\\r\\f]*\\)|[hH][sS][lL][aA]?\\([ \\t\\n\\r\\f]*(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)(?:[dD][eE][gG]|[rR][aA][dD]|[gG][rR][aA][dD]|[tT][uU][rR][nN])?|[nN][oO][nN][eE])[ \\t\\n\\r\\f]+(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])[ \\t\\n\\r\\f]+(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])(?:[ \\t\\n\\r\\f]*/[ \\t\\n\\r\\f]*(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE]))?[ \\t\\n\\r\\f]*\\)|[hH][wW][bB]\\([ \\t\\n\\r\\f]*(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)(?:[dD][eE][gG]|[rR][aA][dD]|[gG][rR][aA][dD]|[tT][uU][rR][nN])?|[nN][oO][nN][eE])[ \\t\\n\\r\\f]+(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])[ \\t\\n\\r\\f]+(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])(?:[ \\t\\n\\r\\f]*/[ \\t\\n\\r\\f]*(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE]))?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*$",
       "why": "Vitro parses CSS colors in hex, comma or space rgb()/hsl(), and hwb()"
     },
+    "cssColorMix": {"paint": "mix", "why": "Vitro mixes two plain colors in srgb, srgb-linear, oklab, oklch, hsl or hwb"},
     "haColorVar": {
       "pattern": "^[ \\t\\n\\r\\f]*var\\([ \\t\\n\\r\\f]*--(?:primary|accent|red|pink|purple|deep-purple|indigo|blue|light-blue|cyan|teal|green|light-green|lime|yellow|amber|orange|deep-orange|brown|light-grey|grey|dark-grey|blue-grey|black|white|primary-text|secondary-text|disabled-text|disabled|info|success|warning|error|state-[a-z0-9_-]+)-color[ \\t\\n\\r\\f]*\\)[ \\t\\n\\r\\f]*$",
       "why": "Home Assistant theme and state color variables"
@@ -876,9 +917,10 @@
         "@cssNamedOpaque",
         {"values": ["transparent"]},
         "@cssColorFunction",
+        "@cssColorMix",
         "@haColorVar"
       ],
-      "why": "HA's computeCssColor: a theme color name, CSS named color, hex, rgb()/hsl()/hwb(), or HA color var()"
+      "why": "HA's computeCssColor: a theme color name, CSS named color, hex, rgb()/hsl()/hwb(), color-mix(), or HA color var()"
     },
     "imageUrl": {
       "dataImage": {
@@ -1095,8 +1137,8 @@
       "why": "Vitro draws none and non-shearing 2D translate/rotate/scale transforms (px/% lengths, deg/rad/turn/grad angles) only"
     },
     "cssColorLiteral": {
-      "anyOf": ["@cssNamedOpaque", {"values": ["transparent"]}, "@cssColorFunction"],
-      "why": "Vitro parses a CSS color in hex, named color, transparent, comma or space rgb()/hsl(), or hwb()"
+      "anyOf": ["@cssNamedOpaque", {"values": ["transparent"]}, "@cssColorFunction", "@cssColorMix"],
+      "why": "Vitro parses a CSS color in hex, named color, transparent, comma or space rgb()/hsl(), hwb(), or color-mix()"
     },
     "elementLayer": {"anyOf": [{"range": [0, 999999], "integer": true}, {"values": ["auto"]}], "why": "Vitro draws a z-index of 0 or more: a negative one is behind the card in Home Assistant"},
     "elementFilter": {"pattern": "^[ \\t\\n\\r\\f]*opacity\\([ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*\\)[ \\t\\n\\r\\f]*$", "why": "Vitro draws an element's opacity() filter only"},
@@ -1986,10 +2028,11 @@
     "barCardColor": {
       "anyOf": [
         "@cssColorFunction",
+        "@cssColorMix",
         {"pattern": "^[ \\t\\n\\r\\f]*[a-zA-Z]+[ \\t\\n\\r\\f]*$"},
         {"pattern": "^[ \\t\\n\\r\\f]*var\\([ \\t\\n\\r\\f]*--[A-Za-z0-9_-]+[ \\t\\n\\r\\f]*(?:,[ \\t\\n\\r\\f]*(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[a-zA-Z]+|var\\([ \\t\\n\\r\\f]*--[A-Za-z0-9_-]+[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)?\\)[ \\t\\n\\r\\f]*$"}
       ],
-      "why": "bar-card sets `--bar-color` to the value as it is: Vitro reads hex, comma or space rgb()/hsl(), hwb(), CSS names and a var() of the theme"
+      "why": "bar-card sets `--bar-color` to the value as it is: Vitro reads hex, comma or space rgb()/hsl(), hwb(), color-mix(), CSS names and a var() of the theme"
     },
     "barCardHeight": {"anyOf": [{"range": [0, null]}, {"pattern": "^\\s*\\d+(\\.\\d+)?px\\s*$"}], "why": "a bar's height as a number or in px"},
     "barCardSeverity": {"note": "bar-card 3.2.0's severity range: `from`, `to`, `color`, `icon`, `hide`, and `text` for a state that isn't a number. The last range that matches wins. `value` is bar-card 1.x's key, which 3.2.0 doesn't read: such a range never matches", "keys": {"from": {"range": [null, null]}, "to": {"range": [null, null]}, "color": "@barCardColor", "icon": "@icon", "hide": "any", "text": "text", "value": "any"}},
@@ -2257,13 +2300,13 @@
         "entity": {
           "entity": [
             "alarm_control_panel", "alert", "automation", "binary_sensor", "button", "calendar", "climate", "counter",
-            "cover", "datetime", "device_tracker", "event", "fan", "group", "humidifier", "image", "input_boolean", "input_button",
-            "input_number", "input_select", "input_text", "lawn_mower", "light", "lock", "media_player", "notify", "number",
+            "cover", "date", "datetime", "device_tracker", "event", "fan", "group", "humidifier", "image", "input_boolean", "input_button",
+            "input_datetime", "input_number", "input_select", "input_text", "lawn_mower", "light", "lock", "media_player", "notify", "number",
             "person", "plant", "remote", "scene", "schedule", "script", "select", "sensor", "siren", "sun", "switch", "text",
             "timer", "todo", "update", "vacuum", "valve", "water_heater", "weather", "zone"
           ],
           "why": "not compared with HA's tile of this domain yet",
-          "note": "Compared with HA: climate and humidifier (their action badges), person (its zone badge), timer (the live countdown), update (its install status), and button, input_button and scene (their state as a relative time, as HA's state-display draws a timestamp domain) in tile-climate, tile-humidifier*, tile-person*, tile-timer*, tile-update*, tile-button-relative, tile-input-button-relative and tile-scene-*; device_tracker (a person's badge) in tile-device-tracker, valve (its position) in tile-valve, and event, image, datetime and notify (relative times) in tile-timestamp-domains"
+          "note": "Compared with HA: climate and humidifier (their action badges), person (its zone badge), timer (the live countdown), update (its install status), and button, input_button and scene (their state as a relative time, as HA's state-display draws a timestamp domain) in tile-climate, tile-humidifier*, tile-person*, tile-timer*, tile-update*, tile-button-relative, tile-input-button-relative and tile-scene-*; device_tracker (a person's badge) in tile-device-tracker, valve (its position) in tile-valve, event, image, datetime and notify (relative times) in tile-timestamp-domains, and date, input_datetime (their date and time in words) and counter in tile-date-features and tile-action-features"
         },
         "color": "@cssColor",
         "state_content": {"list": "@stateContent"},
@@ -2350,6 +2393,7 @@
         "name": "@name",
         "icon": "@icon",
         "state_color": {"values": [false]},
+        "attribute": "text",
         "unit": "@configString",
         "footer": "@entitiesHeaderFooter",
         "tap_action": "@haAction",
@@ -2388,7 +2432,7 @@
         },
         "title": "text",
         "days_to_show": {"range": [0, null]},
-        "period": {"values": ["5minute", "hour", "day", "week", "month", "auto"]},
+        "period": {"values": ["5minute", "hour", "day", "week", "month", "auto", ""]},
         "stat_types": {"list": {"values": ["change", "state", "sum", "min", "max", "mean"]}},
         "chart_type": {"values": ["line", "bar"]},
         "unit": "text",
@@ -3643,6 +3687,21 @@
         "hourly_forecast": "text",
         "hide_precipitation": "text"
       }
+    }
+  },
+  "viewLayout": {
+    "note": "a view whose own type is one of layout-card's draws only what the layout-card card with that layout_type does (LayoutCardView draws both), checked beside view",
+    "by": "type",
+    "default": "masonry",
+    "cases": {
+      "masonry": "any",
+      "panel": "any",
+      "sidebar": "any",
+      "sections": "any",
+      "custom:grid-layout": {"keys": {"layout": "@layoutCardGrid", "cards": "@layoutCardCells"}, "others": "any"},
+      "custom:masonry-layout": {"keys": {"layout": "@layoutCardColumns", "cards": "@layoutCardShown"}, "others": "any"},
+      "custom:horizontal-layout": {"keys": {"layout": "@layoutCardColumns", "cards": "@layoutCardShown"}, "others": "any"},
+      "custom:vertical-layout": {"keys": {"layout": "@layoutCardColumns", "cards": "@layoutCardShown"}, "others": "any"}
     }
   },
   "view": {

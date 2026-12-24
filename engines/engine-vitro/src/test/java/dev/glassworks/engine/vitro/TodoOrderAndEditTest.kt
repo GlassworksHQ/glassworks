@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.HaCheckbox
+import dev.glassworks.engine.vitro.ui.CardGate
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -88,6 +89,7 @@ class TodoOrderAndEditTest {
         features: Int = 127,
         state: String = "3",
         items: List<TodoItem> = sampleItems(),
+        gate: CardGate? = null,
     ): Pair<FrameLayout, TodoListCardView> {
         val store = EntityStore().apply {
             putLocal(EntityState("todo.chores", state, mapOf("friendly_name" to "Chores", "supported_features" to features)))
@@ -119,7 +121,7 @@ class TodoOrderAndEditTest {
         )
         val config: CardConfig = LovelaceParser.parseCard(JSONObject(configJson))
         val host = FrameLayout(activity)
-        val card = TodoListCardView(ctx, config)
+        val card = TodoListCardView(VitroCardContext(ctx.session, ctx.scope.copy(gate = gate)), config)
         activity.setContentView(host)
         host.addView(card)
         idle()
@@ -287,6 +289,25 @@ class TodoOrderAndEditTest {
         } finally {
             HaLocale.deviceTimeZone = prevTz
         }
+    }
+
+    /** The card's conditions hide it while somebody edits an item (#3834): Save sends it at once, and only once. */
+    @Test
+    fun theEditorOfAHiddenCardSavesAtOnce() {
+        val gate = CardGate(null, shown = true)
+        val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores"}""", gate = gate)
+        descendants(card).filterIsInstance<TodoItemRow>().first().performClick()
+        idle()
+        val dialog = card.editDialog!!
+        gate.hide()
+        dialog.view!!.summaryField.editor.setText("Task 10 updated")
+        dialog.view!!.saveButton.performClick()
+        idle()
+        assertEquals("Task 10 updated", wsCalls.single { it.optString("service") == "update_item" }.getJSONObject("service_data").getString("rename"))
+        assertFalse(dialog.isShowing)
+        gate.show()
+        idle()
+        assertEquals("not sent again", 1, wsCalls.count { it.optString("service") == "update_item" })
     }
 
     /** The name is a one-line `<input>`: a pasted line break doesn't get in, and one the item had goes only with an edit (#3965). */
@@ -661,6 +682,47 @@ class TodoOrderAndEditTest {
             @Suppress("DEPRECATION")
             activity.window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
         }
+    }
+
+    /** The Aqara S1 Plus and its keyboard, 399 px high, and one that leaves less (#4189): what's typed stays in sight. */
+    @Test @Config(sdk = [29])
+    fun aLowScreenShowsTheLineBeingTypedAboveTheKeyboard() {
+        val hidden = ArrayList<String>()
+        for (keyboard in listOf(399, 480)) {
+            activity.window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores"}""")
+            descendants(card).filterIsInstance<TodoItemRow>().first().performClick()
+            idle()
+            val dialog = card.editDialog!!
+            val v = dialog.view!!
+            val h = v.height
+            fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+            val fields = listOf("summary" to v.summaryField.editor, "description" to v.descriptionField!!.editor, "hour" to v.timeField!!.editors[0])
+            for ((name, field) in fields) {
+                field.requestFocus()
+                shadowOf(v.display).setHeight(h - keyboard)
+                try {
+                    v.viewTreeObserver.dispatchOnGlobalLayout()
+                    v.measure(exact(v.width), exact(h))
+                    v.layout(0, 0, v.width, h)
+                    idle()
+                    assertEquals("$keyboard: the title", if (keyboard == 399) View.VISIBLE else View.GONE, v.headerView.visibility)
+                    val line = android.graphics.Rect(0, field.totalPaddingTop, field.width, field.totalPaddingTop + field.layout.getLineBottom(0))
+                    val seen = android.graphics.Rect()
+                    field.getLocalVisibleRect(seen)
+                    if (seen.top > line.top || seen.bottom < line.bottom) hidden += "$keyboard $name: line $line, seen $seen of ${field.height}"
+                } finally {
+                    shadowOf(v.display).setHeight(h)
+                    v.viewTreeObserver.dispatchOnGlobalLayout()
+                    v.measure(exact(v.width), exact(h))
+                    v.layout(0, 0, v.width, h)
+                }
+            }
+            assertEquals("the title is back", View.VISIBLE, v.headerView.visibility)
+            dialog.close()
+            idle(500)
+        }
+        assertEquals(emptyList<String>(), hidden)
     }
 
     @Test

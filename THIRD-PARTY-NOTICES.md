@@ -468,7 +468,12 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
   Copyright 2011 Google Inc. All Rights Reserved. SIL Open Font License 1.1 (`LICENSES/OFL-1.1.txt`).
   The capture uses both files unmodified.
 
-- JUnit 4.13.2 (EPL-1.0) and org.json 20250517 (Public Domain) are used only by the unit tests.
+- JUnit 4.13.2 (EPL-1.0) and org.json 20250517 (Public Domain) are used by the unit tests. `libs/shard-studio` (#941) depends
+  on JUnit too, which Robolectric's runner needs, and gets it from Maven Central in the shard author's own build. No app and
+  no shard contains either.
+- **The Kotlin compiler** (`org.jetbrains.kotlin:kotlin-compiler-embeddable`, Apache-2.0, Copyright JetBrains s.r.o. and
+  Kotlin Programming Language contributors): `shardStudio` (#941) runs the version the author's build uses, from Maven Central,
+  to reload a shard. Nothing we publish contains it.
 - Bouncy Castle `bcpkix-jdk18on` 1.80 (Bouncy Castle Licence, MIT-style) makes made-up certificates in
   `HttpsTrustTest`, a unit test only. `pane-api/src/test/resources/dev/glassworks/platform/githubusercontent-chain-2026-11-16.pem`
   is the public certificate chain `raw.githubusercontent.com` served on 2026-11-16, a test fixture.
@@ -496,6 +501,10 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
   https://r8.googlesource.com/r8): the shard Gradle plugin (`libs/shard-gradle-plugin`, #940) runs it at build time to
   make a shard's `classes.dex`, from Google's Maven repository in the shard author's own build. Neither the plugin nor a
   shard contains it.
+- **Inter** (the font in [Assets in the APK](#assets-in-the-apk)), OFL-1.1: `libs/shard-studio` (#941) carries it with its
+  licence, so a shard's text on the simulated panel looks as it does on a real one. No app and no shard contains it.
+- **Robolectric** 4.17, MIT, https://github.com/robolectric/robolectric: `libs/shard-studio` runs on it, in the shard
+  author's own build. It isn't in a shard or an app.
 - `libs/shard-format/src/test/resources/dev/glassworks/shard/format/slh-dsa-sha2-128s-acvp.json` (a unit test
   fixture): one FIPS 205 SLH-DSA test case from NIST's ACVP-Server repository
   (https://github.com/usnistgov/ACVP-Server), a U.S. government work not subject to copyright.
@@ -1008,3 +1017,11 @@ Android's own `libz`, `libaaudio`, `libOpenSLES`, `liblog` and `libc` are linked
 | libstdc++, libgcc_s | GPL-3.0-or-later WITH GCC-exception-3.1 | installer, radio bundle | The Ubuntu GCC cross source packages: `gcc-11-cross` for the static copies in `otbr-agent`/`ot-ctl`, and those named in `sisdk/NOTICE.txt` for `sisdk/lib/`. All are on https://launchpad.net/ubuntu |
 
 Questions about source: open an issue at https://github.com/GlassworksHQ/glassworks/issues.
+
+## Gather development tools
+
+Gather uses [Miniflare 4.20260730.0](https://www.npmjs.com/package/miniflare/v/4.20260730.0)
+(MIT) and [Wrangler 4.116.0](https://www.npmjs.com/package/wrangler/v/4.116.0)
+(MIT OR Apache-2.0) from the [Cloudflare Workers SDK](https://github.com/cloudflare/workers-sdk).
+These local development dependencies are not shipped to owners. See
+[MIT](LICENSES/MIT.txt) and [Apache-2.0](LICENSES/Apache-2.0.txt).

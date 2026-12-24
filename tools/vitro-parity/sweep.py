@@ -119,6 +119,9 @@ def mat(card, *pairs):
     return card, fx, expect
 
 
+# Cases whose reference HA's page draws with a bug of its own fixed (oracle-patches/), by id: the issue that has it.
+ORACLE_PATCHES = {"s-statistics-graph-period-null": "#2440", "s-statistics-graph-period-empty": "#2440"}
+
 # The fields a minimal config keeps from its base (besides `type` and the type's required fields): without them the card
 # has nothing to draw, which is one arm, not the start of every other.
 KEEP = {"entity", "entities", "cards", "card", "chips", "content", "image", "camera_image", "elements", "url", "statistic",
@@ -278,6 +281,29 @@ def bases():
             copy.deepcopy(mp_fx),
             {"media_player.lounge": "playing"},
         )
+    last_fx = view_fixture("tile-machine-features")
+    gauge_fx = view_fixture("tile-bar-gauge")
+    action_fx = view_fixture("tile-action-features")
+    timer_fx = view_fixture("tile-timer-features")
+    date_fx = view_fixture("tile-date-features")
+    update_fx = view_fixture("tile-update-features")
+    for feat_type, entity, state, fx in (
+        ("button", "input_button.ring_doorbell", "unknown", action_fx), ("counter-actions", "counter.visits", "3", action_fx),
+        ("date-set", "input_datetime.birthday", "2026-07-09", date_fx), ("update-actions", "update.hallway_display", "on", update_fx),
+        ("lawn-mower-commands", "lawn_mower.garden", "mowing", last_fx), ("lock-open-door", "lock.front_door", "locked", last_fx),
+        ("vacuum-fan-speed", "vacuum.robo", "cleaning", last_fx), ("bar-gauge", "sensor.phone_battery", "64", gauge_fx),
+        ("timer-actions", "timer.tea", "paused", timer_fx), ("timer-presets", "timer.tea", "paused", timer_fx),
+    ):
+        b["feature:" + feat_type] = (
+            {"type": "tile", "entity": entity, "features": [{"type": feat_type}]}, copy.deepcopy(fx), {entity: state},
+        )
+    light_fx = view_fixture("tile-light-features")
+    for feat_type in ("light-color-favorites", "light-effect"):
+        b["feature:" + feat_type] = (
+            {"type": "tile", "entity": "light.living_room", "features": [{"type": feat_type}]},
+            copy.deepcopy(light_fx),
+            {"light.living_room": "on"},
+        )
     fan_fx = view_fixture("tile-fan-features")
     for feat_type in ("fan-direction", "fan-oscillate", "fan-preset-modes"):
         b["feature:" + feat_type] = (
@@ -286,6 +312,15 @@ def bases():
             {"fan.bedroom_tower": "on"},
         )
     forecast_fx = view_fixture("tile-forecast-features")
+    # Include hourly slots inside the 6-hour window after home.json's 10:08 local now so hours_to_show=6 plots real data.
+    forecast_fx["forecast"]["weather.forecast_home"]["hourly"] = [
+        {"condition": "partlycloudy", "datetime": "@D+0 11:00", "temperature": 17.8, "precipitation": 0.4, "precipitation_probability": 20},
+        {"condition": "cloudy", "datetime": "@D+0 12:00", "temperature": 19.2, "precipitation": 1.6, "precipitation_probability": 55},
+        {"condition": "rainy", "datetime": "@D+0 13:00", "temperature": 18.5, "precipitation": 3.1, "precipitation_probability": 85},
+        {"condition": "rainy", "datetime": "@D+0 14:00", "temperature": 17.1, "precipitation": 2.0, "precipitation_probability": 70},
+        {"condition": "cloudy", "datetime": "@D+0 15:00", "temperature": 16.0, "precipitation": 0.5, "precipitation_probability": 30},
+        {"condition": "partlycloudy", "datetime": "@D+0 16:00", "temperature": 15.2, "precipitation": 0.0, "precipitation_probability": 10},
+    ] + forecast_fx["forecast"]["weather.forecast_home"]["hourly"]
     for feat_type in ("temperature-forecast", "precipitation-forecast"):
         b["feature:" + feat_type] = (
             {"type": "tile", "entity": "weather.forecast_home", "features": [{"type": feat_type}]},
@@ -455,6 +490,9 @@ FIELD_SAMPLES = {
     # entities listed before the filter's
     ("card:custom:auto-entities", "else"): {"type": "markdown", "content": "No open blinds"},
     ("card:custom:auto-entities", "entities"): ["cover.office_blind"],
+    # Forecast features default to 7 days, so sweep days_to_show with 3 to prove the option changes the chart (#4073).
+    ("feature:temperature-forecast", "days_to_show"): 3,
+    ("feature:precipitation-forecast", "days_to_show"): 3,
 }
 
 # A field no sample value draws anything for in the harness, with why: its value arms have no case.
@@ -576,6 +614,9 @@ FIELD_CONTEXT = {
     ("row:attribute", "time_format"): {"entity": E("media_player", "playing"), "attribute": "media_position_updated_at"},
     ("row:simple-entity", "time_format"): {"entity": "button.restart"},
     ("row:toggle-entity", "time_format"): {"secondary_info": "last_changed"},
+    # hours_to_show is read only when forecast_type is hourly (#4073).
+    ("feature:temperature-forecast", "hours_to_show"): {"forecast_type": "hourly"},
+    ("feature:precipitation-forecast", "hours_to_show"): {"forecast_type": "hourly"},
 }
 
 # Custom fixture states for fields that need a TIMESTAMP_STATE_DOMAINS entity not in matrix.DOMAINS.
@@ -796,7 +837,7 @@ def plan(native=None):
             entity = explicit["entity"]
             case["warmup_card"] = explicit
             case["expect"] = {entity: fx["states"][entity]["state"]}
-        case["fixture"] = fx
+        case["fixture"] = {"oracle_patch": ORACLE_PATCHES[cid], **fx} if cid in ORACLE_PATCHES else fx
         cases[cid] = case
         by_config[key] = cid
         return cid

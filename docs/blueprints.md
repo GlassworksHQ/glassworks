@@ -5,7 +5,7 @@ Some panel features—such as dimming screens at night, ringing panels when some
 A blueprint is simply a YAML template imported into Home Assistant's own config folder through Home Assistant's built-in import dialog. Nothing extra is installed in Home Assistant, and the panel never writes to your Home Assistant server. You can edit or delete any imported blueprint anytime under **Settings → Automations & scenes → Blueprints**.
 
 > [!NOTE]
-> **Feature status:** All five blueprints pass Home Assistant's blueprint validation checks, and *Panel night mode* has been verified against Home Assistant. Full end-to-end testing on wall panels is ongoing.
+> **Feature status:** All five blueprints pass Home Assistant's blueprint validation checks, and *Panel night mode* has also been run in Home Assistant. End-to-end testing of the other four is ongoing.
 
 ## The blueprints
 
@@ -35,6 +35,8 @@ Keep two details in mind:
 - Setting an idle timeout above 0 switches **Screen mode** to `presence` so the timeout takes effect. Leave panels you want to stay on continuously (`always`) out of this automation.
 - **Max auto brightness** caps automatic room-light brightness only—manual brightness set via the `Screen` light entity and high/critical notification wake-ups are not capped.
 - On panels added to Home Assistant in earlier releases, make sure the **Idle timeout** entity is enabled on the panel's device page first. **Max auto brightness** starts enabled automatically.
+
+This blueprint sets the screen's timeout and brightness. The Photos screensaver has a night look of its own, with warm, dim digits: [see its night mode](../shards/photos/README.md#night-mode).
 
 ## Adding one from the panel
 

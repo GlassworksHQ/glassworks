@@ -155,7 +155,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       if (typeof d.get === 'function' && d.configurable) {
         Object.defineProperty(proto, '_controlsVisible', {
           ...d,
-          get() { return window.__gwOverlayHeld ? false : d.get.call(this); },
+          get() { return window.__gwOverlayHeld ? Boolean(window.__gwOverlayShown) : d.get.call(this); },
         });
         Object.defineProperty(proto, '__gwOverlayHold', { value: true });
       }
@@ -168,7 +168,7 @@ export async function pageProbe(opts, topLevelViewCards) {
           p._showControls = () => {};
           heldPlayers.push(p);
         }
-        if (p._controlsVisible) p._hideControls();
+        if (window.__gwOverlayShown) p._controlsVisible = true; else if (p._controlsVisible) p._hideControls();
       } catch (e) { /* not HA's player */ }
     }
     if (heldPlayers.length) window.__gwOverlayHeld = true;
@@ -176,7 +176,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       // HA's timer may already have cleared the flag while Lit still has the old class on screen.
       // A subsequent probe reads false through the held accessor even if Lit last rendered Live and fullscreen.
       const captured = !dialogMode || (cameraDialog && inHost(p, dialogOwner));
-      if (captured && p.shadowRoot?.querySelector('.overlay.visible')) p.requestUpdate?.();
+      if (captured && Boolean(p.shadowRoot?.querySelector('.overlay.visible')) !== Boolean(window.__gwOverlayShown)) p.requestUpdate?.();
       try { await p.updateComplete; } catch (e) { /* not HA's player */ }
     }
     // Removing .visible starts the badge and fullscreen button's opacity transitions. Finish animations
@@ -602,10 +602,12 @@ export async function pageProbe(opts, topLevelViewCards) {
     if (!cameraWait && opts.freeze && player?.shadowRoot) {
       const persistentBadge = status?.connecting || status?.unavailable || status?.disconnected;
       const controls = player.shadowRoot.querySelectorAll('ha-camera-stream-badge, .overlay .control');
-      if ([...controls].some((el) => {
+      // Held up for a case that compares them (#2424), they're awaited, not their going.
+      const up = Boolean(window.__gwOverlayShown);
+      if (up ? !controls.length || [...controls].some((el) => Number(getComputedStyle(el).opacity) < 1) : [...controls].some((el) => {
         if (el.localName === 'ha-camera-stream-badge' && persistentBadge) return false;
         return !el.classList.contains('pinned') && Number(getComputedStyle(el).opacity) > 0;
-      })) cameraWait = 'controls still visible';
+      })) cameraWait = up ? 'controls not up yet' : 'controls still visible';
     }
     // A fresh More Info tab can present the stream before the dashboard snapshots under its scrim
     // arrive (#3255). HA 20261125.5's hui-image renders the progress container even before intersection,
@@ -1106,13 +1108,14 @@ export async function pageProbe(opts, topLevelViewCards) {
     let clamp = 0;
     let clampEll = null;
     let block = null;
+    let clampBlocked = false;
     const topLayer = (el) => { try { return el.matches(':popover-open') || el.matches(':modal'); } catch { return false; } };
     for (let e = box; e && e.nodeType === 1; e = up(e)) {
       const es = getComputedStyle(e);
       const lc = parseInt(es.webkitLineClamp || es.getPropertyValue('-webkit-line-clamp'), 10);
       const own = !block && es.display !== 'inline' && es.display !== 'contents';
       if (own) block = e;
-      if (lc > 0 && !clamp) {
+      if (lc > 0 && !clamp && !clampBlocked) {
         clamp = lc;
         // A clamped block draws its ellipsis whatever its text-overflow says: at its own content edge.
         const cr = e.getBoundingClientRect();
@@ -1121,6 +1124,9 @@ export async function pageProbe(opts, topLevelViewCards) {
           width: ellipsisWidth(es), slack: 0, rtl: es.direction === 'rtl',
         };
       }
+      // CSS -webkit-line-clamp only clamps lines in the same block formatting context; it does not descend across
+      // flex, grid, table, or inline-block containers (such as <ha-alert>'s shadow .issue-type/.content inside .description).
+      if (/(flex|grid|table|inline-block)/.test(es.display)) clampBlocked = true;
       // `overflow` doesn't apply to a non-replaced inline box, nor to one with no box (`display: contents`): HA's
       // `#states > div > * { overflow: clip visible }` clips a block row host (the number rows') at its padding box,
       // and clips nothing on an inline one (`hui-sensor-entity-row`, the script, scene, lock and select rows, which
@@ -2038,6 +2044,19 @@ export function moreInfoDialog(opts) {
     }
     // performance.now(): holdClock stands Date.now() still in the capture and the device run.
     if (nowMs() - (window.__gwCameraTalkAt || 0) < 300) return null;
+    // `more_info_camera_zoom` (#2424): two taps in the middle of the picture, HA's own way, and the player's controls stay
+    // up through the capture instead of hidden (below).
+    window.__gwOverlayShown = Boolean(opts.moreInfoCameraZoom);
+    if (opts.moreInfoCameraZoom) {
+      const player = sr.querySelector('ha-camera-player');
+      const box = player?.shadowRoot?.querySelector('.viewport')?.getBoundingClientRect();
+      if (!box?.width) return null;
+      if (player._zoom?.scale !== 2) {
+        player._doubleClick({ clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 });
+        window.__gwCameraTalkAt = nowMs();
+        return null;
+      }
+    }
     return open;
   }
   const picks = opts && Array.isArray(opts.moreInfoCleanAreas) ? opts.moreInfoCleanAreas : null;
@@ -2092,9 +2111,9 @@ export function moreInfoDialog(opts) {
 }
 
 /**
- * HA's confirmation (`dialog-box`) or code-entry (`dialog-enter-code`) dialog for `opts.dialogKind` (#2212):
+ * HA's confirmation (`dialog-box`), code-entry (`dialog-enter-code`) or logbook detail (`dialog-logbook-detail`, #3989) dialog for `opts.dialogKind` (#2212):
  * returns `{el, mode, host}` once the dialog surface is drawn, else clicks the card's real trigger (tile tap for
- * `confirm`, or an entities row's button, unselected `alarm-modes` option for `code-number`, enabled `lock-commands` button for `code-text`), once
+ * `confirm`, or an entities row's button, a logbook card's newest entry for `logbook-detail`, unselected `alarm-modes` option for `code-number`, enabled `lock-commands` button for `code-text`), once
  * every 5 s until open. When `opts.freeze` is set and the dialog has a focused text input, hides its blinking caret
  * (`caretColor = 'transparent'`) without blurring focus so the focused label/border state stays intact across captures.
  * Runs inside HA's page: self-contained, as [pageProbe].
@@ -2118,7 +2137,7 @@ export function actionDialog(opts) {
     }
     return out;
   };
-  const hostTag = kind === 'confirm' ? 'dialog-box' : 'dialog-enter-code';
+  const hostTag = { confirm: 'dialog-box', 'logbook-detail': 'dialog-logbook-detail' }[kind] || 'dialog-enter-code';
   const hostEl = find(document, hostTag);
   if (hostEl && hostEl.shadowRoot) {
     for (const wrapper of ['wa-dialog', 'wa-drawer']) {
@@ -2157,6 +2176,9 @@ export function actionDialog(opts) {
       const sel = feat && feat.shadowRoot && find(feat.shadowRoot, 'ha-control-select');
       const optsEls = sel && sel.shadowRoot ? [...sel.shadowRoot.querySelectorAll('.option, button')] : [];
       target = optsEls.find((o) => !o.selected && !(o.classList && o.classList.contains('selected')) && o.getAttribute('aria-checked') !== 'true') || optsEls[0] || null;
+    } else if (kind === 'logbook-detail') {
+      const entry = find(document, 'ha-logbook-entry');
+      target = (entry && entry.shadowRoot && entry.shadowRoot.querySelector('[role="button"]')) || null;
     } else if (kind === 'code-text') {
       const feat = find(document, 'hui-lock-commands-card-feature');
       const btns = feat && feat.shadowRoot ? findAll(feat.shadowRoot, 'ha-control-button') : [];
@@ -3449,6 +3471,10 @@ export async function chartsInView(r) {
  * bottom, and mini-graph-card is shorter while its spinner stands where the graph will: a point worked out then is on a
  * legend's name or the state once the graph is there. So the page says where the tap goes, and when.
  *
+ * HA's sections view also lays its section out in one 150 px column until its ResizeObserver first reports ([apexSettle]).
+ * A tap before that is lost: the chart is laid out again under it. So nothing is aimed at until the section is [tap]'s
+ * `width`, the one the screen draws (device.mjs; capture.mjs gives none).
+ *
  * `at`: the point, CSS px. `aimed`: a bar or a point of the graph is there (or within `REACH`, less than a finger's).
  * `on`: what is there. `touched`: the card shows a bar's or a point's times, not its state and not a legend name's "Current".
  * `dialog`: a More Info dialog is open, which no tap of a case may do. Runs inside HA's page: self-contained, as [pageProbe].
@@ -3464,6 +3490,36 @@ export function cardTapState(tap) {
     return null;
   };
   const dialog = !!find(document, 'ha-more-info-dialog');
+  const section = tap.width && find(document, 'hui-grid-section');
+  const drawn = section ? section.getBoundingClientRect().width : tap.width;
+  if (tap.width && Math.abs(drawn - tap.width) > 1) {
+    return { at: null, aimed: false, on: `a section ${Math.round(drawn)} px wide, not ${tap.width}`, touched: false, dialog };
+  }
+  // Home Assistant's own charts: ECharts' canvas under the tap, and its tooltip once it's taken (#3790), told by a
+  // dot in it: the element round its words has no box (`display: contents`). A second tap zooms the chart, so there's only `once`.
+  const own = find(document, 'hui-history-graph-card') || find(document, 'hui-statistics-graph-card');
+  if (own) {
+    const box = own.getBoundingClientRect();
+    const at = { x: box.x + box.width * tap.x, y: tap.up == null ? box.y + box.height * tap.y : box.y + box.height - box.width * tap.up };
+    let aimed = false;
+    let touched = false;
+    const walk = (root) => {
+      for (const e of root.querySelectorAll('*')) {
+        if (e.localName === 'ha-chart-base') {
+          const c = e.shadowRoot?.querySelector('canvas')?.getBoundingClientRect();
+          if (c && c.width > 0 && at.x >= c.x && at.x <= c.right && at.y >= c.y && at.y <= c.bottom) aimed = true;
+          for (const m of e.shadowRoot?.querySelectorAll('ha-chart-tooltip-marker') || []) {
+            let shown = m.getBoundingClientRect().width > 0 && getComputedStyle(m).visibility !== 'hidden';
+            for (let p = m; p && shown; p = p.parentElement) shown = getComputedStyle(p).opacity === '1';
+            if (shown) touched = true;
+          }
+        }
+        if (e.shadowRoot) walk(e.shadowRoot);
+      }
+    };
+    walk(own.shadowRoot || own);
+    return { at, aimed, dialog, on: aimed ? 'canvas' : null, touched, once: true };
+  }
   const card = find(document, 'mini-graph-card');
   const root = card?.shadowRoot;
   if (!root) return { at: null, aimed: false, on: null, touched: false, dialog };

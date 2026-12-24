@@ -37,5 +37,7 @@
   "panel.http.bad_request": "Ungültige Anfrage",
   "panel.http.error": "Auf dem Panel ist etwas schiefgelaufen.",
   "panel.http.too_many": "Zu viele offene Verbindungen. Versuche es gleich noch einmal.",
-  "panel.http.busy": "Das Panel ist beschäftigt. Versuche es gleich noch einmal."
+  "panel.http.busy": "Das Panel ist beschäftigt. Versuche es gleich noch einmal.",
+  "panel.screensaver.name": "Bildschirmschoner",
+  "panel.screensaver.close": "Schließen"
 }
