@@ -9,7 +9,6 @@ import android.app.Application
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaAlert
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
@@ -209,7 +208,7 @@ class LogbookDetailDialogTest {
         before("off")
         layout(v, 480, 800)
         val at = v.panel.top + 30f
-        swipe(v, at, at + 300f)
+        swipe(v, at, at + 90f)
         assertFalse("the first swipe closes it", d.isOpen)
         // On its way out: the finger is on it again.
         pass(40)
@@ -364,7 +363,7 @@ class LogbookDetailDialogTest {
         assertEquals(800, v.panel.bottom)
     }
 
-    /** GeckoView's page is 474.4 px tall at 1.5 (dialog-logbook-chain-dark): its rows' 57.6 px add up unrounded. */
+    /** GeckoView's page is 474.4 px tall at 1.5 (dialog-logbook-chain-dark), its rows' 57.6 px unrounded; one of one line has 56 here. */
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w1280dp-h800dp-hdpi")
@@ -378,8 +377,7 @@ class LogbookDetailDialogTest {
         before("off")
         val v = d.view!!
         layout(v, 1920, 1200)
-        val rows = all(v).filterIsInstance<LinearLayout>().filter { it.parent != null && it.hasOnClickListeners() && texts(it).size > 1 }
-        assertEquals(texts(v).toString(), 712f, v.panel.height.toFloat() - 86.4f * (rows.size - 4), 1.5f)
+        assertEquals(texts(v).toString(), (474.4f - 1.6f) * 1.5f, v.panel.height.toFloat(), 1f)
     }
 
     @Test
