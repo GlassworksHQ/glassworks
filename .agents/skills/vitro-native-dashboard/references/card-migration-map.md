@@ -50,7 +50,9 @@ Two cases need extra care.
 | `humidifier-toggle` | — | — |
 | `light-brightness` | — | — |
 | `light-color` | — | `controls` |
+| `light-color-favorites` | — | — |
 | `light-color-temp` | — | — |
+| `light-effect` | — | `effects` |
 | `lock-commands` | — | — |
 | `media-player-playback` | — | `controls`, `hide_disabled_controls` |
 | `media-player-sound-mode` | — | `sound_modes` |
@@ -407,6 +409,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.tileFeature.cases.climate-swing-horizontal-modes.keys.swing_horizontal_modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.tileFeature.cases.humidifier-modes.keys.modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.tileFeature.cases.water-heater-operation-modes.keys.operation_modes.why` | HA's filterModes throws on modes that aren't a list |
+| `defs.tileFeature.cases.light-effect.keys.effects.why` | HA's filterModes throws on effects that aren't a list |
 | `defs.tileFeature.cases.area-controls.keys.controls.why` | HA maps the controls array and cannot map a single string or object |
 | `defs.tileFeature.cases.media-player-source.keys.sources.why` | HA's filterModes throws on sources that aren't a list |
 | `defs.tileFeature.cases.media-player-sound-mode.keys.sound_modes.why` | HA's filterModes throws on sound_modes that aren't a list |

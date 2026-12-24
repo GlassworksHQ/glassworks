@@ -278,6 +278,13 @@ def bases():
             copy.deepcopy(mp_fx),
             {"media_player.lounge": "playing"},
         )
+    light_fx = view_fixture("tile-light-features")
+    for feat_type in ("light-color-favorites", "light-effect"):
+        b["feature:" + feat_type] = (
+            {"type": "tile", "entity": "light.living_room", "features": [{"type": feat_type}]},
+            copy.deepcopy(light_fx),
+            {"light.living_room": "on"},
+        )
     fan_fx = view_fixture("tile-fan-features")
     for feat_type in ("fan-direction", "fan-oscillate", "fan-preset-modes"):
         b["feature:" + feat_type] = (

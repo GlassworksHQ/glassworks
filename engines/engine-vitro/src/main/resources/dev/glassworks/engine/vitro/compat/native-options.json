@@ -579,7 +579,14 @@
         "valve-position": {"keys": {"type": "any"}},
         "valve-position-favorite": {"keys": {"type": "any"}},
         "light-color": {"keys": {"type": "any", "controls": {"values": ["hue", "saturation", "hue_saturation"]}}},
+        "light-color-favorites": {"keys": {"type": "any"}},
         "light-color-temp": {"keys": {"type": "any"}},
+        "light-effect": {
+          "keys": {
+            "type": "any",
+            "effects": {"list": "text", "array": true, "why": "HA's filterModes throws on effects that aren't a list"}
+          }
+        },
         "alarm-modes": {
           "keys": {
             "type": "any",
