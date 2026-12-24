@@ -5,16 +5,17 @@
 package dev.glassworks.setup
 
 import android.content.Context
+import android.view.View
 import android.widget.LinearLayout
-import android.widget.ScrollView
+import dev.glassworks.core.R
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.pane.SetupCard
 import dev.glassworks.pane.SetupHost
 import dev.glassworks.pane.SetupOp
 import dev.glassworks.pane.SetupScreen
 import dev.glassworks.pane.SetupStep
-import dev.glassworks.ui.Glass
-import dev.glassworks.ui.StatusTile
+import dev.glassworks.ui.ChoiceTile
+import dev.glassworks.update.SilentUpdatesStep
 import org.json.JSONObject
 
 private val T = Catalog("onboarding")
@@ -23,9 +24,9 @@ private val T = Catalog("onboarding")
  * Setup's This device step (#403, the maintainer's reading A, 2026-11-18): after a download from the tablet's own
  * browser, the two things a Kiln install grants that the app asks for here instead. The home screen (Android's home
  * role or its home settings) and the device admin that lets it turn the screen off (Android's "Activate device admin
- * app?" dialog). The card's one button does the next missing one, then Continue. After a Kiln install both are on and
- * the step never shows. Never required: "Not now" and "Continue" both answer it, and [answered] keeps that across
- * restarts. The same facts stay on the Device page.
+ * app?" dialog). Each has a row, and a tap asks Android for it. After a Kiln install both are on and the step never
+ * shows. Never required: Continue answers it whatever is allowed, and [answered] keeps that across restarts. The same
+ * facts stay on the Device page.
  *
  * [grants] is asked on every 2 s tick and several times per draw: keep it cheap. [askHome] and [askAdmin] open
  * Android's page or dialog from the setup screen's activity, and return false when Android had nothing to open.
@@ -36,6 +37,8 @@ class ThisDeviceStep(
     private val markAnswered: () -> Unit,
     private val askHome: (Context) -> Boolean,
     private val askAdmin: (Context) -> Boolean,
+    /** Silent updates, where one switch of Android's allows them: a row here instead of a step of its own. */
+    private val silent: SilentUpdatesStep? = null,
 ) : SetupStep {
     override val id = ID
     override val title: String get() = TITLE
@@ -66,73 +69,57 @@ class ThisDeviceStep(
     override fun screen(context: Context, host: SetupHost): SetupScreen = Screen(context, host)
 
     private inner class Screen(private val context: Context, private val host: SetupHost) : SetupScreen {
-        private val homeTile = StatusTile(context).apply { title.text = HOME }
-        private val adminTile = StatusTile(context).apply { title.text = SCREEN }
-        /**
-         * The rows scroll in the room above the card's buttons, so a large font never cuts their lines (CodeRabbit on
-         * #524). The buttons are the card's foot and stay put.
-         */
-        private val rows = ScrollView(context).apply {
-            isVerticalFadingEdgeEnabled = true
-            setFadingEdgeLength(Glass(context).px(FADE_DP))
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(homeTile.view, LinearLayout.LayoutParams(-1, -2))
-                addView(adminTile.view, LinearLayout.LayoutParams(-1, -2).apply { topMargin = Glass(context).px(TILE_GAP_DP) })
-            }, android.widget.FrameLayout.LayoutParams(-1, -2))
+        private val home = tile(R.drawable.setup_home) { if (grants()?.home != true) noHome = !askHome(context) }
+        private val admin = tile(R.drawable.setup_moon) { if (grants()?.admin != true) noAdmin = !askAdmin(context) }
+        private val updates = tile(R.drawable.setup_download) { if (silent?.row() == false) noUpdates = !silent.openSettings(context) }
+        private val rows = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            listOf(home, admin, updates).forEachIndexed { i, t ->
+                addView(t, LinearLayout.LayoutParams(-1, -2).apply { if (i > 0) topMargin = (TILE_GAP_DP * resources.displayMetrics.density).toInt() })
+            }
         }
         private var last: Grants? = null
+        private var lastSilent: Boolean? = null
         /** Android had no page or dialog to open for that row. */
         private var noHome = false
         private var noAdmin = false
+        private var noUpdates = false
+
+        /** One thing to allow. A tap asks Android for it; allowed already, it does nothing. */
+        private fun tile(icon: Int, ask: () -> Unit) = ChoiceTile(context, icon, wide = true, ChoiceTile.Role.BUTTON).apply {
+            onTap = { if (!host.preview) ask(); host.redraw() }
+        }
+
+        private fun ChoiceTile.shows(name: String, allowed: Boolean, line: String) {
+            say(name, line, word = if (allowed) T("onboarding.device.done") else T("onboarding.device.allow"))
+            on = allowed
+        }
 
         override fun bind(card: SetupCard, entered: Boolean) {
             val g = grants()
-            // Only a live card with something missing latches: one opened from the rail once done stays done (#524).
+            // Only a live card with something missing latches: one gone back to once done stays done (#524).
             if (!host.preview && g?.missing == true) shown = true
             last = g
-            val home = g?.home == true
-            val admin = g?.admin == true
+            lastSilent = silent?.row()
             card.title(TITLE_TEXT)
-            homeTile.title.text = HOME
-            adminTile.title.text = SCREEN
             card.body(null)
-            homeTile.tone(when { home -> Glass.GREEN; noHome -> Glass.ROSE; else -> Glass.AMBER })
-            homeTile.detail.text = when { home -> HOME_ON; noHome -> NO_HOME; else -> HOME_OFF }
-            adminTile.tone(when { admin -> Glass.GREEN; noAdmin -> Glass.ROSE; else -> Glass.AMBER })
-            adminTile.detail.text = when { admin -> SCREEN_ON; noAdmin -> NO_ADMIN; else -> SCREEN_OFF }
+            val atHome = g?.home == true
+            val off = g?.admin == true
+            home.shows(HOME, atHome, when { atHome -> HOME_ON; noHome -> NO_HOME; else -> HOME_OFF })
+            admin.shows(SCREEN, off, when { off -> SCREEN_ON; noAdmin -> NO_ADMIN; else -> SCREEN_OFF })
+            updates.visibility = if (lastSilent == null) View.GONE else View.VISIBLE
+            updates.shows(UPDATES, lastSilent == true, if (noUpdates && lastSilent == false) SilentUpdatesStep.NO_SETTINGS else UPDATES_LINE)
             card.content(rows)
-            when {
-                !home -> {
-                    // Each button reads the grants again on its tap: what it would open is still the next missing one (#524).
-                    card.primary(MAKE_HOME) { if (grants()?.home == true) host.redraw() else ask { noHome = !askHome(context) } }
-                    card.secondary(NOT_NOW) { done() }
-                }
-                !admin -> {
-                    card.primary(ALLOW_SCREEN_OFF) {
-                        val now = grants()
-                        if (now?.home != true || now.admin) host.redraw() else ask { noAdmin = !askAdmin(context) }
-                    }
-                    card.secondary(NOT_NOW) { done() }
-                }
-                // Read again on Continue: a grant Android took back since this draw asks again (#524). Not now still skips.
-                else -> card.primary(T("onboarding.continue")) { if (grants()?.missing == true) host.redraw() else done() }
+            // None of it is required: Continue answers the step whatever is allowed by then.
+            card.primary(T("onboarding.continue")) {
+                if (!host.preview) { markAnswered(); if (silent?.row() != null) silent.settle() }
+                host.next()
             }
         }
 
         /** Back from Android's page or dialog: draw the card again when the answer changed. */
         override fun tick(current: Boolean) {
-            if (current && grants() != last) host.redraw()
-        }
-
-        private fun ask(open: () -> Unit) {
-            if (!host.preview) open()
-            host.redraw()
-        }
-
-        private fun done() {
-            if (!host.preview) markAnswered()
-            host.next()
+            if (current && (grants() != last || silent?.row() != lastSilent)) host.redraw()
         }
     }
 
@@ -148,12 +135,10 @@ class ThisDeviceStep(
         val SCREEN_ON: String get() = T("onboarding.device.screen.on")
         val SCREEN_OFF: String get() = T("onboarding.device.screen.off")
         val NO_ADMIN: String get() = T("onboarding.device.screen.no_settings")
-        val MAKE_HOME: String get() = T("onboarding.device.make_home")
-        val ALLOW_SCREEN_OFF: String get() = T("onboarding.device.allow_screen_off")
-        val NOT_NOW: String get() = T("onboarding.device.not_now")
+        val UPDATES: String get() = T("onboarding.device.updates")
+        val UPDATES_LINE: String get() = T("onboarding.device.updates.line")
         /** What Android's "Activate device admin app?" dialog says Glassworks wants it for (`EXTRA_ADD_EXPLANATION`). */
         val ADMIN_EXPLANATION: String get() = T("onboarding.device.admin_explanation")
-        const val TILE_GAP_DP = 11f
-        const val FADE_DP = 28f
+        const val TILE_GAP_DP = 10f
     }
 }

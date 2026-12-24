@@ -66,10 +66,12 @@ import dev.glassworks.setup.PaneStepFacts
 import dev.glassworks.setup.SetupFlow
 import dev.glassworks.setup.SetupInputs
 import dev.glassworks.setup.SetupOverlay
+import dev.glassworks.setup.SetupPrefs
 import dev.glassworks.setup.SetupSignals
 import dev.glassworks.setup.SetupState
 import dev.glassworks.setup.WifiSetupStatus
 import dev.glassworks.setup.WifiStep
+import dev.glassworks.ui.SetupLight
 import dev.glassworks.provisioning.ImprovController
 import dev.glassworks.provisioning.ImprovWifiStatus
 import dev.glassworks.web.LocalName
@@ -166,7 +168,19 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         override fun onImprovIdentify() = setupOverlay.flashImprov()
     }
 
+    /** Setup greets whoever signed in, once per sign-in: their name, and their Home Assistant's own light (#1878). */
+    private var greeted = false
+
+    private fun greetInSetup() {
+        if (greeted) return
+        greeted = true
+        HaAuth.askGreeting { g ->
+            handler.post { if (!isDestroyed && ::setupOverlay.isInitialized) setupOverlay.greet(g?.name, SetupLight.of(g?.primary, g?.accent)) }
+        }
+    }
+
     private val authListener: (Boolean) -> Unit = { signedIn ->
+        greeted = false
         // The sign-in changed: the next page is another one's (the dashboard, or the sign-in page), shown in full.
         pageShown = false
         // A test's dashboard stays on screen: the page follows the sign-in once the test ends (onTestDashboard).
@@ -363,6 +377,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             onHotspotAction = ::onHotspotAction
             onPanesDone = { if (!setupPreview) refreshSetup() }
             onStepDone = { refreshSetup() }
+            page = ::dashboardState
+            takePicture = { done -> dev.glassworks.engine.PageCapture.capture(this@MainActivity.page, done) }
         }
         threadJoinOverlay = dev.glassworks.setup.ThreadJoinOverlay(this).apply {
             onClose = { HaAuth.threadJoin.disarm(); hide() }
@@ -406,6 +422,12 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             if (hasNetwork()) LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, dashboardHost())
             else LoadingOverlay.State.Connecting(OfflineText.CONNECTING_TITLE, OfflineText.CONNECTING_DETAIL, host = false),
         )
+        // The app restarted at setup's very end: on with the dashboard opening, over the connecting screen.
+        SetupPrefs(this).takeOpening()?.let { light ->
+            Log.i(TAG, "Setup screen: opening the dashboard after the app's restart")
+            openingAfterRestart = true
+            setupOverlay.resume(setupModel(SetupState.decide(setupInputs()), SetupFlow.DONE, emptySet(), preview = false), light)
+        }
         HaAuth.addListener(authListener)
         HaAuth.threadJoin.addListener(threadJoinListener)
         // Recreated while the QR code was up: show it again (posted, so a newer update still wins).
@@ -677,23 +699,48 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             Log.i(TAG, "Setup step: $stepNow, ${if (d.show) "shown" else "hidden"}")
             lastSetupStep = stepNow
         }
+        // The end of setup, after the restart it made: the sign-in it just had isn't asked about again while the page loads.
+        if (openingAfterRestart && setupOverlay.isShowing && setupOverlay.model?.step == SetupFlow.DONE && (!d.show || d.signinChecking)) {
+            syncSetupScreenStay()
+            return
+        }
+        openingAfterRestart = false
         // Up again (the screen's own latch takes over) or nothing left: the login page's pause is over.
         if (d.show || d.step == SetupFlow.DONE) setupHidForLogin = false
         if (d.show) {
             VitroSentinel.setupShown() // no dashboard on this start: its end isn't a Vitro failure
             glassworks.afterFirstFrame.reached("setup screen")
             setupOverlay.render(setupModel(d, d.step, d.done, preview = false))
+            if (HaAuth.signedIn) greetInSetup()
         } else if (setupOverlay.isShowing && setupOverlay.model?.step != SetupFlow.DONE) {
             Log.i(TAG, "Setup complete; loading the dashboard")
             if (touchScreen) prefs.armCornerHint() // shows once Done has faded and the dashboard is drawn
             glassworks.settleDeviceSteps(this)
             glassworks.setupHotspot?.cancel() // setup is over: its hotspot too (#197)
             hotspotAsked = false
-            setupOverlay.finish { loadDashboardIfNeeded() }
+            val restart = glassworks.restartAfterSetup
+            if (restart) glassworks.restartAfterSetup = false
+            setupOverlay.finish(restart = if (restart) ::restartIntoDashboard else null) { if (!restart) loadDashboardIfNeeded() }
         }
         if (setupOverlay.isShowing || d.step == SetupFlow.DONE) setupCarried = false
         syncSetupScreenStay()
         syncImprovInline()
+    }
+
+    /** This process goes on with the end of setup, after the restart that end needed. */
+    private var openingAfterRestart = false
+
+    /** Setup is over, and something it changed only a start applies: the next process opens the dashboard. */
+    private fun restartIntoDashboard() {
+        SetupPrefs(this).markOpening(SetupLight.now)
+        restartProcess()
+    }
+
+    /** How the dashboard under the setup screen is doing, for the plate that unfolds into it. */
+    private fun dashboardState(): SetupOverlay.PageState = when {
+        loadingOverlay.isShowing && (loadingOverlay.state is LoadingOverlay.State.Offline || loadingOverlay.state is LoadingOverlay.State.Unreachable) -> SetupOverlay.PageState.STUCK
+        pageShown && !loadingOverlay.isShowing -> SetupOverlay.PageState.READY
+        else -> SetupOverlay.PageState.LOADING
     }
 
     /**
@@ -1556,7 +1603,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private fun killAndRestart() {
         VitroSentinel.restarting() // the app's own restart isn't a failed start: a start that stayed up clears its strikes
         // the setup screen comes back first in the new process, so the dashboard never shows in between
-        prefs.markSetupUpAtRestart(::setupOverlay.isInitialized && setupOverlay.isShowing && !setupPreview)
+        prefs.markSetupUpAtRestart(::setupOverlay.isInitialized && setupOverlay.isShowing && !setupPreview && setupOverlay.model?.step != SetupFlow.DONE)
         val main = PocketMode.activity(this, runtime)
         val onScreen = resumed && RestartActivity.start(this, main)
         Log.i(TAG, "restarting: ${if (onScreen) "reopened by RestartActivity" else "reopened by an alarm"}")

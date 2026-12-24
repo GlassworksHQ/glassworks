@@ -21,6 +21,13 @@ class PaneChoice(
      * else why not, in words for the person at the panel.
      */
     val apply: (on: Boolean) -> String?,
+    /** Its icon on the card, as Home Assistant names it (`mdi:microphone`). Empty: a plain one. */
+    val icon: String = "",
+    /**
+     * Its first [SetupStep] asks whether to use it at all (the radio's "Leave it off"), so the Panes step on the panel
+     * shows no card for it and its step always follows. Everywhere else (the setup channel, Kiln) it has its card.
+     */
+    val asksItself: Boolean = false,
 ) {
     constructor(title: String, detail: String, on: () -> Boolean, apply: (Boolean) -> String?) :
         this({ title }, detail, on, apply)

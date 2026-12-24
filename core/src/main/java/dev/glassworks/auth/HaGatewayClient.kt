@@ -90,6 +90,25 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
             DashboardOptions.fromJson(list, includeAdmin = isAdmin)
         }
 
+    /** Who signed in, by first name if they gave one, and the two colors of Home Assistant's default theme. Null: HA didn't say. */
+    class Greeting(val name: String?, val primary: String?, val accent: String?)
+
+    /**
+     * For setup's "Hi" (#1878): [accessToken]'s user, and `primary-color` and `accent-color` of the default theme as a dark
+     * screen gets it (`frontend/get_themes`; homeassistant/components/frontend `websocket_get_themes`). Home Assistant's
+     * own look has no colors there, and gives none.
+     */
+    internal fun greeting(haBase: String, accessToken: String): Greeting? =
+        signedIn(haBase, accessToken) { ws, _ ->
+            val user = ask(ws, 1, JSONObject().put("type", "auth/current_user"))?.optJSONObject("result") ?: return@signedIn null
+            val themes = ask(ws, 2, JSONObject().put("type", "frontend/get_themes"))?.optJSONObject("result")
+            fun string(key: String) = (themes?.opt(key) as? String)?.takeIf { it.isNotEmpty() }
+            val theme = themes?.optJSONObject("themes")?.optJSONObject(string("default_dark_theme") ?: string("default_theme") ?: "")
+            val dark = theme?.optJSONObject("modes")?.optJSONObject("dark")
+            fun color(key: String) = (dark?.opt(key) ?: theme?.opt(key)) as? String
+            Greeting(user.optString("name").trim().takeIf { it.isNotEmpty() }, color("primary-color"), color("accent-color"))
+        }
+
     /** One short-lived socket, one config at a time. get_panels applies per-user overrides absent from the dashboard list. */
     internal fun checkDashboards(
         base: String, token: String, paths: List<String>, current: () -> Boolean, publish: (String, Int) -> Unit,

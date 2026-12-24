@@ -189,26 +189,29 @@ class RadioDefinition(
     override val setupSteps = listOf(step)
 
     /**
-     * The Panes step's radio card: on means a mode other than Off. Off applies Off through [setMode] and
-     * answers the step; on leaves the mode to the radio's own sub-step under Panes.
+     * The Panes step's radio card, for the setup channel (Kiln): on means a mode other than Off. Off applies Off through
+     * [setMode] and answers the step; on leaves the mode to the radio's own step, which is where the panel's own setup
+     * asks whether to use it.
      */
     override val setupChoice get() = PaneChoice(
         titleProvider = { radioHeading },
         detail = radioText("radio.devices"),
         on = { readout.mode() != RadioMode.OFF },
         // Off on Panes also lets go of the radio's own step, half answered or not.
-        apply = { on -> if (on) null else { answering = false; followUpOpen = false; applyChoice(RadioMode.OFF.id) } },
+        apply = { on -> if (on) null else { answering = false; followUpOpen = false; leaveOff() } },
+        icon = "mdi:zigbee",
+        asksItself = true,
     )
 
     /**
-     * The mode in effect already, and running or on its way: the step is answered without asking the
-     * radio again. A mode that failed or was refused (the controller stores it before applying) asks again.
+     * Setup's "Leave it off": off already, the step is answered without asking the radio again. An Off that failed or was
+     * refused (the controller stores it before applying) asks again.
      */
-    private fun applyChoice(id: String): String? = keepOrSet(id, "setup screen", panel = true)
+    internal fun leaveOff(): String? = keepOrSet(RadioMode.OFF.id, "setup screen", panel = true)
 
     /**
-     * [applyChoice]'s rule for any [source]: a request for the mode in effect would restart the helper for
-     * nothing. Not while another request is queued: the mode read here isn't the one that will run, so
+     * A request for the mode in effect, from any [source], would restart the helper for nothing: it only answers the
+     * step. Not while another request is queued: the mode read here isn't the one that will run, so
      * this one goes after it (as the settings switch's Off does).
      */
     private fun keepOrSet(id: String, source: String, panel: Boolean): String? {
