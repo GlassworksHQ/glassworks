@@ -602,10 +602,12 @@ export async function pageProbe(opts, topLevelViewCards) {
     if (!cameraWait && opts.freeze && player?.shadowRoot) {
       const persistentBadge = status?.connecting || status?.unavailable || status?.disconnected;
       const controls = player.shadowRoot.querySelectorAll('ha-camera-stream-badge, .overlay .control');
-      if ([...controls].some((el) => {
+      // Held up for a case that compares them (#2424), they're awaited, not their going.
+      const up = Boolean(window.__gwOverlayShown);
+      if (up ? !controls.length || [...controls].some((el) => Number(getComputedStyle(el).opacity) < 1) : [...controls].some((el) => {
         if (el.localName === 'ha-camera-stream-badge' && persistentBadge) return false;
         return !el.classList.contains('pinned') && Number(getComputedStyle(el).opacity) > 0;
-      })) cameraWait = 'controls still visible';
+      })) cameraWait = up ? 'controls not up yet' : 'controls still visible';
     }
     // A fresh More Info tab can present the stream before the dashboard snapshots under its scrim
     // arrive (#3255). HA 20261125.5's hui-image renders the progress container even before intersection,
