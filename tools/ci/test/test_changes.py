@@ -346,7 +346,7 @@ class AWorkflowChange(unittest.TestCase):
     """A pull request that changes pr.yml: only the jobs it touches, and everything whenever that isn't certain."""
     yml = (ROOT / '.github/workflows/pr.yml').read_text(encoding='utf-8')
     # Every job nothing else needs, that decides nothing for others and shares no anchors.
-    ALONE = {'libs-api23', 'api23', 'vitro-parity-coverage', 'vitro-parity-issues', 'libs-publish', 'intercom', 'wake-word', 'web', 'refract',
+    ALONE = {'libs-api23', 'api23', 'api23-generic-lint', 'vitro-parity-coverage', 'vitro-parity-issues', 'libs-publish', 'intercom', 'wake-word', 'web', 'refract',
              'scripts', 'vitro-parity-web-cache', 'perf-webrtc', 'immich-contract', 'nspanel-radio', 'root', 'size', 'size-generic', 'branding', 'site'}
 
     def edited(self, *jobs, line='    # edited'):
@@ -503,6 +503,14 @@ class PrYmlFollowsTheTable(unittest.TestCase):
                                 "${{ github.run_attempt != '1' && format('-rerun-{0}', github.run_id) || '' }}")
         # What a skipped merge changed is tested in the next run: it compares with the last one that finished.
         self.assertIn('select(.conclusion == "success" or .conclusion == "failure")][0].head_sha', self.jobs['changes'])
+
+    def test_both_halves_of_api23_run_on_the_same_inputs(self):
+        one, two = (self.jobs[j] for j in ('api23', 'api23-generic-lint'))
+        self.assertEqual(*(re.search(r'^    if: (.*)$', j, re.M).group(1) for j in (one, two)))
+        self.assertIn('api23-report.py --check tools/legacy/api23-baseline.txt', one)
+        self.assertIn('GITHUB_STEP_SUMMARY', one)
+        self.assertIn('run: ./gradlew :generic-android:lintDebug\n', two)
+        self.assertEqual(self.yml.count(':generic-android:lintDebug'), 1)
 
     def test_push_to_main_skips_device_parity(self):
         for job in ('vitro-parity-select', 'vitro-parity-apk', 'vitro-parity'):

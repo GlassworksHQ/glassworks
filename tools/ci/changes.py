@@ -158,7 +158,7 @@ RULES = {
     'urlcast': Rule('app-apk: FCast receiver interop (FUTO SDK)', when=('libs/urlcast', 'build-logic', '!**/*.md')),
     'avtransport': Rule('app-apk: DLNA renderer interop (async_upnp_client)', when=('libs/avtransport', 'build-logic', '!**/*.md')),
     'libs_api23': Rule('libs-api23: lint at minSdk 23', when=LIBS_CODE),
-    'api23': Rule('api23', when=ANDROID_CODE + ('tools/legacy',)),
+    'api23': Rule('api23 and api23-generic-lint', when=ANDROID_CODE + ('tools/legacy',)),
     # shards/hello: the shard template, which libs-publish builds against the shard libraries from mavenLocal (#940).
     'libs_publish': Rule('libs-publish', when=LIBS_CODE + APK_INPUTS + (
         'tools/release/check-lib-artifact.sh', 'tools/release/lib-consumer-check.sh', 'shards')),

@@ -56,7 +56,7 @@ A pattern matches a path and everything under it. `*` stays within one folder, `
 | app-apk: FCast receiver interop (FUTO SDK) | `libs/urlcast`, `build-logic`, `!**/*.md` |
 | app-apk: DLNA renderer interop (async_upnp_client) | `libs/avtransport`, `build-logic`, `!**/*.md` |
 | libs-api23: lint at minSdk 23 | `libs`, `build-logic`, `!**/*.md`, `!libs/*/src/{test,androidTest}/**` |
-| api23 | `libs`, `core`, `pane-api`, `engines`, `panes`, `build-logic`, `frames/*/android`, `frames/*/panes`, `!**/*.md`, `!**/src/test/**`, `!**/src/androidTest/**`, `tools/legacy` |
+| api23 and api23-generic-lint | `libs`, `core`, `pane-api`, `engines`, `panes`, `build-logic`, `frames/*/android`, `frames/*/panes`, `!**/*.md`, `!**/src/test/**`, `!**/src/androidTest/**`, `tools/legacy` |
 | libs-publish | `libs`, `build-logic`, `!**/*.md`, `!libs/*/src/{test,androidTest}/**`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `shards/catalog.json`, `tools/release/check-lib-artifact.sh`, `tools/release/lib-consumer-check.sh`, `shards` |
 | intercom: the intercom shard's native build and tests | `shards/intercom`, `libs/shard-sdk`, `libs/shard-sdk-testing`, `libs/shard-format`, `libs/zip-listing`, `libs/shard-gradle-plugin`, `libs/esphome-api`, `!**/*.md`, `!libs/*/src/{test,androidTest}/**` |
 | wake-word | `libs/voice`, `libs/esphome-api`, `build-logic`, `tools/voice`, `!**/*.md`, `!libs/esphome-api/src/{test,androidTest}/**` |
@@ -143,7 +143,7 @@ the whole corpus. Nothing else starts an emulator outside this workflow
 (`tools/ci/test/test_changes.py`).
 
 A PR still gets the fast checks for the same code: the unit tests (`app-tests`, checked as `app`), lint's NewApi at minSdk 23
-(`pr.yml`'s `libs-api23` and `api23`). None of the emulator jobs is a required check, so a PR never waits
+(`pr.yml`'s `libs-api23`, `api23` and `api23-generic-lint`). None of the emulator jobs is a required check, so a PR never waits
 for them.
 
 A red emulator run on `main` (push, nightly or manual) opens one issue, **Emulator tests fail on main**,
@@ -284,7 +284,7 @@ caches too. Every other Gradle job in `pr.yml` only reads, and names whose home 
 
 | Restores the home of | Jobs | Why it fits |
 |---|---|---|
-| `size-generic` | `app-apk`, `size`, `api23`, `libs-api23`, `libs-publish`, `intercom` | Release builds of the app and its libraries, and lint's own jars |
+| `size-generic` | `app-apk`, `size`, `api23`, `api23-generic-lint`, `libs-api23`, `libs-publish`, `intercom` | Release builds of the app and its libraries, and lint's own jars |
 | `app-tests-others` | `app-tests-kiosk`, `wake-word`, `immich-contract` | Every module's unit tests but the kiosk's and Vitro's |
 | `app-tests-vitro` | `vitro-parity-generated`, `vitro-parity-apk`, `vitro-parity` | Vitro and its tests |
 
