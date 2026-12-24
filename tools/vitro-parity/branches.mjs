@@ -139,8 +139,9 @@ const TILE_FEATURES = [
   "cover-tilt-favorite", "cover-tilt-position", "fan-direction", "fan-oscillate", "fan-preset-modes", "fan-speed",
   "humidifier-modes", "humidifier-toggle",
   "light-brightness", "light-color", "light-color-temp", "lock-commands", "media-player-playback",
-  "media-player-volume-slider", "numeric-input", "select-options", "target-humidity", "target-temperature",
-  "toggle", "vacuum-commands", "valve-open-close", "valve-position", "valve-position-favorite",
+  "media-player-volume-slider", "numeric-input", "precipitation-forecast", "select-options", "target-humidity",
+  "target-temperature", "temperature-forecast", "toggle", "vacuum-commands", "valve-open-close", "valve-position",
+  "valve-position-favorite",
 ];
 /**
  * Tile features drawn by HuiModeSelectCardFeatureBase (hui-mode-select-card-feature-base.ts), whose render path

@@ -296,6 +296,14 @@ private fun TileCardView.buildFeatureView(
                 v.color = if (tintsFeatures) featureColor(s) else ctx.theme.accentColor
             }
         }
+        "temperature-forecast" -> TileTemperatureForecastFeatureView(ctx, cfg, entityId).also { v ->
+            featureResets += { v.reset() }
+            featureBinders += { s -> v.bind(s) }
+        }
+        "precipitation-forecast" -> TilePrecipitationForecastFeatureView(ctx, cfg, entityId).also { v ->
+            featureResets += { v.reset() }
+            featureBinders += { s -> v.bind(s) }
+        }
         "light-brightness" -> {
             // HA's brightness feature is a 1..100 slider of brightness_pct.
             val sb = HaHorizontalSliderView(

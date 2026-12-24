@@ -1,0 +1,253 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.cards.ForecastLabelsRow
+import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.cards.TileForecastCommon
+import dev.glassworks.engine.vitro.cards.TilePrecipitationForecastFeatureView
+import dev.glassworks.engine.vitro.cards.TileTemperatureForecastFeatureView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.VitroSession
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class TileForecastFeaturesTest {
+    private data class WsSub(
+        val msg: JSONObject,
+        val onEvent: (JSONObject) -> Unit,
+        val onError: ((JSONObject?) -> Unit)?,
+        var unsubscribed: Boolean = false,
+    )
+
+    @After
+    fun tearDown() {
+        HaLocale.reset()
+    }
+
+    private fun all(v: View): List<View> =
+        listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+
+    private fun mount(activity: Activity, view: View, widthPx: Int = 360) {
+        val root = FrameLayout(activity)
+        root.addView(view, FrameLayout.LayoutParams(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT))
+        activity.setContentView(root)
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.AT_MOST),
+        )
+        root.layout(0, 0, widthPx, root.measuredHeight)
+        ShadowLooper.idleMainLooper()
+    }
+
+    private fun tile(activity: Activity, store: EntityStore, session: VitroSession, json: String): TileCardView =
+        TileCardView(testContext(activity, store, session = session), LovelaceParser.parseCard(JSONObject(json)))
+
+    @Test
+    fun wrongDomainOrNoForecastFeatureBitStaysInvisibleWithoutSubscribing() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore().apply {
+            putLocal(EntityState("sensor.temp", "20", mapOf("supported_features" to 7, "unit_of_measurement" to "°C")))
+            putLocal(EntityState("weather.plain", "sunny", mapOf("supported_features" to 0)))
+        }
+        val subs = mutableListOf<WsSub>()
+        val session = testSession(
+            store = store,
+            subscribeWs = { msg, onEv, onErr ->
+                val sub = WsSub(msg, onEv, onErr)
+                subs += sub
+                ({ sub.unsubscribed = true })
+            },
+        )
+        for (entity in listOf("sensor.temp", "weather.plain")) {
+            val t = tile(
+                activity,
+                store,
+                session,
+                """{"type":"tile","entity":"$entity","features":[{"type":"temperature-forecast"},{"type":"precipitation-forecast"}]}""",
+            )
+            mount(activity, t)
+            val temp = all(t).filterIsInstance<TileTemperatureForecastFeatureView>().single()
+            val precip = all(t).filterIsInstance<TilePrecipitationForecastFeatureView>().single()
+            assertEquals("$entity temperature-forecast must be INVISIBLE", View.INVISIBLE, temp.visibility)
+            assertEquals("$entity precipitation-forecast must be INVISIBLE", View.INVISIBLE, precip.visibility)
+            assertFalse("temperature-forecast must not capture clicks", temp.isClickable)
+            assertFalse("precipitation-forecast must not capture clicks", precip.isClickable)
+        }
+        assertTrue("must not subscribe when unsupported", subs.isEmpty())
+    }
+
+    @Test
+    fun resolutionOrderDailyFallbackErrorNoForecastAndResubscribe() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore().apply {
+            // Only twice_daily (4) + hourly (2) supported -> configured "daily" falls back to default "twice_daily".
+            putLocal(
+                EntityState(
+                    "weather.home",
+                    "cloudy",
+                    mapOf("supported_features" to (2 or 4), "temperature" to 18.0, "temperature_unit" to "°C", "precipitation_unit" to "mm"),
+                ),
+            )
+        }
+        val subs = mutableListOf<WsSub>()
+        val session = testSession(
+            store = store,
+            now = { 1794499680000L }, // 2026-11-12T16:08:00Z
+            subscribeWs = { msg, onEv, onErr ->
+                val sub = WsSub(msg, onEv, onErr)
+                subs += sub
+                ({ sub.unsubscribed = true })
+            },
+        )
+        val t = tile(
+            activity,
+            store,
+            session,
+            """{"type":"tile","entity":"weather.home","features":[{"type":"temperature-forecast","forecast_type":"daily","days_to_show":2},{"type":"precipitation-forecast","forecast_type":"hourly","hours_to_show":6,"precipitation_type":"probability"}]}""",
+        )
+        mount(activity, t)
+        assertEquals(2, subs.size)
+        assertEquals("twice_daily", subs[0].msg.optString("forecast_type"))
+        assertEquals("hourly", subs[1].msg.optString("forecast_type"))
+
+        val tempView = all(t).filterIsInstance<TileTemperatureForecastFeatureView>().single()
+        val precipView = all(t).filterIsInstance<TilePrecipitationForecastFeatureView>().single()
+
+        // Empty forecast -> displays "no_forecast" info message.
+        subs[0].onEvent(JSONObject().put("forecast", JSONArray()))
+        ShadowLooper.idleMainLooper()
+        assertTrue("empty temperature forecast shows info message", !tempView.infoTextForTests.isNullOrEmpty())
+
+        // Valid twice_daily forecast (4 entries = 2 days * 2) -> plots 4 bars, 2 day labels, and draws non-blank pixels.
+        val td = JSONArray()
+            .put(JSONObject().put("datetime", "2026-11-12T12:00:00Z").put("temperature", 20.0).put("templow", 12.0))
+            .put(JSONObject().put("datetime", "2026-11-12T20:00:00Z").put("temperature", 14.0).put("templow", 8.0))
+            .put(JSONObject().put("datetime", "2026-11-13T12:00:00Z").put("temperature", 22.0).put("templow", 13.0))
+            .put(JSONObject().put("datetime", "2026-11-13T20:00:00Z").put("temperature", 15.0).put("templow", 9.0))
+            .put(JSONObject().put("datetime", "2026-11-14T12:00:00Z").put("temperature", 25.0).put("templow", 14.0))
+        subs[0].onEvent(JSONObject().put("forecast", td))
+        ShadowLooper.idleMainLooper()
+        assertNull(tempView.infoTextForTests)
+        assertEquals(4, tempView.plottedCountForTests)
+        val labels = all(tempView).filterIsInstance<ForecastLabelsRow>().single()
+        assertEquals(2, labels.childCount)
+
+        val root = t.parent as View
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.AT_MOST),
+        )
+        root.layout(0, 0, 360, root.measuredHeight)
+        val bmp = Bitmap.createBitmap(tempView.width, tempView.height, Bitmap.Config.ARGB_8888)
+        tempView.draw(Canvas(bmp))
+        var nonZero = 0
+        for (x in 0 until bmp.width) for (y in 0 until bmp.height) if (bmp.getPixel(x, y) != 0) nonZero++
+        assertTrue("temperature forecast bars must draw visible pixels", nonZero > 20)
+
+        // Subscription error on precipitation -> shows failed_to_load message containing error text.
+        subs[1].onError?.invoke(JSONObject().put("code", "not_found").put("message", "No provider"))
+        ShadowLooper.idleMainLooper()
+        assertEquals("No provider", precipView.errorForTests)
+        assertTrue("error info must include backend error text", precipView.infoTextForTests?.contains("No provider") == true)
+
+        // When daily support (bit 1) arrives later, configured forecast_type="daily" resubscribes cleanly.
+        store.putLocal(
+            EntityState(
+                "weather.home",
+                "cloudy",
+                mapOf("supported_features" to (1 or 2 or 4), "temperature" to 18.0, "temperature_unit" to "°C"),
+            ),
+        )
+        ShadowLooper.idleMainLooper()
+        assertTrue("old twice_daily subscription was unsubscribed", subs[0].unsubscribed)
+        assertEquals("daily", tempView.subscribedTypeForTests)
+    }
+
+    @Test
+    fun hourlyTemperatureAndPrecipitationPlotWithinWindowAndPaletteFollowsCelsius() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val nowMs = 1794499680000L // 2026-11-12T16:08:00Z
+        val store = EntityStore().apply {
+            putLocal(
+                EntityState(
+                    "weather.home",
+                    "rainy",
+                    mapOf("supported_features" to 2, "temperature" to 68.0, "temperature_unit" to "°F", "precipitation_unit" to "in"),
+                ),
+            )
+        }
+        val subs = mutableListOf<WsSub>()
+        val session = testSession(
+            store = store,
+            now = { nowMs },
+            subscribeWs = { msg, onEv, onErr ->
+                val sub = WsSub(msg, onEv, onErr)
+                subs += sub
+                ({ sub.unsubscribed = true })
+            },
+        )
+        val t = tile(
+            activity,
+            store,
+            session,
+            """{"type":"tile","entity":"weather.home","features":[{"type":"temperature-forecast","forecast_type":"hourly","hours_to_show":6,"show_labels":false},{"type":"precipitation-forecast","forecast_type":"hourly","hours_to_show":6,"color":"indigo"}]}""",
+        )
+        mount(activity, t)
+        assertEquals(2, subs.size)
+        val hourly = JSONArray()
+            .put(JSONObject().put("datetime", "2026-11-12T15:00:00Z").put("temperature", 64.0).put("precipitation", 0.2)) // before now -> skipped
+            .put(JSONObject().put("datetime", "2026-11-12T17:00:00Z").put("temperature", 70.0).put("precipitation", 0.05))
+            .put(JSONObject().put("datetime", "2026-11-12T18:00:00Z").put("temperature", 72.0).put("precipitation", 0.0))
+            .put(JSONObject().put("datetime", "2026-11-12T19:00:00Z").put("temperature", 69.0).put("precipitation", 0.15))
+            .put(JSONObject().put("datetime", "2026-11-13T05:00:00Z").put("temperature", 50.0).put("precipitation", 0.9)) // beyond 6h -> skipped
+        subs[0].onEvent(JSONObject().put("forecast", hourly))
+        subs[1].onEvent(JSONObject().put("forecast", hourly))
+        ShadowLooper.idleMainLooper()
+
+        val tempView = all(t).filterIsInstance<TileTemperatureForecastFeatureView>().single()
+        val precipView = all(t).filterIsInstance<TilePrecipitationForecastFeatureView>().single()
+        // Current temp + 3 in-window forecast entries = 4 points.
+        assertEquals(4, tempView.plottedCountForTests)
+        // 3 in-window hourly precipitation entries.
+        assertEquals(3, precipView.plottedCountForTests)
+        assertEquals(View.GONE, all(tempView).filterIsInstance<ForecastLabelsRow>().single().visibility)
+        assertEquals(View.VISIBLE, all(precipView).filterIsInstance<ForecastLabelsRow>().single().visibility)
+
+        // Palette cold (-6 C) vs hot (42 C) stops differ cleanly.
+        val cold = TileForecastCommon.paletteColor(-6.0)
+        val hot = TileForecastCommon.paletteColor(42.0)
+        assertNotEquals(cold, hot)
+        assertTrue(Color.blue(cold) > Color.red(cold))
+        assertTrue(Color.red(hot) > Color.blue(hot))
+    }
+}
