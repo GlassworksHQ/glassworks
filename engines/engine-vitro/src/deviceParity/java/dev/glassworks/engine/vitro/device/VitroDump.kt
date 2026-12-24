@@ -938,6 +938,13 @@ object VitroDump {
         return true
     }
 
+    /** Where the open code dialog is on the screen, px; null without one. */
+    fun codeDialogPlace(): Pair<Int, Int>? {
+        if (dev.glassworks.engine.vitro.cards.HaCodeDialog.lastShown?.isShowing != true) return null
+        val view = dev.glassworks.engine.vitro.cards.HaCodeDialog.lastView?.takeIf { it.isLaidOut } ?: return null
+        return IntArray(2).also(view::getLocationOnScreen).let { it[0] to it[1] }
+    }
+
     /**
      * Each calendar's month grid held at the outcome HA's page drew on the same screen, where that's one of
      * FullCalendar's others ([CalendarScrollPick]): [web] is the web dump's scrolls by section, paired with Vitro's
