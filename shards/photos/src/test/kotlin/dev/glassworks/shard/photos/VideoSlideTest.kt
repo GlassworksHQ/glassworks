@@ -48,7 +48,7 @@ class VideoSlideTest {
         override fun setDataSource(source: MediaDataSource) { setupFails?.let { throw it }; super.setDataSource(source) }
         override fun start() { if (startFails) error("the decoder is gone"); super.start() }
         override fun setVolume(left: Float, right: Float) { volume = left to right; super.setVolume(left, right) }
-        override fun release() { released++; super.release() }
+        override fun release() { super.release(); released++ }
     }
 
     private val app = RuntimeEnvironment.getApplication()
