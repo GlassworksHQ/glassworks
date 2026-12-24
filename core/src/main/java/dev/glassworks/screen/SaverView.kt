@@ -17,6 +17,9 @@ object SaverView {
     /** Home Assistant's default dashboard, which its list leaves out. */
     const val DEFAULT_DASHBOARD = "lovelace"
 
+    /** The room the block keeps round its cards, in dp ([dev.glassworks.engine.Page.openBlock]'s view). */
+    const val INSET_DP = 24
+
     /** Where the block sits. Sides are the screen's own, whatever the language. */
     enum class At(val id: String, val gravity: Int) {
         TOP_LEFT("top_left", Gravity.TOP or Gravity.LEFT),
@@ -72,7 +75,8 @@ object SaverView {
             text.isEmpty() -> Typed.View("")
             parts.any { !VIEW.matches(it) } || parts.size > 2 -> Typed.Unreadable
             parts.size == 2 -> if (parts[0] == dashboard) Typed.View(parts[1]) else Typed.OtherDashboard
-            parts.isEmpty() || parts[0] == dashboard -> Typed.NoView
+            // A view may be called what its dashboard is: only an address or a path (`/panels`) is the dashboard's.
+            parts.isEmpty() || (parts[0] == dashboard && '/' in text) -> Typed.NoView
             address -> Typed.OtherDashboard
             else -> Typed.View(parts[0])
         }
@@ -84,7 +88,7 @@ object SaverView {
         return ViewBlock(
             dashboard = dashboard.takeUnless { it == DEFAULT_DASHBOARD },
             view = prefs.saverView.ifEmpty { null },
-            widthDp = if (prefs.saverViewAt == At.FULL) screenDp else minOf(prefs.saverViewWidth.dp, screenDp),
+            widthDp = if (prefs.saverViewAt == At.FULL) screenDp else minOf(prefs.saverViewWidth.dp, screenDp - 2 * INSET_DP),
             clearCards = prefs.saverViewClear,
         )
     }

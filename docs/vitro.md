@@ -100,7 +100,7 @@ With a screensaver such as [Photos](../shards/photos/README.md), Vitro can draw 
 
 1. **In Home Assistant, make a view for it.** A dashboard of its own is easiest, since you can then pick it by name on the panel. Two or three cards read best from across the room.
 2. **On the panel or its [Manage page](manage.md), open Screen** and choose a screensaver.
-3. **Under Dashboard over the screensaver, choose the dashboard.** To use a view other than its first, enter the last part of that view's address under **View**. For `http://homeassistant.local:8123/panels/evening`, that's `evening`.
+3. **Under Dashboard over the screensaver, choose the dashboard.** To use a view other than its first, enter the last part of that view's address under **View**. For `http://homeassistant.local:8123/panels/evening`, that's `evening`. If it's a number, give the view a URL of its own in Home Assistant: a number is only the view's place, so another view takes it over when you reorder them.
 4. **Choose where it sits and how wide it is.** Photos keeps its own clock at the bottom left. Pick another place for the view, or turn off **Show clock** in **Shards → Photos** if your view has a clock.
 
 | Setting | What it does |
@@ -119,7 +119,7 @@ An edit you make in Home Assistant shows on the panel right away. If Home Assist
 |---|---|
 | A card that needs a browser | Use a view without it |
 | A card that finds its entities by itself, such as auto-entities or an area card | Name the entities in a card of their own |
-| A dashboard Home Assistant puts together by itself | Choose one you made |
+| A dashboard or view Home Assistant puts together by itself | Choose one you made |
 | The view was deleted, or only administrators may open the dashboard | Choose another one |
 
 Some things are left out: the view's badges, sidebar, header and footer, and cards pinned with card-mod. In a panel view, only the first card shows, as in Home Assistant. A camera shows a still picture that refreshes every 10 seconds, even if its card is set to live. These settings don't appear while Vitro is off.

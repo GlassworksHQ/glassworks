@@ -77,10 +77,20 @@ class SaverViewRowsTest {
         assertEquals(SaverView.Typed.OtherDashboard, typed("https://homeassistant.local/wall-home"))
         assertEquals(SaverView.Typed.NoView, typed("http://homeassistant.local:8123/wall-idle"))
         assertEquals(SaverView.Typed.NoView, typed("http://homeassistant.local:8123/"))
+        assertEquals(SaverView.Typed.NoView, typed("/wall-idle"))
+        assertEquals("a view named as its dashboard", SaverView.Typed.View("wall-idle"), typed("wall-idle"))
+        assertEquals(SaverView.Typed.View("wall-idle"), typed("/wall-idle/wall-idle"))
         assertEquals("another dashboard's address says so", 422, post("view", "http://homeassistant.local:8123/wall-home/evening"))
         assertEquals("evening", prefs.saverView)
         assertEquals(200, post("dashboard", "wall-home"))
         assertEquals("the other dashboard's", "", prefs.saverView)
+    }
+
+    @Test fun `on a narrow screen the block fits with the room round its cards`() {
+        prefs.saverDashboard = "wall-idle"
+        prefs.saverViewWidth = SaverView.Width.LARGE
+        assertEquals(360, SaverView.block(prefs, 360)!!.widthDp + 2 * SaverView.INSET_DP)
+        assertEquals(480, SaverView.block(prefs, 960)!!.widthDp)
     }
 
     @Test fun `it says why the view didn't show until something changes`() {

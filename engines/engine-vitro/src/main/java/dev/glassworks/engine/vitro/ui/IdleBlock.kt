@@ -35,9 +35,8 @@ import org.json.JSONObject
  * its cards. No badges, sidebar, header, footer, pop-ups or pinned cards. Native cards only: a web card is a surface of
  * its own, which can't be see-through over a picture.
  *
- * It's up for hours with nobody there to notice, so it never shows what may no longer be so: it goes when Home Assistant
- * stays away for [AWAY_MS], and it's read again when Home Assistant is back, changes a dashboard, or changes who may open
- * one. [done] hears of each change. Main thread.
+ * It's up for hours with nobody there to notice, so it never shows what may no longer be so: it's read again when Home
+ * Assistant is back, changes a dashboard, or changes who may open one, and it goes when that isn't answered in [AWAY_MS]. [done] hears of each change. Main thread.
  */
 internal class IdleBlock(
     private val page: VitroView,
@@ -68,8 +67,10 @@ internal class IdleBlock(
     private val readAgain = Runnable { read() }
     private val away = Runnable { gone(ViewProblem.OFFLINE) }
 
-    /** The connection is down, and [away] counts from the moment it went: each failed try to come back says so again. */
     private var down = false
+
+    /** [away] counts, from the moment what shows was no longer sure: each failed try to be sure again leaves it as it is. */
+    private var doubted = false
 
     fun open() {
         page.session?.let { session ->
@@ -87,15 +88,23 @@ internal class IdleBlock(
     }
 
     private fun connection(up: Boolean) {
-        if (up) {
-            down = false
-            page.mainHandler.removeCallbacks(away)
-            soon() // what changed while it was down was never heard of
-        } else if (!down) {
-            down = true
-            // Also while nothing shows yet: a view that waits for its states is built with the ones it has.
-            page.mainHandler.postDelayed(away, AWAY_MS)
-        }
+        down = !up
+        // Up, what changed meanwhile was never heard of. Down also counts while nothing shows yet: a view that waits for its
+        // states is built with the ones it has.
+        if (up) soon() else doubt()
+    }
+
+    private fun doubt() {
+        if (doubted) return
+        doubted = true
+        page.mainHandler.postDelayed(away, AWAY_MS)
+    }
+
+    /** Home Assistant just gave the view to a user who may open it. */
+    private fun sure() {
+        if (down) return
+        doubted = false
+        page.mainHandler.removeCallbacks(away)
     }
 
     /** One read for a burst of changes, after the page has heard of them too: it knows who may open what. */
@@ -109,7 +118,10 @@ internal class IdleBlock(
         if (closed) return
         val session = page.session ?: return gone(ViewProblem.OFFLINE)
         when (mayOpen(block.dashboard)) {
-            null -> return if (shown == null) gone(ViewProblem.OFFLINE) else soon()
+            null -> return if (shown == null) gone(ViewProblem.OFFLINE) else {
+                doubt()
+                soon()
+            }
             false -> return gone(ViewProblem.MISSING)
             true -> Unit
         }
@@ -123,13 +135,17 @@ internal class IdleBlock(
             page.mainHandler.post {
                 if (closed || mine != reading) return@post
                 when {
-                    config != null -> show(config)
+                    config != null -> {
+                        sure()
+                        show(config)
+                    }
                     // The default dashboard with no config is the one Home Assistant makes up.
                     refused == "config_not_found" -> gone(if (block.dashboard == null) ViewProblem.GENERATED else ViewProblem.MISSING)
                     ok || refused == "unauthorized" -> gone(ViewProblem.MISSING)
                     // Home Assistant still starting, or gone, which [connection] tells.
                     else -> if (shown == null) gone(ViewProblem.OFFLINE) else {
                         dropComing()
+                        doubt()
                         page.mainHandler.postDelayed(readAgain, AGAIN_MS)
                     }
                 }
@@ -219,7 +235,7 @@ internal class IdleBlock(
             val resolved = ThemeResolver.resolve(h.themeCatalog, h.darkMode, view.theme ?: h.userThemeName)
             val theme = if (block.clearCards) resolved.withoutCardSurface() else resolved
             val ctx = h.cardContext(theme, viewIndex = -1, viewType = view.type)!!
-                .let { VitroCardContext(it.session, it.scope.copy(lookOnly = true)) }.withFontFamily(VitroFonts.familyFor(theme))
+                .let { VitroCardContext(it.session, it.scope.copy(lookOnly = true, clearCards = block.clearCards)) }.withFontFamily(VitroFonts.familyFor(theme))
             val cards = h.layOut(view, ctx)
             cards.layoutDirection = page.layoutDirection
             h.addView(cards, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -241,7 +257,7 @@ internal class IdleBlock(
         val only = view.cards.firstOrNull()
         return when {
             view.type == "panel" && only != null -> FrameLayout(context).apply {
-                addView(card(only, ctx.forPanel(only.type)), FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                if (!pinIfFixed(only, ctx)) addView(card(only, ctx.forPanel(only.type)), FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }
             view.isSectionsLayout -> buildSectionsLayout(view, ctx, block.widthDp)
             view.type == "sidebar" -> buildSidebarLayout(view.cards, ctx, block.widthDp)

@@ -157,7 +157,7 @@
   "settings.saverView.web": "Sommige kaarten werken alleen op de pagina van Home Assistant. Kies een weergave zonder die kaarten.",
   "settings.saverView.offline": "Home Assistant antwoordde niet. Het paneel probeert het opnieuw.",
   "settings.saverView.picks": "Een van de kaarten zoekt zelf zijn entiteiten, zoals auto-entities of een ruimtekaart. Kies een weergave zonder zo’n kaart.",
-  "settings.saverView.generated": "Home Assistant stelt dit dashboard zelf samen, dus er zijn geen kaarten om te lezen. Kies er een die je zelf hebt gemaakt.",
+  "settings.saverView.generated": "Home Assistant stelt deze weergave zelf samen, dus er zijn geen kaarten om te lezen. Kies er een die je zelf hebt gemaakt.",
   "settings.saverView.otherDashboard": "Dit adres hoort bij een ander dashboard. Kies eerst dat dashboard.",
   "settings.saverView.noView": "In dit adres staat geen weergave. Open de weergave in Home Assistant en kopieer het adres, of laat dit leeg voor de eerste.",
   "settings.screen.idle": "Uitzetten bij inactiviteit",

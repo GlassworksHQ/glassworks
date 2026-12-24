@@ -157,7 +157,7 @@
   "settings.saverView.web": "Niektóre karty działają tylko na stronie Home Assistant. Wybierz widok bez nich.",
   "settings.saverView.offline": "Home Assistant nie odpowiedział. Panel spróbuje ponownie.",
   "settings.saverView.picks": "Jedna z kart sama wyszukuje swoje encje, na przykład auto-entities lub karta obszaru. Wybierz widok bez takiej karty.",
-  "settings.saverView.generated": "Home Assistant sam tworzy ten dashboard, więc nie ma kart do odczytania. Wybierz taki, który jest utworzony ręcznie.",
+  "settings.saverView.generated": "Home Assistant sam tworzy ten widok, więc nie ma kart do odczytania. Wybierz taki, który jest utworzony ręcznie.",
   "settings.saverView.otherDashboard": "Ten adres należy do innego dashboardu. Najpierw wybierz tamten dashboard.",
   "settings.saverView.noView": "W tym adresie nie ma widoku. Otwórz widok w Home Assistant i skopiuj jego adres albo zostaw puste, aby użyć pierwszego.",
   "settings.screen.idle": "Wyłącz przy bezczynności",

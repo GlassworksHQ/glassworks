@@ -75,6 +75,8 @@ data class CardScope(
     val normalLines: Boolean = false,
     /** Nobody can use the card: it's in a view over the screensaver ([IdleBlock]), where it acts on nothing ([VitroCardContext]). Controls that only move it around go, and cameras show stills: a stream would run all night. */
     val lookOnly: Boolean = false,
+    /** Nothing is drawn behind the cards there, whatever theme a card picks for itself ([withoutCardSurface]). */
+    val clearCards: Boolean = false,
 ) {
     /** The screen's density, read once for [context] (a font copy reads its own). */
     val dp: Float = context.resources.displayMetrics.density
