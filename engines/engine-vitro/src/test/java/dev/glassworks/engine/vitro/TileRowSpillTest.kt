@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Rect
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -20,6 +22,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -140,5 +143,60 @@ class TileRowSpillTest {
     @Test
     fun presetsKeepTheirWordsPastTheCard() {
         for (rtl in listOf(false, true)) check("timer.tea", """{"type":"timer-presets"}""", "timer.start 300", 24, rtl)
+    }
+
+    /** A dashboard as wide as four small tiles, with [first] in the first of them, drawn. */
+    private fun dashboard(first: String, layout: (String, String) -> String): Pair<VitroView, Bitmap> {
+        val light = """{"type":"tile","entity":"light.desk","tap_action":{"action":"toggle"},"icon_tap_action":{"action":"toggle"}}"""
+        val vitro = VitroView(activity, store, 0xFF000000.toInt()).apply { holdFirstBuildForStatesMs = 0 }
+        vitro.useTestSession(session)
+        activity.setContentView(vitro)
+        vitro.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"type":"panel","cards":[${layout(first, light)}]}]}""")), null)
+        repeat(3) {
+            ShadowLooper.idleMainLooper()
+            vitro.measure(View.MeasureSpec.makeMeasureSpec(330, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY))
+            vitro.layout(0, 0, 330, 400)
+        }
+        return vitro to Bitmap.createBitmap(330, 400, Bitmap.Config.ARGB_8888).also { vitro.draw(Canvas(it)) }
+    }
+
+    /**
+     * Home Assistant's page, asked at every spot of an Unlock button that runs over the next tile (`elementFromPoint`,
+     * 2026.12, left to right and right to left): the tile is on top and takes the tap, and only the gap is the button's.
+     */
+    @Test
+    fun aTapOnTheNextTileNeverUnlocksTheDoor() {
+        store.putLocal(EntityState("lock.front", "locked", emptyMap()))
+        store.putLocal(EntityState("light.desk", "on", emptyMap()))
+        val lock = { features: String -> """{"type":"tile","entity":"lock.front","features_position":"inline","features":[$features]}""" }
+        val layouts = mapOf<String, (String, String) -> String>(
+            "row" to { a, b -> """{"type":"horizontal-stack","cards":[$a,$b,$b,$b]}""" },
+            "grid" to { a, b -> """{"type":"grid","columns":4,"square":false,"cards":[$a,$b,$b,$b]}""" },
+            "columns" to { a, b -> """{"type":"horizontal-stack","cards":[{"type":"vertical-stack","cards":[$a,$b]},{"type":"vertical-stack","cards":[$b,$b]},$b,$b]}""" },
+            "titled column" to { a, b -> """{"type":"horizontal-stack","cards":[$a,{"type":"vertical-stack","title":"Den","cards":[$b]},$b,$b]}""" },
+        )
+        for (rtl in listOf(false, true)) for ((name, layout) in layouts) {
+            HaLocale.set(FrontendLocale(language = if (rtl) "he" else "en"), notify = false)
+            val (vitro, drawn) = dashboard(lock("""{"type":"lock-commands"}"""), layout)
+            val own = all(vitro).filterIsInstance<TileCardView>().first { t -> all(t).any { it is ButtonGroup } }
+            val unlock = boxOf(all(own).filterIsInstance<ButtonGroup>().single().getChildAt(1), vitro)
+            val tiles = all(vitro).filterIsInstance<TileCardView>().filter { it !== own }.map { boxOf(it, vitro) }
+            val (_, bare) = dashboard(lock(""), layout)
+            var over = 0
+            var past = 0
+            for (y in unlock.top + 1 until unlock.bottom step 3) for (x in unlock.left until unlock.right) {
+                val at = "$name, rtl $rtl: $x, $y of $unlock"
+                if (tiles.any { it.contains(x, y) }) {
+                    over++
+                    assertEquals(at, listOf("light.toggle"), tap(vitro, x + 0.5f, y + 0.5f))
+                    assertEquals("$at: the tile is on top", bare.getPixel(x, y), drawn.getPixel(x, y))
+                } else if (!boxOf(own, vitro).contains(x, y)) {
+                    past++
+                    // A round corner of the button is still the button's.
+                    assertEquals(at, listOf("lock.unlock"), tap(vitro, x + 0.5f, y + 0.5f))
+                }
+            }
+            assertTrue("$name, rtl $rtl: $unlock over $tiles, $past px beside them", over > 0 && past > 0)
+        }
     }
 }
