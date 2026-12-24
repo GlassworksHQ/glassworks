@@ -155,4 +155,7 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** The clock and date cards accept `date_format` presets (`short`, `medium`, `long`, `full`, `iso`) and `separator-comma`. */
     CLOCK_DATE_PRESETS(2026, 12),
+
+    /** The logbook gives the cloud's user a link icon and knows it as "Home Assistant Link"; before, a cloud. */
+    LINK_USER_ICON(2026, 12),
 }

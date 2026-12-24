@@ -42,7 +42,7 @@ internal class LogbookPanelView(
     private val users = LogbookUsersFeed(ctx) { refreshRows() }
     private val rows = LogbookRows(ctx, { users.users },
         if (wide) LogbookRows.Layout.TIMELINE else LogbookRows.Layout.LIST, showCause = true)
-    private val timeline = LogbookTimeline(ctx, rows, { HaLogbook.NameDetail.AREA }, onItem = { toFrontend() })
+    private val timeline = LogbookTimeline(ctx, rows, { HaLogbook.NameDetail.AREA })
     override val insetScroller: android.view.ViewGroup get() = timeline.list
 
     override fun cancelLoad() {

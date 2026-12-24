@@ -18,10 +18,10 @@ internal class LogbookDetailWords(
     private val action: (domain: String, service: String) -> String,
 ) {
     /** The entry's own rows. [state] is what it changed to and [before] what from, null when that isn't known or is the same; [event] what else it says. */
-    class Facts(val name: String, val context: String?, val entityId: String?, val before: String?, val state: String?, val event: String?)
+    data class Facts(val name: String, val context: String?, val entityId: String?, val before: String?, val state: String?, val event: String?)
 
     /** One step: [cause] for what set the run off, else [row] for the run ([run]) or what it did. */
-    class Step(
+    data class Step(
         val name: String,
         val secondary: String? = null,
         val state: String? = null,

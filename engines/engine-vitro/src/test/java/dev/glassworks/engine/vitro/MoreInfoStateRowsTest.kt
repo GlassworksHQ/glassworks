@@ -14,7 +14,6 @@ import android.widget.EditText
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.HaButton
-import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.HaSwitchView
 import dev.glassworks.engine.vitro.cards.HaTimelineChart
 import dev.glassworks.engine.vitro.cards.LogbookCardView
@@ -65,10 +64,8 @@ class MoreInfoStateRowsTest {
 
     private val services = ArrayList<Triple<String, String, JSONObject?>>()
     private val pending = ArrayList<(Boolean) -> Unit>()
-    private val handedOff = ArrayList<Triple<String, String?, String>>()
     private val openedNatively = ArrayList<String>()
     private val wsSubs = ArrayList<(JSONObject) -> Unit>()
-    private var frontend = true
 
     @After fun tearDown() = HaDisplay.reset()
 
@@ -87,10 +84,6 @@ class MoreInfoStateRowsTest {
             ({})
         },
         now = { now },
-        moreInfoInFrontend = { id, view, reason ->
-            if (frontend) handedOff += Triple(id, view, reason)
-            frontend
-        },
     )
 
     private fun idle() = ShadowLooper.idleMainLooper()
@@ -525,27 +518,7 @@ class MoreInfoStateRowsTest {
     // ---- a logbook card's entry ----
 
     @Test
-    fun aLogbookCardEntryOpensHasDialogWhereItsDetailIs() {
-        val door = EntityState("binary_sensor.front_door", "on", mapOf("device_class" to "door"))
-        val light = EntityState("light.desk", "on", emptyMap())
-        val temp = EntityState("sensor.attic", "21", mapOf("unit_of_measurement" to "°C"))
-        val ctx = context(store(door, light, temp))
-        // The default view lists a binary sensor's Activity; a light's dialog lists it on its History view.
-        HaLogbook.openEntryDetail(ctx, door.entityId)
-        HaLogbook.openEntryDetail(ctx, light.entityId)
-        assertEquals(listOf(door.entityId to null, light.entityId to "history"), handedOff.map { it.first to it.second })
-        // HA's dialog has no Activity for a numeric sensor: Vitro's own More Info. No entity: nothing.
-        HaLogbook.openEntryDetail(ctx, temp.entityId)
-        HaLogbook.openEntryDetail(ctx, null)
-        assertEquals(listOf(temp.entityId), openedNatively)
-        // No page for HA's frontend (a test, no engine): Vitro's More Info.
-        frontend = false
-        HaLogbook.openEntryDetail(ctx, door.entityId)
-        assertEquals(listOf(temp.entityId, door.entityId), openedNatively)
-    }
-
-    @Test
-    fun aTapOnTheLogbookCardsRowHandsOff() {
+    fun aTapOnTheLogbookCardsRowOpensItsDetail() {
         val door = EntityState("binary_sensor.front_door", "on", mapOf("device_class" to "door", "friendly_name" to "Front Door"))
         val ctx = context(store(door))
         val card = LogbookCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "logbook", "entities": ["binary_sensor.front_door"]}""")))
@@ -557,8 +530,16 @@ class MoreInfoStateRowsTest {
         idle()
         // The entry's row: the innermost view with a click listener around its value.
         all(card).filter { it.hasOnClickListeners() && texts(it).any { t -> t.startsWith("Open") } }.last().performClick()
-        assertEquals(door.entityId to null, handedOff.single().let { it.first to it.second })
+        idle()
+        val detail = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        assertTrue(detail.isShowing)
+        val said = texts(detail.window!!.decorView)
+        assertTrue(said.toString(), said.containsAll(listOf(HaText.ui("ui.dialogs.logbook_detail.title"), "Front Door")))
         assertTrue(openedNatively.isEmpty())
+        // The card goes, and its detail with it.
+        activity.setContentView(View(activity))
+        ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
+        assertFalse(detail.isShowing)
     }
 
     private companion object {
