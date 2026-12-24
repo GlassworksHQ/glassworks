@@ -850,7 +850,9 @@ class ZoomableChartTest {
                 said.append("out=$out step $i ${line.zoom} shows=${layer?.shows} k=${(layer?.getChildAt(0))?.scaleX} x=${layer?.getChildAt(0)?.translationX} clipped=${v.builtScene!!.strokes.count { it.clip != null }}\n")
                 if (i == 8 || i == 14) picture("step$i")
             }
+            val before = times(v)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150))
+            assertEquals("a rest changes no times", before, times(v))
             picture("rest")
             touch(v, secondUp, a to 90f, b to 90f)
             touch(v, MotionEvent.ACTION_UP, a to 90f)

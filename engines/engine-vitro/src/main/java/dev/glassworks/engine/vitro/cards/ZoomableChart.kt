@@ -176,7 +176,7 @@ internal class ZoomableChart(
     /** The fingers rest: the lines as they should be, meanwhile. */
     private val rest = Runnable {
         val parts = apart
-        if (parts != null && moving) move(parts, zoom, if (roomy && !grows) ROOM else 0f, anew = true)
+        if (parts != null && moving) move(parts, this@ZoomableChart.zoom, if (roomy && !grows) ROOM else 0f, anew = true)
     }
 
     /** All in one again. */
