@@ -373,8 +373,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         inlineFeatures?.let { slot ->
             if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
                 // ha-tile-container `.container.inline ::slotted([slot=features-inline])`:
-                // width: calc(50% - var(--column-gap, 0px) / 2 - 12px); --column-gap is 8px in a sections grid, 0px outside.
-                val colGap = if (ctx.cardLayout == "grid") 8f else 0f
+                // width: calc(50% - var(--column-gap, 0px) / 2 - 12px); --column-gap is 8px in a sections view, 0px outside.
+                val colGap = ctx.featureColumnGapCss
                 // Snap the two edges separately. The negative margins extend equally past the card
                 // before snapping, so the 50% line still passes through the card's true midpoint.
                 val cardW = MeasureSpec.getSize(widthMeasureSpec)
@@ -527,7 +527,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             // The content's `gap`: 10 px, or 2 px with a fixed info height.
             when {
                 tileVertical -> bottomMargin = ctx.px(if (fixedInfo) 2f else 10f)
-                vertical -> bottomMargin = ctx.px(8f)
+                vertical -> bottomMargin = pad // mushroom-state-item's `gap: var(--spacing)`
                 else -> marginEnd = ctx.px(10f)
             }
         })

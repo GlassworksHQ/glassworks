@@ -1,0 +1,40 @@
+{
+ "title": "Entities: a short name beside a time, and beside a long text, shares the row as the page does",
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "entity": "sensor.a",
+    "time_format": "time"
+   },
+   "sensor.b"
+  ]
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "en",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "sensor.a": {
+    "state": "2026-11-09T07:05:00+00:00",
+    "last_changed": "-5m",
+    "attributes": {
+     "device_class": "timestamp",
+     "friendly_name": "Time"
+    }
+   },
+   "sensor.b": {
+    "state": "9 novembre 2026 alle ore 01:05",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Datetime"
+    }
+   }
+  }
+ }
+}

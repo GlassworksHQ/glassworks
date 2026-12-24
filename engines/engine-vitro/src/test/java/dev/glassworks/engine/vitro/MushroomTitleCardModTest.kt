@@ -118,6 +118,15 @@ class MushroomTitleCardModTest {
         check(".title { font-size: var(--nope, 30px) !important; }", 96f, listOf(30f, 32f, -0.288f, 24f))
     }
 
+    /** What Home Assistant's page declares itself, as on any card (#3984): its sizes are a length times the font scale. */
+    @Test fun homeAssistantsOwnVariablesAreThere() {
+        val v = check(".title { font-size: var(--ha-font-size-xl) !important; line-height: var(--ha-line-height-condensed) !important; color: var(--ha-color-text-secondary) !important; }", 88f, listOf(20f, 24f, -0.288f, 24f))
+        assertEquals(theme.secondaryTextColor, v.title().currentTextColor)
+        check(".title { font-size: clamp(var(--ha-font-size-s), 100vw, var(--ha-font-size-3xl)) !important; }", 96f, listOf(28f, 32f, -0.288f, 24f))
+        check("ha-card { --big: var(--ha-font-size-2xl); --pad: calc(2.5 * 4px); padding: var(--pad) !important; } .title { font-size: var(--big) !important; }", 84f, listOf(24f, 32f, -0.288f, 10f))
+        check(".title { font-size: var(--ha-font-size-nope) !important; }", 96f, listOf(14f, 32f, -0.288f, 24f))
+    }
+
     @Test fun theFontIsTheListsFirstThatsThere() {
         fun face(list: String?, weight: Int = 400) = VitroFonts.typeface(activity, weight, 24f, fontFamily = list)
         assertSame(face("serif"), card(".title { font-family: 'Fraunces', Georgia, serif; }").title().typeface)

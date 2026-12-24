@@ -17,7 +17,8 @@ import { fileURLToPath } from 'node:url';
 import { CANVAS, fixtureForEngine, profileLanguage } from './batches.mjs';
 import { textsMissing } from './confighold.mjs';
 
-export const WEB_CACHE_SCHEMA = 1;
+/** 2: a screen's key names the emulator's image and its cases' own theme variables. */
+export const WEB_CACHE_SCHEMA = 2;
 
 /**
  * Repo files whose contents can change what GeckoView draws on the `web` side.
@@ -38,6 +39,7 @@ export const GLOBAL_INPUTS = [
   'tools/vitro-parity/cards.json',
   'tools/vitro-parity/oracle_patches.py',
   'tools/vitro-parity/draw-ci.sh',
+  'tools/vitro-parity/device.mjs',
   'tools/vitro-parity/lib/batches.mjs',
   'tools/vitro-parity/lib/localestrings.mjs',
   'tools/vitro-parity/lib/devicepage.mjs',
@@ -54,8 +56,8 @@ export const GLOBAL_INPUTS = [
   'engines/engine-vitro/src/test/parity/home.json',
 ];
 
-/** Directories whose every file is an input too: the oracle patches, and the pictures, fonts and sheets cases load. */
-export const GLOBAL_INPUT_DIRS = ['tools/vitro-parity/oracle-patches', 'engines/engine-vitro/src/test/parity/fixtures'];
+/** Directories whose every file is an input too: the oracle patches, the pictures, fonts and sheets cases load, and what DeviceParityRun.kt draws a screen with. */
+export const GLOBAL_INPUT_DIRS = ['tools/vitro-parity/oracle-patches', 'engines/engine-vitro/src/test/parity/fixtures', 'engines/engine-vitro/src/deviceParity'];
 
 /** Deterministic JSON stringifier with recursively sorted object keys. */
 export function canonicalJson(value) {
@@ -167,15 +169,18 @@ function normalizedChromeDashboard(batch) {
 }
 
 /** Content-addressed key for one screen's `web` render. Never includes `batch.id`. */
-export function webScreenKey({ batch, casesById, release, fakeApp, dashboardTemplates, home, globalHash }) {
+export function webScreenKey({ batch, casesById, release, fakeApp, dashboardTemplates, home, globalHash, emulatorImage }) {
   const c0 = batch.cases?.length ? casesById.get(batch.cases[0]) : null;
   const view = normalizedView(batch);
   const payload = {
     schema: WEB_CACHE_SCHEMA,
     globalHash,
+    emulatorImage: emulatorImage ?? null,
     release: release ?? null,
     fakeApp: fakeApp ?? null,
     view,
+    // The view only names a case's theme; its variables are the case's (caseTheme, lib/batches.mjs).
+    theme_vars: (batch.cases ?? []).map((id) => casesById.get(id)?.theme_vars ?? null),
     warmup_card: c0?.warmup_card ?? null,
     fixture: fixtureForEngine(batch, 'web') ?? null,
     resources: batch.resources || [],

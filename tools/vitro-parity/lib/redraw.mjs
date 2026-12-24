@@ -80,6 +80,7 @@ export function redrawNote(id, why, r, counts) {
   if (why === 'blank') return `${id}: drawing it once more for a capture that isn't blank${changes}`;
   if (why === 'texts') return `${id}: HA's page went on without its texts: drawing it once more${changes}`;
   if (why === 'count') return `${id}: Vitro drew ${r?.dump?.slots?.length ?? 0} slots, HA's page another count, after one side was taken as soon as its known count was there: drawing it once more, with the full wait${changes}`;
+  if (why === 'reuse') return `${id}: it differs from the reused picture: drawing it once more, to tell an old picture from one bad draw${changes}`;
   if (why === 'unsettled') {
     return `${id}: its islands hadn't gone still when the island wait ended (${r.islands.outcome})${changes}: drawing it once more`;
   }

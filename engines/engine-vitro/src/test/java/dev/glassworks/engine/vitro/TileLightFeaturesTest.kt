@@ -13,6 +13,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.FeatureColumn
 import dev.glassworks.engine.vitro.cards.HaSelectMenuBox
 import dev.glassworks.engine.vitro.cards.LightColorRow
 import dev.glassworks.engine.vitro.cards.TileCardView
@@ -176,6 +177,23 @@ class TileLightFeaturesTest {
         val rtl = shown(row)
         assertEquals(row.width, rtl.first().right)
         assertEquals(0, rtl.last().left)
+    }
+
+    /** `width: calc(50% - var(--column-gap, 0px) / 2 - 12px)`: a tile in a stack inherits the section's 8 px, one in masonry has none. */
+    @Test
+    fun aRowBesideTheLightLeavesTheSectionsGapInAStackToo() {
+        light()
+        fun width(cardLayout: String?, viewType: String): Int {
+            val card = JSONObject("""{"type":"tile","entity":"$ID","features_position":"inline","features":[{"type":"light-color-favorites"}]}""")
+            val tile = TileCardView(testContext(activity, store, session = session, cardLayout = cardLayout, viewType = viewType), LovelaceParser.parseCard(card))
+            val root = FrameLayout(activity).apply { addView(tile, FrameLayout.LayoutParams(498, ViewGroup.LayoutParams.WRAP_CONTENT)) }
+            activity.setContentView(root)
+            layout(root, 498)
+            return all(tile).filterIsInstance<FeatureColumn>().single().inlineSlot!!.width
+        }
+        val inSection = width("grid", "sections")
+        assertEquals("in a stack in a section", inSection, width(null, "sections"))
+        assertEquals("in masonry", inSection + 4, width(null, "masonry"))
     }
 
     @Test
